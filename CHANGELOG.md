@@ -5,6 +5,25 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.6 — 2026-11-29
+
+### Changed
+
+- **The free plan operates one governed node.** The first production agent
+  to report is the one the plane operates. Another connects and stays
+  protected (its calls are checked and the dangerous ones blocked) and its
+  activity shows, but a command to it (pause, stop, cap, intervene, cascade
+  stop) gets 402 `plan_required` (`governed_node`); its panel points to Team
+  Workspace. Coding sessions, tree runs, demo nodes and examples do not count.
+  Paid plans are unchanged.
+- **The tour's examples leave with the tour** once the workspace's own agents
+  have reported (`DELETE /v1/demo/examples`), instead of staying listed beside
+  the team's work (QA-466). Before that they stay; a demo plane keeps them.
+
+### Fixed
+
+- Settings → billing: the month table fits a phone with a four-digit amount.
+
 ## 0.7.5 — 2026-11-28
 
 ### Changed
