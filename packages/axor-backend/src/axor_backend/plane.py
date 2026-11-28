@@ -125,6 +125,16 @@ async def _require_yours(ctx: Any, request: Request, node_id: str) -> None:  # n
                       f"pair to watch it."})
 
 
+async def _require_reported(ctx: Any, node_id: str) -> None:  # noqa: ANN401
+    """A command to an agent that never reported reaches nobody, and writing it
+    made a fleet entry out of nothing: a phantom "paused" node (QA-340). A
+    chaos test arms through `chaos.arm`, not here — it keeps arming an agent
+    that has only sent its runs."""
+    if await ctx.store.get_reported(node_id) is None:
+        raise HTTPException(404, f"no agent {node_id} has reported to this workspace "
+                                 f"— nothing was sent")
+
+
 @router.post("/{node_id}/command", status_code=202)
 async def command(node_id: str, body: dict, request: Request) -> dict:
     ctx = _ctx(request)
@@ -133,6 +143,7 @@ async def command(node_id: str, body: dict, request: Request) -> dict:
         raise HTTPException(400, "command requires a non-empty `state` delta")
     await _require_plan(ctx, node_id)
     await _require_yours(ctx, request, node_id)
+    await _require_reported(ctx, node_id)
     await _count_control(ctx, node_id, delta)
     if "pending_experiment" in delta:
         _check_experiment(delta["pending_experiment"])
@@ -246,6 +257,7 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
     (deprecated: structure should derive from traced spawn events)."""
     ctx = _ctx(request)
     await _require_yours(ctx, request, node_id)
+    await _require_reported(ctx, node_id)
     from axor_backend.funnel import used
 
     await used(ctx.store, "cascade_stop")
@@ -299,10 +311,13 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
         frontier = children
     stopped = []
     for nid in subtree:
-        new_version, state = await _apply(ctx, nid, {"stopped": True})
+        # the root is told it is a cascade, as the signed root command says:
+        # a tree whose subtree the plane does not know stops it itself
+        delta = {"stopped": True, "cascade": True} if nid == node_id else {"stopped": True}
+        new_version, state = await _apply(ctx, nid, delta)
         ctx.broadcast.publish(topic("plane", nid), {
             "type": "delta", "node_id": nid, "version": new_version,
-            "state": state, "delta": {"stopped": True},
+            "state": state, "delta": delta,
             "operator": "op_ui", "timestamp": "", "sig": "",
         })
         stopped.append(nid)

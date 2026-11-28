@@ -120,6 +120,10 @@ class TestMalformedInputIsNeverOurFault:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://t",
         ) as c, app.router.lifespan_context(app):
+            # the node reported: a command goes only to one that did
+            await c.post("/v1/plane/n1/telemetry", json={"run_id": "n1-hb", "events": [
+                {"seq": 0, "kind": "heartbeat",
+                 "payload": {"applied_version": 0, "level": "NORMAL"}}]})
             payload = {"state": {"paused": True}, "version": 1,
                        "operator": "op_ok", "timestamp": "t"} | body
             r = await c.post("/v1/plane/n1/command", json=payload)

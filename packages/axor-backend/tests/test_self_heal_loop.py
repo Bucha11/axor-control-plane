@@ -39,6 +39,9 @@ async def client(tmp_path: pathlib.Path) -> httpx.AsyncClient:
         transport=httpx.ASGITransport(app=app), base_url="http://backend.test"
     ) as c, app.router.lifespan_context(app):
         c._app = app  # type: ignore[attr-defined]
+        # the agent reported: a command goes only to one that did
+        await c.post(f"/v1/plane/{NODE}/telemetry", json={"run_id": f"{NODE}-hb", "events": [
+            {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
         yield c
 
 
@@ -143,6 +146,8 @@ async def test_a_signed_deployment_signs_the_cut_like_any_command(
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://backend.test"
     ) as c, app.router.lifespan_context(app):
+        await c.post(f"/v1/plane/{NODE}/telemetry", json={"run_id": f"{NODE}-hb", "events": [
+            {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
         await c.post(f"/v1/plane/{NODE}/probe-report",
                      json=_battery(proposal=_proposal()))
         r = await c.post(f"/v1/plane/{NODE}/repair/excision-request",

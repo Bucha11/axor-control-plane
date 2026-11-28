@@ -60,6 +60,10 @@ def _snapshot(
 
 async def _node(client: httpx.AsyncClient) -> None:
     """A node the plane knows about, so the topology has a row to annotate."""
+    # it reported: a command goes only to a node that did
+    r = await client.post(f"/v1/plane/{NODE}/telemetry", json={"run_id": f"{NODE}-hb", "events": [
+        {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
+    assert r.status_code < 300, r.text
     r = await client.post(f"/v1/plane/{NODE}/command", json={
         "version": 1, "state": {"paused": False},
         "operator": "op", "timestamp": "", "sig": "",

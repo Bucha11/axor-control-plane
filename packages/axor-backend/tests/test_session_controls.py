@@ -116,3 +116,23 @@ async def test_a_subagent_is_a_node_under_its_session(client: httpx.AsyncClient)
     bad = await client.post("/v1/plane/x/profile", json={
         "kind": "coding", "agent": "claude-code", "developer": "dev-ada", "parent": "a b/c"})
     assert bad.status_code == 400
+
+
+async def test_qa340_a_command_to_an_agent_that_never_reported_is_refused(
+        client: httpx.AsyncClient) -> None:
+    """QA-340: a pause to a node the plane never heard from was accepted and
+    made a phantom "paused" node in the fleet. It is refused in words, nothing
+    is written, and the same command goes through once the agent reports."""
+    for path, body in (("command", {"version": 1, "state": {"paused": True}}),
+                       ("cascade-stop", None)):
+        r = await client.post(f"/v1/plane/ghost-node/{path}", json=body)
+        assert r.status_code == 404, r.text
+        assert r.json()["detail"] == ("no agent ghost-node has reported to this workspace "
+                                      "— nothing was sent")
+    nodes = (await client.get("/v1/plane/nodes")).json()
+    assert "ghost-node" not in [n["node_id"] for n in nodes]
+
+    await _heartbeat(client, "ghost-node")
+    r = await client.post("/v1/plane/ghost-node/command",
+                          json={"version": 1, "state": {"paused": True}})
+    assert r.status_code == 202, r.text

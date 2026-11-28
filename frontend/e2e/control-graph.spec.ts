@@ -2,7 +2,7 @@
 // derived from traced spawn/message events (the seeded multi-agent tree run),
 // never from self-reported parents.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("control graph lens", () => {
   test.beforeEach(async ({ page }) => {
@@ -14,9 +14,7 @@ test.describe("control graph lens", () => {
     await ctx.post(`${BACKEND}/v1/demo/seed-tree-run`);
     // one plane-connected node so Control has a live list to stand on
     const nid = uniqueNode("graph-live");
-    await ctx.post(`${BACKEND}/v1/plane/${nid}/command`, {
-      data: { version: 1, state: { paused: false } },
-    });
+    await seedNode(ctx, nid);
     await ctx.dispose();
 
     await goHash(page, "control");
@@ -85,9 +83,7 @@ test.describe("control graph lens", () => {
   test("list stays the default lens (quiet-until-wrong)", async ({ page }) => {
     const ctx = await request.newContext();
     const nid = uniqueNode("lens-default");
-    await ctx.post(`${BACKEND}/v1/plane/${nid}/command`, {
-      data: { version: 1, state: { paused: false } },
-    });
+    await seedNode(ctx, nid);
     await ctx.dispose();
 
     await goHash(page, "control");

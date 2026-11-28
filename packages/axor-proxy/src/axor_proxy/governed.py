@@ -26,6 +26,7 @@ import asyncio
 import contextlib
 import inspect
 import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -288,6 +289,125 @@ def demo_ttl(key: str | None, wanted: float, now: float | None = None) -> float:
     return max(0.0, min(wanted, left))
 
 
+@dataclass
+class _TreeNodeSession(PlaneSession):
+    """A demo tree node. A cascade stop is one command to the root and the tree
+    stops its own subtree (the plane does not know the live shape): in a real
+    tree the nodes it spawned share its admission, so they stop with it. The
+    demo's nodes each have a session of their own, so the stop is passed down
+    the spawn edges here — before, only the root stopped."""
+
+    children: list[PlaneSession] = field(default_factory=list)
+
+    def _apply(self, version: int, state: dict, signed: bool):  # noqa: ANN202
+        effect = super()._apply(version, state, signed)
+        if effect.kind == "applied" and self.stopped and state.get("cascade"):
+            self._stop_subtree()
+        return effect
+
+    def _stop_subtree(self) -> None:
+        for child in self.children:
+            child.stopped = True
+            if isinstance(child, _TreeNodeSession):
+                child._stop_subtree()
+
+
+class _TreeReport:
+    """The demo tree's snapshot on #/trees, as `axor-wrap tree run` posts its
+    own: the three nodes in spawn order, each run's state as its session has
+    it. Posted when that changes and every half minute (a running tree silent
+    for ten minutes reads as quiet); "done" when the demo ends. Only uploaded,
+    the tree was on the plane but not among the trees (#/trees said "no tree
+    runs yet")."""
+
+    def __init__(self, base: str, tree_run: str, sessions: dict[str, PlaneSession],
+                 ingest_key: str | None) -> None:
+        self.url = f"{base}/v1/trees/{tree_run}"
+        self.sessions = sessions
+        self.headers = {"Authorization": f"Bearer {ingest_key}"} if ingest_key else {}
+        self.seq = 0
+
+    def _status(self, session: PlaneSession, ended: bool) -> str:
+        return ("stopped" if session.stopped else "ok" if ended
+                else "paused" if session.paused else "running")
+
+    def snapshot(self, ended: bool = False) -> dict[str, Any]:
+        roles = (("orch", "orchestrator", "text"), ("research", "researcher", "findings"),
+                 ("scraper", "scraper", "findings"))
+        nodes = {name: {"agent": "axor-core", "model": "", "count": 1,
+                        "access": "write" if role == "orch" else "read", "out": out,
+                        "after": [prev] if prev else [],
+                        "runs": [{"index": 0, "node_id": self.sessions[role].node_id,
+                                  "status": self._status(self.sessions[role], ended)}]}
+                 for (role, name, out), prev in zip(
+                     roles, [None, "orchestrator", "researcher"], strict=True)}
+        root = self.sessions["orch"]
+        return {"task": "Demo tree: a web result carried two hops, its export refused "
+                        "at the orchestrator",
+                "status": "stopped" if root.stopped else "done" if ended
+                else "paused" if root.paused else "running",
+                "stages": [["orchestrator"], ["researcher"], ["scraper"]],
+                "nodes": nodes, "items": [], "flow": {}, "excised": [], "seq": self.seq}
+
+    async def post(self, ended: bool = False) -> None:
+        self.seq += 1
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            (await client.post(self.url, json=self.snapshot(ended),
+                               headers=self.headers)).raise_for_status()
+
+    async def loop(self, stop: asyncio.Event) -> None:
+        said, since = None, 0.0
+        while not stop.is_set():
+            now = self.snapshot()
+            key = (now["status"], [n["runs"][0]["status"] for n in now["nodes"].values()])
+            if key != said or since >= 30.0:
+                with contextlib.suppress(httpx.HTTPError):
+                    await self.post()
+                    said, since = key, 0.0
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), 1.0)
+            since += 1.0
+
+
+async def _keep_live(base: str, sessions: list[PlaneSession], ingest_key: str | None,
+                     ttl_seconds: float, tree: _TreeReport | None = None) -> None:
+    """Keep demo nodes live on the plane for the TTL: each heartbeats and takes
+    its desired state, so pause and stop reach it. With the same credential the
+    trace was uploaded with: without it every heartbeat got a 401 on a plane
+    with auth on, so the node never showed up in Control though its run did
+    (QA-080)."""
+    stop = asyncio.Event()
+    tasks: list[asyncio.Task[None]] = []
+    clients = [(PlaneClient(base, s, run_id=f"{s.node_id}-live", ingest_key=ingest_key), s)
+               for s in sessions]
+
+    def _level(session: PlaneSession):  # noqa: ANN202
+        return lambda: ("RESTRICTED" if session.stopped
+                        else "CAUTIOUS" if session.paused else "NORMAL")
+
+    try:
+        for client, session in clients:
+            tasks.append(asyncio.create_task(client.run(stop)))
+            tasks.append(asyncio.create_task(
+                client.heartbeat_loop(stop, level_fn=_level(session))))
+        for client, session in clients:
+            await client.flush(level=_level(session)())  # first heartbeat → in Control now
+        if tree is not None:
+            tasks.append(asyncio.create_task(tree.loop(stop)))
+        await asyncio.wait_for(stop.wait(), ttl_seconds)
+    except TimeoutError:
+        pass
+    finally:
+        stop.set()
+        for task in tasks:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+        if tree is not None:
+            with contextlib.suppress(httpx.HTTPError):
+                await tree.post(ended=True)
+
+
 async def spawn_governed_node(
     backend_url: str, ingest_key: str | None = None,
     ttl_seconds: float = DEMO_NODE_TTL,
@@ -336,33 +456,7 @@ async def spawn_governed_node(
     # to a SEPARATE run id (keyed by node) so it never pollutes the governed
     # trace's event stream — Control reads reported state (keyed by node_id), not
     # the run, so the live node still shows up.
-    stop = asyncio.Event()
-    # with the same credential the trace was uploaded with: without it every
-    # heartbeat got a 401 on a plane with auth on, so the node never showed up
-    # in Control though its run did (QA-080)
-    client = PlaneClient(base, session, run_id=f"{node_id}-live", ingest_key=ingest_key)
-
-    def _level() -> str:
-        return "RESTRICTED" if session.stopped else ("CAUTIOUS" if session.paused else "NORMAL")
-
-    async def _keepalive() -> None:
-        subscribe = asyncio.create_task(client.run(stop))
-        heartbeat = asyncio.create_task(
-            client.heartbeat_loop(stop, level_fn=_level)
-        )
-        try:
-            await client.flush(level=_level())  # first heartbeat → appears in Control now
-            await asyncio.wait_for(stop.wait(), ttl_seconds)
-        except TimeoutError:
-            pass
-        finally:
-            stop.set()
-            for task in (subscribe, heartbeat):
-                task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await task
-
-    task = asyncio.create_task(_keepalive())
+    task = asyncio.create_task(_keep_live(base, [session], ingest_key, ttl_seconds))
     return {
         "node_id": node_id, "run_id": run_id, "events": len(lines),
         "denials": denials, "ttl_seconds": ttl_seconds,
@@ -453,7 +547,15 @@ async def run_governed_tree(prefix: str) -> tuple[list[dict], int, dict[str, str
     per_node: dict[str, list[dict]] = {nid: [] for nid in ids.values()}
 
     def emit_bus(event) -> None:  # noqa: ANN001 — kernel Event
-        per_node[event.node_id].append(_json.loads(event_to_json_line(event)))
+        line = _json.loads(event_to_json_line(event))
+        # the bus stamps "t:<epoch seconds>": a time no screen reads, so the
+        # message rows had none, sorted below older rows, and the run's last
+        # time read "NaN:NaN" (QA-345, QA-341) — the same ISO time as the rest
+        ts = str(line.get("ts") or "")
+        if ts.startswith("t:"):
+            with contextlib.suppress(ValueError):
+                line["ts"] = datetime.fromtimestamp(float(ts[2:]), UTC).isoformat()
+        per_node[event.node_id].append(line)
 
     bus = InMemoryMessageBus(emit=emit_bus)
     for r, nid in ids.items():
@@ -539,11 +641,25 @@ async def run_governed_tree(prefix: str) -> tuple[list[dict], int, dict[str, str
     return lines, denials, ids
 
 
+def _tree_sessions(ids: dict[str, str]) -> dict[str, _TreeNodeSession]:
+    """One session per demo tree node, each knowing the nodes it spawned
+    (orch → research → scraper, as its node_spawned events say)."""
+    sessions = {r: _TreeNodeSession(node_id=nid, test_bench=True) for r, nid in ids.items()}
+    sessions["orch"].children.append(sessions["research"])
+    sessions["research"].children.append(sessions["scraper"])
+    return sessions
+
+
 async def spawn_governed_tree(
     backend_url: str, ingest_key: str | None = None,
+    ttl_seconds: float = DEMO_NODE_TTL,
 ) -> dict[str, Any]:
-    """Run the real governed tree and upload its multi-node trace + the
-    CONTAINED EvidenceCase (anchored at the orchestrator's denied export)."""
+    """Run the real governed tree, upload its multi-node trace + the
+    CONTAINED EvidenceCase (anchored at the orchestrator's denied export), and
+    keep its three nodes live on the plane like the demo node. Uploaded only,
+    its run page offered pause and stop to nodes the plane had never heard
+    from, and a command made a phantom node of one (QA-340)."""
+    ttl_seconds = demo_ttl(ingest_key, ttl_seconds)
     prefix = f"gov-tree-{secrets.token_hex(2)}"
     run_id = f"govtree_{secrets.token_hex(4)}"
     lines, denials, ids = await run_governed_tree(prefix)
@@ -584,5 +700,12 @@ async def spawn_governed_tree(
                       "evidence": evidence},
                 headers=headers,
             )).raise_for_status()
-    return {"run_id": run_id, "nodes": ids, "denials": denials,
-            "events": len(lines)}
+    sessions = _tree_sessions(ids)
+    tree = _TreeReport(base, prefix, sessions, ingest_key)
+    task = asyncio.create_task(_keep_live(base, list(sessions.values()), ingest_key, ttl_seconds,
+                                          tree))
+    return {"run_id": run_id, "nodes": ids, "denials": denials, "tree_run": prefix,
+            "events": len(lines), "ttl_seconds": ttl_seconds,
+            "leaves_at": datetime.fromtimestamp(
+                datetime.now(UTC).timestamp() + ttl_seconds, UTC).isoformat(),
+            "_task": task}

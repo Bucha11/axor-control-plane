@@ -200,6 +200,9 @@ async def test_cascade_stop_stops_the_whole_subtree(
     # Build a small topology via desired-state `parent` fields: root → child →
     # grandchild, plus an unrelated node that must NOT be stopped.
     async def cmd(node: str, state: dict) -> None:
+        # the node reported: a command goes only to one that did
+        await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-hb", "events": [
+            {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
         r = await client.post(f"/v1/plane/{node}/command", json={
             "version": 1, "state": state, "operator": "op_ui",
             "timestamp": "", "sig": "",
