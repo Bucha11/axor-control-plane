@@ -243,6 +243,12 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await expect(page.getByTestId("agent-row-tree-orch")).toBeVisible();
     await expect(page.getByRole("heading", { name: "One agent needs attention." })).toBeVisible();
     await expect(page.getByRole("heading", { name: /2 agents need attention/ })).toHaveCount(0);
+    // the "needs you" chip counts what the heading counts, and filters to it
+    const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });
+    await expect(needs).toHaveText(/needs you\s*1$/);
+    await needs.click();
+    await expect(page.getByTestId(`agent-row-${own}`)).toBeVisible();
+    await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);
   });
 
   test("\"production agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {

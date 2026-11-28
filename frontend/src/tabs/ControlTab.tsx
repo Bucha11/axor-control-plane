@@ -766,7 +766,11 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   // "healthy" said of a fleet whose agent was just stopped read as all clear
   const heldStopped = ownUnits.filter((st) => st.includes("stopped")).length;
   const heldPaused = ownUnits.filter((st) => st.includes("paused")).length;
-  const shown = list.filter((n) => filter === "all" || unitStatuses.get(unitOf(n.node_id))!.includes(filter));
+  // the state chips count, and filter to, the workspace's own agents as the
+  // heading does; with nothing of theirs yet, the example is what they count
+  const chipUnits = ownKeys.length ? ownUnits : units;
+  const shown = list.filter((n) => filter === "all" || (unitStatuses.get(unitOf(n.node_id))!.includes(filter)
+    && (!ownKeys.length || !exampleUnits.has(unitOf(n.node_id)))));
   const pick = (id: string) => {
     setSel(sel === id ? null : id);
     setMore(false);
@@ -809,7 +813,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
           : <>{needYou} agents need attention.</>}
       </h1>
       <TeamBrake />
-      <StatusChips units={units} filter={filter} setFilter={setFilter} />
+      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} />
       {/* "running now" counts what the list counts: a running tree is one */}
       {fleetQ.data && <FleetTotals totals={{ ...fleetQ.data.totals,
         active: Math.max(fleetQ.data.totals.active, units.filter((st) => st.includes("running")).length) }} />}
@@ -1758,8 +1762,8 @@ function ago(iso?: string | null): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function StatusChips({ units, filter, setFilter }: {
-  units: Status[][];
+function StatusChips({ all, units, filter, setFilter }: {
+  all: number; units: Status[][];
   filter: Status | "all"; setFilter: (f: Status | "all") => void;
 }) {
   const count = (s: Status) => units.filter((st) => st.includes(s)).length;
@@ -1774,7 +1778,7 @@ function StatusChips({ units, filter, setFilter }: {
   );
   return (
     <div className="flex gap-2 flex-wrap mb-2" data-testid="status-chips">
-      {chip("all", "all", units.length, C.text)}
+      {chip("all", "all", all, C.text)}
       {chip("needs_you", STATUS_LABEL.needs_you, count("needs_you"), STATUS_COLOR.needs_you)}
       {/* "needs you" is on top of what an agent is doing, so the counts add
           up to more than all: said, not left to look like a miscount (QA-039) */}
