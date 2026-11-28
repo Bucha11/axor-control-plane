@@ -104,8 +104,16 @@ test.describe("control", () => {
     await expect(rows.first()).toBeVisible();
     await expect(rows.first()).toContainText(/\d\d:\d\d:\d\d/);
     await expect(rows.first()).not.toContainText(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/);
-    // "needs you" is on top of a state: the chips say so
-    await expect(page.getByTestId("chips-overlap")).toContainText("counted in its state too");
+    // "needs you" is on top of a state: the chips say so whenever it counts
+    // one. It counts the workspace's own agents once there are any (other
+    // tests' nodes share this plane), the example only before that.
+    const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });
+    await expect(needs).toBeVisible();
+    if (/needs you\s*0$/.test((await needs.textContent()) ?? "")) {
+      await expect(page.getByTestId("chips-overlap")).toHaveCount(0);
+    } else {
+      await expect(page.getByTestId("chips-overlap")).toContainText("counted in its state too");
+    }
   });
 
   test("a cap error goes once the value is fixed, and a number too big says so (QA-034)", async ({ page, request }) => {
