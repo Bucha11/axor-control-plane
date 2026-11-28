@@ -2,7 +2,7 @@
 // production agents — the cheapest plan and why, from the list prices
 // (src/quote.ts, the same numbers as the backend's ee/pricing.py).
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection, answerAsk } from "./helpers";
+import { asFree, goHash, setConnection, answerAsk } from "./helpers";
 
 test("both ways in: the calculator names the cheapest plan and what the next one adds", async ({ page }) => {
   await goHash(page, "pricing?for=both");
@@ -184,6 +184,7 @@ test("the Connect copy and the Enterprise floor quote the same prices as the car
   await expect(floor).toContainText("Additional governed nodes: $50 / node / month");
   await expect(page.getByTestId("tier-security")).toContainText("+$50 / governed node / mo beyond 50");
   // Team includes no developers: each is a $40 Business seat, as its card says
+  await asFree(page);
   await setConnection(page, { mode: "none" });
   await page.route("**/v1/plane/nodes", (route) => route.fulfill({ json: [] }));
   await goHash(page, "connect?for=both");

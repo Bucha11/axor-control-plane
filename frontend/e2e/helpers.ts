@@ -2,7 +2,7 @@
 // in a persisted Zustand store (localStorage key "axor-app"). To reach a deep
 // surface deterministically — without clicking through onboarding every test —
 // we seed that store before the page loads, then deep-link to the tab.
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Page, Route } from "@playwright/test";
 import { expect } from "@playwright/test";
 
 // The Vite dev server proxies /v1 -> backend and /axor -> proxy, so in the
@@ -135,4 +135,42 @@ export async function seedNode(
 export async function resetPolicy(request: APIRequestContext): Promise<void> {
   const r = await request.put(`${BACKEND}/v1/policy`, { data: { tools: {} } });
   if (!r.ok()) throw new Error(`policy reset failed: ${r.status()}`);
+}
+
+// The suite's backend is on Team (playwright.config.ts): it operates many
+// production agents, and Free operates one. A test about what Free shows makes
+// the page see Free — the plan endpoints answer as on a workspace without a
+// license, the rest of each answer real. `ent` adds to the entitlements, e.g.
+// the sessions Free would lock: `{ locked: { [node]: ["developer"] } }`.
+export async function asFree(page: Page, ent: Record<string, unknown> = {}): Promise<void> {
+  // a page still polling when its test ends fails the real fetch ("Test ended"),
+  // and that error lands on the next test: drop that request instead
+  const on = (url: string, handler: (r: Route) => Promise<void>) =>
+    page.route(url, (r) => handler(r).catch(() => r.abort().catch(() => {})));
+  await on("**/v1/license/status", async (route) => {
+    const { vendor_key_configured, licensed_to, auto_renewal, usage_reporting, hosted } =
+      await (await route.fetch()).json();
+    await route.fulfill({ json: { active: false, vendor_key_configured, licensed_to, auto_renewal, usage_reporting, hosted } });
+  });
+  await on("**/v1/license/entitlements", async (route) => {
+    const real = await (await route.fetch()).json();
+    await route.fulfill({ json: {
+      ...real, tier: "community", free: true, developers: 1, agent_families: 1, governed_nodes: 1,
+      seat_cap: undefined, seats_used: undefined, ...ent } });
+  });
+  await on("**/v1/license/billing", async (route) => {
+    const real = await (await route.fetch()).json();
+    const free = (st: Record<string, unknown>) => ({ ...st, workspace_tier: "community", total: "$0.00", total_cents: 0 });
+    await route.fulfill({ json: {
+      ...real,
+      plan: { ...real.plan, tier: "community", licensed: false, organization: "", expires_at: null,
+              base: null, base_cents: null, per_node_cents: null, seat: "$0.00", seat_cents: null,
+              included_nodes: 1, included_developers: 0, priced: false },
+      current: real.current && free(real.current),
+      history: real.history.map(free),
+      forecast: null,
+      // what this month would cost on each paid rung (an estimate from the same usage)
+      if_paid: real.current ? ["coding", "team", "security"].map((tier) => ({ ...real.current, tier })) : [],
+    } });
+  });
 }

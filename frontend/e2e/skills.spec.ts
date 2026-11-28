@@ -1,7 +1,7 @@
 // Coding agents: a menu of their own, and Try a skill — what a skill asks the
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { expect, test } from "@playwright/test";
-import { answerAsk, goHash, setConnection } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -277,7 +277,12 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await goHash(page, "govern");
     await page.getByTestId("side-pair").click();
     const home = page.getByTestId("pair-home");
-    // outside the team is the paid plan; this plane is on the free one
+    // outside the team is the paid plan; on the free one the backend says so
+    // (test_pair.py) — this plane is on Team, so its answer is the free plan's here
+    await page.route("**/v1/pair", (r) => r.request().method() === "POST" && r.request().postDataJSON()?.outside
+      ? r.fulfill({ status: 402, json: { detail: { code: "plan_required",
+          detail: "inviting people from outside the team is on the paid plan — teammates can join on any plan" } } })
+      : r.fallback());
     await home.getByTestId("pair-outside").check();
     await home.getByTestId(`pair-start-${claude}`).click();
     await expect(home.getByTestId("pair-error")).toContainText("paid plan");
@@ -536,6 +541,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     const given = await (await request.get(`${B}/v1/coding/memory?repo=${repo}`)).json();
     expect(given.text).toContain("pnpm test");
     expect(given.plan_required).toBeUndefined();
+    await asFree(page);
     await setConnection(page, { mode: "demo" });
     await goHash(page, "memory");
     const view = page.getByTestId("team-memory");

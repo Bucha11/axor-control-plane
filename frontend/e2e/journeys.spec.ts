@@ -1,10 +1,11 @@
 // Three ways in — coding agents, a production agent, both — in onboarding and
 // in pricing, each with its own meter.
 import { expect, test } from "@playwright/test";
-import { BACKEND, goHash, seedNode, setConnection } from "./helpers";
+import { asFree, BACKEND, goHash, seedNode, setConnection } from "./helpers";
 
 test.describe("three ways in", () => {
   test("onboarding asks what you govern, and the coding path needs no tools", async ({ page }) => {
+    await asFree(page);
     await setConnection(page, { mode: "none" });
     await goHash(page, "connect");
     await expect(page.getByTestId("journey-chooser")).toBeVisible();
@@ -94,6 +95,7 @@ test.describe("three ways in", () => {
   });
 
   test("both walks the coding path, then the production one", async ({ page }) => {
+    await asFree(page);
     await setConnection(page, { mode: "none" });
     await goHash(page, "connect");
     // a plane with nothing on it yet (other specs share this one)
@@ -250,12 +252,8 @@ test("past the free plan a session is kept but locked, and says what unlocks it"
     expect(r.status()).toBe(200);
   }
   // whoever reported first in this workspace keeps the free seat: the second is locked
-  const ent = await (await request.get(`${BACKEND}/v1/license/entitlements`)).json();
-  expect(ent.locked[second]).toContain("developer");
-  const cmd = await request.post(`${BACKEND}/v1/plane/${second}/command`,
-    { data: { version: 1, operator: "op", state: { paused: true } } });
-  expect(cmd.status()).toBe(402);
-
+  // (the backend's rule, and its 402 to a command, are test_free_plan.py's)
+  await asFree(page, { locked: { [second]: ["developer"] } });
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   // a team's list is by person: the locked developer says so on their own row
@@ -279,6 +277,7 @@ test("the paid-plan notice folds, and a locked session stays out of the activity
     await request.post(`${BACKEND}/v1/plane/${node}/profile`,
       { data: { kind: "coding", agent: "claude-code", developer: dev } });
   }
+  await asFree(page, { locked: { [second]: ["developer"] } });
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   // the activity feed carries the open session's heartbeat run, never the locked one's
@@ -410,4 +409,25 @@ test("an incident's replay opens where the agent said it", async ({ page, reques
   await expect(page.getByTestId("replay-to-incident")).toContainText(/it said so at step \d+/);
   // this run read a web page: whether other rules change it is a fair question here
   await expect(page.getByTestId("replay-whatif")).toBeVisible();
+});
+
+test("free plan: a second governed node is shown, protected, and not operated", async ({ page, request }) => {
+  const node = `orders-bot-${Date.now().toString(36).slice(-6)}`;
+  await seedNode(request, node);
+  // which node the shared suite's workspace took first is not this test's: say this one is past it
+  await page.route("**/v1/license/entitlements", async (route) => {
+    const ent = await (await route.fetch()).json();
+    await route.fulfill({ json: { ...ent, locked_nodes: { [node]: ["governed_node"] } } });
+  });
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  const row = page.getByTestId(`agent-row-${node}`);
+  await expect(row.getByTestId("plan-lock")).toContainText("second governed node");
+  await row.click();
+  const card = page.getByTestId("plan-lock-card");
+  await expect(card).toContainText("the free plan operates one");
+  await expect(card).toContainText("its calls are checked");
+  await page.getByTestId("plan-lock-pricing").click();
+  await expect(page).toHaveURL(/#\/pricing\?for=production/);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 });

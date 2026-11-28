@@ -136,3 +136,47 @@ async def test_a_session_is_named_by_its_first_request(app_client) -> None:  # n
     await c.post("/v1/plane/claude-code-a1/title", json={"title": "and the tests"})
     nodes = {n["node_id"]: n for n in (await c.get("/v1/plane/nodes")).json()}
     assert nodes["claude-code-a1"]["profile"]["title"] == "add a 10% discount for orders over $100"
+
+
+async def _node(c: httpx.AsyncClient, node: str) -> None:
+    r = await c.post(f"/v1/plane/{node}/telemetry", json={
+        "run_id": f"{node}-hb", "scenario": "live",
+        "events": [{"seq": 0, "kind": "heartbeat",
+                    "payload": {"applied_version": 0, "level": "NORMAL",
+                                "budget_remaining": None}}]})
+    assert r.status_code == 202, r.text
+
+
+async def test_the_free_plan_operates_one_governed_node(app_client) -> None:  # noqa: ANN001
+    """The first production agent to report is operated; a second is kept,
+    its activity shown, but takes no command — not a pause, not a cascade
+    stop. Coding sessions and the demo node are not governed nodes."""
+    app, c = app_client
+    await _node(c, "orders-bot")
+    await _node(c, "support-bot")
+    await _node(c, "governed-0a1b2c")                            # the demo node
+    await _session(c, "claude-code-a1", "claude-code", "dev-ada")
+    ent = (await c.get("/v1/license/entitlements")).json()
+    assert ent["governed_nodes"] == 1
+    assert ent["locked_nodes"] == {"support-bot": ["governed_node"]}
+
+    assert (await _pause(c, "orders-bot")).status_code == 202
+    assert (await _pause(c, "claude-code-a1")).status_code == 202
+    r = await _pause(c, "support-bot")
+    assert r.status_code == 402 and r.json()["detail"]["reasons"] == ["governed_node"]
+    r = await c.post("/v1/plane/support-bot/cascade-stop")
+    assert r.status_code == 402
+    shown = {n["node_id"] for n in (await c.get("/v1/plane/nodes")).json()}
+    assert "support-bot" in shown
+
+
+async def test_a_paid_workspace_operates_every_governed_node(app_client) -> None:  # noqa: ANN001
+    app, c = app_client
+    app.state.licenses[PUBLIC_ORG] = License(
+        organization="acme", workspace_tier="team", governed_node_ceiling=10,
+        expires_at="2999-01-01")
+    await _node(c, "orders-bot")
+    await _node(c, "support-bot")
+    ent = (await c.get("/v1/license/entitlements")).json()
+    assert ent["locked_nodes"] == {}
+    assert (await _pause(c, "support-bot")).status_code == 202

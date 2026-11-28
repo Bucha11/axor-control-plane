@@ -158,6 +158,9 @@ test.describe("safe to ship", () => {
   });
 
   test("checks on a schedule are Team's, folded, and say so", async ({ page }) => {
+    // this plane is on Team: the page sees a workspace without it
+    await page.route("**/v1/regression/schedule", async (r) =>
+      r.fulfill({ json: { ...(await (await r.fetch()).json()), ee_active: false } }));
     await goHash(page, "regression");
     await page.getByText("run this check on a schedule (Team)").click();
     await expect(page.getByText(/come with Team/)).toBeVisible();

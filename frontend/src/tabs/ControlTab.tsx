@@ -503,7 +503,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   const entQ = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements,
                           refetchInterval: REFETCH_MS, retry: false });
   const lockedOf = (id: string): LockReason[] | undefined =>
-    entQ.data?.locked[id] ?? entQ.data?.locked_trees[id];
+    entQ.data?.locked[id] ?? entQ.data?.locked_trees[id] ?? entQ.data?.locked_nodes?.[id];
   const treeOf = new Map<string, TreeSummary>();
   for (const t of treesQ.data?.trees ?? []) {
     treeOf.set(t.tree_run, t);
@@ -1924,6 +1924,7 @@ const LOCK_LABEL: Record<LockReason, string> = {
   developer: "second developer",
   agent_family: "second agent family",
   seat_cap: "past the seat limit",
+  governed_node: "second governed node",
 };
 
 function LockChip({ reasons }: { reasons: LockReason[] }) {
@@ -1955,7 +1956,10 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
     onSuccess: () => qc.invalidateQueries({ queryKey: ["entitlements"] }),
   });
   const seatCap = reasons.includes("seat_cap");
-  const why = seatCap
+  const node = reasons.includes("governed_node");
+  const why = node
+    ? "A second governed node — the free plan operates one, the first of your production agents to report."
+    : seatCap
     ? `Past your workspace's seat limit${ent.data?.seat_cap ? ` (${ent.data.seat_cap})` : ""} — the first developers to run agents this month hold the seats.`
     : reasons.includes("agent_family")
     ? "A second agent family — the free plan keeps one (Claude Code or Codex)."
@@ -1983,6 +1987,13 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
           <div style={{ color: C.amber, margin: "6px 0" }}>
             <Lock size={11} style={{ display: "inline", marginRight: 6 }} />{why}
           </div>
+          {node ? (
+          <div>
+            The agent is still protected: its calls are checked and the dangerous ones blocked,
+            whatever the plan, and its activity shows here. On Team Workspace you can pause, stop
+            and steer it too.
+          </div>
+          ) : (
           <div>
             The session is still protected: its hooks deny what they must, whatever the plan.
             {seatCap
@@ -1991,8 +2002,14 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
               : <>It is recorded too — on the Coding plan it shows here with its history, and you
                 can pause, stop and cap it.</>}
           </div>
+          )}
           <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
-            {seatCap ? (
+            {node ? (
+              <button onClick={() => navigate("pricing?for=production")} data-testid="plan-lock-pricing"
+                style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+                Team Workspace · $299 / month →
+              </button>
+            ) : seatCap ? (
               <button onClick={() => navigate("settings", { tab: "billing" })} data-testid="plan-lock-seats"
                 style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
                 raise the seat limit →

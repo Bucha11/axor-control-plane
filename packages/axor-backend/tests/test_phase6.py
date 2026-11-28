@@ -13,6 +13,17 @@ from axor_backend.app import create_app
 from axor_backend.notifications import Notifier
 
 
+def _paid(app: object) -> None:
+    """A tree of production agents is several governed nodes: the paid plan's
+    (the free plan operates one — test_free_plan.py)."""
+    from axor_backend.ee.license import License
+    from axor_backend.tenancy import PUBLIC_ORG
+
+    app.state.licenses[PUBLIC_ORG] = License(  # type: ignore[attr-defined]
+        organization="T", workspace_tier="team", governed_node_ceiling=10,
+        expires_at="2999-01-01")
+
+
 @pytest.fixture
 async def client(tmp_path: pathlib.Path) -> httpx.AsyncClient:
     app = create_app(
@@ -23,6 +34,7 @@ async def client(tmp_path: pathlib.Path) -> httpx.AsyncClient:
         transport=httpx.ASGITransport(app=app), base_url="http://backend.test"
     ) as c, app.router.lifespan_context(app):
         c._app = app  # type: ignore[attr-defined]
+        _paid(app)
         yield c
 
 

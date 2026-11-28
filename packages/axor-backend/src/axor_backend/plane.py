@@ -65,14 +65,15 @@ def _ctx(request: Request) -> Any:  # noqa: ANN401 - app.state is dynamic
 
 
 async def _require_plan(ctx: Any, node_id: str) -> None:  # noqa: ANN401
-    """A coding session or tree run past the free plan is kept but not
-    operated: 402 with the reason, so the UI can say what unlocks it."""
+    """A coding session, tree run or governed node past the free plan is kept
+    but not operated: 402 with the reason, so the UI can say what unlocks it."""
     from axor_backend.ee.entitlements import REASONS, coding_entitlements, workspace_tier
     from axor_backend.licensing import active_license
 
     tier = workspace_tier(active_license(ctx, current_org_id()))
     ent = await coding_entitlements(ctx.store, tier)
-    reasons = ent["locked"].get(node_id) or ent["locked_trees"].get(node_id)
+    reasons = (ent["locked"].get(node_id) or ent["locked_trees"].get(node_id)
+               or ent["locked_nodes"].get(node_id))
     if reasons:
         raise HTTPException(402, {"error": "plan_required", "reasons": reasons,
                                   "detail": REASONS[reasons[0]]})
@@ -256,6 +257,7 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
     keeps the legacy backend-side BFS over the self-reported `parent` field
     (deprecated: structure should derive from traced spawn events)."""
     ctx = _ctx(request)
+    await _require_plan(ctx, node_id)
     await _require_yours(ctx, request, node_id)
     await _require_reported(ctx, node_id)
     from axor_backend.funnel import used

@@ -75,6 +75,10 @@ TIER_DEVELOPER_SEATS: dict[str, int] = {"community": 1, "coding": 0, "business":
 # looks at this — the hooks deny locally whatever the plan.
 FREE_DEVELOPERS = 1
 FREE_AGENT_FAMILIES = 1
+# And one governed node — a production agent the plane operates. A second
+# connects and stays protected (its calls are checked wherever it runs); the
+# plane keeps its activity but takes no command for it until the workspace pays.
+FREE_GOVERNED_NODES = 1
 
 
 class LicenseError(Exception):

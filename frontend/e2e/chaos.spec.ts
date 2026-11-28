@@ -46,6 +46,11 @@ test("a broken tool, what the agent said, and arming one on a live agent", async
     line(node, 10, "operator_intervention", { action: "experiment_refused", id, reason: "not test-bench" }),
   ] } })).ok()).toBeTruthy();
   expect((await request.post(`${BACKEND}/v1/plane/${node}/consumed`, { data: { key: "pending_experiment" } })).ok()).toBeTruthy();
+  // this plane is on Team: from here the page sees a workspace without it
+  await page.route("**/v1/chaos", async (r) => {
+    const real = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...real, schedule: { ...real.schedule, ee_active: false } } });
+  });
   await page.reload();
   await expect(page.getByTestId("chaos-armed")).toContainText(`not taken: ${node} — not test-bench`);
   await expect(page.getByTestId("chaos-armed")).not.toContainText(`armed: ${node}`);

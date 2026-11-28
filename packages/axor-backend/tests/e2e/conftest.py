@@ -174,6 +174,19 @@ class WebhookSink:
         raise TimeoutError(f"no matching webhook within {timeout}s; got {self.received}")
 
 
+def _team_license() -> dict[str, str]:
+    """A paid plan for the shared backend: its journeys run trees of production
+    agents, several governed nodes, which the free plan does not operate."""
+    from axor_backend.ee.license import sign_license
+    from nacl.signing import SigningKey
+
+    key = SigningKey.generate()
+    lic = sign_license({"organization": "e2e", "workspace_tier": "team",
+                        "governed_node_ceiling": 10, "self_hosted_runner": False,
+                        "expires_at": "2999-01-01", "features": []}, bytes(key).hex())
+    return {"AXOR_VENDOR_PUBKEY": key.verify_key.encode().hex(), "AXOR_LICENSE": lic}
+
+
 # ── fixtures ──────────────────────────────────────────────────────────────────
 
 @pytest.fixture(scope="session")
@@ -181,7 +194,8 @@ def backend(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Backend]:
     d = tmp_path_factory.mktemp("backend")
     # Open posture (no auth, unsigned commands) — the shared fixture for the
     # journeys that don't test auth/signing; those boot their own instance.
-    b = Backend(d / "axor.db", d / "backend.log", {"AXOR_ALLOW_UNSIGNED": "1"}).start()
+    b = Backend(d / "axor.db", d / "backend.log",
+                {"AXOR_ALLOW_UNSIGNED": "1", **_team_license()}).start()
     yield b
     b.stop()
 
