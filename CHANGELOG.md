@@ -5,6 +5,38 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.7 — 2026-11-29
+
+From a walk of the self-hosted path as a new customer.
+
+### Added
+
+- **A plan bought by card on a self-hosted install arrives by itself.** The
+  checkout carries the sha256 of a secret the install keeps
+  (`POST /v1/license/checkout`); after the payment the install fetches its
+  license with the secret (`POST /v1/license/claim`, from the page that paid
+  and from the license sweep) and renews it every period. Needs axor-billing
+  0.1.2. Before, the first license was only mailed: with no mail, the buyer
+  paid and got nothing.
+
+### Changed
+
+- **deploy/self-hosted:** `.env` carries the vendor's public key, the renewal
+  URL and usage reporting (counts only, sent only once a plan is bought);
+  compose passes the renewal settings to the backend (they never reached it);
+  `bootstrap.sh` pins the release the clone is on (it installed 0.5.0); the
+  README says how an upgrade moves the pin and how a plan is bought and
+  renewed. An install from before 0.7.7 copies the three licence lines from
+  `.env.example`.
+
+### Fixed
+
+- After paying, Pricing on a self-hosted install says the license is being
+  fetched, not that the payment provider will turn the plan on; Settings →
+  license can fetch it now; a card checkout an install is not set up for says
+  what it lacks.
+- Free: a second governed node's row names Team Workspace, not the Coding plan.
+
 ## 0.7.6 — 2026-11-29
 
 ### Changed
