@@ -2589,6 +2589,9 @@ export const api = {
     af("/v1/chaos/schedule", {
       method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
     }).then((r) => j<unknown>(r)),
+  // The tour's end: the examples leave once the workspace's own agents have reported (QA-466).
+  dropExamples: () =>
+    af("/v1/demo/examples", { method: "DELETE" }).then((r) => j<{ dropped: boolean }>(r)),
   seedProdIncident: () =>
     af("/v1/demo/seed-prod-incident", { method: "POST" }).then(
       (r) => j<{ seeded: string[]; node: string; at: string }>(r),

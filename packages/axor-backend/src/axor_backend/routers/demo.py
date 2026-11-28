@@ -382,3 +382,19 @@ async def seed_prod_incident(store: StoreDep, cache: SubgraphCacheDep) -> dict:
                                     budget_remaining=None, ts=now())
     return {"seeded": ["ex_prod_drop", "ex_prod_ok"], "node": demo.OPS_AGENT,
             "at": start.isoformat()}
+
+
+@router.delete("/examples")
+async def drop_examples(store: StoreDep, cache: SubgraphCacheDep) -> dict:
+    """The tour's end: once the workspace's own agents have reported, its
+    examples go, so the screens show only its work (QA-466). Before that the
+    examples are all there is to look at, and stay."""
+    from axor_backend.demo import DEMO_RUN_IDS
+    from axor_backend.examples import work_started
+
+    if not await work_started(store):
+        return {"dropped": False}
+    await store.drop_examples()
+    for run_id in DEMO_RUN_IDS:
+        cache.drop_run(current_org_id(), run_id)  # type: ignore[attr-defined]
+    return {"dropped": True}

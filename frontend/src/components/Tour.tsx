@@ -10,8 +10,8 @@
 // Starting it loads that side's example data first — the same one-click data
 // Home offers — so no stop is an empty page. The step is persisted: a reload
 // resumes.
-import { useCallback, useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
@@ -173,6 +173,19 @@ export default function Tour() {
   const step = stepIdx == null ? TOUR[0] : TOUR[Math.min(stepIdx, TOUR.length - 1)];
   const active = stepIdx != null;
   const [rect, setRect] = useState<DOMRect | null>(null);
+
+  // The tour ends — done, skipped, Escape or a page left: on a workspace whose
+  // own agents report, what it seeded goes with it, so the examples do not
+  // stay listed beside the team's work (QA-466). The server keeps them while
+  // there is nothing else; a viewer's refusal changes nothing.
+  const qc = useQueryClient();
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      void api.dropExamples().then((r) => { if (r.dropped) void qc.invalidateQueries(); }, () => {});
+    }
+    wasActive.current = active;
+  }, [active, qc]);
 
   // Walk the router to the step's surface. A persisted index beyond the tour
   // (an older, longer tour definition) ends cleanly instead of running off.

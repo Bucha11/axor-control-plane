@@ -56,3 +56,21 @@ test("QA-215: Settings → start tour on a coding workspace runs the coding tour
   await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
   await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Safe to ship/ })).toHaveCount(0);
 });
+
+test("QA-466: the tour's end asks the plane to take its examples away", async ({ page }) => {
+  const drops: string[] = [];
+  await page.route("**/v1/demo/examples", (route) => {
+    drops.push(route.request().method());
+    return route.fulfill({ json: { dropped: true } });
+  });
+  await setConnection(page, { mode: "adapter" });
+  await journey(page, "coding");
+  await goHash(page, "settings?tab=learn");
+  await page.getByRole("button", { name: "start tour", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "guided tour" });
+  await expect(dialog.getByText("Your coding agents, on one plane")).toBeVisible({ timeout: 15_000 });
+  expect(drops).toEqual([]);
+  await dialog.getByRole("button", { name: "skip tour" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => drops).toEqual(["DELETE"]);
+});
