@@ -2,7 +2,7 @@
 // (probe baseline). Light coverage — these are mostly static, but they must
 // render and stay on-message.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, setConnection } from "./helpers";
+import { BACKEND, goHash, seedNode, setConnection } from "./helpers";
 
 test.describe("secondary surfaces", () => {
   test("pricing states the two monetization lines", async ({ page }) => {
@@ -46,7 +46,9 @@ test.describe("secondary surfaces", () => {
       },
     });
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, "health");
+    // by link: Health otherwise opens on whichever agent is drifting, and the
+    // suite shares one backend
+    await goHash(page, "health?node=banking-assistant");
     await expect(
       page.getByText(/It answers the way it used to\.|It answers differently than it used to\./),
     ).toBeVisible();
@@ -59,6 +61,8 @@ test.describe("secondary surfaces", () => {
   // afterwards, because that is the only thing the adapter ever reads.
   test("self-heal cuts the fragments the localizer blamed", async ({ page }) => {
     const ctx = await request.newContext();
+    // the plane commands only an agent that has reported
+    await seedNode(ctx, "banking-assistant");
     await ctx.post(`${BACKEND}/v1/plane/banking-assistant/probe-report`, {
       data: {
         session_id: "sess-drift", agent_id: "banking-assistant", model: "demo",
