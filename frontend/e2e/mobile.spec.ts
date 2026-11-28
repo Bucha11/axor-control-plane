@@ -37,6 +37,36 @@ test.describe("on a phone", () => {
     await request.delete(`${B}/v1/pair/${other.token}`);
   });
 
+  test("a tree member whose incident is said in full wraps on a phone, not the page", async ({ page }) => {
+    // seen once the demo tree was live and one of its members had an incident:
+    // "a made-up result was stopped before it spread" ran the row off the screen
+    const id = (k: number) => `gov-tree-phone-${k}`;
+    const row = (node_id: string) => ({
+      node_id, example: false, example_hidden: false, desired: null, facts: [], reputation: null, probe: null,
+      profile: null, reported: { applied_version: 0, level: "NORMAL", budget_remaining: null,
+                                 updated_ts: new Date().toISOString() } });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [row(id(1)), row(id(2))] }));
+    await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [{
+      tree_run: "tr-phone", status: "running", updated_ts: new Date().toISOString(),
+      task: "Add rate limiting to the auth module", nodes: 2, agents: 2, members: [id(1), id(2)],
+      stages: [[{ node: "plan", agent: "claude-code", access: "read", runs: [{ index: 0, node_id: id(1), status: "done" }] }],
+               [{ node: "orchestrator", agent: "claude-code", access: "write",
+                  runs: [{ index: 0, node_id: id(2), status: "running" }] }]] }] } }));
+    await page.route("**/v1/incidents?*", (r) => r.fulfill({ json: {
+      items: [{ id: `made_up:${id(2)}:0`, kind: "made_up", ts: new Date().toISOString(), node_id: id(2),
+                run_id: "r-phone", seq: 1, what: "fabrication_contained", detail: "", count: 1, status: "new" }],
+      new: { made_up: 1, dangerous: 0, would_refuse: 0, refused: 0 }, needs_a_look: 1 } }));
+    // what the real one showed: "orchestrator · running · 1 call · 1 refused · <incident>"
+    await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: {
+      since: new Date().toISOString(), nodes: [id(1), id(2)].map((node_id) => ({ node_id, active_run: null, current_tool: null,
+        last_ts: new Date().toISOString(), runs: 1, calls: 1, tainted: 0, denied: 1, held: 0, lies: 0 })),
+      totals: { active: 1, runs: 2, calls: 2, tainted: 0, denied: 2, lies: 0 } } }));
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "govern");
+    await expect(page.getByTestId(`agent-row-${id(2)}`)).toContainText("a made-up result was stopped before it spread");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   for (const route of ROUTES) {
     test(`${route} fits a 390px screen`, async ({ page }) => {
       await goHash(page, route);

@@ -2249,7 +2249,9 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
     return (
       <div onClick={onPick} className="px-4 py-2 flex items-center gap-2.5" data-testid={`agent-row-${n.node_id}`}
         title={n.node_id}
-        style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11.5,
+        // what needs a look can be a whole incident in words: on a phone the
+        // row wraps rather than widening the page
+        style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11.5, flexWrap: "wrap",
                  background: selected ? "rgba(127,168,204,0.05)" : "transparent" }}>
         <Circle size={8} fill={row?.active_run ? C.green : color} color={row?.active_run ? C.green : color} />
         <span style={{ color: C.text, flex: 1, minWidth: 100 }}>{member.label}</span>
