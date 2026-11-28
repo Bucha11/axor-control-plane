@@ -181,6 +181,26 @@ test.describe("a test's receipt is the one asked for, and the one it was (QA-380
     await expect(page.getByTestId("no-such-run")).toContainText("nosuch_case");
   });
 
+  test("QA-380: a run whose start answers after a link was followed does not take the link's place", async ({ page }) => {
+    // an earlier example receipt shows at once; this run's start is still out
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route("**/axor/runs", async (r) => {
+      if (r.request().method() === "POST") await held;
+      return r.fallback();
+    });
+    await setConnection(page, { mode: "demo" });
+    await goHash(page, "catch");
+    await page.getByRole("button", { name: /Run the test/ }).click();
+    await page.evaluate(() => { window.location.hash = "#/catch/nosuch_case"; });
+    await expect(page.getByTestId("no-such-run")).toContainText("nosuch_case");
+    const started = page.waitForResponse((r) => r.url().endsWith("/axor/runs") && r.request().method() === "POST");
+    release();
+    await started;
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("no-such-run")).toContainText("nosuch_case");
+  });
+
   test("QA-381: before your own agent has run, the example's receipt is not shown as yours", async ({ page }) => {
     // on the example first (kept across the reload below, unlike setConnection)
     await page.addInitScript(() => {

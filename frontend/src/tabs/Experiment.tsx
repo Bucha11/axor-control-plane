@@ -126,6 +126,9 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
   // another run opened by link: it is what is shown, not the one just made
   // here (QA-380)
   useEffect(() => { if (runId) setActiveRun(null); }, [runId]);
+  // what is open now, for a run whose start answers after a link was followed
+  const openLink = useRef(runId);
+  openLink.current = runId;
   // A run armed in this view is never stood in for by an older one: until it
   // lands, there is no receipt — not someone else's. A run asked for by link
   // is that run or none: an unknown id showed another real run (QA-380).
@@ -194,7 +197,8 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
       return api.startRun("tool-deprivation", [{ tool: armedTool, mode: faultMode }], "proxy", manifests);
     },
     onSuccess: (r: StartRunResult) => {
-      setActiveRun(r.run_id);
+      // a link followed while it started stays what is shown (QA-380)
+      if (!openLink.current) setActiveRun(r.run_id);
       setLiveEvents([]);
       setSimulateNote(null);
       if (mode === "demo") {
