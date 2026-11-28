@@ -32,6 +32,14 @@ WORK_STARTED = "workspace_work_started"
 _DEMO_NODE = re.compile(r"governed-[0-9a-f]{6}|gov-tree-[0-9a-f]{4}-(orch|research|scraper)")
 
 
+_DEMO_TREE = re.compile(r"gov-tree-[0-9a-f]{4}")
+
+
+def is_demo_tree(tree_run: str) -> bool:
+    """The demo tree's own tree run (the snapshot its three nodes post)."""
+    return bool(_DEMO_TREE.fullmatch(tree_run))
+
+
 def is_real_node(node_id: str) -> bool:
     # a skill dry run is the product trying a skill, not the team's agents at work
     return (not is_example_node(node_id) and not node_id.startswith("skill-try.")

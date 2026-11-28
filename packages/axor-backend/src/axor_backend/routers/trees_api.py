@@ -14,6 +14,8 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, Request
 
+from axor_backend.examples import is_demo_tree
+
 router = APIRouter(prefix="/v1/trees", tags=["trees"])
 
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
@@ -40,7 +42,9 @@ async def put_tree(tree_run: str, body: dict, request: Request) -> None:
 
 @router.get("")
 async def list_trees(request: Request, limit: int = 50) -> dict:
-    return {"trees": await request.app.state.store.list_tree_runs(max(1, min(limit, 200)))}
+    trees = await request.app.state.store.list_tree_runs(max(1, min(limit, 200)))
+    # the proxy's demo tree says what it is, beside the workspace's own
+    return {"trees": [{**t, "demo": is_demo_tree(t["tree_run"])} for t in trees]}
 
 
 @router.get("/{tree_run}")
@@ -48,4 +52,4 @@ async def get_tree(tree_run: str, request: Request) -> dict:
     found = await request.app.state.store.get_tree_run(tree_run)
     if found is None:
         raise HTTPException(404, f"no tree run {tree_run!r}")
-    return found
+    return {**found, "demo": is_demo_tree(tree_run)}

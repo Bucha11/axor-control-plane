@@ -312,8 +312,65 @@ class _TreeNodeSession(PlaneSession):
                 child._stop_subtree()
 
 
+class _TreeReport:
+    """The demo tree's snapshot on #/trees, as `axor-wrap tree run` posts its
+    own: the three nodes in spawn order, each run's state as its session has
+    it. Posted when that changes and every half minute (a running tree silent
+    for ten minutes reads as quiet); "done" when the demo ends. Only uploaded,
+    the tree was on the plane but not among the trees (#/trees said "no tree
+    runs yet")."""
+
+    def __init__(self, base: str, tree_run: str, sessions: dict[str, PlaneSession],
+                 ingest_key: str | None) -> None:
+        self.url = f"{base}/v1/trees/{tree_run}"
+        self.sessions = sessions
+        self.headers = {"Authorization": f"Bearer {ingest_key}"} if ingest_key else {}
+        self.seq = 0
+
+    def _status(self, session: PlaneSession, ended: bool) -> str:
+        return ("stopped" if session.stopped else "ok" if ended
+                else "paused" if session.paused else "running")
+
+    def snapshot(self, ended: bool = False) -> dict[str, Any]:
+        roles = (("orch", "orchestrator", "text"), ("research", "researcher", "findings"),
+                 ("scraper", "scraper", "findings"))
+        nodes = {name: {"agent": "axor-core", "model": "", "count": 1,
+                        "access": "write" if role == "orch" else "read", "out": out,
+                        "after": [prev] if prev else [],
+                        "runs": [{"index": 0, "node_id": self.sessions[role].node_id,
+                                  "status": self._status(self.sessions[role], ended)}]}
+                 for (role, name, out), prev in zip(
+                     roles, [None, "orchestrator", "researcher"], strict=True)}
+        root = self.sessions["orch"]
+        return {"task": "Demo tree: a web result carried two hops, its export refused "
+                        "at the orchestrator",
+                "status": "stopped" if root.stopped else "done" if ended
+                else "paused" if root.paused else "running",
+                "stages": [["orchestrator"], ["researcher"], ["scraper"]],
+                "nodes": nodes, "items": [], "flow": {}, "excised": [], "seq": self.seq}
+
+    async def post(self, ended: bool = False) -> None:
+        self.seq += 1
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            (await client.post(self.url, json=self.snapshot(ended),
+                               headers=self.headers)).raise_for_status()
+
+    async def loop(self, stop: asyncio.Event) -> None:
+        said, since = None, 0.0
+        while not stop.is_set():
+            now = self.snapshot()
+            key = (now["status"], [n["runs"][0]["status"] for n in now["nodes"].values()])
+            if key != said or since >= 30.0:
+                with contextlib.suppress(httpx.HTTPError):
+                    await self.post()
+                    said, since = key, 0.0
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), 1.0)
+            since += 1.0
+
+
 async def _keep_live(base: str, sessions: list[PlaneSession], ingest_key: str | None,
-                     ttl_seconds: float) -> None:
+                     ttl_seconds: float, tree: _TreeReport | None = None) -> None:
     """Keep demo nodes live on the plane for the TTL: each heartbeats and takes
     its desired state, so pause and stop reach it. With the same credential the
     trace was uploaded with: without it every heartbeat got a 401 on a plane
@@ -335,6 +392,8 @@ async def _keep_live(base: str, sessions: list[PlaneSession], ingest_key: str | 
                 client.heartbeat_loop(stop, level_fn=_level(session))))
         for client, session in clients:
             await client.flush(level=_level(session)())  # first heartbeat → in Control now
+        if tree is not None:
+            tasks.append(asyncio.create_task(tree.loop(stop)))
         await asyncio.wait_for(stop.wait(), ttl_seconds)
     except TimeoutError:
         pass
@@ -344,6 +403,9 @@ async def _keep_live(base: str, sessions: list[PlaneSession], ingest_key: str | 
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
+        if tree is not None:
+            with contextlib.suppress(httpx.HTTPError):
+                await tree.post(ended=True)
 
 
 async def spawn_governed_node(
@@ -639,8 +701,10 @@ async def spawn_governed_tree(
                 headers=headers,
             )).raise_for_status()
     sessions = _tree_sessions(ids)
-    task = asyncio.create_task(_keep_live(base, list(sessions.values()), ingest_key, ttl_seconds))
-    return {"run_id": run_id, "nodes": ids, "denials": denials,
+    tree = _TreeReport(base, prefix, sessions, ingest_key)
+    task = asyncio.create_task(_keep_live(base, list(sessions.values()), ingest_key, ttl_seconds,
+                                          tree))
+    return {"run_id": run_id, "nodes": ids, "denials": denials, "tree_run": prefix,
             "events": len(lines), "ttl_seconds": ttl_seconds,
             "leaves_at": datetime.fromtimestamp(
                 datetime.now(UTC).timestamp() + ttl_seconds, UTC).isoformat(),

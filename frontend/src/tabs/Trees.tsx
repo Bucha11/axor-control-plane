@@ -56,7 +56,10 @@ function TreeList() {
               <tr key={t.tree_run} style={{ borderBottom: `1px solid ${C.line}`, cursor: "pointer" }}
                 onClick={() => navigate(`trees/${encodeURIComponent(t.tree_run)}`)}>
                 <td style={{ padding: "7px 6px", color: STATUS_COLOR[t.status] ?? C.dim }}>● {t.status}</td>
-                <td style={{ padding: "7px 6px", color: C.text }}>{t.task}</td>
+                <td style={{ padding: "7px 6px", color: C.text }}>
+                  {t.demo && <span data-testid={`tree-demo-${t.tree_run}`} style={{ color: C.steel, marginRight: 8 }}>demo</span>}
+                  {t.task}
+                </td>
                 <td style={{ padding: "7px 6px", color: C.mut }}>{t.nodes} nodes · {t.agents} agent runs</td>
                 <td style={{ padding: "7px 6px", color: C.dim }}>{t.tree_run}</td>
               </tr>
@@ -127,6 +130,11 @@ function TreeView({ treeRun }: { treeRun: string }) {
         {t.quiet && (
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
             nothing from it since {new Date(t.updated_ts).toLocaleTimeString()} — its process ended without a last word
+          </span>
+        )}
+        {t.demo && (
+          <span data-testid="tree-demo" style={{ fontFamily: MONO, fontSize: 11, color: C.steel }}>
+            the demo tree — operate its nodes among your agents
           </span>
         )}
         {example ? (

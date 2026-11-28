@@ -1511,6 +1511,8 @@ export interface TreeSummary {
   stages?: TreeStageNode[][];
   // running, but it has said nothing for a while (its process died)
   quiet?: boolean;
+  // the proxy's demo tree, not the workspace's own
+  demo?: boolean;
 }
 // What the plan lets the plane show and operate for coding agents: the free
 // rung keeps one developer and one agent family; sessions and tree runs past
@@ -1545,6 +1547,7 @@ export interface TreeItem {
 export interface TreeRun {
   tree_run: string; status: "running" | "paused" | "stopped" | "done" | "failed"; updated_ts: string; task: string;
   quiet?: boolean;
+  demo?: boolean;
   stages: string[][];
   nodes: Record<string, TreeNode>;
   items: TreeItem[];

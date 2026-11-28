@@ -37,3 +37,18 @@ test.describe("governed tree (real runtime path)", () => {
     await expect(sub.getByText("CONTAINED · intra")).toBeVisible();
   });
 });
+
+test("the demo tree is listed on #/trees, named the demo", async ({ page }) => {
+  const ctx = await request.newContext();
+  const spawned = await ctx.post(`${PROXY}/axor/governed/spawn-tree`);
+  expect(spawned.ok()).toBeTruthy();
+  const { tree_run } = await spawned.json();
+  await ctx.dispose();
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "trees");
+  await expect(page.getByTestId(`tree-demo-${tree_run}`)).toHaveText("demo", { timeout: 15_000 });
+  await page.getByTestId(`tree-demo-${tree_run}`).click();
+  await expect(page.getByTestId("tree-demo")).toContainText("the demo tree");
+  await expect(page.getByTestId("tree-node-orchestrator")).toBeVisible();
+  await expect(page.getByTestId("tree-node-scraper")).toBeVisible();
+});

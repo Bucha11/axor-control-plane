@@ -51,7 +51,7 @@ async def test_a_tree_run_is_posted_replaced_and_listed(client: httpx.AsyncClien
                            [{"node": "impl", "agent": "", "access": "", "count": 1, "runs": []}]],
                        "updated_ts": listed[0]["updated_ts"], "task": "Add rate limiting",
                        "nodes": 2, "agents": 1, "members": ["node_a"],
-                       "agent_families": ["claude-code", "codex"]}]
+                       "agent_families": ["claude-code", "codex"], "demo": False}]
 
 
 async def test_a_late_snapshot_does_not_undo_a_newer_one(client: httpx.AsyncClient) -> None:
