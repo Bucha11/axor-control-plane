@@ -1252,6 +1252,9 @@ export function renewSession(): Promise<boolean> {
 // presenting it again. Identity's short grace for the same token is the net
 // under this, for a tab that misses the message.
 type Rotation = { from: string; access: string; refresh: string; email: string };
+// A tab that got the lock may not have run the message yet that names what it
+// holds as exchanged, so before presenting a token it asks the others once.
+type Ask = { ask: string };
 const rotations = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("axor-refresh") : null;
 const rotated = new Map<string, Rotation>();
 
@@ -1270,7 +1273,33 @@ function remember(r: Rotation): void {
   if (rotated.size > 8) rotated.delete(rotated.keys().next().value as string);
 }
 
-rotations?.addEventListener("message", (e: MessageEvent<Rotation>) => {
+const ASK_MS = 250;
+
+/** What another tab exchanged this token for, if one did — asked over the
+ *  channel, answered by a tab that remembers it, or nothing after ASK_MS. */
+function askOthers(fp: string): Promise<Rotation | undefined> {
+  if (!rotations) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const done = (r: Rotation | undefined) => {
+      clearTimeout(timer);
+      rotations.removeEventListener("message", onAnswer);
+      resolve(r);
+    };
+    const onAnswer = (e: MessageEvent<Rotation | Ask>) => {
+      if ("from" in e.data && e.data.from === fp) done(e.data);
+    };
+    const timer = setTimeout(() => done(rotated.get(fp)), ASK_MS);
+    rotations.addEventListener("message", onAnswer);
+    rotations.postMessage({ ask: fp } satisfies Ask);
+  });
+}
+
+rotations?.addEventListener("message", (e: MessageEvent<Rotation | Ask>) => {
+  if ("ask" in e.data) {
+    const known = rotated.get(e.data.ask);
+    if (known) rotations.postMessage(known);
+    return;
+  }
   const r = e.data;
   if (!r?.from) return;
   remember(r);
@@ -1300,7 +1329,7 @@ async function refreshSession(staleToken: string | null): Promise<boolean> {
       const presented = useApp.getState().refreshToken;
       if (presented !== held) return { taken: true as const };
       const fp = await fingerprint(presented);
-      const known = fp ? rotated.get(fp) : undefined;
+      const known = fp ? rotated.get(fp) ?? await askOthers(fp) : undefined;
       if (known) return { taken: false as const, next: { access_token: known.access, refresh_token: known.refresh,
                                                           user: { email: known.email } } };
       const next = await refresh(presented, (w) => { why = w; });
