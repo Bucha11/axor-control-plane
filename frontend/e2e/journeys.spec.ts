@@ -423,6 +423,8 @@ test("free plan: a second governed node is shown, protected, and not operated", 
   await goHash(page, "govern");
   const row = page.getByTestId(`agent-row-${node}`);
   await expect(row.getByTestId("plan-lock")).toContainText("second governed node");
+  await expect(row).toContainText("operated on Team Workspace");
+  await expect(row).not.toContainText("Coding plan");
   await row.click();
   const card = page.getByTestId("plan-lock-card");
   await expect(card).toContainText("the free plan operates one");

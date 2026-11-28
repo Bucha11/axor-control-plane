@@ -297,9 +297,11 @@ async def license_sweep_once(state: Any) -> None:  # noqa: ANN401
     governed node is a safety surface, and safety never checks a license.
     """
     from axor_backend.licensing import (
+        claim_once,
         notify_expiring,
         renew_once,
         renewal_due,
+        stored_license,
         warn_over_ceiling,
     )
 
@@ -313,6 +315,11 @@ async def license_sweep_once(state: Any) -> None:  # noqa: ANN401
             with contextlib.suppress(Exception):
                 if await renewal_due(state, org):
                     await renew_once(state, org)
+            # a self-hosted checkout paid with the page closed: its license is
+            # fetched here, on the next sweep, as well as by the page
+            with contextlib.suppress(Exception):
+                if stored_license(state, org) is None:
+                    await claim_once(state, org)
             with contextlib.suppress(Exception):
                 await notify_expiring(state, org)
             with contextlib.suppress(Exception):

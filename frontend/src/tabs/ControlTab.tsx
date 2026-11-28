@@ -2328,7 +2328,9 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
       </div>
       {locked ? (!folded && (
         <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 4, marginLeft: 18 }}>
-          protected by its hooks · shown and operated on the Coding plan
+          {locked.includes("governed_node")
+            ? "protected: its calls are checked · operated on Team Workspace"
+            : "protected by its hooks · shown and operated on the Coding plan"}
         </div>
       )) : (
       <div className="flex gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, marginTop: 4, marginLeft: 18 }}>

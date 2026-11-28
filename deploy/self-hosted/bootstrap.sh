@@ -41,12 +41,16 @@ command -v docker >/dev/null || {
     exit 1
 }
 
+# The release this clone is on (the images are published per release tag).
+RELEASE=$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')
+RELEASE=${AXOR_TAG:-${RELEASE:-latest}}
+
 if [ -e .env ]; then
     echo ".env exists — keeping it (delete it to regenerate secrets)"
 else
     umask 077
     secret() { openssl rand -hex 24; }
-    IMAGE="${AXOR_IMAGE:-ghcr.io/bucha11/axor-platform}:${AXOR_TAG:-0.4.0}"
+    IMAGE="${AXOR_IMAGE:-ghcr.io/bucha11/axor-platform}:$RELEASE"
     echo "generating the identity signing key…"
     PEM=$(docker run --rm --entrypoint python "$IMAGE" \
         -c "from axor_identity.keys import generate_pem; print(generate_pem())")
@@ -58,6 +62,7 @@ else
         -e "s|^AXOR_API_TOKEN=.*|AXOR_API_TOKEN=$(secret)|" \
         -e "s|^AXOR_PROXY_TOKEN=.*|AXOR_PROXY_TOKEN=$(secret)|" \
         -e "s|^AXOR_LAB_CONTROL_TOKEN=.*|AXOR_LAB_CONTROL_TOKEN=$(secret)|" \
+        -e "s|^AXOR_TAG=.*|AXOR_TAG=$RELEASE|" \
         -e "/^AXOR_IDENTITY_SIGNING_KEY=/d" \
         .env.example > .env
     printf 'AXOR_IDENTITY_SIGNING_KEY="%s"\n' "$PEM" >> .env

@@ -460,6 +460,12 @@ async def renew_once(state: Any, org: str, *, fetch: Any = None) -> bool:  # noq
         return False
     if not raw:
         return False
+    return await _install_fetched(state, org, raw, current)
+
+
+async def _install_fetched(state: Any, org: str, raw: str, current: Any) -> bool:  # noqa: ANN401
+    """Verify, store and hand on a license the vendor sent. True when installed.
+    Never raises: the license in force stays as it was on any failure."""
     try:
         new = verify_license_str(raw, state.config.vendor_pubkey)
     except Exception as exc:  # noqa: BLE001 - untrusted response
@@ -479,9 +485,73 @@ async def renew_once(state: Any, org: str, *, fetch: Any = None) -> bool:  # noq
     # Only after it is persisted: an in-memory entitlement the next restart
     # forgets is worse than not having renewed.
     state.licenses[org] = new
-    log.info("license for org %s renewed through %s", org, new.expires_at)
+    log.info("license for org %s installed through %s", org, new.expires_at)
     await tell_identity(state.config, org, raw)
     return True
+
+
+CLAIM_SETTING = "license_claim_secret"
+
+
+def card_checkout_blocker(config: Any) -> str | None:  # noqa: ANN401
+    """Why this self-hosted install cannot buy a plan by card, or None.
+
+    Its license comes from the vendor's billing service: fetched once after
+    the payment (the claim), then renewed every period with the closed month's
+    usage, which is what a card plan is billed from."""
+    if config.hosted:
+        return None
+    if not config.vendor_pubkey:
+        return "set AXOR_VENDOR_PUBKEY (see .env.example) — without it no license can be checked"
+    if not config.license_renewal_url:
+        return "set AXOR_LICENSE_RENEWAL_URL (see .env.example) — the license comes from there"
+    if not config.usage_reporting:
+        return ("set AXOR_USAGE_REPORTING=1 — a card plan is billed from the month's "
+                "developer and node counts")
+    return None
+
+
+async def claim_secret(state: Any, *, create: bool) -> str | None:  # noqa: ANN401
+    """The secret whose sha256 a self-hosted checkout carries: whoever holds it
+    fetches the license that checkout paid for, and it never leaves this
+    install until the fetch."""
+    import secrets  # noqa: PLC0415
+
+    held = await state.store.get_setting(CLAIM_SETTING)
+    if held or not create:
+        return str(held) if held else None
+    fresh = secrets.token_urlsafe(32)
+    await state.store.set_setting(CLAIM_SETTING, fresh)
+    return fresh
+
+
+async def claim_once(state: Any, org: str) -> bool:  # noqa: ANN401
+    """Fetch the license a self-hosted checkout paid for. True when installed.
+    Never raises; nothing to claim, a payment not in yet, or an unreachable
+    vendor are all False."""
+    config = state.config
+    if config.hosted or card_checkout_blocker(config):
+        return False
+    secret = await claim_secret(state, create=False)
+    if not secret:
+        return False
+    current = stored_license(state, org)
+    url = config.license_renewal_url.rstrip("/").removesuffix("/v1/renewal") + "/v1/claim"
+    try:
+        import httpx  # noqa: PLC0415
+
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.post(url, json={"org": expected_org(config, org), "claim": secret})
+        if r.status_code == 204:
+            return False
+        r.raise_for_status()
+        raw = (r.json() or {}).get("license_json")
+    except Exception as exc:  # noqa: BLE001 - the vendor's billing being down is not ours
+        log.warning("license claim for org %s failed: %s", org, exc)
+        return False
+    if not raw:
+        return False
+    return await _install_fetched(state, org, str(raw), current)
 
 
 async def tell_identity(config: Any, org: str, license_json: str) -> None:  # noqa: ANN401

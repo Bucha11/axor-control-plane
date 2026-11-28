@@ -2370,6 +2370,15 @@ export const api = {
     af("/v1/license/plan", { method: "POST", headers: { "content-type": "application/json" },
                              body: JSON.stringify({ tier }) })
       .then((r) => j<{ from: string; to: string }>(r)),
+  // what a card checkout opened here carries — self-hosted, the hash of the
+  // install's claim secret, so the license it pays for comes back here
+  licenseCheckout: () =>
+    af("/v1/license/checkout", { method: "POST" })
+      .then((r) => j<{ org: string; hosted: boolean; claim: string | null }>(r)),
+  // self-hosted: fetch the license a checkout paid for, now
+  licenseClaim: () =>
+    af("/v1/license/claim", { method: "POST" })
+      .then((r) => j<{ installed: boolean; active: boolean }>(r)),
   licenseStatus: () =>
     af("/v1/license/status").then((r) =>
       j<{
@@ -2389,6 +2398,10 @@ export const api = {
         usage_reporting?: boolean;
         // the vendor's own hosted plane (AXOR_HOSTED)
         hosted?: boolean;
+        // self-hosted: what is still missing before a plan can be bought by card
+        card_checkout_blocker?: string | null;
+        // self-hosted: a checkout was opened here and no license fetched yet
+        claim_open?: boolean;
         organization?: string;
         workspace_tier?: string;
         governed_node_ceiling?: number;

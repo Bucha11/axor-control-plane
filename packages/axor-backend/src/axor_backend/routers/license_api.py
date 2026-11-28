@@ -54,7 +54,10 @@ from axor_backend.licensing import (
     active_license,
     billing_month,
     binding_error,
+    card_checkout_blocker,
     ceiling_status,
+    claim_once,
+    claim_secret,
     days_until,
     expected_org,
     license_payload,
@@ -138,6 +141,41 @@ async def change_plan(body: dict, request: Request, state: StateDep, store: Stor
         raise HTTPException(r.status_code if r.status_code < 500 else 502, str(detail))
     await audit.record(store, request, "plan_change_requested", tier)
     return r.json()
+
+
+@router.post("/checkout")
+async def checkout(state: StateDep, config: ConfigDep, principal: PrincipalDep) -> dict:
+    """What a card checkout opened here carries: the organization a license
+    must name, whether this is the vendor's hosted plane, and — self-hosted —
+    the sha256 of this install's claim secret, so that the license the payment
+    buys can be fetched by this install and by no one who merely knows its
+    name. The owner's: the plan is what the workspace pays."""
+    import hashlib  # noqa: PLC0415
+
+    from axor_backend import permissions
+
+    permissions.require_admin(principal)
+    org = expected_org(config, current_org_id())
+    if not config.hosted:
+        blocker = card_checkout_blocker(config)
+        if blocker:
+            raise HTTPException(409, blocker)
+        secret = await claim_secret(state, create=True)
+        claim = hashlib.sha256(str(secret).encode()).hexdigest()
+        return {"org": org, "hosted": False, "claim": claim}
+    return {"org": org, "hosted": True, "claim": None}
+
+
+@router.post("/claim")
+async def claim(state: StateDep, principal: PrincipalDep) -> dict:
+    """Fetch the license a self-hosted checkout paid for, now. The sweep does
+    it too; this is the page that just paid, not waiting for it."""
+    from axor_backend import permissions
+
+    permissions.require_admin(principal)
+    org = current_org_id()
+    installed = await claim_once(state, org)
+    return {"installed": installed, "active": active_license(state, org) is not None}
 
 
 @router.post("/verify")
@@ -233,9 +271,15 @@ async def license_status(state: StateDep, config: ConfigDep) -> dict:
         # something about the customer.
         "usage_reporting": bool(config.usage_reporting),
         # the vendor's hosted plane (AXOR_HOSTED): where a card checkout's
-        # license is delivered — installed here, or mailed to an install
+        # license is delivered — installed here, or fetched by an install
         "hosted": bool(config.hosted),
+        # a self-hosted install: what it still needs before a plan can be
+        # bought by card here (None: nothing)
+        "card_checkout_blocker": card_checkout_blocker(config),
     }
+    if not config.hosted and held is None:
+        # a checkout was opened here and its license has not been fetched yet
+        base["claim_open"] = bool(await claim_secret(state, create=False))
     if lic is None:
         # An expired license is still held, and saying so is the difference
         # between "renew this" and "buy one".

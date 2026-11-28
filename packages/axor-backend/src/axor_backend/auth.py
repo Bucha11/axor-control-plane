@@ -249,6 +249,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/license/verify", "admin"),
     # changing the plan the workspace pays for is the owner's, like its license
     ("/v1/license/plan", "admin"),
+    ("/v1/license/checkout", "admin"),
+    ("/v1/license/claim", "admin"),
     # which agent family the free plan keeps: a workspace decision
     ("/v1/license/agent-family", "operate"),
     ("/v1/license/seat-cap", "operate"),   # the workspace's limit on developer seats

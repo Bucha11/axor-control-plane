@@ -64,12 +64,14 @@ function load(): Promise<PaddleJs> {
 }
 
 export async function openCheckout(priceId: string, org: string, hosted: boolean, email?: string,
-                                   completed?: () => void): Promise<void> {
+                                   completed?: () => void, claim?: string | null): Promise<void> {
   const paddle = await load();
   onCompleted = completed ?? null;
   paddle.Checkout.open({
     items: [{ priceId, quantity: 1 }],
-    customData: { org, hosted },
+    // a self-hosted install's claim: the hash of a secret it keeps, with which
+    // it alone fetches the license this payment buys
+    customData: { org, hosted, ...(claim ? { claim } : {}) },
     // the signed-in address, so nobody types it again (QA-014)
     ...(email ? { customer: { email } } : {}),
   });
