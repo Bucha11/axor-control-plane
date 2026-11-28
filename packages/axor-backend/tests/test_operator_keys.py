@@ -60,6 +60,14 @@ async def client(tmp_path: pathlib.Path,
             yield c
 
 
+async def _report(c: httpx.AsyncClient, h: dict, node: str) -> None:
+    """The agent heartbeats: a command goes only to one that reported."""
+    r = await c.post(f"/v1/plane/{node}/telemetry", headers=h, json={
+        "run_id": f"{node}-hb", "events": [{"seq": 0, "kind": "heartbeat", "payload": {
+            "applied_version": 0, "level": "NORMAL"}}]})
+    assert r.status_code < 300, r.text
+
+
 async def _register(c: httpx.AsyncClient, h: dict, k: Ed25519PrivateKey) -> dict:
     r = await c.post("/v1/operators", headers=h, json={"pubkey": _pub(k), "label": "laptop"})
     assert r.status_code == 201, r.text
@@ -73,6 +81,7 @@ async def test_a_browser_key_signs_commands_and_the_signature_reaches_the_node(
     op = (await _register(client, ada, k))["operator_id"]
     assert op == f"ada@acme.io#{_pub(k)[:8]}"
     node = "agent-1"
+    await _report(client, ada, node)
     # once a browser key exists, the plane asks commands for a signature
     r = await client.post(f"/v1/plane/{node}/command", headers=ada,
                           json={"version": 1, "state": {"paused": True}})
@@ -146,6 +155,7 @@ async def test_qa173_a_revoked_key_is_said_revoked_and_its_vouch_is_withdrawn(
     assert revoke.status_code == 200
     ts = "2026-11-27T19:00:00Z"
     sig = ka.sign(signed_payload("agent-9", 1, {"paused": False}, ts)).hex()
+    await _report(client, ada, "agent-9")
     r = await client.post("/v1/plane/agent-9/command", headers=ada, json={
         "version": 1, "state": {"paused": False}, "operator": a, "timestamp": ts, "sig": sig})
     assert r.status_code == 403
@@ -169,6 +179,7 @@ async def test_connect_is_told_whether_unsigned_commands_are_taken(
                                      base_url="http://cp.test") as c:
             got = (await c.get("/v1/coding/operator-keys", headers=ada)).json()
             assert got["keys"] == {} and got["unsigned_commands"] is False
+            await _report(c, ada, "agent-1")
             r = await c.post("/v1/plane/agent-1/command", headers=ada,
                              json={"version": 1, "state": {"paused": True}})
             assert r.status_code == 403

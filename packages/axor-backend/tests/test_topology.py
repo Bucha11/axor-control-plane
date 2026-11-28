@@ -57,6 +57,13 @@ async def signed_client(
             yield c
 
 
+async def _report(c: httpx.AsyncClient, node: str) -> None:
+    """The node heartbeats: a command goes only to one that reported."""
+    r = await c.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-hb", "events": [
+        {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
+    assert r.status_code < 300, r.text
+
+
 async def test_topology_derives_from_tree_run(open_client: httpx.AsyncClient) -> None:
     await open_client.post("/v1/demo/seed-tree-run")
     topo = (await open_client.get("/v1/plane/topology")).json()
@@ -116,6 +123,7 @@ async def test_cascade_stop_unsigned_keeps_bfs_fallback(
     for nid, state in (("root-n", {"paused": False}),
                        ("child-n", {"parent": "root-n"})):
         v = 1
+        await _report(open_client, nid)
         await open_client.post(f"/v1/plane/{nid}/command",
                                json={"version": v, "state": state})
     r = (await open_client.post("/v1/plane/root-n/cascade-stop")).json()
@@ -130,6 +138,7 @@ async def test_cascade_stop_signed_is_one_root_command(
     subtree root — the tree distributes it (spec v2 Ch.4 §6). The 409 that
     used to block signed cascade is gone."""
     ts = datetime.now(UTC).isoformat()
+    await _report(signed_client, "tree-orch")
     delta = {"stopped": True, "cascade": True}
     sig = signing_key.sign(
         signed_payload("tree-orch", 1, delta, ts)
@@ -151,6 +160,7 @@ async def test_cascade_stop_signed_is_one_root_command(
 async def test_cascade_stop_signed_rejects_bad_signature(
     signed_client: httpx.AsyncClient,
 ) -> None:
+    await _report(signed_client, "tree-orch")
     r = await signed_client.post(
         "/v1/plane/tree-orch/cascade-stop",
         json={"version": 1, "operator": OP, "timestamp": "t", "sig": "00" * 64},

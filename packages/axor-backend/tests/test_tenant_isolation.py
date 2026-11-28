@@ -133,6 +133,11 @@ async def test_two_orgs_may_run_a_node_of_the_same_name(
     org out of that name."""
     org_a, org_b = _tok(priv, "org_a"), _tok(priv, "org_b")
     for token, paused in ((org_a, True), (org_b, False)):
+        # each org's own orchestrator reported: a command goes only to one that did
+        r = await client.post("/v1/plane/orchestrator/telemetry", headers=_bearer(token), json={
+            "run_id": "orchestrator-hb", "events": [{"seq": 0, "kind": "heartbeat", "payload": {
+                "applied_version": 0, "level": "NORMAL"}}]})
+        assert r.status_code < 300, r.text
         r = await client.post(
             "/v1/plane/orchestrator/command", headers=_bearer(token),
             json={"version": 1, "state": {"paused": paused}, "operator": "op",

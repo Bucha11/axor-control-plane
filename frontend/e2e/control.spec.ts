@@ -328,9 +328,7 @@ test.describe("cross-session reputation", () => {
   test("a node's sentinel verdict reaches the graph and names its facts", async ({ page }) => {
     const ctx = await request.newContext();
     // the node exists on the plane
-    await ctx.post(`${BACKEND}/v1/plane/${NODE}/command`, {
-      data: { version: 1, state: { paused: false }, operator: "op_ui", timestamp: "", sig: "" },
-    });
+    await seedNode(ctx, NODE);
     // its own sentinel posts what it found across sessions. The payload is a
     // REAL snapshot recorded from axor-sentinel (e2e/fixtures), not one this
     // test assembles: the checksum covers a canonical serialisation of the
@@ -356,9 +354,7 @@ test.describe("cross-session reputation", () => {
 
   test("a node with no sentinel says so instead of reading clean", async ({ page }) => {
     const ctx = await request.newContext();
-    await ctx.post(`${BACKEND}/v1/plane/unwatched-node/command`, {
-      data: { version: 1, state: { paused: false }, operator: "op_ui", timestamp: "", sig: "" },
-    });
+    await seedNode(ctx, "unwatched-node");
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "control");
     await page.getByRole("button", { name: "graph" }).click();

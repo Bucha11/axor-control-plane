@@ -46,7 +46,15 @@ async def client(tmp_path: pathlib.Path) -> httpx.AsyncClient:
         transport=httpx.ASGITransport(app=app), base_url="http://backend.test"
     ) as c, app.router.lifespan_context(app):
         c._app = app  # type: ignore[attr-defined]
+        # the node reported: a command goes only to one that did
+        await _report(c, "n1")
         yield c
+
+
+async def _report(c: httpx.AsyncClient, node: str) -> None:
+    r = await c.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-hb", "events": [
+        {"seq": 0, "kind": "heartbeat", "payload": {"applied_version": 0, "level": "NORMAL"}}]})
+    assert r.status_code < 300, r.text
 
 
 async def _command(c: httpx.AsyncClient, node: str, version: int,
@@ -166,6 +174,7 @@ class TestAnUnsignedWriteDoesNotBorrowASignature:
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://t",
         ) as c, app.router.lifespan_context(app):
+            await _report(c, "n1")
             r = await c.post("/v1/plane/n1/command", json={
                 "state": {"paused": True}, "version": 1,
                 "operator": "whoever", "timestamp": TS, "sig": "made-up",

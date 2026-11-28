@@ -3,7 +3,7 @@
 // authority. The opaque peer node renders in the graph lens with the denied
 // edge flash.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 const AGENT_PY = [
   "from langchain_core.tools import tool",
@@ -58,9 +58,7 @@ test.describe("inter-federation peers", () => {
     const ctx = await request.newContext();
     await ctx.post(`${BACKEND}/v1/demo/seed-tree-run`);
     const nid = uniqueNode("peer-live");
-    await ctx.post(`${BACKEND}/v1/plane/${nid}/command`, {
-      data: { version: 1, state: { paused: false } },
-    });
+    await seedNode(ctx, nid);
     await ctx.dispose();
 
     await setConnection(page, { mode: "adapter" });

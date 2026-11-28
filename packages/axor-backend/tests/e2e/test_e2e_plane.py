@@ -74,6 +74,7 @@ async def test_desired_sse_delivers_the_command_delta_live(
             })
             assert r.status_code == 202
 
+    await http.post(f"/v1/plane/{node}/telemetry", json=_heartbeat(node))
     task = asyncio.create_task(push())
     delta = await read_sse(http, f"/v1/plane/{node}/desired", want_event="delta", read_timeout=10.0)
     await task
@@ -85,6 +86,7 @@ async def test_cascade_stop_walks_the_subtree(http: httpx.AsyncClient) -> None:
     # parent ← child topology via each node's desired `parent`.
     for node, parent in [("casc-root", None), ("casc-child", "casc-root")]:
         state = {"parent": parent} if parent else {"alive": True}
+        await http.post(f"/v1/plane/{node}/telemetry", json=_heartbeat(node))
         await http.post(f"/v1/plane/{node}/command", json={
             "version": 1, "state": state,
             "operator": OP, "timestamp": datetime.now(UTC).isoformat(), "sig": "",
@@ -116,6 +118,7 @@ async def test_signed_command_verified_over_the_wire(signed_backend: Backend) ->
     good_sig = key.sign(signed_payload(node, 1, state, ts)).signature.hex()
 
     async with httpx.AsyncClient(base_url=signed_backend.url, timeout=10.0) as c:
+        await c.post(f"/v1/plane/{node}/telemetry", json=_heartbeat(node))
         # An unsigned command is refused when operator keys are configured.
         bad = await c.post(f"/v1/plane/{node}/command", json={
             "version": 1, "state": state, "operator": OP, "timestamp": ts, "sig": "",

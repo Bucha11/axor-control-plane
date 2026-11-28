@@ -3,7 +3,7 @@
 // and the whole v2 surface lights up from its trace: topology graph, causal
 // subgraph, containment. No canned verdicts anywhere in this path.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
+import { goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 const PROXY = "http://127.0.0.1:8401";
 
@@ -16,9 +16,7 @@ test.describe("governed tree (real runtime path)", () => {
     expect(denials).toBe(1); // the orchestrator's own IntentLoop denied
     // one plane-connected node so Control has a live list (lens toggle) to stand on
     const nid = uniqueNode("tree-live");
-    await ctx.post(`${BACKEND}/v1/plane/${nid}/command`, {
-      data: { version: 1, state: { paused: false } },
-    });
+    await seedNode(ctx, nid);
     await ctx.dispose();
 
     // the real tree renders in the graph lens

@@ -69,6 +69,12 @@ CONFIG = {
 }
 
 
+async def _report(client: httpx.AsyncClient, node: str) -> None:
+    """The node heartbeats: a command goes only to an agent that reported."""
+    r = await client.post(f"/v1/plane/{node}/telemetry", json=_hb(node, 0, "NORMAL"))
+    assert r.status_code in (200, 202), r.text
+
+
 async def _ingest_demo(client: httpx.AsyncClient, run_id: str = "run_x") -> None:
     resp = await client.post(f"/v1/ingest/{run_id}", json={
         "node_id": "n0", "scenario": "demo", "events": TRACE,
@@ -97,6 +103,7 @@ def test_jcs_rejects_floats() -> None:
 async def test_signed_command_bumps_version_and_stale_rejected(
     client: httpx.AsyncClient, signing_key: SigningKey
 ) -> None:
+    await _report(client, "n0")
     resp = await client.post("/v1/plane/n0/command",
                              json=_cmd(signing_key, "n0", 1, {"paused": True}))
     assert resp.status_code == 202
@@ -115,6 +122,7 @@ async def test_signed_command_bumps_version_and_stale_rejected(
 async def test_bad_signature_rejected(
     client: httpx.AsyncClient, signing_key: SigningKey
 ) -> None:
+    await _report(client, "n0")
     body = _cmd(signing_key, "n0", 1, {"paused": True})
     body["sig"] = "00" * 64
     resp = await client.post("/v1/plane/n0/command", json=body)
@@ -122,6 +130,7 @@ async def test_bad_signature_rejected(
 
 
 async def test_unknown_operator_rejected(client: httpx.AsyncClient) -> None:
+    await _report(client, "n0")
     rogue = SigningKey(b"\x02" * 32)
     ts = datetime.now(UTC).isoformat()
     body = {
@@ -300,6 +309,7 @@ async def test_two_commands_signed_for_one_version_cannot_both_apply(
     """
     import asyncio
 
+    await _report(client, "n_sig")
     both = await asyncio.gather(
         client.post("/v1/plane/n_sig/command",
                     json=_cmd(signing_key, "n_sig", 1, {"a": 1})),
@@ -443,6 +453,7 @@ async def test_the_fleet_read_surfaces_do_not_scale_with_node_count(
 async def test_experiment_command_is_checked_by_the_fault_engine_and_clears_on_ack(
     client: httpx.AsyncClient, signing_key: SigningKey
 ) -> None:
+    await _report(client, "n9")
     good = {"pending_experiment": {"id": "exp1", "operator": "op",
                                    "faults": [{"tool": "fetch", "mode": "silent_fail"}]}}
     resp = await client.post("/v1/plane/n9/command", json=_cmd(signing_key, "n9", 1, good))

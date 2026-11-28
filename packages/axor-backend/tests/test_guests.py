@@ -166,9 +166,14 @@ async def test_moved_counts_the_guests_own_work_not_the_examples(
 
 async def test_the_account_wins_a_clash(client: httpx.AsyncClient, priv) -> None:  # noqa: ANN001
     user = _bearer(_mint(priv, org="org_clash", sub="usr_c"))
+    guest = (await client.post("/v1/auth/guest")).json()
+    # the agent reported in both workspaces: a command goes only to one that did
+    for h in (user, _bearer(guest["token"])):
+        await client.post("/v1/plane/shared/telemetry", headers=h, json={
+            "run_id": "shared-hb", "events": [
+                _line(0, "heartbeat", {"applied_version": 0, "level": "NORMAL"}, "shared")]})
     await client.post("/v1/plane/shared/command", headers=user,
                       json={"version": 1, "state": {"paused": True}})
-    guest = (await client.post("/v1/auth/guest")).json()
     await client.post("/v1/plane/shared/command", headers=_bearer(guest["token"]),
                       json={"version": 1, "state": {"stopped": True}})
     await client.post("/v1/auth/claim-guest", headers=user, json={"guest_token": guest["token"]})

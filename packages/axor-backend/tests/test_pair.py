@@ -255,6 +255,10 @@ async def test_a_teammate_does_not_pause_someone_elses_session(
     admin = _user(priv, "org_acme", "lee@acme.io", role="admin")
     await _session(client, ada)
     node = "claude-code-ada-1"
+    # its heartbeat: a command goes only to a session that reported
+    await client.post(f"/v1/plane/{node}/telemetry", headers=ada, json={
+        "run_id": f"{node}-hb", "events": [{"seq": 0, "kind": "heartbeat", "payload": {
+            "applied_version": 0, "level": "NORMAL"}}]})
     r = await client.post(f"/v1/plane/{node}/command", headers=sam,
                           json={"version": 1, "state": {"paused": True}})
     assert r.status_code == 403 and r.json()["detail"]["code"] == "not_your_session"
