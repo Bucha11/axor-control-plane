@@ -5,6 +5,47 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.5 — 2026-11-28
+
+### Changed
+
+- **The example fleet beside your own agents** is badged and hideable, and no
+  count, chip, headline or incident menu includes it ("needs attention", "needs
+  you", Free's node count).
+- **Commands to an agent that never reported are refused** (404) and make no
+  fleet entry. The recorded example tree takes no commands and says so; the
+  live demo tree is listed on #/trees, and its cascade stop reaches the nodes
+  it spawned.
+- **Identity follows a plan moved down within the same period**, once the
+  plane holds the lower license. A move down says what the workspace loses
+  before it is confirmed; plan changes on the audit trail are in words; the
+  running month in the billing table says it is an estimate.
+- **Tool policy:** the workspace's copy on the plane is the only one. A tab
+  edits only what it read, and a failed read, a 409 or a 403 stops its saves.
+
+### Fixed
+
+From a fourth, journaled QA pass over the hosted plane and a real machine:
+
+- A duplicated tab no longer ends the sign-in in both tabs: tabs share one
+  refresh, and identity accepts a just-rotated refresh token for a few seconds.
+- Chaos tests armed on coding agents stay listed until the agent answers
+  (needs axor-wrap 0.4.2); skill evals with no difference say so; Settings
+  lists worker machines; memory changes count their own sessions.
+- A guest's claim moves the guest's own work, not the examples, and a
+  duplicate tab of a claimed guest says the work moved.
+- Viewers are offered none of the write controls on runs, health, chaos tests,
+  skills and keys; a command refused for want of an operator key offers to
+  make one.
+- Failed and offline requests, refused tokens, missing license fields and MCP
+  discovery failures are said in words; session end and sign-in leave no stale
+  state behind; local times carry their zone.
+- Phones: tree rows wrap, checkboxes keep their size; dialogs take focus and
+  close on Escape.
+- Trusted sources refuse shared hosting from the public suffix list; the proxy
+  never names the plane's address in a refusal; no tool credential is sent in
+  plaintext to a plane that takes sealed ones only.
+
 ## 0.7.4 — 2026-11-28
 
 ### Added
