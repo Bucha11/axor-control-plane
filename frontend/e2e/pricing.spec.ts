@@ -71,14 +71,21 @@ const PADDLE_STUB = `
   window.__paddle = [];
   window.Paddle = {
     Environment: { set: (e) => window.__paddle.push(["env", e]) },
-    Initialize: (o) => window.__paddle.push(["init", o.token]),
+    Initialize: (o) => { window.__paddleInit = o.eventCallback; window.__paddle.push(["init", o.token]); },
     Checkout: { open: (o) => window.__paddle.push(["open", o]) },
   };`;
 
-async function licensedTo(page: import("@playwright/test").Page, org?: string, hosted = false) {
+const CLAIM = "c".repeat(64);
+
+async function licensedTo(page: import("@playwright/test").Page, org?: string, hosted = false,
+                          blocker: string | null = null) {
   await page.route("**/v1/license/status", (route) => route.fulfill({
-    json: { active: false, vendor_key_configured: true, hosted,
+    json: { active: false, vendor_key_configured: true, hosted, card_checkout_blocker: blocker,
             ...(org ? { licensed_to: org } : {}) },
+  }));
+  // what the checkout carries comes from the plane: self-hosted, a claim (SH-3)
+  await page.route("**/v1/license/checkout", (route) => route.fulfill({
+    json: { org, hosted, claim: hosted ? null : CLAIM },
   }));
   await page.route("https://cdn.paddle.com/**", (route) => route.fulfill({
     contentType: "application/javascript", body: PADDLE_STUB,
@@ -95,7 +102,7 @@ test("a paid plan opens card checkout naming who the license is for", async ({ p
       ["env", "sandbox"],
       ["init", "test_e2e_token"],
       ["open", { items: [{ priceId: "pri_coding", quantity: 1 }],
-                 customData: { org: "Acme Inc", hosted: false } }],
+                 customData: { org: "Acme Inc", hosted: false, claim: CLAIM } }],
     ]);
 });
 
@@ -117,7 +124,7 @@ test("a per-developer checkout says why nothing is due today, and knows who is p
   await expect.poll(() => page.evaluate(() =>
     ((window as unknown as { __paddle?: unknown[] }).__paddle ?? []).at(-1)))
     .toEqual(["open", { items: [{ priceId: "pri_business", quantity: 1 }],
-                        customData: { org: "Acme Inc", hosted: false },
+                        customData: { org: "Acme Inc", hosted: false, claim: CLAIM },
                         customer: { email: "buyer@acme.test" } }]);
 });
 
@@ -127,6 +134,31 @@ test("with nobody to issue a license to, it says what is missing", async ({ page
   const coding = page.getByTestId("tier-coding");
   await expect(coding.getByTestId("card-needs-org")).toContainText("set AXOR_ORG");
   await expect(page.getByTestId("cta-coding")).toHaveAttribute("href", /^mailto:/);
+});
+
+test("self-hosted, not set up to pay by card: the card says what the install lacks (SH-5)", async ({ page }) => {
+  await licensedTo(page, "org_install", false, "set AXOR_USAGE_REPORTING=1 — a card plan is billed from the month's developer and node counts");
+  await goHash(page, "pricing?for=coding");
+  const coding = page.getByTestId("tier-coding");
+  await expect(coding.getByTestId("card-needs-setup")).toContainText("AXOR_USAGE_REPORTING=1");
+  await expect(page.getByTestId("cta-coding")).toHaveAttribute("href", /^mailto:/);
+});
+
+test("self-hosted, after paying: the page fetches the license and says so (SH-3, SH-4)", async ({ page }) => {
+  await licensedTo(page, "org_install");
+  let claims = 0;
+  await page.route("**/v1/license/claim", (route) => { claims += 1; return route.fulfill({ json: { installed: false, active: false } }); });
+  await goHash(page, "pricing?for=coding");
+  await page.getByTestId("cta-coding").click();
+  await expect.poll(() => page.evaluate(() =>
+    ((window as unknown as { __paddle?: unknown[] }).__paddle ?? []).length)).toBeGreaterThan(2);
+  // the stub's checkout completes: Paddle.js says so through its event callback
+  await page.evaluate(() => {
+    const init = (window as unknown as { __paddleInit?: (e: { name: string }) => void }).__paddleInit;
+    init?.({ name: "checkout.completed" });
+  });
+  await expect(page.getByTestId("plan-note")).toContainText("fetching this install's license");
+  await expect.poll(() => claims, { timeout: 15_000 }).toBeGreaterThan(0);
 });
 
 test("on the hosted plane the checkout says so, for the license to be installed here", async ({ page }) => {
@@ -279,6 +311,7 @@ test("moving down a plan says what the workspace loses before it is confirmed (Q
 });
 
 test("waiting for the payment provider is said once the checkout is paid, not when it opens (QA-302)", async ({ page }) => {
+  await page.route("**/v1/license/checkout", (r) => r.fulfill({ json: { org: "org_acme", hosted: true, claim: null } }));
   await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
     active: false, vendor_key_configured: true, hosted: true, licensed_to: "org_acme" } }));
   await page.route("https://cdn.paddle.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: `
@@ -301,6 +334,7 @@ test("waiting for the payment provider is said once the checkout is paid, not wh
 });
 
 test("a payment page that cannot load says so (QA-136)", async ({ page }) => {
+  await page.route("**/v1/license/checkout", (r) => r.fulfill({ json: { org: "org_acme", hosted: true, claim: null } }));
   await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
     active: false, vendor_key_configured: true, hosted: true, licensed_to: "org_acme" } }));
   await page.route("https://cdn.paddle.com/**", (r) => r.abort());

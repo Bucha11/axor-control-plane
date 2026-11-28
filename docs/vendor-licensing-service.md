@@ -117,9 +117,17 @@ Billing has no metered billing of its own that bills overage.
 
 ```
 on a Paddle webhook (Paddle-Signature checked; subscription.* , transaction.completed):
-   remember org -> subscription; on a paid period, issue a license (step 3)
-   and deliver it: hosted -> activate it on the tenant; first license of a
-   self-hosted customer -> mail it to them (renewal needs one in force)
+   remember org -> subscription (and customData.claim, below); on a paid
+   period, issue a license (step 3) and deliver it: hosted -> activate it on
+   the tenant; first license of a self-hosted customer -> held for its install
+   to claim (a checkout with no claim, from a plane before 0.7.7, is mailed)
+
+on a claim (POST /v1/claim {org, claim}) — a self-hosted install fetching its
+first license: the checkout carried customData.claim, the sha256 of a secret
+the install keeps (POST /v1/license/checkout on the plane makes it); the
+install sends the secret. Paid and sha256(secret) == claim -> the license;
+not paid yet -> 204; any other secret -> 403. The organization's name alone,
+which is public, gets nothing.
 
 on a renewal request (the contract above):
 1. Paddle: is this organization's subscription active (or past_due inside
@@ -151,8 +159,10 @@ monthly license.
 ## What the Control Plane does for it
 
 Pricing opens Paddle checkout (`frontend/src/paddle.ts`) with
-`customData: {"org": <licensed_to>, "hosted": <hosted>}`, both from
-`/v1/license/status` (`hosted` is the backend's `AXOR_HOSTED`) —
+`customData: {"org", "hosted", "claim"}` from `POST /v1/license/checkout`
+(`hosted` is the backend's `AXOR_HOSTED`; `claim` only self-hosted). After the
+payment a self-hosted plane fetches its license with `POST /v1/license/claim`
+(the page that paid, and the license sweep for a page closed early) —
 `licensed_to` from `/v1/license/status` is the name a license must carry to
 activate on that deployment: the tenant on hosted, `AXOR_ORG` self-hosted
 (without it there is nothing to issue to, and Pricing says so).

@@ -11,8 +11,12 @@ cd /opt/axor/deploy/self-hosted
 ```
 
 That is the whole install. The script generates every secret into `.env`
-(`chmod 600`, never overwritten on a re-run), pulls the images, starts the
-stack and prints your operator token.
+(`chmod 600`, never overwritten on a re-run), pins the release the clone is
+on, pulls its images, starts the stack and prints your operator token.
+
+Trying it on your own machine first? `./bootstrap.sh localhost you@example.com`
+serves https://localhost with Caddy's own local certificate (your browser asks
+once) — no DNS needed.
 
 ## With Axor Lab
 
@@ -82,22 +86,38 @@ to `open` for as long as it takes.
 local CA, never Let's Encrypt. See
 [`deploy/offline/README.md`](../offline/README.md).
 
-## Single sign-on, SCIM and the licence
+## Plans and the licence
+
+Free needs nothing: no licence, no key, and a free install calls nobody.
+
+A paid plan is bought on the **Pricing** page, by card. The install then
+fetches its licence from Axor by itself (within a minute of the payment) and
+renews it every period. `.env` comes with what that takes:
+
+- `AXOR_VENDOR_PUBKEY` — Axor's public key, which every licence is checked
+  against, offline. Both the plane and the login service use it.
+- `AXOR_LICENSE_RENEWAL_URL` — where the licence is fetched and renewed.
+- `AXOR_USAGE_REPORTING=1` — the renewal carries the closed month's developer
+  and node counts, which a card plan is billed from. Counts only, never ids or
+  names; `GET /v1/license/invoice` shows every field. Set it to `0` to keep
+  them at home: then Pricing does not sell by card here, and a licence you are
+  sent is pasted in Settings → workspace → license each term.
+
+A licence is issued to this install's workspace id. Set `AXOR_ORG` only if
+yours names something else. A licence you were sent (a contracted or
+air-gapped plan) is pasted in Settings → workspace → license, or set as
+`AXOR_LICENSE`.
+
+### Single sign-on and SCIM
 
 Business and above sign people in through the company's identity provider
-(OpenID Connect or SAML 2.0) and let it add and remove them (SCIM 2.0). On
-this install that needs two things in `.env`:
-
-- `AXOR_VENDOR_PUBKEY` (and `AXOR_ORG`), which come with the licence. Both the
-  plane and the login service check licences with this key.
-- The login service's public address. It defaults to
-  `https://$CP_HOST/identity`; set `AXOR_IDENTITY_PUBLIC_URL` only if browsers
-  reach it somewhere else. Identity providers are given addresses under it:
-  the OIDC redirect, the SAML ACS, and the SCIM base `…/identity/scim/v2`.
-
-Then paste the licence in Settings → Billing, or set `AXOR_LICENSE`. The
-owner sets up SSO and SCIM in Settings → workspace. `docs/sso-scim.md` walks
-through Okta, Entra ID and Google Workspace step by step.
+(OpenID Connect or SAML 2.0) and let it add and remove them (SCIM 2.0). Beyond
+the licence that needs the login service's public address. It defaults to
+`https://$CP_HOST/identity`; set `AXOR_IDENTITY_PUBLIC_URL` only if browsers
+reach it somewhere else. Identity providers are given addresses under it: the
+OIDC redirect, the SAML ACS, and the SCIM base `…/identity/scim/v2`. The owner
+sets up SSO and SCIM in Settings → workspace. `docs/sso-scim.md` walks through
+Okta, Entra ID and Google Workspace step by step.
 
 The login service reaches the plane on the compose network
 (`AXOR_IDENTITY_PLANE_URL`, `http://backend:8400`). A person the provider
@@ -122,13 +142,19 @@ People who use the product need neither. They register and log in.
 
 ## Upgrades
 
+`.env` pins the release (`AXOR_TAG`), so pulling the repository alone changes
+nothing that runs. Move the pin to the release you pulled, then pull its images:
+
 ```sh
 cd /opt/axor && git pull --ff-only && cd deploy/self-hosted
+TAG=$(git describe --tags --abbrev=0); sed -i "s/^AXOR_TAG=.*/AXOR_TAG=${TAG#v}/" .env
 docker compose pull && docker compose up -d && docker image prune -f
 ```
 
-`AXOR_TAG` pins the version. Keep it on an exact release once you have users —
-then a rollback is the previous tag.
+Database changes apply on start. A rollback is the previous tag in `AXOR_TAG`.
+An install from before 0.7.7 also lacks the licence lines above: copy
+`AXOR_VENDOR_PUBKEY`, `AXOR_LICENSE_RENEWAL_URL` and `AXOR_USAGE_REPORTING`
+from `.env.example` into `.env`.
 
 ## Backups
 

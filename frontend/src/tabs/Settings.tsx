@@ -1264,10 +1264,19 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             ? <>A plan bought here by card is installed and renewed by itself — there is nothing to
               paste. Paste a license file only if you were sent one (a contracted plan). When it
               expires the paid features turn read-only; what gets blocked never depends on a license.</>
-            : <>Paste the license file you were sent after an upgrade (it is issued to your workspace
-              id, shown above). It is checked here, offline — nothing calls us. When it expires the paid
-              features turn read-only; what gets blocked never depends on a license.</>}
+            : licenseStatus.data?.auto_renewal
+            ? <>A plan bought on the pricing page by card is fetched by this install after the payment
+              and renewed by itself every period — there is nothing to paste. Paste a license file only
+              if you were sent one (a contracted or air-gapped plan). It is checked here, offline. When
+              it expires the paid features turn read-only; what gets blocked never depends on a license.</>
+            : <>Paste the license file you were sent (it is issued to your workspace id, shown above).
+              It is checked here, offline. When it expires the paid features turn read-only; what gets
+              blocked never depends on a license.</>}
         </div>
+        {/* self-hosted, paid by card and not here yet: fetch it now (SH-3) */}
+        {canLicense && licenseStatus.data?.claim_open && !licenseStatus.data.active && (
+          <ClaimLicense />
+        )}
         {/* The ACTIVE license, from /v1/license/status. The panel used to show
             only the response to a paste, so a deployment that had been licensed
             for months showed nothing until somebody pasted again — and the
@@ -1628,6 +1637,29 @@ type SettingsTab = "workspace" | "billing" | "connect" | "alerts" | "security" |
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
 /** Signing in with an access token instead — an operator's, or an API key. */
+/** Fetch the license a card checkout on this self-hosted install paid for. */
+function ClaimLicense() {
+  const qc = useQueryClient();
+  const go = useMutation({
+    mutationFn: api.licenseClaim,
+    onSuccess: (r) => { if (r.installed) void qc.invalidateQueries({ queryKey: ["license-status"] }); },
+  });
+  return (
+    <div data-testid="license-claim" className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <button onClick={() => go.mutate()} disabled={go.isPending}
+        style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+        {go.isPending ? "fetching…" : "fetch the license you paid for"}
+      </button>
+      {go.data && !go.data.installed && (
+        <span style={{ marginLeft: 8, color: C.dim }}>
+          not there yet — the payment can take a minute to reach Axor; this install keeps asking
+        </span>
+      )}
+      {go.isError && <span style={{ marginLeft: 8, color: C.amber }}>{(go.error as Error).message}</span>}
+    </div>
+  );
+}
+
 function TokenFold() {
   const apiToken = useApp((s) => s.apiToken);
   const setApiToken = useApp((s) => s.setApiToken);

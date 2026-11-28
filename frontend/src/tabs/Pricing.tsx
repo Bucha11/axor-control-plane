@@ -346,11 +346,27 @@ export default function Pricing() {
   useEffect(() => {
     if (!waiting) return;
     const t = window.setInterval(() => {
-      if (Date.now() > waiting.until) { setWaiting(null); return; }
+      if (Date.now() > waiting.until) {
+        setWaiting(null);
+        // self-hosted: the plane keeps fetching on its own sweep — say so
+        // rather than going quiet (SH-4)
+        if (!hosted) setPayNote({ ok: false, text: "The license has not arrived yet. This install keeps asking for it every few minutes, and Settings → workspace → license fetches it now." });
+        return;
+      }
+      // self-hosted: the license is fetched from here, not pushed (SH-3)
+      if (!hosted) void api.licenseClaim().catch(() => undefined);
       void qc.invalidateQueries({ queryKey: ["license-status"] });
     }, 4000);
     return () => window.clearInterval(t);
-  }, [waiting, qc]);
+  }, [waiting, qc, hosted]);
+  // self-hosted, back after paying with the page closed: fetch it on sight (SH-10)
+  const claimOpen = status.data?.claim_open === true && owner;
+  useEffect(() => {
+    if (!claimOpen) return;
+    void api.licenseClaim().then((r) => {
+      if (r.installed) void qc.invalidateQueries({ queryKey: ["license-status"] });
+    }).catch(() => undefined);
+  }, [claimOpen, qc]);
   useEffect(() => {
     if (waiting && current && current !== waiting.from) {
       setWaiting(null);
@@ -422,7 +438,9 @@ export default function Pricing() {
         <div data-testid="plan-note" className="mb-3" style={{ fontFamily: MONO, fontSize: 11.5,
           color: waiting ? C.steel : payNote?.ok ? C.green : C.amber, lineHeight: 1.6 }}>
           {waiting
-            ? "Waiting for the payment provider — the plan turns on here within a minute; this page updates by itself."
+            ? (hosted
+              ? "Waiting for the payment provider — the plan turns on here within a minute; this page updates by itself."
+              : "Paid — fetching this install's license from Axor; the plan turns on here within a minute, and this page updates by itself.")
             : payNote?.text}
         </div>
       )}
@@ -445,7 +463,9 @@ export default function Pricing() {
           const inForce = !!rung && rung === current;
           // a signed-in member, admin or viewer: the owner chooses the plan
           const notOwners = !!price && signedIn && status.data !== undefined && !owner;
-          const card = price && org && !inForce && !notOwners ? { price, org } : undefined;
+          // self-hosted: what the install still needs before it can buy by card (SH-5)
+          const blocker = selfHosted ? status.data?.card_checkout_blocker ?? null : null;
+          const card = price && org && !blocker && !inForce && !notOwners ? { price, org } : undefined;
           const switchTo = card && byCard && rung ? rung : undefined;
           return (
             <div
@@ -534,6 +554,12 @@ export default function Pricing() {
               >
                 {t.note}
               </div>
+              {price && org && blocker && !inForce && !notOwners && (
+                <div data-testid="card-needs-setup"
+                  style={{ fontFamily: MONO, fontSize: 9.5, color: C.amber, marginTop: 8, lineHeight: 1.4 }}>
+                  to pay by card on this install: {blocker}
+                </div>
+              )}
               {price && !org && (
                 <div data-testid="card-needs-org"
                   style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
@@ -568,11 +594,15 @@ export default function Pricing() {
                     ? (e) => {
                       e.preventDefault();
                       setPayNote(null);
-                      openCheckout(card.price, card.org, hosted, email || undefined,
-                        // paid, not merely opened (QA-302)
-                        () => setWaiting({ from: current, until: Date.now() + 5 * 60_000 }))
-                        // the payment page did not load: say so, with the other way (QA-136)
-                        .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@axor.dev" }));
+                      // what the checkout carries comes from the plane: self-hosted,
+                      // the claim the license comes back with (SH-3)
+                      void api.licenseCheckout().then((c) =>
+                        openCheckout(card.price, c.org || card.org, c.hosted, email || undefined,
+                          // paid, not merely opened (QA-302)
+                          () => setWaiting({ from: current, until: Date.now() + 5 * 60_000 }), c.claim)
+                          // the payment page did not load: say so, with the other way (QA-136)
+                          .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@axor.dev" })),
+                      (e: Error) => setPayNote({ ok: false, text: e.message }));
                     }
                     : undefined}
                 data-testid={`cta-${t.name.split(" ")[0].toLowerCase()}`}

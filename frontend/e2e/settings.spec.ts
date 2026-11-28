@@ -473,3 +473,19 @@ test("on the hosted plane, a card plan has nothing to paste (QA-139)", async ({ 
   await expect(page.getByText(/installed and renewed by itself — there is nothing to/)).toBeVisible();
   await expect(page.getByText(/nothing calls us/)).toHaveCount(0);
 });
+
+test("self-hosted, paid with the page closed: Settings fetches the license now (SH-3)", async ({ page }) => {
+  await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
+    active: false, vendor_key_configured: true, hosted: false, licensed_to: "org_install",
+    auto_renewal: true, usage_reporting: true, card_checkout_blocker: null, claim_open: true } }));
+  let claims = 0;
+  await page.route("**/v1/license/claim", (r) => { claims += 1; return r.fulfill({ json: { installed: false, active: false } }); });
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "settings?tab=workspace");
+  await page.getByTestId("license-fold").locator("summary").click();
+  const fold = page.getByTestId("license-fold");
+  await expect(fold).toContainText("fetched by this install after the payment");
+  await page.getByTestId("license-claim").getByRole("button", { name: "fetch the license you paid for" }).click();
+  await expect(page.getByTestId("license-claim")).toContainText("not there yet");
+  expect(claims).toBeGreaterThan(0);
+});

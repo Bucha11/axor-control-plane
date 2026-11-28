@@ -79,6 +79,11 @@ services:
       AXOR_ORG: ${AXOR_ORG:-}
       # a licence given here instead of pasted in Settings → Billing
       AXOR_LICENSE: ${AXOR_LICENSE:-}
+      # where a plan bought by card is fetched from and renewed, and whether
+      # the closed month's counts ride the renewal (a card plan is billed from
+      # them). Used only once a plan is bought: a free install calls nobody.
+      AXOR_LICENSE_RENEWAL_URL: ${AXOR_LICENSE_RENEWAL_URL:-}
+      AXOR_USAGE_REPORTING: ${AXOR_USAGE_REPORTING:-0}
       AXOR_VAULT_CREDS_TOKEN: ${AXOR_VAULT_CREDS_TOKEN:-}
       AXOR_VAULT_SIGNING_TOKEN: ${AXOR_VAULT_SIGNING_TOKEN:-}
       AXOR_IDENTITY_JWKS_URL: http://identity:8402/.well-known/jwks.json
