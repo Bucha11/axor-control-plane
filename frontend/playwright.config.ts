@@ -101,11 +101,14 @@ export default defineConfig({
         // (test_examples.py); here the examples stay, as on a demo plane.
         AXOR_KEEP_EXAMPLES: "1",
         // The licensing trust root is deployment config, so the Settings panel
-        // is inert without it — pin a throwaway key so the license path is
-        // exercisable here. Nothing is signed with it: the point is that a
-        // license verifies against the DEPLOYMENT's key, never one typed into
-        // the form beside it.
-        AXOR_VENDOR_PUBKEY: "00".repeat(32),
+        // is inert without it. A throwaway key (its private half was discarded
+        // once it signed the license below): a license verifies against the
+        // DEPLOYMENT's key, never one typed into the form beside it.
+        AXOR_VENDOR_PUBKEY: "bbb0985800e0ae306317b3d67f00ee908a84675d609da5346807c5ad9648f2b4",
+        // The suite's workspace is on Team: its specs operate many production
+        // agents, and the free plan operates one governed node. What Free
+        // shows is checked against the entitlements and statement it gets.
+        AXOR_LICENSE: "{\"license\": {\"expires_at\": \"2999-01-01\", \"features\": [], \"governed_node_ceiling\": 10, \"organization\": \"e2e\", \"self_hosted_runner\": false, \"workspace_tier\": \"team\"}, \"sig\": \"10e4ada62269ddab69727b3fcff8f736bb3f6699c3578a443f7d41f39e72a6e2dfb82785bd06f6214944124e799484e3de406034425d1aa47471383a1d3b5504\"}",
       },
     },
     {

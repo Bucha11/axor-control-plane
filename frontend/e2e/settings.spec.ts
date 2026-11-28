@@ -2,7 +2,7 @@
 // The notification subscribe hits the real backend; the license verify rejects
 // a bad payload offline.
 import { expect, test } from "@playwright/test";
-import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
+import { asFree, BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("settings", () => {
   test.beforeEach(async ({ page }) => {
@@ -61,7 +61,7 @@ test.describe("settings", () => {
 
   test("rejects an invalid EE license offline", async ({ page }) => {
     await goHash(page, "settings");
-    await page.getByTestId("license-fold").locator("summary").click();
+    // this plane is licensed (Team, playwright.config.ts): the fold is open by itself
     await page.getByPlaceholder('{"license": {...}, "sig": "…"}').fill('{"license":{},"sig":"deadbeef"}');
     // No vendor-key field: the key a license is checked against is the
     // deployment's (AXOR_VENDOR_PUBKEY), not something this form accepts.
@@ -92,8 +92,8 @@ test.describe("settings", () => {
     ]) {
       await expect(page.getByLabel(label)).toBeVisible();
     }
-    // a license that expires is a licensed workspace's news: this one has none
-    await expect(page.getByLabel(/the license is about to expire/)).toHaveCount(0);
+    // a license that expires is a licensed workspace's news: this one is on Team
+    await expect(page.getByLabel(/the license is about to expire/)).toBeVisible();
   });
 
   test("an owner's Settings does not ask for what they cannot have (QA-042)", async ({ page }) => {
@@ -128,9 +128,9 @@ test.describe("settings", () => {
     // It rendered only the response to a verify, so a deployment licensed
     // months ago showed nothing until somebody pasted again — and the fields
     // with a deadline attached were not rendered at all.
+    // this plane is licensed (Team, playwright.config.ts): the fold opens on it by itself
     await goHash(page, "settings");
-    await page.getByTestId("license-fold").locator("summary").click();
-    await expect(page.getByText("no license active on this deployment")).toBeVisible();
+    await expect(page.getByText("active · e2e · team · expires 2999-01-01")).toBeVisible();
     await expect(page.getByText(/no auto-renewal/)).toBeVisible();
     await expect(page.getByText(/usage not reported/)).toBeVisible();
   });
@@ -188,6 +188,7 @@ test.describe("settings", () => {
       data.state.menuAll = false;
       localStorage.setItem("axor-app", JSON.stringify(data));
     });
+    await asFree(page);
     await goHash(page, "settings");
     const tabs = page.getByTestId("settings-tabs");
     await expect(tabs.getByRole("tab", { name: "workspace" })).toHaveAttribute("aria-selected", "true");
@@ -437,6 +438,13 @@ test("the audit trail: who did what to which agent; its export is the Business p
   await request.post(`${BACKEND}/v1/plane/${node}/command`, { data: { version: 1, state: { paused: true } } });
   await request.post(`${BACKEND}/v1/plane/${node}/command`,
     { data: { version: 2, state: { budget_cap_calls: 25 } } });
+  // this plane is on Team, which has the whole trail: the page sees a workspace
+  // below Business (the backend's window and 402 are test-covered there)
+  await page.route("**/v1/audit?*", async (r) =>
+    r.fulfill({ json: { ...(await (await r.fetch()).json()), window_days: 30 } }));
+  await page.route("**/v1/audit/export?*", (r) => r.fulfill({ status: 402, json: { detail: {
+    error: "plan_required", plan: "business",
+    detail: "exporting the audit trail is on the Business plan ($40 per developer) — see Pricing" } } }));
   await goHash(page, "settings?tab=audit");
   const trail = page.getByTestId("audit-trail");
   await trail.getByPlaceholder("agent, rule, key…").fill(node);

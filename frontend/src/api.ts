@@ -1546,7 +1546,8 @@ export interface TreeSummary {
 // What the plan lets the plane show and operate for coding agents: the free
 // rung keeps one developer and one agent family; sessions and tree runs past
 // that are kept but locked, with the reason.
-export type LockReason = "developer" | "agent_family" | "seat_cap";
+// a production agent past the free plan's one governed node: "governed_node"
+export type LockReason = "developer" | "agent_family" | "seat_cap" | "governed_node";
 export interface Entitlements {
   tier: string; free: boolean;
   developers: number | null; agent_families: number | null; agent_family: string | null;
@@ -1558,6 +1559,9 @@ export interface Entitlements {
   retention_days?: number | null;
   locked: Record<string, LockReason[]>;
   locked_trees: Record<string, LockReason[]>;
+  // production agents kept and shown but not operated (free plan: one governed node)
+  governed_nodes?: number | null;
+  locked_nodes?: Record<string, LockReason[]>;
   reasons: Record<LockReason, string>;
 }
 export interface TreeNodeRun {

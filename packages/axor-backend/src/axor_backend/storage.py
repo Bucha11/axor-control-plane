@@ -2620,6 +2620,16 @@ class Store:
                 return bool(done.rowcount)
         return True
 
+    async def first_active_days(self) -> dict[str, str]:
+        """node_id -> the first day it reported here (UTC): the order the free
+        plan's one governed node is taken in."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(
+                select(node_activity.c.node_id, func.min(node_activity.c.day))
+                .where(node_activity.c.org_id == current_org_id())
+                .group_by(node_activity.c.node_id))).all()
+        return {r[0]: str(r[1]) for r in rows}
+
     async def coding_profiles(self) -> list[dict[str, str]]:
         """Every coding session this workspace has seen, first to report first
         — the order the free plan's one developer and one agent family are

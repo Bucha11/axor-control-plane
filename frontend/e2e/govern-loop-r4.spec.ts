@@ -1,6 +1,6 @@
 // Govern and the core loop (QA run 4, prod 0.7.4).
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { BACKEND, answerAsk, goHash, seedNode, setConnection } from "./helpers";
+import { BACKEND, answerAsk, asFree, goHash, seedNode, setConnection } from "./helpers";
 
 const hex6 = () => Math.random().toString(16).slice(2, 8).padEnd(6, "0");
 
@@ -302,12 +302,13 @@ for (const [role, scopes, offered] of [["member", ["read", "ingest", "operate"],
   });
 }
 
-test("Free says what holds for governed nodes: more connect, demo nodes don't count (QA-360)", async ({ page }) => {
+test("Free says what holds for governed nodes: one operated, more connect, demo nodes don't count (QA-360)", async ({ page }) => {
+  await asFree(page);
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "settings?tab=billing");
   const plan = page.getByTestId("billing-plan");
   await expect(plan).toContainText("Free");
-  await expect(plan).toContainText("one governed node included (more still connect");
+  await expect(plan).toContainText("one governed node operated (more connect and stay protected, but take no commands)");
   await expect(plan).toContainText("demo nodes and examples don't count");
 });
 

@@ -3,7 +3,7 @@
 // nodes, the context between them — and cutting an item sends a signed
 // pending_excision to the tree's own node.
 import { expect, test } from "@playwright/test";
-import { answerAsk, BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
+import { answerAsk, asFree, BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 function snapshot(status: string, readAgent = "claude-code", readModel = "claude-haiku-5-5") {
   return {
@@ -105,13 +105,12 @@ test.describe("agent trees", () => {
     const tree = uniqueNode("tree");
     await seedNode(request, tree);
     await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("running", "codex", "luna") });
+    // on Free the backend locks it (and refuses a cut with 402): test_free_plan.py's
+    await asFree(page, { locked_trees: { [tree]: ["agent_family"] } });
     await setConnection(page, { mode: "adapter" });
     await goHash(page, `trees/${tree}`);
     await expect(page.getByTestId("tree-node-read")).toContainText("codex/luna");
     await expect(page.getByTestId("tree-plan-lock")).toContainText("mixes agent families");
-    const cut = await request.post(`${BACKEND}/v1/plane/${tree}/command`,
-      { data: { version: 1, operator: "op", state: { pending_excision: { target_refs: ["plan#0"] } } } });
-    expect(cut.status()).toBe(402);
   });
 
   test("a finished tree offers no cut", async ({ page, request }) => {

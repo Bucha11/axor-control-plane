@@ -6,6 +6,10 @@ that are still stored — upgrading shows them with their history — but they a
 refused with 402 ``plan_required``. A tree run that mixes agent families (one
 writing, another reviewing) is locked the same way.
 
+A production agent past the free rung's one governed node is kept and shown,
+its activity included, but takes no command (``locked_nodes``): the first to
+report is the one operated.
+
 Who is "the" developer and which family is "the" family: the first to report,
 in the order the plane first saw them — unless the workspace picked its family
 (``PUT /v1/license/agent-family``), which then wins. The example sessions the demo seeds are
@@ -18,13 +22,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from axor_backend.ee.license import FREE_AGENT_FAMILIES, FREE_DEVELOPERS
+from axor_backend.ee.license import FREE_AGENT_FAMILIES, FREE_DEVELOPERS, FREE_GOVERNED_NODES
 
 EXAMPLE_DEVELOPER_PREFIX = "dev-example-"
 REASONS = {
     "developer": "a second developer in this workspace — each needs a seat",
     "agent_family": "a second agent family — mixing Claude Code and Codex is on the paid plan",
     "seat_cap": "past the workspace's seat limit this month",
+    "governed_node": "a second governed node — the free plan operates one",
 }
 
 
@@ -92,6 +97,8 @@ async def coding_entitlements(store: Any, tier: str) -> dict[str, Any]:  # noqa:
     return {
         "tier": tier,
         "free": free,
+        "governed_nodes": FREE_GOVERNED_NODES,
+        "locked_nodes": await _locked_nodes(store),
         "developers": FREE_DEVELOPERS if free else None,
         "agent_families": FREE_AGENT_FAMILIES if free else None,
         "agent_family": allowed_agents[0] if free and allowed_agents else None,
@@ -100,6 +107,21 @@ async def coding_entitlements(store: Any, tier: str) -> dict[str, Any]:  # noqa:
         "locked_trees": locked_trees,
         "reasons": REASONS,
     }
+
+
+async def _locked_nodes(store: Any) -> dict[str, list[str]]:  # noqa: ANN401
+    """The free rung's governed nodes past the first to report: the
+    workspace's production agents (not coding sessions or tree runs, metered
+    by developer; not the demo nodes or examples), oldest first."""
+    from axor_backend.examples import is_real_node
+    from axor_backend.storage import NON_FLEET_KINDS
+
+    kinds = await store.node_kinds()
+    first = await store.first_active_days()
+    nodes = sorted((n for n in await store.all_reported()
+                    if is_real_node(n) and (kinds.get(n) or {}).get("kind") not in NON_FLEET_KINDS),
+                   key=lambda n: (first.get(n, "9999-12-31"), n))
+    return {n: ["governed_node"] for n in nodes[FREE_GOVERNED_NODES:]}
 
 
 def mixes_families(agents: list[str]) -> bool:
@@ -120,7 +142,8 @@ async def _paid_entitlements(store: Any, tier: str) -> dict[str, Any]:  # noqa: 
         "tier": tier, "free": False, "developers": None, "agent_families": None,
         "agent_family": None, "agent_family_chosen": False,
         "seat_cap": seats["cap"], "seats_used": len(seats["seated"]),
-        "locked": locked, "locked_trees": {}, "reasons": REASONS,
+        "locked": locked, "locked_trees": {}, "governed_nodes": None, "locked_nodes": {},
+        "reasons": REASONS,
     }
 
 

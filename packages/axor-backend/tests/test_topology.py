@@ -39,9 +39,16 @@ async def _client(app: object) -> httpx.AsyncClient:
 
 @pytest.fixture
 async def open_client(tmp_path: pathlib.Path) -> httpx.AsyncClient:
+    from axor_backend.ee.license import License
+    from axor_backend.tenancy import PUBLIC_ORG
+
     app = _app(tmp_path, {}, allow_unsigned=True)
     async with await _client(app) as c:
         async with app.router.lifespan_context(app):
+            # a tree of production agents is several governed nodes: the paid plan's
+            app.state.licenses[PUBLIC_ORG] = License(
+                organization="T", workspace_tier="team", governed_node_ceiling=10,
+                expires_at="2999-01-01")
             yield c
 
 

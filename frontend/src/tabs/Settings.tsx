@@ -1766,9 +1766,9 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
         <div data-testid="billing-plan" style={{ fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.7 }}>
           {TIER_NAME[plan.tier] ?? plan.tier}
           <span style={{ color: C.mut }}>
-            {/* what holds on Free, not more: a second node still connects, and demo
-                nodes are not counted at all (QA-360) */}
-            {plan.tier === "community" ? " — $0: one developer and one agent family, one governed node included (more still connect; the month below counts them past the plan) · demo nodes and examples don't count"
+            {/* what holds on Free: a second node connects and stays protected, but
+                the plane does not operate it; demo nodes are not counted (QA-360) */}
+            {plan.tier === "community" ? " — $0: one developer and one agent family, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
               : plan.tier === "coding" || plan.tier === "business" ? ` — ${plan.seat} per developer whose agents ran that month · production agents: 1 included, then $75 each`
                 : plan.priced ? ` — ${plan.base} a month · ${plan.included_developers} developers and ${plan.included_nodes} governed nodes included, then ${plan.seat} per developer`
                   : " — contracted"}
@@ -1803,11 +1803,12 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
       {months.length > 0 && (
         <Section title="MONTH BY MONTH">
           <div data-testid="billing-months">
+            {/* the columns give way on a phone: a four-digit amount pushed the row past 390px */}
             <div className="flex gap-3" style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.06em", padding: "0 0 4px" }}>
-              <span style={{ width: 150 }}>MONTH</span>
-              <span style={{ width: 120 }}>PLAN</span>
-              {coding && <span style={{ width: 110 }}>DEVELOPERS</span>}
-              {prod && <span style={{ width: 120 }}>AGENTS AT PEAK</span>}
+              <span style={{ flex: "0 1 150px", minWidth: 0 }}>MONTH</span>
+              <span style={{ flex: "0 1 120px", minWidth: 0 }}>PLAN</span>
+              {coding && <span style={{ flex: "0 1 110px", minWidth: 0 }}>DEVELOPERS</span>}
+              {prod && <span style={{ flex: "0 1 120px", minWidth: 0 }}>AGENTS AT PEAK</span>}
               <span style={{ flex: 1, textAlign: "right" }}>AMOUNT</span>
             </div>
             {months.map((h, i) => (
@@ -1815,18 +1816,18 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
                 <button onClick={() => setOpen(open === h.month ? null : h.month)}
                   className="flex gap-3 w-full" aria-expanded={open === h.month}
                   style={{ background: "none", border: "none", cursor: "pointer", padding: "6px 0", fontFamily: MONO, fontSize: 11.5, textAlign: "left" }}>
-                  <span style={{ color: C.text, width: 150, whiteSpace: "nowrap" }}>
+                  <span style={{ color: C.text, flex: "0 1 150px", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {open === h.month ? "▾" : "▸"} {h.month}{i === 0 && current ? " · so far" : ""}
                   </span>
                   {/* the plan each month was billed on, not today's for all
                       of them (QA-303) */}
-                  <span data-testid={`billing-month-plan-${h.month}`} style={{ color: C.dim, width: 120, whiteSpace: "nowrap" }}>
+                  <span data-testid={`billing-month-plan-${h.month}`} style={{ color: C.dim, flex: "0 1 120px", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {i === 0 && current ? `estimated on ${TIER_NAME[plan.tier] ?? plan.tier}`
                       : TIER_NAME[h.workspace_tier] ?? h.workspace_tier}
                   </span>
-                  {coding && <span style={{ color: C.mut, width: 110 }}>{h.active_developers}</span>}
-                  {prod && <span style={{ color: C.mut, width: 120 }}>{h.peak_nodes}</span>}
-                  <span style={{ color: C.text, flex: 1, textAlign: "right" }}>
+                  {coding && <span style={{ color: C.mut, flex: "0 1 110px", minWidth: 0 }}>{h.active_developers}</span>}
+                  {prod && <span style={{ color: C.mut, flex: "0 1 120px", minWidth: 0 }}>{h.peak_nodes}</span>}
+                  <span style={{ color: C.text, flex: 1, textAlign: "right", whiteSpace: "nowrap" }}>
                     {h.priced ? h.total : "per contract"}
                   </span>
                 </button>
