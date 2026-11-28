@@ -838,6 +838,13 @@ class Store:
         except IntegrityError:
             return  # another request created it between the select and the insert
 
+    async def drop_examples(self) -> None:
+        """Delete the product's examples from this workspace: what the tour
+        seeded leaves with the tour once the workspace's own agents report,
+        instead of reading as its work beside them (QA-466)."""
+        async with self.engine.begin() as conn:
+            await _drop_examples(conn, current_org_id())
+
     async def reseed_run(
         self, run_id: str, node_id: str, scenario: str, ts: str,
         lines: list[dict[str, Any]],

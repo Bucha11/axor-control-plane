@@ -104,6 +104,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/demo/seed-skill-try"): "operate",
     ("POST", "/v1/demo/seed-prod-incident"): "operate",
     ("POST", "/v1/demo/seed-skill-eval"): "operate",
+    ("DELETE", "/v1/demo/examples"): "operate",
     ("POST", "/v1/skill-evals"): "ingest",
     ("GET", "/v1/coding/policy"): "ingest",
     ("GET", "/v1/coding/skills"): "read",

@@ -96,3 +96,32 @@ async def test_qa174_the_demo_node_is_not_the_workspaces_own_work(tmp_path: path
         await app.state.store.upsert_reported("governed-0a1b2c", applied_version=0,
                                               level="NORMAL", budget_remaining=None, ts=now())
         assert (await c.get("/v1/workspace")).json()["work_started"] is False
+
+
+async def test_qa466_the_tours_end_takes_the_examples_once_own_agents_report(
+        tmp_path: pathlib.Path) -> None:
+    """QA-466: a tour on a workspace with its own agents left its seeds there —
+    example sessions listed beside the team's. Before the team's agents report
+    the examples are all there is, and stay."""
+    app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path}/q.db",
+                     operator_keys={}, allow_unsigned=True)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="http://cp.test") as c, app.router.lifespan_context(app):
+        store = app.state.store
+
+        async def example_nodes() -> set[str]:
+            return {n for n in await store.all_reported() if is_example_node(n)}
+
+        assert (await c.post("/v1/demo/seed-coding")).status_code == 200
+        assert (await c.post("/v1/demo/seed-fleet")).status_code == 200
+        held = await example_nodes()
+        assert held
+        assert (await c.delete("/v1/demo/examples")).json() == {"dropped": False}
+        assert await example_nodes() == held
+
+        await store.upsert_reported("support-bot", applied_version=0, level="NORMAL",
+                                    budget_remaining=None, ts=now())
+        assert (await c.delete("/v1/demo/examples")).json() == {"dropped": True}
+        assert await example_nodes() == set()
+        assert await store.get_run("ex_tree") is None
+        assert "support-bot" in await store.all_reported()
