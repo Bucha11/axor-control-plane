@@ -226,6 +226,25 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
+  test("the headline counts only your own agents that need attention, not the example", async ({ page }) => {
+    const own = `gov-own-${hex6()}`;
+    const row = (id: string, example: boolean) => ({
+      node_id: id, example, example_hidden: false, desired: null, facts: [], reputation: null, probe: null,
+      profile: null, reported: { applied_version: 0, level: "NORMAL", budget_remaining: null,
+                                 updated_ts: new Date().toISOString() } });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [row(own, false), row("tree-orch", true)] }));
+    await page.route("**/v1/incidents**", (r) => r.fulfill({ json: {
+      items: [own, "tree-orch"].map((n, i) => ({ id: `refused:${n}:send_email:${i}`, kind: "refused",
+        ts: new Date().toISOString(), node_id: n, run_id: `r${i}`, seq: 1, what: "send_email", detail: "",
+        count: 1, status: "new" })),
+      new: { made_up: 0, dangerous: 0, would_refuse: 0, refused: 2 }, needs_a_look: 2 } }));
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "govern");
+    await expect(page.getByTestId("agent-row-tree-orch")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "One agent needs attention." })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /2 agents need attention/ })).toHaveCount(0);
+  });
+
   test("\"production agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     const prod = `gov-own-${hex6()}`;

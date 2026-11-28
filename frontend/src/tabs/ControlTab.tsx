@@ -758,11 +758,14 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   const devCount = ownKeys.filter((k) => k.startsWith("dev:")).length;
   const looseCount = ownKeys.length - treeCount - devCount;
   const ownCount = list.filter((n) => !n.example).length;
-  // the heading counts what the "needs you" chip counts — one definition
-  const needYou = units.filter((st) => st.includes("needs_you")).length;
+  // the heading counts what the "needs you" chip counts — one definition —
+  // over the workspace's own agents: an example needing a look is not one of
+  // theirs (QA-344)
+  const ownUnits = ownKeys.map((k) => unitStatuses.get(k)!);
+  const needYou = ownUnits.filter((st) => st.includes("needs_you")).length;
   // "healthy" said of a fleet whose agent was just stopped read as all clear
-  const heldStopped = units.filter((st) => st.includes("stopped")).length;
-  const heldPaused = units.filter((st) => st.includes("paused")).length;
+  const heldStopped = ownUnits.filter((st) => st.includes("stopped")).length;
+  const heldPaused = ownUnits.filter((st) => st.includes("paused")).length;
   const shown = list.filter((n) => filter === "all" || unitStatuses.get(unitOf(n.node_id))!.includes(filter));
   const pick = (id: string) => {
     setSel(sel === id ? null : id);
