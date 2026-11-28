@@ -192,8 +192,10 @@ test.describe("a test's receipt is the one asked for, and the one it was (QA-380
     await goHash(page, "catch");
     await page.getByRole("button", { name: /Run the test/ }).click();
     await expect(page.getByText("The example agent").first()).toBeVisible({ timeout: 20_000 });
-    // now on the person's own agent: "Run a first test"
-    await page.evaluate(() => {
+    // now on the person's own agent: "Run a first test". Switched as the page
+    // loads, before the app: rewritten from the open page, a save the app made
+    // after it put the example back
+    await page.addInitScript(() => {
       const raw = JSON.parse(localStorage.getItem("axor-app")!);
       raw.state.connection = { mode: "proxy", tools: [{ name: "web_search", url: "http://127.0.0.1:8401/mock/web_search" }], testBench: false };
       localStorage.setItem("axor-app", JSON.stringify(raw));
