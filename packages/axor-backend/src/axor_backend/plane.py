@@ -311,10 +311,13 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
         frontier = children
     stopped = []
     for nid in subtree:
-        new_version, state = await _apply(ctx, nid, {"stopped": True})
+        # the root is told it is a cascade, as the signed root command says:
+        # a tree whose subtree the plane does not know stops it itself
+        delta = {"stopped": True, "cascade": True} if nid == node_id else {"stopped": True}
+        new_version, state = await _apply(ctx, nid, delta)
         ctx.broadcast.publish(topic("plane", nid), {
             "type": "delta", "node_id": nid, "version": new_version,
-            "state": state, "delta": {"stopped": True},
+            "state": state, "delta": delta,
             "operator": "op_ui", "timestamp": "", "sig": "",
         })
         stopped.append(nid)

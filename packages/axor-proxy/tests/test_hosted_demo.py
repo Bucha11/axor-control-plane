@@ -250,3 +250,46 @@ async def test_qa340_the_demo_tree_keeps_its_nodes_live_like_the_demo_node(
     assert sorted(n for n, _ in live) == sorted(out["nodes"].values())
     assert {k for _, k in live} == {"user-jwt"}
     assert out["ttl_seconds"] == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("cascade", [True, False])
+async def test_a_cascade_stop_on_the_demo_trees_root_stops_the_nodes_it_spawned(
+        monkeypatch: pytest.MonkeyPatch, cascade: bool) -> None:
+    """A cascade stop is one command to the root, and the tree stops its own
+    subtree. The demo tree's nodes each had a session of their own, so only the
+    orchestrator stopped. A plain stop still stops the root alone."""
+    import asyncio
+
+    from axor_proxy import governed
+
+    sessions: dict[str, governed.PlaneSession] = {}
+
+    class FakeClient:
+        def __init__(self, base: str, session: governed.PlaneSession, **_: object) -> None:
+            sessions[session.node_id] = session
+
+        async def run(self, stop: asyncio.Event) -> None:
+            await stop.wait()
+
+        async def heartbeat_loop(self, stop: asyncio.Event, level_fn: object = None) -> None:
+            await stop.wait()
+
+        async def flush(self, level: str = "NORMAL") -> None:
+            return None
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(governed, "PlaneClient", FakeClient)
+    monkeypatch.setattr(governed.httpx, "AsyncClient", lambda **kw: real(
+        transport=httpx.MockTransport(lambda r: httpx.Response(200, json={})), **kw))
+    out = await governed.spawn_governed_tree("http://plane.test", ttl_seconds=5)
+    ids = out["nodes"]
+    for _ in range(50):
+        if len(sessions) == 3:
+            break
+        await asyncio.sleep(0.01)
+    delta = {"stopped": True, **({"cascade": True} if cascade else {})}
+    sessions[ids["orch"]].apply_delta(1, delta, "op_ui", "", "")
+    assert sessions[ids["orch"]].stopped
+    assert sessions[ids["research"]].stopped is cascade
+    assert sessions[ids["scraper"]].stopped is cascade
+    out["_task"].cancel()

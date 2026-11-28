@@ -61,3 +61,29 @@ async def test_qa171_demo_node_applies_a_command_and_reports_it(
         await asyncio.sleep(0.5)
     else:
         pytest.fail(f"node never applied v1: {row}")
+
+
+async def test_a_cascade_stop_on_the_demo_trees_root_stops_its_children(
+    proxy_http: httpx.AsyncClient, http: httpx.AsyncClient,
+) -> None:
+    """Cascade stop on the demo tree's orchestrator stopped only the
+    orchestrator: its researcher and scraper kept running. They stop with it,
+    as a real tree's nodes do, and say so in their heartbeat."""
+    ids = (await proxy_http.post("/axor/governed/spawn-tree")).json()["nodes"]
+    for _ in range(40):
+        live = {n["node_id"] for n in await _nodes(http) if n["reported"]}
+        if set(ids.values()) <= live:
+            break
+        await asyncio.sleep(0.5)
+    else:
+        pytest.fail(f"demo tree {ids} never became live on the plane")
+
+    r = await http.post(f"/v1/plane/{ids['orch']}/cascade-stop")
+    assert r.status_code == 202, r.text
+    for _ in range(60):
+        level = {n["node_id"]: (n["reported"] or {}).get("level") for n in await _nodes(http)}
+        if all(level.get(ids[role]) == "RESTRICTED" for role in ("orch", "research", "scraper")):
+            break
+        await asyncio.sleep(0.5)
+    else:
+        pytest.fail(f"the cascade did not reach the demo tree's children: {level}")

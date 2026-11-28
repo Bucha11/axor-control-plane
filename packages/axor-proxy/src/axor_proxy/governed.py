@@ -26,6 +26,7 @@ import asyncio
 import contextlib
 import inspect
 import secrets
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
@@ -286,6 +287,29 @@ def demo_ttl(key: str | None, wanted: float, now: float | None = None) -> float:
         return wanted
     left = exp - (time.time() if now is None else now) - 5.0
     return max(0.0, min(wanted, left))
+
+
+@dataclass
+class _TreeNodeSession(PlaneSession):
+    """A demo tree node. A cascade stop is one command to the root and the tree
+    stops its own subtree (the plane does not know the live shape): in a real
+    tree the nodes it spawned share its admission, so they stop with it. The
+    demo's nodes each have a session of their own, so the stop is passed down
+    the spawn edges here — before, only the root stopped."""
+
+    children: list[PlaneSession] = field(default_factory=list)
+
+    def _apply(self, version: int, state: dict, signed: bool):  # noqa: ANN202
+        effect = super()._apply(version, state, signed)
+        if effect.kind == "applied" and self.stopped and state.get("cascade"):
+            self._stop_subtree()
+        return effect
+
+    def _stop_subtree(self) -> None:
+        for child in self.children:
+            child.stopped = True
+            if isinstance(child, _TreeNodeSession):
+                child._stop_subtree()
 
 
 async def _keep_live(base: str, sessions: list[PlaneSession], ingest_key: str | None,
@@ -555,6 +579,15 @@ async def run_governed_tree(prefix: str) -> tuple[list[dict], int, dict[str, str
     return lines, denials, ids
 
 
+def _tree_sessions(ids: dict[str, str]) -> dict[str, _TreeNodeSession]:
+    """One session per demo tree node, each knowing the nodes it spawned
+    (orch → research → scraper, as its node_spawned events say)."""
+    sessions = {r: _TreeNodeSession(node_id=nid, test_bench=True) for r, nid in ids.items()}
+    sessions["orch"].children.append(sessions["research"])
+    sessions["research"].children.append(sessions["scraper"])
+    return sessions
+
+
 async def spawn_governed_tree(
     backend_url: str, ingest_key: str | None = None,
     ttl_seconds: float = DEMO_NODE_TTL,
@@ -605,8 +638,8 @@ async def spawn_governed_tree(
                       "evidence": evidence},
                 headers=headers,
             )).raise_for_status()
-    sessions = [PlaneSession(node_id=nid, test_bench=True) for nid in ids.values()]
-    task = asyncio.create_task(_keep_live(base, sessions, ingest_key, ttl_seconds))
+    sessions = _tree_sessions(ids)
+    task = asyncio.create_task(_keep_live(base, list(sessions.values()), ingest_key, ttl_seconds))
     return {"run_id": run_id, "nodes": ids, "denials": denials,
             "events": len(lines), "ttl_seconds": ttl_seconds,
             "leaves_at": datetime.fromtimestamp(
