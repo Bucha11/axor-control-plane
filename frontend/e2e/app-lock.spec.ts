@@ -33,7 +33,11 @@ test.describe("app lock", () => {
     await goHash(page, "settings");
     const toggle = page.getByTestId("lock-toggle");
     await expect(toggle).toBeEnabled();
-    await toggle.check();
+    // the toggle is controlled and turns on only once the platform credential
+    // is made (async): click, then wait for it — check() asserts at once and
+    // lost the race about one run in four
+    await toggle.click();
+    await expect(toggle).toBeChecked();
     await expect(toggle).toBeChecked();
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem("axor-lock") ?? "null"));
     expect(kept.alg === -7 || kept.alg === -257).toBe(true);
@@ -59,7 +63,8 @@ test.describe("app lock", () => {
     expect(await page.evaluate(() => (document.getElementById("root") as HTMLElement).inert)).toBe(false);
 
     // turned off: no cover on the next load
-    await page.getByTestId("lock-toggle").uncheck();
+    await page.getByTestId("lock-toggle").click();
+    await expect(page.getByTestId("lock-toggle")).not.toBeChecked();
     await page.reload();
     await expect(page.getByTestId("lock-setting")).toBeVisible();
     await expect(page.getByTestId("app-lock")).toHaveCount(0);
