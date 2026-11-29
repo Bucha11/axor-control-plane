@@ -2109,6 +2109,20 @@ export const api = {
   // out to be a guest's — the page may ask before the token is there (QA-042)
   machines: () => guestHasNone({ machines: [] as Machine[] },
     () => af("/v1/machines").then((r) => j<{ machines: Machine[] }>(r))),
+  // ── remote sessions (docs/remote-sessions-protocol-v0.1.md): coding-agent
+  // sessions in terminals on the owner's machines, relayed by the plane ──────
+  remoteHosts: () => af("/v1/remote/hosts").then((r) => j<{ hosts: RemoteHost[] }>(r)),
+  // long-poll: the plane holds the request up to `wait` seconds (≤ 25)
+  remoteFeed: (after: number, wait: number, signal?: AbortSignal) =>
+    af(`/v1/remote/feed?after=${after}&wait=${Math.min(25, Math.max(0, wait))}`, { signal })
+      .then((r) => j<RemoteFeed>(r)),
+  remoteSession: (machineId: string, sessionId: string) =>
+    af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/sessions/${encodeURIComponent(sessionId)}`)
+      .then((r) => j<RemoteSessionDetail>(r)),
+  remoteSend: (machineId: string, command: RemoteCommand) =>
+    af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/send`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(command),
+    }).then((r) => j<{ seq: number }>(r)),
   machineJobs: () => guestHasNone({ jobs: [] as MachineJob[] },
     () => af("/v1/machine-jobs?limit=10").then((r) => j<{ jobs: MachineJob[] }>(r))),
   queueSkillEval: (machineId: string, spec: SkillEvalSpec) =>
@@ -2866,4 +2880,62 @@ export interface MachineJob {
   cancel_requested: boolean; lease_until: string | null;
   progress: { done?: number; total?: number; solved?: number; current?: string };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
+}
+
+// ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
+export type RemoteAgent = "claude-code" | "codex";
+export type RemoteStatus = "working" | "waiting" | "permission" | "ended" | "unknown";
+
+export interface RemoteSession {
+  id: string;                    // agent + ":" + the agent's session_id
+  agent: RemoteAgent;
+  session_id: string;
+  cwd: string;
+  title: string;                 // basename of cwd
+  profile: string | null;        // null: the profile was not recognised
+  profile_color: string | null;
+  status: RemoteStatus;
+  last_tool: string;
+  terminal: string;              // what it can be driven through, "" if nothing
+  controllable: boolean;
+  updated: string;
+}
+
+export interface RemoteEvent {
+  id: string;
+  role: "user" | "assistant" | "tool" | "tool_result";
+  text: string;
+  tool: string;
+  is_error: boolean;
+  ts: string;
+}
+
+export interface RemoteHost {
+  machine_id: string; host: string; online: boolean; last_seen: string; sessions: RemoteSession[];
+}
+
+export type RemoteFrame =
+  | { type: "sessions"; sessions: RemoteSession[] }
+  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
+  | { type: "screen"; session: string; text: string }
+  | { type: "result"; ref: number; ok: boolean; error: string | null };
+
+export type RemoteKey =
+  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"
+  | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
+
+export type RemoteCommand =
+  | { type: "text"; session: string; text: string; submit: boolean }
+  | { type: "keys"; session: string; keys: RemoteKey[] }
+  | { type: "screen"; session: string; watch: boolean }
+  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null };
+
+export interface RemoteFeed {
+  items: { seq: number; machine_id: string; frame: RemoteFrame }[];
+  next: number;
+  reset?: boolean;
+}
+
+export interface RemoteSessionDetail {
+  session: RemoteSession; events: RemoteEvent[]; screen: string | null;
 }

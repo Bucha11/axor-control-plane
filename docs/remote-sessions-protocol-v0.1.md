@@ -1,0 +1,125 @@
+# Remote sessions: протокол v0.1 (фаза 1.0, прототип)
+
+Контракт между демоном `axor-wrap host` (ноутбук), плейном (relay) и
+клиентом (веб-вкладка «Сессии», позже мобилка). Дизайн:
+`docs/mobile-app-v0.2.md`.
+
+Реализация: `packages/axor-backend/src/axor_backend/{remote.py,routers/remote_api.py}`,
+`axor-wrap/axor_wrap/remote/`, вкладка `frontend/src/tabs/Sessions.tsx`.
+
+Прототип: **без E2E** (плейн видит содержимое), relay в памяти процесса
+бэкенда (ничего не пишется на диск, рестарт бэкенда стирает кэш), транспорт
+везде long-poll JSON. Это сознательные упрощения фазы 1.0, их снимают фазы
+1.2 (E2E) и далее.
+
+## Участники и авторизация
+
+- **host**: personal key машины (`/v1/keys/mine`, scope `ingest`), тот же,
+  что у `axor-wrap worker`. Перед relay шлёт обычный
+  `POST /v1/machines/heartbeat {machine_id, host, agents}`. Владелец
+  машины = создатель ключа.
+- **клиент**: человек (JWT identity или master token в dev). Видит и
+  управляет только своими машинами. **Отправлять ввод может только человек**
+  (`principal.kind == "user"` или master в dev), API-ключ нет, даже с
+  `operate`.
+
+## Эндпоинты
+
+| Метод | Путь | Кто | Scope |
+|---|---|---|---|
+| POST | `/v1/remote/hosts/{machine}/up` | host | ingest |
+| GET | `/v1/remote/hosts/{machine}/inbox?after=<seq>&wait=<s≤25>` | host | read\|ingest |
+| GET | `/v1/remote/hosts` | клиент | read |
+| GET | `/v1/remote/feed?after=<seq>&wait=<s≤25>` | клиент | read |
+| GET | `/v1/remote/hosts/{machine}/sessions/{session}` | клиент | read |
+| POST | `/v1/remote/hosts/{machine}/send` | клиент (человек) | operate |
+
+### host → плейн: `POST …/up`
+```json
+{"frames": [ <frame>, … ]}        // ≤ 200 кадров, тело ≤ 1 MiB
+```
+Кадры:
+```json
+{"type": "sessions", "sessions": [<session>, …]}           // полный снимок
+{"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false}
+{"type": "screen", "session": "<id>", "text": "<экран панели>"}
+{"type": "result", "ref": <seq команды>, "ok": true, "error": null}
+```
+`<session>`:
+```json
+{"id": "claude-code:3f2a…",          // agent + ":" + session_id агента
+ "agent": "claude-code" | "codex",
+ "session_id": "3f2a…",
+ "cwd": "/Users/me/src/api",
+ "title": "api",                      // basename cwd
+ "profile": "Работа" | null,          // null = профиль не опознан
+ "profile_color": "#f59e0b" | null,
+ "status": "working" | "waiting" | "permission" | "ended" | "unknown",
+ "last_tool": "Bash" | "",
+ "terminal": "wezterm" | "",          // через что можно управлять
+ "controllable": true,                // есть канал ввода
+ "updated": "2026-11-29T10:00:00Z"}
+```
+`<event>` (нормализованный транскрипт):
+```json
+{"id": "<uuid строки транскрипта>[:<n>]",
+ "role": "user" | "assistant" | "tool" | "tool_result",
+ "text": "…",                         // для tool: "Bash: npm test"; обрезано до 4000
+ "tool": "Bash" | "",
+ "is_error": false,
+ "ts": "2026-11-29T10:00:00Z" | ""}
+```
+Сессии с `profile: null`, когда профили настроены, приходят **без chat и
+screen** (только метаданные): содержимое неопознанного аккаунта никуда не
+уходит.
+
+Ответ: `{"accepted": <n>}`.
+
+### плейн → host: `GET …/inbox`
+Long-poll до `wait` секунд. Ответ:
+```json
+{"commands": [{"seq": 7, "type": "text", "session": "<id>", "text": "…"}, …],
+ "next": 7}
+```
+Команды (те же, что клиент отправляет в `send`, плюс `seq`):
+```json
+{"type": "text",   "session": "<id>", "text": "…", "submit": true}  // вставка + Enter
+{"type": "keys",   "session": "<id>", "keys": ["esc"]}               // см. список
+{"type": "screen", "session": "<id>", "watch": true}                 // включить/выключить трансляцию экрана
+{"type": "spawn",  "agent": "claude-code", "cwd": "/path", "prompt": "…", "profile": "Работа" | null}
+```
+Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
+`ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.
+
+### клиент: `GET /v1/remote/hosts`
+```json
+{"hosts": [{"machine_id": "h-…", "host": "macbook", "online": true,
+            "last_seen": "…", "sessions": [<session>, …]}]}
+```
+`online` = кадр `up` или inbox-запрос не старше 60 с.
+
+### клиент: `GET /v1/remote/feed`
+Long-poll. Ответ:
+```json
+{"items": [{"seq": 41, "machine_id": "h-…", "frame": <frame>}, …],
+ "next": 41}
+```
+Первый запрос с `after=0` возвращает сразу текущий `next` (без истории),
+историю сессии клиент берёт из `GET …/sessions/{id}`. Если лента ещё пуста
+(`next` = 0), запрос с `after=0` не отвечает сразу, а ждёт первый элемент
+(иначе клиент крутился бы в цикле). Если `after` старше
+буфера (2000 элементов), ответ `{"items": [], "next": <текущий>, "reset": true}`:
+клиент перечитывает `hosts` и открытую сессию.
+
+### клиент: `GET …/sessions/{session}`
+```json
+{"session": <session>, "events": [<event>, … последние ≤ 500], "screen": "…" | null}
+```
+
+### клиент: `POST …/send`
+Тело: одна команда (см. inbox, без `seq`). Ответ `202 {"seq": 7}`.
+Ошибки: 400 (неверная команда / клавиша / пустой текст / текст > 8000),
+403 (не человек), 404 (не ваша машина / нет сессии), 409 (сессия не
+`controllable`, для text/keys/screen).
+Результат выполнения придёт в feed кадром `{"type": "result", "ref": 7, …}`.
+В аудит пишется факт (`remote_input`, машина, сессия, тип), без текста.

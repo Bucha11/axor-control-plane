@@ -169,6 +169,12 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # read token. That is an operator decision, not part of uploading a trace —
     # otherwise the proxy's ingest key doubles as a publishing credential.
     ("/v1/runs/", "/share", "operate"),
+    # Remote sessions (routers/remote_api): a laptop reporting what its
+    # terminals show is the machine's personal key, out-dial, about itself...
+    ("/v1/remote/hosts/", "/up", "ingest"),
+    # ...and typing into one of them is a person's act. `operate` is the floor;
+    # the handler also refuses every API key (personal keys carry operate).
+    ("/v1/remote/hosts/", "/send", "operate"),
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
@@ -286,6 +292,7 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
 _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
+    ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
     "/v1/license/entitlements",        # what the plan allows (a mixed tree is paid)

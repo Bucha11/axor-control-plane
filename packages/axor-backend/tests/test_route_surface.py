@@ -154,6 +154,15 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/mcp/servers"): "read",
     ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",
     ("POST", "/v1/mcp/servers/{node}/{server}/decision"): "operate",
+    # Remote sessions: the laptop's `axor-wrap host` reports and polls on its
+    # personal key; the owner watches with read and types with operate (the
+    # handler also refuses API keys: only a person types into a terminal).
+    ("POST", "/v1/remote/hosts/{machine_id}/up"): "ingest",
+    ("GET", "/v1/remote/hosts/{machine_id}/inbox"): "read|ingest",
+    ("GET", "/v1/remote/hosts"): "read",
+    ("GET", "/v1/remote/feed"): "read",
+    ("GET", "/v1/remote/hosts/{machine_id}/sessions/{session_id}"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",
     # ── analysis: pure kernel reads, POST or not ─────────────────────────────
     ("GET", "/v1/runs/{run_id}/subgraph"): "read",

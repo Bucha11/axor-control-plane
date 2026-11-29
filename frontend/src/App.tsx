@@ -56,6 +56,7 @@ import SetupHealth from "./tabs/SetupHealth";
 import Pair from "./tabs/Pair";
 import TeamMemory from "./tabs/TeamMemory";
 import Invite from "./tabs/Invite";
+import Sessions from "./tabs/Sessions";
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -72,6 +73,7 @@ const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
   { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
+  { key: "sessions", label: "Сессии", hint: "Сессии Claude Code и Codex в терминалах на ваших машинах: смотреть, отвечать, останавливать, запускать новые.", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
 ];
 
@@ -117,7 +119,7 @@ const ALIAS: Record<string, string> = {
   "get-started": "connect",
   "config-builder": "policy",
 };
-const KNOWN = ["invite", "home", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "connect", "pricing", "settings"];
+const KNOWN = ["invite", "home", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
 
 function NavLink({ id, label, hint, active }: { id: string; label: string; hint: string; active: boolean }) {
   return (
@@ -245,6 +247,8 @@ export default function App() {
           : <><McpServers /><PolicyNotice /><ConfigBuilder /></>)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
+      {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
+        session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} />}
       {key === "connect" && <Onboarding />}
       {key === "pricing" && <Pricing />}
       {key === "settings" && <Settings tab={route.query.tab} />}
