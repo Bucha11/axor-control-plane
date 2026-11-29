@@ -1599,6 +1599,22 @@ export interface IdentityMe {
   memberships: { org_id: string; role: string; name: string; tier: string }[];
 }
 
+// ── MCP tool pinning (routers/mcp_api) ──────────────────────────────────────
+export type McpStatus = "approved" | "pending" | "approved_elsewhere" | "rejected";
+export interface McpServerRow {
+  node_id: string; server: string; endpoint: string; seen_hash: string;
+  approved_endpoint: string | null; approved_hash: string | null; updated_ts: string;
+  status: McpStatus; tools: number; changes: number; decided_by: string; decided_ts: string | null;
+}
+export type McpToolDef = Record<string, unknown>;
+export interface McpSnapshot {
+  endpoint: string; server_hash: string; tools: Record<string, McpToolDef>; status: string;
+}
+export interface McpChange { tool: string; change: "added" | "removed" | "changed"; fields?: string[] }
+export interface McpDrift extends Omit<McpServerRow, "changes" | "tools"> {
+  approved: McpSnapshot | null; seen: McpSnapshot | null; endpoint_changed: boolean; changes: McpChange[];
+}
+
 export const api = {
   // ── identity (signed-in humans) — through af(), so an expired access token
   // refreshes like any other request ─────────────────────────────────────────
@@ -1882,6 +1898,31 @@ export const api = {
     af("/v1/demo/seed-tree-run", { method: "POST" }).then(
       (r) => j<{ seeded: string[]; config: Record<string, unknown> }>(r),
     ),
+  // ── MCP tool pinning: what each proxy's MCP servers list, and the operator's decision ──
+  mcpServers: () => af("/v1/mcp/servers").then((r) => j<{ servers: McpServerRow[] }>(r)),
+  mcpDrift: (node: string, server: string) =>
+    af(`/v1/mcp/servers/${encodeURIComponent(node)}/${encodeURIComponent(server)}/drift`)
+      .then((r) => j<McpDrift>(r)),
+  // An approval is recorded, then delivered: one signed `mcp_pin:<server>`
+  // command per agent that sees this snapshot, through the ordinary command
+  // door. The proxy checks the signature against its own keys.
+  mcpDecide: async (node: string, server: string, hash: string, decision: "approve" | "reject") => {
+    const r = await af(`/v1/mcp/servers/${encodeURIComponent(node)}/${encodeURIComponent(server)}/decision`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ hash, decision }),
+    });
+    const out = await j<{ status: string; commands: { node_id: string; version: number;
+                                                      state: Record<string, unknown> }[] }>(r);
+    const failed: { node_id: string; error: string }[] = [];
+    for (const c of out.commands) {
+      try {
+        await api.command(c.node_id, c.version, c.state);
+      } catch (e) {
+        failed.push({ node_id: c.node_id, error: e instanceof Error ? e.message : String(e) });
+      }
+    }
+    return { status: out.status, delivered: out.commands.length - failed.length, failed };
+  },
   command: async (nodeId: string, version: number, state: Record<string, unknown>) => {
     // One timestamp, signed and sent — the adapter reconstructs the exact bytes
     // from (node_id, version, body=state, timestamp), so they must match.

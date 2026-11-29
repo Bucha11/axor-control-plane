@@ -657,6 +657,36 @@ machine_jobs = Table(
     Column("updated_ts", String(40), nullable=False),
 )
 
+# MCP tool pinning (0041): a server's tool list as one proxy saw it, per
+# (workspace, endpoint, hash) — one decision covers every node that sees the
+# same listing — and, per node and server, which snapshot that node approved
+# and which it sees now. The proxy enforces its own copy; this is what the
+# operator reads and decides on.
+mcp_snapshots = Table(
+    "mcp_snapshots", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("endpoint", String(500), primary_key=True),
+    Column("server_hash", String(64), primary_key=True),
+    Column("tools", Text, nullable=False),
+    Column("tool_hashes", Text, nullable=False),
+    Column("status", String(20), nullable=False),   # pending | approved | rejected
+    Column("decided_by", String(255), nullable=False, server_default=""),
+    Column("decided_ts", String(40), nullable=True),
+    Column("first_seen", String(40), nullable=False),
+)
+
+mcp_servers = Table(
+    "mcp_servers", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("node_id", String(128), primary_key=True),
+    Column("server", String(200), primary_key=True),
+    Column("endpoint", String(500), nullable=False),
+    Column("seen_hash", String(64), nullable=False),
+    Column("approved_endpoint", String(500), nullable=True),
+    Column("approved_hash", String(64), nullable=True),
+    Column("updated_ts", String(40), nullable=False),
+)
+
 # A hosted visitor's guest session (no account): a short-lived bearer whose
 # HASH is kept here, mapped to the throwaway org its work lives under. Not
 # tenant data itself — it is what lets that work be claimed into an account
@@ -1496,6 +1526,74 @@ class Store:
         if row is None:
             return None
         return {"eval_id": row.eval_id, "created_ts": row.created_ts, **json.loads(row.doc)}
+
+    # ── MCP tool pinning (0041) ──────────────────────────────────────────────
+
+    @staticmethod
+    def _mcp_snapshot(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
+        return {"endpoint": r.endpoint, "server_hash": r.server_hash,
+                "tools": json.loads(r.tools), "tool_hashes": json.loads(r.tool_hashes),
+                "status": r.status, "decided_by": r.decided_by, "decided_ts": r.decided_ts,
+                "first_seen": r.first_seen}
+
+    async def put_mcp_snapshot(self, endpoint: str, server_hash: str, tools: dict,
+                               tool_hashes: dict, ts: str, *, status: str = "pending",
+                               decided_by: str = "") -> bool:
+        """Keep a snapshot; True when it is new. A snapshot already kept is
+        not overwritten: its definitions are what its hash says they are."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            row = (await conn.execute(select(mcp_snapshots.c.status).where(
+                mcp_snapshots.c.org_id == org, mcp_snapshots.c.endpoint == endpoint,
+                mcp_snapshots.c.server_hash == server_hash))).first()
+            if row is not None:
+                return False
+            await conn.execute(mcp_snapshots.insert().values(
+                org_id=org, endpoint=endpoint, server_hash=server_hash,
+                tools=json.dumps(tools), tool_hashes=json.dumps(tool_hashes), status=status,
+                decided_by=decided_by, decided_ts=ts if decided_by else None, first_seen=ts))
+        return True
+
+    async def get_mcp_snapshot(self, endpoint: str, server_hash: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(mcp_snapshots).where(
+                mcp_snapshots.c.org_id == current_org_id(),
+                mcp_snapshots.c.endpoint == endpoint,
+                mcp_snapshots.c.server_hash == server_hash))).first()
+        return None if row is None else self._mcp_snapshot(row)
+
+    async def decide_mcp_snapshot(self, endpoint: str, server_hash: str, status: str,
+                                  who: str, ts: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(mcp_snapshots.update().where(
+                mcp_snapshots.c.org_id == current_org_id(),
+                mcp_snapshots.c.endpoint == endpoint,
+                mcp_snapshots.c.server_hash == server_hash).values(
+                    status=status, decided_by=who[:255], decided_ts=ts))
+
+    async def put_mcp_server(self, node_id: str, server: str, *, endpoint: str,
+                             seen_hash: str, approved_endpoint: str | None,
+                             approved_hash: str | None, ts: str) -> None:
+        org = current_org_id()
+        values = dict(endpoint=endpoint, seen_hash=seen_hash,
+                      approved_endpoint=approved_endpoint, approved_hash=approved_hash,
+                      updated_ts=ts)
+        async with self.engine.begin() as conn:
+            done = await conn.execute(mcp_servers.update().where(
+                mcp_servers.c.org_id == org, mcp_servers.c.node_id == node_id,
+                mcp_servers.c.server == server).values(**values))
+            if not done.rowcount:
+                await conn.execute(mcp_servers.insert().values(
+                    org_id=org, node_id=node_id, server=server, **values))
+
+    async def list_mcp_servers(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(mcp_servers).where(
+                mcp_servers.c.org_id == current_org_id())
+                .order_by(mcp_servers.c.server, mcp_servers.c.node_id))).all()
+        return [{"node_id": r.node_id, "server": r.server, "endpoint": r.endpoint,
+                 "seen_hash": r.seen_hash, "approved_endpoint": r.approved_endpoint,
+                 "approved_hash": r.approved_hash, "updated_ts": r.updated_ts} for r in rows]
 
     # ── machines and the work queued for them (0040) ─────────────────────────
 

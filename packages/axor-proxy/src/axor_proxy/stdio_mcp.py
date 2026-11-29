@@ -19,9 +19,10 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Any
 
-from axor_proxy.mcp import PROTOCOL_VERSION, McpError
+from axor_proxy.mcp import PROTOCOL_VERSION, McpError, all_tools
 
 # A stderr tail is kept for diagnostics (MCP servers log there); bounded so a
 # chatty server cannot grow memory.
@@ -33,7 +34,8 @@ class StdioMcpServer:
 
     MCP stdio framing is newline-delimited JSON. Calls are serialized under a
     lock — stdio has no multiplexing worth fighting for at proxy volumes — and
-    server-initiated notifications interleaved with a response are skipped.
+    server-initiated notifications interleaved with a response are skipped,
+    except `tools/list_changed`, which goes to `on_list_changed`.
     """
 
     def __init__(self, command: list[str], rpc_timeout: float = 15.0) -> None:
@@ -41,7 +43,10 @@ class StdioMcpServer:
         self.rpc_timeout = rpc_timeout
         self.server_name = "mcp-server"
         self.protocol_version = PROTOCOL_VERSION
-        self.tools: list[dict[str, str]] = []
+        self.tools: list[dict[str, Any]] = []
+        # Called when the server says its tool list changed
+        # (`notifications/tools/list_changed`) — the pin re-checks it.
+        self.on_list_changed: Callable[[], None] | None = None
         self._proc: asyncio.subprocess.Process | None = None
         self._lock = asyncio.Lock()
         self._next_id = 0
@@ -86,14 +91,19 @@ class StdioMcpServer:
 
         await self.rpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-        listed = await self.rpc({"jsonrpc": "2.0", "method": "tools/list", "params": {}})
-        tools = ((listed or {}).get("result") or {}).get("tools")
-        if not isinstance(tools, list):
-            raise McpError(f"tools/list: malformed result{self._stderr_hint()}")
-        self.tools = [
-            {"name": t.get("name", ""), "description": t.get("description", "")}
-            for t in tools if isinstance(t, dict)
-        ]
+        self.tools = await self.list_tools()
+
+    async def list_tools(self) -> list[dict[str, Any]]:
+        """Every tool the server lists now, whole, across all pages."""
+        async def page(cursor: str | None) -> dict[str, Any]:
+            params: dict[str, Any] = {"cursor": cursor} if cursor else {}
+            listed = await self.rpc({"jsonrpc": "2.0", "method": "tools/list", "params": params})
+            result = (listed or {}).get("result")
+            if not isinstance(result, dict):
+                raise McpError(f"tools/list: malformed result{self._stderr_hint()}")
+            return result
+
+        return await all_tools(page)
 
     async def rpc(self, payload: dict[str, Any]) -> dict[str, Any] | None:
         """Send one JSON-RPC message. Requests get an id assigned here and the
@@ -139,6 +149,10 @@ class StdioMcpServer:
                 continue  # not JSON-RPC (stray print) — skip, stderr is for logs
             if isinstance(parsed, dict) and parsed.get("id") == want_id:
                 return parsed
+            if isinstance(parsed, dict) \
+                    and parsed.get("method") == "notifications/tools/list_changed" \
+                    and self.on_list_changed is not None:
+                self.on_list_changed()
 
     async def _drain_stderr(self) -> None:
         assert self._proc is not None and self._proc.stderr is not None

@@ -16,6 +16,7 @@ records `server:tool` granularity instead of one opaque endpoint.
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 import httpx
@@ -57,7 +58,7 @@ async def discover(
 ) -> dict[str, Any]:
     """Handshake with an HTTP MCP server and list its tools.
 
-    Returns {"server": name, "protocol_version": v, "tools": [{name, description}]}.
+    Returns {"server": name, "protocol_version": v, "tools": [tool definitions]}.
     Raises McpError on anything that isn't a healthy MCP server.
     """
     headers = {
@@ -92,21 +93,44 @@ async def discover(
     # usable for discovery.
     await rpc({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    listed = await rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}})
-    if listed.status_code >= 400:
-        raise McpError(f"tools/list: HTTP {listed.status_code}")
-    tools_result = _result(_parse_rpc_body(listed), "tools/list")
+    async def page(cursor: str | None) -> dict[str, Any]:
+        params: dict[str, Any] = {"cursor": cursor} if cursor else {}
+        listed = await rpc({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": params})
+        if listed.status_code >= 400:
+            raise McpError(f"tools/list: HTTP {listed.status_code}")
+        return _result(_parse_rpc_body(listed), "tools/list")
 
     server_info = init_result.get("serverInfo", {})
     return {
         "server": server_info.get("name", "mcp-server"),
         "protocol_version": init_result.get("protocolVersion", PROTOCOL_VERSION),
-        "tools": [
-            {"name": t.get("name", ""), "description": t.get("description", "")}
-            for t in tools_result.get("tools", [])
-            if isinstance(t, dict)
-        ],
+        "tools": await all_tools(page),
     }
+
+
+# A server that pages forever is not one worth fingerprinting.
+_MAX_PAGES = 50
+
+
+async def all_tools(
+    page: Callable[[str | None], Awaitable[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    """Every page of `tools/list` (MCP paginates with `nextCursor`): the
+    fingerprint has to be of the whole server, not its first page. Each tool
+    comes back whole — schemas and annotations too, since a pin is only as
+    good as what it covers."""
+    tools: list[dict[str, Any]] = []
+    cursor: str | None = None
+    for _ in range(_MAX_PAGES):
+        result = await page(cursor)
+        listed = result.get("tools")
+        if not isinstance(listed, list):
+            raise McpError("tools/list: malformed result")
+        tools.extend(t for t in listed if isinstance(t, dict))
+        cursor = result.get("nextCursor")
+        if not isinstance(cursor, str) or not cursor:
+            return tools
+    raise McpError(f"tools/list: more than {_MAX_PAGES} pages")
 
 
 def sniff_rpc_call(body: bytes) -> dict[str, Any] | None:

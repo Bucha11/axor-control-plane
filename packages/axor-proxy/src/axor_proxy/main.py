@@ -89,6 +89,9 @@ def cli() -> None:
 
     args.trace_dir.mkdir(parents=True, exist_ok=True)
     self_base = f"http://{self_host}:{args.port}"
+    # The operators' public keys, given here and never taken from the plane:
+    # what a signed pause, stop or MCP tool approval is checked against.
+    operator_keys: dict[str, str] = json.loads(os.environ.get("AXOR_OPERATOR_KEYS") or "{}")
     guard = None
     if args.guard:
         from axor_proxy.guard import Guard, load_manifests
@@ -98,8 +101,18 @@ def cli() -> None:
                          "directory written by `axor-wrap manifest`)")
         guard = Guard(load_manifests(args.manifests), args.node_id,
                       plane_url=os.environ.get("AXOR_PLANE_URL") or args.backend_url,
-                      ingest_key=os.environ.get("AXOR_INGEST_KEY"))
-    state = ProxyState(tools=tools, trace_dir=args.trace_dir, guard=guard,
+                      ingest_key=os.environ.get("AXOR_INGEST_KEY"),
+                      operator_keys=operator_keys)
+    from axor_proxy.pins import PinStore
+    from axor_proxy.reconcile import Pinning
+
+    pins_path = Path(os.environ.get("AXOR_MCP_PINS") or args.trace_dir / "mcp-pins.json")
+    pins = Pinning(PinStore(pins_path), args.node_id,
+                   backend_url=os.environ.get("AXOR_PLANE_URL") or args.backend_url,
+                   ingest_key=os.environ.get("AXOR_INGEST_KEY"),
+                   operator_keys=operator_keys,
+                   log_path=args.trace_dir / "mcp-pins.jsonl")
+    state = ProxyState(tools=tools, trace_dir=args.trace_dir, guard=guard, pins=pins,
                        backend_url=args.backend_url,
                        self_base_url=self_base,
                        ingest_key=os.environ.get("AXOR_INGEST_KEY"),

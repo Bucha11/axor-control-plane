@@ -141,6 +141,9 @@ TRIGGERS = frozenset({
     # Coding agents: agents did significantly worse after the team's memory
     # changed (memory.compare); a setup health check got worse.
     "memory_worse", "setup_health_worse",
+    # An MCP server changed a tool after it was trusted (or a new one is
+    # waiting): in guard mode it is not used until someone approves it.
+    "mcp_drift",
 })
 
 
@@ -161,6 +164,7 @@ _CHAT = {
     "regression_failed": "a policy change breaks a case you kept",
     "memory_worse": "agents did worse after the team memory changed",
     "setup_health_worse": "a context health check got worse",
+    "mcp_drift": "an MCP server changed its tools — they wait for your approval",
     "license_expiring": "the license is expiring",
     "test": "a test alert — this channel works",
 }

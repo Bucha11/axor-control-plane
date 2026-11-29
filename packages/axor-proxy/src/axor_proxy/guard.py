@@ -181,6 +181,7 @@ class Guard:
         ingest_key: str | None = None,
         idle_s: float = 900.0,
         link: Any = None,  # noqa: ANN401 - PlaneLink, injectable for tests
+        operator_keys: dict[str, str] | None = None,
     ) -> None:
         if not manifests:
             raise ValueError("guard mode needs the tools' manifests: without them "
@@ -199,7 +200,10 @@ class Guard:
             try:
                 from axor_wrap.plane.link import PlaneLink
 
-                self.link = PlaneLink(plane_url, node_id, ingest_key=ingest_key)
+                # With the operators' keys a pause or stop the plane relays is
+                # checked against them; without, it was taken on the plane's word.
+                self.link = PlaneLink(plane_url, node_id, ingest_key=ingest_key,
+                                      operator_keys=operator_keys)
             except Exception as exc:  # noqa: BLE001 - enforcement is local
                 _log.warning("axor guard: no Control-Plane link (%s) — still "
                              "enforcing the manifests, without pause / stop", exc)
