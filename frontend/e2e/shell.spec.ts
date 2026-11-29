@@ -176,3 +176,19 @@ test.describe("shell", () => {
     await expect(page.getByText("connected · your agents")).toHaveCount(0);
   });
 });
+
+test("the mark is beside the name in the header and the sidebar, and the tab has the favicon", async ({ page, request }) => {
+  const icon = await request.get("/favicon.svg");
+  expect(icon.status()).toBe(200);
+  expect(icon.headers()["content-type"]).toContain("svg");
+  await setConnection(page, { mode: "adapter" });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await goHash(page, "govern");
+    const mark = page.getByTestId("brand-mark").first();
+    await expect(mark).toBeVisible();
+    // the file loaded (not a broken-image box): /brand/ is not under the /axor proxy
+    expect(await mark.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
+  }
+  expect(await page.locator('link[rel="icon"]').getAttribute("href")).toBe("/favicon.svg");
+});

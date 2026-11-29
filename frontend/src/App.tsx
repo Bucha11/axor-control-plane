@@ -46,6 +46,7 @@ import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
 import Tabs from "./components/Tabs";
+import { Brand } from "./components/Brand";
 import Pricing from "./tabs/Pricing";
 import CodingPolicy from "./tabs/CodingPolicy";
 import Skills from "./tabs/Skills";
@@ -187,7 +188,7 @@ export default function App() {
           onClick={() => navigate("home")}
           style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
         >
-          AXOR<span className="hide-narrow hide-medium" style={{ color: C.steel }}> CONTROL PLANE</span>
+          <Brand suffixClass="hide-narrow hide-medium" />
         </button>
         {!firstVisit && <nav className="app-nav">
           {menu.items.map((l) => (
@@ -423,7 +424,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
         background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
         fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text,
       }}>
-        AXOR<span style={{ color: C.steel }}> CONTROL PLANE</span>
+        <Brand />
       </button>
       <nav className="flex flex-col" style={{ gap: 2 }}>
         {menu.items.map((l) => (
