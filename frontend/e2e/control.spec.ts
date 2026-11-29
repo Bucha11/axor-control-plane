@@ -170,7 +170,8 @@ test.describe("control", () => {
     await page.getByPlaceholder("set / lower").fill("2");
     await page.getByRole("button", { name: /apply/ }).click();
     await answerAsk(page);
-    await expect(page.getByText("2 calls")).toBeVisible();
+    // the cap, not an activity line that happens to say "… · 2 calls"
+    await expect(page.getByTestId("agent-panel").getByText("2 calls", { exact: true })).toBeVisible();
     await page.getByTestId("cap-remove").click();
     await expect(page.getByText("unlimited")).toBeVisible();
   });
