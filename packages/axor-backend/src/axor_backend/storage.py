@@ -1379,6 +1379,15 @@ class Store:
                 pair_notes.c.held.is_(True)).values(**values))
         return bool(res.rowcount)
 
+    async def held_notes(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Agent messages waiting for their receiving developer's OK, oldest
+        first — the Inbox reads them across sessions (routers/inbox_api)."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(pair_notes).where(
+                pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True),
+            ).order_by(pair_notes.c.id).limit(limit))).all()
+        return [self._note_row(r) for r in rows]
+
     async def untold_held(self, node_id: str) -> list[dict[str, Any]]:
         """Held agent messages to this session the developer has not been told
         of — marked told as they are read (the sidecar says each once)."""

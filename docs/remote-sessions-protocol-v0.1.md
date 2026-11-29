@@ -126,3 +126,23 @@ Long-poll. Ответ:
 `controllable`, для text/keys/screen).
 Результат выполнения придёт в feed кадром `{"type": "result", "ref": 7, …}`.
 В аудит пишется факт (`remote_input`, машина, сессия, тип), без текста.
+
+## Inbox (фаза 1.4): `GET /v1/inbox` (read)
+
+Всё, что ждёт решения человека, одним запросом (мобильная сеть):
+```json
+{"held_messages": [{"id": 12, "node_id": "…", "title": "api: fix the test",
+                    "from_node": "…", "from_title": "…", "text": "…", "ts": "…",
+                    "taint": ["web"]}],
+ "pair_requests": [{"id": "…", "node_id": "…", "by": "bob@acme.io", "ts": "…"}],
+ "incidents": {"new": 3, "items": [<incident как в GET /v1/incidents>, … ≤ 5]},
+ "operator_keys": [{"operator_id": "…", "label": "iPhone", "created_ts": "…"}],
+ "total": 7}
+```
+- `held_messages` — сообщения агентов твоим сессиям, ждущие «пропустить /
+  отклонить» (`POST /v1/coding/say/{node}/held/{id}` `{send: bool}`).
+- `pair_requests` — просьбы о pair на твои сессии
+  (`POST /v1/pair/requests/{id}`, как в вебе).
+- `operator_keys` — ключи без поручительства; только для owner/admin.
+- Сессии с ноутбука («ждёт вас», «ждёт разрешения») в Inbox добавляет
+  клиент из своего состояния remote-сессий: плейн их не видит (E2E).

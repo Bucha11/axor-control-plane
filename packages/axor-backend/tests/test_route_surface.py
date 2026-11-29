@@ -161,6 +161,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/hosts/{machine_id}/inbox"): "read|ingest",
     ("GET", "/v1/remote/hosts"): "read",
     ("GET", "/v1/remote/feed"): "read",
+    # the Inbox: what waits for the caller, each part narrowed as its own surface is
+    ("GET", "/v1/inbox"): "read",
     ("GET", "/v1/remote/hosts/{machine_id}/sessions/{session_id}"): "read",
     ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
     ("POST", "/v1/remote/hosts/{machine_id}/pair"): "operate",
