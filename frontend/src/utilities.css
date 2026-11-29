@@ -70,7 +70,7 @@ html, body { margin: 0; background: #12161A; }  /* C.bg: no white beyond the app
   .app-nav { grid-column: 1 / -1; grid-row: 2; gap: 12px 14px; flex-wrap: wrap; }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 767px) {
   .hide-narrow { display: none; }
   /* `more…` sits at the right of the nav on a phone: open toward the left */
   .more-menu { left: auto; right: 0; }
@@ -108,4 +108,83 @@ html, body { margin: 0; background: #12161A; }  /* C.bg: no white beyond the app
   .fleet-grid, .fleet-grid-open { grid-template-columns: minmax(0, 1fr); }
   .fleet-side { display: none; }
   .fleet-sticky { position: static; max-height: none; }
+}
+
+/* ── production agents on a phone (mobile-app-v0.2 §9) ──────────────────────
+   One column: an agent's panel comes first, above the list it was picked from
+   (it used to open under the whole fleet, off the screen). */
+@media (max-width: 1100px) {
+  .fleet-grid-open > .fleet-sticky { order: -1; scroll-margin-top: 8px; }
+}
+@media (max-width: 767px) {
+  /* a long id or path is cut short; its title (and a tap) has it in full */
+  .ellipsis-narrow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
+  .ellipsis-narrow.ellipsis-open { white-space: normal; overflow-wrap: anywhere; }
+
+  /* the team's brake: a button you can see and hit, not a line of grey text */
+  .brake-pull {
+    border: 1px solid #F2A33C !important; border-radius: 8px !important; color: #F2A33C !important;
+    padding: 0 14px !important; min-height: 44px; font-size: 12.5px !important; width: 100%;
+  }
+  .brake-off { min-height: 44px; padding: 0 14px !important; }
+
+  /* the state chips: big enough for a thumb */
+  .chips-narrow > button { min-height: 36px; }
+
+  /* the budget cap: what it is on one line, the field and apply under it */
+  .cap-row { flex-wrap: wrap; row-gap: 8px !important; }
+  .cap-row .cap-input { flex: 1 1 150px; width: auto !important; min-height: 44px; }
+  .cap-row .cap-apply, .cap-row .cap-apply-wrap { min-height: 44px; }
+  .cap-row .cap-label { white-space: nowrap; }
+  .cap-row .cap-break { display: block !important; flex-basis: 100%; height: 0; }
+
+  /* the commands: a bar held at the bottom of the screen while the agent's
+     card scrolls under it (above the app's own bottom bar, when it has one:
+     --bottom-bar-h), every button at least 44px tall */
+  .cmd-bar {
+    position: sticky; bottom: var(--bottom-bar-h, 0px); z-index: 20;
+    margin: 12px -16px; padding: 10px 16px calc(10px + var(--cmd-safe, env(safe-area-inset-bottom, 0px)));
+    background: #191F26; border-top: 1px solid #262E37; border-bottom: 1px solid #262E37;
+    box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.35);
+  }
+  /* the app's bottom tab bar (components/MobileNav, 58px + the safe area)
+     is fixed over the page: the command bar stops above it, and leaves the
+     safe area to it */
+  body:has([data-testid="bottom-bar"]) {
+    --bottom-bar-h: calc(58px + env(safe-area-inset-bottom, 0px));
+    --cmd-safe: 0px;
+  }
+  .cmd-bar button { min-height: 44px; justify-content: center; align-items: center; }
+  .cmd-main > * { flex: 1 1 0; display: flex; }
+  .cmd-main > span > span { flex: 1; }
+  .cmd-main > button { border: 1px solid #262E37 !important; border-radius: 5px; }
+  .cmd-main button { width: 100%; font-size: 13px !important; }
+  .cmd-more { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cmd-more > span { display: flex !important; min-width: 0; }
+  .cmd-more > span > span { display: flex !important; flex: 1; }
+  .cmd-more button { width: 100%; font-size: 12px !important; }
+  .cmd-more .cmd-note, .cmd-more > :has(.cmd-note) { grid-column: 1 / -1; }
+
+  /* the agent map at its own size, moved sideways with a finger */
+  .topo-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+  /* Incidents: the case's two sides one under the other; the actions a row
+     of their own, the status taking what the buttons leave */
+  .incident-actions { width: 100%; flex-wrap: nowrap !important; }
+  .incident-actions > :first-child { flex: 1 1 auto; min-width: 0; align-items: stretch !important; }
+  .incident-actions select { width: 100%; }
+  .incident-agent { flex: 1 1 100%; margin-left: 0 !important; max-width: none !important; }
+}
+
+/* a confirm on a phone (components/Ask): a sheet from the bottom of the
+   screen, where the thumb is, its two answers big enough to hit */
+@media (max-width: 767px) {
+  .ask-overlay { align-items: flex-end !important; padding: 0 !important; }
+  .ask-sheet {
+    width: 100% !important; border-radius: 14px 14px 0 0 !important;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)) !important;
+    max-height: 90vh; overflow-y: auto;
+  }
+  .ask-actions { flex-direction: row-reverse; }
+  .ask-actions > button { flex: 1 1 0; min-height: 44px; justify-content: center; font-size: 13px !important; }
 }

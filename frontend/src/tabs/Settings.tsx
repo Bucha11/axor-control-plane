@@ -3,6 +3,7 @@
 // the dead-letter log surfaced honestly; a notification system that fails
 // silently is worse than none.
 import { askConfirm } from "../components/Ask";
+import { LockToggle } from "../lock/AppLock";
 import { useEffect, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1246,6 +1247,10 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             ) : (
               <TokenFold />
             )}
+          </Section>
+          {/* the phone's app lock: this device's, not the workspace's */}
+          <Section title="THIS DEVICE · app lock">
+            <LockToggle />
           </Section>
           {/* a guest has no license to paste; a signed-in workspace does — the
               file the vendor sent after an upgrade is applied here */}

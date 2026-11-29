@@ -1107,3 +1107,21 @@ export interface RemoteFeed {
 export interface RemoteSessionDetail {
   session: RemoteSession; events: RemoteEvent[]; screen: string | null;
 }
+
+// GET /v1/inbox (docs/remote-sessions-protocol-v0.1.md, "Inbox"): everything
+// that waits for the person, in one request. Laptop sessions are not here —
+// they are end to end encrypted; the client adds them from its own state.
+export interface InboxHeldMessage {
+  id: number; node_id: string; title: string; from_node: string | null; from_title: string;
+  text: string; ts: string; taint: string[];
+}
+export interface InboxPairRequest { id: number; node_id: string; title?: string; by: string; ts: string }
+export interface InboxOperatorKey { operator_id: string; label: string; email?: string; created_ts: string }
+export interface Inbox {
+  held_messages: InboxHeldMessage[];
+  pair_requests: InboxPairRequest[];
+  incidents: { new: number; items: IncidentItem[] };
+  /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
+  operator_keys: InboxOperatorKey[];
+  total: number;
+}

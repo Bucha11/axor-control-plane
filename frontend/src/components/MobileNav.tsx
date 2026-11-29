@@ -1,0 +1,144 @@
+// The phone's navigation: a bottom tab bar instead of the header's row of
+// sections, which wrapped to three lines on a 390px screen.
+//   Inbox · Сессии · Агенты · Инциденты · Ещё
+// "Ещё" opens a sheet with the rest of the person's menu and Settings. The
+// desktop layout (header row from 768px, sidebar from 1000px) is unchanged.
+import { useEffect, useState } from "react";
+import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
+import { C, MONO } from "../theme";
+import { navigate } from "../router";
+
+export interface NavItem { key: string; label: string; hint: string }
+
+const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
+  { key: "inbox", label: "Inbox", Icon: InboxIcon },
+  { key: "sessions", label: "Сессии", Icon: SquareTerminal },
+  { key: "govern", label: "Агенты", Icon: Bot },
+  { key: "evidence", label: "Инциденты", Icon: AlertTriangle },
+];
+
+/** Height of the bar above the safe area; pages pad their bottom by it. */
+export const BAR_HEIGHT = 58;
+
+export default function MobileNav({ items, active, badges, scope }: {
+  /** the person's menu (their journey's sections) */
+  items: NavItem[];
+  /** the section lit now (a route's parent tab) */
+  active: string;
+  badges: Partial<Record<string, number>>;
+  /** "show everything / fewer", under the sheet's list */
+  scope?: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const has = new Set(items.map((i) => i.key));
+  const bar = BAR.filter((b) => has.has(b.key));
+  const rest = items.filter((i) => !bar.some((b) => b.key === i.key));
+  const moreActive = active === "settings" || rest.some((i) => i.key === active);
+
+  useEffect(() => {
+    if (!open) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const away = () => setOpen(false);
+    document.addEventListener("keydown", esc);
+    window.addEventListener("hashchange", away);
+    return () => {
+      document.removeEventListener("keydown", esc);
+      window.removeEventListener("hashchange", away);
+    };
+  }, [open]);
+
+  const tab = (on: boolean): React.CSSProperties => ({
+    flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+    gap: 3, background: "none", border: "none", cursor: "pointer", padding: "6px 2px 4px", position: "relative",
+    color: on ? C.text : C.mut, fontFamily: MONO, fontSize: 10, fontWeight: on ? 700 : 400,
+    WebkitTapHighlightColor: "transparent",
+  });
+
+  return (
+    <>
+      <nav data-testid="bottom-bar" aria-label="разделы" style={{
+        position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, background: C.bg,
+        borderTop: `1px solid ${C.line}`, display: "flex",
+        height: `calc(${BAR_HEIGHT}px + env(safe-area-inset-bottom))`,
+        paddingBottom: "env(safe-area-inset-bottom)",
+        paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)",
+      }}>
+        {bar.map(({ key, label, Icon }) => {
+          const on = active === key;
+          const n = badges[key] ?? 0;
+          return (
+            <button key={key} data-testid={`bar-${key}`} onClick={() => navigate(key)}
+              aria-current={on ? "page" : undefined}
+              aria-label={n > 0 ? `${label}, ${n}` : label} style={tab(on)}>
+              <span style={{ position: "relative", display: "flex" }}>
+                <Icon size={20} color={on ? C.steel : C.mut} />
+                {n > 0 && (
+                  <span data-testid={`bar-badge-${key}`} aria-hidden="true" style={{
+                    position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 8,
+                    padding: "0 4px", background: key === "evidence" ? C.amber : C.red, color: C.bg,
+                    fontSize: 10, fontWeight: 700, lineHeight: "16px", textAlign: "center",
+                  }}>{n > 99 ? "99+" : n}</span>
+                )}
+              </span>
+              <span style={{ maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {label}
+              </span>
+            </button>
+          );
+        })}
+        <button data-testid="bar-more" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+          aria-current={moreActive ? "page" : undefined} style={tab(moreActive || open)}>
+          <Ellipsis size={20} color={moreActive || open ? C.steel : C.mut} />
+          <span>Ещё</span>
+        </button>
+      </nav>
+      {open && (
+        <div onClick={() => setOpen(false)} style={{
+          position: "fixed", inset: 0, zIndex: 45, background: "rgba(0,0,0,0.5)",
+        }}>
+          <div role="dialog" aria-label="ещё разделы" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
+              borderTop: `1px solid ${C.line}`, borderRadius: "14px 14px 0 0",
+              maxHeight: "80dvh", overflowY: "auto",
+              padding: `10px 12px calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
+            }}>
+            <div className="flex items-center justify-between" style={{ padding: "4px 6px 8px" }}>
+              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>ЕЩЁ</span>
+              <button aria-label="закрыть" onClick={() => setOpen(false)}
+                style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
+                <X size={16} />
+              </button>
+            </div>
+            {rest.map((i) => (
+              <SheetItem key={i.key} label={i.label} hint={i.hint} on={active === i.key}
+                onClick={() => { setOpen(false); navigate(i.key); }} />
+            ))}
+            <SheetItem label="Settings" hint="workspace, keys, alerts, app lock" on={active === "settings"}
+              icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
+            {scope}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function SheetItem({ label, hint, on, icon, onClick }: {
+  label: string; hint: string; on: boolean; icon?: React.ReactNode; onClick: () => void;
+}) {
+  return (
+    <button onClick={onClick} aria-current={on ? "page" : undefined} aria-label={label} title={hint} style={{
+      display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 8,
+      background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
+      borderLeft: `2px solid ${on ? C.steel : "transparent"}`, padding: "10px 10px", marginBottom: 2,
+    }}>
+      <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: on ? 700 : 400 }}>
+        {icon}{label}
+      </span>
+      <span style={{ display: "block", fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, marginTop: 2 }}>
+        {hint}
+      </span>
+    </button>
+  );
+}

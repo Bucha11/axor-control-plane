@@ -5,12 +5,17 @@ import App from "./App";
 import { AskHost } from "./components/Ask";
 import { load as loadOperatorKey } from "./opKey";
 import { openInviteLink } from "./identity";
+import { registerServiceWorker } from "./pwa";
+import { AppLock } from "./lock/AppLock";
 
 // an e-mailed invitation link opens the invitation, before anything routes
 openInviteLink();
 
 // this browser's operator key, if it has one: read before the first command
 void loadOperatorKey();
+
+// installable on a phone's home screen (production builds only)
+registerServiceWorker();
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -21,6 +26,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <App />
       <AskHost />
+      {/* Face ID / fingerprint lock, when turned on in Settings (lock/) */}
+      <AppLock />
     </QueryClientProvider>
   </React.StrictMode>,
 );

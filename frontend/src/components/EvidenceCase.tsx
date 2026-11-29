@@ -172,7 +172,7 @@ export default function EvidenceCase({
         <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT THE AGENT SAID
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
+        <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, overflowWrap: "anywhere" }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
         {said && (
           <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 4 }}>read as: {render(c.agent_claim)}</div>
         )}
@@ -285,7 +285,7 @@ export default function EvidenceCase({
       {active.filter((l) => l.token !== shareToken).map((l) => (
         <div key={l.token} data-testid="share-link" className="px-4 py-2 flex items-center gap-2"
           style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
             shared {localTime(l.created_ts)} · still opens · {window.location.origin}{l.url}
           </span>
           <button onClick={() => revoked.mutate(l.token)} disabled={revoked.isPending}
@@ -296,7 +296,7 @@ export default function EvidenceCase({
       ))}
       {shareUrl && (
         <div className="px-4 py-2 flex items-center gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
             {shareGone ? "revoked · this link no longer opens" : "revocable permalink"}
             {" · observations only, no raw bodies · "}{shareUrl}
           </span>

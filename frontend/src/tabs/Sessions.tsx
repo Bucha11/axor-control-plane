@@ -19,17 +19,18 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, X } from "lucide-react";
 import {
-  api, RemoteAgent, RemoteEvent, RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
+  api, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
   RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
+import { loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote } from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
-const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
+export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   working: { label: "работает", color: C.steel },
   waiting: { label: "ждёт вас", color: C.amber },
   permission: { label: "ждёт разрешения", color: C.red },
@@ -37,7 +38,7 @@ const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   unknown: { label: "неизвестно", color: C.dim },
 };
 
-const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
+export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
 
 /** Sessions that need the owner come first, then live ones, then the rest. */
 function statusRank(s: RemoteStatus): number {
@@ -54,7 +55,7 @@ function basename(p: string): string {
   return parts[parts.length - 1] || p;
 }
 
-function sessionTitle(s: RemoteSession): string {
+export function sessionTitle(s: RemoteSession): string {
   return s.title || basename(s.cwd) || s.session_id;
 }
 
@@ -132,13 +133,8 @@ function spawnBlocked(a: Access): string | null {
   }
 }
 
-/** A pair key made this long ago whose device the machine still does not list
- *  is taken as revoked; a younger one may just not be reported yet. */
-const REVOKE_GRACE_MS = 2 * 60 * 1000;
 /** How long to wait for the machine's answer to `history`. */
 const HISTORY_WAIT_MS = 20000;
-
-const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result"]);
 
 const label: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em",
@@ -173,8 +169,16 @@ export default function Sessions({ machine, session, query }: {
 
 function SessionsPage({ machine, session }: { machine?: string; session?: string }) {
   const narrow = useMedia("(max-width: 767px)");
-  const [hosts, setHosts] = useState<RemoteHost[] | null>(null);
-  const [hostsError, setHostsError] = useState<unknown>(null);
+  // the host-level picture (machines, E2E keys, the feed) is the app's: one
+  // loop in remoteStore.ts, mounted in App.tsx, runs whichever tab is open
+  const hosts = useRemote((s) => s.hosts);
+  const hostsError = useRemote((s) => s.hostsError);
+  const feedDown = useRemote((s) => s.feedDown);
+  // E2E: this browser's device id, which sealed machines it holds a pair key
+  // for, and which revoked it while the app was open
+  const dev = useRemote((s) => s.dev);
+  const keyed = useRemote((s) => s.keyed);
+  const revoked = useRemote((s) => s.revoked);
   const [events, setEvents] = useState<RemoteEvent[]>([]);
   const [screen, setScreen] = useState<string | null>(null);
   const [detailSession, setDetailSession] = useState<RemoteSession | null>(null);
@@ -182,16 +186,6 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const [detailError, setDetailError] = useState<unknown>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [feedDown, setFeedDown] = useState(false);
-  // E2E: this browser's device id, which sealed machines it holds a pair key
-  // for, and which revoked it while this page was open
-  const [dev, setDev] = useState<string | null>(null);
-  const [keyed, setKeyed] = useState<Record<string, boolean>>({});
-  const [revoked, setRevoked] = useState<Record<string, boolean>>({});
-  // bumped on the feed's first answer and on a reset: sealed machines are
-  // asked for a fresh `sync` each time
-  const [syncEpoch, setSyncEpoch] = useState(0);
-  const synced = useRef(new Set<string>());
   const hostsRef = useRef<RemoteHost[] | null>(null);
   hostsRef.current = hosts;
   // "<machine>/<session>" while a sealed machine's answer to `history` is awaited
@@ -199,7 +193,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
   const isNew = machine === "new" && !session;
   const openKey = machine && session ? { machine, session } : null;
-  // the feed loop reads the open session through a ref: it outlives renders
+  // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
   openRef.current = openKey;
 
@@ -211,70 +205,16 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
   const send: SendFn = useCallback(async (machineId, cmd, quiet = false) => {
     try {
-      const h = hostsRef.current?.find((x) => x.machine_id === machineId);
-      if (h?.sealed) {
-        // seal() refuses without a pair key (never paired, or revoked)
-        await api.remoteSend(machineId, await remoteCrypto.seal(machineId, cmd));
-      } else {
-        if (cmd.type === "sync" || cmd.type === "history") return false;   // sealed-only
-        await api.remoteSend(machineId, cmd);
-      }
-      return true;
+      return await sendRemote(machineId, cmd);
     } catch (e) {
       if (!quiet) toast(errText(e));
       return false;
     }
   }, [toast]);
 
-  const loadHosts = useCallback(() => {
-    api.remoteHosts()
-      .then((r) => {
-        // the plane cannot read a sealed machine's sessions: keep the ones it
-        // sent this device (decrypted from the feed)
-        setHosts((prev) => r.hosts.map((h) => {
-          const old = h.sealed ? prev?.find((p) => p.machine_id === h.machine_id) : undefined;
-          return old && !h.sessions.length
-            ? { ...h, sessions: old.sessions, terminals: h.terminals?.length ? h.terminals : old.terminals }
-            : h;
-        }));
-        setHostsError(null);
-      })
-      .catch((e) => setHostsError(e));
-  }, []);
-
-  useEffect(() => { loadHosts(); }, [loadHosts]);
-
-  useEffect(() => {
-    if (!remoteCrypto.supported()) return;
-    void remoteCrypto.loadDevice().then((d) => setDev(d?.id ?? null));
-  }, []);
-
-  // ── E2E: pair keys per sealed machine; a machine that stopped listing this
-  // device revoked it ────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!hosts || !remoteCrypto.supported()) return;
-    let live = true;
-    void (async () => {
-      const d = await remoteCrypto.loadDevice();
-      for (const h of hosts) {
-        if (!h.sealed) continue;
-        const m = h.machine_id;
-        const rec = d ? await remoteCrypto.loadMachine(m) : null;
-        if (rec && h.devices) {
-          if (h.devices.some((x) => x.id === rec.deviceId)) {
-            await remoteCrypto.confirmMachine(m);
-          } else if (rec.confirmed || Date.now() - rec.created > REVOKE_GRACE_MS) {
-            await remoteCrypto.forgetMachine(m);
-            if (live) setRevoked((r) => ({ ...r, [m]: true }));
-            if (live) setKeyed((k) => ({ ...k, [m]: false }));
-            continue;
-          }
-        }
-        if (live) setKeyed((k) => (k[m] === !!rec ? k : { ...k, [m]: !!rec }));
-      }
-    })();
-    return () => { live = false; };
-  }, [hosts]);
+  const loadHosts = loadRemoteHosts;
+  // opening the tab reads the list afresh, as it did when the tab held it
+  useEffect(() => { loadRemoteHosts(); }, []);
 
   // ── the open session's history ────────────────────────────────────────────
   // a different session (or none) starts from nothing
@@ -335,27 +275,10 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     return () => { live = false; };
   }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, send]);
 
-  // ── live updates: one long-poll loop for the page ─────────────────────────
-  // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
-  const applyFrame = useCallback((machineId: string, frame: RemoteFrame, viaSeal = false) => {
+  // ── live updates for the open session, from the app's feed ────────────────
+  useEffect(() => onRemoteFrame((machineId, frame) => {
     const open = openRef.current;
     switch (frame.type) {
-      case "sessions":
-        setHosts((prev) => {
-          const list = prev ?? [];
-          const i = list.findIndex((h) => h.machine_id === machineId);
-          if (i < 0) {
-            return [...list, { machine_id: machineId, host: machineId, online: true,
-              last_seen: new Date().toISOString(), sessions: frame.sessions,
-              terminals: frame.terminals ?? [], ...(viaSeal ? { sealed: true } : {}) }];
-          }
-          const next = [...list];
-          // a frame from the host means it is up right now
-          next[i] = { ...next[i], online: true, sessions: frame.sessions,
-            terminals: frame.terminals ?? next[i].terminals, ...(viaSeal ? { sealed: true } : {}) };
-          return next;
-        });
-        break;
       case "chat":
         if (open && open.machine === machineId && open.session === frame.session) {
           setEvents((prev) => (frame.reset ? mergeEvents([], frame.events) : mergeEvents(prev, frame.events)));
@@ -372,102 +295,10 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       case "result":
         if (!frame.ok) toast(`команда #${frame.ref} не выполнена: ${frame.error || "ошибка на машине"}`);
         break;
-      case "devices": {
-        // open metadata: who is paired, with what rights
-        const known = hostsRef.current?.find((h) => h.machine_id === machineId);
-        setHosts((prev) => {
-          const list = prev ?? [];
-          const i = list.findIndex((h) => h.machine_id === machineId);
-          if (i < 0) return prev;
-          const next = [...list];
-          const sealed = typeof frame.sealed === "boolean" ? frame.sealed : next[i].sealed;
-          // turning sealed drops what was shown in the clear (as the plane does)
-          const dropClear = sealed && !next[i].sealed;
-          next[i] = { ...next[i], devices: frame.devices, sealed, ...(dropClear ? { sessions: [] } : {}) };
-          return next;
-        });
-        // the frame did not say whether the machine encrypts, or the machine
-        // is new to this page: reread the list
-        if (!known || (typeof frame.sealed !== "boolean" && !known.sealed)) loadHosts();
-        break;
-      }
-      case "sealed":
-        break;    // opened in the feed loop
     }
-  }, [toast, loadHosts]);
-
-  useEffect(() => {
-    const ctl = new AbortController();
-    const { signal } = ctl;
-    void (async () => {
-      let after = 0;
-      let first = true;
-      let fails = 0;
-      // the device id goes with every feed request, so sealed frames to it come too
-      const device = remoteCrypto.supported() ? (await remoteCrypto.loadDevice())?.id ?? null : null;
-      while (!signal.aborted) {
-        const started = Date.now();
-        try {
-          const r = await api.remoteFeed(after, 25, signal, device);
-          if (signal.aborted) return;
-          fails = 0;
-          setFeedDown(false);
-          if (r.reset) {
-            // we fell behind the relay's buffer: reread everything
-            loadHosts();
-            setReloadTick((t) => t + 1);
-            setSyncEpoch((e) => e + 1);
-          } else if (first) {
-            // the first answer (after=0) only says where the feed is now;
-            // reread the list so nothing between the two reads is missed
-            loadHosts();
-            setSyncEpoch((e) => e + 1);
-          }
-          first = false;
-          for (const it of r.items) {
-            if (it.frame.type !== "sealed") { applyFrame(it.machine_id, it.frame); continue; }
-            if (!device || it.frame.to !== device) continue;
-            let inner: unknown;
-            try {
-              inner = await remoteCrypto.open(it.machine_id, it.frame);
-            } catch {
-              continue;   // not ours, a replay, or did not authenticate: dropped
-            }
-            if (signal.aborted) return;
-            const t = (inner as { type?: unknown } | null)?.type;
-            if (typeof t === "string" && INNER_FRAMES.has(t)) applyFrame(it.machine_id, inner as RemoteFrame, true);
-          }
-          after = r.next;
-          // after=0 is "the first request" to the plane, which answers at once:
-          // never spin on an empty, instant answer
-          if (!r.items.length && Date.now() - started < 500) await sleep(1000, signal);
-        } catch {
-          if (signal.aborted) return;
-          setFeedDown(fails >= 1);
-          await sleep(BACKOFF[Math.min(fails, BACKOFF.length - 1)], signal);
-          fails += 1;
-        }
-      }
-    })();
-    return () => ctl.abort();
-  }, [applyFrame, loadHosts]);
-
-  // ── E2E: after the feed's first answer (and each reset) ask every sealed
-  // machine this device is paired with for its sessions ─────────────────────
-  useEffect(() => { synced.current.clear(); }, [syncEpoch]);
-  useEffect(() => {
-    if (!syncEpoch || !hosts) return;
-    for (const h of hosts) {
-      const m = h.machine_id;
-      if (!h.sealed || !keyed[m] || revoked[m] || synced.current.has(m)) continue;
-      // the plane takes a sealed command only from a device the laptop has
-      // listed: right after pairing that list may not have arrived yet, and
-      // asking sooner is refused (found end to end) — wait for it
-      if (!(h.devices ?? []).some((d) => d.id === dev)) continue;
-      synced.current.add(m);
-      void send(m, { type: "sync" }, true).then((ok) => { if (!ok) synced.current.delete(m); });
-    }
-  }, [syncEpoch, hosts, keyed, revoked, send, dev]);
+  }), [toast]);
+  // we fell behind the relay's buffer: reread the open session
+  useEffect(() => onRemoteReset(() => setReloadTick((t) => t + 1)), []);
 
   // ── derived ───────────────────────────────────────────────────────────────
   const openHost = openKey ? hosts?.find((h) => h.machine_id === openKey.machine) : undefined;
@@ -502,7 +333,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           // under the site's header the composer fell below the fold
           <div data-testid="sessions-fullscreen" style={{ position: "fixed", inset: 0, zIndex: 50,
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
-            padding: "12px 12px calc(12px + env(safe-area-inset-bottom))" }}>
+            padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
             <button onClick={() => navigate("sessions")} data-testid="sessions-back"
               style={btn({ alignSelf: "flex-start", marginBottom: 10, padding: "4px 10px" })}>
               <ArrowLeft size={13} /> к списку
@@ -524,7 +355,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         </div>
       )}
       {toasts.length > 0 && (
-        <div role="alert" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)",
+        <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)",
+          // on a phone's list the bottom tab bar is there: above it
+          bottom: narrow && !right ? "calc(74px + env(safe-area-inset-bottom))" : 16,
           zIndex: 60, display: "flex", flexDirection: "column", gap: 6, width: "min(520px, calc(100vw - 24px))" }}>
           {toasts.map((t) => (
             <div key={t.id} data-testid="sessions-toast" className="flex items-start gap-2"
@@ -665,7 +498,7 @@ const TERMINAL_LABEL: Record<string, string> = {
   terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "своя команда",
 };
 
-function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
+export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
   const color = s.profile ? s.profile_color ?? C.steel : C.dim;
   return (
     <span style={{ border: `1px solid ${color}`, color: s.profile ? color : C.mut, borderRadius: 999,
@@ -675,7 +508,7 @@ function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"
   );
 }
 
-function StatusBadge({ status }: { status: RemoteStatus }) {
+export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
   const loud = status === "waiting" || status === "permission";
   return (
@@ -1184,6 +1017,8 @@ function PairScreen({ query }: { query: Record<string, string> }) {
       if (status === "approved") {
         setPhase("deriving");
         await remoteCrypto.derivePairKey(hostPub, machineId);
+        // the app's remote state reads this device and its new key again
+        await refreshRemoteKeys(machineId);
         setPhase("done");
         // replace, so the link with the code does not stay in the history
         window.location.replace(`${window.location.pathname}${window.location.search}#/sessions`);

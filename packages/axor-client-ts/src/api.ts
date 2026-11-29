@@ -16,7 +16,7 @@ import type {
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, SkillEvalSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
-  RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass
+  RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -723,6 +723,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/coding/brake", {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ on, reason }),
       }).then((r) => j<{ on: boolean; by: string; ts: string; reason: string }>(r)),
+    // what waits for the person: held agent messages, pair requests, incidents
+    // that need a look, keys without a vouch — one request for the phone
+    inbox: () => af("/v1/inbox").then((r) => j<Inbox>(r)),
     // asking to pair on a teammate's session; the developer lets you in, or not
     pairRequests: () => af("/v1/pair/requests").then((r) =>
       j<{ to_me: PairRequest[]; mine: PairRequest[] }>(r)),
