@@ -5,6 +5,24 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.8 — 2026-11-29
+
+From a second walk of the self-hosted path.
+
+### Fixed
+
+- **A self-hosted card plan bought or switched to with the page closed now
+  arrives.** Over a license already held it stayed out until the renewal
+  window, up to a month. The install fetches what its subscription is paid for
+  on the license sweep and whenever Pricing opens; the same license is not
+  reinstalled.
+- **Self-hosted card plans switch in place** ("Switch to…", the same
+  subscription, prorated), as on hosted, instead of a second checkout paid in
+  full.
+- Copy: the license sweep is hourly; Settings → billing does not speak of a
+  sent license file where a plan arrives by itself; README → Upgrades replaces
+  the empty licence lines of an older `.env`, with the commands.
+
 ## 0.7.7 — 2026-11-29
 
 From a walk of the self-hosted path as a new customer.
