@@ -1,0 +1,182 @@
+// Byte-level core of remote-session E2E (docs/remote-sessions-e2e-v0.1.md §1):
+// ECDH P-256, HKDF-SHA256, AES-256-GCM with the spec's AAD, the pairing proof
+// and the SAS. Pure WebCrypto on `globalThis.crypto.subtle`, no IndexedDB, no
+// DOM, no imports — so the very same code runs in the browser (through
+// remoteCrypto.ts) and in Node 22 under scripts/verify-remote-e2e.mjs, which
+// checks it against test-vectors/remote-e2e-v1.json.
+
+export const VERSION = "axor-remote-v1";
+export type Direction = "h2d" | "d2h";
+
+const enc = new TextEncoder();
+const dec = new TextDecoder("utf-8", { fatal: true });
+
+function subtle(): SubtleCrypto {
+  return globalThis.crypto.subtle;
+}
+
+/** A fresh ArrayBuffer view: WebCrypto's BufferSource typing (and some
+ *  engines) want a plain ArrayBuffer-backed Uint8Array. */
+function buf(u: Uint8Array): Uint8Array<ArrayBuffer> {
+  const out = new Uint8Array(new ArrayBuffer(u.byteLength));
+  out.set(u);
+  return out;
+}
+
+// ── encodings ────────────────────────────────────────────────────────────────
+
+/** base64url without `=` padding. */
+export function b64u(bytes: ArrayBuffer | Uint8Array): string {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = "";
+  for (let i = 0; i < u.length; i++) s += String.fromCharCode(u[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/** base64url (padding tolerated) to bytes; throws on anything else. */
+export function unb64u(s: string): Uint8Array<ArrayBuffer> {
+  if (typeof s !== "string" || !/^[A-Za-z0-9_-]*={0,2}$/.test(s)) throw new Error("bad base64url");
+  const t = s.replace(/=+$/, "").replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(t + "=".repeat((4 - (t.length % 4)) % 4));
+  const out = new Uint8Array(new ArrayBuffer(bin.length));
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function hex(bytes: ArrayBuffer | Uint8Array): string {
+  const u = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return [...u].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function utf8(s: string): Uint8Array<ArrayBuffer> {
+  return buf(enc.encode(s));
+}
+
+// ── keys ─────────────────────────────────────────────────────────────────────
+
+const EC = { name: "ECDH", namedCurve: "P-256" } as const;
+
+/** Raw uncompressed P-256 point (65 bytes, 0x04‖X‖Y) from base64url. */
+export function rawPub(pubB64: string): Uint8Array<ArrayBuffer> {
+  const raw = unb64u(pubB64);
+  if (raw.length !== 65 || raw[0] !== 0x04) throw new Error("public key is not an uncompressed P-256 point");
+  return raw;
+}
+
+export async function importPub(pubB64: string): Promise<CryptoKey> {
+  return subtle().importKey("raw", rawPub(pubB64), EC, true, []);
+}
+
+export async function exportPub(pub: CryptoKey): Promise<string> {
+  return b64u(await subtle().exportKey("raw", pub));
+}
+
+/** A new ECDH P-256 pair; the private half is NON-extractable unless asked. */
+export async function generateDeviceKeys(extractable = false): Promise<CryptoKeyPair> {
+  return subtle().generateKey(EC, extractable, ["deriveBits"]) as Promise<CryptoKeyPair>;
+}
+
+/** ECDH: the 32-byte X coordinate of priv·peer. */
+export async function sharedSecret(priv: CryptoKey, peerPubB64: string): Promise<ArrayBuffer> {
+  return subtle().deriveBits({ name: "ECDH", public: await importPub(peerPubB64) }, priv, 256);
+}
+
+function hkdfParams(machineId: string, deviceId: string): HkdfParams {
+  return { name: "HKDF", hash: "SHA-256", salt: utf8(VERSION), info: utf8(`${machineId}|${deviceId}`) };
+}
+
+/** HKDF-SHA256(secret, salt "axor-remote-v1", info "<machine>|<device>") as an
+ *  AES-256-GCM key — NON-extractable unless asked (the vector check asks). */
+export async function pairKeyFromSecret(
+  secret: ArrayBuffer, machineId: string, deviceId: string, extractable = false,
+): Promise<CryptoKey> {
+  const ikm = await subtle().importKey("raw", secret, "HKDF", false, ["deriveKey"]);
+  return subtle().deriveKey(hkdfParams(machineId, deviceId), ikm,
+    { name: "AES-GCM", length: 256 }, extractable, ["encrypt", "decrypt"]);
+}
+
+/** The pair key for (my private key, the peer's public key). */
+export async function derivePairKeyWith(
+  myPriv: CryptoKey, peerPubB64: string, machineId: string, deviceId: string, extractable = false,
+): Promise<CryptoKey> {
+  return pairKeyFromSecret(await sharedSecret(myPriv, peerPubB64), machineId, deviceId, extractable);
+}
+
+// ── frames ───────────────────────────────────────────────────────────────────
+
+/** `axor-remote-v1|<dir>|<machine_id>|<device_id>|<n>` */
+export function aad(dir: Direction, machineId: string, deviceId: string, n: number): string {
+  if (!Number.isSafeInteger(n) || n < 0) throw new Error("n must be a non-negative safe integer");
+  return `${VERSION}|${dir}|${machineId}|${deviceId}|${n}`;
+}
+
+/** The JSON body of a sealed frame: compact JSON.stringify, which for these
+ *  objects matches Python's json.dumps(separators=(",", ":"), ensure_ascii=False). */
+export function frameBody(message: unknown): string {
+  return JSON.stringify(message);
+}
+
+export interface Sealed { nonce: string; ct: string }
+
+export async function encryptRaw(
+  key: CryptoKey, plaintext: Uint8Array, aadStr: string, nonce: Uint8Array,
+): Promise<Sealed> {
+  if (nonce.length !== 12) throw new Error("nonce must be 12 bytes");
+  const ct = await subtle().encrypt(
+    { name: "AES-GCM", iv: buf(nonce), additionalData: utf8(aadStr), tagLength: 128 }, key, buf(plaintext));
+  return { nonce: b64u(nonce), ct: b64u(ct) };
+}
+
+/** Encrypt one message for `dir`; `nonce` is random unless given (tests). */
+export async function sealWith(
+  key: CryptoKey, dir: Direction, machineId: string, deviceId: string, n: number, message: unknown,
+  nonce?: Uint8Array,
+): Promise<Sealed> {
+  const iv = nonce ?? globalThis.crypto.getRandomValues(new Uint8Array(12));
+  return encryptRaw(key, utf8(frameBody(message)), aad(dir, machineId, deviceId, n), iv);
+}
+
+/** Decrypt and authenticate; returns the UTF-8 plaintext. Throws if anything
+ *  (key, direction, ids, n, nonce, ciphertext, tag) does not match. */
+export async function decryptRaw(key: CryptoKey, aadStr: string, nonceB64: string, ctB64: string): Promise<string> {
+  const nonce = unb64u(nonceB64);
+  if (nonce.length !== 12) throw new Error("nonce must be 12 bytes");
+  const pt = await subtle().decrypt(
+    { name: "AES-GCM", iv: nonce, additionalData: utf8(aadStr), tagLength: 128 }, key, unb64u(ctB64));
+  return dec.decode(pt);
+}
+
+export async function openWith(
+  key: CryptoKey, dir: Direction, machineId: string, deviceId: string, n: number, nonceB64: string, ctB64: string,
+): Promise<unknown> {
+  return JSON.parse(await decryptRaw(key, aad(dir, machineId, deviceId, n), nonceB64, ctB64));
+}
+
+/** Sender counter: microseconds from the clock, raised to last + 1. */
+export function nextN(last: number, nowMicros: number): number {
+  return Math.max(Math.floor(nowMicros), last + 1);
+}
+
+// ── pairing ──────────────────────────────────────────────────────────────────
+
+/** HMAC-SHA256(key = code, msg = "axor-pair-v1|<machine>|<device>|<device_pub>"), hex. */
+export async function pairProof(code: string, machineId: string, deviceId: string, devicePubB64: string): Promise<string> {
+  const k = await subtle().importKey("raw", utf8(code), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await subtle().sign("HMAC", k, utf8(`axor-pair-v1|${machineId}|${deviceId}|${devicePubB64}`)));
+}
+
+/** First 8 hex of SHA-256(host_pub_raw ‖ device_pub_raw), as XXXX-XXXX. */
+export async function sas(hostPubB64: string, devicePubB64: string): Promise<string> {
+  const h = rawPub(hostPubB64);
+  const d = rawPub(devicePubB64);
+  const both = new Uint8Array(h.length + d.length);
+  both.set(h, 0);
+  both.set(d, h.length);
+  const x = hex(await subtle().digest("SHA-256", both)).slice(0, 8).toUpperCase();
+  return `${x.slice(0, 4)}-${x.slice(4)}`;
+}
+
+/** `d-` + 16 random hex. */
+export function newDeviceId(): string {
+  return "d-" + hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));
+}

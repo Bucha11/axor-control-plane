@@ -2113,16 +2113,29 @@ export const api = {
   // sessions in terminals on the owner's machines, relayed by the plane ──────
   remoteHosts: () => af("/v1/remote/hosts").then((r) => j<{ hosts: RemoteHost[] }>(r)),
   // long-poll: the plane holds the request up to `wait` seconds (≤ 25)
-  remoteFeed: (after: number, wait: number, signal?: AbortSignal) =>
-    af(`/v1/remote/feed?after=${after}&wait=${Math.min(25, Math.max(0, wait))}`, { signal })
+  // `device`: this browser's device id, so the feed also carries the sealed
+  // frames addressed to it (docs/remote-sessions-e2e-v0.1.md §7)
+  remoteFeed: (after: number, wait: number, signal?: AbortSignal, device?: string | null) =>
+    af(`/v1/remote/feed?after=${after}&wait=${Math.min(25, Math.max(0, wait))}`
+      + (device ? `&device=${encodeURIComponent(device)}` : ""), { signal })
       .then((r) => j<RemoteFeed>(r)),
   remoteSession: (machineId: string, sessionId: string) =>
     af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/sessions/${encodeURIComponent(sessionId)}`)
       .then((r) => j<RemoteSessionDetail>(r)),
-  remoteSend: (machineId: string, command: RemoteCommand) =>
+  remoteSend: (machineId: string, command: RemoteCommand | RemoteSealedDown) =>
     af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/send`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(command),
     }).then((r) => j<{ seq: number }>(r)),
+  // pairing (E2E §3, §7): the phone sends only device_id, device_pub, label and
+  // proof — never the code or the host key, which reach it through the QR
+  remotePair: (machineId: string, body: RemotePairRequest) =>
+    af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/pair`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    }).then((r) => j<{ pairing_id: string }>(r)),
+  // long-poll: waits up to `wait` seconds (≤ 25) for the status to change
+  remotePairing: (pairingId: string, wait: number, signal?: AbortSignal) =>
+    af(`/v1/remote/pairings/${encodeURIComponent(pairingId)}?wait=${Math.min(25, Math.max(0, wait))}`, { signal })
+      .then((r) => j<RemotePairing>(r)),
   machineJobs: () => guestHasNone({ jobs: [] as MachineJob[] },
     () => af("/v1/machine-jobs?limit=10").then((r) => j<{ jobs: MachineJob[] }>(r))),
   queueSkillEval: (machineId: string, spec: SkillEvalSpec) =>
@@ -2914,13 +2927,45 @@ export interface RemoteHost {
   machine_id: string; host: string; online: boolean; last_seen: string; sessions: RemoteSession[];
   /** what a new session can open in on that machine (wezterm, tmux, ghostty, …) */
   terminals?: string[];
+  /** the machine encrypts its frames per paired device (E2E v0.1) */
+  sealed?: boolean;
+  /** the devices paired with it, as the machine last reported them */
+  devices?: RemoteDevice[];
 }
+
+// ── remote sessions E2E (docs/remote-sessions-e2e-v0.1.md) ──────────────────
+export type RemoteRights = "view" | "control";
+
+export interface RemoteDevice {
+  id: string; label: string; rights: RemoteRights; allow_spawn: boolean; kind?: string;
+}
+
+/** host → device, in the feed (only those `to` this device) */
+export interface RemoteSealedUp { type: "sealed"; to: string; n: number; nonce: string; ct: string }
+/** device → host, through POST …/send */
+export interface RemoteSealedDown { type: "sealed"; from: string; n: number; nonce: string; ct: string }
+
+/** commands that exist only inside sealed frames */
+export type RemoteSealedOnlyCommand =
+  | { type: "sync" }
+  | { type: "history"; session: string };
+
+/** what goes inside a sealed `d2h` frame */
+export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
+
+export interface RemotePairRequest { device_id: string; device_pub: string; label: string; proof: string }
+
+export type RemotePairingStatus = "pending" | "approved" | "rejected" | "expired";
+
+export interface RemotePairing { status: RemotePairingStatus; machine_id: string; device_id: string }
 
 export type RemoteFrame =
   | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
   | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
   | { type: "screen"; session: string; text: string }
-  | { type: "result"; ref: number; ok: boolean; error: string | null };
+  | { type: "result"; ref: number; ok: boolean; error: string | null }
+  | RemoteSealedUp
+  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
 export type RemoteKey =
   | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"

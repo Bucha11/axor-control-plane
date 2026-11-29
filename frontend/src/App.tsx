@@ -248,7 +248,7 @@ export default function App() {
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
-        session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} />}
+        session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
       {key === "connect" && <Onboarding />}
       {key === "pricing" && <Pricing />}
       {key === "settings" && <Settings tab={route.query.tab} />}
