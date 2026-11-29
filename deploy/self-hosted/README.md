@@ -152,9 +152,17 @@ docker compose pull && docker compose up -d && docker image prune -f
 ```
 
 Database changes apply on start. A rollback is the previous tag in `AXOR_TAG`.
-An install from before 0.7.7 also lacks the licence lines above: copy
-`AXOR_VENDOR_PUBKEY`, `AXOR_LICENSE_RENEWAL_URL` and `AXOR_USAGE_REPORTING`
-from `.env.example` into `.env`.
+An install from before 0.7.7 also lacks the licence settings: set
+`AXOR_VENDOR_PUBKEY`, `AXOR_LICENSE_RENEWAL_URL` and `AXOR_USAGE_REPORTING` in
+`.env` to their values in `.env.example` — replace the empty
+`AXOR_VENDOR_PUBKEY=` line already there rather than adding a second one:
+
+```sh
+for v in AXOR_VENDOR_PUBKEY AXOR_LICENSE_RENEWAL_URL AXOR_USAGE_REPORTING; do
+  sed -i "/^$v=/d" .env && grep "^$v=" .env.example >> .env
+done
+docker compose up -d
+```
 
 ## Backups
 

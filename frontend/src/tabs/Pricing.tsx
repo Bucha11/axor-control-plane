@@ -335,7 +335,9 @@ export default function Pricing() {
   // is a change of that subscription, not a second one bought beside it
   // (QA-131), and the rung in force is not offered again (QA-157).
   const current = status.data?.active ? status.data.workspace_tier : undefined;
-  const byCard = hosted && status.data?.auto_renewal === true
+  // self-hosted too, once its plan was bought here by card: another plan is the
+  // same subscription changed, not a second checkout paid in full (SH-14)
+  const byCard = (hosted || status.data?.card_plan === true) && status.data?.auto_renewal === true
     && (current === "coding" || current === "business" || current === "team");
   // After a payment or a change, the new plan arrives from the payment
   // provider within seconds to a minute: watch for it and say so, instead of
@@ -350,7 +352,7 @@ export default function Pricing() {
         setWaiting(null);
         // self-hosted: the plane keeps fetching on its own sweep — say so
         // rather than going quiet (SH-4)
-        if (!hosted) setPayNote({ ok: false, text: "The license has not arrived yet. This install keeps asking for it every few minutes, and Settings → workspace → license fetches it now." });
+        if (!hosted) setPayNote({ ok: false, text: "The license has not arrived yet. This install asks for it again within the hour and whenever this page opens; Settings → workspace → license fetches it now." });
         return;
       }
       // self-hosted: the license is fetched from here, not pushed (SH-3)
@@ -359,8 +361,9 @@ export default function Pricing() {
     }, 4000);
     return () => window.clearInterval(t);
   }, [waiting, qc, hosted]);
-  // self-hosted, back after paying with the page closed: fetch it on sight (SH-10)
-  const claimOpen = status.data?.claim_open === true && owner;
+  // self-hosted, back after paying or changing plan with the page closed:
+  // fetch what the subscription is paid for now, on sight (SH-10, SH-15)
+  const claimOpen = status.data?.card_plan === true && owner;
   useEffect(() => {
     if (!claimOpen) return;
     void api.licenseClaim().then((r) => {

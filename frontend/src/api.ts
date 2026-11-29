@@ -2400,6 +2400,8 @@ export const api = {
         hosted?: boolean;
         // self-hosted: what is still missing before a plan can be bought by card
         card_checkout_blocker?: string | null;
+        // self-hosted: a card plan was bought here — the install fetches its license
+        card_plan?: boolean;
         // self-hosted: a checkout was opened here and no license fetched yet
         claim_open?: boolean;
         organization?: string;
