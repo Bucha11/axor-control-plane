@@ -2,7 +2,7 @@
 // Python implementation generates (docs/remote-sessions-e2e-v0.1.md §6):
 // test-vectors/remote-e2e-v1.json. Run: `pnpm run verify:remote-e2e`.
 //
-// It checks the code the browser runs: src/remoteCryptoCore.ts (the pure
+// It checks the code the browser runs: packages/axor-client-ts/src/remote/core.ts (the pure
 // WebCrypto core remoteCrypto.ts is built on), transpiled with esbuild
 // (re-exported by vite) and imported as a data: URL module — as verify-jcs.mjs
 // does for jcs.ts. Node 22 provides globalThis.crypto.subtle.
@@ -12,7 +12,8 @@ import { dirname, resolve } from "node:path";
 import { transformWithEsbuild } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const corePath = resolve(here, "../src/remoteCryptoCore.ts");
+// the shared client package owns the core (frontend/src/remoteCryptoCore.ts re-exports it)
+const corePath = resolve(here, "../../packages/axor-client-ts/src/remote/core.ts");
 const vectorsPath = resolve(here, "../../test-vectors/remote-e2e-v1.json");
 
 const { code } = await transformWithEsbuild(readFileSync(corePath, "utf8"), corePath, {

@@ -6,6 +6,9 @@ RUN corepack enable
 COPY frontend/package.json frontend/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY frontend ./
+# the shared client the console imports as source (@axor/client; tsconfig paths
+# and the vite alias point at ../packages/axor-client-ts)
+COPY packages/axor-client-ts ../packages/axor-client-ts
 # Checkout link for the Pricing CTA (launch-readiness §5): bake a payment link
 # in at build time — no code change, just a build arg.
 ARG VITE_CHECKOUT_URL=""

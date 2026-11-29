@@ -25,6 +25,10 @@ import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAc
 import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
+import {
+  BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
+  injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
+} from "@axor/client";
 
 const REFETCH_MS = 5000;
 
@@ -687,7 +691,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
     setLost(null);
     command.mutate({
       nodeId: node.node_id,
-      version: (node.desired?.version ?? 0) + 1,
+      version: nextCommandVersion(node),
       state,
     });
   };
@@ -1062,7 +1066,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               style={{ border: `1px solid ${C.red}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
               <span style={{ color: C.red }}>Stopped.</span> The agent's running process stays stopped — a stop cannot be
               undone from here while it runs, by design.{mayOperate && <>{" "}To bring it back:{" "}
-              <button disabled={command.isPending} onClick={() => send({ stopped: false, paused: false })}
+              <button disabled={command.isPending} onClick={() => send(resumeState())}
                 style={btn({ color: C.text, borderColor: C.line, fontSize: 11, padding: "2px 10px" })}>
                 <Play size={11} /> Start it again
               </button>
@@ -1114,7 +1118,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
             {typeof desired?.state.budget_cap_calls === "number" && (
               <Tooltip content="A running agent keeps the lower cap — it cannot be raised while it runs. Removing it here takes effect when the agent's process restarts.">
                 <button data-testid="cap-remove" disabled={command.isPending}
-                  onClick={() => send({ budget_cap_calls: null })}
+                  onClick={() => send(budgetCapState(null))}
                   style={{ background: "none", border: "none", color: C.steel, fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>
                   remove
                 </button>
@@ -1150,12 +1154,12 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                   const entered = capOf(budgetInput);
                   if (entered == null) { setCmdError(CAP_RULE); return; }
                   // a coding session: "N more calls" from where it is now
-                  const n = isCodingNode(node) ? (fleetRows.get(node.node_id)?.calls ?? 0) + entered : entered;
-                  const cur = typeof desired?.state.budget_cap_calls === "number" ? desired.state.budget_cap_calls : null;
+                  const n = budgetCapTarget(entered, isCodingNode(node), fleetRows.get(node.node_id)?.calls ?? 0);
+                  const cur = currentBudgetCap(desired);
                   if (cur != null && n > cur) { setCmdError(`can only lower the cap on a running agent — ${n} > current ${cur}. Remove it and restart the agent to start over.`); return; }
                   if (cur == null && !await askConfirm(
                     `Cap ${node.node_id} at ${n.toLocaleString("en-US")} tool call${n === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
-                  send({ budget_cap_calls: n });
+                  send(budgetCapState(n));
                   setBudgetInput("");
                 }}
                 disabled={stopped || command.isPending || capOf(budgetInput) == null}
@@ -1171,7 +1175,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               ? "Let the agent resume acting from where it paused."
               : "Hold the agent before its next turn — no work is lost; Resume continues it."}>
               <button
-                onClick={() => send({ paused: !paused })}
+                onClick={() => send(pauseState(!paused))}
                 disabled={stopped || command.isPending}
                 style={btn({
                   background: C.bg,
@@ -1197,7 +1201,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
             <div className="flex gap-2 mt-2 flex-wrap">
               <Tooltip content="Stop this one agent for good — it finishes no further turns.">
                 <button
-                  onClick={async () => { if (await confirmStop(node.node_id, false)) send({ stopped: true }); }}
+                  onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState()); }}
                   disabled={stopped || command.isPending}
                   style={btn({ color: stopped ? C.dim : C.mut, fontSize: 11, padding: "6px 10px" })}
                 >
@@ -1211,7 +1215,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                     cascade.reset();
                     cascade.mutate({
                       nodeId: node.node_id,
-                      version: (node.desired?.version ?? 0) + 1,
+                      version: nextCommandVersion(node),
                     });
                   }}
                   // Shares the desired version with every other command: one in
@@ -1233,10 +1237,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               <Tooltip content="Ask the agent to drop its current plan and reconsider next turn. Your reason is recorded on the run.">
                 <button
                   onClick={async () => {
-                    const id = `rp_${Date.now()}`;
+                    const at = Date.now();
                     const reason = await askPrompt("Replan — reason for the operator record:");
                     if (reason == null) return;
-                    send({ replan: { id, reason, operator: "op_ui" } });
+                    send(replanState(reason, at));
                   }}
                   disabled={stopped || command.isPending}
                   style={btn({ color: stopped ? C.dim : C.mut, fontSize: 11, padding: "6px 10px", opacity: stopped ? 0.6 : 1 })}
@@ -1253,11 +1257,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                     const text = await askPrompt("Injection text (test-bench only) — inserted next turn:");
                     if (!text) return;
                     const reason = await askPrompt("Reason (recorded):") ?? "";
-                    send({
-                      pending_injection: {
-                        id: `inj_${Date.now()}`, text, reason, operator: "op_ui",
-                      },
-                    });
+                    send(injectionState(text, reason, Date.now()));
                   }}
                   disabled={!benchOk || stopped || command.isPending}
                   style={btn({ color: (!benchOk || stopped) ? C.dim : C.mut, fontSize: 11, padding: "6px 10px", cursor: (!benchOk || stopped) ? "default" : "pointer", opacity: (!benchOk || stopped) ? 0.6 : 1 })}
@@ -1598,11 +1598,11 @@ function RunRow({ run, first, paused, stopped, disabled, send }: {
                          drift ? C.amber : C.green)}
       {run.active && !stopped && (
         <span className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-          <button disabled={disabled} onClick={() => send({ paused: !paused })}
+          <button disabled={disabled} onClick={() => send(pauseState(!paused))}
             style={btn({ fontSize: 10, padding: "2px 8px", color: C.text })}>
             {paused ? <Play size={10} /> : <Pause size={10} />} {paused ? "resume" : "pause"}
           </button>
-          <button disabled={disabled} onClick={async () => { if (await confirmStop("this agent", false)) send({ stopped: true }); }}
+          <button disabled={disabled} onClick={async () => { if (await confirmStop("this agent", false)) send(stopState()); }}
             style={btn({ fontSize: 10, padding: "2px 8px", color: C.mut })}>
             <Square size={10} /> stop
           </button>
@@ -1686,10 +1686,6 @@ function TeamBrake() {
   );
 }
 
-function isCodingNode(n: NodeInfo): boolean {
-  return n.profile?.kind === "coding" || n.profile?.kind === "tree";
-}
-
 /** A demo node that has left the plane: said, with nothing to command (QA-347). */
 function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
   return (
@@ -1723,17 +1719,6 @@ function primary(st: Status[]): Status {
     if (st.includes(s)) return s;
   }
   return "idle";
-}
-
-const MAX_CAP = 1_000_000;
-const CAP_RULE = `cap must be a whole number of calls from 0 to ${MAX_CAP.toLocaleString("en-US")}, like 50`;
-/** The cap typed, or null for anything but a whole number in range: 1.5, -5,
- *  1e309 and 23 digits each say so instead of turning into 1, nothing or 1e+23. */
-function capOf(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d{1,7}$/.test(t)) return null;
-  const n = Number(t);
-  return n <= MAX_CAP ? n : null;
 }
 
 /** "40s ago" today; past a day, the day and time — "3d ago" says nothing about when. */

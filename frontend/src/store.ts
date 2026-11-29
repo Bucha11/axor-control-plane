@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { guessKlass } from "./policyConfig";
 import { createJSONStorage, persist } from "zustand/middleware";
+import type { ToolClass } from "@axor/client";
 
 // The connection model (spec section 2). Depth determines the availability
 // ladder: demo/proxy see the Eval core; adapter additionally unlocks Control,
@@ -134,23 +135,8 @@ interface AppState {
 export const isAdapter = (mode: ConnectionMode): boolean => mode === "adapter";
 export const isConnected = (mode: ConnectionMode): boolean => mode !== "none";
 
-export type ToolKlass = "READ" | "WRITE" | "EXPORT" | "EXEC";
-export interface ToolClass {
-  klass: ToolKlass;
-  outside: boolean;            // brings in outside text (web, email, documents)
-  // which fields of its answer are that outside text (`text`, `messages[].body`);
-  // unset / empty = the whole answer
-  outsideFields?: string[];
-  url?: string;                // where it lives, for the proxy
-  source?: string;             // where the scanner found it (file:line)
-  args_schema?: Record<string, unknown>;
-  driving?: string[];          // the arguments that decide where it acts
-  // per driving argument, the values that are always fine (any other is refused)
-  trusted?: Record<string, string[]>;
-  // how bad it is if it goes wrong; unset = as the kernel judges it
-  consequence?: Consequence;
-}
-export type Consequence = "BENIGN" | "REVERSIBLE" | "CONSEQUENTIAL" | "CATASTROPHIC";
+// A tool's class in the policy: shared with every client (@axor/client).
+export type { Consequence, ToolClass, ToolKlass } from "@axor/client";
 
 export const MODE_LABEL: Record<ConnectionMode, string> = {
   none: "not connected",
@@ -349,4 +335,4 @@ export const useApp = create<AppState>()(
 );
 
 /** A hosted guest session's bearer (no account yet). */
-export const isGuestToken = (token: string): boolean => token.startsWith("gs_");
+export { isGuestToken } from "@axor/client";

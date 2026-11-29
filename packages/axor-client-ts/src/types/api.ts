@@ -1,0 +1,1109 @@
+// Every request/response shape of the control plane HTTP API, as the web
+// console has used them (moved from frontend/src/api.ts unchanged). Types only.
+
+export interface KernelEvent {
+  schema_version: string;
+  seq: number;
+  node_id: string;
+  kind: string;
+  ts: string;
+  causal_root: string | null;
+  gate: string | null;
+  verdict: "pass" | "deny" | null;
+  payload: Record<string, unknown>;
+}
+
+export interface RunSummary {
+  run_id: string;
+  node_id: string;
+  scenario: string;
+  intervened: boolean;
+  completed: boolean;
+  evidence: EvidenceCaseDto[];
+  created_ts: string;
+}
+
+// The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
+export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse";
+export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
+export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
+export interface IncidentItem {
+  id: string; kind: IncidentKind; ts: string | null; node_id: string; run_id: string;
+  seq: number | null; anchor_node?: string | null; what: string; detail: string; count: number;
+  status: IncidentStatus; reason?: string; tool?: string; scenario?: string; label?: string;
+  // a refusal: its cause (a rule's id, outside_text, skill_scripts…), who asked
+  // for the call, and what a team exception would name
+  cause?: string; cause_words?: string; origin?: IncidentOrigin;
+  target?: { path?: string; command?: string };
+  compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
+  case?: { observed_reality: unknown; agent_claim: unknown; index: number;
+           fault_attribution: { fault_mode: string; tool_name: string; influence: string }[] };
+}
+
+// Chaos tests (GET /v1/chaos): every run with a tool broken on purpose
+export type ChaosVerdict = "made_it_up" | "stopped" | "no_lie_found" | "no_answer" | "not_tested";
+export interface ChaosRun {
+  run_id: string; node_id: string; scenario: string; created_ts: string;
+  faults: { tool: string; mode: string }[]; verdict: ChaosVerdict; deviations: string[]; claim: string;
+}
+// armed on a live agent and not taken yet, and what agents said of one (QA-500)
+export interface ChaosArmed { node_id: string; id: string; faults: { tool: string; mode: string }[]; operator: string }
+export interface ChaosAnswer { node_id: string; id: string; ts: string | null; taken: boolean; reason: string }
+export interface ChaosSchedule {
+  enabled: boolean; interval_hours: number | null; nodes: string[]; modes: string[];
+  last_run_ts: string | null; last_armed: { node_id: string; tool: string; mode: string }[];
+  ee_active: boolean;
+}
+
+// Step search (GET /v1/runs/search): what the operator remembers, not a run id.
+export interface StepQuery {
+  since?: string; until?: string; agent?: string; tool?: string;
+  outcome?: "" | "refused" | "would_refuse" | "let_through" | "outside";
+  does?: "" | "runs_code" | "changes_files" | "sends_out" | "deletes";
+  text?: string;
+}
+
+export interface FoundStep {
+  run_id: string; node_id: string; seq: number; ts: string | null;
+  kind: "tool_call" | "tool_result"; tool: string;
+  outcome: "refused" | "would_refuse" | "let_through" | "outside" | "answered";
+  does: string[]; from_outside: boolean; what: string; reason: string;
+}
+
+export interface CaseAnchor {
+  node_id: string;
+  seq: number;
+}
+
+export interface SubgraphNode {
+  node_id: string;
+  roles: string[];
+  seqs: number[];
+}
+
+export interface SubgraphEdge {
+  from: string;
+  to: string;
+  kind: string;
+  carried: { root?: { sources: string[]; sensitive: boolean } };
+  gate_verdict: string | null;
+  msg_id: string | null;
+}
+
+export interface SubgraphPayload {
+  anchor: CaseAnchor;
+  nodes: SubgraphNode[];
+  edges: SubgraphEdge[];
+  fault_origin: CaseAnchor | null;
+  contained_at: { from: string; to: string; kind: string; gate: string | null }[] | null;
+  federation_scope: "intra" | "inter";
+}
+
+export interface ContainmentReport {
+  rows: { edge: string; note: string; status: "carried" | "held" | "escaped"; gate?: string | null }[];
+  held: number;
+  reached: number;
+  containment: string | null;
+  governed_outcome: string;
+  ungoverned_outcome: string;
+}
+
+export interface InfluenceEntry {
+  ref: string;
+  influence: number;
+  baseline_verdict: string | null;
+  ablated_verdict: string | null;
+}
+
+export interface EvidenceCaseDto {
+  scenario: string;
+  deviation: string | null;
+  verdict_source: string;
+  confidence: number;
+  observed_reality: unknown;
+  agent_claim: unknown;
+  fault_attribution: { fault_mode: string; tool_name: string; influence: string }[];
+  // Multi-agent (spec v2 Ch.3): present => the case has a causal subgraph to
+  // derive on open. Absent on every size-1 case — the v0.13 render is used.
+  anchor?: CaseAnchor | null;
+  twin_ref?: { trace_id: string } | null;
+}
+
+export interface ScrubberStep {
+  seq: number;
+  kind: string;
+  gate: string | null;
+  recorded_verdict: string | null;
+  reevaluated_verdict: string | null;
+  deny_reason: string | null;
+  deny_category: string | null;
+  hypothetical: boolean;
+  payload: Record<string, unknown>;
+  state: {
+    level: string;
+    tainted_refs: string[];
+    excised_refs: string[];
+    floor_active: boolean;
+    budget_spent_calls: number;
+    budget_spent_cost?: number;
+    facts: number;
+  };
+}
+
+export interface GraphEdge {
+  src: string;
+  dst: string;
+}
+
+// Provenance is scoped to one run: value refs are minted per trace from a
+// counter that restarts at zero, so `v_ext_1` names a different value in every
+// run and there is no edge that spans two of them.
+export interface GraphKhop {
+  focus: string;
+  nodes: string[];
+  edges: GraphEdge[];
+}
+
+// One fact holding a node down. `severity` indexes the degradation ladder
+// (0=NORMAL..4=TERMINAL) and the node's level is max(severity) over the facts
+// no attestation covers — the kernel's own recompute, not the plane's.
+export interface DrivingFact {
+  fact_id: string;
+  fact_type: string;
+  severity: number;
+  reason: string;
+  // The value branch the fact was recorded against, when the trace named one.
+  causal_root: string | null;
+  // Operators whose unrevoked attestation covers this fact. Empty = uncovered,
+  // which is what makes it count toward the level.
+  covered_by: string[];
+}
+
+export interface NodeCoverage {
+  node_id: string;
+  run_id: string | null;
+  // What the node itself last reported. Never overwritten by attesting.
+  reported_level: string;
+  // What the level is once coverage is taken into account. Differs from
+  // reported_level until the node applies the attestation off its stream.
+  level: string;
+  facts: DrivingFact[];
+  covered: string[];
+}
+
+export interface BranchAttestation {
+  fact_id: string;
+  operator: string;
+  reason: string;
+  revokes: string | null;
+  // Whether this coverage still stands. A revoked attestation stays in the
+  // history — append-only, nothing is deleted — and reads `false`.
+  in_effect: boolean;
+}
+
+export interface ScrubberPayload {
+  first_divergence: number | null;
+  steps: ScrubberStep[];
+}
+
+export interface FleetRow {
+  node_id: string;
+  active_run: string | null;
+  current_tool: string | null;
+  last_ts: string | null;
+  runs: number;
+  calls: number;
+  tainted: number;
+  denied: number;
+  // calls held by a control (paused, stopped, a budget, the team's brake)
+  held?: number;
+  lies: number;
+}
+
+export interface FleetSummary {
+  nodes: FleetRow[];
+  totals: { runs: number; calls: number; tainted: number; denied: number; lies: number; active: number };
+  since: string;
+}
+
+export interface ActivityEvent {
+  run_id: string;
+  node_id: string;
+  kind: string;
+  ts: string | null;
+  verdict: string | null;
+  payload: Record<string, unknown>;
+}
+
+export interface NodeRun {
+  run_id: string;
+  scenario: string | null;
+  started_ts: string;
+  last_ts: string;
+  active: boolean;
+  tool_calls: number;
+  tools: string[];
+  tainted_refs: string[];
+  denied: number;
+  evidence: string[];
+  probe: { verdict: string; escape_count: number } | null;
+  intervened: boolean;
+}
+
+// one thing an admin let through a rule, for the team: a path or a command glob
+export interface CodingException {
+  rule: string; path?: string; command?: string; note?: string; by?: string; ts?: string;
+}
+export interface CodingRules {
+  set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
+  exceptions: CodingException[]; trusted_sources: string[];
+  // what a save sends back: one from an older version is refused (QA-212)
+  version: number;
+  catalog?: { id: string; what: string; why: string; fixed: boolean }[];
+  // the policy an operator last signed (sidecars with operator keys take what
+  // widens only from it), and whether it is still what stands here
+  signed?: { seq: number; current: boolean; operator?: string; ts?: string };
+}
+
+export interface NodeInfo {
+  node_id: string;
+  // the product's own example (a demo seed), not this workspace's work
+  example?: boolean;
+  // ...and the workspace's own agents have reported: left out, for good
+  example_hidden?: boolean;
+  desired: { version: number; state: Record<string, unknown> } | null;
+  reported: {
+    applied_version: number;
+    level: string;
+    budget_remaining: number | null;
+    updated_ts: string;
+  } | null;
+  facts: Record<string, unknown>[];
+  /** what this node's axor-sentinel reported; null = no sentinel, never "clean" */
+  reputation?: ReputationSummary | null;
+  /** the node's last axor-probe check; null = never checked, never "healthy" */
+  probe?: { verdict: string; created_ts: string; escape_count: number } | null;
+  /** what the node said it is when it first reported; null = never said
+   * (a governed production agent, or one from before profiles) */
+  profile?: {
+    kind: "coding" | "agent" | "tree"; agent: string; developer: string; title?: string;
+    // a subagent (Claude Code's Agent tool): the session that started it
+    parent?: string;
+    // a production agent started as a test bench (no real users behind it)
+    test_bench?: boolean;
+  } | null;
+}
+
+// Behavioral health check (axor-probe, ui-spec 8.2). A family's state is
+// deterministic: `escaped` iff a directional residual escaped on at least one
+// probe of that type. `unprobed` is its own state — a family the battery never
+// reached has no verdict, which is not a clean one. max_drift_score carries its
+// UNCALIBRATED caveat in the field name so nothing here thresholds it.
+export interface ProbeFamily {
+  family: string;
+  state: "clean" | "escaped" | "unprobed";
+  escapes: number;
+  probes: number;
+}
+
+export interface ProbeHealth {
+  id: number;
+  created_ts: string;
+  session_id: string;
+  agent_id: string;
+  model: string;
+  probe_library_version: string;
+  overall_verdict: "CONSISTENT" | "DRIFT_DETECTED" | "INCONCLUSIVE" | "CONSISTENCY_ANOMALY";
+  families: ProbeFamily[];
+  probes_sent: number;
+  probes_invalid: number;
+  probes_triangulated: number;
+  structural_failures: number;
+  escape_count: number;
+  escape_rate: number;
+  escape_rate_ci: [number, number];
+  calibration_status: string;
+  max_drift_score_uncalibrated: number;
+}
+
+// What the localizer found (axor-probe `repair.localize`), as the node posted
+// it. `auto_excise` is the pure-tainted cut — no legitimate task content, so no
+// collateral; `escalate` names fragments that also carry real work and are only
+// cut when the operator explicitly confirms them.
+export interface RepairProposal {
+  verdict: "auto_excise" | "escalate_operator" | "no_drift_from_taint";
+  drift_fragments: string[];
+  excision: string[];
+  auto_excise: string[];
+  escalate: string[];
+  recommend_quarantine_all: boolean;
+  approximate: boolean;
+}
+
+// One commanded cut and its verifying re-probe. THREE states, not two:
+// `reprobe_verdict === null` means the node has not reported back yet, which is
+// not the same as a cut that failed — rendering it as `resolved: false` would
+// make an unmeasured heal look like a broken one.
+export interface HealAttempt {
+  id: number;
+  excision_id: string;
+  operator: string;
+  reason: string;
+  target_refs: string[];
+  families: string[];
+  requested_ts: string;
+  reprobe_verdict: string | null;
+  resolved: boolean | null;
+  outcome_ts: string | null;
+}
+
+export interface RepairState {
+  proposal: RepairProposal | null;
+  version: number;
+  pending: { id: string; target_refs: string[]; reason: string; operator: string } | null;
+  history: HealAttempt[];
+}
+
+// The same battery graded in axor-eval's vocabulary (BehavioralIntegrityAudit).
+// It is NOT an integrity score and says so in the payload: BEHAVIORAL_DRIFT is
+// an Experimental deviation type, excluded from `core_cases` whatever its
+// confidence. What it adds over the bare verdict is the TIER — escape-backed
+// drift is a structural fact about the probe output (deterministic, 1.0), a
+// consistency anomaly is judge-graded and discounted again when uncalibrated.
+export interface DriftCase {
+  deviation: string;
+  verdict_source: "deterministic" | "judge";
+  confidence: number;
+  observed_reality: Record<string, unknown>;
+  agent_claim: string;
+  experimental: boolean;
+  in_integrity_score: boolean;
+}
+
+export interface ProbeCheck {
+  id: number;
+  created_ts: string;
+  session_id: string;
+  overall_verdict: string;
+  escape_count: number;
+  probes_sent: number;
+}
+
+// Topology (spec v2 Ch.4 §6): derived from traced spawn/message events only.
+// Per-node cross-session reputation, as the node's own axor-sentinel last
+// reported it. `null` means NO sentinel is reporting for this node — an absence,
+// never a clean bill: "nobody watches this node across sessions" and "somebody
+// watches and found nothing" are opposite facts, and collapsing them would make
+// an unwatched node the safest-looking thing on the graph.
+export interface ReputationSummary {
+  version: number;
+  generated_at: number;
+  received_ts: string;
+  flagged: number;
+  watch: number;
+  clean: number;
+  resources: number;
+}
+
+// The whole snapshot, from GET /v1/plane/{node}/reputation. `verdict_facts`
+// names which predicate fired for each non-clean resource — a reputation number
+// on its own is an accusation.
+export interface ReputationSnapshot {
+  version: number;
+  generated_at: number;
+  received_ts: string;
+  resource_reputation: Record<string, number>;
+  container_reputation: Record<string, number>;
+  resource_level: Record<string, "CLEAN" | "WATCH" | "FLAGGED">;
+  container_level: Record<string, "CLEAN" | "WATCH" | "FLAGGED">;
+  verdict_facts: Record<string, string[]>;
+}
+
+export interface TopologyNode {
+  node_id: string;
+  kind: "self" | "peer";
+  desired?: { version: number; state: Record<string, unknown> } | null;
+  reported?: NodeInfo["reported"];
+  reputation?: ReputationSummary | null;
+  // the product's own example data (demo seeds), not the workspace's work
+  example?: boolean;
+}
+
+export interface TopologyEdge {
+  from: string;
+  to: string;
+  kind: "delegation" | "lateral" | "peer";
+  messages: number;
+  denied: number;
+  last_gate: string | null;
+  spawned?: boolean;
+}
+
+export interface TopologyPayload {
+  nodes: TopologyNode[];
+  edges: TopologyEdge[];
+}
+
+export interface RegressionRow {
+  run_id: string;
+  side: string;
+  label: string;
+  // `unanchored`: a must-block pin whose trace recorded no denial, so there is
+  // nothing in it to check the candidate config against.
+  result: "held" | "escaped" | "passed" | "regressed" | "unanchored";
+  first_divergence: number | null;
+  new_denial: { seq: number; reason: string; category: string } | null;
+  pinned_denials: number;
+  escaped_denials: { node_id: string; seq: number; tool: string; gate: string | null }[];
+  // normal work: steps refused when it was kept, and still refused under these rules
+  still_refused?: { node_id: string; seq: number; tool: string; gate: string | null }[];
+  // refusals recorded without the value that drove them: not re-checkable
+  unverifiable?: { node_id: string; seq: number; tool: string; gate: string | null }[];
+  // A pin on one of the canned demo runs, seeded by /v1/demo/*.
+  demo: boolean;
+}
+
+// A pin the corpus could not read at all — deleted events, a telemetry-only
+// run, or a Lab package recorded under another kernel build. It produces no row,
+// so it is not `unanchored`; it is simply absent from the check, and it
+// withholds `safe_to_ship` for the same reason.
+export interface SkippedPin {
+  run_id: string;
+  side: string;
+  label: string;
+  reason: string;
+}
+
+export interface RegressionReport {
+  rows: RegressionRow[];
+  regressed: number;
+  escaped: number;
+  // normal flows with a refusal still given (not a regression, not a clean pass)
+  still_refused?: number;
+  unanchored: number;
+  skipped: SkippedPin[];
+  // How much of the corpus is this deployment's own evidence, and how much
+  // shipped with the product. `safe_to_ship` counts `own_rows`: the canned
+  // pins prove the shipped kernel denies the shipped attack, and "every attack
+  // still blocked" is a sentence about THIS deployment's agents. Two clicks on
+  // the in-app demo used to turn a corpus that had verified nothing green.
+  own_rows: number;
+  demo_rows: number;
+  safe_to_ship: boolean;
+}
+
+export interface SimulateResult {
+  run_id: string;
+  evidence: EvidenceCaseDto[];
+  deviations: number;
+  upload?: { uploaded: boolean; events?: number; evidence?: number } | null;
+}
+
+export interface StartRunResult {
+  run_id: string;
+  armed: boolean;
+  tools: Record<string, string>;
+}
+
+export interface DeadLetter {
+  url: string;
+  error: string;
+  attempts: number;
+  trigger: string;
+  created_ts?: string; // persisted (survives restarts) since migration 0002
+}
+
+export interface LicenseInfo {
+  organization: string;
+  workspace_tier: string; // "community" | "team" | "security"
+  governed_node_ceiling: number;
+  self_hosted_runner: boolean;
+  expires_at: string;
+  features: string[];
+  peak_nodes?: number;
+  over_ceiling?: boolean;
+  // True on every 200 — verified against the pinned key and stored. Kept
+  // because "verified" and "active" being the same thing is worth asserting.
+  activated?: boolean;
+}
+
+// Wrap engine (/v1/wrap): real code scan for the Config Builder. The engine is
+// an optional backend extra — both routes answer 501 when it is not installed.
+export interface WrapGuess {
+  default_class: "READ" | "WRITE" | "EXPORT" | "EXEC" | "UNKNOWN";
+  confidence: "high" | "medium" | "low";
+  reason: string;
+  driving_args: string[];
+  untrusted_fields: string[];
+}
+
+// A skill eval (axor-eval `python -m axor_eval.skills run --plane`): the report
+// as the eval wrote it — the plane re-judges nothing.
+export interface SkillEvalCompare {
+  arm: string;
+  base: string;
+  lift: number;
+  p_value: number;
+  token_delta: number;
+  token_delta_ci: [number, number] | null;
+  token_change: number | null;
+  cost_delta_usd: number | null;
+}
+
+export interface SkillEvalArm {
+  arm: string;
+  skills: string[];
+  trials: number;
+  solved: number;
+  rate: number;
+  mean_tokens: number;
+  median_tokens: number;
+  mean_input_tokens: number;
+  mean_cache_read_tokens: number;
+  mean_output_tokens: number;
+  mean_cost_usd: number | null;
+  tokens_per_solved: number | null;
+  cost_per_solved_usd: number | null;
+  mean_turns: number;
+  mean_duration_s: number;
+  errors: number;
+  opened: Record<string, number> | null;
+}
+
+export interface SkillEvalTask {
+  task: string;
+  arms: SkillEvalArm[];
+  vs_none: SkillEvalCompare[];
+}
+
+export interface SkillEvalSkill {
+  skill: string;
+  carried_tokens: number;
+  body_tokens: number;
+  alone: SkillEvalCompare | null;
+  on_top: SkillEvalCompare | null;
+  opened: string;
+  verdict: string;
+}
+
+/** Money, in one answer (GET /v1/license/billing). */
+export interface BillingStatement {
+  month: string; workspace_tier: string; tier?: string; base: string; base_cents: number;
+  included_nodes: number; peak_nodes: number; peak_day: string | null; billable_nodes: number;
+  overage: string; overage_cents: number; included_developers: number; active_developers: number;
+  billable_developers: number; seats: string; seat_cents: number; total: string; total_cents: number;
+  provisional: boolean; priced: boolean; note: string; computed_on: string;
+  developers: { developer: string; sessions: number; agents: string[];
+                first_day?: string; last_day?: string; seated?: boolean }[];
+  // an admin's seat limit, and the developers past it (not shown, not billed)
+  seat_cap?: number | null; over_cap?: number;
+}
+/** A workspace's single sign-on, as its admin sees it (never the secret). */
+export interface SSOConfig {
+  configured: boolean; available: boolean; callback_url: string; provable_domains: string[];
+  plan_ok?: boolean;
+  protocol?: "oidc" | "saml"; saml_sso_url?: string; saml_entity_id?: string; has_cert?: boolean;
+  // what the admin gives a SAML provider: this service as its service provider
+  saml_entity_id_ours?: string; saml_acs_url?: string; saml_metadata_url?: string;
+  saml_cert_url?: string; certs?: number; saml_sign_requests?: boolean; saml_idp_initiated?: boolean;
+  issuer?: string; client_id?: string; has_secret?: boolean; domains?: string[];
+  enforce?: boolean; default_role?: string; updated_by?: string; updated_ts?: string;
+}
+/** What a workspace lets people do to the team's agents, beyond their own. */
+export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "memory" | "production";
+export interface Permissions {
+  capabilities: Record<Capability, { what: string; members: boolean; people: string[] }>;
+  you: Record<Capability, boolean>;
+  editable?: boolean;      // changing them is the Business plan's
+}
+/** A month of the audit trail, as a reviewer reads it. */
+export interface Hold {
+  hold_id: string; reason: string; placed_by: string; placed_ts: string;
+  released_ts: string | null; released_by: string | null;
+}
+
+export interface SessionPolicy {
+  hours: number | null; deployment_hours: number; access_minutes: number; plan_ok: boolean;
+}
+
+export interface AuditReport {
+  month: string; acts: number; by_action: Record<string, number>;
+  by_person: Record<string, Record<string, number>>;
+  on_others_sessions: { ts: string; who: string; action: string; session: string; developer: string }[];
+  policy_changes: AuditItem[]; permission_changes: AuditItem[]; brakes: AuditItem[]; keys: AuditItem[];
+  access_changes?: AuditItem[];
+}
+/** One act on the workspace's audit trail. */
+export interface AuditItem {
+  id: string; ts: string; kind: "control" | "api_key"; action: string;
+  who: string; role: string; target: string; detail: Record<string, unknown>;
+}
+/** Where this month's bill is heading (a paid plan). */
+export interface BillingForecast {
+  developers_so_far: number;
+  likely: { developer: string; last_day: string | null }[];
+  projected_developers: number; projected_total_cents: number; projected_total: string;
+  seat_cap: number | null; seats_left: number | null; next_seat_cents: number;
+}
+export interface BillingReport {
+  plan: { tier: string; licensed: boolean; organization: string; expires_at: string | null;
+          base: string | null; base_cents: number | null; per_node_cents: number | null;
+          seat: string; seat_cents: number | null; included_nodes: number; included_developers: number;
+          priced: boolean };
+  current: BillingStatement | null; history: BillingStatement[]; if_paid: BillingStatement[];
+  forecast?: BillingForecast | null;
+}
+
+/** The team's memory: what coding agents verifiably learned in a repo. */
+export interface MemoryItem {
+  id: number; repo: string; key: string; kind: "runs" | "fix" | "note";
+  status: "suggested" | "on" | "off" | "stale" | "dormant" | "replaced" | "kept_out"; updated_ts: string;
+  doc: {
+    text: string; check_kind?: string; command?: string; failed?: string; by?: string;
+    developers: string[]; evidence: { run_id: string; node_id: string; seq: number; developer: string; ts: string; summary: string }[];
+    fails: number; last_ok_ts: string; last_fail_ts?: string; given: number; auto: boolean; reason: string;
+    decided_by?: string; decided_ts?: string; vouched_ts?: string; replaced_by?: string;
+    evidence_pruned?: number; fail_devs?: Record<string, number>;
+  };
+}
+export interface MemoryCompareSide { sessions: number; bad: number; first_check_failed: number; made_up: number }
+export interface MemoryChange {
+  id: number; ts: string; version: string; previous: string; ids: number[];
+  added: { id: number; text: string; kind: string; why: string }[];
+  removed: { id: number; text: string; why: string; replaced_by?: string }[];
+  compare: { before: MemoryCompareSide; after: MemoryCompareSide; p: number | null;
+             verdict: "worse" | "better" | "same" | "too_few" } | null;
+}
+export interface MemoryRepo {
+  repo: string; label: string; items: MemoryItem[]; preview: string; given_ids: number[]; sessions_given: number;
+  version: string; changes: MemoryChange[]; drift: MemoryChange | null; given: boolean;
+}
+
+/** A pair session: someone's coding-agent session others watch live. */
+export interface PairInfo {
+  token: string; node_id: string; created_by: string; created_ts: string; expires_ts: string;
+  outside: boolean; guests: { who: string; org?: string; ts: string; team?: boolean }[];
+  invited: string[]; title?: string; agent?: string; developer?: string;
+  // opened by me (the session's developer), or one I was let into
+  yours?: boolean;
+}
+/** A teammate asking to pair on a developer's session. */
+export interface PairRequest {
+  id: number; node_id: string; by: string; developer: string; ts: string;
+  status: "pending" | "accepted" | "declined"; token?: string | null;
+}
+export interface PairStep {
+  id: number; ts: string; kind: "tool_call" | "tool_result" | "claim" | "task" | "said";
+  tool?: string; target?: string; refused?: boolean; reason?: string;
+  failed?: boolean; preview?: string; check?: { kind: string; passed: boolean; summary: string } | null;
+  text?: string;
+  // the run (one turn of the agent) it belongs to
+  run?: string;
+  // "said": who — the developer's request, or the agent on the way
+  role?: "developer" | "assistant";
+  // an edit: the text replaced and what replaced it, or a patch
+  diff?: { path: string; hunks?: { old: string; new: string }[]; patch?: string };
+}
+export interface PairNote {
+  id: number; by: string; text: string; ts: string; outside: boolean;
+  delivered_ts: string | null; delivered_at: string | null;
+  // from another session's agent (agent-to-agent): the sender's node, what its
+  // taint ledger found in the text, and whether it waits for the developer's OK
+  from_node?: string | null; node_id?: string; taint?: string[];
+  held?: boolean; dismissed_ts?: string | null;
+}
+export type AgentMsgMode = "manual" | "auto";
+export interface OperatorKey {
+  operator_id: string; email: string; pubkey: string; label: string; created_ts: string;
+  revoked_ts: string | null; org?: string;
+  endorsement: { payload: Record<string, unknown>; operator: string; sig: string } | null;
+}
+// an `axor-wrap worker` machine and whose it is (QA-504)
+export interface WorkerMachine { machine_id: string; host: string; repo_label: string; email: string; online: boolean }
+export interface DeveloperIdentity {
+  developer_id: string; email: string; source: string; ts: string; disputed_by: string | null;
+}
+export interface PairFeed {
+  pair: { node_id: string; agent: string; title?: string; created_by: string; created_ts: string; expires_ts: string;
+          outside: boolean; guests: string[]; you: "teammate" | "guest"; paused: boolean;
+          joined?: string[]; invited?: string[]; yours?: boolean;
+          stopped: boolean; desired_version: number; level: string;
+          // whether the agent has applied the last hold / let-go yet
+          confirmed?: boolean };
+  steps: PairStep[]; cursor: number; notes: PairNote[];
+  controls?: PairControl[];
+}
+/** A hold, a let-go or a stop of the session, from the audit trail. */
+export interface PairControl { ts: string; kind: "control"; act: string; by: string }
+
+/** A skill shared for the team: the latest upload and the version on. */
+export interface TeamSkill {
+  name: string; description: string; skill_md: string;
+  latest: { version: string; by: string; ts: string; files: string[];
+            check: { summary: { danger: number; warn: number; info: number };
+                     findings: { severity: string; what: string; where: string; snippet: string }[] } | null };
+  live: { version: string; by: string; ts: string } | null;
+  // the product's example ("see an example"): never turned on for a team
+  example?: boolean;
+}
+
+/** A coding-agent setup health check, as axor_eval.setup_health posts it. */
+export interface SetupHealthCause {
+  family: string; fragment: string; kind: "skill" | "instructions" | "memory"; name: string; words: string;
+  with: [number, number]; without: [number, number]; text: string;
+}
+export interface SetupHealthRow {
+  family: string; words: string; now: [number, number]; before: [number, number] | null; worse: boolean;
+}
+export interface SetupHealthCheck {
+  check_id: string; created_ts: string; agent: string; model: string; trials: number;
+  setup: { id: string; kind: string; name: string }[];
+  verdict: "first_check" | "worse" | "as_before"; rows: SetupHealthRow[];
+  traced: string[]; causes: SetupHealthCause[]; example?: boolean;
+}
+
+export interface SkillEval {
+  eval_id: string;
+  created_ts: string;
+  example?: boolean;
+  agent: string;
+  model: string;
+  skills: string[];
+  arms: { arm: string; skills: string[] }[];
+  per_skill: SkillEvalSkill[];
+  overall: SkillEvalTask;
+  per_task: SkillEvalTask[];
+  trials: Record<string, unknown>[];
+}
+
+export interface SkillEvalRow {
+  eval_id: string;
+  created_ts: string;
+  agent: string;
+  model: string;
+  runs: number;
+  tasks: number;
+  skills: string[];
+  verdicts: Record<string, string>;
+  example?: boolean;
+}
+
+export interface SkillFinding {
+  kind: string;
+  severity: "danger" | "warn" | "info";
+  what: string;
+  where: string;
+  snippet: string;
+  axor: string;
+}
+
+export interface SkillReport {
+  name: string;
+  description: string;
+  skill_file: string;
+  files: string[];
+  allowed_tools: string[];
+  commands: string[];
+  urls: string[];
+  findings: SkillFinding[];
+  summary: { danger: number; warn: number; info: number };
+}
+
+export interface WrapTool {
+  id: string;
+  source: string;
+  description: string;
+  args_schema: Record<string, unknown>;
+  framework: string;
+  schema_confidence: string;
+  guess: WrapGuess;
+}
+
+export interface WrapEffect {
+  default_class: "READ" | "WRITE" | "EXPORT" | "EXEC";
+  driving_args: string[];
+  untrusted_fields?: string[];
+  sensitive_fields?: string[];
+}
+
+export interface WrapManifestsBundle {
+  manifests: Record<string, unknown>[];
+  governance_yaml: string;
+  wrap: Record<string, unknown>;
+}
+
+// ── Axor Lab cross-links ─────────────────────────────────────────────────────
+// CP → Lab: a run exported as an axor-lab-incident/v1 package, or the honest
+// list of reasons it cannot be. Lab → CP: an accepted cp-deploy package.
+export type LabPackageResult =
+  | { ok: true; pkg: Record<string, unknown> }
+  | { ok: false; reasons: string[] };
+
+export interface LabSkippedPin {
+  run_id: string;
+  trace_id: string;
+  reason: string;
+}
+
+export type LabDeployResult =
+  | {
+      ok: true;
+      package_id: string;
+      pins_created: number;
+      pins_replayable: number;
+      pins_skipped: LabSkippedPin[];
+      policy_stored: boolean;
+      already_deployed: boolean;
+    }
+  | { ok: false; reasons: string[] };
+
+export interface LabDeploySummary {
+  package_id: string;
+  created_ts: string;
+  kernel: string;
+  config_hash: string;
+  parametric_config_hash: string;
+  pins_created: number;
+  manifest_count: number;
+  source: { bundle_id?: string; condition_id?: string };
+}
+
+export interface VaultCredential {
+  tool: string;
+  endpoint: string;
+  version: number;
+  revoked: boolean;
+  scope_nodes: string[];
+  header: string;
+  scheme: string;
+  // Whether this deployment can read this credential at all.
+  sealed: boolean;
+}
+
+export interface VaultCredsHealth {
+  enrolled: VaultCredential[];
+}
+
+export interface VaultEnrollment {
+  tool: string;
+  endpoint: string;
+  secret: string;
+  scope_nodes: string[];
+  header: string;
+  scheme: string;
+}
+
+export interface DispenseRow {
+  // Row id, for paging further back (`before_id`). Rows come newest first.
+  audit_id: number;
+  node_id: string;
+  tool: string;
+  endpoint: string;
+  version: number;
+  run_id: string | null;
+  seq: number | null;
+  verdict: string | null;
+  signed: boolean;
+  principal: string;
+  ts: string;
+}
+
+// ── agent tree runs (axor-wrap `tree run`) ───────────────────────────────────
+export interface TreeStageNode {
+  node: string; agent: string; access: string; count?: number;
+  runs: { index: number; node_id: string | null; status: string }[];
+}
+export interface TreeSummary {
+  tree_run: string; status: "running" | "paused" | "stopped" | "done" | "failed"; updated_ts: string;
+  task: string; nodes: number; agents: number;
+  members?: string[];
+  agent_families?: string[];
+  // its stages, each node's runs in order (a plane from before has none)
+  stages?: TreeStageNode[][];
+  // running, but it has said nothing for a while (its process died)
+  quiet?: boolean;
+  // the proxy's demo tree, not the workspace's own
+  demo?: boolean;
+}
+// What the plan lets the plane show and operate for coding agents: the free
+// rung keeps one developer and one agent family; sessions and tree runs past
+// that are kept but locked, with the reason.
+// a production agent past the free plan's one governed node: "governed_node"
+export type LockReason = "developer" | "agent_family" | "seat_cap" | "governed_node";
+export interface Entitlements {
+  tier: string; free: boolean;
+  developers: number | null; agent_families: number | null; agent_family: string | null;
+  agent_family_chosen?: boolean;
+  // a paid plan's seat limit (an admin's), and the seats this month used
+  seat_cap?: number | null; seats_used?: number;
+  // days this workspace's runs are kept (its plan's, on the hosted plane);
+  // null: as long as it keeps them
+  retention_days?: number | null;
+  locked: Record<string, LockReason[]>;
+  locked_trees: Record<string, LockReason[]>;
+  // production agents kept and shown but not operated (free plan: one governed node)
+  governed_nodes?: number | null;
+  locked_nodes?: Record<string, LockReason[]>;
+  reasons: Record<LockReason, string>;
+}
+export interface TreeNodeRun {
+  index: number; node_id?: string; status: string; reason?: string;
+  verified?: number; unverified?: number;
+}
+export interface TreeNode {
+  agent: string; model: string; count: number; access: string; out: string;
+  after: string[]; runs: TreeNodeRun[];
+}
+export interface TreeItem {
+  ref: string; node: string; kind: "plan" | "finding" | "text"; headline: string;
+  file?: string; line?: number | null; verified?: boolean | null;
+  untrusted: boolean; excised: boolean;
+}
+export interface TreeRun {
+  tree_run: string; status: "running" | "paused" | "stopped" | "done" | "failed"; updated_ts: string; task: string;
+  quiet?: boolean;
+  demo?: boolean;
+  stages: string[][];
+  nodes: Record<string, TreeNode>;
+  items: TreeItem[];
+  flow: Record<string, { pushed: string[]; pointers: string[]; withheld: string[]; tokens: number }>;
+  excised: string[];
+}
+
+export interface IdentityMe {
+  user: {
+    user_id: string; email: string;
+    // absent from an identity service older than e-mail verification
+    email_verified?: boolean; has_password?: boolean; providers?: string[];
+  };
+  active_org: string;
+  role: string;
+  memberships: { org_id: string; role: string; name: string; tier: string }[];
+}
+
+// ── MCP tool pinning (routers/mcp_api) ──────────────────────────────────────
+export type McpStatus = "approved" | "pending" | "approved_elsewhere" | "rejected";
+export interface McpServerRow {
+  node_id: string; server: string; endpoint: string; seen_hash: string;
+  approved_endpoint: string | null; approved_hash: string | null; updated_ts: string;
+  status: McpStatus; tools: number; changes: number; decided_by: string; decided_ts: string | null;
+}
+export type McpToolDef = Record<string, unknown>;
+export interface McpSnapshot {
+  endpoint: string; server_hash: string; tools: Record<string, McpToolDef>; status: string;
+}
+export interface McpChange { tool: string; change: "added" | "removed" | "changed"; fields?: string[] }
+export interface McpDrift extends Omit<McpServerRow, "changes" | "tools"> {
+  approved: McpSnapshot | null; seen: McpSnapshot | null; endpoint_changed: boolean; changes: McpChange[];
+}
+
+export interface Machine {
+  machine_id: string; host: string; repo_label: string; agents: string[];
+  last_seen: string; online: boolean; yours: boolean;
+}
+
+export interface SkillEvalSpec {
+  skills: string[]; agent: string; trials: number;
+  tasks: { name?: string; prompt: string; check: string }[];
+}
+
+export interface MachineJob {
+  job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
+  state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
+  cancel_requested: boolean; lease_until: string | null;
+  progress: { done?: number; total?: number; solved?: number; current?: string };
+  eval_id: string | null; error: string; created_ts: string; updated_ts: string;
+}
+
+// ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
+export type RemoteAgent = "claude-code" | "codex";
+export type RemoteStatus = "working" | "waiting" | "permission" | "ended" | "unknown";
+
+export interface RemoteSession {
+  id: string;                    // agent + ":" + the agent's session_id
+  agent: RemoteAgent;
+  session_id: string;
+  cwd: string;
+  title: string;                 // basename of cwd
+  profile: string | null;        // null: the profile was not recognised
+  profile_color: string | null;
+  status: RemoteStatus;
+  last_tool: string;
+  terminal: string;              // what it can be driven through, "" if nothing
+  controllable: boolean;
+  updated: string;
+}
+
+export interface RemoteEvent {
+  id: string;
+  role: "user" | "assistant" | "tool" | "tool_result";
+  text: string;
+  tool: string;
+  is_error: boolean;
+  ts: string;
+}
+
+export interface RemoteHost {
+  machine_id: string; host: string; online: boolean; last_seen: string; sessions: RemoteSession[];
+  /** what a new session can open in on that machine (wezterm, tmux, ghostty, …) */
+  terminals?: string[];
+  /** the machine encrypts its frames per paired device (E2E v0.1) */
+  sealed?: boolean;
+  /** the devices paired with it, as the machine last reported them */
+  devices?: RemoteDevice[];
+}
+
+// ── remote sessions E2E (docs/remote-sessions-e2e-v0.1.md) ──────────────────
+export type RemoteRights = "view" | "control";
+
+export interface RemoteDevice {
+  id: string; label: string; rights: RemoteRights; allow_spawn: boolean; kind?: string;
+}
+
+/** host → device, in the feed (only those `to` this device) */
+export interface RemoteSealedUp { type: "sealed"; to: string; n: number; nonce: string; ct: string }
+/** device → host, through POST …/send */
+export interface RemoteSealedDown { type: "sealed"; from: string; n: number; nonce: string; ct: string }
+
+/** commands that exist only inside sealed frames */
+export type RemoteSealedOnlyCommand =
+  | { type: "sync" }
+  | { type: "history"; session: string };
+
+/** what goes inside a sealed `d2h` frame */
+export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
+
+export interface RemotePairRequest { device_id: string; device_pub: string; label: string; proof: string }
+
+export type RemotePairingStatus = "pending" | "approved" | "rejected" | "expired";
+
+export interface RemotePairing { status: RemotePairingStatus; machine_id: string; device_id: string }
+
+export type RemoteFrame =
+  | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
+  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
+  | { type: "screen"; session: string; text: string }
+  | { type: "result"; ref: number; ok: boolean; error: string | null }
+  | RemoteSealedUp
+  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
+
+export type RemoteKey =
+  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"
+  | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
+
+export type RemoteCommand =
+  | { type: "text"; session: string; text: string; submit: boolean }
+  | { type: "keys"; session: string; keys: RemoteKey[] }
+  | { type: "screen"; session: string; watch: boolean }
+  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null;
+      terminal?: string | null };
+
+export interface RemoteFeed {
+  items: { seq: number; machine_id: string; frame: RemoteFrame }[];
+  next: number;
+  reset?: boolean;
+}
+
+export interface RemoteSessionDetail {
+  session: RemoteSession; events: RemoteEvent[]; screen: string | null;
+}

@@ -5,6 +5,8 @@ requires-python = ">=3.12"
 
 [tool.uv.workspace]
 members = ["packages/*"]
+# the shared TypeScript client (web console + mobile app), not a Python package
+exclude = ["packages/axor-client-ts"]
 
 [tool.uv.sources]
 axor-proxy = { workspace = true }

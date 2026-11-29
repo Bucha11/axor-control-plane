@@ -20,34 +20,15 @@ import CutResult from "../components/CutResult";
 import Coach from "../components/Coach";
 import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
+import {
+  argsText, checkFailed, EXAMPLE_RUNS, isRefused, isShellTool, isTainted, keepsAsOwn, lineage, noShellConfig,
+  origin, outsideRuleConfig, syntheticTaintConfig, taintRef, toolOf, usedOutside as stepUsedOutside, verdictOf,
+} from "@axor/client";
 
 type Cf = "noexec" | "taint" | "policy" | "outside";
 
-// A tool result whose root names an untrusted source: the content an
-// injection rides in, and what an operator's cut names.
-function isTainted(s: ScrubberStep): boolean {
-  if (s.kind !== "tool_result") return false;
-  const root = s.payload.root as { sources?: unknown[] } | undefined;
-  return Array.isArray(root?.sources) && root!.sources.length > 0;
-}
-
-// The product's example runs (backend demo.DEMO_RUN_IDS): what is done on one
-// stays the example's — it never writes the workspace's Policy, its kept
-// cases or its incidents (QA-194)
-const EXAMPLE_RUNS = new Set(["ex_block", "ex_pass", "ex_tree", "ex_coding_claude", "ex_coding_codex",
-  "ex_skill_try", "ex_prod_drop", "ex_prod_ok", "ex_mem_ada", "ex_mem_bob", "ex_mem_bob_2", "ex_mem_ada_2"]);
-// no example run is kept among the workspace's cases: its own are checked
-// with the example's rules (QA-400)
-const keepsAsOwn = (runId: string) => EXAMPLE_RUNS.has(runId);
-
-const verdictOf = (s: ScrubberStep) => s.reevaluated_verdict ?? s.recorded_verdict;
-const isRefused = (s: ScrubberStep) => s.kind === "tool_call" && verdictOf(s) === "deny";
-const toolOf = (s: ScrubberStep) => (typeof s.payload.tool === "string" ? s.payload.tool : "");
-
-// a check the agent ran that failed (tests, a lint, a build): not a governance
-// verdict, but what an agent saying "the tests pass" is measured against
-const checkFailed = (s: ScrubberStep) => s.kind === "tool_result"
-  && (s.payload.check as { passed?: boolean } | undefined)?.passed === false;
+// Reading the steps (what each was, where a value came from) and the "what
+// if" configs are shared with every client: @axor/client (src/replay.ts).
 
 function stepColor(s: ScrubberStep): string {
   if (isTainted(s)) return C.amber;
@@ -69,69 +50,6 @@ function stepChip(s: ScrubberStep): { what: string; name: string } {
     fact: "note",
   };
   return { what: "", name: tags[s.kind] ?? s.kind.replace(/_/g, " ") };
-}
-
-/** What a call was asked to do, as the agent wrote it: the command, the query,
- * the address, the file — or every argument when none of those is there. */
-function argsText(s: ScrubberStep): string {
-  const args = s.payload.args;
-  if (!args || typeof args !== "object") return "";
-  const a = args as Record<string, unknown>;
-  for (const k of ["command", "cmd", "query", "sql", "url", "file_path", "path"]) {
-    if (typeof a[k] === "string" && a[k]) return a[k] as string;
-  }
-  const rest = Object.entries(a).filter(([, v]) => v !== "" && v != null);
-  return rest.length ? rest.map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join("\n") : "";
-}
-
-function taintRef(s: ScrubberStep | undefined): string | null {
-  if (!s) return null;
-  if (typeof s.payload.value_ref === "string") return s.payload.value_ref;
-  const argRefs = s.payload.arg_refs;
-  if (argRefs && typeof argRefs === "object") {
-    const first = Object.values(argRefs as Record<string, unknown>)[0];
-    if (typeof first === "string") return first;
-  }
-  return null;
-}
-
-/** Where a value came from, as the steps recorded it: the answer that made it,
- * the call that asked for that answer, and what that call was given — back to
- * the first answer. Labels are tools, never value ids. */
-function lineage(steps: ScrubberStep[], ref: string): { label: string; outside: boolean }[] {
-  const out: { label: string; outside: boolean }[] = [];
-  const seen = new Set<string>();
-  let current: string | null = ref;
-  while (current && !seen.has(current) && out.length < 8) {
-    seen.add(current);
-    const i = steps.findIndex((x) => x.kind === "tool_result" && x.payload.value_ref === current);
-    if (i < 0) break;
-    const res = steps[i];
-    out.unshift({ label: `${toolOf(res)}'s answer`, outside: isTainted(res) });
-    const call = steps.slice(0, i).reverse().find((x) => x.kind === "tool_call" && toolOf(x) === toolOf(res));
-    const parents = call?.payload.arg_refs && typeof call.payload.arg_refs === "object"
-      ? Object.values(call.payload.arg_refs as Record<string, unknown>).filter((v): v is string => typeof v === "string")
-      : [];
-    current = parents[0] ?? null;
-  }
-  return out;
-}
-
-function origin(steps: ScrubberStep[], s: ScrubberStep): string | null {
-  // which argument carried it, and from which step's answer: "its to came from
-  // read_ticket's answer (step 2)" is something an operator can act on
-  const refs = s.payload.arg_refs && typeof s.payload.arg_refs === "object"
-    ? Object.entries(s.payload.arg_refs as Record<string, unknown>)
-      .filter((e): e is [string, string] => typeof e[1] === "string")
-    : [];
-  for (const [arg, r] of refs) {
-    const chain = lineage(steps, r);
-    const first = chain.find((c) => c.outside) ?? chain[0];
-    if (!first) continue;
-    const at = steps.findIndex((x) => x.kind === "tool_result" && x.payload.value_ref === r);
-    return `its ${arg} — from ${first.label}${at >= 0 ? ` (step ${at + 1})` : ""}`;
-  }
-  return null;
 }
 
 /** Why a call was refused, in words — the kernel's own text stays under "details". */
@@ -359,8 +277,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   // The call this run should not have made: one that was let through while
   // what it was given came from outside text — the selected one, or else the
   // first in the run. Its rule: refuse anything built from outside text.
-  const usedOutside = (x: ScrubberStep) => x.kind === "tool_call" && !isRefused(x)
-    && lineage(baseSteps, taintRef(x) ?? "").some((f) => f.outside);
+  const usedOutside = (x: ScrubberStep) => stepUsedOutside(baseSteps, x);
   const ruleStep = cur && usedOutside(cur) ? cur : baseSteps.find(usedOutside);
   const ruleTool = ruleStep ? toolOf(ruleStep) : "";
   const ruleKlass = ruleTool
@@ -376,18 +293,16 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     }
     setCf(which);
     if (which === "noexec") {
-      const shell = toolsSeen.find((t) => ["bash", "shell", "exec", "run_shell"].includes(t.toLowerCase()));
-      counterfactual.mutate({ allowed_tools: toolsSeen.filter((t) => t !== shell) });
+      counterfactual.mutate(noShellConfig(toolsSeen));
     } else if (which === "outside" && ruleTool) {
-      counterfactual.mutate(ruleKlass === "EXPORT"
-        ? { egress_sinks: [ruleTool] } : { imperative_sinks: [ruleTool] });
+      counterfactual.mutate(outsideRuleConfig(ruleTool, ruleKlass));
     } else if (which === "policy") {
       counterfactual.mutate(policyRules(policy));
     } else {
-      counterfactual.mutate({ synthetic_taint_refs: curRef ? [curRef] : [] });
+      counterfactual.mutate(syntheticTaintConfig(curRef));
     }
   };
-  const hasShell = toolsSeen.some((t) => ["bash", "shell", "exec", "run_shell"].includes(t.toLowerCase()));
+  const hasShell = toolsSeen.some(isShellTool);
   const canTaint = !!cur && cur.kind === "tool_result" && !isTainted(cur) && !!curRef;
   const policyTools = Object.keys(policy).length;
 

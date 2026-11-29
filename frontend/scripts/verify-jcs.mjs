@@ -2,7 +2,7 @@
 // for every vector in test-vectors/jcs-signing.json — the frontend JCS twin of
 // the pure kernel canonicalizer (protocol §6). Run: `node scripts/verify-jcs.mjs`.
 //
-// jcs.ts is TypeScript; we transpile it to JS with esbuild (re-exported by vite,
+// jcs.ts (packages/axor-client-ts/src/jcs.ts) is TypeScript; we transpile it to JS with esbuild (re-exported by vite,
 // a direct dependency) and import the result as an ES module data: URL.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -10,7 +10,8 @@ import { dirname, resolve } from "node:path";
 import { transformWithEsbuild } from "vite";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const jcsPath = resolve(here, "../src/jcs.ts");
+// the shared client package owns jcs.ts (frontend/src/jcs.ts re-exports it)
+const jcsPath = resolve(here, "../../packages/axor-client-ts/src/jcs.ts");
 const vectorsPath = resolve(here, "../../test-vectors/jcs-signing.json");
 
 const { code } = await transformWithEsbuild(readFileSync(jcsPath, "utf8"), jcsPath, {

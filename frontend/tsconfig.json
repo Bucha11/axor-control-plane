@@ -9,7 +9,14 @@
     "noEmit": true,
     "skipLibCheck": true,
     "resolveJsonModule": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    // the shared client (packages/axor-client-ts) is consumed as source and
+    // uses explicit `.ts` specifiers, so Node runs its tests without a build
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@axor/client": ["../packages/axor-client-ts/src/index.ts"],
+      "@axor/client/*": ["../packages/axor-client-ts/src/*"]
+    }
   },
-  "include": ["src"]
+  "include": ["src", "../packages/axor-client-ts/src"]
 }

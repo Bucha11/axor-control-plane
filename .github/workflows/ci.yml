@@ -95,6 +95,15 @@ jobs:
       - name: Typecheck + build
         working-directory: frontend
         run: pnpm build
+      # The shared client (packages/axor-client-ts, Node's own test runner — no
+      # build step), and the byte-parity checks of JCS and the remote-session
+      # E2E core against test-vectors/, on the very files the console runs.
+      - name: Shared client tests + vector parity
+        run: |
+          node --test packages/axor-client-ts/test/
+          cd frontend
+          node scripts/verify-jcs.mjs
+          pnpm run verify:remote-e2e
       - name: Playwright E2E
         working-directory: frontend
         run: pnpm e2e

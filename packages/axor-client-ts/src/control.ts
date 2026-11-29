@@ -1,0 +1,52 @@
+// Operating a live agent (the web's Agents page, the phone's node screen): the
+// desired-state commands it sends and the checks on what an operator types.
+// Every command goes through `api.command(nodeId, nextCommandVersion(node), state)`.
+import type { NodeInfo } from "./types/index.ts";
+
+/** The version a command carries: the node's current desired version plus one.
+ *  A signed deployment refuses anything else with a 409 naming what it expected. */
+export function nextCommandVersion(node: Pick<NodeInfo, "desired">): number {
+  return (node.desired?.version ?? 0) + 1;
+}
+
+/** A coding agent (a Claude Code / Codex session, or a tree run's agent). */
+export function isCodingNode(n: Pick<NodeInfo, "profile">): boolean {
+  return n.profile?.kind === "coding" || n.profile?.kind === "tree";
+}
+
+// ── desired-state commands ───────────────────────────────────────────────────
+export const pauseState = (paused: boolean): Record<string, unknown> => ({ paused });
+export const stopState = (): Record<string, unknown> => ({ stopped: true });
+/** Back to running: neither stopped nor paused. */
+export const resumeState = (): Record<string, unknown> => ({ stopped: false, paused: false });
+/** A call cap; null removes it. */
+export const budgetCapState = (calls: number | null): Record<string, unknown> => ({ budget_cap_calls: calls });
+/** Ask the agent to drop its plan. `operator` is a placeholder: the signed
+ *  command records whoever signs it (withOperator). */
+export const replanState = (reason: string, now: number): Record<string, unknown> =>
+  ({ replan: { id: `rp_${now}`, reason, operator: "op_ui" } });
+/** Text into the agent's next turn (test benches only). */
+export const injectionState = (text: string, reason: string, now: number): Record<string, unknown> =>
+  ({ pending_injection: { id: `inj_${now}`, text, reason, operator: "op_ui" } });
+
+// ── the call cap ─────────────────────────────────────────────────────────────
+export const BUDGET_CAP_MAX = 1_000_000;
+export const BUDGET_CAP_RULE =
+  `cap must be a whole number of calls from 0 to ${BUDGET_CAP_MAX.toLocaleString("en-US")}, like 50`;
+/** The cap typed, or null for anything but a whole number in range: 1.5, -5,
+ *  1e309 and 23 digits each say so instead of turning into 1, nothing or 1e+23. */
+export function budgetCapOf(text: string): number | null {
+  const t = text.trim();
+  if (!/^\d{1,7}$/.test(t)) return null;
+  const n = Number(t);
+  return n <= BUDGET_CAP_MAX ? n : null;
+}
+/** The cap a command sets for what was typed: a coding session's is "N more
+ *  calls" from where it is now; anything else's is the number itself. */
+export function budgetCapTarget(entered: number, coding: boolean, callsSoFar: number): number {
+  return coding ? callsSoFar + entered : entered;
+}
+/** The cap the node's desired state holds now, or null for none. */
+export function currentBudgetCap(desired: NodeInfo["desired"] | null | undefined): number | null {
+  return typeof desired?.state.budget_cap_calls === "number" ? desired.state.budget_cap_calls : null;
+}
