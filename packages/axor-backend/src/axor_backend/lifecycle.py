@@ -301,7 +301,6 @@ async def license_sweep_once(state: Any) -> None:  # noqa: ANN401
         notify_expiring,
         renew_once,
         renewal_due,
-        stored_license,
         warn_over_ceiling,
     )
 
@@ -315,11 +314,11 @@ async def license_sweep_once(state: Any) -> None:  # noqa: ANN401
             with contextlib.suppress(Exception):
                 if await renewal_due(state, org):
                     await renew_once(state, org)
-            # a self-hosted checkout paid with the page closed: its license is
-            # fetched here, on the next sweep, as well as by the page
+            # a self-hosted card plan bought or changed with the page closed:
+            # its license is fetched here, on the next sweep, as well as by
+            # the page (claim_once is a no-op off a card plan)
             with contextlib.suppress(Exception):
-                if stored_license(state, org) is None:
-                    await claim_once(state, org)
+                await claim_once(state, org)
             with contextlib.suppress(Exception):
                 await notify_expiring(state, org)
             with contextlib.suppress(Exception):

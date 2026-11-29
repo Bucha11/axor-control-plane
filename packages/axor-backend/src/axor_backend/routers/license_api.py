@@ -277,9 +277,13 @@ async def license_status(state: StateDep, config: ConfigDep) -> dict:
         # bought by card here (None: nothing)
         "card_checkout_blocker": card_checkout_blocker(config),
     }
-    if not config.hosted and held is None:
-        # a checkout was opened here and its license has not been fetched yet
-        base["claim_open"] = bool(await claim_secret(state, create=False))
+    if not config.hosted:
+        # a card checkout was opened here: this install fetches its plan's
+        # license itself — on the page, and after a change of plan (SH-15)
+        bought = bool(await claim_secret(state, create=False))
+        base["card_plan"] = bought
+        # ...and has none yet
+        base["claim_open"] = bought and held is None
     if lic is None:
         # An expired license is still held, and saying so is the difference
         # between "renew this" and "buy one".

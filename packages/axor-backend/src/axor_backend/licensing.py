@@ -526,9 +526,11 @@ async def claim_secret(state: Any, *, create: bool) -> str | None:  # noqa: ANN4
 
 
 async def claim_once(state: Any, org: str) -> bool:  # noqa: ANN401
-    """Fetch the license a self-hosted checkout paid for. True when installed.
-    Never raises; nothing to claim, a payment not in yet, or an unreachable
-    vendor are all False."""
+    """Fetch the license this install's card subscription is paid for now.
+    True when a new one was installed: the first, or another plan (bought or
+    switched to with the page closed — renewal alone would bring it only near
+    the old one's expiry). Never raises; nothing to claim, a payment not in
+    yet, the same license, or an unreachable vendor are all False."""
     config = state.config
     if config.hosted or card_checkout_blocker(config):
         return False
@@ -549,8 +551,8 @@ async def claim_once(state: Any, org: str) -> bool:  # noqa: ANN401
     except Exception as exc:  # noqa: BLE001 - the vendor's billing being down is not ours
         log.warning("license claim for org %s failed: %s", org, exc)
         return False
-    if not raw:
-        return False
+    if not raw or str(raw) == await held_license_json(state, org):
+        return False  # nothing new: the same file is already in force
     return await _install_fetched(state, org, str(raw), current)
 
 

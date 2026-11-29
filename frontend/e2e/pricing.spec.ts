@@ -282,6 +282,30 @@ test("on a plan paid by card, another rung changes the subscription, and says wh
   expect(await page.evaluate(() => (window as unknown as { __paddle?: unknown[] }).__paddle ?? [])).toEqual([]);
 });
 
+test("self-hosted, a plan bought here by card: another rung is a switch, and the install fetches it (SH-14, SH-15)", async ({ page }) => {
+  let tier = "coding";
+  await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
+    active: true, vendor_key_configured: true, hosted: false, auto_renewal: true, card_plan: true,
+    claim_open: false, card_checkout_blocker: null, licensed_to: "org_install", workspace_tier: tier } }));
+  await page.route("https://cdn.paddle.com/**", (r) => r.fulfill({
+    contentType: "application/javascript", body: PADDLE_STUB }));
+  let claims = 0;
+  await page.route("**/v1/license/claim", (r) => { claims += 1; return r.fulfill({ json: { installed: false, active: true } }); });
+  await page.route("**/v1/license/plan", async (r) => {
+    tier = "team";
+    await r.fulfill({ json: { from: "coding", to: "team" } });
+  });
+  await signedInAs(page, ["read", "ingest", "operate", "admin"]);
+  await goHash(page, "pricing?for=both");
+  // on sight: a plan changed with the page closed is fetched now
+  await expect.poll(() => claims).toBeGreaterThan(0);
+  await expect(page.getByTestId("cta-team")).toHaveText("Switch to Team Workspace");
+  await page.getByTestId("cta-team").click();
+  await answerAsk(page);
+  await expect(page.getByTestId("plan-note")).toContainText("Team Workspace is on for this workspace", { timeout: 15_000 });
+  expect(await page.evaluate(() => (window as unknown as { __paddle?: unknown[] }).__paddle ?? [])).toEqual([]);
+});
+
 test("on the hosted plane the free plan starts here, not on GitHub (QA-300)", async ({ page }) => {
   await licensedTo(page, "org_acme", true);
   for (const journey of ["production", "both"]) {

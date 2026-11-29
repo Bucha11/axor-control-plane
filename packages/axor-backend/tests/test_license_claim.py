@@ -34,6 +34,7 @@ class Billing:
         self.key = key
         self.claim_hash = ""
         self.paid = False
+        self.tier = "coding"
         self.asked: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -44,7 +45,7 @@ class Billing:
             return httpx.Response(204)
         if hashlib.sha256(body["claim"].encode()).hexdigest() != self.claim_hash:
             return httpx.Response(403, json={"detail": "not this install's"})
-        lic = sign_license({"organization": body["org"], "workspace_tier": "coding",
+        lic = sign_license({"organization": body["org"], "workspace_tier": self.tier,
                             "governed_node_ceiling": 1, "self_hosted_runner": True,
                             "expires_at": "2999-01-01", "features": []}, bytes(self.key).hex())
         return httpx.Response(200, json={"license_json": lic})
@@ -121,3 +122,22 @@ async def test_an_install_not_set_up_to_pay_by_card_says_what_it_lacks(
         assert "AXOR_USAGE_REPORTING" in blocker
         r = await c.post("/v1/license/checkout")
         assert r.status_code == 409 and "AXOR_USAGE_REPORTING" in r.json()["detail"]
+
+
+async def test_another_plan_paid_with_the_page_closed_arrives_on_the_sweep(setup) -> None:  # noqa: ANN001
+    """SH-15: Team bought (or switched to) over a Coding license, the page
+    closed. The fetch ran only while no license was held, so the install stayed
+    on Coding until the renewal window, a month away."""
+    app, c, billing = setup
+    billing.claim_hash = (await c.post("/v1/license/checkout")).json()["claim"]
+    billing.paid = True
+    assert (await c.post("/v1/license/claim")).json()["installed"] is True
+    status = (await c.get("/v1/license/status")).json()
+    assert status["card_plan"] is True and status["claim_open"] is False
+    asked = len(billing.asked)
+    await license_sweep_once(app.state)           # the same license: nothing reinstalled
+    assert len(billing.asked) == asked + 1
+    assert (await c.get("/v1/license/status")).json()["workspace_tier"] == "coding"
+    billing.tier = "team"
+    await license_sweep_once(app.state)
+    assert (await c.get("/v1/license/status")).json()["workspace_tier"] == "team"
