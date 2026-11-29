@@ -37,11 +37,79 @@ self.addEventListener("fetch", (event) => {
   // anything else: not intercepted, the browser fetches it as usual
 });
 
-// ── phase 1.5: web push ─────────────────────────────────────────────────────
-// `push` (show the notification: "ждёт вас", "ждёт разрешения", held message,
-// machine offline) and `notificationclick` (focus or open the app at the
-// notification's route, e.g. /#/inbox or /#/sessions/<machine>/<session>)
-// handlers go here. A notification must not carry session content: laptop
-// sessions are end to end encrypted, the plane only knows that one waits.
-// self.addEventListener("push", (event) => { … });
-// self.addEventListener("notificationclick", (event) => { … });
+// ── phase 1.5: web push (docs/push-v0.1.md) ─────────────────────────────────
+// `push` shows the notification ("ждёт вас", "ждёт разрешения", a held agent
+// message, a prod trigger); `notificationclick` focuses or opens the app at the
+// notification's route. A `sessions` push comes sealed with the pair key of
+// the machine (laptop sessions are end to end encrypted: the plane only knows
+// that one waits): the worker opens it with the key the page keeps in
+// IndexedDB, and shows the clear title/body when it cannot. Nothing is cached.
+// The pure half (open, choose, same-origin check) is sw-push.js, which the
+// vector check runs in Node too.
+importScripts("/sw-push.js");
+
+// The page's store (frontend/src/remoteCrypto.ts): db `axor-remote` v1, store
+// `keys`, entry `machine:<id>` = { machineId, deviceId, key: CryptoKey, … }.
+// Opened at the same version, creating the store the same way, so a worker
+// that opens it first leaves exactly what the page expects.
+function pairKeyRecord(machineId) {
+  return new Promise((resolve) => {
+    let req;
+    try { req = indexedDB.open("axor-remote", 1); } catch { resolve(null); return; }
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onerror = () => resolve(null);
+    req.onsuccess = () => {
+      const db = req.result;
+      try {
+        const get = db.transaction("keys", "readonly").objectStore("keys").get("machine:" + machineId);
+        get.onsuccess = () => { db.close(); resolve(get.result ?? null); };
+        get.onerror = () => { db.close(); resolve(null); };
+      } catch { db.close(); resolve(null); }
+    };
+  });
+}
+
+async function openPush(payload) {
+  const sealed = payload && payload.sealed;
+  if (!sealed || typeof sealed !== "object" || typeof sealed.machine_id !== "string") return null;
+  try {
+    const rec = await pairKeyRecord(sealed.machine_id);
+    if (!rec || !rec.key || typeof rec.deviceId !== "string") return null;
+    return await self.axorPush.openSealed(rec.key, rec.deviceId, sealed);
+  } catch {
+    return null;   // no key, revoked, re-paired, tampered: the clear text it is
+  }
+}
+
+self.addEventListener("push", (event) => {
+  event.waitUntil((async () => {
+    let payload = {};
+    try { payload = event.data ? event.data.json() : {}; } catch {
+      payload = { title: "Axor", body: event.data ? String(event.data.text()).slice(0, 400) : "" };
+    }
+    const inner = await openPush(payload);
+    const { title, options } = self.axorPush.notificationFor(payload, inner, self.location.origin);
+    await self.registration.showNotification(title, options);
+  })());
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // only a page of this app: anything else (another origin, javascript:) is refused
+  const url = self.axorPush.sameOriginUrl(event.notification.data && event.notification.data.url, self.location.origin)
+    ?? self.location.origin + "/#/inbox";
+  event.waitUntil((async () => {
+    const all = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const mine = all.find((c) => new URL(c.url).origin === self.location.origin);
+    if (mine) {
+      try {
+        const focused = await mine.focus();
+        // navigate() works on a page this worker controls; one it does not (the
+        // very first load) gets a new window at the route instead
+        if (focused.url !== url) await focused.navigate(url);
+        return;
+      } catch { /* not focusable or not ours to navigate: a new window then */ }
+    }
+    await self.clients.openWindow(url);
+  })());
+});

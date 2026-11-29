@@ -1125,3 +1125,49 @@ export interface Inbox {
   operator_keys: InboxOperatorKey[];
   total: number;
 }
+
+// ── web push (docs/push-v0.1.md) ────────────────────────────────────────────
+/** `sessions`: from the laptop (sealed); `agents`: held agent messages and pair
+ *  requests; `prod`: the plane's notification triggers. All three by default. */
+export type PushTopic = "sessions" | "agents" | "prod";
+
+/** GET /v1/notifications/push/key — the VAPID public key (b64url, 65 bytes),
+ *  the `applicationServerKey` for `pushManager.subscribe`. */
+export interface PushKey { vapid_public_key: string }
+
+/** POST /v1/notifications/push/devices. The same `endpoint` again updates the
+ *  record (that is how `remote_device` is set after a later pairing). */
+export interface PushRegisterRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  label: string;
+  /** this browser's remote-session device id (`d-…`), if it has one */
+  remote_device: string | null;
+  topics: PushTopic[];
+}
+
+/** One of the person's own push devices (no keys, no endpoint). */
+export interface PushDevice {
+  id: string;
+  label: string;
+  topics: PushTopic[];
+  remote_device: string | null;
+  created_ts: string;
+  last_ok_ts: string | null;
+}
+
+/** PUT /v1/notifications/push/devices/{id} */
+export interface PushUpdateRequest { topics: PushTopic[]; label?: string }
+
+/** What the service worker receives (`event.data.json()`). */
+export interface PushPayload {
+  v: 1;
+  kind: string;
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  /** a `sessions` push: sealed `h2d` with the pair key of `machine_id`;
+   *  inside `{title, body, url, tag}` */
+  sealed?: { machine_id: string; to: string; n: number; nonce: string; ct: string };
+}

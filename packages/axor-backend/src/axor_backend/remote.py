@@ -277,17 +277,17 @@ class Pairings:
                 "device_id": p["device_id"]}
 
     async def pending(self, who: Owner, machine_id: str, wait: float) -> list[dict[str, Any]]:
-        def now() -> list[dict[str, Any]]:
+        def waiting() -> list[dict[str, Any]]:
             self._expire()
             return [{"pairing_id": pid, **{k: p[k] for k in
                                            ("device_id", "device_pub", "label", "proof")}}
                     for pid, p in self._items.items()
                     if p["who"] == who and p["machine_id"] == machine_id
                     and p["status"] == "pending"]
-        found = now()
+        found = waiting()
         if not found:
             await self._wait(f"m:{who}:{machine_id}", wait)
-            found = now()
+            found = waiting()
         return found
 
     def decide(self, who: Owner, machine_id: str, pid: str, status: str) -> bool:

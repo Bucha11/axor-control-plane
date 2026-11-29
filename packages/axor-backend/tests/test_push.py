@@ -1,0 +1,211 @@
+"""Web Push to a person's devices (docs/push-v0.1.md).
+
+The browser is played by the same reference implementation the plane encrypts
+with (http_ece), from the receiving side: what arrives must open with the
+subscription's own keys, and the VAPID token must verify with the key the
+plane publishes.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import os
+
+import httpx
+import pytest
+from axor_backend import push as push_mod
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from test_identity_auth import _bearer, _mint, client, priv  # noqa: F401
+from test_machine_jobs import _developer, _machine
+
+pytest.importorskip("jwt")
+http_ece = pytest.importorskip("http_ece")
+
+
+def b64e(b: bytes) -> str:
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def b64d(s: str) -> bytes:
+    return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+
+
+class Browser:
+    """A push subscription: the keys a browser hands out, and the means to
+    open what is pushed to it."""
+
+    def __init__(self, endpoint: str = "https://push.example/sub/1") -> None:
+        self.key = ec.generate_private_key(ec.SECP256R1())
+        self.auth = os.urandom(16)
+        self.endpoint = endpoint
+
+    def subscription(self) -> dict:
+        pub = self.key.public_key().public_bytes(serialization.Encoding.X962,
+                                                 serialization.PublicFormat.UncompressedPoint)
+        return {"endpoint": self.endpoint, "keys": {"p256dh": b64e(pub), "auth": b64e(self.auth)}}
+
+    def open(self, body: bytes) -> dict:
+        return json.loads(http_ece.decrypt(body, private_key=self.key, auth_secret=self.auth,
+                                           version="aes128gcm"))
+
+
+class PushService:
+    """Where the plane POSTs: records, answers what it is told to."""
+
+    def __init__(self) -> None:
+        self.got: list[tuple[str, bytes, dict]] = []
+        self.status: dict[str, list[int]] = {}
+
+    async def __call__(self, url: str, body: bytes, headers: dict) -> int:
+        self.got.append((url, body, headers))
+        answers = self.status.get(url) or [201]
+        return answers.pop(0) if len(answers) > 1 else answers[0]
+
+
+def _app(c: httpx.AsyncClient):  # noqa: ANN202
+    return c._transport.app  # noqa: SLF001
+
+
+async def _wire(c: httpx.AsyncClient) -> PushService:
+    service = PushService()
+    p = _app(c).state.push
+    p._post = service  # noqa: SLF001
+    p._sleep = lambda _s: asyncio.sleep(0)  # noqa: SLF001
+    return service
+
+
+def _verify_vapid(header: str, endpoint: str, public_b64: str) -> dict:
+    token = header.split("t=", 1)[1].split(",", 1)[0]
+    assert header.endswith(f"k={public_b64}")
+    head, body, sig = token.split(".")
+    raw = b64d(sig)
+    der = encode_dss_signature(int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+    pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b64d(public_b64))
+    pub.verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
+    claims = json.loads(b64d(body))
+    assert claims["aud"] == "https://push.example"
+    return claims
+
+
+# ── the primitives ───────────────────────────────────────────────────────────
+def test_what_the_plane_sends_opens_with_the_subscriptions_keys() -> None:
+    browser = Browser()
+    sub = browser.subscription()
+    data = push_mod.encrypt(b'{"v":1,"kind":"test"}', sub["keys"]["p256dh"], sub["keys"]["auth"])
+    assert browser.open(data) == {"v": 1, "kind": "test"}
+    vapid = push_mod.new_vapid()
+    claims = _verify_vapid(push_mod.vapid_header(vapid, sub["endpoint"], "mailto:a@b.c"),
+                           sub["endpoint"], vapid["public"])
+    assert claims["sub"] == "mailto:a@b.c"
+
+
+# ── devices ──────────────────────────────────────────────────────────────────
+async def test_a_person_registers_their_device_and_only_they_see_it(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, ada_key = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    key = (await client.get("/v1/notifications/push/key", headers=ada)).json()
+    assert len(b64d(key["vapid_public_key"])) == 65
+    browser = Browser()
+    r = await client.post("/v1/notifications/push/devices", headers=ada,
+                          json={**browser.subscription(), "label": "iPhone"})
+    assert r.status_code == 201, r.text
+    dev = r.json()["id"]
+    again = await client.post("/v1/notifications/push/devices", headers=ada,
+                              json={**browser.subscription(), "label": "iPhone · Safari"})
+    assert again.json()["id"] == dev                              # same endpoint, same device
+    (mine,) = (await client.get("/v1/notifications/push/devices", headers=ada)).json()["devices"]
+    assert mine["label"] == "iPhone · Safari" and "endpoint" not in mine and "auth" not in mine
+    assert (await client.get("/v1/notifications/push/devices",
+                             headers=bob)).json()["devices"] == []
+    assert (await client.put(f"/v1/notifications/push/devices/{dev}", headers=bob,
+                             json={"topics": []})).status_code == 404
+    r = await client.put(f"/v1/notifications/push/devices/{dev}", headers=ada,
+                         json={"topics": ["agents"]})
+    assert r.json()["topics"] == ["agents"]
+    # an API key does not register devices; an http endpoint is refused
+    assert (await client.post("/v1/notifications/push/devices", headers=ada_key,
+                              json=browser.subscription())).status_code == 403
+    assert (await client.post("/v1/notifications/push/devices", headers=ada, json={
+        **browser.subscription(), "endpoint": "http://push.example/x"})).status_code == 400
+    assert (await client.delete(f"/v1/notifications/push/devices/{dev}",
+                                headers=ada)).status_code == 200
+
+
+async def test_delivery_encrypts_signs_retries_and_forgets_dead_subscriptions(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, _ = await _developer(client, priv, "ada")
+    service = await _wire(client)
+    browser = Browser()
+    dev = (await client.post("/v1/notifications/push/devices", headers=ada,
+                             json=browser.subscription())).json()["id"]
+    assert (await client.post(f"/v1/notifications/push/devices/{dev}/test",
+                              headers=ada)).status_code == 200
+    ((url, body, headers),) = service.got
+    assert url == browser.endpoint and headers["Content-Encoding"] == "aes128gcm"
+    pub = (await client.get("/v1/notifications/push/key", headers=ada)).json()["vapid_public_key"]
+    _verify_vapid(headers["Authorization"], url, pub)
+    assert browser.open(body)["kind"] == "test"
+
+    service.got.clear()
+    service.status[browser.endpoint] = [500, 503, 201]
+    await client.post(f"/v1/notifications/push/devices/{dev}/test", headers=ada)
+    assert len(service.got) == 3                                  # two retries, then through
+
+    service.status[browser.endpoint] = [410]
+    await client.post(f"/v1/notifications/push/devices/{dev}/test", headers=ada)
+    assert (await client.get("/v1/notifications/push/devices",
+                             headers=ada)).json()["devices"] == []  # gone with the subscription
+
+
+async def test_workspace_alerts_reach_devices_that_want_them_once(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, _ = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    service = await _wire(client)
+    a, b = Browser("https://push.example/a"), Browser("https://push.example/b")
+    await client.post("/v1/notifications/push/devices", headers=ada, json=a.subscription())
+    await client.post("/v1/notifications/push/devices", headers=bob,
+                      json={**b.subscription(), "topics": ["sessions"]})
+    notifier = _app(client).state.notifier
+    await notifier.emit("node_stale", "checkout-agent", {})
+    await notifier.emit("node_stale", "checkout-agent", {})        # debounced
+    await _app(client).state.push.drain()
+    assert [u for u, _, _ in service.got] == ["https://push.example/a"]
+    msg = a.open(service.got[0][1])
+    assert (msg["kind"], msg["title"]) == ("node_stale", "Axor · checkout-agent")
+
+
+async def test_a_sealed_session_notice_reaches_only_the_paired_browser(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    service = await _wire(client)
+    paired, other = Browser("https://push.example/p"), Browser("https://push.example/o")
+    await client.post("/v1/notifications/push/devices", headers=ada,
+                      json={**paired.subscription(), "remote_device": "d-0123456789abcdef"})
+    await client.post("/v1/notifications/push/devices", headers=ada, json=other.subscription())
+    await client.post("/v1/remote/hosts/m-laptop/up", headers=key, json={"frames": [
+        {"type": "devices", "sealed": True, "devices": [{"id": "d-0123456789abcdef"}]}]})
+    sealed = {"n": 7, "nonce": "A" * 16, "ct": "c2VjcmV0"}
+    r = await client.post("/v1/remote/hosts/m-laptop/notify", headers=key, json={
+        "device": "d-0123456789abcdef", "kind": "session_permission", "tag": "s:1",
+        "sealed": sealed})
+    assert r.status_code == 202 and r.json() == {"devices": 1}
+    await _app(client).state.push.drain()
+    ((url, body, headers),) = service.got
+    assert url == paired.endpoint and headers["Urgency"] == "high"
+    msg = paired.open(body)
+    assert msg["sealed"] == {"machine_id": "m-laptop", "to": "d-0123456789abcdef", **sealed}
+    assert "secret" not in json.dumps(msg)                          # the plane only relays
+    # a device the laptop did not pair is refused; a person cannot ask for this
+    assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=key, json={
+        "device": "d-fedcba9876543210", "kind": "session_waiting", "sealed": sealed})
+    ).status_code == 403
+    assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=ada, json={
+        "device": "d-0123456789abcdef", "kind": "session_waiting", "sealed": sealed})
+    ).status_code in (403, 404)

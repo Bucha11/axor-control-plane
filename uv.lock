@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -175,7 +175,9 @@ dependencies = [
     { name = "axor-eval" },
     { name = "axor-probe" },
     { name = "axor-sentinel" },
+    { name = "cryptography" },
     { name = "fastapi" },
+    { name = "http-ece" },
     { name = "pynacl" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sse-starlette" },
@@ -201,8 +203,10 @@ requires-dist = [
     { name = "axor-probe", specifier = ">=0.2.1,<0.3" },
     { name = "axor-sentinel", specifier = ">=0.4,<0.5" },
     { name = "axor-wrap", marker = "extra == 'wrap'", specifier = ">=0.4,<0.5" },
+    { name = "cryptography", specifier = ">=42.0" },
     { name = "cryptography", marker = "extra == 'identity'", specifier = ">=50.0.0" },
     { name = "fastapi", specifier = ">=0.111" },
+    { name = "http-ece", specifier = ">=1.2" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'identity'", specifier = ">=2.8" },
     { name = "pynacl", specifier = ">=1.5" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0" },
@@ -640,6 +644,15 @@ sdist = { url = "https://files.pythonhosted.org/packages/01/ee/02a2c011bdab74c6f
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl", hash = "sha256:63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86", size = 37515, upload-time = "2025-04-24T03:35:24.344Z" },
 ]
+
+[[package]]
+name = "http-ece"
+version = "1.2.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "cryptography" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/af/249d1576653b69c20b9ac30e284b63bd94af6a175d72d87813235caf2482/http_ece-1.2.1.tar.gz", hash = "sha256:8c6ab23116bbf6affda894acfd5f2ca0fb8facbcbb72121c11c75c33e7ce8cff", size = 8830, upload-time = "2024-08-08T00:10:47.301Z" }
 
 [[package]]
 name = "httpcore"

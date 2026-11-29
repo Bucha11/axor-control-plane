@@ -163,6 +163,15 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/feed"): "read",
     # the Inbox: what waits for the caller, each part narrowed as its own surface is
     ("GET", "/v1/inbox"): "read",
+    # push (docs/push-v0.1.md): a person's own devices, whatever their role;
+    # the laptop asks for a sealed session notification on its own key
+    ("GET", "/v1/notifications/push/key"): "read",
+    ("POST", "/v1/notifications/push/devices"): "read",
+    ("GET", "/v1/notifications/push/devices"): "read",
+    ("PUT", "/v1/notifications/push/devices/{device_id}"): "read",
+    ("DELETE", "/v1/notifications/push/devices/{device_id}"): "read",
+    ("POST", "/v1/notifications/push/devices/{device_id}/test"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/notify"): "ingest",
     ("GET", "/v1/remote/hosts/{machine_id}/sessions/{session_id}"): "read",
     ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
     ("POST", "/v1/remote/hosts/{machine_id}/pair"): "operate",

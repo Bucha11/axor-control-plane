@@ -16,7 +16,8 @@ import type {
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, SkillEvalSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
-  RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox
+  RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
+  PushRegisterRequest, PushUpdateRequest
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -883,6 +884,27 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       ),
     deadLetters: () =>
       af("/v1/notifications/dead-letters").then((r) => j<DeadLetter[]>(r)),
+    // ── web push (docs/push-v0.1.md): this browser's push subscription ───────
+    // (the laptop's POST /v1/remote/hosts/{machine}/notify is not a client's)
+    pushKey: () => af("/v1/notifications/push/key").then((r) => j<PushKey>(r)),
+    pushDevices: () => af("/v1/notifications/push/devices").then((r) => j<{ devices: PushDevice[] }>(r)),
+    // 201 {id}; the same endpoint again updates the record
+    pushRegister: (body: PushRegisterRequest) =>
+      af("/v1/notifications/push/devices", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<{ id: string }>(r)),
+    pushUpdate: (id: string, body: PushUpdateRequest) =>
+      af(`/v1/notifications/push/devices/${encodeURIComponent(id)}`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<Partial<PushDevice>>(r)),
+    // the answer's body is not the point (a 204 has none): ok, or an ApiError
+    pushRemove: (id: string) =>
+      af(`/v1/notifications/push/devices/${encodeURIComponent(id)}`, { method: "DELETE" })
+        .then((r) => (r.ok ? undefined : j<never>(r))),
+    // a `kind: "test"` push to this device, now
+    pushTest: (id: string) =>
+      af(`/v1/notifications/push/devices/${encodeURIComponent(id)}/test`, { method: "POST" })
+        .then((r) => (r.ok ? r.text().then((t) => (t ? JSON.parse(t) as Record<string, unknown> : {})) : j<never>(r))),
 
     // ── org features (EE): scheduled corpus CI + history ───────────────────────
     regressionHistory: (limit = 50) =>

@@ -13,6 +13,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api, ApiError } from "../api";
 import type { Inbox as InboxData, InboxHeldMessage, InboxPairRequest, IncidentItem } from "../api";
+import { PushPrompt } from "../components/PushSettings";
 import { useWaitingSessions, type WaitingSession } from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -104,6 +105,8 @@ export default function Inbox() {
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
         всё, что ждёт вашего решения
       </div>
+      {/* "Включить уведомления", where push can work and is not on yet */}
+      <PushPrompt />
 
       {inbox.isError && !inbox.missing && (
         <div role="alert" className="flex items-center gap-2 flex-wrap" data-testid="inbox-error"

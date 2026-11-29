@@ -23,6 +23,8 @@ import {
   RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
+import { defaultDeviceLabel } from "../deviceLabel";
+import { syncPushRemoteDevice } from "../push";
 import { loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote } from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -919,19 +921,6 @@ function NewSession({ hosts, send, access }: {
 // prints. The code and the host key stay in this browser (the hash never reaches
 // the plane); the plane gets device_id, device_pub, label and the proof only.
 
-/** "iPhone · Safari" from the user agent, for the device label. */
-function defaultDeviceLabel(): string {
-  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-  const touchMac = /Macintosh/.test(ua) && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
-  const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || touchMac ? "iPad" : /Android/.test(ua) ? "Android"
-    : /Macintosh|Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /CrOS/.test(ua) ? "ChromeOS"
-    : /Linux/.test(ua) ? "Linux" : "браузер";
-  const browser = /Edg(e|A|iOS)?\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera"
-    : /Firefox\/|FxiOS/.test(ua) ? "Firefox" : /YaBrowser/.test(ua) ? "Яндекс Браузер"
-    : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
-  return browser ? `${device} · ${browser}` : device;
-}
-
 const PAIR_LABEL_MAX = 60;
 const PAIR_WINDOW_MS = 6 * 60 * 1000;   // the request lives 5 minutes on the plane
 
@@ -1019,6 +1008,9 @@ function PairScreen({ query }: { query: Record<string, string> }) {
         await remoteCrypto.derivePairKey(hostPub, machineId);
         // the app's remote state reads this device and its new key again
         await refreshRemoteKeys(machineId);
+        // push enabled before this pairing: the push device learns this
+        // browser's device id now, so the laptop's `sessions` pushes reach it
+        void syncPushRemoteDevice();
         setPhase("done");
         // replace, so the link with the code does not stay in the history
         window.location.replace(`${window.location.pathname}${window.location.search}#/sessions`);

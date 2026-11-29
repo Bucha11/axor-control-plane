@@ -634,6 +634,24 @@ machines = Table(
     Column("last_seen", String(40), nullable=False),
 )
 
+# A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
+# the Web Push subscription it handed out, whose it is, and what it wants.
+push_devices = Table(
+    "push_devices", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("device_id", String(40), primary_key=True),
+    Column("owner", String(64), nullable=False, server_default=""),
+    Column("email", String(255), nullable=False, server_default=""),
+    Column("endpoint", Text, nullable=False),
+    Column("p256dh", String(128), nullable=False),
+    Column("auth", String(64), nullable=False),
+    Column("label", String(60), nullable=False, server_default=""),
+    Column("remote_device", String(40), nullable=True),
+    Column("topics", Text, nullable=False, server_default='["sessions","agents","prod"]'),
+    Column("created_ts", String(40), nullable=False),
+    Column("last_ok_ts", String(40), nullable=True),
+)
+
 # Work the owner queued for their own machine (a skill eval). queued → running
 # → done | failed | cancelled | lost; `lease_until` is pushed forward by every
 # progress report, and a lapsed lease is `lost`, never re-run on its own: the
@@ -1605,6 +1623,57 @@ class Store:
                  "approved_hash": r.approved_hash, "updated_ts": r.updated_ts} for r in rows]
 
     # ── machines and the work queued for them (0040) ─────────────────────────
+
+    # ── push devices (docs/push-v0.1.md) ─────────────────────────────────────
+    @staticmethod
+    def _push_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
+        return {"id": r.device_id, "owner": r.owner, "email": r.email, "endpoint": r.endpoint,
+                "p256dh": r.p256dh, "auth": r.auth, "label": r.label,
+                "remote_device": r.remote_device, "topics": json.loads(r.topics or "[]"),
+                "created_ts": r.created_ts, "last_ok_ts": r.last_ok_ts}
+
+    async def push_device_upsert(self, device_id: str, *, owner: str, email: str,
+                                 endpoint: str, p256dh: str, auth: str, label: str,
+                                 remote_device: str | None, topics: list[str],
+                                 ts: str) -> str:
+        """Register a subscription; the same endpoint again updates its row
+        (and keeps its id). Returns the id."""
+        org = current_org_id()
+        values = dict(owner=owner, email=email.lower(), p256dh=p256dh, auth=auth,
+                      label=label[:60], remote_device=remote_device, topics=json.dumps(topics))
+        async with self.engine.begin() as conn:
+            held = (await conn.execute(select(push_devices.c.device_id).where(
+                push_devices.c.org_id == org, push_devices.c.endpoint == endpoint))).first()
+            if held is not None:
+                await conn.execute(push_devices.update().where(
+                    push_devices.c.org_id == org,
+                    push_devices.c.device_id == held.device_id).values(**values))
+                return str(held.device_id)
+            await conn.execute(push_devices.insert().values(
+                org_id=org, device_id=device_id, endpoint=endpoint, created_ts=ts, **values))
+        return device_id
+
+    async def push_devices_list(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(push_devices).where(
+                push_devices.c.org_id == current_org_id()))).all()
+        return [self._push_row(r) for r in rows]
+
+    async def push_device_update(self, device_id: str, **values: Any) -> bool:  # noqa: ANN401
+        if "topics" in values:
+            values["topics"] = json.dumps(values["topics"])
+        async with self.engine.begin() as conn:
+            done = await conn.execute(push_devices.update().where(
+                push_devices.c.org_id == current_org_id(),
+                push_devices.c.device_id == device_id).values(**values))
+        return bool(done.rowcount)
+
+    async def push_device_remove(self, device_id: str) -> bool:
+        async with self.engine.begin() as conn:
+            done = await conn.execute(push_devices.delete().where(
+                push_devices.c.org_id == current_org_id(),
+                push_devices.c.device_id == device_id))
+        return bool(done.rowcount)
 
     async def upsert_machine(self, machine_id: str, *, owner: str, key_id: str, host: str,
                              repo_label: str, agents: list[str], ts: str) -> None:

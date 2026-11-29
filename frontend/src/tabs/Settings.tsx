@@ -4,6 +4,7 @@
 // silently is worse than none.
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
+import { PushSettings } from "../components/PushSettings";
 import { useEffect, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1249,8 +1250,10 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             )}
           </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
-          <Section title="THIS DEVICE · app lock">
+          <Section title="THIS DEVICE · app lock · уведомления">
             <LockToggle />
+            {/* web push to this browser (docs/push-v0.1.md) */}
+            <PushSettings />
           </Section>
           {/* a guest has no license to paste; a signed-in workspace does — the
               file the vendor sent after an upgrade is applied here */}

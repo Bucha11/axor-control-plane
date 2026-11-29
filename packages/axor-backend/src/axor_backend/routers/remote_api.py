@@ -398,3 +398,39 @@ async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
     await audit.record(request.app.state.store, request, f"remote_pairing_{status}",
                        machine_id, pairing=pairing_id)
     return {"pairing_id": pairing_id, "status": status}
+
+
+# ── push from the laptop (docs/push-v0.1.md) ─────────────────────────────────
+NOTIFY_KINDS = {"session_waiting": "Сессия ждёт вас",
+                "session_permission": "Сессия ждёт разрешения"}
+
+
+@router.post("/hosts/{machine_id}/notify", status_code=202)
+async def notify(machine_id: str, body: dict, request: Request) -> dict:
+    """The laptop tells its owner's paired device that a session waits. What
+    session, and of which repo, is sealed with the pair key: the plane wraps a
+    contentless title around it and the device's service worker opens the rest."""
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind == "user":
+        raise HTTPException(403, "the laptop asks for this on its own key, not a person")
+    who = await _own(request, machine_id)
+    device, kind, tag = body.get("device"), body.get("kind"), body.get("tag") or ""
+    if not isinstance(device, str) or not _DEVICE.match(device):
+        raise HTTPException(400, "device is the paired device id, d-<16 hex>")
+    if kind not in NOTIFY_KINDS:
+        raise HTTPException(400, f"kind is one of {', '.join(NOTIFY_KINDS)}")
+    if not isinstance(tag, str) or len(tag) > 64:
+        raise HTTPException(400, "tag is at most 64 characters")
+    sealed = _sealed({**(body.get("sealed") or {}), "to": device}, "to")
+    if len(sealed["ct"]) > 1500:
+        raise HTTPException(413, "a sealed notification is at most 1500 characters")
+    if device not in {d["id"] for d in _hub(request).devices_of(who, machine_id)}:
+        raise HTTPException(403, "that device is not paired with this machine")
+    machine = await request.app.state.store.get_machine(machine_id)
+    push = request.app.state.push
+    sent = await push.to_remote_device(who[1], device, {
+        "kind": kind, "title": NOTIFY_KINDS[kind],
+        "body": f"машина {(machine or {}).get('host') or machine_id}"[:80],
+        "url": "/#/sessions", "tag": tag or kind,
+        "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}})
+    return {"devices": sent}

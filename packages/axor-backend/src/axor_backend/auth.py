@@ -179,6 +179,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # the handler refuses API keys), the laptop decides on its own key
     ("/v1/remote/hosts/", "/pair", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
+    ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
@@ -242,6 +243,9 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/config/check", "read"),     # reads a config, stores nothing
     ("/v1/chaos/", "operate"),        # arms a broken tool on a live agent
     ("/v1/incidents/", "operate"),    # an operator's word on an incident
+    # a person's own devices for push: theirs, whatever their role
+    # (routers/push_api refuses API keys and anyone else's device)
+    ("/v1/notifications/push/", "read"),
     ("/v1/notifications/", "operate"),
     ("/v1/lab/", "operate"),          # accepting a Lab deploy changes the corpus
     # ── vault, longest prefix first: the two subsystems are not one surface ──
