@@ -175,6 +175,10 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # ...and typing into one of them is a person's act. `operate` is the floor;
     # the handler also refuses every API key (personal keys carry operate).
     ("/v1/remote/hosts/", "/send", "operate"),
+    # pairing a device with a laptop: a person on the phone asks (operate, and
+    # the handler refuses API keys), the laptop decides on its own key
+    ("/v1/remote/hosts/", "/pair", "operate"),
+    ("/v1/remote/hosts/", "/decision", "ingest"),
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
@@ -293,6 +297,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
+    ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
     "/v1/license/entitlements",        # what the plan allows (a mixed tree is paid)

@@ -25,7 +25,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from axor_backend.remote import RemoteHub
+from axor_backend.remote import Pairings, RemoteHub
 from axor_backend.routers.machines_api import _owner
 from axor_backend.tenancy import current_org_id
 
@@ -38,11 +38,37 @@ MAX_SCREEN = 200_000
 MAX_SESSIONS = 200
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 _TERMINAL = re.compile(r"^[a-z0-9_]{1,40}$")
+_DEVICE = re.compile(r"^d-[0-9a-f]{16}$")
+_B64 = re.compile(r"^[A-Za-z0-9_-]*$")
+MAX_SEALED = 1_500_000           # base64 of a sealed frame: a screen, a long chat
+MAX_DEVICES = 20
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
                   "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
 AGENTS = ("claude-code", "codex")
 STATUSES = ("working", "waiting", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")
+
+
+def _pairings(request: Request) -> Pairings:
+    p = getattr(request.app.state, "remote_pairings", None)
+    if p is None:
+        p = request.app.state.remote_pairings = Pairings()
+    return p
+
+
+def _sealed(raw: dict, side: str) -> dict[str, Any]:
+    """A sealed frame's envelope, checked; its content the plane cannot read."""
+    who = raw.get(side)
+    n, nonce, ct = raw.get("n"), raw.get("nonce"), raw.get("ct")
+    if not isinstance(who, str) or not _DEVICE.match(who):
+        raise HTTPException(400, f"a sealed frame names its device in `{side}`")
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        raise HTTPException(400, "a sealed frame carries a positive counter `n`")
+    if not isinstance(nonce, str) or len(nonce) != 16 or not _B64.match(nonce):
+        raise HTTPException(400, "`nonce` is 12 bytes, base64url")
+    if not isinstance(ct, str) or not ct or len(ct) > MAX_SEALED or not _B64.match(ct):
+        raise HTTPException(400, f"`ct` is base64url, at most {MAX_SEALED} characters")
+    return {"type": "sealed", side: who, "n": n, "nonce": nonce, "ct": ct}
 
 
 def _hub(request: Request) -> RemoteHub:
@@ -151,13 +177,31 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
             raise HTTPException(400, "`events` is a list of at most 1000")
         return {"type": "chat", "session": session, "events": [_event(e) for e in events],
                 "reset": bool(raw.get("reset"))}
+    if kind == "sealed":
+        return _sealed(raw, "to")
+    if kind == "devices":
+        devices = raw.get("devices")
+        if not isinstance(devices, list) or len(devices) > MAX_DEVICES:
+            raise HTTPException(400, f"`devices` is a list of at most {MAX_DEVICES}")
+        clean = []
+        for d in devices:
+            if not isinstance(d, dict) or not isinstance(d.get("id"), str) \
+                    or not _DEVICE.match(d["id"]):
+                raise HTTPException(400, "a device has an `id` like d-<16 hex>")
+            clean.append({"id": d["id"], "label": _str(d.get("label"), 60),
+                          "rights": d.get("rights") if d.get("rights") in ("view", "control")
+                          else "view",
+                          "allow_spawn": bool(d.get("allow_spawn")),
+                          "kind": _str(d.get("kind"), 20) or "browser"})
+        return {"type": "devices", "devices": clean, "sealed": bool(raw.get("sealed"))}
     if kind == "result":
         ref = raw.get("ref")
         if not isinstance(ref, int):
             raise HTTPException(400, "a result frame carries the command's `ref` seq")
         return {"type": "result", "ref": ref, "ok": bool(raw.get("ok")),
                 "error": _str(raw.get("error"), 500) or None}
-    raise HTTPException(400, "frame type is one of sessions, chat, screen, result")
+    raise HTTPException(400, "frame type is one of sessions, chat, screen, result, "
+                             "sealed, devices")
 
 
 @router.post("/hosts/{machine_id}/up")
@@ -198,7 +242,10 @@ async def hosts(request: Request) -> dict:
 async def feed(request: Request) -> dict:
     who = await _who(request)
     q = request.query_params
-    return await _hub(request).feed(who, _after(q.get("after")), _wait(q.get("wait")))
+    device = q.get("device")
+    if device is not None and not _DEVICE.match(device):
+        raise HTTPException(400, "device is a device id like d-<16 hex>")
+    return await _hub(request).feed(who, _after(q.get("after")), _wait(q.get("wait")), device)
 
 
 @router.get("/hosts/{machine_id}/sessions/{session_id}")
@@ -262,8 +309,23 @@ async def send(machine_id: str, body: dict, request: Request) -> dict:
         raise HTTPException(403, "only a signed-in person types into a terminal — "
                                  "not an API key")
     who = await _own(request, machine_id)
-    command = _command(body)
     hub = _hub(request)
+    if body.get("type") == "sealed":
+        command = _sealed(body, "from")
+        known = {d["id"] for d in hub.devices_of(who, machine_id)}
+        if command["from"] not in known:
+            raise HTTPException(403, "this device is not paired with that machine "
+                                     "(or the laptop revoked it)")
+        seq = hub.send(who, machine_id, command)
+        from axor_backend import audit
+
+        await audit.record(request.app.state.store, request, "remote_input", machine_id,
+                           kind="sealed", device=command["from"])
+        return {"seq": seq}
+    command = _command(body)
+    if hub.is_sealed(who, machine_id):
+        raise HTTPException(409, "this machine takes only encrypted commands from "
+                                 "paired devices")
     if command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:
@@ -279,3 +341,60 @@ async def send(machine_id: str, body: dict, request: Request) -> dict:
         await audit.record(request.app.state.store, request, "remote_input", machine_id,
                            session=command.get("session", ""), kind=command["type"])
     return {"seq": seq}
+
+
+# ── pairing (docs/remote-sessions-e2e-v0.1.md §3, §7) ────────────────────────
+@router.post("/hosts/{machine_id}/pair", status_code=201)
+async def pair(machine_id: str, body: dict, request: Request) -> dict:
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind not in ("user", "master"):
+        raise HTTPException(403, "a person pairs a device, not an API key")
+    who = await _own(request, machine_id)
+    device_id, device_pub = body.get("device_id"), body.get("device_pub")
+    label, proof = body.get("label") or "", body.get("proof")
+    if not isinstance(device_id, str) or not _DEVICE.match(device_id):
+        raise HTTPException(400, "device_id is d-<16 hex>")
+    if not isinstance(device_pub, str) or len(device_pub) != 87 or not _B64.match(device_pub):
+        raise HTTPException(400, "device_pub is a P-256 public key: 65 bytes, base64url")
+    if not isinstance(proof, str) or not re.fullmatch(r"[0-9a-f]{64}", proof):
+        raise HTTPException(400, "proof is the HMAC of the pairing code, 64 hex")
+    if not isinstance(label, str) or len(label) > 60:
+        raise HTTPException(400, "label is at most 60 characters")
+    try:
+        pid = _pairings(request).create(who, machine_id, {
+            "device_id": device_id, "device_pub": device_pub, "label": label, "proof": proof})
+    except ValueError as exc:
+        raise HTTPException(429, str(exc)) from exc
+    return {"pairing_id": pid}
+
+
+@router.get("/pairings/{pairing_id}")
+async def pairing(pairing_id: str, request: Request) -> dict:
+    found = await _pairings(request).status(await _who(request), pairing_id,
+                                            _wait(request.query_params.get("wait")))
+    if found is None:
+        raise HTTPException(404, "no such pairing")
+    return found
+
+
+@router.get("/hosts/{machine_id}/pairings")
+async def pairings_waiting(machine_id: str, request: Request) -> dict:
+    who = await _own(request, machine_id)
+    return {"requests": await _pairings(request).pending(
+        who, machine_id, _wait(request.query_params.get("wait")))}
+
+
+@router.post("/hosts/{machine_id}/pairings/{pairing_id}/decision")
+async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
+                           request: Request) -> dict:
+    who = await _own(request, machine_id)
+    status = body.get("status")
+    if status not in ("approved", "rejected"):
+        raise HTTPException(400, "status is approved or rejected")
+    if not _pairings(request).decide(who, machine_id, pairing_id, status):
+        raise HTTPException(409, "that pairing is not waiting any more")
+    from axor_backend import audit
+
+    await audit.record(request.app.state.store, request, f"remote_pairing_{status}",
+                       machine_id, pairing=pairing_id)
+    return {"pairing_id": pairing_id, "status": status}

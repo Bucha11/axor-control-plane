@@ -43,6 +43,10 @@ class _Machine:
     last_seen: float = 0.0
     sessions: list[dict[str, Any]] = field(default_factory=list)
     terminals: list[str] = field(default_factory=list)
+    # phase 1.2: the laptop encrypts for its paired devices (it says so in a
+    # `devices` frame), and which devices those are — metadata, never keys
+    sealed: bool = False
+    devices: list[dict[str, Any]] = field(default_factory=list)
     chats: dict[str, deque[dict[str, Any]]] = field(default_factory=dict)
     screens: dict[str, str] = field(default_factory=dict)
     inbox: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=INBOX_MAX))
@@ -103,6 +107,11 @@ class RemoteHub:
                 chat.extend(frame["events"])
             elif kind == "screen":
                 m.screens[frame["session"]] = frame["text"]
+            elif kind == "devices":
+                m.devices, m.sealed = frame["devices"], frame["sealed"]
+                if m.sealed:
+                    # whatever was cached in the clear before is not kept
+                    m.sessions, m.chats, m.screens = [], {}, {}
             space.feed_seq += 1
             space.feed.append({"seq": space.feed_seq, "machine_id": machine_id,
                                "frame": frame})
@@ -150,7 +159,8 @@ class RemoteHub:
             out.append({"machine_id": m.machine_id, "host": m.host,
                         "online": self.online(m),
                         "last_seen": _iso(m.last_seen) if m.last_seen else None,
-                        "sessions": m.sessions, "terminals": m.terminals})
+                        "sessions": m.sessions, "terminals": m.terminals,
+                        "sealed": m.sealed, "devices": m.devices})
         return sorted(out, key=lambda h: (not h["online"], h["host"], h["machine_id"]))
 
     def session(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:
@@ -163,7 +173,8 @@ class RemoteHub:
         return {"session": found, "events": list(m.chats.get(session_id, ())),
                 "screen": m.screens.get(session_id)}
 
-    async def feed(self, who: Owner, after: int, wait: float) -> dict[str, Any]:
+    async def feed(self, who: Owner, after: int, wait: float,
+                   device: str | None = None) -> dict[str, Any]:
         space = self._space(who)
         if after <= 0 and space.feed_seq > 0:
             # a fresh client starts at "now": history comes from session()
@@ -177,8 +188,11 @@ class RemoteHub:
                 await asyncio.wait_for(wake.wait(), timeout=min(wait, MAX_WAIT))
             except TimeoutError:
                 pass
-        items = [i for i in space.feed if i["seq"] > after]
-        return {"items": items, "next": items[-1]["seq"] if items else after}
+        fresh = [i for i in space.feed if i["seq"] > after]
+        # a sealed frame goes only to the device it was sealed for
+        items = [i for i in fresh if i["frame"]["type"] != "sealed"
+                 or (device is not None and i["frame"]["to"] == device)]
+        return {"items": items, "next": fresh[-1]["seq"] if fresh else after}
 
     def send(self, who: Owner, machine_id: str, command: dict[str, Any]) -> int:
         m = self._machine(who, machine_id)
@@ -188,11 +202,103 @@ class RemoteHub:
         m.inbox_wake = asyncio.Event()
         return m.inbox_seq
 
+    def devices_of(self, who: Owner, machine_id: str) -> list[dict[str, Any]]:
+        m = self._space(who).machines.get(machine_id)
+        return list(m.devices) if m else []
+
+    def is_sealed(self, who: Owner, machine_id: str) -> bool:
+        m = self._space(who).machines.get(machine_id)
+        return bool(m and m.sealed)
+
     def session_of(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:
         m = self._space(who).machines.get(machine_id)
         if m is None:
             return None
         return next((s for s in m.sessions if s["id"] == session_id), None)
+
+
+PAIRING_TTL = 300.0
+
+
+class Pairings:
+    """Pairing requests between a phone and a laptop, for PAIRING_TTL seconds.
+    The plane carries the device's public key and the proof; the code and the
+    laptop's key never come here (docs/remote-sessions-e2e-v0.1.md §3)."""
+
+    def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401
+        self._items: dict[str, dict[str, Any]] = {}
+        self._wake: dict[str, asyncio.Event] = {}
+        self._clock = clock
+
+    def _expire(self) -> None:
+        now = self._clock()
+        for p in self._items.values():
+            if p["status"] == "pending" and now - p["at"] > PAIRING_TTL:
+                p["status"] = "expired"
+        for pid in [k for k, p in self._items.items() if now - p["at"] > 2 * PAIRING_TTL]:
+            del self._items[pid]
+
+    def _bump(self, key: str) -> None:
+        ev = self._wake.pop(key, None)
+        if ev is not None:
+            ev.set()
+
+    def create(self, who: Owner, machine_id: str, request: dict[str, Any]) -> str:
+        import secrets
+
+        self._expire()
+        mine = [p for p in self._items.values() if p["who"] == who and p["status"] == "pending"]
+        if len(mine) >= 10:
+            raise ValueError("too many pairings waiting — answer them on the laptop first")
+        pid = "p-" + secrets.token_hex(8)
+        self._items[pid] = {"who": who, "machine_id": machine_id, "status": "pending",
+                            "at": self._clock(), **request}
+        self._bump(f"m:{who}:{machine_id}")
+        return pid
+
+    async def _wait(self, key: str, wait: float) -> None:
+        if wait <= 0:
+            return
+        ev = self._wake.setdefault(key, asyncio.Event())
+        try:
+            await asyncio.wait_for(ev.wait(), timeout=min(wait, MAX_WAIT))
+        except TimeoutError:
+            pass
+
+    async def status(self, who: Owner, pid: str, wait: float) -> dict[str, Any] | None:
+        self._expire()
+        p = self._items.get(pid)
+        if p is None or p["who"] != who:
+            return None
+        if p["status"] == "pending":
+            await self._wait(f"p:{pid}", wait)
+            self._expire()
+        return {"status": p["status"], "machine_id": p["machine_id"],
+                "device_id": p["device_id"]}
+
+    async def pending(self, who: Owner, machine_id: str, wait: float) -> list[dict[str, Any]]:
+        def now() -> list[dict[str, Any]]:
+            self._expire()
+            return [{"pairing_id": pid, **{k: p[k] for k in
+                                           ("device_id", "device_pub", "label", "proof")}}
+                    for pid, p in self._items.items()
+                    if p["who"] == who and p["machine_id"] == machine_id
+                    and p["status"] == "pending"]
+        found = now()
+        if not found:
+            await self._wait(f"m:{who}:{machine_id}", wait)
+            found = now()
+        return found
+
+    def decide(self, who: Owner, machine_id: str, pid: str, status: str) -> bool:
+        self._expire()
+        p = self._items.get(pid)
+        if p is None or p["who"] != who or p["machine_id"] != machine_id \
+                or p["status"] != "pending":
+            return False
+        p["status"] = status
+        self._bump(f"p:{pid}")
+        return True
 
 
 def _iso(ts: float) -> str:

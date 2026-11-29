@@ -226,3 +226,97 @@ async def test_an_empty_feed_waits_instead_of_answering_at_once() -> None:
     assert not poll.done()
     hub.up(who, "m", [{"type": "screen", "session": "s", "text": "x"}])
     assert [i["seq"] for i in (await poll)["items"]] == [1]
+
+
+# ── phase 1.2: pairing and sealed frames ─────────────────────────────────────
+DEV = "d-0123456789abcdef"
+OTHER = "d-fedcba9876543210"
+PUB = "B" + "A" * 86
+SEALED = {"n": 1, "nonce": "A" * 16, "ct": "c2VjcmV0"}
+
+
+async def test_a_device_pairs_through_the_laptop_never_through_the_plane(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    waiting = asyncio.create_task(client.get("/v1/remote/hosts/m-laptop/pairings?wait=5",
+                                             headers=key))
+    await asyncio.sleep(0.05)
+    r = await client.post("/v1/remote/hosts/m-laptop/pair", headers=me, json={
+        "device_id": DEV, "device_pub": PUB, "label": "iPhone", "proof": "a" * 64})
+    assert r.status_code == 201, r.text
+    pid = r.json()["pairing_id"]
+    (req,) = (await waiting).json()["requests"]
+    assert req == {"pairing_id": pid, "device_id": DEV, "device_pub": PUB, "label": "iPhone",
+                   "proof": "a" * 64}
+    phone = asyncio.create_task(client.get(f"/v1/remote/pairings/{pid}?wait=5", headers=me))
+    await asyncio.sleep(0.05)
+    d = await client.post(f"/v1/remote/hosts/m-laptop/pairings/{pid}/decision", headers=key,
+                          json={"status": "approved"})
+    assert d.status_code == 200
+    assert (await phone).json()["status"] == "approved"
+    # decided once
+    assert (await client.post(f"/v1/remote/hosts/m-laptop/pairings/{pid}/decision",
+                              headers=key, json={"status": "rejected"})).status_code == 409
+    # an API key does not pair a device, a wrong shape is refused
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair", headers=key, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).status_code == 403
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair", headers=me, json={
+        "device_id": "d-x", "device_pub": PUB, "proof": "a" * 64})).status_code == 400
+
+
+async def test_someone_elses_pairing_is_invisible(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    bob, bob_key = await _developer(client, priv, "bob")
+    await _machine(client, key)
+    pid = (await client.post("/v1/remote/hosts/m-laptop/pair", headers=me, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).json()["pairing_id"]
+    assert (await client.get(f"/v1/remote/pairings/{pid}", headers=bob)).status_code == 404
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair", headers=bob, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).status_code == 404
+
+
+async def test_sealed_frames_reach_only_their_device_and_the_cache_forgets(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)                     # plaintext first, as in phase 1.0
+    r = await _up(client, key, [
+        {"type": "devices", "sealed": True, "devices": [
+            {"id": DEV, "label": "iPhone", "rights": "control", "allow_spawn": True,
+             "pub": "never relayed"}]},
+        {"type": "sealed", "to": DEV, **SEALED},
+        {"type": "sealed", "to": OTHER, **{**SEALED, "n": 2}},
+    ])
+    assert r.status_code == 200, r.text
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    assert host["sealed"] is True and host["sessions"] == []      # the clear cache is gone
+    assert host["devices"] == [{"id": DEV, "label": "iPhone", "rights": "control",
+                                "allow_spawn": True, "kind": "browser"}]
+    assert (await client.get("/v1/remote/hosts/m-laptop/sessions/claude-code:s1",
+                             headers=me)).status_code == 404
+    feed = (await client.get(f"/v1/remote/feed?after=1&device={DEV}", headers=me)).json()
+    sealed = [i["frame"] for i in feed["items"] if i["frame"]["type"] == "sealed"]
+    assert sealed == [{"type": "sealed", "to": DEV, **SEALED}]
+    no_device = (await client.get("/v1/remote/feed?after=1", headers=me)).json()
+    assert not [i for i in no_device["items"] if i["frame"]["type"] == "sealed"]
+
+
+async def test_a_sealed_machine_takes_only_sealed_commands_from_its_devices(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    await _up(client, key, [{"type": "devices", "sealed": True,
+                             "devices": [{"id": DEV, "rights": "view"}]}])
+
+    async def send(body: dict) -> int:
+        return (await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                                  json=body)).status_code
+
+    assert await send({"type": "text", "session": "claude-code:s1", "text": "hi"}) == 409
+    assert await send({"type": "sealed", "from": OTHER, **SEALED}) == 403   # not paired
+    assert await send({"type": "sealed", "from": DEV, **{**SEALED, "nonce": "short"}}) == 400
+    assert await send({"type": "sealed", "from": DEV, **SEALED}) == 202
+    got = (await client.get("/v1/remote/hosts/m-laptop/inbox?wait=0", headers=key)).json()
+    assert got["commands"][-1] == {"type": "sealed", "from": DEV, **SEALED,
+                                   "seq": got["next"]}
