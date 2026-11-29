@@ -35,7 +35,8 @@ async def _up(client: httpx.AsyncClient, key: dict, frames: list,  # noqa: F811
 async def _laptop(client: httpx.AsyncClient, key: dict) -> None:  # noqa: F811
     await _machine(client, key)
     r = await _up(client, key, [
-        {"type": "sessions", "sessions": [SESSION, READ_ONLY]},
+        {"type": "sessions", "sessions": [SESSION, READ_ONLY],
+         "terminals": ["wezterm", "ghostty", "Bad Name"]},
         {"type": "chat", "session": "claude-code:s1", "events": [
             {"id": "u1", "role": "user", "text": "fix the test"},
             {"id": "a1", "role": "assistant", "text": "Done.", "secret": "dropped"}]},
@@ -50,6 +51,7 @@ async def test_the_phone_sees_what_the_laptop_reports_and_types_into_it(
 
     (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
     assert host["online"] and host["machine_id"] == "m-laptop"
+    assert host["terminals"] == ["wezterm", "ghostty"]
     assert [s["id"] for s in host["sessions"]] == ["claude-code:s1", "claude-code:s2"]
 
     opened = (await client.get("/v1/remote/hosts/m-laptop/sessions/claude-code:s1",
@@ -141,6 +143,10 @@ async def test_commands_are_checked_before_they_reach_a_laptop(
     assert await send({"type": "spawn", "agent": "codex", "cwd": "/home/ada/api",
                        "prompt": "add a test", "profile": None}) == 202
     assert await send({"type": "spawn", "agent": "bash", "cwd": "/"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "cwd": "/w",
+                       "terminal": "ghostty; rm -rf ~"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "cwd": "/w",
+                       "terminal": "terminal_app"}) == 202
 
 
 async def test_frames_are_checked_before_they_reach_a_phone(

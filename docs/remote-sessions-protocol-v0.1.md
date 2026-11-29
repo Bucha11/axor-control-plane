@@ -40,7 +40,8 @@
 ```
 Кадры:
 ```json
-{"type": "sessions", "sessions": [<session>, …]}           // полный снимок
+{"type": "sessions", "sessions": [<session>, …],          // полный снимок
+ "terminals": ["tmux", "ghostty"]}                         // где можно открыть новую сессию
 {"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false}
 {"type": "screen", "session": "<id>", "text": "<экран панели>"}
 {"type": "result", "ref": <seq команды>, "ok": true, "error": null}
@@ -56,7 +57,7 @@
  "profile_color": "#f59e0b" | null,
  "status": "working" | "waiting" | "permission" | "ended" | "unknown",
  "last_tool": "Bash" | "",
- "terminal": "wezterm" | "",          // через что можно управлять
+ "terminal": "pty" | "tmux" | "wezterm" | "kitty" | "iterm2" | "",  // канал ввода
  "controllable": true,                // есть канал ввода
  "updated": "2026-11-29T10:00:00Z"}
 ```
@@ -86,7 +87,8 @@ Long-poll до `wait` секунд. Ответ:
 {"type": "text",   "session": "<id>", "text": "…", "submit": true}  // вставка + Enter
 {"type": "keys",   "session": "<id>", "keys": ["esc"]}               // см. список
 {"type": "screen", "session": "<id>", "watch": true}                 // включить/выключить трансляцию экрана
-{"type": "spawn",  "agent": "claude-code", "cwd": "/path", "prompt": "…", "profile": "Работа" | null}
+{"type": "spawn",  "agent": "claude-code", "cwd": "/path", "prompt": "…", "profile": "Работа" | null,
+ "terminal": "tmux" | null}                                // null: решает машина (§3.7.6 дизайна)
 ```
 Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
 `ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.
@@ -94,7 +96,8 @@ Long-poll до `wait` секунд. Ответ:
 ### клиент: `GET /v1/remote/hosts`
 ```json
 {"hosts": [{"machine_id": "h-…", "host": "macbook", "online": true,
-            "last_seen": "…", "sessions": [<session>, …]}]}
+            "last_seen": "…", "sessions": [<session>, …],
+            "terminals": ["tmux", "ghostty"]}]}
 ```
 `online` = кадр `up` или inbox-запрос не старше 60 с.
 

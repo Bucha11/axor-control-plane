@@ -42,6 +42,7 @@ class _Machine:
     host: str = ""
     last_seen: float = 0.0
     sessions: list[dict[str, Any]] = field(default_factory=list)
+    terminals: list[str] = field(default_factory=list)
     chats: dict[str, deque[dict[str, Any]]] = field(default_factory=dict)
     screens: dict[str, str] = field(default_factory=dict)
     inbox: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=INBOX_MAX))
@@ -89,6 +90,7 @@ class RemoteHub:
             kind = frame["type"]
             if kind == "sessions":
                 m.sessions = frame["sessions"]
+                m.terminals = frame.get("terminals") or []
                 live = {s["id"] for s in m.sessions}
                 for gone in [k for k in m.chats if k not in live]:
                     del m.chats[gone]
@@ -148,7 +150,7 @@ class RemoteHub:
             out.append({"machine_id": m.machine_id, "host": m.host,
                         "online": self.online(m),
                         "last_seen": _iso(m.last_seen) if m.last_seen else None,
-                        "sessions": m.sessions})
+                        "sessions": m.sessions, "terminals": m.terminals})
         return sorted(out, key=lambda h: (not h["online"], h["host"], h["machine_id"]))
 
     def session(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:

@@ -2912,10 +2912,12 @@ export interface RemoteEvent {
 
 export interface RemoteHost {
   machine_id: string; host: string; online: boolean; last_seen: string; sessions: RemoteSession[];
+  /** what a new session can open in on that machine (wezterm, tmux, ghostty, …) */
+  terminals?: string[];
 }
 
 export type RemoteFrame =
-  | { type: "sessions"; sessions: RemoteSession[] }
+  | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
   | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
   | { type: "screen"; session: string; text: string }
   | { type: "result"; ref: number; ok: boolean; error: string | null };
@@ -2928,7 +2930,8 @@ export type RemoteCommand =
   | { type: "text"; session: string; text: string; submit: boolean }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
-  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null };
+  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null;
+      terminal?: string | null };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];

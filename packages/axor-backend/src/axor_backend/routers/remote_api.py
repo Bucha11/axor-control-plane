@@ -37,6 +37,7 @@ MAX_EVENT_TEXT = 4000
 MAX_SCREEN = 200_000
 MAX_SESSIONS = 200
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_TERMINAL = re.compile(r"^[a-z0-9_]{1,40}$")
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
                   "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
 AGENTS = ("claude-code", "codex")
@@ -132,7 +133,12 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         sessions = raw.get("sessions")
         if not isinstance(sessions, list) or len(sessions) > MAX_SESSIONS:
             raise HTTPException(400, f"`sessions` is a list of at most {MAX_SESSIONS}")
-        return {"type": "sessions", "sessions": [_session(s) for s in sessions]}
+        terminals = raw.get("terminals") or []
+        if not isinstance(terminals, list):
+            raise HTTPException(400, "`terminals` is a list of terminal names")
+        return {"type": "sessions", "sessions": [_session(s) for s in sessions],
+                "terminals": [t for t in terminals[:20]
+                              if isinstance(t, str) and _TERMINAL.match(t)]}
     if kind in ("chat", "screen"):
         session = raw.get("session")
         if not isinstance(session, str) or not _ID.match(session):
@@ -221,8 +227,12 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         profile = body.get("profile")
         if profile is not None and (not isinstance(profile, str) or len(profile) > 80):
             raise HTTPException(400, "profile is a profile name or null")
+        terminal = body.get("terminal")
+        if terminal is not None and (not isinstance(terminal, str)
+                                     or not _TERMINAL.match(terminal)):
+            raise HTTPException(400, "terminal is a terminal name the host offered, or null")
         return {"type": "spawn", "agent": agent, "cwd": cwd, "prompt": prompt,
-                "profile": profile or None}
+                "profile": profile or None, "terminal": terminal or None}
     session = body.get("session")
     if not isinstance(session, str) or not _ID.match(session):
         raise HTTPException(400, "the command names its `session`")

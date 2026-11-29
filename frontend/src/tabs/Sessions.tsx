@@ -173,11 +173,13 @@ export default function Sessions({ machine, session }: { machine?: string; sessi
           const i = list.findIndex((h) => h.machine_id === machineId);
           if (i < 0) {
             return [...list, { machine_id: machineId, host: machineId, online: true,
-              last_seen: new Date().toISOString(), sessions: frame.sessions }];
+              last_seen: new Date().toISOString(), sessions: frame.sessions,
+              terminals: frame.terminals ?? [] }];
           }
           const next = [...list];
           // a frame from the host means it is up right now
-          next[i] = { ...next[i], online: true, sessions: frame.sessions };
+          next[i] = { ...next[i], online: true, sessions: frame.sessions,
+            terminals: frame.terminals ?? next[i].terminals };
           return next;
         });
         break;
@@ -405,6 +407,11 @@ function SessionList({ hosts, error, retry, openKey, feedDown }: {
     </div>
   );
 }
+
+const TERMINAL_LABEL: Record<string, string> = {
+  wezterm: "WezTerm", tmux: "tmux", kitty: "kitty", iterm2: "iTerm2",
+  terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "своя команда",
+};
 
 function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
   const color = s.profile ? s.profile_color ?? C.steel : C.dim;
@@ -704,6 +711,7 @@ function NewSession({ hosts, send }: {
   const [cwd, setCwd] = useState("");
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
   const [prompt, setPrompt] = useState("");
+  const [terminal, setTerminal] = useState("");     // "" = the machine decides
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
 
@@ -721,6 +729,7 @@ function NewSession({ hosts, send }: {
     setBusy(true);
     const ok = await send(chosen.machine_id, {
       type: "spawn", agent, cwd: cwd.trim(), prompt: prompt.trim(), profile: profile || null,
+      terminal: terminal || null,
     });
     setBusy(false);
     if (ok) { setDone(true); setPrompt(""); }
@@ -767,6 +776,16 @@ function NewSession({ hosts, send }: {
               {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
+          {(chosen?.terminals?.length ?? 0) > 0 && (
+            <label style={row}>
+              <span style={label}>ТЕРМИНАЛ</span>
+              <select value={terminal} onChange={(e) => setTerminal(e.target.value)} style={field}
+                data-testid="new-session-terminal">
+                <option value="">как обычно (решает машина)</option>
+                {chosen!.terminals!.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
+              </select>
+            </label>
+          )}
           <label style={row}>
             <span style={label}>ПРОМПТ</span>
             <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
