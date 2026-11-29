@@ -119,6 +119,10 @@
   .note { color:var(--mut); font-size:13.5px; margin-top:20px; max-width:780px; }
   .note b { color:var(--text); }
 
+  .shot { margin:36px 0 0; }
+  .shot img { display:block; width:100%; height:auto; border:1px solid var(--line); border-radius:12px;
+              box-shadow:0 18px 50px rgba(0,0,0,.45); }
+  .shot figcaption { font-family:var(--mono); font-size:11.5px; color:var(--dim); margin-top:10px; }
   .faq details { border-top:1px solid var(--line); padding:16px 0; }
   .faq details:last-child { border-bottom:1px solid var(--line); }
   .faq summary { cursor:pointer; font-weight:600; font-size:15.5px; list-style:none; display:flex; justify-content:space-between; gap:16px; }
@@ -183,6 +187,7 @@
       <a class="btn ghost" href="#run">Run it on your own server</a>
     </div>
     <div class="fine">open source (Apache-2.0) · hosted or self-hosted · free for 1 developer and 1 production agent, forever</div>
+    <figure class="shot"><img src="shots/agents.png" alt="Axor Agents screen: a tree of coding agents and two sessions, one refused at the shell" width="1440" height="900" fetchpriority="high"><figcaption>Agents: every session live — a tree of coding agents, a refusal, a claim that didn't match. Example data.</figcaption></figure>
 
     <div class="doors">
       <a class="door" href="#coding">
@@ -214,6 +219,7 @@
       An hour later Codex, in another session, tries to run it. <b>Axor blocks the shell call</b> — the address came
       from the web page, and text from outside stays marked whichever agent carries it.</div>
 
+    <figure class="shot" style="margin:0 0 44px"><img src="shots/refused.png" alt="Codex session in Axor: the npx command refused because it came from text from outside" width="1440" height="560" loading="lazy"><figcaption>The Codex session from the story above: the command is refused at the shell.</figcaption></figure>
     <div class="steps">
       <div>
         <div class="n">1 · INSTALL, ONCE</div>
@@ -253,6 +259,7 @@ claude   <span class="c">·</span>   codex</div>
       <div class="card"><h3>Incidents</h3><p>A refused export, a claim that didn't match, a fabricated tool result — caught in your agents' real work, each with its evidence.</p></div>
     </div>
 
+    <figure class="shot" style="margin:22px 0 0"><img src="shots/tree.png" alt="Agent tree in Axor: a planner, five read-only readers and an implementer, with verified and withheld findings" width="1440" height="845" loading="lazy"><figcaption>An agent tree: Claude Code plans, five Codex readers report, Claude Code implements. An unverified finding and a withheld instruction, marked.</figcaption></figure>
     <div class="group">For the team</div>
     <div class="grid">
       <div class="card"><h3>Team memory<span class="pill">Coding</span></h3><p>What your agents verifiably learned in a repository — from what they ran, not what they said — given to every agent at session start.</p></div>
@@ -311,6 +318,7 @@ claude   <span class="c">·</span>   codex</div>
       </div>
     </div>
 
+    <figure class="shot" style="margin:0 0 14px"><img src="shots/fleet.png" alt="Axor fleet of production agents with a made-up result stopped, a reputation flag and a health drift" width="1440" height="900" loading="lazy"><figcaption>A production fleet: a made-up result stopped before it spread, a reputation flag, a health check that drifted. Example data.</figcaption></figure>
     <div class="grid two" style="margin-top:14px">
       <div class="card"><div class="k" style="color:var(--steel)">Multi-agent</div><h3>Trees of agents, contained</h3><p>Labels travel with values between agents, so a tainted result delegated through two siblings arrives still tainted. The tree is drawn from traced spawns, never self-reported — and stops as one.</p></div>
       <div class="card"><div class="k" style="color:var(--steel)">Prove it</div><h3>Chaos tests, regression, compliance</h3><p>Break a tool on purpose and see what the agent says; pin the cases into a regression corpus; hand reviewers the audit trail and, on Enterprise, a signed compliance pack.</p></div>
