@@ -17,6 +17,7 @@ import {
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
 } from "../identity";
 import { navigate } from "../router";
+import { useNarrow } from "../useNarrow";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
@@ -929,6 +930,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgId, setOrgId] = useState("");
+  const narrow = useNarrow();
+  const [withOrg, setWithOrg] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // an error is about what was sent: once a field changes it no longer applies
   useEffect(() => setError(null), [email, password, orgName, orgId]);
@@ -1070,6 +1073,13 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       ) : mode === "signup" ? (
         <input value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
+      ) : narrow && !withOrg ? (
+        // on a phone the placeholder did not fit: the field is one tap away
+        <button type="button" onClick={() => setWithOrg(true)}
+          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
+                   color: C.dim, fontFamily: MONO, fontSize: 10.5 }}>
+          sign in to a specific workspace
+        </button>
       ) : (
         <input value={orgId} placeholder="organization id (optional)"
           onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
@@ -1225,12 +1235,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           plans &amp; pricing →
         </button>
       </div>
-      <div role="tablist" data-testid="settings-tabs" className="flex flex-wrap" style={{ gap: 4, marginBottom: 18, borderBottom: `1px solid ${C.line}` }}>
+      {/* one row, scrolled sideways on a phone: wrapped, it was two */}
+      <div role="tablist" data-testid="settings-tabs" className="flex" style={{ gap: 4, marginBottom: 18, borderBottom: `1px solid ${C.line}`,
+        overflowX: "auto", scrollbarWidth: "none" }}>
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={active === id} data-testid={`settings-tab-${id}`}
             onClick={() => navigate("settings", { tab: id })}
             style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
-                     padding: "6px 10px", color: active === id ? C.text : C.dim,
+                     padding: "6px 10px", color: active === id ? C.text : C.dim, flexShrink: 0, whiteSpace: "nowrap",
                      borderBottom: `2px solid ${active === id ? C.steel : "transparent"}`, marginBottom: -1 }}>
             {label}
           </button>

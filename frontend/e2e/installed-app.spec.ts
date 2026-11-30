@@ -190,3 +190,26 @@ test("on a phone nothing scrolls under the status bar, and the bottom bar clears
   const bar = (await page.getByTestId("bottom-bar").boundingBox())!;
   expect(Math.round(bar.height)).toBe(58 + 34);
 });
+
+test("on a phone the sign-in keeps the workspace id one tap away, and Settings' tabs stay one row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+    auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByLabel("organization id")).toHaveCount(0);
+  await screen.getByRole("button", { name: "sign in to a specific workspace" }).click();
+  await expect(screen.getByLabel("organization id")).toBeVisible();
+
+  await page.unroute("**/v1/auth/status");
+  await goHash(page, "settings");
+  await page.reload();
+  const tabs = page.getByTestId("settings-tabs").getByRole("tab");
+  await expect(tabs.first()).toBeVisible();
+  const ys = new Set<number>();
+  for (const t of await tabs.all()) ys.add(Math.round((await t.boundingBox())!.y));
+  expect([...ys]).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
