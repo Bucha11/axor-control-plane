@@ -219,7 +219,8 @@ async def test_a_sealed_session_notice_reaches_only_the_paired_browser(
     "https://127.0.0.1/x", "https://localhost/x", "https://169.254.169.254/latest",
     "https://10.0.0.5/push", "https://push.example/x", "https://fcm.googleapis.com.evil.io/x",
     "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x",
-    "http://fcm.googleapis.com/fcm/send/x", "https://storage.googleapis.com/x"])
+    "http://fcm.googleapis.com/fcm/send/x", "https://storage.googleapis.com/x",
+    "https://mail.google.com/x"])
 async def test_an_endpoint_that_is_not_a_push_service_is_refused(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey, endpoint: str) -> None:  # noqa: F811
     ada, _ = await _developer(client, priv, "ada")
@@ -229,7 +230,8 @@ async def test_an_endpoint_that_is_not_a_push_service_is_refused(
 
 
 def test_the_known_push_services_are_let_through() -> None:
-    for url in (f"{FCM}/abc", "https://updates.push.services.mozilla.com/wpush/v2/x",
+    for url in (f"{FCM}/abc", "https://jmt17.google.com/fcm/send/abc",
+                "https://updates.push.services.mozilla.com/wpush/v2/x",
                 "https://wns2-par02p.notify.windows.com/w/?token=x",
                 "https://web.push.apple.com/QGx", "https://api.push.apple.com/x"):
         assert push_mod.push_endpoint_ok(url), url

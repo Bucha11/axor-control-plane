@@ -43,9 +43,10 @@ DEBOUNCE_S = 300.0
 SENT_MAX = 10_000        # debounce slots kept; the oldest go first
 NONE_TTL_S = 30.0        # how long "this workspace has no push devices" is believed
 SETTING_KEY = "push_vapid"
-# Where browsers' subscriptions point: FCM (Chrome, Edge, Android), Mozilla,
-# Windows (WNS), Apple. "*." is any name under it.
-PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com",
+# Where browsers' subscriptions point: FCM (Chrome, Edge, Android — Chrome
+# also hands out jmt17.google.com/fcm/send/…), Mozilla, Windows (WNS), Apple.
+# "*." is any name under it.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com", "jmt17.google.com",
               "updates.push.services.mozilla.com", "*.push.services.mozilla.com",
               "*.notify.windows.com", "web.push.apple.com", "*.push.apple.com")
 
