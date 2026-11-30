@@ -92,6 +92,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(page.getByTestId("skill-try-cmd")).toContainText("axor-wrap skill try ./my-skill");
     await page.getByRole("button", { name: "Codex", exact: true }).click();
     await expect(page.getByTestId("skill-try-cmd")).toContainText("--agent codex");
+    // the skill's folder is typed, not edited into the command
+    await page.getByLabel("the skill's folder").fill(".claude/skills/release notes");
+    await expect(page.getByTestId("skill-try-cmd")).toContainText(
+      "axor-wrap skill try '.claude/skills/release notes' --agent codex");
     const example = page.getByTestId("skill-try-example");
     if (await example.isVisible()) await example.click();
     else await page.getByTestId("dry-run-release-helper").click();
