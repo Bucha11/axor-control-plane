@@ -44,8 +44,9 @@ async def inbox(request: Request) -> dict:
     principal = getattr(request.state, "principal", None)
     profiles = await store.node_kinds()
 
-    held = [n for n in await store.held_notes()
-            if _mine(principal, profiles.get(n["node_id"]) or {})]
+    # someone else's sessions left out in the query, before its limit
+    held = await store.held_notes(not_to=[node for node, p in profiles.items()
+                                          if not _mine(principal, p)])
     held_out = [{"id": n["id"], "node_id": n["node_id"], "title": _title(profiles, n["node_id"]),
                  "from_node": n["from_node"], "from_title": _title(profiles, n["from_node"]),
                  "text": n["text"][:MAX_TEXT], "ts": n["ts"], "taint": n["taint"]}

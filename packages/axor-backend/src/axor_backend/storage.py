@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -1400,13 +1400,17 @@ class Store:
                 pair_notes.c.held.is_(True)).values(**values))
         return bool(res.rowcount)
 
-    async def held_notes(self, limit: int = 100) -> list[dict[str, Any]]:
+    async def held_notes(self, limit: int = 100,
+                         not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
         """Agent messages waiting for their receiving developer's OK, oldest
-        first — the Inbox reads them across sessions (routers/inbox_api)."""
+        first — the Inbox reads them across sessions (routers/inbox_api).
+        ``not_to``: sessions left out before the limit (someone else's)."""
+        query = select(pair_notes).where(
+            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True))
+        if not_to:
+            query = query.where(pair_notes.c.node_id.not_in(list(not_to)))
         async with self.engine.connect() as conn:
-            rows = (await conn.execute(select(pair_notes).where(
-                pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True),
-            ).order_by(pair_notes.c.id).limit(limit))).all()
+            rows = (await conn.execute(query.order_by(pair_notes.c.id).limit(limit))).all()
         return [self._note_row(r) for r in rows]
 
     async def untold_held(self, node_id: str) -> list[dict[str, Any]]:
