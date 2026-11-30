@@ -4,6 +4,10 @@ tools.json:
     {"tools": {"web_search": "https://api.search.example/v1",
                "send_report": "https://slack.example/api/post"}}
 
+With a plane (AXOR_PLANE_URL or --backend-url) and no --config / --manifests,
+the tools and their manifests come from the plane on AXOR_INGEST_KEY, and are
+read again when the policy changes (axor_proxy.plane_policy).
+
 Demo-mode (zero config): `axor-proxy --demo` registers the built-in mock tools
 (web_search + generic MCP) served by the proxy itself.
 """
@@ -38,7 +42,8 @@ def cli() -> None:
     parser.add_argument("--config", type=Path,
                         default=(Path(os.environ["AXOR_PROXY_CONFIG"])
                                  if os.environ.get("AXOR_PROXY_CONFIG") else None),
-                        help="tools.json: where each tool lives (env AXOR_PROXY_CONFIG)")
+                        help="tools.json: where each tool lives (env AXOR_PROXY_CONFIG); "
+                             "without it, read from the plane")
     parser.add_argument("--demo", action="store_true",
                         default=os.environ.get("AXOR_PROXY_DEMO", "") == "1",
                         help="serve built-in mock tools (no config needed)")
@@ -60,12 +65,13 @@ def cli() -> None:
     parser.add_argument("--guard", action="store_true",
                         default=os.environ.get("AXOR_PROXY_GUARD", "") == "1",
                         help="block, not only watch: every call is decided first "
-                             "(needs --manifests)")
+                             "(by --manifests, or the plane's policy)")
     parser.add_argument("--manifests", type=Path,
                         default=(Path(os.environ["AXOR_MANIFESTS"])
                                  if os.environ.get("AXOR_MANIFESTS") else None),
                         help="the tools' manifests: axor.manifests.json from the "
-                             "Config Builder, or a directory from `axor-wrap manifest`")
+                             "Config Builder, or a directory from `axor-wrap manifest`; "
+                             "without it, read from the plane")
     parser.add_argument("--node-id", default=os.environ.get("AXOR_NODE_ID", "proxy-guard"),
                         help="the agent's name on the Control Plane (guard mode)")
     args = parser.parse_args()
@@ -78,6 +84,30 @@ def cli() -> None:
     tools: dict[str, str] = {}
     if args.config:
         tools.update(json.loads(args.config.read_text())["tools"])
+    # What no file gave comes from the plane: the tools (unless the demo's mock
+    # tools were asked for) and, guarding, their manifests.
+    plane_url = os.environ.get("AXOR_PLANE_URL") or args.backend_url
+    policy = None
+    plane_body = None
+    want_tools = args.config is None and not args.demo
+    want_manifests = args.guard and args.manifests is None
+    if plane_url and (want_tools or want_manifests):
+        from axor_proxy.plane_policy import PlanePolicy, PolicyUnavailable
+
+        policy = PlanePolicy(plane_url, args.node_id,
+                             ingest_key=os.environ.get("AXOR_INGEST_KEY"),
+                             tools=want_tools, manifests=want_manifests)
+        try:
+            plane_body = policy.read_now()
+            policy.apply(plane_body, tools)
+        except PolicyUnavailable as exc:
+            if want_manifests:
+                parser.error(f"--guard: the policy was not read from the plane ({exc}) — "
+                             "classify the tools on the plane, or give --manifests")
+            import logging
+
+            logging.getLogger("axor.proxy").warning(
+                "axor proxy: no tools from the plane yet (%s) — read again while it runs", exc)
     if args.demo or not tools:
         base = f"http://{self_host}:{args.port}/mock"
         tools.setdefault("web_search", f"{base}/web_search")
@@ -96,10 +126,13 @@ def cli() -> None:
     if args.guard:
         from axor_proxy.guard import Guard, load_manifests
 
-        if args.manifests is None:
-            parser.error("--guard needs --manifests (axor.manifests.json, or a "
-                         "directory written by `axor-wrap manifest`)")
-        guard = Guard(load_manifests(args.manifests), args.node_id,
+        if args.manifests is None and plane_body is None:
+            parser.error("--guard needs the tools' manifests: --manifests "
+                         "(axor.manifests.json, or a directory written by `axor-wrap "
+                         "manifest`), or AXOR_PLANE_URL to read them from the plane")
+        manifests = (load_manifests(args.manifests) if args.manifests is not None
+                     else list(plane_body["manifests"]))
+        guard = Guard(manifests, args.node_id,
                       plane_url=os.environ.get("AXOR_PLANE_URL") or args.backend_url,
                       ingest_key=os.environ.get("AXOR_INGEST_KEY"),
                       operator_keys=operator_keys)
@@ -116,7 +149,7 @@ def cli() -> None:
                        backend_url=args.backend_url,
                        self_base_url=self_base,
                        ingest_key=os.environ.get("AXOR_INGEST_KEY"),
-                       control_token=args.token)
+                       control_token=args.token, policy=policy)
     if state.control_token is None and args.host not in ("127.0.0.1", "localhost", "::1"):
         # Binding beyond loopback with no token means anyone who can reach the
         # port can arm runs, inject faults into live tool traffic and read back

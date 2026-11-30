@@ -19,8 +19,16 @@ declaration, never guessed from its name.
 ## Guard mode — block, not only watch
 
 ```
-axor-proxy --guard --config tools.json --manifests axor.manifests.json --node-id support-agent
+export AXOR_PLANE_URL=https://your-plane AXOR_INGEST_KEY=ak_…
+axor-proxy --guard --node-id support-agent
 ```
+
+Where each tool lives and what each one does come from the plane's policy
+(`GET /v1/plane/{node}/policy`, on the agent's key), read again every 15 s
+(`AXOR_POLICY_POLL_S`): a change in Policy is what the running proxy decides
+with next — a conversation under way keeps the rules it started with. Files
+still work and win over the plane: `--config tools.json --manifests
+axor.manifests.json`.
 
 Every call that reaches `/t/{tool}` without an armed test run is decided
 first, by the same `ToolCallGovernor` a `WrappedToolset` runs, built from the

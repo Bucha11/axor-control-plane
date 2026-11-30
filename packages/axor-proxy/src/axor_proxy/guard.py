@@ -210,6 +210,18 @@ class Guard:
         if self.link is not None:
             self._say_what_it_is()
 
+    def use(self, manifests: list[dict[str, Any]]) -> None:
+        """New rules (the policy changed on the plane). A conversation under
+        way keeps its governor — its ledger was built against the old rules,
+        and a fresh one would forget what outside text it already read; the
+        next conversation is decided with these."""
+        if not manifests:
+            return
+        with self._lock:
+            self.manifests = manifests
+            self.tools = sorted(str(m.get("id")) for m in manifests)
+            self._by_tool = {str(m.get("id")): m for m in manifests}
+
     def _say_what_it_is(self) -> None:
         """Tell the plane this production agent is behind the guard proxy. The
         proxy sees the agent's tool calls, not its model: a drift check and
