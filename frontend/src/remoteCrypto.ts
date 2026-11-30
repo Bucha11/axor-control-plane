@@ -18,6 +18,9 @@ const STORE = "keys";
 const DEVICE_SLOT = "device";
 const machineSlot = (machineId: string) => `machine:${machineId}`;
 const nKey = (machineId: string) => `axor-remote-n:${machineId}`;
+// the highest n of an h2d frame opened from the machine, kept so that a reload
+// does not take an old frame again (the worker keeps its own, `push-n:<id>`)
+const seenSlot = (machineId: string) => `seen-n:${machineId}`;
 
 export interface Device { id: string; pair: CryptoKeyPair; pub: string }
 export interface MachineKey {
@@ -116,7 +119,7 @@ export async function derivePairKey(hostPubB64: string, machineId: string): Prom
   const rec: MachineKey = { machineId, deviceId: dev.id, hostPub: hostPubB64, key, created: Date.now(), confirmed: false };
   await tx("readwrite", (s) => s.put(rec, machineSlot(machineId)));
   machines.set(machineId, rec);
-  lastSeen.delete(machineId);
+  await forgetSeen(machineId);
   return rec;
 }
 
@@ -132,7 +135,16 @@ export async function confirmMachine(machineId: string): Promise<void> {
 export async function forgetMachine(machineId: string): Promise<void> {
   try { await tx("readwrite", (s) => s.delete(machineSlot(machineId))); } catch { /* gone already */ }
   machines.set(machineId, null);
-  lastSeen.delete(machineId);
+  await forgetSeen(machineId);
+}
+
+/** Every key this browser holds for remote sessions: its device and all pair
+ *  keys (on sign-out). */
+export async function forgetAll(): Promise<void> {
+  try { await tx("readwrite", (s) => s.clear()); } catch { /* no store */ }
+  device = null;
+  machines.clear();
+  lastSeen.clear();
 }
 
 // ── frames ───────────────────────────────────────────────────────────────────
@@ -158,17 +170,32 @@ export async function seal(machineId: string, message: unknown): Promise<SealedD
   return { type: "sealed", from: rec.deviceId, n, nonce, ct };
 }
 
+async function seenN(machineId: string): Promise<number> {
+  if (!lastSeen.has(machineId)) {
+    let n = 0;
+    try { n = Number(await tx<unknown>("readonly", (s) => s.get(seenSlot(machineId)))) || 0; } catch { /* none */ }
+    lastSeen.set(machineId, Math.max(n, lastSeen.get(machineId) ?? 0));
+  }
+  return lastSeen.get(machineId)!;
+}
+
+async function forgetSeen(machineId: string): Promise<void> {
+  lastSeen.delete(machineId);
+  try { await tx("readwrite", (s) => s.delete(seenSlot(machineId))); } catch { /* none */ }
+}
+
 /** Open an `h2d` frame addressed to this device: the inner protocol frame.
- *  Throws when it is not for us, is a replay (n ≤ last seen), or does not
- *  authenticate. */
+ *  Throws when it is not for us, is a replay (n ≤ last seen, across reloads),
+ *  or does not authenticate. */
 export async function open(machineId: string, frame: SealedUp): Promise<unknown> {
   const rec = await loadMachine(machineId);
   if (!rec) throw new Error("no pair key for this machine");
   if (frame.to !== rec.deviceId) throw new Error("sealed frame for another device");
   if (!Number.isSafeInteger(frame.n)) throw new Error("bad n");
-  if (frame.n <= (lastSeen.get(machineId) ?? 0)) throw new Error("replayed or stale frame");
+  if (frame.n <= await seenN(machineId)) throw new Error("replayed or stale frame");
   const inner = await core.openWith(rec.key, "h2d", machineId, rec.deviceId, frame.n, frame.nonce, frame.ct);
   lastSeen.set(machineId, frame.n);
+  try { await tx("readwrite", (s) => s.put(frame.n, seenSlot(machineId))); } catch { /* kept in memory */ }
   return inner;
 }
 
