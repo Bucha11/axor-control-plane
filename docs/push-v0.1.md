@@ -34,7 +34,9 @@ worker в браузере. Плейн и push-сервис (Google, Apple, Mozi
   `applicationServerKey` для `pushManager.subscribe`.
 - `POST …/push/devices` тело
   `{"endpoint", "keys": {"p256dh", "auth"}, "label", "remote_device": "d-…" | null, "topics": ["sessions","agents","prod"]}`
-  → `201 {"id": "pd-…"}`. Повтор с тем же `endpoint` обновляет запись.
+  → `201 {"id": "pd-…"}`. Повтор с тем же `endpoint` обновляет запись — только свою:
+  `endpoint`, записанный за другим человеком, получает 409.
+  Все маршруты устройств — только для человека (вход в браузере); API-ключ получает 403.
   Endpoint должен быть `https://` адресом push-сервиса браузера
   (`fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`,
   `*.notify.windows.com`, `web.push.apple.com`, `*.push.apple.com`), иначе 400.

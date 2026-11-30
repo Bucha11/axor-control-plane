@@ -253,3 +253,40 @@ async def test_a_stored_endpoint_is_checked_again_before_each_send(
                         lambda *a, **k: [(socket.AF_INET, 1, 6, "", ("127.0.0.1", 443))])
     with pytest.raises(Exception, match="private network"):
         await push_mod._default_post(f"{FCM}/x", b"", {})  # noqa: SLF001
+
+
+async def test_someone_elses_endpoint_is_not_taken_over_and_keys_manage_nothing(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, ada_key = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    browser = Browser()
+    dev = (await client.post("/v1/notifications/push/devices", headers=ada,
+                             json={**browser.subscription(), "label": "Ada"})).json()["id"]
+    r = await client.post("/v1/notifications/push/devices", headers=bob,
+                          json={**browser.subscription(), "label": "Bob"})
+    assert r.status_code == 409
+    assert (await client.get("/v1/notifications/push/devices",
+                             headers=bob)).json()["devices"] == []
+    (mine,) = (await client.get("/v1/notifications/push/devices", headers=ada)).json()["devices"]
+    assert (mine["id"], mine["label"]) == (dev, "Ada")
+    # the laptop's key reads, tests and removes none of them
+    assert (await client.get("/v1/notifications/push/devices",
+                             headers=ada_key)).status_code == 403
+    assert (await client.post(f"/v1/notifications/push/devices/{dev}/test",
+                              headers=ada_key)).status_code == 403
+    assert (await client.delete(f"/v1/notifications/push/devices/{dev}",
+                                headers=ada_key)).status_code == 403
+
+
+async def test_one_row_per_endpoint_in_a_workspace(client: httpx.AsyncClient) -> None:  # noqa: F811
+    from axor_backend.storage import push_devices
+    from sqlalchemy.exc import IntegrityError
+
+    store = _app(client).state.store
+    row = {"org_id": "o", "endpoint": f"{FCM}/x", "p256dh": "k", "auth": "a",
+           "created_ts": "2026-11-30T00:00:00Z"}
+    async with store.engine.begin() as conn:
+        await conn.execute(push_devices.insert().values(device_id="pd-1", **row))
+    with pytest.raises(IntegrityError):
+        async with store.engine.begin() as conn:
+            await conn.execute(push_devices.insert().values(device_id="pd-2", **row))

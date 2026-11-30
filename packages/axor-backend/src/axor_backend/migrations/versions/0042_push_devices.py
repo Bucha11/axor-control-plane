@@ -42,6 +42,9 @@ def upgrade() -> None:
                   server_default='["sessions","agents","prod"]'),
         sa.Column("created_ts", sa.String(40), nullable=False),
         sa.Column("last_ok_ts", sa.String(40), nullable=True),
+        # one row per subscription: a second person registering the same
+        # endpoint must not take it over
+        sa.UniqueConstraint("org_id", "endpoint", name="uq_push_devices_endpoint"),
     )
 
 

@@ -652,6 +652,7 @@ push_devices = Table(
     Column("topics", Text, nullable=False, server_default='["sessions","agents","prod"]'),
     Column("created_ts", String(40), nullable=False),
     Column("last_ok_ts", String(40), nullable=True),
+    UniqueConstraint("org_id", "endpoint", name="uq_push_devices_endpoint"),
 )
 
 # Work the owner queued for their own machine (a skill eval). queued → running
@@ -1637,15 +1638,33 @@ class Store:
     async def push_device_upsert(self, device_id: str, *, owner: str, email: str,
                                  endpoint: str, p256dh: str, auth: str, label: str,
                                  remote_device: str | None, topics: list[str],
-                                 ts: str) -> str:
+                                 ts: str) -> str | None:
         """Register a subscription; the same endpoint again updates its row
-        (and keeps its id). Returns the id."""
+        (and keeps its id). Returns the id — None when the endpoint is another
+        owner's, whose row is left as it is."""
+        try:
+            return await self._push_device_upsert(
+                device_id, owner=owner, email=email, endpoint=endpoint, p256dh=p256dh,
+                auth=auth, label=label, remote_device=remote_device, topics=topics, ts=ts)
+        except IntegrityError:
+            # a concurrent first registration of the same endpoint: it is there now
+            return await self._push_device_upsert(
+                device_id, owner=owner, email=email, endpoint=endpoint, p256dh=p256dh,
+                auth=auth, label=label, remote_device=remote_device, topics=topics, ts=ts)
+
+    async def _push_device_upsert(self, device_id: str, *, owner: str, email: str,
+                                  endpoint: str, p256dh: str, auth: str, label: str,
+                                  remote_device: str | None, topics: list[str],
+                                  ts: str) -> str | None:
         org = current_org_id()
         values = dict(owner=owner, email=email.lower(), p256dh=p256dh, auth=auth,
                       label=label[:60], remote_device=remote_device, topics=json.dumps(topics))
         async with self.engine.begin() as conn:
-            held = (await conn.execute(select(push_devices.c.device_id).where(
-                push_devices.c.org_id == org, push_devices.c.endpoint == endpoint))).first()
+            held = (await conn.execute(select(push_devices.c.device_id, push_devices.c.owner)
+                                       .where(push_devices.c.org_id == org,
+                                              push_devices.c.endpoint == endpoint))).first()
+            if held is not None and held.owner != owner:
+                return None
             if held is not None:
                 await conn.execute(push_devices.update().where(
                     push_devices.c.org_id == org,

@@ -25,8 +25,8 @@ _DEVICE = re.compile(r"^d-[0-9a-f]{16}$")
 def _person(request: Request) -> Any:  # noqa: ANN401
     p = getattr(request.state, "principal", None)
     if p is not None and p.kind not in ("user", "master"):
-        raise HTTPException(403, "a person registers a device for notifications, "
-                                 "not an API key")
+        raise HTTPException(403, "push devices are a signed-in person's own, "
+                                 "not an API key's")
     return p
 
 
@@ -80,11 +80,14 @@ async def register(body: dict, request: Request) -> dict:
         email=str(getattr(p, "email", "") or ""), endpoint=endpoint, p256dh=p256dh,
         auth=auth, label=label[:60], remote_device=remote, topics=_topics(body.get("topics")),
         ts=datetime.now(UTC).isoformat())
+    if device_id is None:
+        raise HTTPException(409, "this push subscription is registered to someone else")
     return {"id": device_id}
 
 
 @router.get("/devices")
 async def devices(request: Request) -> dict:
+    _person(request)
     owner = await _owner(request)
     return {"devices": [_public(d) for d in await request.app.state.store.push_devices_list()
                         if d["owner"] == owner]}
@@ -108,6 +111,7 @@ async def update(device_id: str, body: dict, request: Request) -> dict:
 
 @router.delete("/devices/{device_id}")
 async def remove(device_id: str, request: Request) -> dict:
+    _person(request)
     await _mine(request, device_id)
     await request.app.state.store.push_device_remove(device_id)
     return {"removed": device_id}
@@ -115,6 +119,7 @@ async def remove(device_id: str, request: Request) -> dict:
 
 @router.post("/devices/{device_id}/test")
 async def test(device_id: str, request: Request) -> dict:
+    _person(request)
     device = await _mine(request, device_id)
     await request.app.state.push.to_device(device, {
         "kind": "test", "title": "Axor", "body": "Уведомления работают", "url": "/#/inbox",
