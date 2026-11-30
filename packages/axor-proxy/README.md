@@ -26,7 +26,10 @@ axor-proxy --guard --node-id support-agent
 Where each tool lives and what each one does come from the plane's policy
 (`GET /v1/plane/{node}/policy`, on the agent's key), read again every 15 s
 (`AXOR_POLICY_POLL_S`): a change in Policy is what the running proxy decides
-with next — a conversation under way keeps the rules it started with. Files
+with next — a conversation under way keeps the rules it started with. The
+tools' addresses are the ones read at start; a changed or new address is taken
+only once an operator signs it (`tool_addr:<tool>`, checked against
+`AXOR_OPERATOR_KEYS` like an MCP approval). Files
 still work and win over the plane: `--config tools.json --manifests
 axor.manifests.json`.
 

@@ -213,6 +213,36 @@ class Pinning:
                     return json.loads(line[5:].strip())
         return None
 
+    def signed(self, snap: dict[str, Any], prefix: str, what: str) -> dict[str, Any]:
+        """The desired-state values under ``prefix`` an operator signed, as
+        {key: value}, the latest version of each — checked HERE against the
+        operator keys given locally. With none given, the plane's word (its
+        state) is taken, as the warning at start said."""
+        found: dict[str, tuple[int, Any]] = {}
+        if self.operator_keys:
+            for command in snap.get("commands") or []:
+                if not isinstance(command, dict):
+                    continue
+                if not any(str(k).startswith(prefix) for k in (command.get("delta") or {})):
+                    continue
+                delta = _verified(self.node_id, command, self.operator_keys)
+                if delta is None:
+                    # the plane keeps listing it: say so once, not every poll
+                    if (prefix, command.get("version")) not in self._ignored:
+                        self._ignored.add((prefix, command.get("version")))
+                        _log.warning("axor proxy: %s with a signature no local operator "
+                                     "key verifies was ignored", what)
+                    continue
+                version = int(command["version"])
+                for key, value in delta.items():
+                    if key.startswith(prefix) and version >= found.get(key, (0, None))[0]:
+                        found[key] = (version, value)
+        else:
+            for key, value in (snap.get("state") or {}).items():
+                if str(key).startswith(prefix):
+                    found[key] = (0, value)
+        return {key: value for key, (_, value) in found.items()}
+
     async def pull_approvals(self) -> int:
         """Apply the operators' approvals the plane holds for this node. The
         number applied; a plane that cannot be reached applies none."""
@@ -226,31 +256,9 @@ class Pinning:
             return 0
         if not snap:
             return 0
-        pins: dict[str, tuple[int, Any]] = {}
-        if self.operator_keys:
-            for command in snap.get("commands") or []:
-                if not isinstance(command, dict):
-                    continue
-                if not any(str(k).startswith(PIN_KEY) for k in (command.get("delta") or {})):
-                    continue
-                delta = _verified(self.node_id, command, self.operator_keys)
-                if delta is None:
-                    # the plane keeps listing it: say so once, not every poll
-                    if command.get("version") not in self._ignored:
-                        self._ignored.add(command.get("version"))
-                        _log.warning("axor proxy: an MCP approval with a signature no "
-                                     "local operator key verifies was ignored")
-                    continue
-                version = int(command["version"])
-                for key, value in delta.items():
-                    if key.startswith(PIN_KEY) and version >= pins.get(key, (0, None))[0]:
-                        pins[key] = (version, value)
-        else:
-            for key, value in (snap.get("state") or {}).items():
-                if str(key).startswith(PIN_KEY):
-                    pins[key] = (0, value)
+        pins = self.signed(snap, PIN_KEY, "an MCP approval")
         applied = 0
-        for key, (_, value) in pins.items():
+        for key, value in pins.items():
             server = key[len(PIN_KEY):]
             if not isinstance(value, dict) or self.store.status(server) == "approved":
                 continue

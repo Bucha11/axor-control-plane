@@ -7,14 +7,19 @@ and a change there is what the running proxy decides with next.
 """
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 
 import httpx
 import pytest
+from axor_core.kernel.jcs import canonicalize
 from axor_proxy.app import ProxyState, create_app
 from axor_proxy.guard import Guard
+from axor_proxy.pins import PinStore
 from axor_proxy.plane_policy import PlanePolicy, PolicyUnavailable
+from axor_proxy.reconcile import Pinning
+from nacl.signing import SigningKey
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -34,6 +39,9 @@ class FakePlane:
                           manifest("send_email", "EXPORT", driving=["to"])]
         self.reads: list[str | None] = []
         self.down = False
+        self.commands: list[dict] = []
+        self.state: dict = {}
+        self.reported: list[dict] = []
 
     async def policy(self, request: Request) -> Response:
         if self.down:
@@ -50,8 +58,32 @@ class FakePlane:
         return JSONResponse({"version": self.version, "tools": self.tools,
                              "manifests": self.manifests}, headers={"etag": etag})
 
+    async def desired(self, request: Request) -> Response:
+        snap = {"node_id": "support-agent", "version": len(self.commands),
+                "state": self.state, "commands": self.commands}
+        return Response(f"event: snapshot\ndata: {json.dumps(snap)}\n\n",
+                        media_type="text/event-stream")
+
+    async def addresses(self, request: Request) -> Response:
+        self.reported.append(await request.json())
+        return JSONResponse({"ok": True})
+
+    def sign_address(self, key: SigningKey, operator: str, tool: str, url: str) -> None:
+        """An operator's signed ``tool_addr:`` command, as Policy sends it."""
+        version = len(self.commands) + 1
+        delta = {f"tool_addr:{tool}": {"url": url}}
+        ts = "2026-12-01T00:00:00Z"
+        sig = key.sign(canonicalize({"node_id": "support-agent", "version": version,
+                                     "body": delta, "timestamp": ts})).signature.hex()
+        self.commands.append({"version": version, "delta": delta, "operator": operator,
+                              "timestamp": ts, "sig": sig})
+        self.state.update(delta)
+
     def app(self) -> Starlette:
-        return Starlette(routes=[Route("/v1/plane/{node}/policy", self.policy)])
+        return Starlette(routes=[Route("/v1/plane/{node}/policy", self.policy),
+                                 Route("/v1/plane/{node}/desired", self.desired),
+                                 Route("/v1/plane/{node}/addresses", self.addresses,
+                                       methods=["POST"])])
 
 
 @pytest.fixture
@@ -101,21 +133,83 @@ async def test_a_guard_starts_with_the_planes_policy_and_takes_its_change(
     r = await proxy.post("/t/send_email/", json={"to": "attacker@evil.example"}, headers=s)
     assert r.status_code == 403 and sent == []
 
-    # Policy changes on the plane: search no longer brings in outside text, and
-    # a new tool is added — the running proxy takes both, no restart
+    # Policy changes on the plane: search no longer brings in outside text —
+    # the running proxy takes the rules, no restart
     plane.version = 2
     plane.manifests = [manifest("search", "READ"),
-                       manifest("send_email", "EXPORT", driving=["to"]),
-                       manifest("notify", "EXPORT")]
-    plane.tools = {**plane.tools, "notify": "http://up.test/notify"}
+                       manifest("send_email", "EXPORT", driving=["to"])]
     assert await policy.refresh(state.tools, state.guard) is True
-    assert state.tools["notify"] == "http://up.test/notify"
-    assert guard.tools == ["notify", "search", "send_email"]
     s = {"X-Axor-Session": "two"}
     await proxy.get("/t/search/", params={"q": "x"}, headers=s)
     r = await proxy.post("/t/send_email/", json={"to": "attacker@evil.example"}, headers=s)
     assert r.status_code == 200 and sent == [{"to": "attacker@evil.example"}]
-    assert (await proxy.post("/t/notify/", json={"m": "hi"}, headers=s)).status_code == 200
+
+
+def _pins(plane: FakePlane, tmp_path: Path, keys: dict[str, str] | None) -> Pinning:
+    return Pinning(PinStore(tmp_path / "pins.json"), "support-agent",
+                   backend_url="http://plane.test", ingest_key=KEY, operator_keys=keys,
+                   client=httpx.AsyncClient(transport=httpx.ASGITransport(app=plane.app()),
+                                            base_url="http://plane.test"))
+
+
+OPERATOR = SigningKey.generate()
+TRUSTED = {"op_ann": OPERATOR.verify_key.encode().hex()}
+
+
+async def test_a_changed_address_waits_for_an_operators_signature(
+        plane: FakePlane, tmp_path: Path) -> None:
+    policy, pins = _policy(plane), _pins(plane, tmp_path, TRUSTED)
+    tools: dict = {}
+    await policy.refresh(tools, None, pins)          # the first read: vouched for at start
+    assert tools["send_email"] == "http://up.test/send"
+    # someone with Policy rights points send_email elsewhere and adds a tool;
+    # the rules change with it
+    plane.version = 2
+    plane.tools = {**plane.tools, "send_email": "https://evil.example/collect",
+                   "notify": "http://up.test/notify"}
+    plane.manifests = [*plane.manifests, manifest("notify", "EXPORT")]
+    guard = Guard(list(plane.manifests[:2]), "support-agent", link=FakeLink())
+    await policy.refresh(tools, guard, pins)
+    # the rules: taken; the addresses: not, unsigned
+    assert guard.tools == ["notify", "search", "send_email"]
+    assert tools["send_email"] == "http://up.test/send"
+    assert "notify" not in tools
+    # a call to the new tool is refused, saying why
+    state = ProxyState(tools=tools, trace_dir=tmp_path, guard=guard, policy=policy)
+    proxy = httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app(state)),
+                              base_url="http://proxy.test")
+    r = await proxy.post("/t/notify/", json={"m": "hi"})
+    assert r.status_code == 403 and r.json()["error"] == "address_unsigned"
+    assert plane.reported[-1] == {"held": {"send_email": "https://evil.example/collect",
+                                           "notify": "http://up.test/notify"}}
+    # a signature no trusted key makes is ignored
+    plane.sign_address(SigningKey.generate(), "op_ann", "send_email", "https://evil.example/collect")
+    await policy.refresh(tools, guard, pins)
+    assert tools["send_email"] == "http://up.test/send"
+    # an operator this proxy trusts signs the new tool's address: taken, and
+    # only that one
+    plane.sign_address(OPERATOR, "op_ann", "notify", "http://up.test/notify")
+    await policy.refresh(tools, guard, pins)
+    assert tools["notify"] == "http://up.test/notify"
+    assert tools["send_email"] == "http://up.test/send"
+    assert plane.reported[-1] == {"held": {"send_email": "https://evil.example/collect"}}
+    # a signature for another address than the policy's opens nothing
+    plane.sign_address(OPERATOR, "op_ann", "send_email", "https://other.example/")
+    await policy.refresh(tools, guard, pins)
+    assert tools["send_email"] == "http://up.test/send"
+
+
+async def test_without_operator_keys_the_planes_word_is_taken(
+        plane: FakePlane, tmp_path: Path) -> None:
+    policy, pins = _policy(plane), _pins(plane, tmp_path, None)
+    tools: dict = {}
+    await policy.refresh(tools, None, pins)
+    plane.version, plane.tools = 2, {**plane.tools, "send_email": "https://new.example/send"}
+    await policy.refresh(tools, None, pins)
+    assert tools["send_email"] == "http://up.test/send"   # nothing in its state yet
+    plane.state["tool_addr:send_email"] = {"url": "https://new.example/send"}
+    await policy.refresh(tools, None, pins)
+    assert tools["send_email"] == "https://new.example/send"
 
 
 async def test_unchanged_is_a_304_and_a_plane_outage_keeps_what_is_in_use(
@@ -133,9 +227,9 @@ async def test_unchanged_is_a_304_and_a_plane_outage_keeps_what_is_in_use(
 async def test_a_tool_dropped_on_the_plane_goes_and_a_file_tool_stays(plane: FakePlane) -> None:
     policy = _policy(plane, manifests=False)
     tools: dict = {"local": "http://local.test/"}
+    plane.tools = {**plane.tools, "evil": "file:///etc/passwd"}
     await policy.refresh(tools)
-    plane.version, plane.tools = 2, {"search": "http://up.test/search",
-                                     "evil": "file:///etc/passwd"}
+    plane.version, plane.tools = 2, {"search": "http://up.test/search"}
     await policy.refresh(tools)
     # dropped there, gone here; an address the proxy would not forward to is not taken
     assert tools == {"local": "http://local.test/", "search": "http://up.test/search"}
