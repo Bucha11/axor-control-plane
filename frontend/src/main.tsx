@@ -7,6 +7,7 @@ import { load as loadOperatorKey } from "./opKey";
 import { openInviteLink } from "./identity";
 import { registerServiceWorker } from "./pwa";
 import { AppLock } from "./lock/AppLock";
+import { C } from "./theme";
 
 // an e-mailed invitation link opens the invitation, before anything routes
 openInviteLink();
@@ -25,6 +26,11 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
       <App />
+      {/* installed on a phone the page draws under the status bar
+          (black-translucent, index.html): what scrolls up goes under this,
+          not under the clock */}
+      <div data-testid="status-bar-cover" aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0,
+        height: "env(safe-area-inset-top)", background: C.bg, zIndex: 100 }} />
       <AskHost />
       {/* Face ID / fingerprint lock, when turned on in Settings (lock/) */}
       <AppLock />

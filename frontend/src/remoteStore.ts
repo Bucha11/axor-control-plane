@@ -121,20 +121,30 @@ function commandId(): string {
   return id;
 }
 
+/** A command the relay took: its `seq` (a plaintext result's `ref`) and, sent
+ *  sealed, the `id` inside it (a sealed result's). */
+export interface SentCommand { seq: number; id?: string }
+
+/** Whether a result frame answers this command. */
+export function answers(frame: { ref: number; id?: string }, sent: SentCommand): boolean {
+  return sent.id ? frame.id === sent.id : frame.ref === sent.seq;
+}
+
 /** Sends one command; to a sealed machine it goes sealed. Throws on refusal;
  *  `false` for a sealed-only command to a plaintext machine. */
-export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Promise<boolean> {
+export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Promise<SentCommand | false> {
   const h = useRemote.getState().hosts?.find((x) => x.machine_id === machineId);
   // a machine this browser holds a key for gets nothing in the clear, whatever
   // the plane says about it
   if (h?.sealed || await holdsKey(machineId)) {
     // seal() refuses without a pair key (never paired, or forgotten)
-    await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id: commandId() }));
-  } else {
-    if (cmd.type === "sync" || cmd.type === "history") return false;   // sealed-only
-    await api.remoteSend(machineId, cmd);
+    const id = commandId();
+    const { seq } = await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id }));
+    return { seq, id };
   }
-  return true;
+  if (cmd.type === "sync" || cmd.type === "history") return false;   // sealed-only
+  const { seq } = await api.remoteSend(machineId, cmd);
+  return { seq };
 }
 
 /** After pairing: read this browser's device again, and the machine's key. */

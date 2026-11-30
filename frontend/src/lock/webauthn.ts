@@ -126,16 +126,16 @@ export function derToRaw(der: Uint8Array, size = 32): Uint8Array<ArrayBuffer> {
 /** null when the lock can be turned on here, else why not (in Russian, shown
  *  under the toggle). */
 export async function unavailableReason(): Promise<string | null> {
-  if (typeof window === "undefined") return "нет браузера";
-  if (!window.isSecureContext) return "нужен HTTPS: WebAuthn работает только на защищённом адресе";
+  if (typeof window === "undefined") return "no browser";
+  if (!window.isSecureContext) return "needs HTTPS: WebAuthn works only on a secure address";
   if (!("PublicKeyCredential" in window) || !navigator.credentials?.create) {
-    return "этот браузер не поддерживает WebAuthn";
+    return "this browser does not support WebAuthn";
   }
   try {
     const ok = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    if (!ok) return "на этом устройстве нет Face ID / отпечатка, или они не настроены";
+    if (!ok) return "this device has no Face ID / fingerprint, or it is not set up";
   } catch {
-    return "браузер не сообщил, есть ли Face ID / отпечаток";
+    return "the browser did not say whether there is Face ID / a fingerprint";
   }
   return null;
 }
@@ -150,10 +150,10 @@ function parseClientData(buf: ArrayBuffer): { raw: Uint8Array<ArrayBuffer>; data
 }
 
 function checkClientData(d: ClientData, type: string, challenge: Uint8Array): void {
-  if (d.type !== type) throw new Error("ответ не того типа");
-  if (d.challenge !== b64u(challenge)) throw new Error("ответ на другой запрос");
-  if (d.origin !== window.location.origin) throw new Error("ответ для другого адреса");
-  if (d.crossOrigin) throw new Error("ответ из чужого фрейма");
+  if (d.type !== type) throw new Error("a response of the wrong type");
+  if (d.challenge !== b64u(challenge)) throw new Error("a response to another request");
+  if (d.origin !== window.location.origin) throw new Error("a response for another address");
+  if (d.crossOrigin) throw new Error("a response from a foreign frame");
 }
 
 /** Makes a platform credential for this app on this device; throws with words
@@ -164,7 +164,7 @@ export async function enroll(): Promise<LockCredential> {
     publicKey: {
       challenge,
       rp: { name: "Axor", id: window.location.hostname },
-      user: { id: randomBytes(16), name: "axor-app-lock", displayName: "Axor — блокировка" },
+      user: { id: randomBytes(16), name: "axor-app-lock", displayName: "Axor — app lock" },
       pubKeyCredParams: [{ type: "public-key", alg: ES256 }, { type: "public-key", alg: RS256 }],
       authenticatorSelection: {
         authenticatorAttachment: "platform", userVerification: "required",
@@ -174,13 +174,13 @@ export async function enroll(): Promise<LockCredential> {
       timeout: 60_000,
     },
   }) as PublicKeyCredential | null;
-  if (!cred) throw new Error("устройство не создало ключ");
+  if (!cred) throw new Error("the device made no key");
   const resp = cred.response as AuthenticatorAttestationResponse;
   checkClientData(parseClientData(resp.clientDataJSON).data, "webauthn.create", challenge);
   const spki = resp.getPublicKey?.();
   const alg = resp.getPublicKeyAlgorithm?.();
   if (!spki || (alg !== ES256 && alg !== RS256)) {
-    throw new Error("браузер не отдал открытый ключ в поддерживаемом виде (нужны ES256 или RS256)");
+    throw new Error("the browser gave no public key in a supported form (ES256 or RS256 needed)");
   }
   const c: LockCredential = { id: b64u(cred.rawId), spki: b64u(spki), alg, created: new Date().toISOString() };
   // the key must be importable now, not on the first unlock
@@ -210,19 +210,19 @@ export async function verifyAssertion(c: LockCredential, a: Assertion, challenge
   const data = JSON.parse(new TextDecoder().decode(a.clientDataJSON)) as ClientData;
   checkClientData(data, "webauthn.get", challenge);
   const ad = a.authenticatorData;
-  if (ad.length < 37) throw new Error("короткие данные аутентификатора");
+  if (ad.length < 37) throw new Error("authenticator data too short");
   if (!equal(ad.subarray(0, 32), await sha256(new TextEncoder().encode(rpId)))) {
-    throw new Error("ответ для другого сайта");
+    throw new Error("a response for another site");
   }
   const flags = ad[32];
-  if (!(flags & 0x01)) throw new Error("устройство не подтвердило присутствие");
-  if (!(flags & 0x04)) throw new Error("устройство не проверило Face ID / отпечаток");
+  if (!(flags & 0x01)) throw new Error("the device did not confirm presence");
+  if (!(flags & 0x04)) throw new Error("the device did not check Face ID / fingerprint");
   const signed = concat(ad, await sha256(a.clientDataJSON));
   const key = await importKey(c);
   const ok = c.alg === ES256
     ? await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, derToRaw(a.signature), signed)
     : await crypto.subtle.verify({ name: "RSASSA-PKCS1-v1_5" }, key, a.signature, signed);
-  if (!ok) throw new Error("подпись не сошлась");
+  if (!ok) throw new Error("the signature does not match");
 }
 
 /** Asks for Face ID / the fingerprint and verifies the answer here. */
@@ -237,8 +237,8 @@ export async function unlock(c: LockCredential): Promise<void> {
       timeout: 60_000,
     },
   }) as PublicKeyCredential | null;
-  if (!cred) throw new Error("устройство не ответило");
-  if (b64u(cred.rawId) !== c.id) throw new Error("ответил другой ключ");
+  if (!cred) throw new Error("the device did not answer");
+  if (b64u(cred.rawId) !== c.id) throw new Error("another key answered");
   const r = cred.response as AuthenticatorAssertionResponse;
   await verifyAssertion(c, {
     authenticatorData: new Uint8Array(r.authenticatorData),
@@ -250,8 +250,8 @@ export async function unlock(c: LockCredential): Promise<void> {
 /** A WebAuthn failure in words: a cancel is not an error worth shouting. */
 export function failureWords(e: unknown): string {
   const name = (e as { name?: string } | null)?.name;
-  if (name === "NotAllowedError") return "отменено или время вышло";
-  if (name === "InvalidStateError") return "ключ на этом устройстве уже есть";
-  if (name === "SecurityError") return "этот адрес не может пользоваться WebAuthn";
-  return (e as Error | null)?.message || "не получилось";
+  if (name === "NotAllowedError") return "cancelled or timed out";
+  if (name === "InvalidStateError") return "this device already has a key";
+  if (name === "SecurityError") return "this address cannot use WebAuthn";
+  return (e as Error | null)?.message || "it did not work";
 }

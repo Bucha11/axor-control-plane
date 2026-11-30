@@ -229,10 +229,10 @@ test.describe("web push", () => {
     const sw = await swRegistration(context, page);
 
     // clear (an `agents` push from the plane)
-    await sw.push({ v: 1, kind: "agent_held", title: "Сообщение агента ждёт", body: "billing-agent → ops",
+    await sw.push({ v: 1, kind: "agent_held", title: "An agent wants to write to your agent", body: "billing-agent → ops",
       url: "/#/inbox", tag: "held:1" });
     const clear = await notification(page, "held:1");
-    expect(clear).toMatchObject({ title: "Сообщение агента ждёт", body: "billing-agent → ops", tag: "held:1",
+    expect(clear).toMatchObject({ title: "An agent wants to write to your agent", body: "billing-agent → ops", tag: "held:1",
       renotify: false, data: { url: `${sw.origin}/#/inbox` } });
     expect(clear.icon).toBe(`${sw.origin}/icon-192.png`);
 
@@ -259,9 +259,9 @@ test.describe("web push", () => {
     await storeKey(v.device_id);
 
     // sealed (a `sessions` push from the laptop): the inner words win
-    const inner = { title: "claude-code ждёт разрешения", body: "Bash: rm -rf build/ · ~/src/app",
+    const inner = { title: "claude-code asks for permission", body: "Bash: rm -rf build/ · ~/src/app",
       url: "/#/sessions", tag: "s:ab12" };
-    await sw.push({ v: 1, kind: "session_permission", title: "Сессия ждёт разрешения", body: "машина ann-mbp",
+    await sw.push({ v: 1, kind: "session_permission", title: "A session asks for permission", body: "machine ann-mbp",
       url: "/#/sessions", tag: "s:clear", sealed: await sealForDevice(inner, 1732870000000500) });
     const opened = await notification(page, "s:ab12");
     expect(opened).toMatchObject({ title: inner.title, body: inner.body, tag: "s:ab12", renotify: true,
@@ -269,36 +269,36 @@ test.describe("web push", () => {
 
     // the same push again (the plane can resend what it holds): the clear text,
     // and so is an older one
-    await sw.push({ v: 1, kind: "session_permission", title: "Сессия ждёт разрешения", body: "машина again",
+    await sw.push({ v: 1, kind: "session_permission", title: "A session asks for permission", body: "machine again",
       url: "/#/sessions", tag: "s:again", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000500) });
-    expect((await notification(page, "s:again")).body).toBe("машина again");
-    await sw.push({ v: 1, kind: "session_permission", title: "Сессия ждёт разрешения", body: "машина older",
+    expect((await notification(page, "s:again")).body).toBe("machine again");
+    await sw.push({ v: 1, kind: "session_permission", title: "A session asks for permission", body: "machine older",
       url: "/#/sessions", tag: "s:older", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000400) });
-    expect((await notification(page, "s:older")).body).toBe("машина older");
+    expect((await notification(page, "s:older")).body).toBe("machine older");
 
     // one that does not open (wrong n in the clear part → the AAD differs):
     // the clear title/body are shown
     const bad = await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000600);
-    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина ann-mbp",
+    await sw.push({ v: 1, kind: "session_waiting", title: "A session waits for you", body: "machine ann-mbp",
       url: "/#/sessions", tag: "s:fallback", sealed: { ...bad, n: bad.n + 1 } });
     const fallback = await notification(page, "s:fallback");
-    expect(fallback).toMatchObject({ title: "Сессия ждёт вас", body: "машина ann-mbp", renotify: false });
+    expect(fallback).toMatchObject({ title: "A session waits for you", body: "machine ann-mbp", renotify: false });
 
     // a feed frame (h2d) replayed as a push does not open: the clear text
-    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина feed",
+    await sw.push({ v: 1, kind: "session_waiting", title: "A session waits for you", body: "machine feed",
       tag: "s:feed", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000700, "h2d") });
-    expect((await notification(page, "s:feed")).body).toBe("машина feed");
+    expect((await notification(page, "s:feed")).body).toBe("machine feed");
 
     // a machine this browser holds no key for: the clear text too
-    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина other",
+    await sw.push({ v: 1, kind: "session_waiting", title: "A session waits for you", body: "machine other",
       tag: "s:nokey", sealed: { ...bad, machine_id: "h-unknown" } });
-    expect((await notification(page, "s:nokey")).body).toBe("машина other");
+    expect((await notification(page, "s:nokey")).body).toBe("machine other");
 
     // a pair key made for another device identity than this browser's now: not used
     await storeKey("d-another-identity");
-    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина stale",
+    await sw.push({ v: 1, kind: "session_waiting", title: "A session waits for you", body: "machine stale",
       tag: "s:stale", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000900) });
-    expect((await notification(page, "s:stale")).body).toBe("машина stale");
+    expect((await notification(page, "s:stale")).body).toBe("machine stale");
   });
 
   test("a click may only go to this app: a foreign url is refused", async ({ page, context }) => {
@@ -376,7 +376,7 @@ test.describe("web push: where it cannot be turned on, it says why", () => {
     await mockPlane(page);
     await page.addInitScript(() => Object.defineProperty(Notification, "permission", { get: () => "denied" }));
     await openSettings(page);
-    await expect(page.getByTestId("push-denied")).toContainText("Разрешите их для этого сайта");
+    await expect(page.getByTestId("push-denied")).toContainText("Allow them for this site");
     await expect(page.getByTestId("push-enable")).toHaveCount(0);
   });
 
@@ -386,7 +386,7 @@ test.describe("web push: where it cannot be turned on, it says why", () => {
     test("asks to add it to the home screen first", async ({ page }) => {
       await mockPlane(page);
       await openSettings(page);
-      await expect(page.getByTestId("push-ios")).toContainText("на экран «Домой»");
+      await expect(page.getByTestId("push-ios")).toContainText("Add to Home Screen");
       await expect(page.getByTestId("push-enable")).toHaveCount(0);
     });
   });

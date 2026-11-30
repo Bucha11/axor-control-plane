@@ -21,6 +21,14 @@ export function workerEnabled(): boolean {
   return canHaveWorker() && (import.meta.env.PROD || devWantsWorker());
 }
 
+/** Running as an installed app (added to the home screen), not in a browser tab. */
+export function isStandalone(): boolean {
+  try {
+    return (navigator as Navigator & { standalone?: boolean }).standalone === true
+      || window.matchMedia("(display-mode: standalone)").matches;
+  } catch { return false; }
+}
+
 export function registerServiceWorker(): void {
   if (!workerEnabled()) return;
   window.addEventListener("load", () => {

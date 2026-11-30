@@ -50,7 +50,7 @@ test.describe("guest", () => {
     await expect(account).toBeVisible();
 
     await account.click();
-    await expect(page.getByText(/You are working as a guest/)).toBeVisible();
+    await expect(page.getByTestId("sign-in-guest")).toContainText("You are working as a guest");
     // the guest is offered a sign-up, not a log-in
     await page.getByPlaceholder(/email/i).first().fill("new@acme.io");
     await page.getByPlaceholder(/password/i).first().fill("correct horse battery");

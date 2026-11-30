@@ -130,7 +130,10 @@ useApp.subscribe((s, prev) => {
  *  or the plane refused a guest for now (`again` asks once more). */
 export function sessionSettled(again = false): Promise<void> {
   if (!session || again) {
-    session = api.authStatus()
+    // an installed app opened again holds a refresh token and no access
+    // token yet (store.ts RESUME_KEYS): sign back in before asking
+    const resume = !apiToken() && useApp.getState().refreshToken ? refreshSession(null) : Promise.resolve(true);
+    session = resume.then(() => api.authStatus())
       .then(async (st) => {
         if (st.auth_enabled && st.guest_sessions && !st.authenticated && !apiToken() && !accountEnded) {
           await startGuest();

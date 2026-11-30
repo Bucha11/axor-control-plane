@@ -234,7 +234,7 @@ async def ask_to_pair(body: dict, request: Request, store: StoreDep,
     rid = await store.add_pair_request(node_id, _who(principal), str(profile.get("developer")),
                                        _now().isoformat())
     await _push_person(request, str(profile.get("developer") or ""), {
-        "kind": "pair_request", "title": "Просят pair",
+        "kind": "pair_request", "title": "Someone asks to pair",
         "body": f"{_who(principal)} → {profile.get('title') or node_id}"[:120],
         "url": "/#/inbox", "tag": f"pair:{rid}"})
     from axor_backend.funnel import used
@@ -764,7 +764,7 @@ async def agent_send(node_id: str, body: dict, request: Request, store: StoreDep
     if held:
         # who wrote to whom, never the text: it shows on a lock screen
         await _push_person(request, receiver, {
-            "kind": "held_message", "title": "Агент хочет написать вашему агенту",
+            "kind": "held_message", "title": "An agent wants to write to your agent",
             "body": f"{title or node_id} → {(kinds.get(to) or {}).get('title') or to}"[:120],
             "url": "/#/inbox", "tag": f"held:{note_id}"})
     from axor_backend.funnel import used

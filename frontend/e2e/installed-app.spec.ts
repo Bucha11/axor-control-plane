@@ -1,0 +1,215 @@
+// The console installed on a phone's home screen (a PWA): an app of its own,
+// not a browser tab. Standalone display is not something Playwright emulates,
+// so `navigator.standalone` is set the way iOS sets it.
+import { expect, test, type Page } from "@playwright/test";
+import { goHash, setConnection } from "./helpers";
+
+const SESSION = {
+  access_token: "acc-token",
+  refresh_token: "ref-token",
+  token_type: "Bearer",
+  expires_in: 900,
+  user: { user_id: "usr_1", email: "ada@acme.io" },
+  org: { org_id: "org_1", role: "owner", tier: "community" },
+};
+
+async function standalone(page: Page): Promise<void> {
+  await page.addInitScript(() => Object.defineProperty(navigator, "standalone", { get: () => true }));
+}
+
+test("an installed app stays signed in when opened again; a browser tab still does not", async ({ page, context }) => {
+  await context.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
+  const refreshed: string[] = [];
+  await context.route("**/identity/v1/refresh", (r) => {
+    refreshed.push(r.request().postDataJSON().refresh_token);
+    return r.fulfill({ json: { ...SESSION, access_token: "acc-2", refresh_token: "ref-2" } });
+  });
+  await context.route("**/identity/v1/logout", (r) => r.fulfill({ json: {} }));
+  await setConnection(page, { mode: "adapter" });
+  await standalone(page);
+  await goHash(page, "settings");
+  await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
+  await page.getByLabel("password").fill("correct horse");
+  await page.getByRole("button", { name: "log in", exact: true }).click();
+  await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
+  await page.close();
+
+  // opened again: a new page, its session storage empty, as on every launch
+  const app = await context.newPage();
+  await standalone(app);
+  await goHash(app, "settings");
+  await expect(app.getByText("signed in as ada@acme.io")).toBeVisible();
+  // signed back in through the refresh token, not just showing the email
+  await expect.poll(() => refreshed).toEqual(["ref-token"]);
+  await expect.poll(() => app.evaluate(() => sessionStorage.getItem("axor-app") ?? "")).toContain("acc-2");
+
+  // a browser tab of the same site keeps signing in on its own
+  const tab = await context.newPage();
+  await goHash(tab, "settings");
+  await expect(tab.getByRole("button", { name: "log in", exact: true })).toBeVisible();
+  await expect(tab.getByText("signed in as ada@acme.io")).toHaveCount(0);
+  await tab.close();
+
+  // signing out leaves nothing to resume
+  await app.getByRole("button", { name: "log out" }).click();
+  await expect(app.getByRole("button", { name: "log in", exact: true })).toBeVisible();
+  expect(await app.evaluate(() => localStorage.getItem("axor-app-resume"))).toBeNull();
+  const again = await context.newPage();
+  await standalone(again);
+  await goHash(again, "settings");
+  await expect(again.getByRole("button", { name: "log in", exact: true })).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("signed out, a phone shows one sign-in screen, not the app saying so four times", async ({ page }) => {
+    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+      ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
+      : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+    await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
+    await page.route("**/identity/v1/signup-mode", (r) => r.fulfill({ json: { mode: "open", signup: true } }));
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "inbox");
+    const screen = page.getByTestId("sign-in-screen");
+    await expect(screen).toBeVisible();
+    await expect(screen.getByTestId("brand-mark")).toBeVisible();
+    await expect(screen.getByRole("button", { name: "new? create a workspace" })).toBeVisible();
+    await expect(screen.getByTestId("sso-start")).toBeVisible();
+    await expect(page.getByTestId("tab-signed-out")).toHaveCount(0);
+    await expect(page.getByTestId("bottom-bar")).toHaveCount(0);
+    await expect(page.getByText(/you are signed out/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "sign in", exact: true })).toHaveCount(0);
+
+    await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await screen.getByLabel("password").fill("correct horse");
+    await screen.getByRole("button", { name: "log in", exact: true }).click();
+    await expect(page.getByTestId("bottom-bar")).toBeVisible();
+    await expect(screen).toHaveCount(0);
+  });
+});
+
+test("signed out, Settings has no sign-in form: signing in is its own screen", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+    ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+  await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "settings?tab=workspace");
+  await expect(page.getByTestId("account-signed-out")).toBeVisible();
+  await expect(page.getByLabel("password")).toHaveCount(0);
+  await expect(page.getByText("use an access token instead")).toHaveCount(0);
+  await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByText("use an access token instead")).toBeVisible();
+  await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+  await screen.getByLabel("password").fill("correct horse");
+  await screen.getByRole("button", { name: "log in", exact: true }).click();
+  // back where the person was, signed in
+  await expect(page).toHaveURL(/#\/settings\?tab=workspace$/);
+  await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
+});
+
+test("on a phone, Settings is reached one way: the header has no gear, learn or bare dot", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "inbox");
+  await expect(page.getByTestId("bottom-bar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "toggle learn mode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^connection:/ })).toHaveCount(0);
+  await page.getByTestId("bar-more").click();
+  const sheet = page.getByTestId("more-sheet");
+  await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+  // what the dot meant, in words
+  await expect(sheet.getByRole("button", { name: /^connection:/ })).toContainText(/\w/);
+});
+
+test("a phone switches between coding and production agents, and the bottom bar follows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("journey-set")) return;
+    sessionStorage.setItem("journey-set", "1");
+    const s = JSON.parse(localStorage.getItem("axor-app")!);
+    s.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(s));
+  });
+  await goHash(page, "inbox");
+  const bar = page.getByTestId("bottom-bar");
+  await expect(bar.getByTestId("bar-sessions")).toBeVisible();
+  await expect(bar.getByTestId("bar-skills")).toBeVisible();
+  await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
+  await bar.getByTestId("bar-more").click();
+  const sw = page.getByTestId("more-sheet").getByTestId("journey-switch");
+  await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
+  await sw.getByRole("button", { name: "Production" }).click();
+  await expect(bar.getByTestId("bar-govern")).toBeVisible();
+  await expect(bar.getByTestId("bar-evidence")).toBeVisible();
+  await expect(bar.getByTestId("bar-sessions")).toHaveCount(0);
+  await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
+  // kept, as the journey always was
+  await page.reload();
+  await expect(page.getByTestId("bottom-bar").getByTestId("bar-govern")).toBeVisible();
+});
+
+test("the sidebar's journey line switches to the other journey", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem("axor-app")!);
+    s.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(s));
+  });
+  await goHash(page, "inbox");
+  const side = page.getByRole("complementary");
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  const scope = page.getByTestId("menu-scope");
+  await expect(scope).toContainText("coding agents");
+  await scope.getByRole("button", { name: "switch to production agents" }).click();
+  await expect(scope).toContainText("production agents");
+  await expect(side.getByRole("button", { name: "Chaos tests", exact: true })).toBeVisible();
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+  await scope.getByRole("button", { name: "switch to coding agents" }).click();
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+});
+
+test("on a phone nothing scrolls under the status bar, and the bottom bar clears the home indicator", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // an iPhone's insets (Chromium's own emulation of them)
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride" as never, { insets: { top: 47, bottom: 34 } } as never);
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "settings");
+  await page.getByRole("heading", { name: "Settings" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 120));
+  // what is drawn under the clock is the cover, not the page scrolled up under it
+  const top = await page.evaluate(() => document.elementFromPoint(195, 20)?.getAttribute("data-testid"));
+  expect(top).toBe("status-bar-cover");
+  const bar = (await page.getByTestId("bottom-bar").boundingBox())!;
+  expect(Math.round(bar.height)).toBe(58 + 34);
+});
+
+test("on a phone the sign-in keeps the workspace id one tap away, and Settings' tabs stay one row", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+    auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByLabel("organization id")).toHaveCount(0);
+  await screen.getByRole("button", { name: "sign in to a specific workspace" }).click();
+  await expect(screen.getByLabel("organization id")).toBeVisible();
+
+  await page.unroute("**/v1/auth/status");
+  await goHash(page, "settings");
+  await page.reload();
+  const tabs = page.getByTestId("settings-tabs").getByRole("tab");
+  await expect(tabs.first()).toBeVisible();
+  const ys = new Set<number>();
+  for (const t of await tabs.all()) ys.add(Math.round((await t.boundingBox())!.y));
+  expect([...ys]).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

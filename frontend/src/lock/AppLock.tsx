@@ -129,36 +129,36 @@ function LockScreen({ cred }: { cred: LockCredential }) {
   };
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="приложение заблокировано" style={{
+    <div role="dialog" aria-modal="true" aria-label="app locked" style={{
       position: "fixed", inset: 0, zIndex: 2147483647, background: C.bg, color: C.text,
       display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18,
       padding: "calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))",
       fontFamily: MONO, textAlign: "center",
     }}>
       <Lock size={34} color={C.steel} />
-      <div style={{ fontSize: 15, fontWeight: 700 }}>Axor заблокирован</div>
+      <div style={{ fontSize: 15, fontWeight: 700 }}>Axor is locked</div>
       <div style={{ fontSize: 12, color: C.mut, maxWidth: 300, lineHeight: 1.6 }}>
-        откройте по Face ID или отпечатку
+        open it with Face ID or a fingerprint
       </div>
       <button ref={button} data-testid="app-unlock" onClick={() => void tryUnlock()} disabled={busy}
         style={btn({ color: C.text, borderColor: C.steel, padding: "12px 22px", fontSize: 13 })}>
-        {busy ? <Loader2 size={15} className="animate-spin" /> : <Fingerprint size={15} />} Разблокировать
+        {busy ? <Loader2 size={15} className="animate-spin" /> : <Fingerprint size={15} />} Unlock
       </button>
       {problem && <div role="alert" style={{ fontSize: 11.5, color: C.amber }}>{problem}</div>}
       <div style={{ position: "absolute", bottom: "calc(18px + env(safe-area-inset-bottom))", fontSize: 11, color: C.dim }}>
         {resetAsk ? (
           <span>
-            это выйдет из аккаунта в этом браузере, удалит с него ключ оператора, токены хранилища,
-            push-уведомления и ключи сессий с ноутбука (их придётся спарить заново) и выключит блокировку{" "}
+            this signs out in this browser, removes from it the operator key, the storage tokens,
+            push notifications and the keys for laptop sessions (they will have to be paired again), and turns the lock off{" "}
             <button onClick={() => void reset()} style={{ background: "none", border: "none", color: C.red,
-              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>выйти</button>
+              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>sign out</button>
             {" · "}
             <button onClick={() => setResetAsk(false)} style={{ background: "none", border: "none", color: C.mut,
-              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>отмена</button>
+              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>cancel</button>
           </span>
         ) : (
           <button onClick={() => setResetAsk(true)} style={{ background: "none", border: "none", color: C.dim,
-            fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>не получается разблокировать?</button>
+            fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>can't unlock?</button>
         )}
       </div>
     </div>,
@@ -199,17 +199,17 @@ export function LockToggle() {
       <label className="flex items-center gap-2" style={{ cursor: disabled ? "default" : "pointer", color: disabled && !on ? C.dim : C.text }}>
         <input type="checkbox" data-testid="lock-toggle" checked={on} disabled={disabled}
           onChange={() => void toggle()} style={{ width: 16, height: 16, flexShrink: 0 }} />
-        Блокировать по Face ID / отпечатку
+        Lock with Face ID / fingerprint
         {busy && <Loader2 size={12} className="animate-spin" />}
       </label>
       <div style={{ fontSize: 10.5, color: C.dim, lineHeight: 1.6, marginTop: 4, paddingLeft: 24 }}>
-        закрывает приложение при открытии и после 5 минут в фоне. Защищает от того, кто возьмёт ваш
-        разблокированный телефон со стола; от сервера, который отдаёт эту страницу, не защищает.
-        Ключ остаётся на этом устройстве.
+        locks the app when it opens and after 5 minutes in the background. Guards against someone who picks up
+        your unlocked phone from the desk; not against the server that serves this page.
+        The key stays on this device.
       </div>
       {why && !on && (
         <div data-testid="lock-unavailable" style={{ fontSize: 10.5, color: C.amber, marginTop: 4, paddingLeft: 24 }}>
-          недоступно: {why}
+          unavailable: {why}
         </div>
       )}
       {problem && (

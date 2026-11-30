@@ -6,9 +6,9 @@ export function defaultDeviceLabel(): string {
   const touchMac = /Macintosh/.test(ua) && typeof navigator !== "undefined" && navigator.maxTouchPoints > 1;
   const device = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || touchMac ? "iPad" : /Android/.test(ua) ? "Android"
     : /Macintosh|Mac OS X/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : /CrOS/.test(ua) ? "ChromeOS"
-    : /Linux/.test(ua) ? "Linux" : "браузер";
+    : /Linux/.test(ua) ? "Linux" : "browser";
   const browser = /Edg(e|A|iOS)?\//.test(ua) ? "Edge" : /OPR\/|Opera/.test(ua) ? "Opera"
-    : /Firefox\/|FxiOS/.test(ua) ? "Firefox" : /YaBrowser/.test(ua) ? "Яндекс Браузер"
+    : /Firefox\/|FxiOS/.test(ua) ? "Firefox" : /YaBrowser/.test(ua) ? "Yandex Browser"
     : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
   return browser ? `${device} · ${browser}` : device;
 }

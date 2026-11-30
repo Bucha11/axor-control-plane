@@ -278,6 +278,7 @@ test.describe("settings (QA, 0.7.2)", () => {
     await page.getByTestId("settings-tab-alerts").click();
     await expect(page.getByText("ALERTS THAT COULD NOT BE DELIVERED")).toBeVisible();
     await page.getByTestId("settings-tab-workspace").click();
+    await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
@@ -309,11 +310,10 @@ test.describe("settings (QA, 0.7.2)", () => {
     await page.route("**/identity/v1/refresh", (r) => r.fulfill({ status: 401, json: { detail: "invalid refresh token" } }));
     await goHash(page, "settings");
     await expect(page.getByTestId("session-ended")).toContainText("your session ended — sign in again");
-    await expect(page.getByRole("button", { name: "log in", exact: true })).toBeVisible();
     // QA-321: a sign-in that ended starts no guest session in its place
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => sessionStorage.getItem("axor-app") ?? "")).not.toContain("gs_e2e_guest_token");
-    await expect(page.getByText("○ not signed in")).toBeAttached();
+    await expect(page.getByTestId("account-signed-out")).toContainText("not signed in");
     await expect(page.getByText("● signed in", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/^can: /)).toHaveCount(0);
   });
@@ -437,8 +437,8 @@ test.describe("settings (QA, 0.7.2)", () => {
     await page.route("**/identity/v1/signup", (r) => r.fulfill({ status: 201, json: SESSION }));
     await setConnection(page, { mode: "none" });
     await goHash(page, "home");
-    await page.getByRole("button", { name: "sign in", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "sign in" });
+    // signed out, a phone shows the sign-in screen alone
+    const dialog = page.getByTestId("sign-in-screen");
     await dialog.getByRole("button", { name: "new? create a workspace" }).click();
     await dialog.getByLabel("email").fill("ada@acme.io");
     await dialog.getByLabel("password").fill("correct horse");
@@ -486,7 +486,8 @@ test("a bogus access token is said to be refused, and can be cleared", async ({ 
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
   await setConnection(page, { mode: "adapter" });
-  await goHash(page, "settings?tab=workspace");
+  // on the sign-in screen: Settings has no sign-in in it
+  await goHash(page, "signin");
   await page.getByText("use an access token instead").click();
   await page.getByLabel("access token").fill("not-a-real-token");
   await expect(page.getByTestId("token-refused")).toContainText("the plane did not accept this token");

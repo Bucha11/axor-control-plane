@@ -7,7 +7,7 @@
 // decided nothing. Static, but for whom a card checkout names (license
 // status). Safety and hobby-scale privacy are free forever; you pay for hosted
 // collaboration, the security workflow, and the size of the governed fleet.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm } from "../components/Ask";
 import { useHasScopeKnown } from "../team";
@@ -20,6 +20,7 @@ import { navigate, useRoute } from "../router";
 import { ADDS, CARD, lostOnMove, quotes, RUNG_NAME, type Rung } from "../quote";
 import { openCheckout, paddlePrice } from "../paddle";
 import { isGuestToken, useApp } from "../store";
+import { goSignIn } from "../components/SignIn";
 
 // A feature is either shipping today or on the roadmap. We mark the difference
 // explicitly rather than listing aspirational capabilities as if they exist — a
@@ -330,6 +331,7 @@ export default function Pricing() {
   // The plan is the owner's to buy or change (`admin`): a viewer opened the
   // workspace's checkout and could have bought it a plan (QA-132).
   const owner = useHasScopeKnown()("admin");
+  const ownerKnown = useQuery({ queryKey: ["auth-status", token], queryFn: api.authStatus }).data !== undefined;
   const signedIn = !!email;
   // The plan in force, and whether it is paid by card here: then another rung
   // is a change of that subscription, not a second one bought beside it
@@ -395,6 +397,51 @@ export default function Pricing() {
   // status that could not be read (a visitor whose guest session was refused
   // gets 401) is a hosted plane not known yet — never an env var's name (QA-232)
   const selfHosted = status.data?.hosted === false;
+  // What a paid card offers this reader. `account`: nobody signed in (or a
+  // guest) on a plane that is not self-hosted — the plan needs a workspace,
+  // so the card signs up or in first and comes back to buy it.
+  const offer = (t: Tier) => {
+    const price = cardPrice(t);
+    const rung = tierRung(t);
+    const inForce = !!rung && rung === current;
+    // a signed-in member, admin or viewer: the owner chooses the plan
+    const notOwners = !!price && signedIn && status.data !== undefined && !owner;
+    // self-hosted: what the install still needs before it can buy by card (SH-5)
+    const blocker = selfHosted ? status.data?.card_checkout_blocker ?? null : null;
+    const card = price && org && !blocker && !inForce && !notOwners ? { price, org } : undefined;
+    const switchTo = card && byCard && rung ? rung : undefined;
+    const account = !!price && !!rung && !org && !signedIn && !selfHosted;
+    return { price, rung, inForce, notOwners, blocker, card, switchTo, account };
+  };
+  const checkout = (card: { price: string; org: string }) => {
+    setPayNote(null);
+    // what the checkout carries comes from the plane: self-hosted,
+    // the claim the license comes back with (SH-3)
+    void api.licenseCheckout().then((c) =>
+      openCheckout(card.price, c.org || card.org, c.hosted, email || undefined,
+        // paid, not merely opened (QA-302)
+        () => setWaiting({ from: current, until: Date.now() + 5 * 60_000 }), c.claim)
+        // the payment page did not load: say so, with the other way (QA-136)
+        .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@useaxor.net" })),
+    (e: Error) => setPayNote({ ok: false, text: e.message }));
+  };
+  // back from signing up or in to buy a plan (#/pricing?buy=<rung>): its
+  // checkout opens once the page knows who this is — once, and the address
+  // drops `buy`, so a reload does not open it again
+  const buy = route.query.buy;
+  const bought = useRef(false);
+  // a read from before the sign-in does not count: the one after it
+  const known = (status.data !== undefined || status.isError) && !status.isFetching;
+  useEffect(() => {
+    if (!buy || bought.current || !known || (signedIn && !ownerKnown)) return;
+    bought.current = true;
+    window.history.replaceState(null, "", `#/pricing?for=${journey}`);
+    const t = TIERS.find((x) => tierRung(x) === buy);
+    const o = t && offer(t);
+    if (o?.switchTo) void changePlan(o.switchTo);
+    else if (o?.card) checkout(o.card);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buy, known, signedIn, ownerKnown]);
   return (
     <div style={{ maxWidth: 1040, margin: "0 auto" }}>
       <Coach id="pricing" title="Pricing — one ladder">
@@ -461,15 +508,12 @@ export default function Pricing() {
             ? enterprise ? t.kind === "contract" : RUNG_NAME[calc.best.rung] === t.name
             : t.highlightFor?.includes(journey) ?? false;
           const meta = KIND_META[t.kind];
-          const price = cta ? undefined : cardPrice(t);
-          const rung = tierRung(t);
-          const inForce = !!rung && rung === current;
-          // a signed-in member, admin or viewer: the owner chooses the plan
-          const notOwners = !!price && signedIn && status.data !== undefined && !owner;
-          // self-hosted: what the install still needs before it can buy by card (SH-5)
-          const blocker = selfHosted ? status.data?.card_checkout_blocker ?? null : null;
-          const card = price && org && !blocker && !inForce && !notOwners ? { price, org } : undefined;
-          const switchTo = card && byCard && rung ? rung : undefined;
+          const o = cta ? undefined : offer(t);
+          const { price, rung, inForce = false, notOwners = false, blocker = null, card, switchTo,
+                  account = false } = o ?? {};
+          // a card plan with nobody to license it to on a self-hosted install:
+          // the note says what is missing, and there is nothing to click
+          const noWay = !!price && !org && selfHosted;
           return (
             <div
               key={t.name}
@@ -587,26 +631,18 @@ export default function Pricing() {
                   {inForce ? "your plan" : "the workspace owner chooses the plan"}
                 </div>
               )}
-              {!(inForce || notOwners) && <a
-                href={cta ? `#/${cta.route}` : ctaHref(t)}
+              {!(inForce || notOwners || noWay) && <a
+                // card checkout is not an e-mail: the address is this page's
+                href={cta ? `#/${cta.route}` : account ? `#/signin?next=${encodeURIComponent(`pricing?for=${journey}&buy=${rung}`)}`
+                  : card ? `#/pricing?for=${journey}` : ctaHref(t)}
                 onClick={cta
                   ? (e) => { e.preventDefault(); navigate(cta.route); }
+                  : account
+                    ? (e) => { e.preventDefault(); goSignIn(`pricing?for=${journey}&buy=${rung}`, guest); }
                   : switchTo
                     ? (e) => { e.preventDefault(); void changePlan(switchTo); }
                   : card
-                    ? (e) => {
-                      e.preventDefault();
-                      setPayNote(null);
-                      // what the checkout carries comes from the plane: self-hosted,
-                      // the claim the license comes back with (SH-3)
-                      void api.licenseCheckout().then((c) =>
-                        openCheckout(card.price, c.org || card.org, c.hosted, email || undefined,
-                          // paid, not merely opened (QA-302)
-                          () => setWaiting({ from: current, until: Date.now() + 5 * 60_000 }), c.claim)
-                          // the payment page did not load: say so, with the other way (QA-136)
-                          .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@useaxor.net" })),
-                      (e: Error) => setPayNote({ ok: false, text: e.message }));
-                    }
+                    ? (e) => { e.preventDefault(); checkout(card); }
                     : undefined}
                 data-testid={`cta-${t.name.split(" ")[0].toLowerCase()}`}
                 target={t.kind === "free" && !cta ? "_blank" : undefined}
@@ -624,7 +660,8 @@ export default function Pricing() {
                   color: meta.color,
                 }}
               >
-                {cta ? cta.label : switchTo ? `Switch to ${t.name}` : ctaLabel(t)}
+                {cta ? cta.label : account ? `${guest ? "Sign up" : "Sign in"} to get ${t.name}`
+                  : switchTo ? `Switch to ${t.name}` : ctaLabel(t)}
               </a>}
             </div>
           );

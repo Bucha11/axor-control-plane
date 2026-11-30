@@ -123,6 +123,6 @@ async def test(device_id: str, request: Request) -> dict:
     _person(request)
     device = await _mine(request, device_id)
     await request.app.state.push.to_device(device, {
-        "kind": "test", "title": "Axor", "body": "Уведомления работают", "url": "/#/inbox",
+        "kind": "test", "title": "Axor", "body": "Notifications work", "url": "/#/inbox",
         "tag": "test"})
     return {"sent": device_id}

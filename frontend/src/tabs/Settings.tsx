@@ -17,6 +17,8 @@ import {
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
 } from "../identity";
 import { navigate } from "../router";
+import { useNarrow } from "../useNarrow";
+import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { useOperatorKeys } from "../signedConnect";
@@ -928,6 +930,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
   const [orgId, setOrgId] = useState("");
+  const narrow = useNarrow();
+  const [withOrg, setWithOrg] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // an error is about what was sent: once a field changes it no longer applies
   useEffect(() => setError(null), [email, password, orgName, orgId]);
@@ -1069,6 +1073,13 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       ) : mode === "signup" ? (
         <input value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
+      ) : narrow && !withOrg ? (
+        // on a phone the placeholder did not fit: the field is one tap away
+        <button type="button" onClick={() => setWithOrg(true)}
+          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
+                   color: C.dim, fontFamily: MONO, fontSize: 10.5 }}>
+          sign in to a specific workspace
+        </button>
       ) : (
         <input value={orgId} placeholder="organization id (optional)"
           onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
@@ -1224,12 +1235,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           plans &amp; pricing →
         </button>
       </div>
-      <div role="tablist" data-testid="settings-tabs" className="flex flex-wrap" style={{ gap: 4, marginBottom: 18, borderBottom: `1px solid ${C.line}` }}>
+      {/* one row, scrolled sideways on a phone: wrapped, it was two */}
+      <div role="tablist" data-testid="settings-tabs" className="flex" style={{ gap: 4, marginBottom: 18, borderBottom: `1px solid ${C.line}`,
+        overflowX: "auto", scrollbarWidth: "none" }}>
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={active === id} data-testid={`settings-tab-${id}`}
             onClick={() => navigate("settings", { tab: id })}
             style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
-                     padding: "6px 10px", color: active === id ? C.text : C.dim,
+                     padding: "6px 10px", color: active === id ? C.text : C.dim, flexShrink: 0, whiteSpace: "nowrap",
                      borderBottom: `2px solid ${active === id ? C.steel : "transparent"}`, marginBottom: -1 }}>
             {label}
           </button>
@@ -1239,18 +1252,28 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
       {active === "workspace" && (
         <>
           <Section title="ACCOUNT">
-            <IdentityLogin />
+            {/* nothing here applies until someone signs in: signing in is its
+                own screen (#/signin), not a form in Settings */}
+            {authStatus.data?.auth_enabled && !identityEmail
+              && !(authStatus.data.authenticated && !authStatus.data.guest) ? (
+              <div data-testid="account-signed-out" className="flex items-center gap-3 flex-wrap"
+                style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+                {authStatus.data.guest ? "you are a guest — sign in, or create a workspace to keep your work" : "not signed in"}
+                <button onClick={() => goSignIn()}
+                  style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" })}>
+                  sign in →
+                </button>
+              </div>
+            ) : (identityEmail || authStatus.data?.auth_enabled === false) && <IdentityLogin />}
             {authStatus.data && !authStatus.data.auth_enabled ? (
               <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
                 This plane is open — no sign-in needed. That is how a plane you run on your own machine
                 starts; set <span style={{ color: C.text }}>AXOR_API_TOKEN</span> on the backend to require one.
               </div>
-            ) : (
-              <TokenFold />
-            )}
+            ) : authStatus.data?.authenticated && !authStatus.data.guest && <TokenFold />}
           </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
-          <Section title="THIS DEVICE · app lock · уведомления">
+          <Section title="THIS DEVICE · app lock · notifications">
             <LockToggle />
             {/* web push to this browser (docs/push-v0.1.md) */}
             <PushSettings />
@@ -1673,7 +1696,7 @@ function ClaimLicense() {
   );
 }
 
-function TokenFold() {
+export function TokenFold() {
   const apiToken = useApp((s) => s.apiToken);
   const setApiToken = useApp((s) => s.setApiToken);
   const identityEmail = useApp((s) => s.identityEmail);

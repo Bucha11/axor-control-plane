@@ -60,6 +60,8 @@ import Sessions from "./tabs/Sessions";
 import Inbox, { useInboxCount } from "./tabs/Inbox";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
+import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
+import { isStandalone } from "./pwa";
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -69,7 +71,7 @@ type Journey = "coding" | "production" | "both";
 // catching made-up tool results and checking a rule change are production's;
 // a coding team's question before trusting a skill is coding's.
 const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
-  { key: "inbox", label: "Inbox", hint: "Всё, что ждёт вашего решения: сессии, сообщения агентов, запросы на pair, инциденты, ключи.", for: ["coding", "production", "both"] },
+  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", for: ["coding", "production", "both"] },
   { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", for: ["coding", "production", "both"] },
   { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", for: ["coding", "production", "both"] },
   { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", for: ["production", "both"] },
@@ -77,7 +79,7 @@ const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
   { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
-  { key: "sessions", label: "Сессии", hint: "Сессии Claude Code и Codex в терминалах на ваших машинах: смотреть, отвечать, останавливать, запускать новые.", for: ["coding", "both"] },
+  { key: "sessions", label: "Sessions", hint: "Claude Code and Codex sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
 ];
 
@@ -90,21 +92,65 @@ function useMenu(): { items: typeof LOOP; journey: Journey | null; all: boolean 
   return { items, journey, all };
 }
 
-/** Under a journey's menu: which one it is, and the way to everything else. */
-function MenuScope() {
+/** Under a journey's menu: which one it is, and the way to everything else.
+ * `switcher`: the way to the other journey too (the phone's sheet has its own). */
+function MenuScope({ switcher = true }: { switcher?: boolean }) {
   const { journey, all } = useMenu();
   const setAll = useApp((s) => s.setMenuAll);
+  const switchTo = useSwitchJourney();
   if (!journey || journey === "both") return null;
+  const link = { background: "none", border: "none", padding: 0,
+    cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel } as const;
+  const other = journey === "coding" ? "production" : "coding";
   return (
     <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
       {journey === "coding" ? "coding agents" : "production agents"} ·{" "}
-      <button onClick={() => setAll(!all)} style={{ background: "none", border: "none", padding: 0,
-        cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel }}>
+      <button onClick={() => setAll(!all)} style={link}>
         {all ? "show fewer" : "show everything"}
       </button>
+      {switcher && <>
+        <br />
+        <button data-testid="journey-switch-link" onClick={() => switchTo(other)} style={{ ...link, marginTop: 6 }}>
+          switch to {other} agents
+        </button>
+      </>}
     </div>
   );
 }
+
+/** Switching journeys changes what the menu and the bottom bar show, nothing else. */
+function useSwitchJourney(): (j: "coding" | "production") => void {
+  const setJourney = useApp((s) => s.setJourney);
+  const setAll = useApp((s) => s.setMenuAll);
+  return (j) => { setJourney(j); setAll(false); };
+}
+
+/** The phone's two-way switch, at the top of the "more" sheet. */
+function JourneySwitch() {
+  const journey = useApp((s) => s.journey);
+  const switchTo = useSwitchJourney();
+  return (
+    <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
+      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+      {(["coding", "production"] as const).map((j) => (
+        <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
+          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
+          background: journey === j ? "rgba(127,168,204,0.14)" : "none",
+          color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
+          {j === "coding" ? "Coding" : "Production"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The bottom bar's sections for a journey (Inbox and "more" always);
+ * no journey, or both: all four. */
+const BAR_FOR: Record<Journey, string[]> = {
+  coding: ["inbox", "sessions", "skills"],
+  production: ["inbox", "govern", "evidence"],
+  both: ["inbox", "sessions", "govern", "evidence"],
+};
 
 /** Screens without a tab of their own light up the tab they belong to. */
 const PARENT_TAB: Record<string, string> = { catch: "chaos" };
@@ -168,6 +214,7 @@ export default function App() {
   const runIdParam = route.segments[1];
   const wide = useWide();
   const narrow = useNarrow();
+  const signedOut = useSignedOut();
   // Someone who has not tried anything yet sees no menu on Home: five tabs of
   // product vocabulary is what made a first visit read as "close and leave".
   // Once a section was opened, Home keeps the menu: the way back in stays.
@@ -181,7 +228,11 @@ export default function App() {
   const firstVisit = (key === "home" && !isConnected(mode) && !lookedAround) || key === "invite";
   // here, not in the header: the header is another one on the page it goes to
   const [welcome, setWelcome] = useState(false);
-  const signedUp = () => { setWelcome(true); navigate("connect"); };
+  // a new workspace goes on to Connect — or back to Pricing, where it was buying a plan
+  const signedUp = (next?: string) => {
+    setWelcome(true);
+    if (next?.startsWith("pricing")) window.location.hash = `#/${next}`; else navigate("connect");
+  };
 
   // A wide screen gets the navigation as a sidebar: the sections and, under
   // Agents, its views — instead of a row of sections plus a row of views on
@@ -208,7 +259,8 @@ export default function App() {
         </nav>}
       </div>
       <div className="app-header-right">
-        {!firstVisit && (
+        {/* a phone has these in the bottom bar's "more" sheet and Settings */}
+        {!firstVisit && !bottomBar && (
           <>
             <LearnToggle />
             <span className="hide-narrow hide-medium"><VersionBadge /></span>
@@ -270,6 +322,12 @@ export default function App() {
     </>
   );
 
+  // the sign-in screen; signed out on a phone or in the installed app, the
+  // only one
+  if (key === "signin" || (signedOut && (narrow || isStandalone()) && key !== "invite")) {
+    return <SignIn next={key === "signin" ? route.query.next : undefined}
+      signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
+  }
   if (sidebar) {
     return (
       <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
@@ -330,7 +388,13 @@ function PhoneNav({ active }: { active: string }) {
   const incidents = useIncidentCount();
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
-      scope={<MenuScope />} />
+      bar={BAR_FOR[menu.journey ?? "both"]} top={<JourneySwitch />}
+      scope={<>
+        <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
+          <ConnectionBadge onConnect={active === "connect"} full />
+        </div>
+        <MenuScope switcher={false} />
+      </>} />
   );
 }
 
@@ -721,7 +785,8 @@ function VersionBadge() {
   );
 }
 
-function ConnectionBadge({ onConnect }: { onConnect: boolean }) {
+// `full`: the label on a phone too (the "more" sheet, where a bare dot said nothing)
+function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full?: boolean }) {
   const { mode } = useApp((s) => s.connection);
   // One word for what is on screen, decided once the plane has answered: it
   // flipped between "demo-mode · mock tools", "example data" and "connected ·
@@ -765,7 +830,7 @@ function ConnectionBadge({ onConnect }: { onConnect: boolean }) {
     >
       <Circle size={7} fill={color} color={color} />
       {/* on a phone the dot alone: the full mode is one tap away, on Connect */}
-      <span className="hide-narrow" style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
+      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
     </button>
   );
 }
@@ -826,6 +891,8 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
       <button
         onClick={() => {
           if (!open && guest) track("signup_prompt_shown", "header");
+          // signing in is its own screen, not a form under the header
+          if (!email) { goSignIn(undefined, late); return; }
           setOpen((v) => !v);
         }}
         aria-expanded={open}

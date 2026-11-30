@@ -13,7 +13,7 @@ import { api, guestRetryAfter, noteGuestsClaimed, sessionSettled, tabSignedOut }
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
-import { navigate } from "../router";
+import { goSignIn } from "./SignIn";
 import { track } from "../funnel";
 
 const LABELS: [string, string][] = [
@@ -79,7 +79,10 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
   // signed in with guest work behind: claim all of it
   useEffect(() => {
     if (!apiToken || isGuestToken(apiToken) || !refreshToken || guestTokens.length === 0) return;
-    const tokens = [...guestTokens];
+    // what is still unclaimed now, not what this render saw: an effect run
+    // twice (a fresh mount after the sign-in screen) claimed the same work twice
+    const tokens = [...useApp.getState().guestTokens];
+    if (!tokens.length) return;
     useApp.getState().clearGuests();
     void Promise.all(tokens.map((t) => api.claimGuest(t).catch(() => null))).then((results) => {
       void noteGuestsClaimed(tokens.filter((_, i) => results[i]?.claimed));
@@ -136,7 +139,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}</span>
-          <button onClick={() => navigate("settings", { tab: "workspace" })}
+          <button onClick={() => goSignIn()}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in</button>
           <button onClick={() => useApp.getState().setSessionEnded(false)}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.mut })}>ok</button>
@@ -148,7 +151,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>this tab is signed out — sign in to see your workspace (each tab signs in on its own)</span>
-          <button onClick={() => navigate("settings", { tab: "workspace" })}
+          <button onClick={() => goSignIn()}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in here</button>
         </div>
       )}

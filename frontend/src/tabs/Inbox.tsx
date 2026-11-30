@@ -62,10 +62,10 @@ function when(ts: string | null | undefined): string {
   const t = new Date(ts).getTime();
   if (Number.isNaN(t)) return "";
   const m = Math.round((Date.now() - t) / 60_000);
-  if (m < 1) return "только что";
-  if (m < 60) return `${m} мин назад`;
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);
-  if (h < 24) return `${h} ч назад`;
+  if (h < 24) return `${h} h ago`;
   return new Date(ts).toLocaleDateString();
 }
 
@@ -103,7 +103,7 @@ export default function Inbox() {
         {inbox.isFetching && <Loader2 size={13} className="animate-spin" color={C.dim} />}
       </div>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
-        всё, что ждёт вашего решения
+        everything waiting on your decision
       </div>
       {/* "Включить уведомления", where push can work and is not on yet */}
       <PushPrompt />
@@ -112,19 +112,19 @@ export default function Inbox() {
         <div role="alert" className="flex items-center gap-2 flex-wrap" data-testid="inbox-error"
           style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, border: `1px solid ${C.red}`, borderRadius: 8,
             padding: "8px 10px", marginTop: 14 }}>
-          <span style={{ flex: 1 }}>не удалось загрузить: {errorWords((inbox.error as Error).message)}</span>
-          <button onClick={() => void inbox.refetch()} style={btn({ padding: "3px 10px" })}>повторить</button>
+          <span style={{ flex: 1 }}>could not load: {errorWords((inbox.error as Error).message)}</span>
+          <button onClick={() => void inbox.refetch()} style={btn({ padding: "3px 10px" })}>retry</button>
         </div>
       )}
       {loading && (
         <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginTop: 18 }}>
-          <Loader2 size={13} className="animate-spin" /> загрузка…
+          <Loader2 size={13} className="animate-spin" /> loading…
         </div>
       )}
 
       {waiting.length > 0 && (
         <>
-          <div style={section}>СЕССИИ ЖДУТ ВАС <Count n={waiting.length} color={C.red} /></div>
+          <div style={section}>SESSIONS WAITING FOR YOU <Count n={waiting.length} color={C.red} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-sessions">
             {waiting.map((w) => <WaitingRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
           </div>
@@ -133,7 +133,7 @@ export default function Inbox() {
 
       {held.length > 0 && (
         <>
-          <div style={section}>СООБЩЕНИЯ АГЕНТОВ <Count n={held.length} /></div>
+          <div style={section}>AGENTS' MESSAGES <Count n={held.length} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-held">
             {held.map((m) => <HeldRow key={m.id} m={m} />)}
           </div>
@@ -142,7 +142,7 @@ export default function Inbox() {
 
       {pairs.length > 0 && (
         <>
-          <div style={section}>ЗАПРОСЫ НА PAIR <Count n={pairs.length} /></div>
+          <div style={section}>PAIR REQUESTS <Count n={pairs.length} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-pairs">
             {pairs.map((r) => <PairRow key={r.id} r={r} />)}
           </div>
@@ -151,12 +151,12 @@ export default function Inbox() {
 
       {(incidents.new > 0 || incidents.items.length > 0) && (
         <>
-          <div style={section}>ИНЦИДЕНТЫ <Count n={incidents.new} /></div>
+          <div style={section}>INCIDENTS <Count n={incidents.new} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-incidents">
             {incidents.items.slice(0, 5).map((i) => <IncidentRow key={i.id} i={i} />)}
             {incidents.new > incidents.items.length && (
               <button onClick={() => navigate("evidence")} style={{ ...btn({ color: C.steel }), alignSelf: "flex-start" }}>
-                все {incidents.new} в разделе «Инциденты» →
+                all {incidents.new} in Incidents →
               </button>
             )}
           </div>
@@ -165,7 +165,7 @@ export default function Inbox() {
 
       {keys.length > 0 && (
         <>
-          <div style={section}>КЛЮЧИ БЕЗ ПОРУЧИТЕЛЬСТВА <Count n={keys.length} /></div>
+          <div style={section}>KEYS NOT VOUCHED FOR <Count n={keys.length} /></div>
           <div style={card} data-testid="inbox-keys">
             {keys.map((k) => (
               <div key={k.operator_id} style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 4,
@@ -175,10 +175,10 @@ export default function Inbox() {
               </div>
             ))}
             <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5, margin: "6px 0 8px" }}>
-              машины команды не примут команды, подписанные этими ключами, пока кто-то из операторов не поручится за них
+              the team's machines take no commands signed with these keys until an operator vouches for them
             </div>
             <button data-testid="inbox-keys-open" onClick={openOperatorKeys} style={btn({ color: C.steel })}>
-              поручиться в настройках <ChevronRight size={12} />
+              vouch in Settings <ChevronRight size={12} />
             </button>
           </div>
         </>
@@ -187,7 +187,7 @@ export default function Inbox() {
       {!loading && empty && !(inbox.isError && !inbox.missing) && (
         <div data-testid="inbox-empty" style={{ fontFamily: MONO, fontSize: 13, color: C.mut, textAlign: "center",
           padding: "48px 0" }}>
-          Ничего не ждёт вас
+          Nothing waits for you
         </div>
       )}
     </div>
@@ -240,7 +240,7 @@ function HeldRow({ m }: { m: InboxHeldMessage }) {
   return (
     <div data-testid="inbox-held-row" style={card}>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6, overflowWrap: "anywhere" }}>
-        <span style={{ color: C.text }}>{m.from_title || m.from_node || "агент"}</span>
+        <span style={{ color: C.text }}>{m.from_title || m.from_node || "agent"}</span>
         {" → "}
         <span style={{ color: C.text }}>{m.title || m.node_id}</span>
         <span style={{ color: C.dim }}> · {when(m.ts)}</span>
@@ -251,7 +251,7 @@ function HeldRow({ m }: { m: InboxHeldMessage }) {
       {m.taint.length > 0 && (
         <div className="flex flex-wrap gap-1.5" style={{ marginTop: 6 }}>
           {m.taint.map((t) => (
-            <span key={t} data-testid="inbox-taint" title="текст несёт данные извне"
+            <span key={t} data-testid="inbox-taint" title="the text carries data from outside"
               style={{ border: `1px solid ${C.amber}`, color: C.amber, borderRadius: 999, padding: "0 7px",
                 fontFamily: MONO, fontSize: 10.5 }}>{t}</span>
           ))}
@@ -259,9 +259,9 @@ function HeldRow({ m }: { m: InboxHeldMessage }) {
       )}
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
         <button data-testid="inbox-held-send" disabled={decide.isPending} onClick={() => decide.mutate(true)}
-          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Пропустить</button>
+          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Let through</button>
         <button data-testid="inbox-held-dismiss" disabled={decide.isPending} onClick={() => decide.mutate(false)}
-          style={btn({ padding: "8px 14px" })}>Отклонить</button>
+          style={btn({ padding: "8px 14px" })}>Dismiss</button>
       </div>
       {decide.isError && (
         <div role="alert" style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6 }}>
@@ -286,14 +286,14 @@ function PairRow({ r }: { r: InboxPairRequest }) {
   return (
     <div data-testid="inbox-pair-row" style={card}>
       <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, overflowWrap: "anywhere" }}>
-        {r.by} <span style={{ color: C.mut }}>просит pair на</span> {r.title || r.node_id}
+        {r.by} <span style={{ color: C.mut }}>asks to pair on</span> {r.title || r.node_id}
         <span style={{ color: C.dim }}> · {when(r.ts)}</span>
       </div>
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
         <button disabled={decide.isPending} onClick={() => decide.mutate(true)}
-          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Пустить</button>
+          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Let in</button>
         <button disabled={decide.isPending} onClick={() => decide.mutate(false)}
-          style={btn({ padding: "8px 14px" })}>Отказать</button>
+          style={btn({ padding: "8px 14px" })}>Decline</button>
       </div>
       {decide.isError && (
         <div role="alert" style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6 }}>
@@ -305,8 +305,8 @@ function PairRow({ r }: { r: InboxPairRequest }) {
 }
 
 const KIND_WORDS: Record<string, string> = {
-  made_up: "выдумал результат", dangerous: "опасный вызов", would_refuse: "прошло бы мимо правил",
-  refused: "отказано правилом", memory_worse: "память команды ухудшила работу",
+  made_up: "made something up", dangerous: "dangerous call", would_refuse: "would have been refused",
+  refused: "refused by a rule", memory_worse: "worse after a memory change",
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {

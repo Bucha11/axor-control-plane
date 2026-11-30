@@ -102,15 +102,20 @@ test.describe("on a phone", () => {
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+        // a guest: signed out with no guest, a phone shows only the sign-in
+        // screen (installed-app.spec.ts)
+        body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
       }),
     );
+    await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+      token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+      expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "home");
     // a phone: the sections are a bottom tab bar (phase 1.4), not a header row
     // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
     await expect(page.locator(".app-nav")).toHaveCount(0);
     const bar = page.getByTestId("bottom-bar");
-    for (const id of ["Inbox", "Сессии", "Агенты", "Инциденты", "Ещё"]) {
+    for (const id of ["Inbox", "Sessions", "Agents", "Incidents", "More"]) {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
@@ -139,7 +144,7 @@ test.describe("on a phone", () => {
     await page.route("**/v1/inbox", (r) => r.fulfill({ json: { held_messages: [], pair_requests: [],
       incidents: { new: 0, items: [] }, operator_keys: [], total: 0 } }));
     await goHash(page, "inbox");
-    await expect(page.getByTestId("inbox-empty")).toHaveText("Ничего не ждёт вас");
+    await expect(page.getByTestId("inbox-empty")).toHaveText("Nothing waits for you");
     await expect(page.getByTestId("bar-inbox")).toHaveAttribute("aria-current", "page");
   });
 
