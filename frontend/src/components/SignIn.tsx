@@ -5,7 +5,8 @@
 // the bottom bar said the same thing four times, and "tab" means nothing in
 // an installed app.
 import { useEffect, useState } from "react";
-import { guestRetryAfter, sessionSettled, tabSignedOut } from "../api";
+import { useQuery } from "@tanstack/react-query";
+import { api, guestRetryAfter, sessionSettled, startGuest, tabSignedOut } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
@@ -74,6 +75,7 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
         <IdentityLogin initialMode={signup ? "signup" : "login"}
           onSignedUp={() => { setMadeWorkspace(true); onSignedUp?.(next); }} />
         <TokenFold />
+        <GuestWay onIn={() => { if (onRoute) navigate(next || "home"); }} />
         {onRoute && (
           <button onClick={() => navigate(next || "home")} style={{ background: "none", border: "none",
             padding: 0, marginTop: 24, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11.5 }}>
@@ -81,6 +83,41 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
           </button>
         )}
       </main>
+    </div>
+  );
+}
+
+/** Look around first: where the plane keeps guest sessions, the sign-in is
+ *  never the only door — an installed app whose saved sign-in did not come
+ *  back, or a visitor who signed out, can still go in as a guest. */
+function GuestWay({ onIn }: { onIn: () => void }) {
+  const apiToken = useApp((s) => s.apiToken);
+  const email = useApp((s) => s.identityEmail);
+  const status = useQuery({ queryKey: ["auth-status", apiToken], queryFn: api.authStatus });
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  if (email || apiToken || !status.data?.guest_sessions) return null;
+  return (
+    <div style={{ marginTop: 20, paddingTop: 16, borderTop: `1px solid ${C.line}`, textAlign: "center" }}>
+      <button type="button" data-testid="continue-as-guest" disabled={busy}
+        onClick={() => {
+          setBusy(true); setNote(null);
+          void startGuest().then((ok) => {
+            setBusy(false);
+            if (ok) { onIn(); return; }
+            const wait = guestRetryAfter();
+            setNote(wait ? `too many new visitors from your network right now — try again in about ${wait < 60 ? `${wait} s` : "a minute"}`
+              : "a guest session could not start just now — sign in, or create a workspace");
+          });
+        }}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                 fontFamily: MONO, fontSize: 11.5 }}>
+        {busy ? "starting a guest session…" : "continue as a guest →"}
+      </button>
+      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
+        look around with example agents; sign up later to keep what you did
+      </div>
+      {note && <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 8 }}>{note}</div>}
     </div>
   );
 }
