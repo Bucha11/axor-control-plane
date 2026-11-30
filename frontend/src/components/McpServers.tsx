@@ -7,7 +7,9 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type McpChange, type McpServerRow, type McpSnapshot, type McpToolDef } from "../api";
 import { errorWords } from "../refusal";
+import { useHasScope } from "../team";
 import { C, MONO, btn } from "../theme";
+import RoleNote from "./RoleNote";
 
 const STATUS: Record<McpServerRow["status"], { words: string; color: string }> = {
   approved: { words: "approved", color: C.green },
@@ -93,6 +95,8 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
   const drift = useQuery({ queryKey: ["mcp-drift", row.node_id, row.server, row.seen_hash],
                            queryFn: () => api.mcpDrift(row.node_id, row.server) });
   const [said, setSaid] = useState<string | null>(null);
+  // a viewer approves nothing: the plane refuses it, the panel says who can (QA-514)
+  const mayDecide = useHasScope()("operate");
   const decide = useMutation({
     mutationFn: (decision: "approve" | "reject") =>
       api.mcpDecide(row.node_id, row.server, row.seen_hash, decision),
@@ -128,7 +132,11 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
             </div>
           )}
           {d.changes.map((c) => <ToolChange key={c.tool} change={c} approved={d.approved} seen={d.seen} />)}
-          <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+          {!mayDecide ? (
+            <div style={{ marginTop: 10 }}>
+              <RoleNote need="operate" what="approve or reject a change" testid="mcp-viewer" />
+            </div>
+          ) : <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
             <button data-testid="mcp-approve" disabled={decide.isPending}
               onClick={() => decide.mutate("approve")}
               style={btn({ color: C.text, borderColor: C.green })}>
@@ -140,7 +148,7 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
                 Reject
               </button>
             )}
-          </div>
+          </div>}
         </>
       )}
       {said && <div data-testid="mcp-said" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 8 }}>{said}</div>}
