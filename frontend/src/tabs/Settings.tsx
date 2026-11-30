@@ -469,6 +469,11 @@ function SingleSignOn({ orgId }: { orgId: string }) {
       default_role: form.default_role }),
     onSuccess: () => { setOpen(false); void qc.invalidateQueries({ queryKey: ["sso", orgId] }); },
   });
+  const [metadataUrl, setMetadataUrl] = useState("");
+  const fetchMetadata = useMutation({
+    mutationFn: () => api.ssoSamlMetadata(orgId, metadataUrl.trim()),
+    onSuccess: (r) => setForm((f) => ({ ...f, saml_metadata: r.metadata })),
+  });
   const remove = useMutation({
     mutationFn: () => api.removeSso(orgId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["sso", orgId] }),
@@ -554,9 +559,22 @@ function SingleSignOn({ orgId }: { orgId: string }) {
             <br />&nbsp;&nbsp;name ID: the e-mail address; assertions signed (encrypting them is fine)
             <br />&nbsp;&nbsp;our certificate, for a provider that asks for a file:{" "}
             <a href={d.saml_cert_url} download data-testid="sso-saml-cert" style={{ color: C.steel }}>axor-saml.pem</a>
-            <br />2. Paste its metadata here — or its SSO URL, entity id and certificate
+            <br />2. Give its metadata URL, or paste its metadata — or its SSO URL, entity id and certificate
             {d.certs && d.certs > 1 ? <span style={{ color: C.dim }}> (holding {d.certs} while it rotates)</span> : null}.
           </div>
+          <div className="flex items-center gap-2">
+            <input value={metadataUrl} onChange={(e) => setMetadataUrl(e.target.value)}
+              placeholder="the provider's metadata URL — https://idp…/metadata" aria-label="provider metadata URL"
+              style={{ ...INPUT_STYLE, flex: 1 }} data-testid="sso-saml-metadata-url" />
+            <button type="button" onClick={() => fetchMetadata.mutate()} data-testid="sso-saml-fetch"
+              disabled={!metadataUrl.trim().startsWith("https://") || fetchMetadata.isPending}
+              style={btn({ fontSize: 11, padding: "4px 10px" })}>
+              {fetchMetadata.isPending ? <Loader2 size={12} className="animate-spin" /> : null} fetch
+            </button>
+          </div>
+          {fetchMetadata.isError && (
+            <div style={{ color: C.red, fontSize: 10.5 }}>{(fetchMetadata.error as Error).message}</div>
+          )}
           <textarea value={form.saml_metadata} onChange={set("saml_metadata")} rows={3}
             placeholder="the provider's metadata XML (<EntityDescriptor …>)" aria-label="provider metadata"
             style={{ ...INPUT_STYLE, resize: "vertical" }} data-testid="sso-saml-metadata" />

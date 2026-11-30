@@ -141,6 +141,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`${IDENTITY_BASE}/v1/orgs/${encodeURIComponent(orgId)}/sso`, {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => j<SSOConfig>(r)),
+    // the provider's SAML metadata, fetched by the identity service from its URL (nothing saved)
+    ssoSamlMetadata: (orgId: string, url: string) =>
+      af(`${IDENTITY_BASE}/v1/orgs/${encodeURIComponent(orgId)}/sso/saml-metadata`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ url }),
+      }).then((r) => j<{ metadata: string }>(r)),
     removeSso: (orgId: string) =>
       af(`${IDENTITY_BASE}/v1/orgs/${encodeURIComponent(orgId)}/sso`, { method: "DELETE" })
         .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),

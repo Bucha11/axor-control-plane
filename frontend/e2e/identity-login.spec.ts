@@ -260,6 +260,48 @@ test.describe("identity login (Settings)", () => {
                                  saml_metadata: "<md:EntityDescriptor entityID=\"https://idp.acme.io/saml\"/>" });
   });
 
+  test("SAML: the provider's metadata is fetched from its URL, not pasted", async ({ page }) => {
+    await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
+    await page.route("**/identity/v1/me", jsonRoute(200, {
+      user: SESSION.user, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+    }));
+    await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
+    await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
+    await page.route("**/identity/v1/orgs/org_1/sso", jsonRoute(200, {
+      available: true, plan_ok: true, configured: false, callback_url: "https://cp.acme.io/identity/v1/sso/callback",
+      provable_domains: ["acme.io"], saml_entity_id_ours: "https://cp.acme.io/identity/v1/saml/org_1",
+      saml_acs_url: "https://cp.acme.io/identity/v1/saml/acs",
+      saml_metadata_url: "https://cp.acme.io/identity/v1/saml/org_1/metadata",
+      saml_cert_url: "https://cp.acme.io/identity/v1/saml/org_1/certificate" }));
+    const xml = "<md:EntityDescriptor entityID=\"https://idp.acme.io/saml\"/>";
+    const asked: string[] = [];
+    await page.route("**/identity/v1/orgs/org_1/sso/saml-metadata", async (route) => {
+      const url = route.request().postDataJSON().url as string;
+      asked.push(url);
+      await route.fulfill(url.includes("10.0.0.5")
+        ? { status: 422, contentType: "application/json",
+            body: JSON.stringify({ detail: "10.0.0.5 is not a public address — metadata is fetched only from one" }) }
+        : { status: 200, contentType: "application/json", body: JSON.stringify({ metadata: xml }) });
+    });
+    await goHash(page, "settings");
+    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await page.getByLabel("password").fill("correct horse");
+    await page.getByRole("button", { name: "log in", exact: true }).click();
+    await page.getByTestId("sso-setup").click();
+    await page.getByTestId("sso-protocol-saml").check();
+    // https only, before anything is asked
+    await page.getByTestId("sso-saml-metadata-url").fill("http://idp.acme.io/metadata");
+    await expect(page.getByTestId("sso-saml-fetch")).toBeDisabled();
+    await page.getByTestId("sso-saml-metadata-url").fill("https://10.0.0.5/metadata");
+    await page.getByTestId("sso-saml-fetch").click();
+    await expect(page.getByTestId("sso-form")).toContainText("not a public address");
+    await page.getByTestId("sso-saml-metadata-url").fill("https://idp.acme.io/metadata");
+    await page.getByTestId("sso-saml-fetch").click();
+    await expect(page.getByTestId("sso-saml-metadata")).toHaveValue(xml);
+    expect(asked).toEqual(["https://10.0.0.5/metadata", "https://idp.acme.io/metadata"]);
+  });
+
   test("who may: an admin lets one member stop teammates' sessions", async ({ page }) => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
