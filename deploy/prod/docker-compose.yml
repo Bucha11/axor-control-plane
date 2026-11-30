@@ -97,6 +97,8 @@ services:
       # alert e-mails (Settings → alerts); the login service has its own below
       AXOR_SMTP_URL: ${AXOR_SMTP_URL:-}
       AXOR_MAIL_FROM: ${AXOR_MAIL_FROM:-}
+      # push notifications: the contact push services see (Apple wants a real one)
+      AXOR_PUSH_CONTACT: ${AXOR_PUSH_CONTACT:-}
       AXOR_IDENTITY_JWKS_URL: http://identity:8402/.well-known/jwks.json
       AXOR_LOG_JSON: ${AXOR_LOG_JSON:-1}
       SENTRY_DSN: ${SENTRY_DSN:-}
