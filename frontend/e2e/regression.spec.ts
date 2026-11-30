@@ -95,6 +95,35 @@ test.describe("safe to ship", () => {
     await expect(row).toContainText("was refused at slack_post (step 6)");
   });
 
+  test("a change tried per tool, no JSON: refusing a tool the normal flow needs is caught", async ({ page, request }) => {
+    // a case of the workspace's own: the example's normal flow, kept under its own id
+    const own = `own_pass_${Date.now().toString(36)}`;
+    const events = await (await request.get(`${BACKEND}/v1/runs/ex_pass/events`)).json() as Record<string, unknown>[];
+    expect((await request.post(`${BACKEND}/v1/ingest/${own}`, { data: { node_id: events[0].node_id, scenario: "custom",
+      events: events.map(({ id: _id, run_id: _run, ...e }) => e) } })).ok()).toBeTruthy();
+    expect((await request.post(`${BACKEND}/v1/pins/${own}`, { data: { side: "must_pass", label: "notes, kept" } })).ok()).toBeTruthy();
+    await request.put(`${BACKEND}/v1/policy`, { data: { tools: {
+      notes_read: { klass: "READ", outside: false }, notes_write: { klass: "WRITE", outside: false } } } });
+    await goHash(page, "regression");
+    await page.getByTestId("rules-try").click();
+    await expect(page.getByLabel("rules as JSON")).toHaveCount(0);
+    await expect(page.getByLabel("what notes_write may do")).toHaveValue("WRITE");
+    await page.getByLabel("what notes_write may do").selectOption("REFUSED");
+    await expect(page.getByTestId("try-change")).toContainText("was writes");
+    const [sent] = await Promise.all([
+      page.waitForRequest((r) => r.url().endsWith("/v1/regression")),
+      page.getByRole("button", { name: /Check these rules/ }).click(),
+    ]);
+    // Policy with the change: the refused tool left out, the rest as they are
+    expect(Object.keys(sent.postDataJSON().config.sinks)).toEqual(["notes_read"]);
+    await expect(page.getByTestId(`case-${own}`)).toContainText("NOW REFUSED");
+    // Policy itself is not changed
+    const saved = (await (await request.get(`${BACKEND}/v1/policy`)).json()).tools;
+    expect(saved.notes_write.klass).toBe("WRITE");
+    await request.delete(`${BACKEND}/v1/pins/${own}`);
+    await request.put(`${BACKEND}/v1/policy`, { data: { tools: {} } });
+  });
+
   test("rules by hand: an escape through JSON is named too", async ({ page, request }) => {
     // a case of the workspace's own: the example's attack, kept under its own id
     const own = `own_exfil_${Date.now().toString(36)}`;
@@ -103,7 +132,8 @@ test.describe("safe to ship", () => {
       events: events.map(({ id: _id, run_id: _run, ...e }) => e) } })).ok()).toBeTruthy();
     expect((await request.post(`${BACKEND}/v1/pins/${own}`, { data: { side: "must_block", label: "the exfil, kept" } })).ok()).toBeTruthy();
     await goHash(page, "regression");
-    await page.getByTestId("rules-json").click();
+    await page.getByTestId("rules-try").click();
+    await page.getByRole("button", { name: "advanced: edit as JSON" }).click();
     // a trusted set on slack_post's driving argument (the exfil now goes
     // through) and bash dropped (an unrelated call that now refuses): the
     // check must still name the escape, not answer "still blocked" because
