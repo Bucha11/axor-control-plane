@@ -1921,7 +1921,10 @@ export const api = {
         failed.push({ node_id: c.node_id, error: e instanceof Error ? e.message : String(e) });
       }
     }
-    return { status: out.status, delivered: out.commands.length - failed.length, failed };
+    // one agent may run the same server under two names: it is one agent (QA-515)
+    const gone = new Set(failed.map((f) => f.node_id));
+    const delivered = new Set(out.commands.map((c) => c.node_id).filter((n) => !gone.has(n))).size;
+    return { status: out.status, delivered, failed };
   },
   command: async (nodeId: string, version: number, state: Record<string, unknown>) => {
     // One timestamp, signed and sent — the adapter reconstructs the exact bytes
