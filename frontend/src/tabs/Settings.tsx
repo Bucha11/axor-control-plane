@@ -8,7 +8,7 @@ import { PushSettings } from "../components/PushSettings";
 import { useEffect, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Trash2 } from "lucide-react";
+import { Check, Copy, Loader2, Trash2, Upload } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
@@ -1135,6 +1135,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const [chanLabel, setChanLabel] = useState("");
   const [nodePattern, setNodePattern] = useState("");
   const [licenseJson, setLicenseJson] = useState("");
+  const [pasteLicense, setPasteLicense] = useState(false);
 
   const deadLetters = useQuery({ queryKey: ["dead-letters"], queryFn: api.deadLetters });
   const authStatus = useQuery({ queryKey: ["auth-status", apiToken], queryFn: api.authStatus });
@@ -1176,7 +1177,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   // an entitlement has to be refetched — otherwise the panel says "active" while
   // Regression still shows its EE controls locked.
   const license = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (licenseJson: string) => {
       const r = await api.verifyLicense(licenseJson);
       // the identity service learns the plan too (single sign-on is the
       // Business plan's): the same signed file, checked there
@@ -1356,14 +1357,6 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           </div>
         )}
         {!canLicense ? <RoleNote need="admin" what="apply a license" testid="license-viewer" /> : <>
-        <textarea
-          value={licenseJson}
-          onChange={(e) => setLicenseJson(e.target.value)}
-          rows={3}
-          placeholder='{"license": {...}, "sig": "…"}'
-          className="w-full mb-2"
-          style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: 8, resize: "vertical", outline: "none" }}
-        />
         {vendorKeyPinned === false && (
           <div className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
             This deployment pins no vendor public key, so a license signature
@@ -1374,13 +1367,47 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             nothing.
           </div>
         )}
+        {/* the file as sent: dropped or picked, read here and verified at once */}
+        <label data-testid="license-drop"
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const f = e.dataTransfer.files?.[0];
+            if (f && vendorKeyPinned === true) void f.text().then((t) => { setLicenseJson(t); license.mutate(t); });
+          }}
+          className="flex items-center justify-center gap-2 mb-2"
+          style={{ border: `1px dashed ${C.line}`, borderRadius: 6, padding: "14px 10px", cursor: vendorKeyPinned === true ? "pointer" : "default",
+                   fontFamily: MONO, fontSize: 11.5, color: C.mut, opacity: vendorKeyPinned === true ? 1 : 0.5 }}>
+          <Upload size={13} /> drop the license file here, or click to pick it
+          <input type="file" accept=".json,application/json" aria-label="license file" style={{ display: "none" }}
+            disabled={vendorKeyPinned !== true || license.isPending}
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void f.text().then((t) => { setLicenseJson(t); license.mutate(t); });
+            }} />
+        </label>
+        <button data-testid="license-paste" onClick={() => setPasteLicense(!pasteLicense)} className="mb-2"
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>
+          {pasteLicense ? "▾" : "▸"} or paste it
+        </button>
+        {pasteLicense && <>
+        <textarea
+          value={licenseJson}
+          onChange={(e) => setLicenseJson(e.target.value)}
+          rows={3}
+          placeholder='{"license": {...}, "sig": "…"}'
+          className="w-full mb-2 mt-2"
+          style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: 8, resize: "vertical", outline: "none" }}
+        />
         <button
-          onClick={() => license.mutate()}
+          onClick={() => license.mutate(licenseJson)}
           disabled={!licenseJson || vendorKeyPinned !== true || license.isPending}
           style={btn({ color: C.steel, fontSize: 12 })}
         >
           {license.isPending ? <Loader2 size={13} className="animate-spin" /> : null} Verify license
         </button>
+        </>}
         {license.isError && (
           <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
             {(license.error as Error).message}
