@@ -462,3 +462,35 @@ test("on a plan paid by card, an unconfirmed owner is asked the same before swit
     .toContainText("confirm your e-mail to pay by card");
   await expect(page.getByTestId("cta-business")).toHaveCount(0);
 });
+
+test("an address confirmed on another device: the refused checkout is asked again with a fresh token", async ({ page }) => {
+  // the access token still said "not confirmed"; the plane refused it, the
+  // console refreshed the session once and asked again
+  await licensedTo(page, "org_acme", true);
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: { auth_enabled: true, authenticated: true,
+    scopes: ["read", "ingest", "operate", "admin"] } }));
+  await page.addInitScript(() => {
+    window.localStorage.setItem("axor-app", JSON.stringify({ state: {}, version: 0 }));
+    window.sessionStorage.setItem("axor-app", JSON.stringify({ state: {
+      identityEmail: "someone@acme.test", apiToken: "acc-old", refreshToken: "ref-1" }, version: 0 }));
+  });
+  await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+    user: { user_id: "u1", email: "someone@acme.test", email_verified: true }, active_org: "org_acme", role: "owner",
+    memberships: [{ org_id: "org_acme", role: "owner", name: "Acme", tier: "free" }] } }));
+  let refreshes = 0;
+  await page.route("**/identity/v1/refresh", (r) => { refreshes += 1;
+    return r.fulfill({ json: { access_token: "acc-fresh", refresh_token: "ref-2", user: { email: "someone@acme.test" } } }); });
+  const sentWith: string[] = [];
+  await page.route("**/v1/license/checkout", (r) => {
+    const auth = r.request().headers()["authorization"] ?? "";
+    sentWith.push(auth);
+    return auth.includes("acc-fresh")
+      ? r.fulfill({ json: { org: "org_acme", hosted: true, claim: null } })
+      : r.fulfill({ status: 403, json: { detail: "confirm your e-mail address first — we sent you a link; Settings can send it again" } });
+  });
+  await goHash(page, "pricing?for=coding");
+  await page.getByTestId("cta-coding").click();
+  await expect.poll(() => sentWith.length).toBe(2);
+  expect(refreshes).toBe(1);
+  expect(sentWith[1]).toContain("acc-fresh");
+});

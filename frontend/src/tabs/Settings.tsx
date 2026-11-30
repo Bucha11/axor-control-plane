@@ -80,7 +80,7 @@ export function useUnconfirmed(enabled = true): boolean {
 
 /** "Address not confirmed · resend" — shown only while it is not, and only
  * where the identity service sends mail. */
-export function EmailStatus({ text = "e-mail not confirmed — alert mail goes only to a confirmed address",
+export function EmailStatus({ text = "e-mail not confirmed — confirm it to invite people, pay by card and get alert mail",
   testId = "email-unverified" }: { text?: string; testId?: string } = {}) {
   const unconfirmed = useUnconfirmed();
   const resend = useMutation({ mutationFn: () => api.resendVerification(here()) });
@@ -843,7 +843,10 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       {isAdmin && (
         <>
           {unconfirmed ? (
-            <EmailStatus text="confirm your e-mail to invite people" testId="invite-confirm-first" />
+            // the account above already offers the link: one "resend" on the page
+            <div data-testid="invite-confirm-first" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
+              confirm your e-mail to invite people — the link is in your inbox, or send it again under your account above
+            </div>
           ) : (
           <form onSubmit={(e) => {
             e.preventDefault();
