@@ -57,7 +57,7 @@ test.describe("app lock", () => {
   test("without a platform authenticator the setting is off, and says why", async ({ page }) => {
     await goHash(page, "settings");
     const setting = page.getByTestId("lock-setting");
-    await expect(setting).toContainText("Блокировать по Face ID / отпечатку");
+    await expect(setting).toContainText("Lock with Face ID / fingerprint");
     await expect(page.getByTestId("lock-toggle")).toBeDisabled();
     await expect(page.getByTestId("lock-unavailable")).toBeVisible();
   });
@@ -173,9 +173,9 @@ test.describe("app lock", () => {
     await page.reload();
     const lock = page.getByTestId("app-lock");
     await expect(lock.getByRole("alert")).toBeVisible({ timeout: 15_000 });
-    await lock.getByRole("button", { name: "не получается разблокировать?" }).click();
-    await expect(lock).toContainText("ключ оператора, токены хранилища");
-    await lock.getByRole("button", { name: "выйти" }).click();
+    await lock.getByRole("button", { name: "can't unlock?" }).click();
+    await expect(lock).toContainText("the operator key, the storage tokens");
+    await lock.getByRole("button", { name: "sign out" }).click();
     await expect(lock).toHaveCount(0);
 
     expect(await idbCount(page, "axor-operator")).toBe(0);
