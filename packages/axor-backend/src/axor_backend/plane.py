@@ -142,9 +142,10 @@ async def command(node_id: str, body: dict, request: Request) -> dict:
     delta = body.get("state")
     if not isinstance(delta, dict) or not delta:
         raise HTTPException(400, "command requires a non-empty `state` delta")
-    # Approving a changed MCP tool is a safety decision, and safety never
-    # checks a license: a node past the free plan still gets its approvals.
-    if not all(str(k).startswith("mcp_pin:") for k in delta):
+    # Approving a changed MCP tool, or a tool's new address, is a safety
+    # decision, and safety never checks a license: a node past the free plan
+    # still gets its approvals.
+    if not all(str(k).startswith(("mcp_pin:", "tool_addr:")) for k in delta):
         await _require_plan(ctx, node_id)
     await _require_yours(ctx, request, node_id)
     await _require_reported(ctx, node_id)

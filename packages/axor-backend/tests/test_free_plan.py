@@ -166,6 +166,14 @@ async def test_the_free_plan_operates_one_governed_node(app_client) -> None:  # 
     assert r.status_code == 402 and r.json()["detail"]["reasons"] == ["governed_node"]
     r = await c.post("/v1/plane/support-bot/cascade-stop")
     assert r.status_code == 402
+    # a safety approval is not an operation the plan sells: a node past it
+    # still gets a tool's new address and a changed MCP tool approved
+    for key, value in (("tool_addr:search", {"url": "https://tools.acme.test/search"}),
+                       ("mcp_pin:weather", {"endpoint": "http://mcp.test", "hash": "0" * 64})):
+        # the plan is checked before the version: a stale one answers 409, not 402
+        r = await c.post("/v1/plane/support-bot/command",
+                         json={"version": 0, "operator": "op", "state": {key: value}})
+        assert r.status_code != 402, (key, r.text)
     shown = {n["node_id"] for n in (await c.get("/v1/plane/nodes")).json()}
     assert "support-bot" in shown
 
