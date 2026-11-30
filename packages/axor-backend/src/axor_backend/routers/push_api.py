@@ -82,6 +82,7 @@ async def register(body: dict, request: Request) -> dict:
         ts=datetime.now(UTC).isoformat())
     if device_id is None:
         raise HTTPException(409, "this push subscription is registered to someone else")
+    request.app.state.push.changed()
     return {"id": device_id}
 
 

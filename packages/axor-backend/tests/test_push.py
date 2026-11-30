@@ -312,3 +312,41 @@ async def test_the_first_vapid_key_stored_wins_a_race(client: httpx.AsyncClient)
         del store.get_setting
     assert got["public"] == first["public"]
     assert (await store.get_setting(push_mod.SETTING_KEY))["public"] == first["public"]
+
+
+async def test_a_workspace_with_no_devices_is_not_a_table_read_per_alert(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, _ = await _developer(client, priv, "ada")
+    service = await _wire(client)
+    store = _app(client).state.store
+    reads = []
+    real = store.push_devices_list
+
+    async def counted():  # noqa: ANN202
+        reads.append(1)
+        return await real()
+
+    store.push_devices_list = counted
+    notifier = _app(client).state.notifier
+    try:
+        for node in ("a", "b", "c"):
+            await notifier.emit("node_stale", node, {})
+        assert len(reads) == 1
+        # a device registered: the next alert looks again, and reaches it
+        await client.post("/v1/notifications/push/devices", headers=ada,
+                          json=Browser().subscription())
+        await notifier.emit("node_stale", "d", {})
+        await _app(client).state.push.drain()
+    finally:
+        del store.push_devices_list
+    assert len(reads) == 2 and len(service.got) == 1
+
+
+def test_a_full_debounce_map_drops_its_oldest_not_everything() -> None:
+    p = push_mod.Push(store=None, clock=lambda: 1000.0)
+    for i in range(push_mod.SENT_MAX):
+        p._sent[(f"old-{i}", "x")] = 0.0  # noqa: SLF001
+    p._sent[("pd-1", "alert")] = 999.0  # noqa: SLF001
+    p._spawn([], {}, None)  # noqa: SLF001
+    assert len(p._sent) == push_mod.SENT_MAX  # noqa: SLF001
+    assert ("pd-1", "alert") in p._sent and ("old-0", "x") not in p._sent  # noqa: SLF001

@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from axor_backend.clock import now
+from axor_backend.tenancy import current_org_id
 
 _log = logging.getLogger("axor.push")
 
@@ -39,6 +40,8 @@ ATTEMPTS = 3
 TTL_S = 6 * 3600
 MAX_PAYLOAD = 3000
 DEBOUNCE_S = 300.0
+SENT_MAX = 10_000        # debounce slots kept; the oldest go first
+NONE_TTL_S = 30.0        # how long "this workspace has no push devices" is believed
 SETTING_KEY = "push_vapid"
 # Where browsers' subscriptions point: FCM (Chrome, Edge, Android), Mozilla,
 # Windows (WNS), Apple. "*." is any name under it.
@@ -137,6 +140,9 @@ class Push:
         self._sleep = sleep or asyncio.sleep
         self._clock = clock
         self._sent: dict[tuple[str, str], float] = {}
+        # workspaces seen with no devices, and when: every alert asks, and
+        # most have none — they are not a table read each
+        self._none: dict[str, float] = {}
         self._tasks: set[asyncio.Task] = set()
 
     async def vapid(self) -> dict[str, str]:
@@ -153,7 +159,19 @@ class Push:
 
     # ── routing ──────────────────────────────────────────────────────────────
     async def _devices(self, topic: str) -> list[dict[str, Any]]:
-        return [d for d in await self.store.push_devices_list() if topic in d["topics"]]
+        org = current_org_id()
+        if self._clock() - self._none.get(org, -1e9) < NONE_TTL_S:
+            return []
+        devices = await self.store.push_devices_list()
+        if devices:
+            self._none.pop(org, None)
+        else:
+            self._none[org] = self._clock()
+        return [d for d in devices if topic in d["topics"]]
+
+    def changed(self) -> None:
+        """A device was registered in this workspace: look again."""
+        self._none.pop(current_org_id(), None)
 
     async def to_workspace(self, message: dict[str, Any], *, debounce: str | None = None) -> int:
         """Topic `prod`: everyone in the workspace who turned it on."""
@@ -185,13 +203,14 @@ class Push:
                 slot = (d["id"], debounce)
                 if now - self._sent.get(slot, -1e9) < DEBOUNCE_S:
                     continue
+                self._sent.pop(slot, None)          # to the end: the newest
                 self._sent[slot] = now
             task = asyncio.ensure_future(self._deliver(d, message))
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
             n += 1
-        if len(self._sent) > 10_000:
-            self._sent.clear()
+        while len(self._sent) > SENT_MAX:
+            del self._sent[next(iter(self._sent))]
         return n
 
     async def drain(self) -> None:
