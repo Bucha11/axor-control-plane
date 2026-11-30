@@ -288,6 +288,7 @@ export default function GuardOnboarding() {
       <div style={hint} data-testid="guard-from-plane">
         what you set above is this workspace's policy. the proxy reads it with its key — and again when it
         changes in Policy, no restart.
+        a tool's address is the one it started with; a new one waits for an operator's signature in Policy.
       </div>
       <details data-testid="guard-files" onToggle={(e) => setUseFiles(e.currentTarget.open)} style={{ marginTop: 6 }}>
         <summary style={{ ...hint, color: C.mut, cursor: "pointer" }}>or use files</summary>

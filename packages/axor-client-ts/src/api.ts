@@ -412,6 +412,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // was recorded ungoverned and refused nothing (else it can't be checked)
     // the workspace's tool policy (what each tool does) — one for everyone
     // `version` is the one read: a save from an older one is refused (QA-212)
+    // new tool addresses a proxy holds back until an operator signs them
+    toolAddressesHeld: () =>
+      af("/v1/policy/addresses").then((r) => j<{ held: { node_id: string; tool: string; url: string;
+                                                           version: number }[] }>(r)),
     getPolicy: () =>
       af("/v1/policy").then((r) => j<{ tools: Record<string, ToolClass>; updated_ts: string | null; version: number }>(r)),
     putPolicy: (tools: Record<string, ToolClass>, version?: number) =>

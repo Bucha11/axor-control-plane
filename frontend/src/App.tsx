@@ -46,6 +46,7 @@ import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
 import { McpServers } from "./components/McpServers";
+import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
 import Pricing from "./tabs/Pricing";
@@ -303,8 +304,8 @@ export default function App() {
         </>
       )}
       {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
-        : menu.journey === "both" ? <><CodingPolicy /><div style={{ height: 40 }} /><McpServers /><PolicyNotice /><ConfigBuilder /></>
-          : <><McpServers /><PolicyNotice /><ConfigBuilder /></>)}
+        : menu.journey === "both" ? <><CodingPolicy /><div style={{ height: 40 }} /><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>
+          : <><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
