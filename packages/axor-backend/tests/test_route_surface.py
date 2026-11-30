@@ -291,6 +291,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/plane/{node_id}/cascade-stop"): "operate",
     ("POST", "/v1/plane/{node_id}/facts"): "operate",
     ("GET", "/v1/plane/{node_id}/desired"): "read|ingest",
+    # the tools and manifests an agent's proxy runs with, on its own key
+    ("GET", "/v1/plane/{node_id}/policy"): "read|ingest",
     ("POST", "/v1/plane/{node_id}/telemetry"): "ingest",
     ("POST", "/v1/plane/{node_id}/consumed"): "ingest",
     ("POST", "/v1/plane/{node_id}/probe-report"): "ingest",

@@ -299,6 +299,7 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
 # check had no baseline. Matched before the read table.
 _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
+    ("/v1/plane/", "/policy"),         # ...and the tools and manifests its proxy runs with
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
@@ -383,10 +384,10 @@ def plane_node_of(method: str, path: str) -> str | None:
     """
     if not path.startswith(_PLANE_PREFIX):
         return None
-    # a node's own desired state is read AS that node: a node-bound key
-    # subscribes to its own pause/stop, never a neighbour's
+    # a node's own desired state (and policy) is read AS that node: a
+    # node-bound key subscribes to its own pause/stop, never a neighbour's
     if method in _READ_METHODS:
-        if not path.endswith("/desired"):
+        if not path.endswith(("/desired", "/policy")):
             return None
     elif not path.endswith(_SPEAKS_AS_NODE_SUFFIXES):
         return None

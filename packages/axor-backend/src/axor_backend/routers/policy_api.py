@@ -15,13 +15,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Request, Response
 
 from axor_backend import audit
 from axor_backend.clock import now
 from axor_backend.deps import StoreDep
 
 router = APIRouter(prefix="/v1/policy", tags=["policy"])
+# what an agent's proxy reads on its own key (auth._AGENT_READS)
+node_router = APIRouter(prefix="/v1/plane", tags=["policy"])
 
 SETTING = "tool_policy"
 KLASSES = ("READ", "WRITE", "EXPORT", "EXEC")
@@ -112,3 +114,47 @@ async def put_policy(body: dict, request: Request, store: StoreDep) -> dict:
                                       "changed_in": changed_in})
     await audit.record(store, request, "policy_saved", ", ".join(changed)[:300])
     return {"tools": clean, "updated_ts": ts, "changed": changed, "version": version}
+
+
+def _untrusted_fields(c: dict[str, Any]) -> list[str]:
+    """The frontend's policyConfig.untrustedFields, so a proxy that reads its
+    rules here decides with what the download would have held."""
+    if not c.get("outside"):
+        return []
+    fields = [f.strip() for f in c.get("outsideFields") or [] if f.strip()]
+    return [f if f.startswith("result") else f"result.{f}" for f in fields] or ["result.*"]
+
+
+@node_router.get("/{node_id}/policy")
+async def node_policy(node_id: str, request: Request, response: Response,
+                      store: StoreDep) -> Any:  # noqa: ANN401 - a dict, or a 304
+    """What an agent's proxy runs with, read on its own key: where each tool
+    lives and the tools' manifests, compiled from the workspace's policy as
+    the onboarding's download is. The proxy took them as two files someone
+    downloaded and put beside it, and again after every change; it reads
+    them here instead, and again when ``version`` moves (``If-None-Match``
+    answers 304 while it has not).
+
+    A node-bound key reads only under its own node (auth.plane_node_of); the
+    store is the key's workspace, so another workspace's policy is not here."""
+    from axor_backend.wrap_api import wrap_manifests
+
+    saved = await store.get_setting(SETTING)
+    tools: dict[str, Any] = (saved.get("tools") or {}) if isinstance(saved, dict) else {}
+    if not tools:
+        raise HTTPException(404, "this workspace has no tools in its policy yet — "
+                                 "add them on the connect page or in Policy")
+    version = int(saved.get("version") or 0)
+    etag = f'"{version}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"etag": etag})
+    bundle = await wrap_manifests({"tools": [
+        {"id": name, "source": c.get("source") or c.get("url") or "", "description": "",
+         "args_schema": c.get("args_schema") or {"type": "object"},
+         "effect": {"default_class": c["klass"], "driving_args": c.get("driving") or [],
+                    "untrusted_fields": _untrusted_fields(c)}}
+        for name, c in tools.items()]})
+    response.headers["etag"] = etag
+    return {"node_id": node_id, "version": version,
+            "tools": {name: c["url"] for name, c in tools.items() if c.get("url")},
+            "manifests": bundle["manifests"]}
