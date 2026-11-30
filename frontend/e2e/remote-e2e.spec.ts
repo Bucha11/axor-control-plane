@@ -132,7 +132,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     plane.feed.push({ type: "result", ref: 1, ok: false, error: "clear-forged" });
     plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "unknown-id", id: "0000000000000000" }));
     plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "the-real-one", id: sync.id }));
-    await expect(page.getByTestId("sessions-toast")).toHaveText(["команда #1 не выполнена: the-real-one"]);
+    await expect(page.getByTestId("sessions-toast")).toHaveText(["command #1 failed: the-real-one"]);
 
     // nothing ever went to it in the clear
     for (const b of plane.sent) expect(b.type).toBe("sealed");
@@ -143,7 +143,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
       terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], id: "d-someone-else" }], sessions: [] });
     await storeKeys(page);
     await page.goto("/#/sessions");
-    await expect(page.getByTestId("host-revoked")).toContainText("ноутбук больше не перечисляет это устройство");
+    await expect(page.getByTestId("host-revoked")).toContainText("the laptop no longer lists this device");
     expect(await keyKept(page)).toBe(true);
     await page.reload();
     await expect(page.getByTestId("host-revoked")).toBeVisible();

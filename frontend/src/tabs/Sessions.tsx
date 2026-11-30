@@ -35,11 +35,11 @@ import { C, MONO, btn } from "../theme";
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
-  working: { label: "работает", color: C.steel },
-  waiting: { label: "ждёт вас", color: C.amber },
-  permission: { label: "ждёт разрешения", color: C.red },
-  ended: { label: "закончена", color: C.dim },
-  unknown: { label: "неизвестно", color: C.dim },
+  working: { label: "working", color: C.steel },
+  waiting: { label: "waits for you", color: C.amber },
+  permission: { label: "asks for permission", color: C.red },
+  ended: { label: "ended", color: C.dim },
+  unknown: { label: "unknown", color: C.dim },
 };
 
 export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
@@ -72,7 +72,7 @@ function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[
 }
 
 function errText(e: unknown): string {
-  return errorWords((e as Error | null)?.message ?? "запрос не прошёл");
+  return errorWords((e as Error | null)?.message ?? "the request failed");
 }
 
 function useMedia(query: string): boolean {
@@ -107,13 +107,13 @@ type Access =
   | { kind: "revoked" }
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
-const NOT_PAIRED = "это устройство не спарено с машиной — на ноутбуке: axor-wrap host pair";
-const REVOKED = "ноутбук больше не перечисляет это устройство — если доступ отозван там, спарьте заново";
-const DOWNGRADED = "плейн сообщает, что машина не шифрует; это устройство держит её ключ и шифрует как прежде. "
-  + "Если шифрование выключено на ноутбуке, забудьте ключ";
-const viewOnly = (id: string) => `только просмотр — права выдаются на ноутбуке: axor-wrap host devices grant ${id} control`;
+const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
+const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
+const DOWNGRADED = "the plane says the machine does not encrypt; this device holds its key and encrypts as before. "
+  + "If encryption was turned off on the laptop, forget the key";
+const viewOnly = (id: string) => `view only — rights are granted on the laptop: axor-wrap host devices grant ${id} control`;
 const noSpawn = (id: string) =>
-  `запуск новых сессий не разрешён этому устройству — на ноутбуке: axor-wrap host devices grant ${id} control --allow-spawn`;
+  `this device may not start new sessions — on the laptop: axor-wrap host devices grant ${id} control --allow-spawn`;
 
 function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
   revoked: Record<string, boolean>): Access {
@@ -135,7 +135,7 @@ function ForgetKey({ machineId }: { machineId: string }) {
   return (
     <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 10.5, marginLeft: 8 })}
       onClick={() => { setBusy(true); void forgetRemoteKey(machineId).finally(() => setBusy(false)); }}>
-      забыть ключ
+      forget key
     </button>
   );
 }
@@ -144,7 +144,7 @@ function ForgetKey({ machineId }: { machineId: string }) {
 function spawnBlocked(a: Access): string | null {
   switch (a.kind) {
     case "plain": return null;
-    case "loading": return "проверяю ключ этого устройства…";
+    case "loading": return "checking this device's key…";
     case "unpaired": return NOT_PAIRED;
     case "revoked": return REVOKED;
     case "paired": return a.rights !== "control" ? viewOnly(a.deviceId) : !a.allowSpawn ? noSpawn(a.deviceId) : null;
@@ -261,7 +261,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       void send(machine, { type: "history", session }, true).then((ok) => {
         if (live && !ok && historyWait.current === want) {
           historyWait.current = null;
-          setDetailError(new Error("не удалось попросить историю у машины"));
+          setDetailError(new Error("could not ask the machine for the history"));
           setDetailState("error");
         }
       });
@@ -272,7 +272,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         const s = h?.sessions.find((x) => x.id === session);
         // a session of an unrecognised profile has no chat to send
         if (s && !s.profile) { setDetailState("ready"); return; }
-        setDetailError(new Error(h && !h.online ? "машина офлайн" : "машина не прислала историю"));
+        setDetailError(new Error(h && !h.online ? "the machine is offline" : "the machine sent no history"));
         setDetailState("error");
       }, HISTORY_WAIT_MS);
       return () => { live = false; clearTimeout(t); if (historyWait.current === want) historyWait.current = null; };
@@ -311,7 +311,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         if (open && open.machine === machineId && open.session === frame.session) setScreen(frame.text);
         break;
       case "result":
-        if (!frame.ok) toast(`команда #${frame.ref} не выполнена: ${frame.error || "ошибка на машине"}`);
+        if (!frame.ok) toast(`command #${frame.ref} failed: ${frame.error || "error on the machine"}`);
         break;
     }
   }), [toast]);
@@ -354,7 +354,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
             <button onClick={() => navigate("sessions")} data-testid="sessions-back"
               style={btn({ alignSelf: "flex-start", marginBottom: 10, padding: "4px 10px" })}>
-              <ArrowLeft size={13} /> к списку
+              <ArrowLeft size={13} /> back to the list
             </button>
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{right}</div>
           </div>
@@ -366,7 +366,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
             border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel2, padding: 12 }}>
             {right ?? (
               <div style={{ margin: "auto", fontFamily: MONO, fontSize: 12, color: C.dim, textAlign: "center" }}>
-                выберите сессию слева или запустите новую
+                pick a session on the left or start a new one
               </div>
             )}
           </div>
@@ -383,7 +383,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
                 fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.5,
                 boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
               <span style={{ flex: 1 }}>{t.text}</span>
-              <button aria-label="закрыть" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
+              <button aria-label="close" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 0 }}>
                 <X size={14} />
               </button>
@@ -415,21 +415,21 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
   return (
     <div data-testid="sessions-list">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <div style={{ ...label, fontSize: 11 }}>СЕССИИ</div>
+        <div style={{ ...label, fontSize: 11 }}>SESSIONS</div>
         <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
           style={btn({ padding: "4px 10px", color: C.text })}>
-          <Plus size={13} /> Новая сессия
+          <Plus size={13} /> New session
         </button>
       </div>
       {feedDown && (
         <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
-          нет связи с плейном, переподключаюсь…
+          no connection to the plane, reconnecting…
         </div>
       )}
       {profiles.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="фильтр профилей">
+        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="profile filter">
           <button onClick={() => setProfile(null)} aria-pressed={profile === null} style={chip(profile === null)}>
-            Все
+            All
           </button>
           {profiles.map(([name, color]) => (
             <button key={name} onClick={() => setProfile(name)} aria-pressed={profile === name}
@@ -445,19 +445,19 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
         <div role="alert" className="flex items-center gap-2 flex-wrap"
           style={{ fontFamily: MONO, fontSize: 12, color: C.text, border: `1px solid ${C.red}`, borderRadius: 8,
             padding: "8px 10px", marginBottom: 10 }}>
-          <span style={{ flex: 1 }}>не удалось загрузить машины: {errText(error)}</span>
-          <button onClick={retry} style={btn({ padding: "3px 10px" })}>повторить</button>
+          <span style={{ flex: 1 }}>could not load the machines: {errText(error)}</span>
+          <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
         </div>
       )}
       {hosts == null && error == null && (
         <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
-          <Loader2 size={13} className="animate-spin" /> загрузка…
+          <Loader2 size={13} className="animate-spin" /> loading…
         </div>
       )}
       {hosts != null && hosts.length === 0 && (
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          Пока нет ни одной машины. Запустите на ноутбуке <span style={{ color: C.text }}>axor-wrap host</span>,
-          и его сессии появятся здесь.
+          No machines yet. Run <span style={{ color: C.text }}>axor-wrap host</span> on your laptop,
+          and its sessions show up here.
         </div>
       )}
       {(hosts ?? []).map((h) => {
@@ -469,17 +469,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
             <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
               <span style={{ width: 7, height: 7, borderRadius: 7, background: h.online ? C.green : C.dim }} />
               <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
-              {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>офлайн</span>}
+              {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
               {h.sealed && (
-                <span title="сквозное шифрование: плейн не видит содержимое" data-testid="host-sealed"
-                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· зашифровано</span>
+                <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
+                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· encrypted</span>
               )}
             </div>
             {a.kind === "paired" && (
               <div data-testid="host-rights" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, paddingLeft: 15,
                 marginBottom: 6, lineHeight: 1.5 }}>
-                права этого устройства: {a.rights === "control" ? "управление" : "просмотр"}
-                {a.rights === "control" && a.allowSpawn ? " + запуск" : ""}
+                this device's rights: {a.rights === "control" ? "control" : "view"}
+                {a.rights === "control" && a.allowSpawn ? " + start" : ""}
               </div>
             )}
             {blocked != null && (
@@ -498,12 +498,12 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
             )}
             {a.kind === "loading" && (
               <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, paddingLeft: 15 }}>
-                <Loader2 size={12} className="animate-spin" /> ключ устройства…
+                <Loader2 size={12} className="animate-spin" /> device key…
               </div>
             )}
             {blocked == null && a.kind !== "loading" && shown.length === 0 && (
               <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "нет сессий этого профиля" : "нет сессий"}
+                {h.sessions.length ? "no sessions of this profile" : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
@@ -522,7 +522,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
 
 const TERMINAL_LABEL: Record<string, string> = {
   wezterm: "WezTerm", tmux: "tmux", kitty: "kitty", iterm2: "iTerm2",
-  terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "своя команда",
+  terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "custom command",
 };
 
 export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
@@ -530,7 +530,7 @@ export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile
   return (
     <span style={{ border: `1px solid ${color}`, color: s.profile ? color : C.mut, borderRadius: 999,
       padding: "0 7px", fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap" }}>
-      {s.profile ?? "неизвестный профиль"}
+      {s.profile ?? "unknown profile"}
     </span>
   );
 }
@@ -568,7 +568,7 @@ function SessionRow({ s, offline, active, onOpen }: {
         {s.last_tool && (
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>· {s.last_tool}</span>
         )}
-        {offline && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· офлайн</span>}
+        {offline && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· offline</span>}
       </div>
     </button>
   );
@@ -577,11 +577,11 @@ function SessionRow({ s, offline, active, onOpen }: {
 // ── session view ─────────────────────────────────────────────────────────────
 
 const KEYS: { label: string; keys: RemoteKey[]; title: string }[] = [
-  { label: "Стоп", keys: ["esc"], title: "Esc" },
+  { label: "Stop", keys: ["esc"], title: "Esc" },
   { label: "Enter", keys: ["enter"], title: "Enter" },
-  { label: "Режим", keys: ["shift_tab"], title: "⇧Tab" },
-  { label: "↑", keys: ["up"], title: "стрелка вверх" },
-  { label: "↓", keys: ["down"], title: "стрелка вниз" },
+  { label: "Mode", keys: ["shift_tab"], title: "⇧Tab" },
+  { label: "↑", keys: ["up"], title: "arrow up" },
+  { label: "↓", keys: ["down"], title: "arrow down" },
   { label: "1", keys: ["1"], title: "1" },
   { label: "2", keys: ["2"], title: "2" },
   { label: "3", keys: ["3"], title: "3" },
@@ -606,8 +606,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const rightsOk = access.kind === "plain" || (access.kind === "paired" && access.rights === "control");
   const canDrive = canWatch && rightsOk;
   const readOnlyWhy = !session ? null
-    : !known ? "только чтение: профиль сессии не опознан, ввод и содержимое не передаются"
-    : !controllable ? "только чтение: сессия запущена не в поддерживаемом терминале"
+    : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
+    : !controllable ? "read only: the session runs in a terminal that is not supported"
     : access.kind === "paired" && !rightsOk ? viewOnly(access.deviceId)
     : null;
 
@@ -655,11 +655,11 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, padding: 8 }}>
         {state === "error" ? (
           <div role="alert" className="flex items-center gap-2 flex-wrap">
-            <span style={{ flex: 1, color: C.text }}>не удалось открыть сессию: {errText(error)}</span>
-            <button onClick={retry} style={btn({ padding: "3px 10px" })}>повторить</button>
+            <span style={{ flex: 1, color: C.text }}>could not open the session: {errText(error)}</span>
+            <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
           </div>
         ) : (
-          <span className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /> загрузка…</span>
+          <span className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /> loading…</span>
         )}
       </div>
     );
@@ -673,17 +673,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           <span style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{sessionTitle(session)}</span>
           <StatusBadge status={session.status} />
           <span style={{ flex: 1 }} />
-          <div role="group" aria-label="режим просмотра" className="flex" style={{ gap: 4 }}>
-            <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Чат</button>
+          <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
+            <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
             <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
-              style={chip(mode === "terminal")}>Терминал</button>
+              style={chip(mode === "terminal")}>Terminal</button>
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[session.agent] ?? session.agent}</span>
           <ProfileChip s={session} />
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
-            {host?.host ?? machineId}{host && !host.online ? " · офлайн" : ""}
+            {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}
           </span>
           <span title={session.cwd} style={{ fontFamily: MONO, fontSize: 11, color: C.dim, overflow: "hidden",
             textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{session.cwd}</span>
@@ -697,20 +697,20 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
             style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
-            <span style={{ flex: 1 }}>не удалось загрузить историю: {errText(error)}</span>
-            <button onClick={retry} style={btn({ padding: "3px 10px" })}>повторить</button>
+            <span style={{ flex: 1 }}>could not load the history: {errText(error)}</span>
+            <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
           </div>
         )}
         {mode === "chat" ? (
           <>
             {state === "loading" && events.length === 0 && (
               <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
-                <Loader2 size={13} className="animate-spin" /> загрузка…
+                <Loader2 size={13} className="animate-spin" /> loading…
               </span>
             )}
             {state !== "loading" && events.length === 0 && (
               <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
-                {known ? "сообщений пока нет" : "содержимое сессии неопознанного профиля не передаётся"}
+                {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 6 }}>
@@ -721,12 +721,12 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           <>
             {!canWatch && screen == null && (
               <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 8 }}>
-                экран недоступен для этой сессии
+                no screen for this session
               </div>
             )}
             {canWatch && screen == null && (
               <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
-                <Loader2 size={13} className="animate-spin" /> жду экран…
+                <Loader2 size={13} className="animate-spin" /> waiting for the screen…
               </span>
             )}
             {screen != null && (
@@ -759,8 +759,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <div className="flex items-end" style={{ gap: 6 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
-            placeholder={canDrive ? (desktop ? "сообщение агенту (Enter — отправить, Shift+Enter — новая строка)"
-              : "сообщение агенту") : "ввод недоступен"}
+            placeholder={canDrive ? (desktop ? "message to the agent (Enter — send, Shift+Enter — new line)"
+              : "message to the agent") : "input unavailable"}
             rows={narrow ? 2 : 3} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -773,7 +773,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             disabled={!canDrive || sending || !text.trim()}
             style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
               opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
-            {sending ? <Loader2 size={13} className="animate-spin" /> : null} Отправить
+            {sending ? <Loader2 size={13} className="animate-spin" /> : null} Send
           </button>
         </div>
       </div>
@@ -809,7 +809,7 @@ function EventRow({ e }: { e: RemoteEvent }) {
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         {e.role === "tool_result" && <span style={{ flexShrink: 0 }}>↳</span>}
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-          {e.role === "tool_result" && !firstLine ? (e.is_error ? "ошибка" : "результат") : firstLine}
+          {e.role === "tool_result" && !firstLine ? (e.is_error ? "error" : "result") : firstLine}
           {!open && more ? " …" : ""}
         </span>
       </button>
@@ -880,22 +880,22 @@ function NewSession({ hosts, send, access }: {
   const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
   return (
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
-      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>Новая сессия</div>
+      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
       {online.length === 0 ? (
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          Нет машин в сети. Запустите <span style={{ color: C.text }}>axor-wrap host</span> на ноутбуке.
+          No machines online. Run <span style={{ color: C.text }}>axor-wrap host</span> on your laptop.
         </div>
       ) : (
         <>
           <label style={row}>
-            <span style={label}>МАШИНА</span>
+            <span style={label}>MACHINE</span>
             <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)} style={field}>
               {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{h.host || h.machine_id}</option>)}
             </select>
           </label>
           <div style={row}>
-            <span style={label}>АГЕНТ</span>
-            <div className="flex gap-1.5" role="group" aria-label="агент">
+            <span style={label}>AGENT</span>
+            <div className="flex gap-1.5" role="group" aria-label="agent">
               {(["claude-code", "codex"] as RemoteAgent[]).map((a) => (
                 <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
                   {AGENT_LABEL[a]}
@@ -904,7 +904,7 @@ function NewSession({ hosts, send, access }: {
             </div>
           </div>
           <label style={row}>
-            <span style={label}>ПАПКА</span>
+            <span style={label}>FOLDER</span>
             <input value={cwd} onChange={(e) => setCwd(e.target.value)} list="remote-cwds"
               placeholder="/Users/me/src/project" style={field} data-testid="new-session-cwd" />
             <datalist id="remote-cwds">
@@ -912,26 +912,26 @@ function NewSession({ hosts, send, access }: {
             </datalist>
           </label>
           <label style={row}>
-            <span style={label}>ПРОФИЛЬ</span>
+            <span style={label}>PROFILE</span>
             <select value={profile} onChange={(e) => setProfile(e.target.value)} style={field}>
-              <option value={DEFAULT_PROFILE}>по умолчанию</option>
+              <option value={DEFAULT_PROFILE}>default</option>
               {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
           {(chosen?.terminals?.length ?? 0) > 0 && (
             <label style={row}>
-              <span style={label}>ТЕРМИНАЛ</span>
+              <span style={label}>TERMINAL</span>
               <select value={terminal} onChange={(e) => setTerminal(e.target.value)} style={field}
                 data-testid="new-session-terminal">
-                <option value="">как обычно (решает машина)</option>
+                <option value="">as usual (the machine decides)</option>
                 {chosen!.terminals!.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
               </select>
             </label>
           )}
           <label style={row}>
-            <span style={label}>ПРОМПТ</span>
+            <span style={label}>PROMPT</span>
             <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-              placeholder="что сделать (можно оставить пустым)" style={{ ...field, resize: "vertical" }}
+              placeholder="what to do (may be left empty)" style={{ ...field, resize: "vertical" }}
               data-testid="new-session-prompt" />
           </label>
           {blocked && (
@@ -944,9 +944,9 @@ function NewSession({ hosts, send, access }: {
             <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!cwd.trim() || busy || !!blocked}
               style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
                 opacity: !cwd.trim() || blocked ? 0.4 : 1 })}>
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Запустить
+              {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Start
             </button>
-            <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Отмена</button>
+            <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
           {refused && (
             <div data-testid="new-session-refused" role="alert"
@@ -956,7 +956,7 @@ function NewSession({ hosts, send, access }: {
           )}
           {done && (
             <div style={{ fontFamily: MONO, fontSize: 12, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              Команда отправлена. Сессия появится в списке, когда машина её запустит.
+              Command sent. The session shows up in the list once the machine starts it.
             </div>
           )}
         </>
@@ -996,10 +996,10 @@ function PairScreen({ query }: { query: Record<string, string> }) {
     setProblem(null);
     void (async () => {
       try {
-        if (!machineId || !hostPub || !code) throw new Error("в ссылке нет машины, ключа или кода — отсканируйте QR заново");
+        if (!machineId || !hostPub || !code) throw new Error("the link has no machine, key or code — scan the QR again");
         try { remoteCrypto.rawPub(hostPub); }
-        catch { throw new Error("ключ машины в ссылке повреждён — отсканируйте QR заново"); }
-        if (!remoteCrypto.supported()) throw new Error("этот браузер не может хранить ключи (нет IndexedDB или WebCrypto)");
+        catch { throw new Error("the machine's key in the link is damaged — scan the QR again"); }
+        if (!remoteCrypto.supported()) throw new Error("this browser cannot keep keys (no IndexedDB or WebCrypto)");
         const d = await remoteCrypto.ensureDevice();
         const s = await remoteCrypto.sas(hostPub, d.pub);
         if (!live) return;
@@ -1046,7 +1046,7 @@ function PairScreen({ query }: { query: Record<string, string> }) {
         }
         fails = 0;
         if ((st.machine_id && st.machine_id !== machineId) || (st.device_id && st.device_id !== device.id)) {
-          throw new Error("плейн ответил про другое спаривание");
+          throw new Error("the plane answered about another pairing");
         }
         status = st.status;
         if (status === "pending" && Date.now() - started < 500) await sleep(1000, c.signal);
@@ -1076,16 +1076,16 @@ function PairScreen({ query }: { query: Record<string, string> }) {
   const busy = phase === "sending" || phase === "waiting" || phase === "deriving";
   return (
     <div data-testid="sessions-pair" style={{ maxWidth: 520, margin: "0 auto", fontFamily: MONO }}>
-      <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Спарить это устройство с машиной</div>
+      <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Pair this device with a machine</div>
       <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
-        После спаривания ноутбук шифрует сессии для этого устройства; плейн пересылает их, но не может прочитать.
+        Once paired, the laptop encrypts sessions for this device; the plane passes them on but cannot read them.
       </div>
-      <div style={{ ...label, marginBottom: 4 }}>МАШИНА</div>
+      <div style={{ ...label, marginBottom: 4 }}>MACHINE</div>
       <div data-testid="pair-machine" style={{ fontSize: 13, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
         {machineId || "—"}
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
-        <span style={label}>НАЗВАНИЕ УСТРОЙСТВА</span>
+        <span style={label}>DEVICE NAME</span>
         <input value={deviceLabel} onChange={(e) => setDeviceLabel(e.target.value)} maxLength={PAIR_LABEL_MAX} disabled={busy}
           data-testid="pair-label" style={field} />
       </label>
@@ -1095,35 +1095,35 @@ function PairScreen({ query }: { query: Record<string, string> }) {
           <div data-testid="pair-sas" style={{ fontSize: 40, letterSpacing: "0.12em", color: C.text, fontWeight: 700 }}>
             {sasText}
           </div>
-          <div style={{ fontSize: 12, color: C.amber, marginTop: 6 }}>сверьте с ноутбуком</div>
+          <div style={{ fontSize: 12, color: C.amber, marginTop: 6 }}>compare with the laptop</div>
           <div style={{ fontSize: 11, color: C.dim, marginTop: 4, lineHeight: 1.5 }}>
-            подтверждайте на ноутбуке, только если там тот же код
+            confirm on the laptop only if it shows the same code
           </div>
         </div>
       )}
       {phase === "prepare" && (
         <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>
-          <Loader2 size={13} className="animate-spin" /> готовлю ключи…
+          <Loader2 size={13} className="animate-spin" /> preparing keys…
         </div>
       )}
       {(phase === "ready" || busy) && (
         <button data-testid="pair-submit" onClick={() => void pair()} disabled={busy}
           style={btn({ color: C.text, borderColor: C.steel, padding: "8px 16px" })}>
-          {busy ? <Loader2 size={13} className="animate-spin" /> : null} Спарить
+          {busy ? <Loader2 size={13} className="animate-spin" /> : null} Pair
         </button>
       )}
       <div data-testid="pair-status" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 12 }}>
-        {phase === "sending" && <span style={{ color: C.mut }}>отправляю запрос…</span>}
-        {phase === "waiting" && <span style={{ color: C.mut }}>ждём подтверждения на ноутбуке…</span>}
-        {phase === "deriving" && <span style={{ color: C.mut }}>сохраняю ключ…</span>}
-        {phase === "done" && <span style={{ color: C.green }}>спарено</span>}
-        {phase === "rejected" && <span style={{ color: C.red }}>на ноутбуке отказали в спаривании</span>}
+        {phase === "sending" && <span style={{ color: C.mut }}>sending the request…</span>}
+        {phase === "waiting" && <span style={{ color: C.mut }}>waiting for the laptop to confirm…</span>}
+        {phase === "deriving" && <span style={{ color: C.mut }}>saving the key…</span>}
+        {phase === "done" && <span style={{ color: C.green }}>paired</span>}
+        {phase === "rejected" && <span style={{ color: C.red }}>the laptop declined the pairing</span>}
         {phase === "expired" && (
-          <span style={{ color: C.red }}>запрос истёк — запустите на ноутбуке axor-wrap host pair и отсканируйте новый QR</span>
+          <span style={{ color: C.red }}>the request expired — run axor-wrap host pair on the laptop and scan the new QR</span>
         )}
         {phase === "error" && problem && <span style={{ color: C.red }}>{problem}</span>}
       </div>
-      <button onClick={() => navigate("sessions")} style={btn({ padding: "6px 12px", marginTop: 14 })}>к сессиям</button>
+      <button onClick={() => navigate("sessions")} style={btn({ padding: "6px 12px", marginTop: 14 })}>back to sessions</button>
     </div>
   );
 }

@@ -164,7 +164,7 @@ function nextSendN(machineId: string): number {
 /** One command for the machine, sealed `d2h` under the pair key. */
 export async function seal(machineId: string, message: unknown): Promise<SealedDown> {
   const rec = await loadMachine(machineId);
-  if (!rec) throw new Error("это устройство не спарено с машиной");
+  if (!rec) throw new Error("this device is not paired with the machine");
   const n = nextSendN(machineId);
   const { nonce, ct } = await core.sealWith(rec.key, "d2h", machineId, rec.deviceId, n, message);
   return { type: "sealed", from: rec.deviceId, n, nonce, ct };
