@@ -763,7 +763,7 @@ test("a sign-up from the header says so and goes on to Connect (QA-036)", async 
   await setConnection(page, { mode: "none" });
   await goHash(page, "home");
   await page.getByRole("button", { name: "sign in", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "sign in" });
+  const dialog = page.getByTestId("sign-in-screen");
   await dialog.getByRole("button", { name: "new? create a workspace" }).click();
   await dialog.getByLabel("email").fill("ada@acme.io");
   await dialog.getByLabel("password").fill("correct horse");
@@ -788,8 +788,8 @@ test("the header's sign-in panel opens on log in, its buttons one line each (QA-
   // the guest session is in: the case that used to open on "create workspace"
   await page.waitForFunction(() => (sessionStorage.getItem("axor-app") ?? "").includes("gs_e2e_guest_token"));
   await page.getByRole("button", { name: "sign in", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "sign in" });
-  await expect(dialog.getByText("SIGN IN", { exact: true })).toBeVisible();
+  const dialog = page.getByTestId("sign-in-screen");
+  await expect(page).toHaveURL(/#\/signin/);
   await expect(dialog.getByRole("button", { name: "log in", exact: true })).toBeVisible();
   const oneLine = async () => {
     for (const b of await dialog.locator("form button").all()) {

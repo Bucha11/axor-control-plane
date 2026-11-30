@@ -79,7 +79,10 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
   // signed in with guest work behind: claim all of it
   useEffect(() => {
     if (!apiToken || isGuestToken(apiToken) || !refreshToken || guestTokens.length === 0) return;
-    const tokens = [...guestTokens];
+    // what is still unclaimed now, not what this render saw: an effect run
+    // twice (a fresh mount after the sign-in screen) claimed the same work twice
+    const tokens = [...useApp.getState().guestTokens];
+    if (!tokens.length) return;
     useApp.getState().clearGuests();
     void Promise.all(tokens.map((t) => api.claimGuest(t).catch(() => null))).then((results) => {
       void noteGuestsClaimed(tokens.filter((_, i) => results[i]?.claimed));

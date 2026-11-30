@@ -75,11 +75,13 @@ test.describe("shell", () => {
     await expect(page.getByLabel("email")).toHaveCount(0);
     // ...and signing in is not a trip to Settings.
     await page.getByRole("button", { name: "sign in", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "sign in" });
-    await expect(dialog.getByLabel("email")).toBeVisible();
-    await expect(dialog.getByLabel("password")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(dialog).toHaveCount(0);
+    // ...and it is a screen of its own, with a way back
+    const screen = page.getByTestId("sign-in-screen");
+    await expect(page).toHaveURL(/#\/signin/);
+    await expect(screen.getByLabel("email")).toBeVisible();
+    await expect(screen.getByLabel("password")).toBeVisible();
+    await screen.getByRole("button", { name: "← back" }).click();
+    await expect(screen).toHaveCount(0);
   });
 
   test("with auth off (a local run) there is no sign-in to offer", async ({ page }) => {

@@ -7,7 +7,7 @@
 import { useEffect, useState } from "react";
 import { guestRetryAfter, sessionSettled, tabSignedOut } from "../api";
 import { navigate } from "../router";
-import { useApp } from "../store";
+import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
 import { IdentityLogin, TokenFold } from "../tabs/Settings";
 import AuthReturn from "./AuthReturn";
@@ -39,17 +39,22 @@ export function goSignIn(next?: string, signup = false): void {
 // `next`: where to go once signed in (#/signin?next=…), a new workspace too;
 // `onSignedUp`: a new workspace was made, with nowhere to go back to
 export default function SignIn({ next, signup = false, onSignedUp }: {
-  next?: string; signup?: boolean; onSignedUp?: () => void;
+  next?: string; signup?: boolean; onSignedUp?: (next?: string) => void;
 }) {
   const sessionEnded = useApp((s) => s.sessionEnded);
   const email = useApp((s) => s.identityEmail);
+  const apiToken = useApp((s) => s.apiToken);
+  const guest = !email && isGuestToken(apiToken);
   // signed in (here, or already): on to where the person was going. Only on
   // #/signin: a phone shows this screen on any route, and leaves it by itself
   const onRoute = window.location.hash.startsWith("#/signin");
+  // a new workspace: the app says so and takes it on (to Connect, or back to
+  // Pricing when that is where the person was buying a plan)
+  const [madeWorkspace, setMadeWorkspace] = useState(false);
   useEffect(() => {
-    // read now, not at render: a sign-up has already gone on to Connect
-    if (email && window.location.hash.startsWith("#/signin")) navigate(next || "home");
-  }, [email, next]);
+    // read now, not at render: a sign-up has already gone on
+    if (email && !madeWorkspace && window.location.hash.startsWith("#/signin")) navigate(next || "home");
+  }, [email, next, madeWorkspace]);
   return (
     <div data-testid="sign-in-screen" style={{ minHeight: "100vh", background: C.bg, color: C.text,
       fontFamily: "Inter, system-ui, sans-serif",
@@ -59,8 +64,15 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
         {typeof sessionEnded === "string" && (
           <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>{sessionEnded}</div>
         )}
+        {guest && (
+          <div data-testid="sign-in-guest" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 16 }}>
+            You are working as a guest: nothing is kept after the session ends. Sign up free —
+            your runs, agents and incidents move into the new workspace.
+          </div>
+        )}
         <AuthReturn />
-        <IdentityLogin initialMode={signup ? "signup" : "login"} onSignedUp={next ? undefined : onSignedUp} />
+        <IdentityLogin initialMode={signup ? "signup" : "login"}
+          onSignedUp={() => { setMadeWorkspace(true); onSignedUp?.(next); }} />
         <TokenFold />
         {onRoute && (
           <button onClick={() => navigate(next || "home")} style={{ background: "none", border: "none",

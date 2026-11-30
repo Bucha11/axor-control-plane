@@ -60,7 +60,7 @@ import Sessions from "./tabs/Sessions";
 import Inbox, { useInboxCount } from "./tabs/Inbox";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
-import SignIn, { useSignedOut } from "./components/SignIn";
+import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 import { isStandalone } from "./pwa";
 
 // Governance first: the product is the policy membrane between an agent and its
@@ -228,7 +228,11 @@ export default function App() {
   const firstVisit = (key === "home" && !isConnected(mode) && !lookedAround) || key === "invite";
   // here, not in the header: the header is another one on the page it goes to
   const [welcome, setWelcome] = useState(false);
-  const signedUp = () => { setWelcome(true); navigate("connect"); };
+  // a new workspace goes on to Connect — or back to Pricing, where it was buying a plan
+  const signedUp = (next?: string) => {
+    setWelcome(true);
+    if (next?.startsWith("pricing")) window.location.hash = `#/${next}`; else navigate("connect");
+  };
 
   // A wide screen gets the navigation as a sidebar: the sections and, under
   // Agents, its views — instead of a row of sections plus a row of views on
@@ -887,6 +891,8 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
       <button
         onClick={() => {
           if (!open && guest) track("signup_prompt_shown", "header");
+          // signing in is its own screen, not a form under the header
+          if (!email) { goSignIn(undefined, late); return; }
           setOpen((v) => !v);
         }}
         aria-expanded={open}
