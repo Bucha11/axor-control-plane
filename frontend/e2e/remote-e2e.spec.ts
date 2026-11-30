@@ -175,4 +175,36 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     plane.feed.push(await sealed({ type: "sessions", sessions: [session("fresh")], terminals: ["tmux"] }));
     await expect(page.getByTestId("session-row-fresh")).toBeVisible();
   });
+
+  test("a refused new session is said in the form, matched by its id, until the form changes (QA-518)", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+      terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-cwd").fill("/home/me/api");
+    const before = plane.sent.length;
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(before)) if ((await opened(b as never)).type === "spawn") return true;
+      return false;
+    }).toBe(true);
+    let spawn: { id: string } | null = null;
+    for (const b of plane.sent.slice(before)) {
+      const c = await opened(b as never);
+      if (c.type === "spawn") spawn = c;
+    }
+    // another command's refusal is not this one's
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "not-this-one", id: "0000000000000000" }));
+    plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, error: "no such folder", id: spawn!.id }));
+    const refused = page.getByTestId("new-session-refused");
+    await expect(refused).toContainText("no such folder");
+    await expect(refused).not.toContainText("not-this-one");
+    await expect(page.getByText("Команда отправлена")).toHaveCount(0);
+    // still there after the toast is gone
+    await expect(page.getByTestId("sessions-toast")).toHaveCount(0, { timeout: 15_000 });
+    await expect(refused).toBeVisible();
+    // changing the form clears it
+    await page.getByTestId("new-session-cwd").fill("/home/me/web");
+    await expect(refused).toHaveCount(0);
+  });
 });

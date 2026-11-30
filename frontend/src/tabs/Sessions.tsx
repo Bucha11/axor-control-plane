@@ -26,7 +26,7 @@ import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+  answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -97,7 +97,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 const BACKOFF = [1000, 2000, 5000];
 
 /** Sends one command; to a sealed machine it goes sealed. `quiet`: no toast. */
-type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<boolean>;
+type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
 
 /** What this browser may do on a machine. */
 type Access =
@@ -837,6 +837,18 @@ function NewSession({ hosts, send, access }: {
   const [terminal, setTerminal] = useState("");     // "" = the machine decides
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  // the spawn sent, and the machine's refusal of it (QA-518: only a toast
+  // said so, gone in seconds, while the form still said "sent")
+  const [sent, setSent] = useState<{ machine: string; cmd: SentCommand } | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  useEffect(() => onRemoteFrame((machine, frame) => {
+    if (frame.type === "result" && !frame.ok && sent && machine === sent.machine && answers(frame, sent.cmd)) {
+      setRefused(frame.error || "the machine did not say why");
+      setDone(false);
+    }
+  }), [sent]);
+  // a refusal stays until the form is changed (or closed)
+  useEffect(() => setRefused(null), [machineId, agent, cwd, profile, prompt, terminal]);
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
@@ -857,7 +869,12 @@ function NewSession({ hosts, send, access }: {
       terminal: terminal || null,
     });
     setBusy(false);
-    if (ok) { setDone(true); setPrompt(""); }
+    if (ok) {
+      setDone(true);
+      setRefused(null);
+      setPrompt("");
+      setSent({ machine: chosen.machine_id, cmd: ok });
+    }
   };
 
   const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
@@ -931,6 +948,12 @@ function NewSession({ hosts, send, access }: {
             </button>
             <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Отмена</button>
           </div>
+          {refused && (
+            <div data-testid="new-session-refused" role="alert"
+              style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
+              The machine did not start the session: {refused}
+            </div>
+          )}
           {done && (
             <div style={{ fontFamily: MONO, fontSize: 12, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
               Команда отправлена. Сессия появится в списке, когда машина её запустит.
