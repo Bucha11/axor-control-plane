@@ -609,7 +609,6 @@ export default function ConfigBuilder() {
                     setScanError(null);
                     applyConfig(cfg);
                     setStage("build");
-                    setSplit(true);
                   } catch (err) {
                     setScanError(`that config can't be read: ${(err as Error).message.replace(/^\d+\s*/, "")}`);
                   }
