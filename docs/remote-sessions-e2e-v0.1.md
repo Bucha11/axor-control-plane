@@ -186,6 +186,7 @@ Push-уведомления ноутбук шифрует тем же ключо
 - `GET …/pairings` (ноутбук) → `{"requests": [{pairing_id, device_id,
   device_pub, label, proof}]}` — ждущие решения.
 - `POST …/pairings/{id}/decision` (ноутбук) `{"status": "approved" | "rejected"}`.
+  Только ключ ноутбука (или master в dev): человек из браузера получает 403.
 - `GET /v1/remote/feed?device=<device_id>&after=&wait=` — как в v0.1, но
   `sealed` кадры только с `to == device`.
 - `POST …/send` принимает `{"type": "sealed", "from", "n", "nonce", "ct"}`.
