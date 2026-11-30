@@ -13,7 +13,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from axor_backend.push import TOPICS, new_device_id
+from axor_backend.push import TOPICS, new_device_id, push_endpoint_ok
 from axor_backend.routers.machines_api import _owner
 
 router = APIRouter(prefix="/v1/notifications/push", tags=["push"])
@@ -61,9 +61,9 @@ async def key(request: Request) -> dict:
 async def register(body: dict, request: Request) -> dict:
     p = _person(request)
     endpoint, keys = body.get("endpoint"), body.get("keys") or {}
-    if not isinstance(endpoint, str) or not endpoint.startswith("https://") \
-            or len(endpoint) > 1000:
-        raise HTTPException(400, "endpoint is the push service's https:// address")
+    if not isinstance(endpoint, str) or len(endpoint) > 1000 or not push_endpoint_ok(endpoint):
+        raise HTTPException(400, "endpoint is the https:// address of a browser's push "
+                                 "service (Google, Mozilla, Apple, Microsoft)")
     p256dh, auth = keys.get("p256dh"), keys.get("auth")
     if not isinstance(p256dh, str) or not _B64.match(p256dh) or not 80 <= len(p256dh) <= 100:
         raise HTTPException(400, "keys.p256dh is the browser's P-256 key, base64url")

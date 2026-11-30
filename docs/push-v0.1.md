@@ -35,7 +35,11 @@ worker в браузере. Плейн и push-сервис (Google, Apple, Mozi
 - `POST …/push/devices` тело
   `{"endpoint", "keys": {"p256dh", "auth"}, "label", "remote_device": "d-…" | null, "topics": ["sessions","agents","prod"]}`
   → `201 {"id": "pd-…"}`. Повтор с тем же `endpoint` обновляет запись.
-  Endpoint должен быть `https://`.
+  Endpoint должен быть `https://` адресом push-сервиса браузера
+  (`fcm.googleapis.com`, `android.googleapis.com`, `*.push.services.mozilla.com`,
+  `*.notify.windows.com`, `web.push.apple.com`, `*.push.apple.com`), иначе 400.
+  Перед каждой отправкой адрес проверяется снова, и хост должен разрешаться в
+  публичный адрес; редиректы не выполняются.
 - `GET …/push/devices` → `{"devices": [{"id", "label", "topics", "remote_device", "created_ts", "last_ok_ts"}]}` (только свои, без ключей и endpoint).
 - `PUT …/push/devices/{id}` `{"topics": [...], "label"?}`.
 - `POST …/test` → push `kind: "test"`.

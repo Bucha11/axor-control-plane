@@ -26,6 +26,9 @@ pytest.importorskip("jwt")
 http_ece = pytest.importorskip("http_ece")
 
 
+FCM = "https://fcm.googleapis.com/fcm/send"
+
+
 def b64e(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -38,7 +41,7 @@ class Browser:
     """A push subscription: the keys a browser hands out, and the means to
     open what is pushed to it."""
 
-    def __init__(self, endpoint: str = "https://push.example/sub/1") -> None:
+    def __init__(self, endpoint: str = f"{FCM}/sub/1") -> None:
         self.key = ec.generate_private_key(ec.SECP256R1())
         self.auth = os.urandom(16)
         self.endpoint = endpoint
@@ -87,7 +90,7 @@ def _verify_vapid(header: str, endpoint: str, public_b64: str) -> dict:
     pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b64d(public_b64))
     pub.verify(der, f"{head}.{body}".encode(), ec.ECDSA(hashes.SHA256()))
     claims = json.loads(b64d(body))
-    assert claims["aud"] == "https://push.example"
+    assert claims["aud"] == "https://fcm.googleapis.com"
     return claims
 
 
@@ -167,7 +170,7 @@ async def test_workspace_alerts_reach_devices_that_want_them_once(
     ada, _ = await _developer(client, priv, "ada")
     bob, _ = await _developer(client, priv, "bob")
     service = await _wire(client)
-    a, b = Browser("https://push.example/a"), Browser("https://push.example/b")
+    a, b = Browser(f"{FCM}/a"), Browser(f"{FCM}/b")
     await client.post("/v1/notifications/push/devices", headers=ada, json=a.subscription())
     await client.post("/v1/notifications/push/devices", headers=bob,
                       json={**b.subscription(), "topics": ["sessions"]})
@@ -175,7 +178,7 @@ async def test_workspace_alerts_reach_devices_that_want_them_once(
     await notifier.emit("node_stale", "checkout-agent", {})
     await notifier.emit("node_stale", "checkout-agent", {})        # debounced
     await _app(client).state.push.drain()
-    assert [u for u, _, _ in service.got] == ["https://push.example/a"]
+    assert [u for u, _, _ in service.got] == [f"{FCM}/a"]
     msg = a.open(service.got[0][1])
     assert (msg["kind"], msg["title"]) == ("node_stale", "Axor · checkout-agent")
 
@@ -185,7 +188,7 @@ async def test_a_sealed_session_notice_reaches_only_the_paired_browser(
     ada, key = await _developer(client, priv, "ada")
     await _machine(client, key)
     service = await _wire(client)
-    paired, other = Browser("https://push.example/p"), Browser("https://push.example/o")
+    paired, other = Browser(f"{FCM}/p"), Browser(f"{FCM}/o")
     await client.post("/v1/notifications/push/devices", headers=ada,
                       json={**paired.subscription(), "remote_device": "d-0123456789abcdef"})
     await client.post("/v1/notifications/push/devices", headers=ada, json=other.subscription())
@@ -209,3 +212,44 @@ async def test_a_sealed_session_notice_reaches_only_the_paired_browser(
     assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=ada, json={
         "device": "d-0123456789abcdef", "kind": "session_waiting", "sealed": sealed})
     ).status_code in (403, 404)
+
+
+# ── where the plane posts ────────────────────────────────────────────────────
+@pytest.mark.parametrize("endpoint", [
+    "https://127.0.0.1/x", "https://localhost/x", "https://169.254.169.254/latest",
+    "https://10.0.0.5/push", "https://push.example/x", "https://fcm.googleapis.com.evil.io/x",
+    "https://fcm.googleapis.com:8443/x", "https://user@fcm.googleapis.com/x",
+    "http://fcm.googleapis.com/fcm/send/x", "https://storage.googleapis.com/x"])
+async def test_an_endpoint_that_is_not_a_push_service_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey, endpoint: str) -> None:  # noqa: F811
+    ada, _ = await _developer(client, priv, "ada")
+    r = await client.post("/v1/notifications/push/devices", headers=ada,
+                          json={**Browser(endpoint).subscription()})
+    assert r.status_code == 400, endpoint
+
+
+def test_the_known_push_services_are_let_through() -> None:
+    for url in (f"{FCM}/abc", "https://updates.push.services.mozilla.com/wpush/v2/x",
+                "https://wns2-par02p.notify.windows.com/w/?token=x",
+                "https://web.push.apple.com/QGx", "https://api.push.apple.com/x"):
+        assert push_mod.push_endpoint_ok(url), url
+
+
+async def test_a_stored_endpoint_is_checked_again_before_each_send(
+        client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """A row that predates the check, or a push host that now resolves inside
+    the network: nothing is posted."""
+    import socket
+
+    service = await _wire(client)
+    p = _app(client).state.push
+    browser = Browser("https://push.example/old")
+    await p.to_device({"id": "pd-1", **browser.subscription(),
+                       "p256dh": browser.subscription()["keys"]["p256dh"],
+                       "auth": browser.subscription()["keys"]["auth"]}, {"kind": "test"})
+    assert service.got == []
+
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, 1, 6, "", ("127.0.0.1", 443))])
+    with pytest.raises(Exception, match="private network"):
+        await push_mod._default_post(f"{FCM}/x", b"", {})  # noqa: SLF001

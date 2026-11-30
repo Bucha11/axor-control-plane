@@ -12,6 +12,10 @@ clear, contentless title around it and the service worker opens the rest.
 
 Delivery is off the caller's path, at most ATTEMPTS tries; a subscription the
 push service says is gone (404/410) is removed.
+
+The plane posts only to the push services browsers use (PUSH_HOSTS), checked
+when a device is registered and again before each send, where the host must
+also resolve to a public address; redirects are not followed.
 """
 from __future__ import annotations
 
@@ -36,6 +40,11 @@ TTL_S = 6 * 3600
 MAX_PAYLOAD = 3000
 DEBOUNCE_S = 300.0
 SETTING_KEY = "push_vapid"
+# Where browsers' subscriptions point: FCM (Chrome, Edge, Android), Mozilla,
+# Windows (WNS), Apple. "*." is any name under it.
+PUSH_HOSTS = ("fcm.googleapis.com", "android.googleapis.com",
+              "updates.push.services.mozilla.com", "*.push.services.mozilla.com",
+              "*.notify.windows.com", "web.push.apple.com", "*.push.apple.com")
 
 Post = Callable[[str, bytes, dict[str, str]], Awaitable[int]]
 
@@ -46,6 +55,19 @@ def b64e(data: bytes) -> str:
 
 def b64d(text: str) -> bytes:
     return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
+
+
+def push_endpoint_ok(url: str) -> bool:
+    """An https:// address of a known push service, on its default port."""
+    try:
+        u = urlparse(url)
+        port = u.port
+    except ValueError:
+        return False
+    host = (u.hostname or "").lower()
+    if u.scheme != "https" or u.username or u.password or port not in (None, 443):
+        return False
+    return any(host == h or (h.startswith("*.") and host.endswith(h[1:])) for h in PUSH_HOSTS)
 
 
 # ── VAPID ────────────────────────────────────────────────────────────────────
@@ -94,7 +116,11 @@ def encrypt(payload: bytes, p256dh: str, auth: str) -> bytes:
 async def _default_post(url: str, body: bytes, headers: dict[str, str]) -> int:
     import httpx
 
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    from axor_backend.notifications import check_webhook_url
+
+    # what the push host resolves to now, not when it was registered
+    await asyncio.to_thread(check_webhook_url, url, True)
+    async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
         resp = await client.post(url, content=body, headers=headers)
         return resp.status_code
 
@@ -171,6 +197,11 @@ class Push:
 
     # ── one delivery ─────────────────────────────────────────────────────────
     async def _deliver(self, device: dict[str, Any], message: dict[str, Any]) -> None:
+        from axor_backend.notifications import WebhookRefused
+
+        if not push_endpoint_ok(device["endpoint"]):
+            _log.warning("push to %s refused: not a known push service", device["id"])
+            return
         body = json.dumps({"v": 1, **message}, ensure_ascii=False,
                           separators=(",", ":")).encode()
         if len(body) > MAX_PAYLOAD:
@@ -194,6 +225,9 @@ class Push:
         for attempt in range(ATTEMPTS):
             try:
                 status = await self._post(device["endpoint"], data, headers)
+            except WebhookRefused as exc:
+                _log.warning("push to %s refused: %s", device["id"], exc)
+                return
             except Exception as exc:  # noqa: BLE001
                 status, why = 0, str(exc)
             else:
