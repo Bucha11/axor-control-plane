@@ -1,0 +1,71 @@
+// Signing in is a screen of its own (#/signin), not a form inside Settings:
+// nothing in Settings applies until someone is signed in. On a phone (or in
+// the installed app), signed out, it is the whole app: the header's sign-in,
+// the "this tab is signed out" banner, every panel's "you are signed out" and
+// the bottom bar said the same thing four times, and "tab" means nothing in
+// an installed app.
+import { useEffect, useState } from "react";
+import { guestRetryAfter, sessionSettled, tabSignedOut } from "../api";
+import { navigate } from "../router";
+import { useApp } from "../store";
+import { C, MONO } from "../theme";
+import { IdentityLogin, TokenFold } from "../tabs/Settings";
+import AuthReturn from "./AuthReturn";
+import { Brand } from "./Brand";
+
+/** The plane needs a sign-in and nobody is signed in here (no guest either). */
+export function useSignedOut(): boolean {
+  const apiToken = useApp((s) => s.apiToken);
+  const [out, setOut] = useState(false);
+  useEffect(() => {
+    if (apiToken) { setOut(false); return; }
+    let alive = true;
+    void sessionSettled().then(() => {
+      // a refused guest waits for its turn on the app's own screens
+      if (alive) setOut(tabSignedOut() && !guestRetryAfter());
+    });
+    return () => { alive = false; };
+  }, [apiToken]);
+  return out && !apiToken;
+}
+
+/** Open the sign-in screen, coming back here after. */
+export function goSignIn(): void {
+  const here = window.location.hash.replace(/^#\/?/, "");
+  navigate("signin", { next: here.startsWith("signin") ? undefined : here });
+}
+
+// `next`: where to go once signed in (#/signin?next=…); `onSignedUp`: a new
+// workspace was made
+export default function SignIn({ next, onSignedUp }: { next?: string; onSignedUp?: () => void }) {
+  const sessionEnded = useApp((s) => s.sessionEnded);
+  const email = useApp((s) => s.identityEmail);
+  // signed in (here, or already): on to where the person was going. Only on
+  // #/signin: a phone shows this screen on any route, and leaves it by itself
+  const onRoute = window.location.hash.startsWith("#/signin");
+  useEffect(() => {
+    // read now, not at render: a sign-up has already gone on to Connect
+    if (email && window.location.hash.startsWith("#/signin")) navigate(next || "home");
+  }, [email, next]);
+  return (
+    <div data-testid="sign-in-screen" style={{ minHeight: "100vh", background: C.bg, color: C.text,
+      fontFamily: "Inter, system-ui, sans-serif",
+      padding: "calc(48px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))" }}>
+      <main style={{ maxWidth: 420, margin: "0 auto" }}>
+        <div style={{ fontFamily: MONO, fontSize: 16, fontWeight: 700, marginBottom: 32 }}><Brand /></div>
+        {typeof sessionEnded === "string" && (
+          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>{sessionEnded}</div>
+        )}
+        <AuthReturn />
+        <IdentityLogin onSignedUp={onSignedUp} />
+        <TokenFold />
+        {onRoute && (
+          <button onClick={() => navigate(next || "home")} style={{ background: "none", border: "none",
+            padding: 0, marginTop: 24, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11.5 }}>
+            ← back
+          </button>
+        )}
+      </main>
+    </div>
+  );
+}

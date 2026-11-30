@@ -372,7 +372,8 @@ test.describe("access (QA, 0.7.3)", () => {
       user: { user_id: "u1", email: "ada@acme.io" }, org: { org_id: "org_1", role: "owner", tier: "free" } } }));
     await goHash(page, "policy");
     await expect(page.getByTestId("policy-read-failed")).toContainText("signed out");
-    await goHash(page, "settings?tab=workspace");
+    // signing in is its own screen, not a form in Settings
+    await goHash(page, "signin?next=settings");
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
@@ -393,6 +394,7 @@ test.describe("access (QA, 0.7.3)", () => {
       user: { user_id: "u1", email: "ada@acme.io" }, org: { org_id: "org_1", role: "owner", tier: "free" } } }));
     await goHash(page, "settings?tab=workspace");
     await expect(page.getByText("kernel 0.13.0")).toHaveCount(0);
+    await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();

@@ -59,3 +59,54 @@ test("an installed app stays signed in when opened again; a browser tab still do
   await goHash(again, "settings");
   await expect(again.getByRole("button", { name: "log in", exact: true })).toBeVisible();
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("signed out, a phone shows one sign-in screen, not the app saying so four times", async ({ page }) => {
+    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+      ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
+      : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+    await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
+    await page.route("**/identity/v1/signup-mode", (r) => r.fulfill({ json: { mode: "open", signup: true } }));
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "inbox");
+    const screen = page.getByTestId("sign-in-screen");
+    await expect(screen).toBeVisible();
+    await expect(screen.getByTestId("brand-mark")).toBeVisible();
+    await expect(screen.getByRole("button", { name: "new? create a workspace" })).toBeVisible();
+    await expect(screen.getByTestId("sso-start")).toBeVisible();
+    await expect(page.getByTestId("tab-signed-out")).toHaveCount(0);
+    await expect(page.getByTestId("bottom-bar")).toHaveCount(0);
+    await expect(page.getByText(/you are signed out/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "sign in", exact: true })).toHaveCount(0);
+
+    await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await screen.getByLabel("password").fill("correct horse");
+    await screen.getByRole("button", { name: "log in", exact: true }).click();
+    await expect(page.getByTestId("bottom-bar")).toBeVisible();
+    await expect(screen).toHaveCount(0);
+  });
+});
+
+test("signed out, Settings has no sign-in form: signing in is its own screen", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+    ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+  await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "settings?tab=workspace");
+  await expect(page.getByTestId("account-signed-out")).toBeVisible();
+  await expect(page.getByLabel("password")).toHaveCount(0);
+  await expect(page.getByText("use an access token instead")).toHaveCount(0);
+  await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByText("use an access token instead")).toBeVisible();
+  await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+  await screen.getByLabel("password").fill("correct horse");
+  await screen.getByRole("button", { name: "log in", exact: true }).click();
+  // back where the person was, signed in
+  await expect(page).toHaveURL(/#\/settings\?tab=workspace$/);
+  await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
+});

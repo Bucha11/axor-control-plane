@@ -60,6 +60,8 @@ import Sessions from "./tabs/Sessions";
 import Inbox, { useInboxCount } from "./tabs/Inbox";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
+import SignIn, { useSignedOut } from "./components/SignIn";
+import { isStandalone } from "./pwa";
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -168,6 +170,7 @@ export default function App() {
   const runIdParam = route.segments[1];
   const wide = useWide();
   const narrow = useNarrow();
+  const signedOut = useSignedOut();
   // Someone who has not tried anything yet sees no menu on Home: five tabs of
   // product vocabulary is what made a first visit read as "close and leave".
   // Once a section was opened, Home keeps the menu: the way back in stays.
@@ -270,6 +273,11 @@ export default function App() {
     </>
   );
 
+  // the sign-in screen; signed out on a phone or in the installed app, the
+  // only one
+  if (key === "signin" || (signedOut && (narrow || isStandalone()) && key !== "invite")) {
+    return <SignIn next={key === "signin" ? route.query.next : undefined} onSignedUp={signedUp} />;
+  }
   if (sidebar) {
     return (
       <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>

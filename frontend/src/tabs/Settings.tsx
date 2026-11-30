@@ -17,6 +17,7 @@ import {
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
 } from "../identity";
 import { navigate } from "../router";
+import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { useOperatorKeys } from "../signedConnect";
@@ -1239,15 +1240,25 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
       {active === "workspace" && (
         <>
           <Section title="ACCOUNT">
-            <IdentityLogin />
+            {/* nothing here applies until someone signs in: signing in is its
+                own screen (#/signin), not a form in Settings */}
+            {authStatus.data?.auth_enabled && !identityEmail
+              && !(authStatus.data.authenticated && !authStatus.data.guest) ? (
+              <div data-testid="account-signed-out" className="flex items-center gap-3 flex-wrap"
+                style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+                {authStatus.data.guest ? "you are a guest — sign in, or create a workspace to keep your work" : "not signed in"}
+                <button onClick={goSignIn}
+                  style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" })}>
+                  sign in →
+                </button>
+              </div>
+            ) : (identityEmail || authStatus.data?.auth_enabled === false) && <IdentityLogin />}
             {authStatus.data && !authStatus.data.auth_enabled ? (
               <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
                 This plane is open — no sign-in needed. That is how a plane you run on your own machine
                 starts; set <span style={{ color: C.text }}>AXOR_API_TOKEN</span> on the backend to require one.
               </div>
-            ) : (
-              <TokenFold />
-            )}
+            ) : authStatus.data?.authenticated && !authStatus.data.guest && <TokenFold />}
           </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
           <Section title="THIS DEVICE · app lock · уведомления">
@@ -1673,7 +1684,7 @@ function ClaimLicense() {
   );
 }
 
-function TokenFold() {
+export function TokenFold() {
   const apiToken = useApp((s) => s.apiToken);
   const setApiToken = useApp((s) => s.setApiToken);
   const identityEmail = useApp((s) => s.identityEmail);
