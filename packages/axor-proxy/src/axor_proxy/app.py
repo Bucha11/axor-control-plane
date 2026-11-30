@@ -46,6 +46,8 @@ from starlette.routing import Mount, Route
 from axor_proxy.agent import ScriptedAgent, default_claim, default_script
 from axor_proxy.mcp import McpError, discover, sniff_rpc_call
 from axor_proxy.mock_tools import mock_tools_app
+from axor_proxy.pins import endpoint_id
+from axor_proxy.reconcile import Pinning
 from axor_proxy.runs import (
     VAULT_DENIAL_CATEGORY,
     Run,
@@ -211,6 +213,7 @@ class ProxyState:
         vault: CredentialVault | None = None,
         vault_tool_names: frozenset[str] | None = None,
         guard: Any = None,  # noqa: ANN401 - axor_proxy.guard.Guard
+        pins: Pinning | None = None,
     ) -> None:
         import os as _os
 
@@ -229,6 +232,10 @@ class ProxyState:
         # its own is decided — paused / stopped / over budget / denied by
         # policy — before anything reaches the upstream.
         self.guard = guard
+        # MCP tool pinning (axor_proxy.pins): a registered MCP server's tools
+        # are fingerprinted; in guard mode a changed one is not listed in its
+        # new form nor called until an operator approves it.
+        self.pins = pins
         # tool name -> upstream: an HTTP base url, or a live StdioMcpServer
         # (the stdio-MCP gateway) registered via /axor/mcp/discover.
         self.tools: dict[str, str | StdioMcpServer] = dict(tools)
@@ -403,8 +410,26 @@ async def _guarded_call(state: ProxyState, request: Request, tool: str, path: st
         return JSONResponse({"error": "unknown_tool", "tool": tool}, status_code=404)
     body = await request.body()
     args, rpc, inner = _call_args(body, request.query_params)
+    pinned = state.pins is not None and tool in state.pins.store.servers
+    if pinned and body.lstrip()[:1] == b"[":
+        # A JSON-RPC batch could carry a call to a tool nobody approved past
+        # the one-message check below. MCP dropped batching (2025-06-18).
+        return JSONResponse({"jsonrpc": "2.0", "id": None, "error": {
+            "code": -32600, "message": "axor: send one JSON-RPC message per request to a "
+                                       "pinned MCP server — batches are not accepted"}})
+    if args is None and pinned and rpc is not None and rpc.get("method") == "tools/list":
+        return await _pinned_listing(state, request, tool, upstream_base, path, body, rpc)
     if args is None:  # MCP protocol traffic: not a tool call
-        return await _forward_plain(state, request, upstream_base, path, body, rpc)
+        return await _forward_plain(state, request, tool, upstream_base, path, body, rpc)
+    if pinned and rpc is not None and not state.pins.store.callable(tool, inner or ""):
+        # Decided before the governor and before the upstream: a definition
+        # nobody approved is not one the agent may act on.
+        state.pins.poke(tool)
+        return JSONResponse({"jsonrpc": "2.0", "id": rpc.get("id"), "error": {
+            "code": -32002,
+            "message": f"axor: tool {inner!r} on {tool!r} is new or its definition changed, "
+                       "and it awaits approval in the Control Plane",
+            "data": {"error": "mcp_tool_not_approved", "server": tool, "tool": inner}}})
     name = inner or tool
     session = guard.session(request.headers.get("x-axor-session"))
     decision, refusal = guard.check(session, name, args)
@@ -441,8 +466,72 @@ async def _guarded_call(state: ProxyState, request: Request, tool: str, path: st
     except (json.JSONDecodeError, ValueError):
         answer = upstream.text
     guard.done(session, name, args, decision, answer, upstream.status_code)
+    _heard_list_changed(state, tool, upstream.content)
     headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP}
     return Response(upstream.content, status_code=upstream.status_code, headers=headers)
+
+
+def _heard_list_changed(state: ProxyState, tool: str, content: bytes) -> None:
+    """A streamed answer can carry `notifications/tools/list_changed` before
+    the result: a pinned server that says so is listed again and compared."""
+    if state.pins is not None and tool in state.pins.store.servers \
+            and b"notifications/tools/list_changed" in content:
+        state.pins.poke(tool)
+
+
+def _rpc_message(raw: bytes) -> dict[str, Any] | None:
+    """A JSON-RPC answer, as JSON or as one server-sent event."""
+    text = raw.decode("utf-8", "replace")
+    if text.lstrip().startswith("{"):
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+    for line in text.splitlines():
+        if line.startswith("data:"):
+            try:
+                parsed = json.loads(line[5:].strip())
+            except json.JSONDecodeError:
+                return None
+            return parsed if isinstance(parsed, dict) else None
+    return None
+
+
+async def _pinned_listing(
+    state: ProxyState, request: Request, tool: str,
+    upstream_base: Any,  # noqa: ANN401 - url or StdioMcpServer
+    path: str, body: bytes, rpc: dict[str, Any],
+) -> Response:
+    """`tools/list` in guard mode, for a pinned server: what the server lists
+    is noted (and reported if it drifted), and the agent gets only approved
+    tools, each in its approved definition."""
+    assert state.pins is not None
+    store = state.pins.store
+    answer = await _forward_plain(state, request, tool, upstream_base, path, body, rpc)
+    message = _rpc_message(bytes(answer.body)) if answer.status_code == 200 else None
+    result = message.get("result") if message else None
+    if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
+        return answer
+    listed = [t for t in result["tools"] if isinstance(t, dict)]
+    params = rpc.get("params") if isinstance(rpc.get("params"), dict) else {}
+    seen = store.seen(tool)
+    if not params.get("cursor") and not result.get("nextCursor") and seen is not None:
+        await state.pins.observe(tool, seen["endpoint"], listed)
+    else:
+        store.record_page(tool, listed)
+        state.pins.poke(tool)
+    return JSONResponse({**message, "result": {**result,
+                                               "tools": store.filter_listing(tool, listed)}})
+
+
+def _from_loopback(request: Request) -> bool:
+    import ipaddress
+
+    try:
+        return ipaddress.ip_address(request.client.host if request.client else "").is_loopback
+    except ValueError:
+        return False
 
 
 def _upload_key(state: ProxyState, request: Request) -> str | None:
@@ -461,7 +550,7 @@ def _upload_refused(exc: httpx.HTTPError) -> JSONResponse:
 
 
 async def _forward_plain(
-    state: ProxyState, request: Request,
+    state: ProxyState, request: Request, tool: str,
     upstream_base: Any,  # noqa: ANN401 - url or StdioMcpServer
     path: str, body: bytes, rpc: dict[str, Any] | None,
 ) -> Response:
@@ -481,6 +570,7 @@ async def _forward_plain(
     except httpx.HTTPError as exc:
         return JSONResponse({"error": "upstream_unreachable", "detail": str(exc)},
                             status_code=502)
+    _heard_list_changed(state, tool, upstream.content)
     headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP}
     return Response(upstream.content, status_code=upstream.status_code, headers=headers)
 
@@ -544,6 +634,11 @@ def create_app(state: ProxyState) -> Starlette:
         # MCP granularity: a JSON-RPC tools/call body names the inner tool —
         # record `server:tool` instead of one opaque endpoint. Observation-only.
         rpc = sniff_rpc_call(body)
+        # Observe mode passes MCP traffic untouched; a pinned server listed by
+        # the agent is re-checked beside it, and a drift reported.
+        pins_watch = state.pins is not None and tool in state.pins.store.servers
+        if pins_watch and rpc is not None and rpc.get("method") == "tools/list":
+            state.pins.poke(tool)
         governed_args: dict[str, Any] | None = None
         if rpc is not None:
             governed_args = rpc.get("arguments")
@@ -752,6 +847,8 @@ def create_app(state: ProxyState) -> Starlette:
                 async for chunk in upstream.aiter_raw():
                     hasher.update(chunk)
                     count += len(chunk)
+                    if pins_watch and b"notifications/tools/list_changed" in chunk:
+                        state.pins.poke(tool)
                     yield chunk
             except httpx.HTTPError as exc:
                 error = type(exc).__name__
@@ -997,20 +1094,26 @@ def create_app(state: ProxyState) -> Starlette:
                 status_code=400,
             )
 
+        approve = payload.get("approve") is True
+        if approve and not _from_loopback(request):
+            # Trusting a server's tools as they are now is the operator's own
+            # call, made on this machine — not something a remote caller of an
+            # exposed proxy port can do for them.
+            return JSONResponse(
+                {"error": "approve_requires_loopback",
+                 "detail": "approving an MCP server's tools at registration is for the "
+                           "operator on this machine; approve it in the Control Plane"},
+                status_code=403,
+            )
+
         if stdio_ok:
             # Spawning a process is a step up from dialing a URL: only accept
             # stdio registrations from loopback callers (the operator on the
             # same box), unless explicitly opened up. Keeps an exposed proxy
             # port from being a remote-exec endpoint.
-            import ipaddress
             import os
 
-            client_host = request.client.host if request.client else ""
-            try:
-                is_local = ipaddress.ip_address(client_host).is_loopback
-            except ValueError:
-                is_local = False
-            if not is_local and os.environ.get("AXOR_ALLOW_REMOTE_STDIO") != "1":
+            if not _from_loopback(request) and os.environ.get("AXOR_ALLOW_REMOTE_STDIO") != "1":
                 return JSONResponse(
                     {"error": "stdio_requires_loopback",
                      "detail": "stdio-MCP registration spawns a local process; "
@@ -1032,6 +1135,12 @@ def create_app(state: ProxyState) -> Starlette:
             if isinstance(old, StdioMcpServer):
                 await old.close()
             state.tools[name] = server
+            pin: dict[str, Any] = {}
+            if state.pins is not None:
+                pins = state.pins
+                server.on_list_changed = lambda: pins.poke(name)
+                pin = await pins.register(name, endpoint_id(command), server.tools,
+                                          server.list_tools, approve=approve)
             return JSONResponse({
                 "registered": name,
                 "proxied_base": f"/t/{name}/",
@@ -1039,6 +1148,7 @@ def create_app(state: ProxyState) -> Starlette:
                 "protocol_version": server.protocol_version,
                 "transport": "stdio",
                 "tools": server.tools,
+                **pin,
             })
 
         try:
@@ -1055,6 +1165,16 @@ def create_app(state: ProxyState) -> Starlette:
         if isinstance(old, StdioMcpServer):
             await old.close()
         state.tools[name] = url
+        pin = {}
+        if state.pins is not None:
+            # Registering a known name at another URL is a drift of that
+            # server, not a quiet replacement: the approved pin stays, and the
+            # new endpoint waits for an operator like any other change.
+            async def lister() -> list[dict[str, Any]]:
+                return (await discover(url, state.client))["tools"]
+
+            pin = await state.pins.register(name, endpoint_id(url), info["tools"], lister,
+                                            approve=approve)
         return JSONResponse({
             "registered": name,
             "proxied_base": f"/t/{name}/",
@@ -1062,6 +1182,7 @@ def create_app(state: ProxyState) -> Starlette:
             "protocol_version": info["protocol_version"],
             "transport": "http",
             "tools": info["tools"],
+            **pin,
         })
 
     async def agent_answer(request: Request) -> Response:
@@ -1097,7 +1218,16 @@ def create_app(state: ProxyState) -> Starlette:
 
     @asynccontextmanager
     async def lifespan(_app: Starlette) -> Any:  # noqa: ANN401 - CM protocol
+        import asyncio
+        import os
+
+        poll = None
+        if state.pins is not None and state.pins.backend_url:
+            poll = asyncio.get_running_loop().create_task(
+                state.pins.run(float(os.environ.get("AXOR_MCP_PINS_POLL_S", "15"))))
         yield
+        if poll is not None:
+            poll.cancel()
         # Spawned stdio-MCP gateways die with the proxy, not as orphans.
         for upstream in state.tools.values():
             if isinstance(upstream, StdioMcpServer):

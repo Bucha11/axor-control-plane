@@ -46,6 +46,7 @@ const TRIGGERS: { id: string; label: string; for: Journey[] }[] = [
   { id: "behavioral_drift", label: "an agent's behaviour drifted (its health check)", for: ["production", "both"] },
   { id: "heat_threshold", label: "something an agent touched is getting suspicious across sessions (sentinel)", for: ["production", "both"] },
   { id: "node_stale", label: "an agent stopped reporting", for: ["production", "both"] },
+  { id: "mcp_drift", label: "an MCP server changed a tool, or added one — it waits for your approval", for: ["production", "both"] },
   { id: "regression_failed", label: "a policy change breaks a case you kept (scheduled check)", for: ["production", "both"] },
   { id: "license_expiring", label: "the license is about to expire (30, 14, 7, 3, 1 days before)", for: ["coding", "production", "both"] },
 ];

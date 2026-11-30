@@ -189,6 +189,10 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "ingest"),
     # queueing or cancelling a job on your own machine: an operator's act
     ("/v1/machine-jobs", "operate"),
+    # MCP tool pinning: a proxy reports what its servers list on its ingest
+    # key; deciding to trust a changed tool is an operator's (routers/mcp_api)
+    ("/v1/mcp/snapshots", "ingest"),
+    ("/v1/mcp/", "operate"),
     ("/v1/setup-health", "ingest"),   # posted by the check, on an ingest key
     # sharing a skill reaches nobody by itself: a developer's key may upload
     ("/v1/coding/skill-bundles", "ingest"),

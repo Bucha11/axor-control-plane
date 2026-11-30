@@ -5,6 +5,25 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+- **MCP tool pinning.** A server registered through the proxy is fingerprinted
+  — every tool's name, title, description, schemas and annotations — and a
+  change after that waits for a person: in guard mode a new or changed tool is
+  not listed in its new form nor called until an operator approves exactly that
+  change, in observe mode it is reported. Policy → MCP servers shows each
+  server's status and what changed (descriptions word by word, schemas line by
+  line); one approval covers every agent that sees the same snapshot and is
+  delivered as a signed command the proxy checks with its own keys. A drift
+  is an alert (`mcp_drift`), a decision is on the audit trail. Approving is
+  never behind a plan.
+
+### Changed
+- **The guard proxy checks pause and stop signatures** against
+  `AXOR_OPERATOR_KEYS` when they are set; before, its plane link took them on
+  the plane's word.
+
 ## 0.7.8 — 2026-11-29
 
 From a second walk of the self-hosted path.

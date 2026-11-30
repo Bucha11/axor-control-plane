@@ -150,6 +150,10 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/machine-jobs"): "read",
     ("GET", "/v1/machine-jobs/{job_id}"): "read",
     ("POST", "/v1/machine-jobs/{job_id}/cancel"): "operate",
+    ("POST", "/v1/mcp/snapshots"): "ingest",
+    ("GET", "/v1/mcp/servers"): "read",
+    ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",
+    ("POST", "/v1/mcp/servers/{node}/{server}/decision"): "operate",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",
     # ── analysis: pure kernel reads, POST or not ─────────────────────────────
     ("GET", "/v1/runs/{run_id}/subgraph"): "read",
