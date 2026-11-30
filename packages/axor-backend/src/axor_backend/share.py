@@ -469,7 +469,7 @@ happened — caught by Axor. Observations only.">
   {withheld}
   <footer>
     {who} <span class="small mono">ref {ref}</span><br><br>
-    Caught by <a href="https://axor.dev">Axor</a> — it checks what AI agents do against what
+    Caught by <a href="https://useaxor.net">Axor</a> — it checks what AI agents do against what
     they say, and stops the dangerous part.
   </footer>
 </body></html>"""
@@ -494,5 +494,5 @@ _GONE = """<!doctype html>
   <h1>This link no longer works</h1>
   <p>Whoever shared it has withdrawn it, or the address is not complete. Nothing it showed is
   available here any more. If you still need it, ask the person who sent it for a new link.</p>
-  <p><a href="https://axor.dev">What is Axor?</a></p>
+  <p><a href="https://useaxor.net">What is Axor?</a></p>
 </body></html>"""

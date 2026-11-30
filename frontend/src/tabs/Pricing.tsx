@@ -271,7 +271,7 @@ function ctaHref(tier: Tier): string {
   const body = encodeURIComponent(
     "Org:\nGoverned nodes (roughly):\nHosted or self-hosted:\nWhat you want to run:\nAnything else:",
   );
-  return `mailto:sales@axor.dev?subject=${subject}&body=${body}`;
+  return `mailto:sales@useaxor.net?subject=${subject}&body=${body}`;
 }
 
 const tierRung = (tier: Tier): Rung | undefined =>
@@ -604,7 +604,7 @@ export default function Pricing() {
                           // paid, not merely opened (QA-302)
                           () => setWaiting({ from: current, until: Date.now() + 5 * 60_000 }), c.claim)
                           // the payment page did not load: say so, with the other way (QA-136)
-                          .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@axor.dev" })),
+                          .catch(() => setPayNote({ ok: false, text: "the payment page could not load — an ad or script blocker can stop it; allow cdn.paddle.com and try again, or write to sales@useaxor.net" })),
                       (e: Error) => setPayNote({ ok: false, text: e.message }));
                     }
                     : undefined}
