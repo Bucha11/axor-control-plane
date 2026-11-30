@@ -8,7 +8,7 @@ import { PushSettings } from "../components/PushSettings";
 import { useEffect, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Trash2 } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Trash2 } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
@@ -1112,10 +1112,11 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
           <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
             <span style={{ flex: 1, height: 1, background: C.line }} />or<span style={{ flex: 1, height: 1, background: C.line }} />
           </div>
+          {/* a pill with a key, centred: a full-width box read as one more field */}
           <button type="button" data-testid="sso-start" onClick={() => void startSso()}
-            style={{ ...btn({ color: C.mut, fontSize: 11, padding: "5px 14px", whiteSpace: "nowrap" }), width: "100%",
-                     justifyContent: "center", textAlign: "center" }}>
-            sign in with SSO
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "5px 16px", whiteSpace: "nowrap" }),
+                     alignSelf: "center", borderRadius: 20, display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <KeyRound size={13} aria-hidden /> sign in with SSO
           </button>
         </>
       )}
