@@ -320,3 +320,67 @@ async def test_a_sealed_machine_takes_only_sealed_commands_from_its_devices(
     got = (await client.get("/v1/remote/hosts/m-laptop/inbox?wait=0", headers=key)).json()
     assert got["commands"][-1] == {"type": "sealed", "from": DEV, **SEALED,
                                    "seq": got["next"]}
+
+
+# ── what the relay holds: bounded in bytes, not only in count ────────────────
+async def test_a_body_past_the_relay_budget_is_refused_before_it_is_held(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend.routers import remote_api
+
+    monkeypatch.setattr(remote_api, "BODY_BYTES", 10_000)
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    big = [{"type": "screen", "session": "claude-code:s1", "text": "x" * 20_000}]
+    assert (await _up(client, key, big)).status_code == 413
+    r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                          json={"type": "sealed", "from": DEV, **SEALED, "ct": "A" * 20_000})
+    assert r.status_code == 413
+
+
+async def test_the_feed_keeps_a_byte_budget_per_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend import remote
+
+    monkeypatch.setattr(remote, "FEED_BYTES", 5_000)
+    hub = RemoteHub()
+    who = ("org", "ada")
+    for i in range(10):
+        hub.up(who, "m", [{"type": "screen", "session": "s", "text": str(i) * 1000}])
+    space = hub._spaces[who]  # noqa: SLF001
+    assert space.feed_bytes <= 5_000 and len(space.feed) < 10
+    assert space.feed_bytes == sum(remote._size(i) for i in space.feed)  # noqa: SLF001
+    assert (await hub.feed(who, 1, 0))["reset"] is True            # behind what is kept
+
+
+async def test_chats_and_screens_are_kept_only_for_listed_sessions_and_within_budget(
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend import remote
+
+    monkeypatch.setattr(remote, "CACHE_BYTES", 30_000)
+    hub = RemoteHub()
+    who = ("org", "ada")
+    m = hub._machine(who, "m")  # noqa: SLF001
+    hub.up(who, "m", [{"type": "screen", "session": "nobody-listed", "text": "x"},
+                      {"type": "chat", "session": "nobody-listed", "events": [{"text": "x"}]}])
+    assert (m.chats, m.screens) == ({}, {})
+    ids = [f"s{i}" for i in range(5)]
+    hub.up(who, "m", [{"type": "sessions", "sessions": [{**SESSION, "id": s} for s in ids]}])
+    for s in ids:
+        hub.up(who, "m", [{"type": "screen", "session": s, "text": "y" * 10_000}])
+    assert list(m.screens) == ["s2", "s3", "s4"]                    # the oldest written went
+    assert hub._spaces[who].cache_bytes == 30_000  # noqa: SLF001
+    hub.up(who, "m", [{"type": "sessions", "sessions": []}])
+    assert (m.screens, hub._spaces[who].cache_bytes) == ({}, 0)  # noqa: SLF001
+
+
+async def test_a_machines_inbox_keeps_a_byte_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend import remote
+
+    monkeypatch.setattr(remote, "INBOX_BYTES", 5_000)
+    hub = RemoteHub()
+    who = ("org", "ada")
+    for i in range(10):
+        hub.send(who, "m", {"type": "text", "session": "s", "text": str(i) * 1000})
+    got = await hub.inbox(who, "m", 0, 0)
+    assert 0 < len(got["commands"]) < 10 and got["commands"][-1]["text"][0] == "9"
+    assert hub._spaces[who].machines["m"].inbox_bytes <= 5_000  # noqa: SLF001

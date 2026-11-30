@@ -21,14 +21,20 @@ the person whose machine it is (a personal key's minter, a signed-in user).
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 from collections import deque
 from dataclasses import dataclass, field
 from typing import Any
 
 FEED_MAX = 2000          # items a phone can catch up on after a dropped poll
+FEED_BYTES = 32_000_000  # ...and their size, per (org, owner): the oldest go first
 INBOX_MAX = 200          # commands waiting for a laptop that is not polling
+INBOX_BYTES = 4_000_000  # ...and their size, per machine
 CHAT_MAX = 500           # events kept per session for a phone opening it
+CACHE_BYTES = 16_000_000  # chats and screens kept per (org, owner): least recently
+                          # written go first
+BODY_BYTES = 8_000_000   # one request posted to the relay (/up, /send)
 ONLINE_SECONDS = 60
 COMMAND_TTL = 120.0     # seconds a command waits for a laptop before it is dropped
 MAX_WAIT = 25.0
@@ -49,7 +55,9 @@ class _Machine:
     devices: list[dict[str, Any]] = field(default_factory=list)
     chats: dict[str, deque[dict[str, Any]]] = field(default_factory=dict)
     screens: dict[str, str] = field(default_factory=dict)
-    inbox: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=INBOX_MAX))
+    inbox: deque[dict[str, Any]] = field(default_factory=deque)
+    inbox_sizes: deque[int] = field(default_factory=deque)
+    inbox_bytes: int = 0
     inbox_seq: int = 0
     inbox_wake: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -57,8 +65,14 @@ class _Machine:
 @dataclass
 class _Space:
     machines: dict[str, _Machine] = field(default_factory=dict)
-    feed: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=FEED_MAX))
+    feed: deque[dict[str, Any]] = field(default_factory=deque)
+    feed_sizes: deque[int] = field(default_factory=deque)
+    feed_bytes: int = 0
     feed_seq: int = 0
+    # what chats and screens hold, by (machine, "chat" | "screen", session),
+    # least recently written first
+    cache: dict[tuple[str, str, str], int] = field(default_factory=dict)
+    cache_bytes: int = 0
     feed_wake: asyncio.Event = field(default_factory=asyncio.Event)
 
 
@@ -92,33 +106,66 @@ class RemoteHub:
         space = self._space(who)
         for frame in frames:
             kind = frame["type"]
+            # chats and screens are kept only for sessions the machine listed
+            listed = kind in ("chat", "screen") and \
+                any(s["id"] == frame["session"] for s in m.sessions)
             if kind == "sessions":
                 m.sessions = frame["sessions"]
                 m.terminals = frame.get("terminals") or []
                 live = {s["id"] for s in m.sessions}
                 for gone in [k for k in m.chats if k not in live]:
-                    del m.chats[gone]
+                    self._drop(space, m, "chat", gone)
                 for gone in [k for k in m.screens if k not in live]:
-                    del m.screens[gone]
-            elif kind == "chat":
+                    self._drop(space, m, "screen", gone)
+            elif kind == "chat" and listed:
                 chat = m.chats.get(frame["session"])
                 if chat is None or frame.get("reset"):
                     chat = m.chats[frame["session"]] = deque(maxlen=CHAT_MAX)
                 chat.extend(frame["events"])
-            elif kind == "screen":
+                self._keep(space, m, "chat", frame["session"], _size(list(chat)))
+            elif kind == "screen" and listed:
                 m.screens[frame["session"]] = frame["text"]
+                self._keep(space, m, "screen", frame["session"], len(frame["text"]))
             elif kind == "devices":
                 m.devices, m.sealed = frame["devices"], frame["sealed"]
                 if m.sealed:
                     # whatever was cached in the clear before is not kept
-                    m.sessions, m.chats, m.screens = [], {}, {}
+                    for k in list(m.chats):
+                        self._drop(space, m, "chat", k)
+                    for k in list(m.screens):
+                        self._drop(space, m, "screen", k)
+                    m.sessions = []
             space.feed_seq += 1
-            space.feed.append({"seq": space.feed_seq, "machine_id": machine_id,
-                               "frame": frame})
+            item = {"seq": space.feed_seq, "machine_id": machine_id, "frame": frame}
+            if len(space.feed) >= FEED_MAX:
+                self._pop_feed(space)
+            space.feed.append(item)
+            space.feed_sizes.append(_size(item))
+            space.feed_bytes += space.feed_sizes[-1]
+            while space.feed_bytes > FEED_BYTES and len(space.feed) > 1:
+                self._pop_feed(space)
         if frames:
             space.feed_wake.set()
             space.feed_wake = asyncio.Event()
         return len(frames)
+
+    @staticmethod
+    def _pop_feed(space: _Space) -> None:
+        space.feed.popleft()
+        space.feed_bytes -= space.feed_sizes.popleft()
+
+    def _keep(self, space: _Space, m: _Machine, kind: str, session: str, size: int) -> None:
+        key = (m.machine_id, kind, session)
+        space.cache_bytes += size - space.cache.pop(key, 0)
+        space.cache[key] = size
+        while space.cache_bytes > CACHE_BYTES:
+            machine_id, k, sid = next(iter(space.cache))
+            self._drop(space, space.machines[machine_id], k, sid)
+
+    @staticmethod
+    def _drop(space: _Space, m: _Machine, kind: str, session: str) -> None:
+        (m.chats if kind == "chat" else m.screens).pop(session, None)
+        space.cache_bytes -= space.cache.pop((m.machine_id, kind, session), 0)
 
     async def inbox(self, who: Owner, machine_id: str, after: int,
                     wait: float) -> dict[str, Any]:
@@ -198,6 +245,11 @@ class RemoteHub:
         m = self._machine(who, machine_id)
         m.inbox_seq += 1
         m.inbox.append({**command, "seq": m.inbox_seq, "at": self._clock()})
+        m.inbox_sizes.append(_size(command))
+        m.inbox_bytes += m.inbox_sizes[-1]
+        while len(m.inbox) > INBOX_MAX or (m.inbox_bytes > INBOX_BYTES and len(m.inbox) > 1):
+            m.inbox.popleft()
+            m.inbox_bytes -= m.inbox_sizes.popleft()
         m.inbox_wake.set()
         m.inbox_wake = asyncio.Event()
         return m.inbox_seq
@@ -299,6 +351,10 @@ class Pairings:
         p["status"] = status
         self._bump(f"p:{pid}")
         return True
+
+
+def _size(value: Any) -> int:  # noqa: ANN401 - JSON
+    return len(json.dumps(value, ensure_ascii=False, separators=(",", ":")))
 
 
 def _iso(ts: float) -> str:

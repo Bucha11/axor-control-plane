@@ -20,12 +20,13 @@ The contract is docs/remote-sessions-protocol-v0.1.md; the cache is
 """
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from axor_backend.remote import Pairings, RemoteHub
+from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
 from axor_backend.routers.machines_api import _owner
 from axor_backend.tenancy import current_org_id
 
@@ -93,6 +94,27 @@ async def _own(request: Request, machine_id: str) -> tuple[str, str]:
         raise HTTPException(404, "no such machine for this account — start "
                                  "`axor-wrap host` on it first")
     return who
+
+
+async def _body(request: Request) -> dict:
+    """The JSON object posted, read no further than BODY_BYTES: a bigger body
+    is refused before the relay holds it."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > BODY_BYTES:
+        raise HTTPException(413, f"a request here is at most {BODY_BYTES} bytes")
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > BODY_BYTES:
+            raise HTTPException(413, f"a request here is at most {BODY_BYTES} bytes")
+        chunks.append(chunk)
+    try:
+        body = json.loads(b"".join(chunks))
+    except ValueError as exc:
+        raise HTTPException(400, "the body is a JSON object") from exc
+    if not isinstance(body, dict):
+        raise HTTPException(400, "the body is a JSON object")
+    return body
 
 
 def _wait(raw: Any) -> float:  # noqa: ANN401 - query value
@@ -205,7 +227,8 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
 
 
 @router.post("/hosts/{machine_id}/up")
-async def up(machine_id: str, body: dict, request: Request) -> dict:
+async def up(machine_id: str, request: Request) -> dict:
+    body = await _body(request)
     who = await _own(request, machine_id)
     frames = body.get("frames")
     if not isinstance(frames, list) or len(frames) > MAX_FRAMES:
@@ -303,11 +326,12 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
 
 
 @router.post("/hosts/{machine_id}/send", status_code=202)
-async def send(machine_id: str, body: dict, request: Request) -> dict:
+async def send(machine_id: str, request: Request) -> dict:
     p = getattr(request.state, "principal", None)
     if p is not None and p.kind not in ("user", "master"):
         raise HTTPException(403, "only a signed-in person types into a terminal — "
                                  "not an API key")
+    body = await _body(request)
     who = await _own(request, machine_id)
     hub = _hub(request)
     if body.get("type") == "sealed":
