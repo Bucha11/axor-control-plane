@@ -426,3 +426,43 @@ async def test_a_pairing_wait_leaves_nothing_behind() -> None:
     await p.pending(who, "m", 0)                  # any call expires it, and wakes its waiter
     assert (await waiting)["status"] == "expired"
     assert p._wake == {} and p._waiting == {}  # noqa: SLF001
+
+
+# ── whose a key is ───────────────────────────────────────────────────────────
+async def test_a_key_that_belongs_to_no_person_is_refused_the_master_token_is_not(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """An admin-minted key (an agent's ingest key) has owner "", like the master
+    token: it must not pass for the operator's laptop."""
+    from test_identity_auth import TOKEN, _bearer
+
+    master = _bearer(TOKEN)
+    agent = _bearer((await client.post("/v1/keys", headers=master,
+                                       json={"scopes": ["ingest", "read"]})).json()["secret"])
+    await _machine(client, master, "m-ops")
+    assert (await _up(client, master, [{"type": "sessions", "sessions": [SESSION]}],
+                      machine="m-ops")).status_code == 200
+    assert (await client.get("/v1/remote/hosts", headers=master)).status_code == 200
+
+    assert (await _up(client, agent, [{"type": "sessions", "sessions": []}],
+                      machine="m-ops")).status_code == 403
+    for path in ("/v1/remote/hosts", "/v1/remote/feed?wait=0",
+                 "/v1/remote/hosts/m-ops/inbox?wait=0", "/v1/remote/hosts/m-ops/pairings"):
+        assert (await client.get(path, headers=agent)).status_code == 403, path
+    pid = (await client.post("/v1/remote/hosts/m-ops/pair", headers=master, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).json()["pairing_id"]
+    assert (await client.post(f"/v1/remote/hosts/m-ops/pairings/{pid}/decision",
+                              headers=agent, json={"status": "approved"})).status_code == 403
+    assert (await client.post("/v1/remote/hosts/m-ops/notify", headers=agent, json={
+        "device": DEV, "kind": "session_waiting", "sealed": SEALED})).status_code == 403
+
+
+async def test_only_the_laptop_decides_a_pairing_not_a_person(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    pid = (await client.post("/v1/remote/hosts/m-laptop/pair", headers=me, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).json()["pairing_id"]
+    assert (await client.post(f"/v1/remote/hosts/m-laptop/pairings/{pid}/decision",
+                              headers=me, json={"status": "approved"})).status_code == 403
+    assert (await client.get(f"/v1/remote/pairings/{pid}", headers=me)).json()["status"] \
+        == "pending"

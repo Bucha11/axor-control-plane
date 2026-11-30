@@ -80,7 +80,14 @@ def _hub(request: Request) -> RemoteHub:
 
 
 async def _who(request: Request) -> tuple[str, str]:
-    return (current_org_id(), await _owner(request))
+    owner = await _owner(request)
+    p = getattr(request.state, "principal", None)
+    if not owner and p is not None and p.kind != "master":
+        # "" is the master token's owner, and every admin-minted key's too (an
+        # agent's ingest key among them): such a key is nobody's laptop
+        raise HTTPException(403, "this key belongs to no person — remote sessions take "
+                                 "a personal key or a signed-in person")
+    return (current_org_id(), owner)
 
 
 async def _own(request: Request, machine_id: str) -> tuple[str, str]:
@@ -411,6 +418,10 @@ async def pairings_waiting(machine_id: str, request: Request) -> dict:
 @router.post("/hosts/{machine_id}/pairings/{pairing_id}/decision")
 async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
                            request: Request) -> dict:
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind == "user":
+        raise HTTPException(403, "the laptop decides a pairing, on its own key — "
+                                 "not a person in a browser")
     who = await _own(request, machine_id)
     status = body.get("status")
     if status not in ("approved", "rejected"):
