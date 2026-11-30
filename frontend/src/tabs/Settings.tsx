@@ -914,6 +914,10 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   );
 }
 
+// a way somewhere else, not an action of this form: text, not a button
+const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
+                                    color: C.steel, fontFamily: MONO, fontSize: 11 };
+
 export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compact = false }: {
   onDone?: () => void; initialMode?: "login" | "signup";
   // a new workspace was just made (before onDone)
@@ -1068,6 +1072,14 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         autoComplete={mode === "signup" ? "new-password" : "current-password"}
         onChange={(e) => setPassword(e.target.value)} style={INPUT_STYLE} aria-label="password" />
       )}
+      {/* forgetting is about the password: said beside it, small — not one more
+          button as loud as logging in */}
+      {mode === "login" && canMail && (
+        <button type="button" onClick={() => { setError(null); setSent(null); setMode("forgot"); }}
+          style={{ ...LINK, alignSelf: "flex-end", marginTop: -2 }}>
+          forgot password?
+        </button>
+      )}
       {mode === "forgot" ? (
         sent && <div data-testid="reset-sent" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>{sent}</div>
       ) : mode === "signup" ? (
@@ -1085,39 +1097,42 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
           onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
       )}
       {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
-      {/* a label on one line: a narrow panel wraps whole buttons, never "log / in" (QA-022) */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <button type="submit" disabled={!canSubmit || busy}
-          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 14px", whiteSpace: "nowrap" })}>
-          {/* busy keeps its label (and so its width): shrunk to "…", the second
-              click of a double-click landed on "back to log in" (QA-484) */}
-          {mode === "signup" ? "create workspace" : mode === "forgot" ? "send reset link" : "log in"}{busy ? "…" : ""}
-        </button>
-        {mode === "login" && !ssoFor && (
+      {/* one thing to do here, and it looks like it: the rest are other ways
+          in (SSO), or another place (a new workspace, a reset) */}
+      <button type="submit" disabled={!canSubmit || busy}
+        style={{ ...btn({ color: C.bg, borderColor: C.steel, fontSize: 11.5, padding: "6px 14px", whiteSpace: "nowrap" }),
+                 background: C.steel, fontWeight: 700, width: "100%", marginTop: 4, justifyContent: "center", textAlign: "center",
+                 opacity: !canSubmit || busy ? 0.55 : 1 }}>
+        {/* busy keeps its label (and so its width): shrunk to "…", the second
+            click of a double-click landed on "back to log in" (QA-484) */}
+        {mode === "signup" ? "create workspace" : mode === "forgot" ? "send reset link" : "log in"}{busy ? "…" : ""}
+      </button>
+      {mode === "login" && !ssoFor && (
+        <>
+          <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+            <span style={{ flex: 1, height: 1, background: C.line }} />or<span style={{ flex: 1, height: 1, background: C.line }} />
+          </div>
           <button type="button" data-testid="sso-start" onClick={() => void startSso()}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
+            style={{ ...btn({ color: C.mut, fontSize: 11, padding: "5px 14px", whiteSpace: "nowrap" }), width: "100%",
+                     justifyContent: "center", textAlign: "center" }}>
             sign in with SSO
           </button>
-        )}
-        {mode === "login" && canMail && (
-          <button type="button" onClick={() => { setError(null); setSent(null); setMode("forgot"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
-            forgot password?
-          </button>
-        )}
-        {mode === "forgot" && (
-          <button type="button" onClick={() => { setError(null); setMode("login"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
-            back to log in
-          </button>
-        )}
-        {mode !== "forgot" && (canSignup !== false || mode === "signup") && (
+        </>
+      )}
+      {mode === "forgot" && (
+        <button type="button" onClick={() => { setError(null); setMode("login"); }}
+          style={{ ...LINK, alignSelf: "center" }}>
+          back to log in
+        </button>
+      )}
+      {mode !== "forgot" && (canSignup !== false || mode === "signup") && (
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, textAlign: "center", marginTop: 8 }}>
           <button type="button" onClick={() => { setError(null); setMode(mode === "signup" ? "login" : "signup"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
+            style={LINK}>
             {mode === "signup" ? "have an account? log in" : "new? create a workspace"}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }
