@@ -1273,7 +1273,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             ) : authStatus.data?.authenticated && !authStatus.data.guest && <TokenFold />}
           </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
-          <Section title="THIS DEVICE · app lock · уведомления">
+          <Section title="THIS DEVICE · app lock · notifications">
             <LockToggle />
             {/* web push to this browser (docs/push-v0.1.md) */}
             <PushSettings />

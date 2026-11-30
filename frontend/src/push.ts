@@ -14,9 +14,9 @@ import { isStandalone, serviceWorkerRegistration, workerEnabled } from "./pwa";
 import { defaultDeviceLabel, isIOS } from "./deviceLabel";
 
 export const PUSH_TOPICS: { id: PushTopic; label: string; hint: string }[] = [
-  { id: "sessions", label: "Сессии с ноутбука", hint: "сессия ждёт вас или разрешения (зашифровано ноутбуком)" },
-  { id: "agents", label: "Сообщения агентов и pair", hint: "сообщение агента ждёт «пропустить», запрос на pair" },
-  { id: "prod", label: "Прод-агенты", hint: "деградация, EvidenceCase, отказы, регрессии" },
+  { id: "sessions", label: "Sessions from the laptop", hint: "a session waits for you or asks for permission (encrypted by the laptop)" },
+  { id: "agents", label: "Agents' messages and pair", hint: "an agent's message waits to be let through, a pair request" },
+  { id: "prod", label: "Production agents", hint: "degradation, EvidenceCase, refusals, regressions" },
 ];
 export const ALL_TOPICS: PushTopic[] = PUSH_TOPICS.map((t) => t.id);
 const LABEL_MAX = 60;
@@ -85,7 +85,7 @@ export function notificationPermission(): NotificationPermission {
 }
 
 export class PushDenied extends Error {
-  constructor() { super("уведомления запрещены для этого сайта"); this.name = "PushDenied"; }
+  constructor() { super("notifications are blocked for this site"); this.name = "PushDenied"; }
 }
 
 /** A 404 from the plane: it has no push routes yet (an older plane). */
@@ -101,13 +101,13 @@ function sameKey(a: ArrayBuffer | null | undefined, b: Uint8Array): boolean {
 
 async function registration(): Promise<ServiceWorkerRegistration> {
   const reg = await serviceWorkerRegistration();
-  if (!reg) throw new Error("service worker не запустился — обновите страницу и попробуйте снова");
+  if (!reg) throw new Error("the service worker did not start — reload the page and try again");
   return reg;
 }
 
 async function register(sub: PushSubscription, topics: PushTopic[], label: string): Promise<PushLocal> {
   const j = sub.toJSON();
-  if (!j.endpoint || !j.keys?.p256dh || !j.keys?.auth) throw new Error("браузер вернул неполную подписку");
+  if (!j.endpoint || !j.keys?.p256dh || !j.keys?.auth) throw new Error("the browser returned an incomplete subscription");
   const dev = remoteCrypto.supported() ? await remoteCrypto.loadDevice() : null;
   const { id } = await api.pushRegister({
     endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth }, label,
@@ -146,7 +146,7 @@ export async function setPushTopics(topics: PushTopic[]): Promise<void> {
 
 export async function testPush(): Promise<void> {
   const local = read();
-  if (!local) throw new Error("уведомления не включены");
+  if (!local) throw new Error("notifications are not on");
   await api.pushTest(local.id);
 }
 

@@ -32,7 +32,7 @@ self.addEventListener("fetch", (event) => {
   // a page load: the network first; with none, the offline page
   if (req.mode === "navigate") {
     event.respondWith(fetch(req).catch(async () =>
-      (await caches.match(OFFLINE)) ?? new Response("нет сети", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } })));
+      (await caches.match(OFFLINE)) ?? new Response("no network", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } })));
   }
   // anything else: not intercepted, the browser fetches it as usual
 });
