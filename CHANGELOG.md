@@ -5,6 +5,40 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.10 — 2026-11-30
+
+### Added
+- **The console on a phone.** Installable as an app (PWA), with an app lock
+  (Face ID / fingerprint through WebAuthn, on this device), a bottom bar, and
+  **Inbox**: what waits for the person — held messages, approvals, sessions
+  that ask — in one place (`GET /v1/inbox`).
+- **Remote sessions.** The terminal agents on your laptop (Claude Code, Codex)
+  on your phone: read them, answer a prompt, type, open a new session. The
+  laptop runs `axor-wrap host` (axor-wrap 0.4.3); pairing is a QR code and a
+  short code you confirm on the laptop, and everything after it is end-to-end
+  encrypted — the plane relays it and cannot read or forge it. What a device
+  may do is set on the laptop. Limit, said plainly in
+  `docs/remote-sessions-e2e-v0.1.md`: the plane serves the web client, so this
+  protects against a compromised relay or backend, not a plane that serves
+  altered page code.
+- **Push notifications.** Agents' held messages and approvals from the plane,
+  and sessions that wait for you, sealed by the laptop. Turned on per browser in
+  Settings or from Inbox; sent only to the browsers' known push services.
+- **`@axor/client`** (`packages/axor-client-ts`): the console's API client as a
+  package, for the coming native app.
+
+### Changed
+- **MCP servers:** a viewer reads a change but is not offered Approve / Reject;
+  after an approval the panel counts agents, not commands; "awaiting approval"
+  counts only changes nobody decided (QA-514, QA-515, QA-516).
+- **Signing out** turns push off on this browser and forgets its remote-session
+  keys; the app lock's "sign out" wipes every credential the device holds.
+
+### Upgrade
+- Migration 0042 (push devices; whether a machine encrypts) runs on start.
+- `AXOR_PUSH_CONTACT` (optional): a `mailto:` or `https:` contact the push
+  services see; Apple refuses pushes without a real one.
+
 ## 0.7.9 — 2026-11-30
 
 ### Added
