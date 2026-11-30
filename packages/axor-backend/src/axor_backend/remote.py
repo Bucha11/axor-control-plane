@@ -36,6 +36,8 @@ CACHE_BYTES = 16_000_000  # chats and screens kept per (org, owner): least recen
                           # written go first
 BODY_BYTES = 8_000_000   # one request posted to the relay (/up, /send)
 ONLINE_SECONDS = 60
+MACHINE_TTL = 3600.0    # seconds offline after which a machine's state is dropped
+SWEEP_SECONDS = 60.0
 COMMAND_TTL = 120.0     # seconds a command waits for a laptop before it is dropped
 MAX_WAIT = 25.0
 
@@ -80,10 +82,35 @@ class RemoteHub:
     def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401 - a callable
         self._spaces: dict[Owner, _Space] = {}
         self._clock = clock
+        self._swept = 0.0
+        # set when a space is made, for a phone waiting on an owner with none yet
+        self._born = asyncio.Event()
 
     # ── laptop side ──────────────────────────────────────────────────────────
     def _space(self, who: Owner) -> _Space:
-        return self._spaces.setdefault(who, _Space())
+        """Made by a laptop's report (or a machine its owner has), never by a read."""
+        space = self._spaces.get(who)
+        if space is None:
+            space = self._spaces[who] = _Space()
+            self._born.set()
+            self._born = asyncio.Event()
+        return space
+
+    def _sweep(self) -> None:
+        """Drop machines offline past MACHINE_TTL, and a space left with none."""
+        now = self._clock()
+        if now - self._swept < SWEEP_SECONDS:
+            return
+        self._swept = now
+        for who, space in list(self._spaces.items()):
+            for m in list(space.machines.values()):
+                if now - m.last_seen > MACHINE_TTL:
+                    for kind, session in [(k, s) for mid, k, s in space.cache
+                                          if mid == m.machine_id]:
+                        self._drop(space, m, kind, session)
+                    del space.machines[m.machine_id]
+            if not space.machines:
+                del self._spaces[who]
 
     def _machine(self, who: Owner, machine_id: str, host: str = "") -> _Machine:
         space = self._space(who)
@@ -96,11 +123,13 @@ class RemoteHub:
 
     def register(self, who: Owner, machine_id: str, host: str = "") -> None:
         """Known to its owner (it sent a heartbeat), not necessarily online."""
+        self._sweep()
         self._machine(who, machine_id, host)
 
     def up(self, who: Owner, machine_id: str, frames: list[dict[str, Any]],
            host: str = "") -> int:
         """Apply the laptop's frames to the cache and pass them to the feed."""
+        self._sweep()
         m = self._machine(who, machine_id, host)
         m.last_seen = self._clock()
         space = self._space(who)
@@ -201,8 +230,9 @@ class RemoteHub:
         return self._clock() - m.last_seen <= ONLINE_SECONDS
 
     def hosts(self, who: Owner) -> list[dict[str, Any]]:
+        space = self._spaces.get(who)
         out = []
-        for m in self._space(who).machines.values():
+        for m in space.machines.values() if space else ():
             out.append({"machine_id": m.machine_id, "host": m.host,
                         "online": self.online(m),
                         "last_seen": _iso(m.last_seen) if m.last_seen else None,
@@ -210,8 +240,12 @@ class RemoteHub:
                         "sealed": m.sealed, "devices": m.devices})
         return sorted(out, key=lambda h: (not h["online"], h["host"], h["machine_id"]))
 
+    def _get(self, who: Owner, machine_id: str) -> _Machine | None:
+        space = self._spaces.get(who)
+        return space.machines.get(machine_id) if space else None
+
     def session(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:
-        m = self._space(who).machines.get(machine_id)
+        m = self._get(who, machine_id)
         if m is None:
             return None
         found = next((s for s in m.sessions if s["id"] == session_id), None)
@@ -222,19 +256,26 @@ class RemoteHub:
 
     async def feed(self, who: Owner, after: int, wait: float,
                    device: str | None = None) -> dict[str, Any]:
-        space = self._space(who)
+        space = self._spaces.get(who)
+        if space is None:
+            if after > 0:
+                return {"items": [], "next": 0, "reset": True}
+            # nothing reported here yet: wait for a first report, keep no room for it
+            await _until(self._born, wait)
+            space = self._spaces.get(who)
+            return self._items(space, 0, device) if space else {"items": [], "next": 0}
         if after <= 0 and space.feed_seq > 0:
             # a fresh client starts at "now": history comes from session()
             return {"items": [], "next": space.feed_seq}
         after = max(after, 0)   # an empty feed: wait for its first item instead
         if after > space.feed_seq or (space.feed and after < space.feed[0]["seq"] - 1):
             return {"items": [], "next": space.feed_seq, "reset": True}
-        if after == space.feed_seq and wait > 0:
-            wake = space.feed_wake
-            try:
-                await asyncio.wait_for(wake.wait(), timeout=min(wait, MAX_WAIT))
-            except TimeoutError:
-                pass
+        if after == space.feed_seq:
+            await _until(space.feed_wake, wait)
+        return self._items(space, after, device)
+
+    @staticmethod
+    def _items(space: _Space, after: int, device: str | None) -> dict[str, Any]:
         fresh = [i for i in space.feed if i["seq"] > after]
         # a sealed frame goes only to the device it was sealed for
         items = [i for i in fresh if i["frame"]["type"] != "sealed"
@@ -255,15 +296,15 @@ class RemoteHub:
         return m.inbox_seq
 
     def devices_of(self, who: Owner, machine_id: str) -> list[dict[str, Any]]:
-        m = self._space(who).machines.get(machine_id)
+        m = self._get(who, machine_id)
         return list(m.devices) if m else []
 
     def is_sealed(self, who: Owner, machine_id: str) -> bool:
-        m = self._space(who).machines.get(machine_id)
+        m = self._get(who, machine_id)
         return bool(m and m.sealed)
 
     def session_of(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:
-        m = self._space(who).machines.get(machine_id)
+        m = self._get(who, machine_id)
         if m is None:
             return None
         return next((s for s in m.sessions if s["id"] == session_id), None)
@@ -280,13 +321,15 @@ class Pairings:
     def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401
         self._items: dict[str, dict[str, Any]] = {}
         self._wake: dict[str, asyncio.Event] = {}
+        self._waiting: dict[str, int] = {}     # waiters per wake key
         self._clock = clock
 
     def _expire(self) -> None:
         now = self._clock()
-        for p in self._items.values():
+        for pid, p in self._items.items():
             if p["status"] == "pending" and now - p["at"] > PAIRING_TTL:
                 p["status"] = "expired"
+                self._bump(f"p:{pid}")
         for pid in [k for k, p in self._items.items() if now - p["at"] > 2 * PAIRING_TTL]:
             del self._items[pid]
 
@@ -312,10 +355,16 @@ class Pairings:
         if wait <= 0:
             return
         ev = self._wake.setdefault(key, asyncio.Event())
+        self._waiting[key] = self._waiting.get(key, 0) + 1
         try:
-            await asyncio.wait_for(ev.wait(), timeout=min(wait, MAX_WAIT))
-        except TimeoutError:
-            pass
+            await _until(ev, wait)
+        finally:
+            # the last waiter out takes the key with it
+            self._waiting[key] -= 1
+            if not self._waiting[key]:
+                del self._waiting[key]
+                if self._wake.get(key) is ev:
+                    del self._wake[key]
 
     async def status(self, who: Owner, pid: str, wait: float) -> dict[str, Any] | None:
         self._expire()
@@ -351,6 +400,15 @@ class Pairings:
         p["status"] = status
         self._bump(f"p:{pid}")
         return True
+
+
+async def _until(ev: asyncio.Event, wait: float) -> None:
+    if wait <= 0:
+        return
+    try:
+        await asyncio.wait_for(ev.wait(), timeout=min(wait, MAX_WAIT))
+    except TimeoutError:
+        pass
 
 
 def _size(value: Any) -> int:  # noqa: ANN401 - JSON

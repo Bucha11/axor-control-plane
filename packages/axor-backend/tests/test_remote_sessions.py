@@ -359,9 +359,9 @@ async def test_chats_and_screens_are_kept_only_for_listed_sessions_and_within_bu
     monkeypatch.setattr(remote, "CACHE_BYTES", 30_000)
     hub = RemoteHub()
     who = ("org", "ada")
-    m = hub._machine(who, "m")  # noqa: SLF001
     hub.up(who, "m", [{"type": "screen", "session": "nobody-listed", "text": "x"},
                       {"type": "chat", "session": "nobody-listed", "events": [{"text": "x"}]}])
+    m = hub._spaces[who].machines["m"]  # noqa: SLF001
     assert (m.chats, m.screens) == ({}, {})
     ids = [f"s{i}" for i in range(5)]
     hub.up(who, "m", [{"type": "sessions", "sessions": [{**SESSION, "id": s} for s in ids]}])
@@ -384,3 +384,45 @@ async def test_a_machines_inbox_keeps_a_byte_budget(monkeypatch: pytest.MonkeyPa
     got = await hub.inbox(who, "m", 0, 0)
     assert 0 < len(got["commands"]) < 10 and got["commands"][-1]["text"][0] == "9"
     assert hub._spaces[who].machines["m"].inbox_bytes <= 5_000  # noqa: SLF001
+
+
+# ── what the relay forgets ───────────────────────────────────────────────────
+async def test_reading_makes_no_room_and_an_offline_machine_is_forgotten() -> None:
+    from axor_backend.remote import MACHINE_TTL
+
+    clock = _Clock()
+    hub = RemoteHub(clock=clock)
+    ada, bob = ("org", "ada"), ("org", "bob")
+    assert hub.hosts(bob) == [] and (await hub.feed(bob, 0, 0))["items"] == []
+    assert hub.session(bob, "m", "s") is None and hub.devices_of(bob, "m") == []
+    assert bob not in hub._spaces  # noqa: SLF001
+
+    hub.up(ada, "m", [{"type": "sessions", "sessions": [SESSION]},
+                      {"type": "screen", "session": SESSION["id"], "text": "x" * 100}])
+    hub.send(ada, "m", {"type": "keys", "session": SESSION["id"], "keys": ["esc"]})
+    clock.now += MACHINE_TTL + 1
+    hub.register(bob, "other")                    # any later call sweeps
+    assert ada not in hub._spaces  # noqa: SLF001
+
+
+async def test_a_pairing_wait_leaves_nothing_behind() -> None:
+    from axor_backend.remote import PAIRING_TTL, Pairings
+
+    clock = _Clock()
+    p = Pairings(clock=clock)
+    who = ("org", "ada")
+    await p.pending(who, "m", 0.01)               # nobody asked: the wait times out
+    request = {"device_id": DEV, "device_pub": PUB, "label": "", "proof": "a" * 64}
+    pid = p.create(who, "m", request)
+    waiting = asyncio.create_task(p.status(who, pid, 5))
+    await asyncio.sleep(0.01)
+    assert p.decide(who, "m", pid, "approved")
+    assert (await waiting)["status"] == "approved"
+
+    late = p.create(who, "m", request)
+    waiting = asyncio.create_task(p.status(who, late, 5))
+    await asyncio.sleep(0.01)
+    clock.now += PAIRING_TTL + 1
+    await p.pending(who, "m", 0)                  # any call expires it, and wakes its waiter
+    assert (await waiting)["status"] == "expired"
+    assert p._wake == {} and p._waiting == {}  # noqa: SLF001
