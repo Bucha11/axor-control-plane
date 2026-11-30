@@ -9,7 +9,7 @@ const ROUTES = [
   "home", "eval", "replay", "regression", "control", "get-started",
   "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
   // the screens added since, with their example data seeded (below)
-  "pair", "memory", "trees", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
+  "pair", "memory", "trees", "trees?build=1", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
   "settings?tab=billing", "settings?tab=connect", "settings?tab=alerts", "settings?tab=security",
   "settings?tab=learn", "explain/ex_coding_claude", "inbox",
 ];
