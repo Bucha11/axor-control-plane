@@ -5,6 +5,10 @@ docs/push-v0.1.md. One row per subscription a browser handed out: whose it is
 payload is encrypted to, which topics it wants, and — when the browser is
 paired with a laptop — its remote-session device id, so the laptop's sealed
 session notifications reach exactly the browsers that can open them.
+
+And whether a machine's `axor-wrap host` encrypts (machines.sealed): null until
+it says, then kept across a restart of the plane — once sealed, the plane takes
+nothing from it in the clear again.
 """
 from __future__ import annotations
 
@@ -18,7 +22,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    if "push_devices" in sa.inspect(op.get_bind()).get_table_names():
+    inspect = sa.inspect(op.get_bind())
+    if "sealed" not in {c["name"] for c in inspect.get_columns("machines")}:
+        op.add_column("machines", sa.Column("sealed", sa.Boolean, nullable=True))
+    if "push_devices" in inspect.get_table_names():
         return
     op.create_table(
         "push_devices",
@@ -40,3 +47,4 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_table("push_devices")
+    op.drop_column("machines", "sealed")

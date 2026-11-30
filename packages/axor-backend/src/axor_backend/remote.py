@@ -53,7 +53,7 @@ class _Machine:
     terminals: list[str] = field(default_factory=list)
     # phase 1.2: the laptop encrypts for its paired devices (it says so in a
     # `devices` frame), and which devices those are — metadata, never keys
-    sealed: bool = False
+    sealed: bool | None = None          # None: it has not said yet
     devices: list[dict[str, Any]] = field(default_factory=list)
     chats: dict[str, deque[dict[str, Any]]] = field(default_factory=dict)
     screens: dict[str, str] = field(default_factory=dict)
@@ -121,10 +121,13 @@ class RemoteHub:
             m.host = host
         return m
 
-    def register(self, who: Owner, machine_id: str, host: str = "") -> None:
+    def register(self, who: Owner, machine_id: str, host: str = "",
+                 sealed: bool | None = None) -> None:
         """Known to its owner (it sent a heartbeat), not necessarily online."""
         self._sweep()
-        self._machine(who, machine_id, host)
+        m = self._machine(who, machine_id, host)
+        if sealed is not None:
+            m.sealed = sealed
 
     def up(self, who: Owner, machine_id: str, frames: list[dict[str, Any]],
            host: str = "") -> int:
@@ -237,7 +240,7 @@ class RemoteHub:
                         "online": self.online(m),
                         "last_seen": _iso(m.last_seen) if m.last_seen else None,
                         "sessions": m.sessions, "terminals": m.terminals,
-                        "sealed": m.sealed, "devices": m.devices})
+                        "sealed": bool(m.sealed), "devices": m.devices})
         return sorted(out, key=lambda h: (not h["online"], h["host"], h["machine_id"]))
 
     def _get(self, who: Owner, machine_id: str) -> _Machine | None:
@@ -298,10 +301,6 @@ class RemoteHub:
     def devices_of(self, who: Owner, machine_id: str) -> list[dict[str, Any]]:
         m = self._get(who, machine_id)
         return list(m.devices) if m else []
-
-    def is_sealed(self, who: Owner, machine_id: str) -> bool:
-        m = self._get(who, machine_id)
-        return bool(m and m.sealed)
 
     def session_of(self, who: Owner, machine_id: str, session_id: str) -> dict[str, Any] | None:
         m = self._get(who, machine_id)

@@ -241,9 +241,23 @@ async def up(machine_id: str, request: Request) -> dict:
     if not isinstance(frames, list) or len(frames) > MAX_FRAMES:
         raise HTTPException(400, f"`frames` is a list of at most {MAX_FRAMES}")
     checked = [_frame(f) for f in frames]
-    machine = await request.app.state.store.get_machine(machine_id)
+    store = request.app.state.store
+    machine = await store.get_machine(machine_id) or {}
+    # Whether it encrypts is the machine's word, kept with its record: a
+    # plaintext frame says "in the clear" until it has said "sealed"; from then
+    # on nothing comes in the clear, so a key that is not the laptop's cannot
+    # turn a sealed machine back.
+    was = machine.get("sealed")
+    says = {f["sealed"] for f in checked if f["type"] == "devices"}
+    clear = any(f["type"] in ("sessions", "chat", "screen") for f in checked)
+    if was and (False in says or clear):
+        raise HTTPException(409, "this machine encrypts for its paired devices — it "
+                                 "does not report in the clear again")
+    now = True if True in says else (False if was is None and (says or clear) else was)
+    if now != was:
+        await store.set_machine_sealed(machine_id, now)
     return {"accepted": _hub(request).up(who, machine_id, checked,
-                                         host=str((machine or {}).get("host") or ""))}
+                                         host=str(machine.get("host") or ""))}
 
 
 @router.get("/hosts/{machine_id}/inbox")
@@ -264,7 +278,8 @@ async def hosts(request: Request) -> dict:
     # (offline, no sessions), so the phone can say what to run.
     for m in await store.list_machines():
         if m["owner"] == who[1]:
-            hub.register(who, m["machine_id"], host=str(m.get("host") or ""))
+            hub.register(who, m["machine_id"], host=str(m.get("host") or ""),
+                         sealed=m.get("sealed"))
     return {"hosts": hub.hosts(who)}
 
 
@@ -354,9 +369,15 @@ async def send(machine_id: str, request: Request) -> dict:
                            kind="sealed", device=command["from"])
         return {"seq": seq}
     command = _command(body)
-    if hub.is_sealed(who, machine_id):
+    sealed = (await request.app.state.store.get_machine(machine_id) or {}).get("sealed")
+    if sealed:
         raise HTTPException(409, "this machine takes only encrypted commands from "
                                  "paired devices")
+    if sealed is None and command["type"] != "screen":
+        # not known to be in the clear (the laptop has not reported yet):
+        # nothing typed goes to it in the clear
+        raise HTTPException(409, "this machine has not said yet whether it encrypts — "
+                                 "wait for `axor-wrap host` to report")
     if command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:

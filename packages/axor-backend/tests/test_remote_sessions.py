@@ -466,3 +466,30 @@ async def test_only_the_laptop_decides_a_pairing_not_a_person(
                               headers=me, json={"status": "approved"})).status_code == 403
     assert (await client.get(f"/v1/remote/pairings/{pid}", headers=me)).json()["status"] \
         == "pending"
+
+
+# ── whether a machine encrypts: its own word, kept ───────────────────────────
+async def test_sealing_is_kept_across_a_restart_and_never_undone_from_up(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    text = {"type": "text", "session": "claude-code:s1", "text": "hi"}
+    # not said yet: nothing typed goes to it in the clear
+    r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me, json=text)
+    assert r.status_code == 409 and "has not said" in r.text
+    assert (await _up(client, key, [{"type": "devices", "sealed": True, "devices": [
+        {"id": DEV, "rights": "control"}]}])).status_code == 200
+
+    # a later "in the clear", in either form, is refused
+    assert (await _up(client, key, [{"type": "devices", "sealed": False,
+                                     "devices": []}])).status_code == 409
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [SESSION]}])
+            ).status_code == 409
+
+    from axor_backend.remote import RemoteHub as Fresh
+
+    client._transport.app.state.remote = Fresh()   # noqa: SLF001 - the plane restarted
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    assert host["sealed"] is True
+    assert (await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                              json=text)).status_code == 409

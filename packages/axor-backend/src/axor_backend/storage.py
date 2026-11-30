@@ -632,6 +632,8 @@ machines = Table(
     Column("repo_label", String(200), nullable=False, server_default=""),
     Column("agents", Text, nullable=False, server_default="[]"),
     Column("last_seen", String(40), nullable=False),
+    # whether its `axor-wrap host` encrypts: null until it says (migration 0042)
+    Column("sealed", Boolean, nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1691,7 +1693,14 @@ class Store:
     def _machine(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
         return {"machine_id": r.machine_id, "owner": r.owner, "key_id": r.key_id,
                 "host": r.host, "repo_label": r.repo_label,
-                "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen}
+                "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen,
+                "sealed": r.sealed}
+
+    async def set_machine_sealed(self, machine_id: str, sealed: bool) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(sealed=sealed))
 
     async def get_machine(self, machine_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
