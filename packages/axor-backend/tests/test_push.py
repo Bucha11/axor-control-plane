@@ -290,3 +290,25 @@ async def test_one_row_per_endpoint_in_a_workspace(client: httpx.AsyncClient) ->
     with pytest.raises(IntegrityError):
         async with store.engine.begin() as conn:
             await conn.execute(push_devices.insert().values(device_id="pd-2", **row))
+
+
+async def test_the_first_vapid_key_stored_wins_a_race(client: httpx.AsyncClient) -> None:  # noqa: F811
+    """Two first calls both read "none" and both make a key: the second must
+    not replace the one the first already handed to a browser."""
+    p = _app(client).state.push
+    store = p.store
+    first = push_mod.new_vapid()
+    await store.set_setting(push_mod.SETTING_KEY, first)   # the other caller, already done
+    real = store.get_setting
+    stale = [None]                                         # one read from before it wrote
+
+    async def stale_read(key: str):  # noqa: ANN202
+        return stale.pop() if stale else await real(key)
+
+    store.get_setting = stale_read
+    try:
+        got = await p.vapid()
+    finally:
+        del store.get_setting
+    assert got["public"] == first["public"]
+    assert (await store.get_setting(push_mod.SETTING_KEY))["public"] == first["public"]

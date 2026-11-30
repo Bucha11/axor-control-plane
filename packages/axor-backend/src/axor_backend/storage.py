@@ -3378,6 +3378,17 @@ class Store:
         except IntegrityError:
             await self._set_setting(key, value)
 
+    async def add_setting(self, key: str, value: Any) -> Any:  # noqa: ANN401 - JSON
+        """Write one KV row only if there is none; returns what is stored — the
+        first writer's value when two race to make it."""
+        try:
+            async with self.engine.begin() as conn:
+                await conn.execute(insert(settings).values(
+                    key=key, value=value, revision=1, org_id=current_org_id()))
+        except IntegrityError:
+            pass
+        return await self.get_setting(key)
+
     async def _set_setting(self, key: str, value: Any) -> None:  # noqa: ANN401
         async with self.engine.begin() as conn:
             existing = (await conn.execute(

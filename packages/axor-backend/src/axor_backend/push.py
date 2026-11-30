@@ -144,9 +144,12 @@ class Push:
         if isinstance(held, dict) and held.get("private_pem") and held.get("public"):
             return held
         made = new_vapid()
-        await self.store.set_setting(SETTING_KEY, made)
-        # a concurrent first call may have won: whatever is stored is the key
-        return await self.store.get_setting(SETTING_KEY) or made
+        if held is not None:
+            # unreadable: replaced, as there is nothing to keep
+            await self.store.set_setting(SETTING_KEY, made)
+            return made
+        # a concurrent first call may have won: the stored one is the key
+        return await self.store.add_setting(SETTING_KEY, made)
 
     # ── routing ──────────────────────────────────────────────────────────────
     async def _devices(self, topic: str) -> list[dict[str, Any]]:
