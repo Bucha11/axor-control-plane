@@ -2,8 +2,10 @@
 // language — the proxy runs beside the agent, in front of its tools, and every
 // tool call is decided before it reaches the tool. What it decides with is
 // what this screen builds: the tools, what each one does, and which bring in
-// outside text (axor.manifests.json, compiled by the same engine as the
-// Config Builder's), plus tools.json for where each tool really lives.
+// outside text, and where each tool really lives — the workspace's policy,
+// which the proxy reads from the plane on its key (GET /v1/plane/{node}/policy)
+// and again when it changes. The two files (tools.json, axor.manifests.json)
+// stay, folded, for a proxy started from files.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Copy, Download, Plug } from "lucide-react";
@@ -81,7 +83,7 @@ export const wrapAnywhere = { minWidth: 0, overflowWrap: "anywhere" } as const;
 // refused by the server in words about a "label" nobody typed (QA-483)
 export const AGENT_NAME_MAX = 128;
 
-function Block({ text, id }: { text: string; id: string }) {
+export function Block({ text, id }: { text: string; id: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-start gap-2" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
@@ -93,6 +95,32 @@ function Block({ text, id }: { text: string; id: string }) {
       </button>
     </div>
   );
+}
+
+// the agent's answer to the proxy, in the language its code is in
+type Lang = "python" | "js" | "curl";
+const LANGS: { id: Lang; label: string }[] = [
+  { id: "python", label: "Python" }, { id: "js", label: "JavaScript" }, { id: "curl", label: "curl" },
+];
+export function answerSnippet(lang: Lang, port: string): string {
+  const url = `http://localhost:${port}/axor/answer`;
+  if (lang === "js") {
+    return `await fetch("${url}", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Axor-Session": conversationId },
+  body: JSON.stringify({ text: answer }),
+});`;
+  }
+  if (lang === "curl") {
+    return `curl -X POST ${url} \\
+  -H "X-Axor-Session: $CONVERSATION_ID" -H "Content-Type: application/json" \\
+  -d "$(jq -n --arg text "$ANSWER" '{text: $text}')"`;
+  }
+  return `import requests
+
+requests.post("${url}",
+              headers={"X-Axor-Session": conversation_id},
+              json={"text": answer})`;
 }
 
 export default function GuardOnboarding() {
@@ -108,6 +136,13 @@ export default function GuardOnboarding() {
   // a found tool's address, refused as typed: the same http(s) rule as the add row
   const [urlError, setUrlError] = useState<{ name: string; error: string } | null>(null);
   const [savedManifests, setSavedManifests] = useState(false);
+  // the files, for whoever starts the proxy from them; by default it reads the plane
+  const [useFiles, setUseFiles] = useState(false);
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = localStorage.getItem("axor-guard-lang");
+    return LANGS.find((l) => l.id === saved)?.id ?? "python";
+  });
+  useEffect(() => { localStorage.setItem("axor-guard-lang", lang); }, [lang]);
   // remembered: coming back here from Policy to put new rules to work must not
   // quietly start a second agent under "agent-1"
   const [nodeId, setNodeId] = useState(() => localStorage.getItem("axor-guard-node") || "agent-1");
@@ -176,7 +211,7 @@ export default function GuardOnboarding() {
     "",
     `export AXOR_PLANE_URL=${window.location.origin}`,
     needsKey ? `export AXOR_INGEST_KEY=${key ?? "<create the key above>"}` : null,
-    `axor-proxy --guard --config tools.json --manifests axor.manifests.json --node-id ${nodeId || "agent-1"}`
+    `axor-proxy --guard${useFiles ? " --config tools.json --manifests axor.manifests.json" : ""} --node-id ${nodeId || "agent-1"}`
       + (port && port !== "8401" ? ` --port ${port}` : ""),
   ].filter((l) => l !== null).join("\n");
   // no tools yet: no addresses — the example's read as if they were already added
@@ -249,23 +284,31 @@ export default function GuardOnboarding() {
         )}
       </div>
 
-      {step(2, "SAVE TWO FILES — NEXT TO THE PROXY")}
-      <div className="flex gap-2 flex-wrap">
-        <button onClick={() => save("tools.json", { tools: Object.fromEntries(tools.filter((t) => t.url).map((t) => [t.name, t.url])) })}
-          disabled={tools.length === 0} data-testid="guard-save-tools"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
-          <Download size={12} /> tools.json
-        </button>
-        <button onClick={() => manifests.mutate()} disabled={tools.length === 0 || manifests.isPending}
-          data-testid="guard-save-manifests"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
-          {savedManifests ? <Check size={12} /> : <Download size={12} />} axor.manifests.json
-        </button>
+      {step(2, "NOTHING TO DOWNLOAD — THE PROXY TAKES YOUR POLICY FROM THE PLANE")}
+      <div style={hint} data-testid="guard-from-plane">
+        what you set above is this workspace's policy. the proxy reads it with its key — and again when it
+        changes in Policy, no restart.
       </div>
-      <div style={{ ...hint, marginTop: 6 }}>
-        tools.json says where each tool lives; axor.manifests.json what each one does — what the proxy decides with.
-      </div>
-      {manifests.isError && <div style={{ ...hint, color: C.red }}>{(manifests.error as Error).message}</div>}
+      <details data-testid="guard-files" onToggle={(e) => setUseFiles(e.currentTarget.open)} style={{ marginTop: 6 }}>
+        <summary style={{ ...hint, color: C.mut, cursor: "pointer" }}>or use files</summary>
+        <div className="flex gap-2 flex-wrap" style={{ marginTop: 6 }}>
+          <button onClick={() => save("tools.json", { tools: Object.fromEntries(tools.filter((t) => t.url).map((t) => [t.name, t.url])) })}
+            disabled={tools.length === 0} data-testid="guard-save-tools"
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+            <Download size={12} /> tools.json
+          </button>
+          <button onClick={() => manifests.mutate()} disabled={tools.length === 0 || manifests.isPending}
+            data-testid="guard-save-manifests"
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+            {savedManifests ? <Check size={12} /> : <Download size={12} />} axor.manifests.json
+          </button>
+        </div>
+        <div style={{ ...hint, marginTop: 6 }}>
+          put both next to the proxy. tools.json says where each tool lives; axor.manifests.json what each one
+          does. after a change in Policy, download them again and restart the proxy.
+        </div>
+        {manifests.isError && <div style={{ ...hint, color: C.red }}>{(manifests.error as Error).message}</div>}
+      </details>
 
       {step(3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
@@ -300,10 +343,12 @@ export default function GuardOnboarding() {
 
       {step(4, "RUN THE PROXY BESIDE YOUR AGENT")}
       <Block id="guard-run" text={run} />
-      <div style={{ ...hint, marginTop: 6 }}>
-        changed the rules later (in Policy)? download axor.manifests.json again and restart the proxy — a running
-        proxy keeps the rules it started with
-      </div>
+      {!useFiles && (
+        <div style={{ ...hint, marginTop: 6 }}>
+          change the rules later in Policy: the running proxy takes them within seconds — a conversation under
+          way keeps the rules it started with
+        </div>
+      )}
 
       {step(5, "POINT YOUR AGENT AT IT")}
       <Block id="guard-urls" text={urls} />
@@ -316,9 +361,17 @@ export default function GuardOnboarding() {
         and when it has answered, one more line — the proxy sees the tool calls, not what your agent tells
         the customer; with this, an answer that says a failed or held call worked is caught, and the run closes:
       </div>
-      <Block id="guard-answer" text={`POST http://localhost:${port}/axor/answer
-X-Axor-Session: <the same conversation id>
-{"text": "<what your agent answered>"}`} />
+      <div className="flex gap-2" style={{ margin: "4px 0 6px" }} role="tablist">
+        {LANGS.map((l) => (
+          <button key={l.id} role="tab" aria-selected={lang === l.id} onClick={() => setLang(l.id)}
+            data-testid={`guard-answer-${l.id}`}
+            style={btn({ color: lang === l.id ? C.text : C.dim, borderColor: lang === l.id ? C.steel : C.line,
+                         fontSize: 11, padding: "3px 10px" })}>
+            {l.label}
+          </button>
+        ))}
+      </div>
+      <Block id="guard-answer" text={answerSnippet(lang, port || "8401")} />
 
       {step(6, "RUN IT")}
       <div data-testid="guard-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: MONO, fontSize: 11.5,

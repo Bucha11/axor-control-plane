@@ -966,14 +966,14 @@ export default function ConfigBuilder() {
           </button>
         </div>
         <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 8 }}>
-          both start from these tools — nothing to describe twice
+          both start from these tools — nothing to describe twice, nothing to download: the proxy and the wrap read them from this plane
         </div>
       </div>
 
       <div className="mt-5">
-        <Fold label="or download the files">
+        <Fold label="or use files">
           <div className="flex items-center gap-3 flex-wrap">
-            <Tooltip content="axor.manifests.json — what each tool does, in the form the guard and the wrap in code load.">
+            <Tooltip content="axor.manifests.json — what each tool does, for a guard or a wrap started from a file instead of this plane.">
               <button onClick={() => void downloadManifests()} style={btn({ color: C.text, padding: "7px 14px", fontSize: 12 })}>
                 <Download size={13} /> axor.manifests.json
               </button>

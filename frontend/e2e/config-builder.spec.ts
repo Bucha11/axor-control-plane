@@ -200,8 +200,9 @@ test.describe("config builder", () => {
     await expect(reading).toContainText("read_inbox — allowed. What it returns is marked as outside text.");
     await expect(reading).toContainText("send_email — refused if its “to” came from outside text");
     await expect(reading).toContainText("Any other tool — refused.");
-    // the files are there for whoever wants them, under the names Connect loads
-    await page.getByText("or download the files").click();
+    // nothing to download by default; the files are there for whoever wants them
+    await expect(page.getByTestId("policy-next")).toContainText("nothing to download");
+    await page.getByText("or use files").click();
     const [file] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: /axor\.manifests\.json/ }).click(),
