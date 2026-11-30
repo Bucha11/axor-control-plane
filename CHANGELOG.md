@@ -5,6 +5,24 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.12 — 2026-11-30
+
+The console as an installed phone app.
+
+### Changed
+- **Sign-in survives a relaunch of the installed app** (an installed app is one
+  app, protected by the app lock); a browser tab keeps its own sign-in as before.
+- **Signing in is a screen of its own** (`#/signin`), at every width; Settings
+  no longer holds a sign-in form. Signed out on a phone, it is the whole app.
+- **The phone header** is the mark and the account; Settings, learn and the
+  connection status are in More. Nothing draws under the status bar.
+- **Coding ⇄ Production switch** at the top of More (and in the desktop
+  sidebar); the phone's bottom bar follows it.
+- **Pricing:** a paid plan signed out says "Sign in to get <plan>" and comes back
+  to the checkout; only Enterprise keeps the e-mail.
+- **One language:** the phone screens and push titles are in English.
+- A refused new session shows the laptop's reason in the form (QA-518).
+
 ## 0.7.11 — 2026-11-30
 
 ### Fixed
