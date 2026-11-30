@@ -144,7 +144,7 @@ test.describe("on a phone", () => {
     await page.route("**/v1/inbox", (r) => r.fulfill({ json: { held_messages: [], pair_requests: [],
       incidents: { new: 0, items: [] }, operator_keys: [], total: 0 } }));
     await goHash(page, "inbox");
-    await expect(page.getByTestId("inbox-empty")).toHaveText("Ничего не ждёт вас");
+    await expect(page.getByTestId("inbox-empty")).toHaveText("Nothing waits for you");
     await expect(page.getByTestId("bar-inbox")).toHaveAttribute("aria-current", "page");
   });
 
