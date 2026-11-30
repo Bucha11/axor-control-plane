@@ -70,6 +70,10 @@ change is never accepted on its own:
   start.
 - **Plane down:** what was approved keeps working from the local file; nothing
   new is approved.
+- **The address the plane sees:** a stdio server as `stdio:<program>#<hash of
+  the command line>`, a URL with credentials or a query as host and path plus
+  a hash — a command line or URL often carries a password. Any change to it
+  still changes the pin.
 
 | Setting | Default | |
 |---|---|---|

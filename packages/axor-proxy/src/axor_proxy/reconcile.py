@@ -88,6 +88,7 @@ class Pinning:
         self._unsent: dict[str, dict[str, Any]] = {}
         self._last: dict[str, float] = {}
         self._tasks: set[asyncio.Task] = set()
+        self._ignored: set[Any] = set()  # unverified approvals already warned about
         if self.backend_url and not self.operator_keys:
             _log.warning("axor proxy: AXOR_OPERATOR_KEYS is not set — MCP tool approvals "
                          "from the plane are taken unsigned. Set it to the operators' "
@@ -150,9 +151,9 @@ class Pinning:
                                                       "local_approved": local_approved}}
         else:
             line = {"kind": "mcp_drift", "payload": {"server": server, **diff(approved, seen)}}
-        # (node, seq) is what the plane dedupes on: a time in ms, not a counter
-        # that starts again at 0 when the proxy restarts
-        line = {"seq": time.time_ns() // 1_000_000, **line}
+        # (node, seq) is what the plane dedupes on: a counter kept in the pin
+        # file, so a restart does not number a new line like an old one
+        line = {"seq": self.store.next_seq(), **line}
         self._log(line)
         self._unsent[server] = {
             "line": line,
@@ -234,8 +235,11 @@ class Pinning:
                     continue
                 delta = _verified(self.node_id, command, self.operator_keys)
                 if delta is None:
-                    _log.warning("axor proxy: an MCP approval with a signature no local "
-                                 "operator key verifies was ignored")
+                    # the plane keeps listing it: say so once, not every poll
+                    if command.get("version") not in self._ignored:
+                        self._ignored.add(command.get("version"))
+                        _log.warning("axor proxy: an MCP approval with a signature no "
+                                     "local operator key verifies was ignored")
                     continue
                 version = int(command["version"])
                 for key, value in delta.items():

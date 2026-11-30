@@ -51,6 +51,26 @@ def _sha(value: Any) -> str:  # noqa: ANN401 - arbitrary JSON
     return hashlib.sha256(canonicalize(_floats_tagged(value))).hexdigest()
 
 
+def endpoint_id(where: str | list[str]) -> str:
+    """Where a server lives, as the pin, the plane and the operator see it.
+    The address is reported to the plane and shown in its UI, and a stdio
+    command line or a URL often carries a secret (`server-postgres
+    postgresql://user:password@db`, `?api_key=`): a command is named by its
+    program and a hash of the whole line, a URL with credentials or a query by
+    its host and path and a hash of the whole. Any change still changes it."""
+    if isinstance(where, list):
+        return f"stdio:{Path(where[0]).name}#{_sha(where)[:12]}"
+    from urllib.parse import urlsplit
+
+    parts = urlsplit(where)
+    if parts.username is None and parts.password is None and not parts.query:
+        return where
+    host = parts.hostname or ""
+    if parts.port:
+        host = f"{host}:{parts.port}"
+    return f"{parts.scheme}://{host}{parts.path}#{_sha(where)[:12]}"
+
+
 def tool_definition(raw: dict[str, Any]) -> dict[str, Any]:
     """The fields of a `tools/list` entry that are fingerprinted; a missing
     field is null, not absent, so adding it later is a change."""
@@ -104,18 +124,29 @@ class PinStore:
     def __init__(self, path: Path) -> None:
         self.path = path
         self.servers: dict[str, dict[str, Any]] = {}
+        self.seq = 0
         if path.exists():
             data = json.loads(path.read_text())
             self.servers = data.get("servers", {}) if isinstance(data, dict) else {}
+            self.seq = int(data.get("seq", 0)) if isinstance(data, dict) else 0
 
     def _save(self) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_name(self.path.name + ".tmp")
         with open(tmp, "w") as f:
-            json.dump({"servers": self.servers}, f)
+            json.dump({"servers": self.servers, "seq": self.seq}, f)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
+
+    def next_seq(self) -> int:
+        """The number of the next line this proxy reports about its servers:
+        kept in the file, so it goes on after a restart instead of starting
+        again (the plane stores one line per number) and stays a small integer
+        (the plane's column is 32-bit)."""
+        self.seq += 1
+        self._save()
+        return self.seq
 
     def approved(self, server: str) -> dict[str, Any] | None:
         return self.servers.get(server, {}).get("approved")

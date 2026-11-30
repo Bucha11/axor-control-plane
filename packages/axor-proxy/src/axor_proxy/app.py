@@ -46,6 +46,7 @@ from starlette.routing import Mount, Route
 from axor_proxy.agent import ScriptedAgent, default_claim, default_script
 from axor_proxy.mcp import McpError, discover, sniff_rpc_call
 from axor_proxy.mock_tools import mock_tools_app
+from axor_proxy.pins import endpoint_id
 from axor_proxy.reconcile import Pinning
 from axor_proxy.runs import (
     VAULT_DENIAL_CATEGORY,
@@ -419,7 +420,7 @@ async def _guarded_call(state: ProxyState, request: Request, tool: str, path: st
     if args is None and pinned and rpc is not None and rpc.get("method") == "tools/list":
         return await _pinned_listing(state, request, tool, upstream_base, path, body, rpc)
     if args is None:  # MCP protocol traffic: not a tool call
-        return await _forward_plain(state, request, upstream_base, path, body, rpc)
+        return await _forward_plain(state, request, tool, upstream_base, path, body, rpc)
     if pinned and rpc is not None and not state.pins.store.callable(tool, inner or ""):
         # Decided before the governor and before the upstream: a definition
         # nobody approved is not one the agent may act on.
@@ -465,8 +466,17 @@ async def _guarded_call(state: ProxyState, request: Request, tool: str, path: st
     except (json.JSONDecodeError, ValueError):
         answer = upstream.text
     guard.done(session, name, args, decision, answer, upstream.status_code)
+    _heard_list_changed(state, tool, upstream.content)
     headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP}
     return Response(upstream.content, status_code=upstream.status_code, headers=headers)
+
+
+def _heard_list_changed(state: ProxyState, tool: str, content: bytes) -> None:
+    """A streamed answer can carry `notifications/tools/list_changed` before
+    the result: a pinned server that says so is listed again and compared."""
+    if state.pins is not None and tool in state.pins.store.servers \
+            and b"notifications/tools/list_changed" in content:
+        state.pins.poke(tool)
 
 
 def _rpc_message(raw: bytes) -> dict[str, Any] | None:
@@ -498,7 +508,7 @@ async def _pinned_listing(
     tools, each in its approved definition."""
     assert state.pins is not None
     store = state.pins.store
-    answer = await _forward_plain(state, request, upstream_base, path, body, rpc)
+    answer = await _forward_plain(state, request, tool, upstream_base, path, body, rpc)
     message = _rpc_message(bytes(answer.body)) if answer.status_code == 200 else None
     result = message.get("result") if message else None
     if not isinstance(result, dict) or not isinstance(result.get("tools"), list):
@@ -540,7 +550,7 @@ def _upload_refused(exc: httpx.HTTPError) -> JSONResponse:
 
 
 async def _forward_plain(
-    state: ProxyState, request: Request,
+    state: ProxyState, request: Request, tool: str,
     upstream_base: Any,  # noqa: ANN401 - url or StdioMcpServer
     path: str, body: bytes, rpc: dict[str, Any] | None,
 ) -> Response:
@@ -560,6 +570,7 @@ async def _forward_plain(
     except httpx.HTTPError as exc:
         return JSONResponse({"error": "upstream_unreachable", "detail": str(exc)},
                             status_code=502)
+    _heard_list_changed(state, tool, upstream.content)
     headers = {k: v for k, v in upstream.headers.items() if k.lower() not in _HOP_BY_HOP}
     return Response(upstream.content, status_code=upstream.status_code, headers=headers)
 
@@ -1126,11 +1137,9 @@ def create_app(state: ProxyState) -> Starlette:
             state.tools[name] = server
             pin: dict[str, Any] = {}
             if state.pins is not None:
-                import shlex
-
                 pins = state.pins
                 server.on_list_changed = lambda: pins.poke(name)
-                pin = await pins.register(name, shlex.join(command), server.tools,
+                pin = await pins.register(name, endpoint_id(command), server.tools,
                                           server.list_tools, approve=approve)
             return JSONResponse({
                 "registered": name,
@@ -1164,7 +1173,7 @@ def create_app(state: ProxyState) -> Starlette:
             async def lister() -> list[dict[str, Any]]:
                 return (await discover(url, state.client))["tools"]
 
-            pin = await state.pins.register(name, url, info["tools"], lister,
+            pin = await state.pins.register(name, endpoint_id(url), info["tools"], lister,
                                             approve=approve)
         return JSONResponse({
             "registered": name,

@@ -181,6 +181,9 @@ async def test_a_rejected_change_stays_rejected_until_the_server_changes_again(p
     r = await c.post("/v1/mcp/servers/n1/weather/decision",
                      json={"hash": seen, "decision": "reject"})
     assert r.json() == {"status": "rejected", "commands": []}
+    # QA-509: the trail said "mcp_rejectd"
+    audit = (await c.get("/v1/audit")).json()
+    assert any(i.get("action") == "mcp_rejected" for i in audit["items"])
     await report(c, snap("n1", [WEATHER]))
     assert (await c.get("/v1/mcp/servers")).json()["servers"][0]["status"] == "rejected"
     pages = len(notes.sent)
@@ -195,3 +198,19 @@ async def test_a_name_with_a_slash_or_space_is_still_one_server(plane) -> None: 
     await report(c, body)
     r = await c.get(f"/v1/mcp/servers/n1/{quote('my weather')}/drift")
     assert r.status_code == 200 and r.json()["server"] == "my weather"
+
+
+async def test_a_node_key_reports_only_its_own_servers(plane) -> None:  # noqa: ANN001
+    # QA-508: the node is in the body, not the path, so the middleware's
+    # binding check did not reach it — one agent's key could mark another
+    # agent's pending change as approved on the plane
+    c, _ = plane
+    await report(c, snap("n2", [{**WEATHER, "description": POISON}],
+                         approved=snap("n2", [WEATHER], local=True)))
+    minted = (await c.post("/v1/keys", json={"scopes": ["ingest"], "node_id": "n1"})).json()
+    as_n1 = {"Authorization": f"Bearer {minted['secret']}"}
+    r = await c.post("/v1/mcp/snapshots", json=snap("n2", [WEATHER], local=True), headers=as_n1)
+    assert r.status_code == 403
+    assert (await c.get("/v1/mcp/servers")).json()["servers"][0]["status"] == "pending"
+    r = await c.post("/v1/mcp/snapshots", json=snap("n1", [WEATHER], local=True), headers=as_n1)
+    assert r.status_code == 200

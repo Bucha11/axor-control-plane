@@ -33,9 +33,10 @@ class StdioMcpServer:
     """One spawned stdio MCP server: subprocess + serialized JSON-RPC calls.
 
     MCP stdio framing is newline-delimited JSON. Calls are serialized under a
-    lock — stdio has no multiplexing worth fighting for at proxy volumes — and
-    server-initiated notifications interleaved with a response are skipped,
-    except `tools/list_changed`, which goes to `on_list_changed`.
+    lock — stdio has no multiplexing worth fighting for at proxy volumes. The
+    server's stdout is read all the time, not only while a call waits, so a
+    `tools/list_changed` reaches `on_list_changed` when the server sends it,
+    not at the next call; other notifications are skipped.
     """
 
     def __init__(self, command: list[str], rpc_timeout: float = 15.0) -> None:
@@ -52,6 +53,9 @@ class StdioMcpServer:
         self._next_id = 0
         self._stderr_tail = b""
         self._stderr_task: asyncio.Task | None = None
+        self._stdout_task: asyncio.Task | None = None
+        self._waiting: dict[int, asyncio.Future[dict[str, Any]]] = {}
+        self._closed_why: str | None = None
 
     @property
     def alive(self) -> bool:
@@ -73,6 +77,7 @@ class StdioMcpServer:
         self._stderr_task = asyncio.get_running_loop().create_task(
             self._drain_stderr()
         )
+        self._stdout_task = asyncio.get_running_loop().create_task(self._read_stdout())
 
         init = await self.rpc({
             "jsonrpc": "2.0", "method": "initialize",
@@ -119,38 +124,53 @@ class StdioMcpServer:
         line = json.dumps(msg, separators=(",", ":")).encode() + b"\n"
 
         async with self._lock:
-            assert self._proc.stdin is not None and self._proc.stdout is not None
+            assert self._proc.stdin is not None
+            if self._closed_why is not None:
+                raise McpError(self._closed_why)
+            answer: asyncio.Future[dict[str, Any]] | None = None
+            if not is_notification:
+                answer = asyncio.get_running_loop().create_future()
+                self._waiting[msg["id"]] = answer
             try:
                 self._proc.stdin.write(line)
                 await self._proc.stdin.drain()
-                if is_notification:
+                if answer is None:
                     return None
-                return await asyncio.wait_for(
-                    self._read_response(msg["id"]), timeout=self.rpc_timeout
-                )
+                return await asyncio.wait_for(answer, timeout=self.rpc_timeout)
             except TimeoutError as exc:
                 raise McpError(
                     f"rpc timeout after {self.rpc_timeout}s{self._stderr_hint()}"
                 ) from exc
             except (ConnectionError, BrokenPipeError, OSError) as exc:
                 raise McpError(f"server pipe broke: {exc}{self._stderr_hint()}") from exc
+            finally:
+                if not is_notification:
+                    self._waiting.pop(msg["id"], None)
 
-    async def _read_response(self, want_id: int) -> dict[str, Any]:
-        """Read lines until the response with our id; skip interleaved
-        notifications/logs. EOF means the process died."""
+    async def _read_stdout(self) -> None:
+        """Every line the server writes: a response goes to the call waiting
+        for its id, `tools/list_changed` to `on_list_changed`, the rest is
+        skipped. EOF means the process died: waiting calls fail with it."""
         assert self._proc is not None and self._proc.stdout is not None
         while True:
             raw = await self._proc.stdout.readline()
             if not raw:
-                raise McpError(f"server closed stdout{self._stderr_hint()}")
+                self._closed_why = f"server closed stdout{self._stderr_hint()}"
+                for waiting in self._waiting.values():
+                    if not waiting.done():
+                        waiting.set_exception(McpError(self._closed_why))
+                return
             try:
                 parsed = json.loads(raw)
             except json.JSONDecodeError:
                 continue  # not JSON-RPC (stray print) — skip, stderr is for logs
-            if isinstance(parsed, dict) and parsed.get("id") == want_id:
-                return parsed
-            if isinstance(parsed, dict) \
-                    and parsed.get("method") == "notifications/tools/list_changed" \
+            if not isinstance(parsed, dict):
+                continue
+            waiting = self._waiting.get(parsed.get("id"))  # type: ignore[arg-type]
+            if waiting is not None and "method" not in parsed:
+                if not waiting.done():
+                    waiting.set_result(parsed)
+            elif parsed.get("method") == "notifications/tools/list_changed" \
                     and self.on_list_changed is not None:
                 self.on_list_changed()
 
@@ -169,6 +189,8 @@ class StdioMcpServer:
     async def close(self) -> None:
         if self._stderr_task is not None:
             self._stderr_task.cancel()
+        if self._stdout_task is not None:
+            self._stdout_task.cancel()
         if self._proc is None or self._proc.returncode is not None:
             return
         self._proc.terminate()

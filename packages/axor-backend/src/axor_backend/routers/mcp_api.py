@@ -47,6 +47,12 @@ async def post_snapshot(body: dict, request: Request, store: StoreDep,
     if len(json.dumps(body)) > MAX_SNAPSHOT_BYTES:
         raise HTTPException(413, f"a snapshot is at most {MAX_SNAPSHOT_BYTES} bytes")
     node, server = _text(body, "node", 128), _text(body, "server", 200)
+    # the node is named in the body, not the path, so the middleware's check
+    # that a node-bound key speaks only as its own node is made here
+    principal = getattr(request.state, "principal", None)
+    if principal is not None and not principal.may_speak_for(node):
+        raise HTTPException(403, f"this key is bound to another node and may not "
+                                 f"report as {node!r}")
     endpoint, server_hash = _text(body, "endpoint", 500), _text(body, "server_hash", 64)
     tools = body.get("tools")
     if not isinstance(tools, dict) or len(tools) > MAX_TOOLS \
@@ -143,10 +149,9 @@ async def decide(node: str, server: str, body: dict, request: Request,
         raise HTTPException(409, "this server's tools changed again since you read them — "
                                  "look at the new change before deciding")
     who = audit.actor(request)["who"]
-    await store.decide_mcp_snapshot(row["endpoint"], row["seen_hash"],
-                                    "approved" if decision == "approve" else "rejected",
-                                    who, now())
-    await audit.record(store, request, f"mcp_{decision}d", f"{node}:{server}",
+    status = "approved" if decision == "approve" else "rejected"
+    await store.decide_mcp_snapshot(row["endpoint"], row["seen_hash"], status, who, now())
+    await audit.record(store, request, f"mcp_{status}", f"{node}:{server}",
                        server=server, hash=wanted[:12], endpoint=row["endpoint"][:200])
     if decision == "reject":
         return {"status": "rejected", "commands": []}

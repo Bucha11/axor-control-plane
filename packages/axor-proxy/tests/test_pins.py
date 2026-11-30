@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from axor_proxy.pins import PinStore, diff, fingerprint, snapshot
+from axor_proxy.pins import PinStore, diff, endpoint_id, fingerprint, snapshot
 
 VECTORS = Path(__file__).resolve().parents[3] / "test-vectors" / "mcp-fingerprint.json"
 
@@ -92,3 +92,24 @@ def test_the_listing_shows_approved_definitions_and_drops_new_tools(tmp_path: Pa
     assert listed[0]["description"] == WEATHER["description"]
     assert not store.callable("weather", "get_weather")
     assert not store.callable("weather", "search")
+
+
+def test_line_numbers_go_on_after_a_restart_and_stay_small(tmp_path: Path) -> None:
+    # QA-507: a time in ms did not fit the plane's 32-bit column on Postgres,
+    # and every mcp_drift line was refused there
+    store = PinStore(tmp_path / "pins.json")
+    assert [store.next_seq(), store.next_seq()] == [1, 2]
+    again = PinStore(tmp_path / "pins.json")
+    assert again.next_seq() == 3 and again.next_seq() < 2**31
+
+
+def test_an_address_that_carries_a_secret_is_not_reported_as_it_is() -> None:
+    # QA-512: the stdio command line and the URL went to the plane and its UI
+    pg = ["npx", "-y", "@modelcontextprotocol/server-postgres", "postgresql://u:hunter2@db/x"]
+    shown = endpoint_id(pg)
+    assert "hunter2" not in shown and shown.startswith("stdio:npx#")
+    assert endpoint_id(pg[:-1] + ["postgresql://u:other@db/x"]) != shown
+    assert endpoint_id("https://mcp.example/v1?api_key=s3cret").startswith("https://mcp.example/v1#")
+    assert "s3cret" not in endpoint_id("https://mcp.example/v1?api_key=s3cret")
+    assert "pw" not in endpoint_id("https://me:pw@mcp.example/v1")
+    assert endpoint_id("http://127.0.0.1:9301/mcp") == "http://127.0.0.1:9301/mcp"

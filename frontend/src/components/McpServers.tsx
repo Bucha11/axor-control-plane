@@ -105,7 +105,11 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
       // a delivery that failed stays open, with what to fix; one that went closes
       if (out.failed.length) setSaid(words); else onDone(words);
     },
-    onError: (e) => setSaid(errorWords(e instanceof Error ? e.message : String(e))),
+    onError: (e) => {
+      setSaid(errorWords(e instanceof Error ? e.message : String(e)));
+      // a 409 means the server changed again: load the change that is there now
+      void qc.invalidateQueries({ queryKey: ["mcp-servers"] });
+    },
   });
   const d = drift.data;
   return (
