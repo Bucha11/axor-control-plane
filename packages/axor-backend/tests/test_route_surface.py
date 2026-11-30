@@ -221,6 +221,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     # ── the workspace's tool policy ──────────────────────────────────────────
     ("GET", "/v1/policy"): "read",
     ("PUT", "/v1/policy"): "operate",
+    ("GET", "/v1/policy/addresses"): "read",
     ("POST", "/v1/regression"): "read",
     ("GET", "/v1/regression/history"): "read",
     ("GET", "/v1/regression/schedule"): "read",
@@ -293,6 +294,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/plane/{node_id}/desired"): "read|ingest",
     # the tools and manifests an agent's proxy runs with, on its own key
     ("GET", "/v1/plane/{node_id}/policy"): "read|ingest",
+    # ...and the new addresses it holds back until an operator signs them
+    ("POST", "/v1/plane/{node_id}/addresses"): "ingest",
     ("POST", "/v1/plane/{node_id}/telemetry"): "ingest",
     ("POST", "/v1/plane/{node_id}/consumed"): "ingest",
     ("POST", "/v1/plane/{node_id}/probe-report"): "ingest",

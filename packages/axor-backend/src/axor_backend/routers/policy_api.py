@@ -78,6 +78,29 @@ async def get_policy(store: StoreDep) -> dict:
 MAX_CHANGED_IN = 2000
 
 
+HELD = "tool_addresses_held"
+
+
+@router.get("/addresses")
+async def held_addresses(store: StoreDep) -> dict:
+    """Tool addresses a running proxy holds back: changed in Policy, not
+    signed by an operator yet (axor_proxy.plane_policy). Policy asks for the
+    signature; ``version`` is the node's desired-state version the signed
+    command goes on top of. Only what still matches the policy is listed."""
+    saved = await store.get_setting(SETTING)
+    tools = (saved.get("tools") or {}) if isinstance(saved, dict) else {}
+    held = await store.get_setting(HELD)
+    out = []
+    for node, waiting in sorted((held if isinstance(held, dict) else {}).items()):
+        for tool, url in sorted(waiting.items()):
+            if (tools.get(tool) or {}).get("url") != url:
+                continue
+            current = await store.get_desired(node)
+            out.append({"node_id": node, "tool": tool, "url": url,
+                        "version": current[0] if current else 0})
+    return {"held": out}
+
+
 @router.put("")
 async def put_policy(body: dict, request: Request, store: StoreDep) -> dict:
     tools = body.get("tools")
@@ -114,6 +137,25 @@ async def put_policy(body: dict, request: Request, store: StoreDep) -> dict:
                                       "changed_in": changed_in})
     await audit.record(store, request, "policy_saved", ", ".join(changed)[:300])
     return {"tools": clean, "updated_ts": ts, "changed": changed, "version": version}
+
+
+@node_router.post("/{node_id}/addresses")
+async def report_held(node_id: str, body: dict, store: StoreDep) -> dict:
+    """A proxy says which of its tools' new addresses wait for a signature
+    (an empty ``held`` once none does). Spoken as the node: a node-bound key
+    reports only its own (auth.plane_node_of)."""
+    held = body.get("held")
+    if not isinstance(held, dict) or len(held) > MAX_TOOLS or not all(
+            isinstance(k, str) and isinstance(v, str) for k, v in held.items()):
+        raise HTTPException(400, "send {\"held\": {tool: url}}")
+    saved = await store.get_setting(HELD)
+    saved = dict(saved) if isinstance(saved, dict) else {}
+    if held:
+        saved[node_id[:200]] = {k[:200]: v[:2000] for k, v in held.items()}
+    else:
+        saved.pop(node_id, None)
+    await store.set_setting(HELD, saved)
+    return {"held": len(held)}
 
 
 def _untrusted_fields(c: dict[str, Any]) -> list[str]:

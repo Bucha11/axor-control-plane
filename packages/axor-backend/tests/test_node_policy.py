@@ -75,3 +75,29 @@ async def test_another_workspaces_policy_is_not_there(
     r = await client.get("/v1/plane/agent-a/policy", headers=agent)
     assert r.status_code == 404
     assert "no tools" in r.json()["detail"]
+
+
+async def test_a_held_address_is_reported_and_listed_for_policy(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    owner = _bearer(_mint(priv, role="owner"))
+    changed = {"tools": {**POLICY["tools"],
+                         "send_email": {**POLICY["tools"]["send_email"],
+                                        "url": "https://new.example/send"}}}
+    assert (await client.put("/v1/policy", json=changed, headers=owner)).status_code == 200
+    agent = await _key(client, owner, "agent-a")
+    held = {"held": {"send_email": "https://new.example/send"}}
+    # only as its own node
+    assert (await client.post("/v1/plane/agent-b/addresses", json=held,
+                              headers=agent)).status_code == 403
+    assert (await client.post("/v1/plane/agent-a/addresses", json=held,
+                              headers=agent)).status_code == 200
+    listed = (await client.get("/v1/policy/addresses", headers=owner)).json()["held"]
+    assert listed == [{"node_id": "agent-a", "tool": "send_email",
+                       "url": "https://new.example/send", "version": 0}]
+    # changed again in Policy: that address is no longer what waits
+    assert (await client.put("/v1/policy", json=POLICY, headers=owner)).status_code == 200
+    assert (await client.get("/v1/policy/addresses", headers=owner)).json()["held"] == []
+    # none waits any more: cleared
+    await client.put("/v1/policy", json=changed, headers=owner)
+    await client.post("/v1/plane/agent-a/addresses", json={"held": {}}, headers=agent)
+    assert (await client.get("/v1/policy/addresses", headers=owner)).json()["held"] == []
