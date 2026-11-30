@@ -110,3 +110,18 @@ test("signed out, Settings has no sign-in form: signing in is its own screen", a
   await expect(page).toHaveURL(/#\/settings\?tab=workspace$/);
   await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
 });
+
+test("on a phone, Settings is reached one way: the header has no gear, learn or bare dot", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "inbox");
+  await expect(page.getByTestId("bottom-bar")).toBeVisible();
+  await expect(page.getByRole("button", { name: "settings", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "toggle learn mode" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^connection:/ })).toHaveCount(0);
+  await page.getByTestId("bar-more").click();
+  const sheet = page.getByTestId("more-sheet");
+  await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+  // what the dot meant, in words
+  await expect(sheet.getByRole("button", { name: /^connection:/ })).toContainText(/\w/);
+});

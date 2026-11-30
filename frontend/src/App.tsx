@@ -211,7 +211,8 @@ export default function App() {
         </nav>}
       </div>
       <div className="app-header-right">
-        {!firstVisit && (
+        {/* a phone has these in the bottom bar's "more" sheet and Settings */}
+        {!firstVisit && !bottomBar && (
           <>
             <LearnToggle />
             <span className="hide-narrow hide-medium"><VersionBadge /></span>
@@ -338,7 +339,12 @@ function PhoneNav({ active }: { active: string }) {
   const incidents = useIncidentCount();
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
-      scope={<MenuScope />} />
+      scope={<>
+        <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
+          <ConnectionBadge onConnect={active === "connect"} full />
+        </div>
+        <MenuScope />
+      </>} />
   );
 }
 
@@ -729,7 +735,8 @@ function VersionBadge() {
   );
 }
 
-function ConnectionBadge({ onConnect }: { onConnect: boolean }) {
+// `full`: the label on a phone too (the "more" sheet, where a bare dot said nothing)
+function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full?: boolean }) {
   const { mode } = useApp((s) => s.connection);
   // One word for what is on screen, decided once the plane has answered: it
   // flipped between "demo-mode · mock tools", "example data" and "connected ·
@@ -773,7 +780,7 @@ function ConnectionBadge({ onConnect }: { onConnect: boolean }) {
     >
       <Circle size={7} fill={color} color={color} />
       {/* on a phone the dot alone: the full mode is one tap away, on Connect */}
-      <span className="hide-narrow" style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
+      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
     </button>
   );
 }
