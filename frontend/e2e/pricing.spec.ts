@@ -425,3 +425,40 @@ test("a payment page that cannot load says so (QA-136)", async ({ page }) => {
   await expect(page.getByTestId("plan-note")).toContainText("the payment page could not load");
   await expect(page).toHaveURL(/#\/pricing/);
 });
+
+// A card payment is made in the owner's name: an unconfirmed address is asked
+// to confirm first, where the identity service can mail the link.
+const unconfirmed = async (page: import("@playwright/test").Page) => {
+  await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+    user: { user_id: "usr_1", email: "someone@acme.test", email_verified: false }, active_org: "org_acme",
+    role: "owner", memberships: [{ org_id: "org_acme", role: "owner", name: "Acme", tier: "community" }] } }));
+  await page.route("**/identity/v1/email", (r) => r.fulfill({ json: { available: true } }));
+  await page.route("**/identity/v1/email/verify/send", (r) => r.fulfill({ json: { sent_to: "someone@acme.test" } }));
+};
+
+test("an unconfirmed owner is asked to confirm the address before paying by card", async ({ page }) => {
+  await licensedTo(page, "org_acme", true);
+  let opened = 0;
+  await page.route("**/v1/license/checkout", (r) => { opened += 1; return r.fulfill({ json: { org: "org_acme", hosted: true, claim: null } }); });
+  await signedInAs(page, ["read", "ingest", "operate", "admin"]);
+  await unconfirmed(page);
+  await goHash(page, "pricing?for=coding");
+  const ask = page.getByTestId("tier-coding").getByTestId("card-confirm-first");
+  await expect(ask).toContainText("confirm your e-mail to pay by card");
+  await expect(page.getByTestId("cta-coding")).toHaveCount(0);
+  await ask.getByRole("button", { name: "resend link" }).click();
+  await expect(ask).toContainText("link sent to someone@acme.test");
+  expect(opened).toBe(0);
+});
+
+test("on a plan paid by card, an unconfirmed owner is asked the same before switching", async ({ page }) => {
+  await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
+    active: true, vendor_key_configured: true, hosted: true, auto_renewal: true,
+    licensed_to: "org_acme", workspace_tier: "coding" } }));
+  await signedInAs(page, ["read", "ingest", "operate", "admin"]);
+  await unconfirmed(page);
+  await goHash(page, "pricing?for=both");
+  await expect(page.getByTestId("tier-business").getByTestId("card-confirm-first"))
+    .toContainText("confirm your e-mail to pay by card");
+  await expect(page.getByTestId("cta-business")).toHaveCount(0);
+});
