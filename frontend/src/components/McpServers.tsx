@@ -162,7 +162,9 @@ export function McpServers() {
   const [said, setSaid] = useState<Record<string, string>>({});
   const servers = q.data?.servers ?? [];
   if (!servers.length) return null;
-  const waiting = servers.filter((s) => s.status !== "approved" && s.status !== "rejected").length;
+  // only a change no one has decided waits: an approval its proxy has not taken
+  // yet is decided, and a proxy that is gone would never take it (QA-516)
+  const waiting = servers.filter((s) => s.status === "pending").length;
   return (
     <section data-testid="mcp-servers" style={{ maxWidth: 820, margin: "0 auto 32px" }}>
       <h2 style={{ fontSize: 18, fontWeight: 650, margin: "0 0 4px" }}>
