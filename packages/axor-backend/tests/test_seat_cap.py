@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import AsyncIterator
-from datetime import date, timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -84,12 +84,14 @@ async def test_the_forecast_counts_who_ran_agents_lately(paid) -> None:  # noqa:
     # dev-b ran agents at the end of last month, not yet this one
     await c.post("/v1/plane/cc-b/profile", json={
         "kind": "coding", "agent": "codex", "developer": "dev-b"})
-    first = date.today().replace(day=1)
+    # the plane's day is UTC: near midnight the local date is already another month
+    today = datetime.now(UTC).date()
+    first = today.replace(day=1)
     await app.state.store.record_node_activity("cc-b", (first - timedelta(days=1)).isoformat())
     body = (await c.get("/v1/license/billing")).json()
     f = body["forecast"]
     assert f["developers_so_far"] == 1 and body["current"]["total"] == "$25.00"
-    if (date.today() - first).days < 29:     # last month's last day is within 30 days
+    if (today - first).days < 29:     # last month's last day is within 30 days
         assert [x["developer"] for x in f["likely"]] == ["dev-b"]
         assert f["projected_developers"] == 2 and f["projected_total"] == "$50.00"
     # a limit holds the forecast too
