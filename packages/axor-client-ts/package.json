@@ -1,0 +1,16 @@
+{
+  "name": "@axor/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The non-UI half of every Axor client (web console, mobile app): API types and endpoints, signed commands, JCS, remote-session E2E. Consumed as TypeScript source — no build step, never published.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

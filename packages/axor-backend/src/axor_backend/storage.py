@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
@@ -632,6 +632,27 @@ machines = Table(
     Column("repo_label", String(200), nullable=False, server_default=""),
     Column("agents", Text, nullable=False, server_default="[]"),
     Column("last_seen", String(40), nullable=False),
+    # whether its `axor-wrap host` encrypts: null until it says (migration 0042)
+    Column("sealed", Boolean, nullable=True),
+)
+
+# A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
+# the Web Push subscription it handed out, whose it is, and what it wants.
+push_devices = Table(
+    "push_devices", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("device_id", String(40), primary_key=True),
+    Column("owner", String(64), nullable=False, server_default=""),
+    Column("email", String(255), nullable=False, server_default=""),
+    Column("endpoint", Text, nullable=False),
+    Column("p256dh", String(128), nullable=False),
+    Column("auth", String(64), nullable=False),
+    Column("label", String(60), nullable=False, server_default=""),
+    Column("remote_device", String(40), nullable=True),
+    Column("topics", Text, nullable=False, server_default='["sessions","agents","prod"]'),
+    Column("created_ts", String(40), nullable=False),
+    Column("last_ok_ts", String(40), nullable=True),
+    UniqueConstraint("org_id", "endpoint", name="uq_push_devices_endpoint"),
 )
 
 # Work the owner queued for their own machine (a skill eval). queued → running
@@ -1379,6 +1400,19 @@ class Store:
                 pair_notes.c.held.is_(True)).values(**values))
         return bool(res.rowcount)
 
+    async def held_notes(self, limit: int = 100,
+                         not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
+        """Agent messages waiting for their receiving developer's OK, oldest
+        first — the Inbox reads them across sessions (routers/inbox_api).
+        ``not_to``: sessions left out before the limit (someone else's)."""
+        query = select(pair_notes).where(
+            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True))
+        if not_to:
+            query = query.where(pair_notes.c.node_id.not_in(list(not_to)))
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query.order_by(pair_notes.c.id).limit(limit))).all()
+        return [self._note_row(r) for r in rows]
+
     async def untold_held(self, node_id: str) -> list[dict[str, Any]]:
         """Held agent messages to this session the developer has not been told
         of — marked told as they are read (the sidecar says each once)."""
@@ -1597,6 +1631,75 @@ class Store:
 
     # ── machines and the work queued for them (0040) ─────────────────────────
 
+    # ── push devices (docs/push-v0.1.md) ─────────────────────────────────────
+    @staticmethod
+    def _push_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
+        return {"id": r.device_id, "owner": r.owner, "email": r.email, "endpoint": r.endpoint,
+                "p256dh": r.p256dh, "auth": r.auth, "label": r.label,
+                "remote_device": r.remote_device, "topics": json.loads(r.topics or "[]"),
+                "created_ts": r.created_ts, "last_ok_ts": r.last_ok_ts}
+
+    async def push_device_upsert(self, device_id: str, *, owner: str, email: str,
+                                 endpoint: str, p256dh: str, auth: str, label: str,
+                                 remote_device: str | None, topics: list[str],
+                                 ts: str) -> str | None:
+        """Register a subscription; the same endpoint again updates its row
+        (and keeps its id). Returns the id — None when the endpoint is another
+        owner's, whose row is left as it is."""
+        try:
+            return await self._push_device_upsert(
+                device_id, owner=owner, email=email, endpoint=endpoint, p256dh=p256dh,
+                auth=auth, label=label, remote_device=remote_device, topics=topics, ts=ts)
+        except IntegrityError:
+            # a concurrent first registration of the same endpoint: it is there now
+            return await self._push_device_upsert(
+                device_id, owner=owner, email=email, endpoint=endpoint, p256dh=p256dh,
+                auth=auth, label=label, remote_device=remote_device, topics=topics, ts=ts)
+
+    async def _push_device_upsert(self, device_id: str, *, owner: str, email: str,
+                                  endpoint: str, p256dh: str, auth: str, label: str,
+                                  remote_device: str | None, topics: list[str],
+                                  ts: str) -> str | None:
+        org = current_org_id()
+        values = dict(owner=owner, email=email.lower(), p256dh=p256dh, auth=auth,
+                      label=label[:60], remote_device=remote_device, topics=json.dumps(topics))
+        async with self.engine.begin() as conn:
+            held = (await conn.execute(select(push_devices.c.device_id, push_devices.c.owner)
+                                       .where(push_devices.c.org_id == org,
+                                              push_devices.c.endpoint == endpoint))).first()
+            if held is not None and held.owner != owner:
+                return None
+            if held is not None:
+                await conn.execute(push_devices.update().where(
+                    push_devices.c.org_id == org,
+                    push_devices.c.device_id == held.device_id).values(**values))
+                return str(held.device_id)
+            await conn.execute(push_devices.insert().values(
+                org_id=org, device_id=device_id, endpoint=endpoint, created_ts=ts, **values))
+        return device_id
+
+    async def push_devices_list(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(push_devices).where(
+                push_devices.c.org_id == current_org_id()))).all()
+        return [self._push_row(r) for r in rows]
+
+    async def push_device_update(self, device_id: str, **values: Any) -> bool:  # noqa: ANN401
+        if "topics" in values:
+            values["topics"] = json.dumps(values["topics"])
+        async with self.engine.begin() as conn:
+            done = await conn.execute(push_devices.update().where(
+                push_devices.c.org_id == current_org_id(),
+                push_devices.c.device_id == device_id).values(**values))
+        return bool(done.rowcount)
+
+    async def push_device_remove(self, device_id: str) -> bool:
+        async with self.engine.begin() as conn:
+            done = await conn.execute(push_devices.delete().where(
+                push_devices.c.org_id == current_org_id(),
+                push_devices.c.device_id == device_id))
+        return bool(done.rowcount)
+
     async def upsert_machine(self, machine_id: str, *, owner: str, key_id: str, host: str,
                              repo_label: str, agents: list[str], ts: str) -> None:
         org = current_org_id()
@@ -1613,7 +1716,14 @@ class Store:
     def _machine(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
         return {"machine_id": r.machine_id, "owner": r.owner, "key_id": r.key_id,
                 "host": r.host, "repo_label": r.repo_label,
-                "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen}
+                "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen,
+                "sealed": r.sealed}
+
+    async def set_machine_sealed(self, machine_id: str, sealed: bool) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(sealed=sealed))
 
     async def get_machine(self, machine_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
@@ -3271,6 +3381,17 @@ class Store:
             await self._set_setting(key, value)
         except IntegrityError:
             await self._set_setting(key, value)
+
+    async def add_setting(self, key: str, value: Any) -> Any:  # noqa: ANN401 - JSON
+        """Write one KV row only if there is none; returns what is stored — the
+        first writer's value when two race to make it."""
+        try:
+            async with self.engine.begin() as conn:
+                await conn.execute(insert(settings).values(
+                    key=key, value=value, revision=1, org_id=current_org_id()))
+        except IntegrityError:
+            pass
+        return await self.get_setting(key)
 
     async def _set_setting(self, key: str, value: Any) -> None:  # noqa: ANN401
         async with self.engine.begin() as conn:

@@ -76,6 +76,11 @@ dependencies = [
   "aiosqlite>=0.20",
   "alembic>=1.13",
   "pynacl>=1.5",
+  # Web Push (docs/push-v0.1.md): the content encoding of RFC 8188/8291 from
+  # its reference implementation (depends on cryptography alone); VAPID's
+  # ES256 JWT is signed with cryptography directly — no HTTP stack of its own.
+  "http-ece>=1.2",
+  "cryptography>=42.0",
 ]
 
 [project.optional-dependencies]

@@ -67,10 +67,10 @@ export function AskHost() {
 
   if (!req) return null;
   return (
-    <div onClick={() => done(req, null)}
+    <div onClick={() => done(req, null)} className="ask-overlay"
       style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 200,
         display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
-      <form ref={box} role="dialog" aria-modal="true" aria-label="confirm" data-testid="ask"
+      <form ref={box} role="dialog" className="ask-sheet" aria-modal="true" aria-label="confirm" data-testid="ask"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); done(req, req.input == null ? "" : text); }}
         style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 18,
@@ -83,7 +83,7 @@ export function AskHost() {
             style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
               fontFamily: MONO, fontSize: 12, padding: "7px 10px", outline: "none" }} />
         )}
-        <div className="flex items-center gap-2">
+        <div className="ask-actions flex items-center gap-2">
           <button type="submit" style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 14px" })}>
             ok
           </button>

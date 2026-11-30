@@ -128,6 +128,10 @@ def create_app(
         GuestIssuer(app.state.store) if config.guest_sessions and config.auth_enabled else None
     )
     app.state.notifier = _notifier(app)
+    from axor_backend.push import Push
+
+    app.state.push = Push(app.state.store, subject=config.push_contact)
+    app.state.notifier.push = app.state.push
 
     # ConfigInvalid before the catch-all: a malformed kernel config is a
     # typo in an operator's JSON, and 500 'internal' hides which field.

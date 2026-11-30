@@ -1,0 +1,186 @@
+// Web push on this device (docs/push-v0.1.md): the "Уведомления" block in
+// Settings → this device, and the compact prompt in the Inbox. Every state is
+// said as it is: a browser without push, an iPhone not on the home screen,
+// notifications denied, a plane without the push routes (404).
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bell, Loader2 } from "lucide-react";
+import { api } from "../api";
+import type { PushTopic } from "../api";
+import {
+  ALL_TOPICS, PUSH_TOPICS, PushDenied, disablePush, enablePush, forgetPushLocal, isOldPlane,
+  notificationPermission, pushSupport, setPushTopics, testPush, usePushLocal,
+} from "../push";
+import { errorWords } from "../refusal";
+import { C, MONO, btn } from "../theme";
+
+/** The plane's VAPID key; a 404 means the plane has no push yet. */
+function usePushKey(enabled = true) {
+  const q = useQuery({ queryKey: ["push-key"], queryFn: api.pushKey, retry: false, staleTime: Infinity, enabled });
+  return { ...q, oldPlane: isOldPlane(q.error) };
+}
+
+function failure(e: unknown): string {
+  if (e instanceof PushDenied) return "уведомления запрещены — разрешите их в настройках браузера для этого сайта";
+  if (isOldPlane(e)) return "этот плейн пока не умеет push-уведомления — обновите плейн";
+  return errorWords((e as Error)?.message ?? String(e));
+}
+
+const note: React.CSSProperties = { fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+const warn: React.CSSProperties = { fontSize: 11, color: C.amber, lineHeight: 1.6, marginTop: 6 };
+
+const DENIED_HOW = "Разрешите их для этого сайта: на компьютере — значок слева от адреса → «Уведомления» → «Разрешить»; "
+  + "на Android — Настройки → Приложения → браузер → Уведомления; на iPhone — Настройки → Уведомления → Axor. "
+  + "Потом обновите страницу.";
+
+export function PushSettings() {
+  const qc = useQueryClient();
+  const support = pushSupport();
+  const local = usePushLocal();
+  const key = usePushKey(support === "ok");
+  const [perm, setPerm] = useState(notificationPermission);
+  const [busy, setBusy] = useState<null | "enable" | "topics" | "test" | "disable">(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  // the plane drops a subscription its push service refused (404/410): if ours
+  // is gone from the plane's list, it is gone here too
+  const devices = useQuery({ queryKey: ["push-devices"], queryFn: api.pushDevices, retry: false,
+    enabled: support === "ok" && !!local });
+  useEffect(() => {
+    if (local && devices.data && !devices.data.devices.some((d) => d.id === local.id)) forgetPushLocal();
+  }, [local, devices.data]);
+
+  const run = async (what: NonNullable<typeof busy>, fn: () => Promise<unknown>) => {
+    setBusy(what);
+    setProblem(null);
+    setSent(false);
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      setProblem(failure(e));
+      return false;
+    } finally {
+      setPerm(notificationPermission());
+      setBusy(null);
+      void qc.invalidateQueries({ queryKey: ["push-devices"] });
+    }
+  };
+
+  const toggleTopic = (t: PushTopic) => {
+    if (!local) return;
+    const next = local.topics.includes(t) ? local.topics.filter((x) => x !== t) : ALL_TOPICS.filter((x) => x === t || local.topics.includes(x));
+    void run("topics", () => setPushTopics(next));
+  };
+
+  return (
+    <div data-testid="push-setting" style={{ fontFamily: MONO, fontSize: 12, marginTop: 14, paddingTop: 12,
+      borderTop: `1px solid ${C.line}` }}>
+      <div className="flex items-center gap-2" style={{ color: C.text, marginBottom: 4 }}>
+        <Bell size={13} /> Уведомления
+        {local && <span data-testid="push-on" style={{ fontSize: 10.5, color: C.steel }}>включены</span>}
+      </div>
+      <div style={note}>
+        уведомление придёт, когда сессия на ноутбуке ждёт вас или разрешения, сообщение агента ждёт
+        «пропустить», или у прод-агента что-то случилось. Что именно в сессии, ноутбук шифрует для этого
+        устройства: плейн и push-сервис браузера видят только «что-то от машины».
+      </div>
+
+      {support === "unsupported" && (
+        <div data-testid="push-unsupported" style={warn}>
+          этот браузер не умеет web push (нет Push API или service worker) — откройте консоль в Chrome, Edge,
+          Firefox или Safari 16.4+
+        </div>
+      )}
+      {support === "ios-install" && (
+        <div data-testid="push-ios" style={warn}>
+          на iPhone и iPad Safari даёт уведомления только приложению, добавленному на экран «Домой» (iOS 16.4+):
+          «Поделиться» → «На экран „Домой“», откройте Axor оттуда и включите уведомления здесь
+        </div>
+      )}
+      {support === "no-worker" && (
+        <div data-testid="push-no-worker" style={warn}>
+          в этой сборке нет service worker (dev-сервер) — откройте страницу с <span style={{ color: C.text }}>?sw=1</span>
+        </div>
+      )}
+      {support === "ok" && key.oldPlane && (
+        <div data-testid="push-old-plane" style={warn}>
+          этот плейн пока не умеет push-уведомления (старая версия) — уведомления появятся после обновления плейна
+        </div>
+      )}
+      {support === "ok" && perm === "denied" && (
+        <div data-testid="push-denied" style={warn}>
+          уведомления запрещены для этого сайта. {DENIED_HOW}
+        </div>
+      )}
+
+      {support === "ok" && !key.oldPlane && !local && perm !== "denied" && (
+        <button data-testid="push-enable" disabled={!!busy || key.isPending}
+          onClick={() => void run("enable", () => enablePush())}
+          style={{ ...btn({ color: C.steel }), marginTop: 8 }}>
+          {busy === "enable" ? <Loader2 size={12} className="animate-spin" /> : <Bell size={12} />} Включить уведомления
+        </button>
+      )}
+
+      {support === "ok" && local && (
+        <div style={{ marginTop: 8 }}>
+          {PUSH_TOPICS.map((t) => (
+            <label key={t.id} className="flex items-start gap-2" style={{ cursor: busy ? "default" : "pointer", marginBottom: 6 }}>
+              <input type="checkbox" data-testid={`push-topic-${t.id}`} checked={local.topics.includes(t.id)}
+                disabled={!!busy} onChange={() => toggleTopic(t.id)} style={{ width: 16, height: 16, flexShrink: 0, marginTop: 1 }} />
+              <span>
+                <span style={{ color: C.text }}>{t.label}</span>
+                <span style={{ display: "block", fontSize: 10.5, color: C.dim }}>{t.hint}</span>
+              </span>
+            </label>
+          ))}
+          <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 8 }}>
+            <button data-testid="push-test" disabled={!!busy}
+              onClick={() => void run("test", testPush).then((ok) => setSent(ok))} style={btn({ color: C.steel })}>
+              {busy === "test" && <Loader2 size={12} className="animate-spin" />} Проверить
+            </button>
+            <button data-testid="push-disable" disabled={!!busy} onClick={() => void run("disable", disablePush)} style={btn()}>
+              {busy === "disable" && <Loader2 size={12} className="animate-spin" />} Выключить
+            </button>
+            {busy === "topics" && <Loader2 size={12} className="animate-spin" color={C.dim} />}
+          </div>
+          {sent && <div data-testid="push-test-sent" style={{ ...note, marginTop: 6 }}>отправлено — уведомление должно прийти через несколько секунд</div>}
+          <div style={{ ...note, marginTop: 6 }}>это устройство: {local.label}</div>
+        </div>
+      )}
+
+      {problem && <div role="alert" data-testid="push-error" style={warn}>{problem}</div>}
+    </div>
+  );
+}
+
+/** The Inbox's one-line offer: shown only where push can work, the plane has
+ *  it, and it is not on (or denied) yet. */
+export function PushPrompt() {
+  const support = pushSupport();
+  const local = usePushLocal();
+  const key = usePushKey(support === "ok" && !local);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  if (support !== "ok" || local || !key.isSuccess || notificationPermission() === "denied") {
+    return problem ? <div role="alert" data-testid="push-prompt-error" style={{ ...warn, fontFamily: MONO }}>{problem}</div> : null;
+  }
+  return (
+    <div data-testid="push-prompt" className="flex items-center gap-2 flex-wrap"
+      style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 8,
+        padding: "8px 10px", marginTop: 12 }}>
+      <Bell size={13} color={C.steel} />
+      <span style={{ flex: 1, minWidth: 180 }}>узнавайте сразу, когда что-то ждёт вас</span>
+      <button data-testid="push-prompt-enable" disabled={busy} style={btn({ color: C.steel, padding: "3px 10px" })}
+        onClick={() => {
+          setBusy(true);
+          setProblem(null);
+          enablePush().catch((e) => setProblem(failure(e))).finally(() => setBusy(false));
+        }}>
+        {busy && <Loader2 size={12} className="animate-spin" />} Включить уведомления
+      </button>
+      {problem && <div role="alert" data-testid="push-prompt-error" style={{ ...warn, width: "100%", marginTop: 0 }}>{problem}</div>}
+    </div>
+  );
+}

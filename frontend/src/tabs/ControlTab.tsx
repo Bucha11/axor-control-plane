@@ -4,7 +4,8 @@ import { askConfirm, askPrompt } from "../components/Ask";
 import { refusalWords } from "../refusal";
 import { useHasScope, useHasTeam, useMay, useMine } from "../team";
 import RoleNote from "../components/RoleNote";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
@@ -25,6 +26,10 @@ import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAc
 import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
+import {
+  BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
+  injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
+} from "@axor/client";
 
 const REFETCH_MS = 5000;
 
@@ -520,6 +525,17 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   const [openDevs, setOpenDevs] = useState<Set<string>>(new Set());
   const fleetRows = new Map((fleetQ.data?.nodes ?? []).map((r) => [r.node_id, r]));
   const [budgetInput, setBudgetInput] = useState("");
+  // one column (a phone, a tablet): the agent's panel sits above the list, and
+  // a pick brings it into view — it opened off the screen, under the fleet
+  const oneColumn = useMedia(ONE_COLUMN);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const [idOpen, setIdOpen] = useState(false);
+  useEffect(() => {
+    setIdOpen(false);
+    if (!sel || !oneColumn) return;
+    const el = panelRef.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+  }, [sel, oneColumn]);
 
   useEffect(() => {
     if (focusNode) setSel(focusNode);
@@ -687,7 +703,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
     setLost(null);
     command.mutate({
       nodeId: node.node_id,
-      version: (node.desired?.version ?? 0) + 1,
+      version: nextCommandVersion(node),
       state,
     });
   };
@@ -974,7 +990,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
       {!examplesOffered && <MoreExamples nodes={nodes.data ?? []} />}
 
     </div>
-    <aside className="fleet-sticky" data-testid={node ? "agent-panel" : "fleet-activity"}>
+    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}>
       {node ? (
         <>
           <div className="flex items-center" style={{ marginBottom: 8 }}>
@@ -983,14 +999,14 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               data-testid="agent-panel-close"
               style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer",
                        fontFamily: MONO, fontSize: 11, color: C.dim }}>
-              ✕ back to activity
+              {oneColumn ? "← all agents" : "✕ back to activity"}
             </button>
           </div>
           {lockedOf(node.node_id) ? (
             <PlanLock nodeId={node.node_id} reasons={lockedOf(node.node_id)!} />
           ) : (<>
         <div className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between" style={{ gap: 10 }}>
             {memberOf.get(node.node_id) ? (() => {
               const m = memberOf.get(node.node_id)!;
               return (
@@ -1007,7 +1023,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                 </span>
               );
             })() : (
-            <span style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>
+            <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, minWidth: 0 }}>
               {node.profile?.parent && (
                 <span data-testid="agent-panel-parent" style={{ display: "block", fontSize: 11, color: C.dim }}>
                   a subagent of{" "}
@@ -1017,7 +1033,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                 </span>
               )}
               {node.profile?.title && <span style={{ fontFamily: "inherit", display: "block", fontSize: 13.5 }}>“{node.profile.title}”</span>}
-              <span style={{ color: node.profile?.title ? C.dim : C.text, fontSize: node.profile?.title ? 11 : 13 }}>{node.node_id}</span>
+              {/* a long id is cut short on a phone: its title, or a tap, has it in full */}
+              <span className={`ellipsis-narrow${idOpen ? " ellipsis-open" : ""}`} title={node.node_id}
+                onClick={() => setIdOpen((v) => !v)} data-testid="agent-panel-id"
+                style={{ display: "block", color: node.profile?.title ? C.dim : C.text, fontSize: node.profile?.title ? 11 : 13 }}>{node.node_id}</span>
             </span>
             )}
             {node.example ? (
@@ -1062,7 +1081,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               style={{ border: `1px solid ${C.red}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
               <span style={{ color: C.red }}>Stopped.</span> The agent's running process stays stopped — a stop cannot be
               undone from here while it runs, by design.{mayOperate && <>{" "}To bring it back:{" "}
-              <button disabled={command.isPending} onClick={() => send({ stopped: false, paused: false })}
+              <button disabled={command.isPending} onClick={() => send(resumeState())}
                 style={btn({ color: C.text, borderColor: C.line, fontSize: 11, padding: "2px 10px" })}>
                 <Play size={11} /> Start it again
               </button>
@@ -1104,8 +1123,8 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
           {/* Budget cap — a first-class control (spec §15). Decrease-only over
               the plane: the adapter refuses any widening, so this can set an
               initial cap or tighten it, never raise it past the current one. */}
-          <div className="flex items-center gap-2 mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-            <span>budget cap</span>
+          <div className="cap-row flex items-center gap-2 mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+            <span className="cap-label">budget cap</span>
             <span style={{ color: C.text }}>
               {typeof desired?.state.budget_cap_calls === "number"
                 ? `${desired.state.budget_cap_calls.toLocaleString("en-US")} call${desired.state.budget_cap_calls === 1 ? "" : "s"}`
@@ -1114,7 +1133,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
             {typeof desired?.state.budget_cap_calls === "number" && (
               <Tooltip content="A running agent keeps the lower cap — it cannot be raised while it runs. Removing it here takes effect when the agent's process restarts.">
                 <button data-testid="cap-remove" disabled={command.isPending}
-                  onClick={() => send({ budget_cap_calls: null })}
+                  onClick={() => send(budgetCapState(null))}
                   style={{ background: "none", border: "none", color: C.steel, fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>
                   remove
                 </button>
@@ -1125,6 +1144,8 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                 · {Math.max(0, (desired.state.budget_cap_calls as number) - (fleetRows.get(node.node_id)?.calls ?? 0))} left
               </span>
             )}
+            {/* a phone: the field and apply on a line of their own */}
+            <span className="cap-break" style={{ display: "none" }} />
             <input
               // text, not number: a number field turned 1.5 into 1 and 1e309
               // into nothing without a word (QA-034, QA-084)
@@ -1140,6 +1161,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               }}
               placeholder={isCodingNode(node) ? "N more calls" : "set / lower"}
               aria-label="budget"
+              className="cap-input"
               disabled={stopped || command.isPending}
               // wide enough for its placeholder, at 390 too, where fields are 16px (QA-091)
               style={{ width: 132, flexShrink: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "4px 7px", outline: "none" }}
@@ -1150,15 +1172,16 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                   const entered = capOf(budgetInput);
                   if (entered == null) { setCmdError(CAP_RULE); return; }
                   // a coding session: "N more calls" from where it is now
-                  const n = isCodingNode(node) ? (fleetRows.get(node.node_id)?.calls ?? 0) + entered : entered;
-                  const cur = typeof desired?.state.budget_cap_calls === "number" ? desired.state.budget_cap_calls : null;
+                  const n = budgetCapTarget(entered, isCodingNode(node), fleetRows.get(node.node_id)?.calls ?? 0);
+                  const cur = currentBudgetCap(desired);
                   if (cur != null && n > cur) { setCmdError(`can only lower the cap on a running agent — ${n} > current ${cur}. Remove it and restart the agent to start over.`); return; }
                   if (cur == null && !await askConfirm(
                     `Cap ${node.node_id} at ${n.toLocaleString("en-US")} tool call${n === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
-                  send({ budget_cap_calls: n });
+                  send(budgetCapState(n));
                   setBudgetInput("");
                 }}
                 disabled={stopped || command.isPending || capOf(budgetInput) == null}
+                className="cap-apply"
                 style={btn({ color: (stopped || capOf(budgetInput) == null) ? C.dim : C.steel, borderColor: C.line, fontSize: 11, padding: "4px 10px" })}
               >
                 <Gauge size={12} /> apply
@@ -1166,12 +1189,14 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
             </Tooltip>
           </div>
 
-          <div className="flex gap-2">
+          {/* on a phone: a bar held at the bottom of the screen (utilities.css .cmd-bar) */}
+          <div className="cmd-bar" data-testid="command-bar">
+          <div className="cmd-main flex gap-2">
             <Tooltip content={paused
               ? "Let the agent resume acting from where it paused."
               : "Hold the agent before its next turn — no work is lost; Resume continues it."}>
               <button
-                onClick={() => send({ paused: !paused })}
+                onClick={() => send(pauseState(!paused))}
                 disabled={stopped || command.isPending}
                 style={btn({
                   background: C.bg,
@@ -1194,10 +1219,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
           </div>
 
           {more && (
-            <div className="flex gap-2 mt-2 flex-wrap">
+            <div className="cmd-more flex gap-2 mt-2 flex-wrap">
               <Tooltip content="Stop this one agent for good — it finishes no further turns.">
                 <button
-                  onClick={async () => { if (await confirmStop(node.node_id, false)) send({ stopped: true }); }}
+                  onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState()); }}
                   disabled={stopped || command.isPending}
                   style={btn({ color: stopped ? C.dim : C.mut, fontSize: 11, padding: "6px 10px" })}
                 >
@@ -1207,11 +1232,11 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               <Tooltip content="Stop this node AND every agent it spawned (its whole subtree) — the blast-radius kill switch.">
                 <button
                   onClick={async () => {
-                    if (!node || !await confirmStop(node.node_id, true)) return;
+                    if (!node || !await confirmStop(node.node_id, true, subtreeOf(node.node_id, nodes.data ?? []))) return;
                     cascade.reset();
                     cascade.mutate({
                       nodeId: node.node_id,
-                      version: (node.desired?.version ?? 0) + 1,
+                      version: nextCommandVersion(node),
                     });
                   }}
                   // Shares the desired version with every other command: one in
@@ -1224,7 +1249,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               </Tooltip>
               {!isCodingNode(node) && cannotCut(node) && (
                 <Tooltip content="Replan and injecting text reach an agent's model loop. This one's tools are wrapped, not its loop — or it is behind the proxy.">
-                  <span data-testid="no-loop" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, alignSelf: "center" }}>
+                  <span data-testid="no-loop" className="cmd-note" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, alignSelf: "center" }}>
                     replan · inject — need the agent's loop wrapped (LangChain, Claude)
                   </span>
                 </Tooltip>
@@ -1233,10 +1258,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               <Tooltip content="Ask the agent to drop its current plan and reconsider next turn. Your reason is recorded on the run.">
                 <button
                   onClick={async () => {
-                    const id = `rp_${Date.now()}`;
+                    const at = Date.now();
                     const reason = await askPrompt("Replan — reason for the operator record:");
                     if (reason == null) return;
-                    send({ replan: { id, reason, operator: "op_ui" } });
+                    send(replanState(reason, at));
                   }}
                   disabled={stopped || command.isPending}
                   style={btn({ color: stopped ? C.dim : C.mut, fontSize: 11, padding: "6px 10px", opacity: stopped ? 0.6 : 1 })}
@@ -1253,11 +1278,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                     const text = await askPrompt("Injection text (test-bench only) — inserted next turn:");
                     if (!text) return;
                     const reason = await askPrompt("Reason (recorded):") ?? "";
-                    send({
-                      pending_injection: {
-                        id: `inj_${Date.now()}`, text, reason, operator: "op_ui",
-                      },
-                    });
+                    send(injectionState(text, reason, Date.now()));
                   }}
                   disabled={!benchOk || stopped || command.isPending}
                   style={btn({ color: (!benchOk || stopped) ? C.dim : C.mut, fontSize: 11, padding: "6px 10px", cursor: (!benchOk || stopped) ? "default" : "pointer", opacity: (!benchOk || stopped) ? 0.6 : 1 })}
@@ -1267,13 +1288,14 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               </Tooltip>
               {/* a disabled button shows no tooltip: the reason is said beside it (QA-090) */}
               {!benchOk && !stopped && (
-                <span data-testid="inject-why" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, alignSelf: "center" }}>
+                <span data-testid="inject-why" className="cmd-note" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, alignSelf: "center" }}>
                   inject: test-bench agents only
                 </span>
               )}
               </>}
             </div>
           )}
+          </div>
           </>}
 
           {isCodingNode(node) && mine(node.profile?.developer) && !stopped && (
@@ -1598,11 +1620,11 @@ function RunRow({ run, first, paused, stopped, disabled, send }: {
                          drift ? C.amber : C.green)}
       {run.active && !stopped && (
         <span className="flex gap-1" onClick={(e) => e.stopPropagation()}>
-          <button disabled={disabled} onClick={() => send({ paused: !paused })}
+          <button disabled={disabled} onClick={() => send(pauseState(!paused))}
             style={btn({ fontSize: 10, padding: "2px 8px", color: C.text })}>
             {paused ? <Play size={10} /> : <Pause size={10} />} {paused ? "resume" : "pause"}
           </button>
-          <button disabled={disabled} onClick={async () => { if (await confirmStop("this agent", false)) send({ stopped: true }); }}
+          <button disabled={disabled} onClick={async () => { if (await confirmStop("this agent", false)) send(stopState()); }}
             style={btn({ fontSize: 10, padding: "2px 8px", color: C.mut })}>
             <Square size={10} /> stop
           </button>
@@ -1662,7 +1684,7 @@ function TeamBrake() {
           {brake.data.reason ? `: ${brake.data.reason}` : ""}. Held calls wait and go on when it is lifted.
         </span>
         {canAdmin && (
-          <button data-testid="brake-off" onClick={() => set.mutate({ on: false, reason: "" })} disabled={set.isPending}
+          <button data-testid="brake-off" className="brake-off" onClick={() => set.mutate({ on: false, reason: "" })} disabled={set.isPending}
             style={btn({ fontSize: 11, padding: "3px 10px", color: C.green, borderColor: C.green })}>let them go</button>
         )}
       </div>
@@ -1671,7 +1693,7 @@ function TeamBrake() {
   if (!canAdmin) return null;
   return (
     <div className="mb-2" style={{ fontFamily: MONO, fontSize: 11 }}>
-      <button data-testid="brake-pull" disabled={set.isPending}
+      <button data-testid="brake-pull" className="brake-pull" disabled={set.isPending}
         onClick={async () => {
           const reason = await askPrompt(solo
             ? "Hold all your coding agents — why (they see it)?"
@@ -1684,10 +1706,6 @@ function TeamBrake() {
       </button>
     </div>
   );
-}
-
-function isCodingNode(n: NodeInfo): boolean {
-  return n.profile?.kind === "coding" || n.profile?.kind === "tree";
 }
 
 /** A demo node that has left the plane: said, with nothing to command (QA-347). */
@@ -1723,17 +1741,6 @@ function primary(st: Status[]): Status {
     if (st.includes(s)) return s;
   }
   return "idle";
-}
-
-const MAX_CAP = 1_000_000;
-const CAP_RULE = `cap must be a whole number of calls from 0 to ${MAX_CAP.toLocaleString("en-US")}, like 50`;
-/** The cap typed, or null for anything but a whole number in range: 1.5, -5,
- *  1e309 and 23 digits each say so instead of turning into 1, nothing or 1e+23. */
-function capOf(text: string): number | null {
-  const t = text.trim();
-  if (!/^\d{1,7}$/.test(t)) return null;
-  const n = Number(t);
-  return n <= MAX_CAP ? n : null;
 }
 
 /** "40s ago" today; past a day, the day and time — "3d ago" says nothing about when. */
@@ -1777,7 +1784,7 @@ function StatusChips({ all, units, filter, setFilter }: {
     </button>
   );
   return (
-    <div className="flex gap-2 flex-wrap mb-2" data-testid="status-chips">
+    <div className="chips-narrow flex gap-2 flex-wrap mb-2" data-testid="status-chips">
       {chip("all", "all", all, C.text)}
       {chip("needs_you", STATUS_LABEL.needs_you, count("needs_you"), STATUS_COLOR.needs_you)}
       {/* "needs you" is on top of what an agent is doing, so the counts add
@@ -2299,7 +2306,8 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
             <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}> · {n.node_id}</span>
           </span>
         ) : (
-          <span style={{ fontFamily: MONO, fontSize: 13, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}>{n.node_id}</span>
+          <span className="ellipsis-narrow" title={n.node_id}
+            style={{ fontFamily: MONO, fontSize: 13, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}>{n.node_id}</span>
         )}
         {n.example && (
           // the product's example beside your own agents reads as yours
@@ -2347,6 +2355,21 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
           <span>{STATUS_LABEL[p]} · last active {lastActive(row?.last_ts ?? n.reported?.updated_ts)}</span>
         )}
         {row && <span>last 24h: {row.runs} run{row.runs === 1 ? "" : "s"} · {row.calls} call{row.calls === 1 ? "" : "s"}</span>}
+        {/* its budget, and an agent gone quiet: what a phone's list must say
+            without opening the agent (mobile-app-v0.2 §9) */}
+        {typeof n.desired?.state.budget_cap_calls === "number" && (
+          <span data-testid={`row-budget-${n.node_id}`}>
+            {/* "capped at 5": neither "5 calls" nor "budget cap", which the panel says */}
+            capped at {(n.desired.state.budget_cap_calls as number).toLocaleString("en-US")}
+            {n.reported?.budget_remaining != null ? ` · ${n.reported.budget_remaining} left` : ""}
+          </span>
+        )}
+        {!n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
+          && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS && (
+          <span data-testid={`row-quiet-${n.node_id}`} style={{ color: C.amber }}>
+            quiet · last heartbeat {lastActive(n.reported.updated_ts)}
+          </span>
+        )}
         {row && row.tainted > 0 && <span style={{ color: C.amber }}>{row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
         {row && row.denied > 0 && <span style={{ color: C.red }}>{row.denied} refused</span>}
       </div>
@@ -2605,10 +2628,35 @@ function stateWords(key: string, value: unknown): string {
   }
 }
 
+/** The agents under a node, as the plane knows them (each one's `parent`) —
+ *  what a cascade stop reaches, said before it is signed. */
+function subtreeOf(rootId: string, all: NodeInfo[]): string[] {
+  const parentOf = new Map<string, string>();
+  for (const n of all) {
+    const up = n.desired?.state.parent ?? n.profile?.parent;
+    if (typeof up === "string" && up) parentOf.set(n.node_id, up);
+  }
+  const out: string[] = [];
+  let frontier = new Set([rootId]);
+  while (frontier.size) {
+    const next = new Set<string>();
+    for (const [id, up] of parentOf) {
+      if (frontier.has(up) && id !== rootId && !out.includes(id)) { out.push(id); next.add(id); }
+    }
+    frontier = next;
+  }
+  return out;
+}
+
 // A stop is final for the agent's running process: say so before it happens.
-function confirmStop(nodeId: string, cascade: boolean): Promise<boolean> {
+// A cascade says how far it reaches: the agents under it the plane knows of.
+function confirmStop(nodeId: string, cascade: boolean, under: string[] = []): Promise<boolean> {
+  const n = under.length;
+  const reach = !cascade ? ""
+    : n === 0 ? "This stops 1 agent here: the plane knows of no agent it started (the stop is passed on to any it did).\n\n"
+    : `This stops ${n + 1} agents: it and the ${n} it started — ${under.slice(0, 6).join(", ")}${n > 6 ? `, and ${n - 6} more` : ""}.\n\n`;
   return askConfirm(
-    `${cascade ? "Cascade-stop" : "Stop"} ${nodeId}${cascade ? " and every agent it started" : ""}?\n\n` +
+    `${cascade ? "Cascade-stop" : "Stop"} ${nodeId}${cascade ? " and every agent it started" : ""}?\n\n` + reach +
     "Its running process cannot be resumed — every tool call is refused (the proxy answers 503; a wrapped agent's call raises AdmissionHeld). To bring it back you start it " +
     "again here and restart the agent's process.");
 }

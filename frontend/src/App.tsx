@@ -56,6 +56,10 @@ import SetupHealth from "./tabs/SetupHealth";
 import Pair from "./tabs/Pair";
 import TeamMemory from "./tabs/TeamMemory";
 import Invite from "./tabs/Invite";
+import Sessions from "./tabs/Sessions";
+import Inbox, { useInboxCount } from "./tabs/Inbox";
+import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
+import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -65,6 +69,7 @@ type Journey = "coding" | "production" | "both";
 // catching made-up tool results and checking a rule change are production's;
 // a coding team's question before trusting a skill is coding's.
 const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
+  { key: "inbox", label: "Inbox", hint: "Всё, что ждёт вашего решения: сессии, сообщения агентов, запросы на pair, инциденты, ключи.", for: ["coding", "production", "both"] },
   { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", for: ["coding", "production", "both"] },
   { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", for: ["coding", "production", "both"] },
   { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", for: ["production", "both"] },
@@ -72,6 +77,7 @@ const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
   { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
+  { key: "sessions", label: "Сессии", hint: "Сессии Claude Code и Codex в терминалах на ваших машинах: смотреть, отвечать, останавливать, запускать новые.", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
 ];
 
@@ -117,7 +123,7 @@ const ALIAS: Record<string, string> = {
   "get-started": "connect",
   "config-builder": "policy",
 };
-const KNOWN = ["invite", "home", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "connect", "pricing", "settings"];
+const KNOWN = ["invite", "home", "inbox", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
 
 function NavLink({ id, label, hint, active }: { id: string; label: string; hint: string; active: boolean }) {
   return (
@@ -161,6 +167,7 @@ export default function App() {
   const head = route.segments[0] ?? "home";
   const runIdParam = route.segments[1];
   const wide = useWide();
+  const narrow = useNarrow();
   // Someone who has not tried anything yet sees no menu on Home: five tabs of
   // product vocabulary is what made a first visit read as "close and leave".
   // Once a section was opened, Home keeps the menu: the way back in stays.
@@ -180,6 +187,8 @@ export default function App() {
   // Agents, its views — instead of a row of sections plus a row of views on
   // top of every page. A phone keeps the compact header.
   const sidebar = wide && !firstVisit;
+  // a phone gets a bottom tab bar instead of the header's row of sections
+  const bottomBar = narrow && !firstVisit;
   const governView = ["health", "sentinel", "trees", "pair", "memory"].includes(head) ? head : "govern";
   const header = (
     <div className="app-header" style={{ maxWidth: 1200, margin: "0 auto 36px" }}>
@@ -191,7 +200,7 @@ export default function App() {
         >
           <Brand suffixClass="hide-narrow hide-medium" />
         </button>
-        {!firstVisit && <nav className="app-nav">
+        {!firstVisit && !bottomBar && <nav className="app-nav">
           {menu.items.map((l) => (
             <NavLink key={l.key} id={l.key} label={l.label} hint={l.hint}
               active={(PARENT_TAB[key] ?? key) === l.key} />
@@ -220,6 +229,7 @@ export default function App() {
         : key} journey={menu.journey} />
       <AuthReturn />
       {key === "home" && <Home />}
+      {key === "inbox" && <Inbox />}
       {key === "chaos" && <ChaosTests />}
       {key === "evidence" && <Evidence agent={route.query.agent} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
@@ -245,6 +255,8 @@ export default function App() {
           : <><McpServers /><PolicyNotice /><ConfigBuilder /></>)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
+      {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
+        session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
       {key === "connect" && <Onboarding />}
       {key === "pricing" && <Pricing />}
       {key === "settings" && <Settings tab={route.query.tab} />}
@@ -275,20 +287,50 @@ export default function App() {
         <RoleSync />
       <PolicySync />
         <ExamplesGone />
+        <RemoteFeed open={key} />
       </div>
     );
   }
   return (
-    <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", padding: "28px 20px" }}>
+    <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif",
+      // installed on a home screen the page runs under the status bar (and the
+      // bottom bar sits over the end of the page): pad by both
+      paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
+      paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
       {header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
+      {bottomBar && <PhoneNav active={PARENT_TAB[key] ?? key} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />
       <PolicySync />
       <ExamplesGone />
+      <RemoteFeed open={key} />
     </div>
+  );
+}
+
+/** The remote-session feed (remoteStore.ts), run once for the whole app: the
+ * Inbox and the bottom bar know which laptop sessions wait, whatever tab is
+ * open. Only for someone whose menu has Sessions (or on Sessions / Inbox). */
+function RemoteFeed({ open }: { open: string }) {
+  const menu = useMenu();
+  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox";
+  useRemoteFeed(enabled, open === "sessions");
+  return null;
+}
+
+/** The bottom tab bar, with its badges: Inbox = everything waiting, Сессии =
+ * sessions waiting for you or a permission, Инциденты = new ones. */
+function PhoneNav({ active }: { active: string }) {
+  const menu = useMenu();
+  const inbox = useInboxCount();
+  const sessions = useWaitingSessions().length;
+  const incidents = useIncidentCount();
+  return (
+    <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+      scope={<MenuScope />} />
   );
 }
 
@@ -386,6 +428,19 @@ const SECTION_TITLE: Record<string, string> = {
   ...Object.fromEntries(LOOP.map((l) => [l.key, l.label])),
   home: "Home", connect: "Connect", pricing: "Pricing", settings: "Settings",
 };
+
+/** A phone: the bottom tab bar instead of the header's sections. */
+function useNarrow(): boolean {
+  const q = "(max-width: 767px)";
+  const [on, setOn] = useState(() => typeof window !== "undefined" && window.matchMedia(q).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const f = () => setOn(mq.matches);
+    mq.addEventListener("change", f);
+    return () => mq.removeEventListener("change", f);
+  }, []);
+  return on;
+}
 
 /** Whether the window is wide enough for the sidebar. */
 function useWide(): boolean {

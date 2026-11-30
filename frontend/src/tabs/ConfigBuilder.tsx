@@ -13,7 +13,12 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toolsFromSteps } from "../toolGuess";
 import { navigate } from "../router";
 import { useApp } from "../store";
-import type { Consequence, ToolClass } from "../store";
+import type { Consequence } from "../store";
+import {
+  argCandidates, buildConfig, configToForm, fromPolicy, RUN_CAP_MAX, runCapOf, toPolicy, toSink, TOOL_NAME_MAX,
+  TOOL_TYPES,
+} from "@axor/client";
+import type { PeerDecl, PeerLevel, Sink, SinkType, ToolType } from "@axor/client";
 import { C, MONO, btn } from "../theme";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
@@ -22,55 +27,11 @@ import { agentLabel } from "../agentName";
 import { useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 
-const TYPES = ["READ", "WRITE", "EXPORT", "EXEC"] as const;
-type ToolType = (typeof TYPES)[number];
-type SinkType = ToolType | "?";
-
-// "max tool calls per run": a whole number, 1 to MAX_CAP; anything else is null
-const MAX_CAP = 1_000_000;
-// what the plane keeps of a tool's name (policy_api: str(name)[:200])
-const TOOL_NAME_MAX = 200;
-const capOf = (text: string): number | null => {
-  const t = text.trim();
-  return /^\d{1,7}$/.test(t) && Number(t) >= 1 && Number(t) <= MAX_CAP ? Number(t) : null;
-};
-
-interface ArgAllow {
-  arg: string;
-  set: string[];
-}
-
-interface Sink {
-  name: string;
-  src?: string;
-  endpoint?: string;
-  type: SinkType;
-  critical: boolean;
-  // the arguments that decide where it acts / what it does — the taint check
-  // narrows to them — each with the values always fine (empty = no list)
-  args: ArgAllow[];
-  // how bad it is if it goes wrong; unset = as the kernel judges it
-  consequence?: Consequence;
-  // brings in outside text (web, email, documents): what it returns is what
-  // a later send / write / run is checked against
-  outside: boolean;
-  // which fields of its answer are that outside text; empty = all of it
-  outsideFields?: string[];
-  // The scanner's effect guess (shown under the name): heuristic, never final.
-  guess?: { confidence: string; reason: string };
-}
-
-type PeerLevel = "L0" | "L1" | "L2";
-
-// Inter-federation peers are declared like sinks (spec v2 Ch.1 §3):
-// identity (pubkey), level, allowed message classes; undeclared = L0.
-interface PeerDecl {
-  peer_id: string;
-  pubkey: string;
-  level: PeerLevel;
-  classes: string;      // comma-separated message classes (L2 discount scope)
-  attested: boolean;    // governance_attested (kernel+config-hash signature)
-}
+// the config builder's model and the config built from it: shared with every
+// client (@axor/client, packages/axor-client-ts/src/config.ts)
+const TYPES = TOOL_TYPES;
+const MAX_CAP = RUN_CAP_MAX;
+const capOf = runCapOf;
 
 type Stage = "entry" | "analyzing" | "build" | "preview";
 
@@ -110,37 +71,6 @@ function Fold({ label, children, openDefault }: {
   );
 }
 
-// A scanned tool becomes a sink row: the guess pre-fills the class (UNKNOWN
-// stays "?" — the existing classify-by-hand UX was designed for exactly that),
-// and the guessed driving args seed the allowlist editor (empty sets = still
-// fully tainted, the safe default).
-const toSink = (t: WrapTool): Sink => ({
-  name: t.id,
-  src: t.source,
-  type: t.guess.default_class === "UNKNOWN" ? "?" : t.guess.default_class,
-  critical: false,
-  args: t.guess.driving_args.map((a) => ({ arg: a, set: [] })),
-  outside: t.guess.untrusted_fields.length > 0,
-  guess: { confidence: t.guess.confidence, reason: t.guess.reason },
-});
-
-// A tool already in Policy (decided on Connect, in Replay, or here before)
-// becomes a row with everything decided about it.
-const fromPolicy = (name: string, c: ToolClass, src?: string): Sink => ({
-  name, src: src ?? c.source ?? c.url, type: c.klass, critical: false, outside: c.outside,
-  outsideFields: c.outsideFields,
-  args: (c.driving ?? []).map((a) => ({ arg: a, set: c.trusted?.[a] ?? [] })),
-  consequence: c.consequence,
-});
-
-// what the store keeps of a row
-const toPolicy = (s: Sink): Partial<ToolClass> => ({
-  outsideFields: s.outsideFields,
-  driving: s.args.map((a) => a.arg),
-  trusted: Object.fromEntries(s.args.filter((a) => a.set.length).map((a) => [a.arg, a.set])),
-  consequence: s.consequence,
-});
-
 const saveBlob = (filename: string, text: string) => {
   const blob = new Blob([text], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -161,11 +91,6 @@ const CONSEQUENCE: [Consequence | undefined, string, string][] = [
   ["CONSEQUENTIAL", "costly", "let through — the most an agent may do on its own"],
   ["CATASTROPHIC", "can't be undone", "refused — unless the agent's own approval hook grants that one call"],
 ];
-
-function argCandidates(sink: Sink, schema?: Record<string, unknown>): string[] {
-  const props = (schema?.properties ?? {}) as Record<string, unknown>;
-  return [...new Set([...Object.keys(props), ...sink.args.map((a) => a.arg)])];
-}
 
 // Which fields of a tool's answer a stranger could have written. A support
 // ticket's `text` is the customer's; its `from` is stamped by the mail system
@@ -507,49 +432,13 @@ export default function ConfigBuilder() {
   const unclassified = sinks.filter((s) => s.type === "?").length;
   const fromCode = sinks.some((s) => s.src);
 
-  const config = {
-    version: "axor-config/1",
-    sinks: Object.fromEntries(sinks.filter((s) => s.type !== "?").map((s) => [s.name, {
-      consequence_class: s.type,
-      ...(s.critical ? { criticality: "critical" } : {}),
-      ...(s.args.length ? { driving_args: s.args.map((a) => a.arg) } : {}),
-      ...(s.args.some((a) => a.set.length) ? { trusted_sets: Object.fromEntries(s.args.filter((a) => a.set.length).map((a) => [a.arg, a.set])) } : {}),
-      ...(s.consequence ? { consequence: s.consequence } : {}),
-      // for the wrap and for you: its answers are outside text (the kernel
-      // reads taint from the recorded run, not from this key)
-      ...(s.outside ? { outside_text: true } : {}),
-    }])),
-    default: "DENY",
-    ...(budgetCapCalls !== null ? { budget_cap_calls: budgetCapCalls } : {}),
-    ...(peers.length ? {
-      peers: Object.fromEntries(peers.map((p) => [p.peer_id, {
-        pubkey: p.pubkey,
-        level: p.level.toLowerCase(),
-        message_classes: p.classes.split(",").map((c) => c.trim()).filter(Boolean),
-        ...(p.attested ? { governance_attested: true } : {}),
-      }])),
-    } : {}),
-  };
+  const config = buildConfig(sinks, budgetCapCalls, peers);
 
   // a hand edit the plane accepted, back into the form: each tool keeps what
   // the config does not say (where it was found, the scanner's guess)
   const applyConfig = (cfg: Record<string, unknown>) => {
-    const raw = (cfg.sinks ?? {}) as Record<string, Record<string, unknown>>;
-    const next: Sink[] = Object.entries(raw).map(([name, r]) => {
-      const prev = sinks.find((x) => x.name === name);
-      const driving = Array.isArray(r.driving_args) ? (r.driving_args as string[]) : [];
-      const trusted = (r.trusted_sets ?? {}) as Record<string, unknown[]>;
-      const argNames = [...new Set([...driving, ...Object.keys(trusted)])];
-      return {
-        ...(prev ?? { name, critical: false, outside: false, args: [] }),
-        name,
-        type: (r.consequence_class as SinkType) ?? "?",
-        critical: r.criticality === "critical",
-        outside: typeof r.outside_text === "boolean" ? r.outside_text : prev?.outside ?? false,
-        args: argNames.map((a) => ({ arg: a, set: (trusted[a] ?? []).map(String) })),
-        consequence: r.consequence as Consequence | undefined,
-      };
-    });
+    const form = configToForm(cfg, sinks);
+    const next = form.sinks;
     setSinks(next);
     // a tool taken out of the text is taken out of the policy (QA-420); read
     // only here (a viewer, an unread policy), the file is only looked at
@@ -559,14 +448,9 @@ export default function ConfigBuilder() {
         if (x.type !== "?") setToolClass(x.name, { klass: x.type, outside: x.outside, ...toPolicy(x) });
       }
     }
-    setBudgetCapCalls(typeof cfg.budget_cap_calls === "number" ? cfg.budget_cap_calls : null);
-    setCapText(typeof cfg.budget_cap_calls === "number" ? String(cfg.budget_cap_calls) : "");
-    const rawPeers = (cfg.peers ?? {}) as Record<string, Record<string, unknown>>;
-    setPeers(Object.entries(rawPeers).map(([peer_id, p]) => ({
-      peer_id, pubkey: String(p.pubkey ?? ""), level: String(p.level ?? "l0").toUpperCase() as PeerLevel,
-      classes: Array.isArray(p.message_classes) ? p.message_classes.join(", ") : "",
-      attested: p.governance_attested === true,
-    })));
+    setBudgetCapCalls(form.budgetCapCalls);
+    setCapText(form.capText);
+    setPeers(form.peers);
   };
 
   const download = () => {

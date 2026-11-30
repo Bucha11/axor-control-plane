@@ -154,6 +154,30 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/mcp/servers"): "read",
     ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",
     ("POST", "/v1/mcp/servers/{node}/{server}/decision"): "operate",
+    # Remote sessions: the laptop's `axor-wrap host` reports and polls on its
+    # personal key; the owner watches with read and types with operate (the
+    # handler also refuses API keys: only a person types into a terminal).
+    ("POST", "/v1/remote/hosts/{machine_id}/up"): "ingest",
+    ("GET", "/v1/remote/hosts/{machine_id}/inbox"): "read|ingest",
+    ("GET", "/v1/remote/hosts"): "read",
+    ("GET", "/v1/remote/feed"): "read",
+    # the Inbox: what waits for the caller, each part narrowed as its own surface is
+    ("GET", "/v1/inbox"): "read",
+    # push (docs/push-v0.1.md): a person's own devices, whatever their role;
+    # the laptop asks for a sealed session notification on its own key
+    ("GET", "/v1/notifications/push/key"): "read",
+    ("POST", "/v1/notifications/push/devices"): "read",
+    ("GET", "/v1/notifications/push/devices"): "read",
+    ("PUT", "/v1/notifications/push/devices/{device_id}"): "read",
+    ("DELETE", "/v1/notifications/push/devices/{device_id}"): "read",
+    ("POST", "/v1/notifications/push/devices/{device_id}/test"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/notify"): "ingest",
+    ("GET", "/v1/remote/hosts/{machine_id}/sessions/{session_id}"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
+    ("POST", "/v1/remote/hosts/{machine_id}/pair"): "operate",
+    ("GET", "/v1/remote/pairings/{pairing_id}"): "read",
+    ("GET", "/v1/remote/hosts/{machine_id}/pairings"): "read|ingest",
+    ("POST", "/v1/remote/hosts/{machine_id}/pairings/{pairing_id}/decision"): "ingest",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",
     # ── analysis: pure kernel reads, POST or not ─────────────────────────────
     ("GET", "/v1/runs/{run_id}/subgraph"): "read",

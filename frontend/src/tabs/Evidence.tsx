@@ -222,7 +222,7 @@ export default function Evidence({ agent: agentParam }: { agent?: string } = {})
             <div className="flex gap-1.5 flex-wrap items-center">
               <button onClick={() => setStatus("new")} style={chip(status === "new")}>new</button>
               <button onClick={() => setStatus("")} style={chip(status === "")}>any status</button>
-              <select aria-label="agent" value={agent} onChange={(e) => setAgent(e.target.value)}
+              <select aria-label="agent" className="incident-agent" value={agent} onChange={(e) => setAgent(e.target.value)}
                 style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
                          fontFamily: MONO, fontSize: 11, padding: "3px 6px", marginLeft: 6, maxWidth: 220 }}>
                 <option value="">any agent</option>
@@ -330,7 +330,9 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
         <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{when(item.ts)}</span>
       </div>
       {c ? (
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10, marginBottom: 10 }}>
+        // on a phone the two sides go one under the other (.stack-narrow)
+        <div className="stack-narrow" data-testid="incident-sides"
+          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10, marginBottom: 10 }}>
           <div>
             <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>
               {check ? `${CHECK_WORDS[check.kind] ?? check.kind.toUpperCase()} · ${check.command}`
@@ -379,7 +381,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
           {item.origin && <span data-testid="incident-origin"> · {ORIGIN_WORDS[item.origin] ?? item.origin}</span>}
         </span>
         {/* at 390 the buttons wrap whole inside the card, never past its edge (QA-104) */}
-        <span className="flex gap-2 items-center flex-wrap" data-testid="incident-actions" style={{ minWidth: 0, maxWidth: "100%" }}>
+        <span className="incident-actions flex gap-2 items-center flex-wrap" data-testid="incident-actions" style={{ minWidth: 0, maxWidth: "100%" }}>
           <StatusPick item={item} />
           {item.kind === "made_up" && (
             <button onClick={() => navigate(`catch/${encodeURIComponent(item.run_id)}`)} style={{ ...small, whiteSpace: "nowrap" }}>details</button>

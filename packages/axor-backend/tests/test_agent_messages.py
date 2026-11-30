@@ -262,3 +262,53 @@ async def test_opening_a_pair_again_returns_the_open_one(
     assert again["token"] == first["token"] and again["invited"] == ["sam@acme.io"]
     pairs = (await client.get("/v1/pair", headers=ada)).json()["pairs"]
     assert len([p for p in pairs if p["node_id"] == "cc-ada-1"]) == 1
+
+
+async def test_the_inbox_shows_each_person_what_waits_for_them(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """GET /v1/inbox: the held message to sam's session is sam's to decide —
+    in sam's Inbox, not in ada's; the keys nobody vouched for are an admin's."""
+    ada, sam = _user(priv, "ada@acme.io"), _user(priv, "sam@acme.io", role="member")
+    await _session(client, "cc-ada-1", "ada@acme.io")
+    await _session(client, "codex-sam-1", "sam@acme.io", agent="codex")
+    await client.post("/v1/pair", headers=ada, json={"node_id": "cc-ada-1",
+                                                     "invite": ["sam@acme.io"]})
+    held = (await _send(client, "cc-ada-1", "codex-sam-1", "the API now returns 409",
+                        taint=["web"])).json()["id"]
+
+    box = (await client.get("/v1/inbox", headers=sam)).json()
+    (msg,) = box["held_messages"]
+    assert (msg["id"], msg["node_id"], msg["from_node"], msg["text"], msg["taint"]) == (
+        held, "codex-sam-1", "cc-ada-1", "the API now returns 409", ["web"])
+    assert box["operator_keys"] == [] and box["total"] >= 1
+    assert (await client.get("/v1/inbox", headers=ada)).json()["held_messages"] == []
+
+    # decided: gone from the Inbox
+    await client.post(f"/v1/coding/say/codex-sam-1/held/{held}", headers=sam,
+                      json={"send": False})
+    assert (await client.get("/v1/inbox", headers=sam)).json()["held_messages"] == []
+
+
+async def test_the_inbox_finds_a_persons_held_message_behind_many_of_others(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """The limit is on the caller's own held messages: a hundred older ones to
+    someone else's session do not push theirs out."""
+    from axor_backend.tenancy import PUBLIC_ORG, set_current_org
+
+    ada, sam = _user(priv, "ada@acme.io"), _user(priv, "sam@acme.io", role="member")
+    await _session(client, "cc-ada-1", "ada@acme.io")
+    await _session(client, "codex-sam-1", "sam@acme.io", agent="codex")
+    await client.post("/v1/pair", headers=ada, json={"node_id": "cc-ada-1",
+                                                     "invite": ["sam@acme.io"]})
+    store = client._transport.app.state.store  # noqa: SLF001
+    set_current_org("org_acme")
+    try:
+        for i in range(100):
+            await store.add_pair_note("", "cc-ada-1", "x", f"to ada {i}", "2026-11-30T00:00:00Z",
+                                      from_node="codex-sam-1", held=True)
+    finally:
+        set_current_org(PUBLIC_ORG)
+    assert (await _send(client, "cc-ada-1", "codex-sam-1", "for sam", taint=["web"])
+            ).status_code < 300
+    box = (await client.get("/v1/inbox", headers=sam)).json()
+    assert [m["text"] for m in box["held_messages"]] == ["for sam"]

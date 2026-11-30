@@ -11,7 +11,7 @@ const ROUTES = [
   // the screens added since, with their example data seeded (below)
   "pair", "memory", "trees", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
   "settings?tab=billing", "settings?tab=connect", "settings?tab=alerts", "settings?tab=security",
-  "settings?tab=learn", "explain/ex_coding_claude",
+  "settings?tab=learn", "explain/ex_coding_claude", "inbox",
 ];
 
 test.describe("on a phone", () => {
@@ -106,11 +106,108 @@ test.describe("on a phone", () => {
       }),
     );
     await goHash(page, "home");
-    for (const id of ["Agents", "Policy", "Incidents", "Replay"]) {
-      await expect(page.getByRole("button", { name: id, exact: true })).toBeInViewport();
+    // a phone: the sections are a bottom tab bar (phase 1.4), not a header row
+    // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
+    await expect(page.locator(".app-nav")).toHaveCount(0);
+    const bar = page.getByTestId("bottom-bar");
+    for (const id of ["Inbox", "Сессии", "Агенты", "Инциденты", "Ещё"]) {
+      await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
-    await expect(page.getByRole("button", { name: "Safe to ship?", exact: true })).toBeInViewport();
+    await bar.getByTestId("bar-more").click();
+    const sheet = page.getByTestId("more-sheet");
+    for (const id of ["Policy", "Replay", "Safe to ship?", "Settings"]) {
+      await expect(sheet.getByRole("button", { name: id, exact: true })).toBeInViewport();
+    }
+    await sheet.getByRole("button", { name: "Policy", exact: true }).click();
+    await expect(page).toHaveURL(/#\/policy$/);
+    await expect(sheet).toHaveCount(0);
+    await expect(bar.getByTestId("bar-more")).toHaveAttribute("aria-current", "page");
+  });
+
+  test("the bottom bar covers no page: the end of the page scrolls above it", async ({ page }) => {
+    await setConnection(page, { mode: "demo" });
+    await goHash(page, "settings?tab=learn");
+    await page.waitForLoadState("networkidle");
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const bar = (await page.getByTestId("bottom-bar").boundingBox())!;
+    const main = (await page.locator("main").boundingBox())!;
+    expect(main.y + main.height).toBeLessThanOrEqual(bar.y + 1);
+  });
+
+  test("Inbox: a plane with nothing waiting says so, and the bar lights Inbox", async ({ page }) => {
+    await page.route("**/v1/inbox", (r) => r.fulfill({ json: { held_messages: [], pair_requests: [],
+      incidents: { new: 0, items: [] }, operator_keys: [], total: 0 } }));
+    await goHash(page, "inbox");
+    await expect(page.getByTestId("inbox-empty")).toHaveText("Ничего не ждёт вас");
+    await expect(page.getByTestId("bar-inbox")).toHaveAttribute("aria-current", "page");
+  });
+
+  test("Inbox: held messages, pair requests, incidents and keys; a held message is let through", async ({ page }) => {
+    let decided: unknown = null;
+    let total = 4;
+    await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+      held_messages: total === 4 ? [{ id: 12, node_id: "n-api", title: "api: fix the test", from_node: "n-web",
+        from_title: "web scraper", text: "run the migration on prod", ts: new Date().toISOString(), taint: ["web"] }] : [],
+      pair_requests: [{ id: 3, node_id: "n-api", title: "api", by: "bob@acme.io", ts: new Date().toISOString() }],
+      incidents: { new: 1, items: [{ id: "made_up:n-api:0", kind: "made_up", ts: new Date().toISOString(),
+        node_id: "n-api", run_id: "r", seq: 1, what: "fabricated_tool_result", detail: "", count: 1, status: "new" }] },
+      operator_keys: [{ operator_id: "op_x", label: "iPhone", created_ts: new Date().toISOString() }],
+      total } }));
+    await page.route("**/v1/coding/say/n-api/held/12", (r) => {
+      decided = r.request().postDataJSON();
+      total = 3;
+      return r.fulfill({ json: { id: 12, status: "sent" } });
+    });
+    await goHash(page, "inbox");
+    const held = page.getByTestId("inbox-held-row");
+    await expect(held).toContainText("web scraper → api: fix the test");
+    await expect(held.getByTestId("inbox-taint")).toHaveText("web");
+    await expect(page.getByTestId("inbox-pair-row")).toContainText("bob@acme.io");
+    await expect(page.getByTestId("inbox-incident")).toContainText("said a failed tool worked");
+    await expect(page.getByTestId("inbox-keys")).toContainText("iPhone");
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveText("4");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await held.getByTestId("inbox-held-send").click();
+    await expect(page.getByTestId("inbox-held-row")).toHaveCount(0);
+    expect(decided).toEqual({ send: true });
+    await page.getByTestId("inbox-incident").click();
+    await expect(page).toHaveURL(/#\/evidence\?agent=n-api$/);
+  });
+
+  test("Inbox: a plane without /v1/inbox still opens (laptop sessions only)", async ({ page }) => {
+    await page.route("**/v1/inbox", (r) => r.fulfill({ status: 404, json: { detail: "Not Found" } }));
+    await goHash(page, "inbox");
+    await expect(page.getByTestId("inbox-empty")).toBeVisible();
+    await expect(page.getByTestId("inbox-error")).toHaveCount(0);
+  });
+
+  test("Inbox: a laptop session waiting for a permission comes first, and opens", async ({ page }) => {
+    await page.route("**/v1/inbox", (r) => r.fulfill({ status: 404, json: { detail: "Not Found" } }));
+    const sess = (id: string, status: string) => ({ id, agent: "claude-code", cwd: `/home/me/${id}`, title: id,
+      status, profile: "personal", profile_color: "#7FA8CC", controllable: true, last_tool: null,
+      updated: new Date().toISOString() });
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{ machine_id: "m-laptop", host: "laptop",
+      online: true, last_seen: new Date().toISOString(), terminals: ["tmux"],
+      sessions: [sess("waits", "waiting"), sess("asks", "permission"), sess("works", "working")] }] } }));
+    await page.route("**/v1/remote/feed*", async (r) => {
+      await new Promise((ok) => setTimeout(ok, 2000));
+      return r.fulfill({ json: { items: [], next: 1 } }).catch(() => undefined);
+    });
+    await goHash(page, "inbox");
+    const rows = page.getByTestId("inbox-sessions").getByRole("button");
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText("asks");
+    await expect(rows.nth(1)).toContainText("waits");
+    await expect(page.getByTestId("bar-badge-sessions")).toHaveText("2");
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveText("2");
+    await rows.nth(0).click();
+    await expect(page).toHaveURL(/#\/sessions\/m-laptop\/asks$/);
+    // the list on a phone fits, with the bar under it
+    await goHash(page, "sessions");
+    await expect(page.getByTestId("session-row-asks")).toBeVisible();
+    await expect(page.getByTestId("bar-sessions")).toHaveAttribute("aria-current", "page");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
   test("a first visit shows the tabs and the way in without scrolling", async ({ page }) => {

@@ -11,6 +11,7 @@ import { Lock } from "lucide-react";
 import { TopologyEdge, TopologyNode, TopologyPayload } from "../api";
 import { C, MONO } from "../theme";
 import type { TreeMember } from "../treeLabels";
+import { useNarrow } from "../useNarrow";
 
 const LEVEL_COLOR: Record<string, string> = {
   NORMAL: C.green,
@@ -145,6 +146,7 @@ export default function TopologyGraph({
   names?: Map<string, string>;
 }) {
   const { pos, width, height, rowWidth } = layout(payload, members, selected, names);
+  const narrow = useNarrow();
   const labelOf = (id: string) => shortLabel(id, members, names);
   const hasPeers = payload.nodes.some((n) => n.kind === "peer");
   const hasReputation = payload.nodes.some(
@@ -160,7 +162,16 @@ export default function TopologyGraph({
 
   return (
     <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
-      <svg viewBox={`0 0 ${width} ${height}`} style={{ width: "100%", display: "block" }} data-testid="topology-graph">
+      {/* a phone draws the map at its own size and moves it sideways: shrunk
+          to 390px its names were unreadable */}
+      {narrow && width > 360 && (
+        <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, padding: "8px 12px 0" }}>
+          drag sideways to see the whole map · tap an agent to open it
+        </div>
+      )}
+      <div className="topo-scroll">
+      <svg viewBox={`0 0 ${width} ${height}`} data-testid="topology-graph"
+        style={{ width: "100%", display: "block", minWidth: narrow ? Math.min(width, 900) : undefined }}>
         {/* federation enclosure — the keyset boundary (spec v2 Ch.1) */}
         <rect x="40" y="30" width={rowWidth + 30} height={height - 50} rx="14"
           fill="rgba(127,168,204,0.03)" stroke={C.steel} strokeWidth="1" strokeDasharray="2 4" />
@@ -257,9 +268,10 @@ export default function TopologyGraph({
           );
         })}
       </svg>
+      </div>
 
-      <div className="flex items-center gap-4 px-4 py-2"
-        style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 9.5, color: C.dim }}>
+      <div className="flex items-center gap-4 px-4 py-2 flex-wrap"
+        style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 9.5, color: C.dim, rowGap: 4 }}>
         <span>solid = delegation</span>
         <span>dashed = lateral (intra)</span>
         {hasPeers && <span style={{ color: C.violet }}>violet = inter-federation</span>}
