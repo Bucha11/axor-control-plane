@@ -315,6 +315,52 @@ test.describe("web push", () => {
   });
 });
 
+test.describe("signing out", () => {
+  test.use({ permissions: ["notifications"] });
+
+  test("log out turns push off (here and on the plane) and removes the remote-session keys", async ({ page }) => {
+    const seen = await mockPlane(page);
+    await fakeSubscribe(page);
+    // signed in: the credentials live in this tab's session storage
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("__e2e_seeded")) return;
+      sessionStorage.setItem("__e2e_seeded", "1");
+      if (!localStorage.getItem("axor-app")) localStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {} }));
+      sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "ada@acme.io",
+        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+    });
+    await page.route("**/identity/v1/logout", (r) => r.fulfill({ json: {} }));
+    await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [] } }));
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+      user: { user_id: "u1", email: "ada@acme.io" }, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "free" }] } }));
+    await openSettings(page);
+    await page.getByTestId("push-enable").click();
+    await expect(page.getByTestId("push-on")).toBeVisible();
+    // a remote-session device and a pair key, as pairing leaves them
+    await page.evaluate(async () => {
+      const rc = await import("/src/remoteCrypto.ts" as string);
+      const d = await rc.ensureDevice();
+      await rc.derivePairKey(d.pub, "m-laptop");
+    });
+
+    await page.getByRole("button", { name: "log out" }).first().click();
+    await expect.poll(() => seen.some((s) => s.method === "DELETE" && s.path === "/v1/notifications/push/devices/pd-e2e"))
+      .toBe(true);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("axor-push"))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem("__e2e_fake_push_sub"))).toBeNull();   // unsubscribed
+    const left = await page.evaluate(() => new Promise<number>((done) => {
+      const req = indexedDB.open("axor-remote", 1);
+      req.onsuccess = () => {
+        const c = req.result.transaction("keys").objectStore("keys").count();
+        c.onsuccess = () => { req.result.close(); done(c.result); };
+      };
+    }));
+    expect(left).toBe(0);
+  });
+});
+
 test.describe("web push: where it cannot be turned on, it says why", () => {
   test("notifications denied for the site: how to allow them, no button", async ({ page }) => {
     await mockPlane(page);

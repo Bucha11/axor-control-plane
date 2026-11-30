@@ -16,6 +16,22 @@ async function authenticator(page: Page, verified = true) {
   return { cdp, authenticatorId };
 }
 
+async function turnOn(page: Page) {
+  const toggle = page.getByTestId("lock-toggle");
+  await expect(toggle).toBeEnabled();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+}
+
+const idbCount = (page: Page, db: string) => page.evaluate((name) => new Promise<number>((done) => {
+  const req = indexedDB.open(name, 1);
+  req.onupgradeneeded = () => req.result.createObjectStore("keys");
+  req.onsuccess = () => {
+    const c = req.result.transaction("keys").objectStore("keys").count();
+    c.onsuccess = () => { req.result.close(); done(c.result); };
+  };
+}), db);
+
 test.describe("app lock", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
@@ -68,5 +84,63 @@ test.describe("app lock", () => {
     await page.reload();
     await expect(page.getByTestId("lock-setting")).toBeVisible();
     await expect(page.getByTestId("app-lock")).toHaveCount(0);
+  });
+
+  test("can't unlock: the way out removes every credential on the device, then the lock", async ({ page }) => {
+    await setConnection(page, { mode: "demo" });
+    // signed in, with vault tokens: the credentials live in this tab's session storage
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("__e2e_seeded")) return;
+      sessionStorage.setItem("__e2e_seeded", "1");
+      sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "ada@acme.io",
+        vaultSigningToken: "vs-1", vaultCredsToken: "vc-1", guestTokens: [] } }));
+    });
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+      user: { user_id: "u1", email: "ada@acme.io" }, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "free" }] } }));
+    await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [] } }));
+    const loggedOut: string[] = [];
+    await page.route("**/identity/v1/logout", (r) => { loggedOut.push(r.request().postData() ?? ""); return r.fulfill({ json: {} }); });
+    const removed: string[] = [];
+    await page.route("**/v1/notifications/push/devices/*", (r) => {
+      if (r.request().method() === "DELETE") removed.push(new URL(r.request().url()).pathname);
+      return r.fulfill({ status: 204, body: "" });
+    });
+    const { cdp, authenticatorId } = await authenticator(page);
+    await goHash(page, "settings");
+    await turnOn(page);
+
+    // what the account left on this device: an operator key, a remote-session
+    // device and pair key, a push registration
+    await page.evaluate(async () => {
+      const op = await import("/src/opKey.ts" as string);
+      await op.create();
+      const rc = await import("/src/remoteCrypto.ts" as string);
+      const d = await rc.ensureDevice();
+      await rc.derivePairKey(d.pub, "m-laptop");
+      localStorage.setItem("axor-push", JSON.stringify({ id: "pd-lock", endpoint: "https://push.example.test/x",
+        topics: ["sessions"], label: "phone" }));
+    });
+    expect(await idbCount(page, "axor-operator")).toBe(1);
+    expect(await idbCount(page, "axor-remote")).toBe(2);
+
+    await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+    await page.reload();
+    const lock = page.getByTestId("app-lock");
+    await expect(lock.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    await lock.getByRole("button", { name: "не получается разблокировать?" }).click();
+    await expect(lock).toContainText("ключ оператора, токены хранилища");
+    await lock.getByRole("button", { name: "выйти" }).click();
+    await expect(lock).toHaveCount(0);
+
+    expect(await idbCount(page, "axor-operator")).toBe(0);
+    expect(await idbCount(page, "axor-remote")).toBe(0);
+    expect(await page.evaluate(() => localStorage.getItem("axor-push"))).toBeNull();
+    expect(removed).toEqual(["/v1/notifications/push/devices/pd-lock"]);
+    expect(loggedOut.length).toBe(1);
+    const kept = await page.evaluate(() => JSON.parse(sessionStorage.getItem("axor-app") ?? "{}").state ?? {});
+    expect(kept).toMatchObject({ apiToken: "", refreshToken: "", identityEmail: "", vaultSigningToken: "", vaultCredsToken: "" });
+    expect(await page.evaluate(() => localStorage.getItem("axor-lock"))).toBeNull();
   });
 });

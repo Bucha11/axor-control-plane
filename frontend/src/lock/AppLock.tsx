@@ -11,8 +11,7 @@ import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { Fingerprint, Loader2, Lock } from "lucide-react";
 import { C, MONO, btn } from "../theme";
-import { useApp } from "../store";
-import { logout } from "../identity";
+import { wipeDevice } from "../signOut";
 import {
   enroll, failureWords, loadCredential, saveCredential, unavailableReason, unlock, type LockCredential,
 } from "./webauthn";
@@ -122,11 +121,10 @@ function LockScreen({ cred }: { cred: LockCredential }) {
   }, [tryUnlock]);
 
   // lost the credential (a reset phone, a deleted passkey): the way out signs
-  // out of this browser too, so turning the lock off opens nothing
+  // out of this browser and removes every credential the account left on it
+  // (signOut.ts), so turning the lock off opens nothing
   const reset = async () => {
-    const st = useApp.getState();
-    if (st.refreshToken) await logout(st.refreshToken).catch(() => undefined);
-    st.clearSession();
+    await wipeDevice();
     setLockCredential(null);
   };
 
@@ -150,7 +148,8 @@ function LockScreen({ cred }: { cred: LockCredential }) {
       <div style={{ position: "absolute", bottom: "calc(18px + env(safe-area-inset-bottom))", fontSize: 11, color: C.dim }}>
         {resetAsk ? (
           <span>
-            это выйдет из аккаунта в этом браузере и выключит блокировку{" "}
+            это выйдет из аккаунта в этом браузере, удалит с него ключ оператора, токены хранилища,
+            push-уведомления и ключи сессий с ноутбука (их придётся спарить заново) и выключит блокировку{" "}
             <button onClick={() => void reset()} style={{ background: "none", border: "none", color: C.red,
               fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>выйти</button>
             {" · "}

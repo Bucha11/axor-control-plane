@@ -13,7 +13,7 @@ import { api, BillingReport, BillingStatement, type Capability, type Permissions
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
 import {
-  IdentityError, emailAvailable, forgotPassword, here, login, logout, oauthProviders,
+  IdentityError, emailAvailable, forgotPassword, here, login, oauthProviders,
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
 } from "../identity";
 import { navigate } from "../router";
@@ -21,6 +21,7 @@ import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { useOperatorKeys } from "../signedConnect";
 import * as opKey from "../opKey";
+import { signOut } from "../signOut";
 import Coach from "../components/Coach";
 import ToolCredentials from "../components/ToolCredentials";
 import AuditTrail from "../components/AuditTrail";
@@ -921,7 +922,6 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
 } = {}) {
   const identityEmail = useApp((s) => s.identityEmail);
   const setSession = useApp((s) => s.setSession);
-  const clearSession = useApp((s) => s.clearSession);
   const qc = useQueryClient();
   const [mode, setMode] = useState<"login" | "signup" | "forgot">(initialMode);
   const [email, setEmail] = useState("");
@@ -962,9 +962,9 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       <div className="flex items-center gap-2 mb-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
         <span style={{ color: C.green, minWidth: 0, overflowWrap: "anywhere" }}>● signed in as {identityEmail}</span>
         <button
-          onClick={() => {
-            void logout(useApp.getState().refreshToken);
-            clearSession();
+          onClick={async () => {
+            // push, the remote-session keys, then the session (signOut.ts)
+            await signOut();
             // Drop what this session could read so it does not linger on screen.
             qc.clear();
             onDone?.();
