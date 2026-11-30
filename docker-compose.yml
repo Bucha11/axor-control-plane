@@ -69,6 +69,7 @@ services:
       # where people open this plane: links in alerts point into the app here
       AXOR_PUBLIC_URL: ${AXOR_PUBLIC_URL:-}
       AXOR_MAIL_FROM: ${AXOR_MAIL_FROM:-}
+      AXOR_PUSH_CONTACT: ${AXOR_PUSH_CONTACT:-}
     ports: ["8400:8400"]
     depends_on:
       postgres:
