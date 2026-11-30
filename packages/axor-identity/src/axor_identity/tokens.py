@@ -25,7 +25,8 @@ ALGORITHM = "EdDSA"
 
 def issue_access(signing_key: SigningKey, *, user_id: str, email: str, org: str,
                  role: str, tier: str, ttl: int, now: int | None = None,
-                 email_verified: bool = False, session_id: str | None = None,
+                 email_verified: bool = False, email_confirmable: bool = False,
+                 session_id: str | None = None,
                  epoch: int = 0) -> str:
     issued = int(time.time()) if now is None else now
     claims = {
@@ -37,6 +38,10 @@ def issue_access(signing_key: SigningKey, *, user_id: str, email: str, org: str,
         "tier": tier,
         # the address is proven theirs — downstream services gate mail on it
         "evf": bool(email_verified),
+        # this install mails confirmation links, so an unconfirmed address can
+        # be confirmed — the control plane asks for it before a card payment
+        # only then; where no mail goes out nobody could, and it does not ask
+        "evc": bool(email_confirmable),
         "iat": issued,
         "exp": issued + ttl,
         # which membership epoch it was issued at: a removal or a role change

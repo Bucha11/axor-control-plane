@@ -300,6 +300,7 @@ def create_app(database_url: str | None = None, *,
             signing_key, user_id=user["user_id"], email=user["email"],
             org=org_id, role=role, tier=tier, ttl=access_ttl,
             email_verified=bool(user.get("email_verified")),
+            email_confirmable=mail is not None and bool(public_url),
             session_id=family, epoch=epoch)
         return {
             "access_token": access,
@@ -594,6 +595,14 @@ def create_app(database_url: str | None = None, *,
             raise HTTPException(403, "admin of this organization required")
         if body.role not in _ASSIGNABLE:
             raise HTTPException(422, f"role must be one of {sorted(_ASSIGNABLE)}")
+        # an invitation goes out in the inviter's name, so the address must be
+        # theirs — where this install mails the link to confirm it; where it
+        # does not, nobody could, and it is not asked
+        if mail is not None and public_url:
+            inviter = await store.get_user(caller.user_id)
+            if inviter is None or not inviter["email_verified"]:
+                raise HTTPException(403, "confirm your e-mail address first — we sent you "
+                                         "a link; Settings can send it again")
         email = _norm_email(body.email) if body.email else None
         if email:
             existing = await store.get_user_by_email(email)
