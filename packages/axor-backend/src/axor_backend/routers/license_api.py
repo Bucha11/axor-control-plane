@@ -86,6 +86,18 @@ _WRONG_PIN = (
 )
 
 
+def _confirmed(principal: object) -> None:
+    """A card payment is made in the signed-in person's name, so their address
+    must be theirs. Asked only where identity can mail the link that confirms
+    it (the token's ``evc``): where it cannot, nobody could confirm, and asking
+    would only shut the door. The operator credential and keys are not asked."""
+    if getattr(principal, "kind", None) == "user" \
+            and getattr(principal, "email_confirmable", False) \
+            and not getattr(principal, "email_verified", False):
+        raise HTTPException(403, "confirm your e-mail address first — we sent you a "
+                                 "link; Settings can send it again")
+
+
 def _target_org(body: dict, principal: object) -> str:
     """The tenant this license is being installed for.
 
@@ -114,6 +126,7 @@ async def change_plan(body: dict, request: Request, state: StateDep, store: Stor
     from axor_backend.licensing import held_license_json
 
     permissions.require_admin(principal)
+    _confirmed(principal)
     tier = str(body.get("tier") or "")
     base = state.config.license_renewal_url
     if not base:
@@ -155,6 +168,7 @@ async def checkout(state: StateDep, config: ConfigDep, principal: PrincipalDep) 
     from axor_backend import permissions
 
     permissions.require_admin(principal)
+    _confirmed(principal)
     org = expected_org(config, current_org_id())
     if not config.hosted:
         blocker = card_checkout_blocker(config)
