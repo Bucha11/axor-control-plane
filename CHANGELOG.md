@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.9 — 2026-11-30
 
 ### Added
 - **MCP tool pinning.** A server registered through the proxy is fingerprinted
@@ -23,6 +23,9 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **The guard proxy checks pause and stop signatures** against
   `AXOR_OPERATOR_KEYS` when they are set; before, its plane link took them on
   the plane's word.
+- **Contact addresses are on `useaxor.net`** (`security@`, `sales@`,
+  `hello@`) on the site, in Pricing and in SECURITY.md; a shared receipt
+  links to `useaxor.net`.
 
 ## 0.7.8 — 2026-11-29
 
