@@ -1259,7 +1259,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               <div data-testid="account-signed-out" className="flex items-center gap-3 flex-wrap"
                 style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
                 {authStatus.data.guest ? "you are a guest — sign in, or create a workspace to keep your work" : "not signed in"}
-                <button onClick={goSignIn}
+                <button onClick={() => goSignIn()}
                   style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" })}>
                   sign in →
                 </button>

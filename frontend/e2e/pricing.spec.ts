@@ -133,7 +133,65 @@ test("with nobody to issue a license to, it says what is missing", async ({ page
   await goHash(page, "pricing?for=coding");
   const coding = page.getByTestId("tier-coding");
   await expect(coding.getByTestId("card-needs-org")).toContainText("set AXOR_ORG");
-  await expect(page.getByTestId("cta-coding")).toHaveAttribute("href", /^mailto:/);
+  // nothing to click: an e-mail does not set AXOR_ORG
+  await expect(page.getByTestId("cta-coding")).toHaveCount(0);
+});
+
+test("signed out, a paid plan signs in first and comes back to its checkout, once", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+    ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["read", "ingest", "operate", "admin"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+  await page.route("**/v1/license/status", (r) => r.request().headers()["authorization"]
+    ? r.fulfill({ json: { active: false, vendor_key_configured: true, hosted: true, licensed_to: "org_acme" } })
+    : r.fulfill({ status: 401, json: { error: "unauthorized" } }));
+  await page.route("**/v1/license/checkout", (r) => r.fulfill({ json: { org: "org_acme", hosted: true, claim: null } }));
+  await page.route("https://cdn.paddle.com/**", (r) => r.fulfill({ contentType: "application/javascript", body: PADDLE_STUB }));
+  await page.route("**/identity/v1/login", (r) => r.fulfill({ json: {
+    access_token: "acc-token", refresh_token: "ref-token", token_type: "Bearer", expires_in: 900,
+    user: { user_id: "usr_1", email: "ada@acme.io" }, org: { org_id: "org_acme", role: "owner", tier: "community" } } }));
+  await goHash(page, "pricing?for=coding");
+  const cta = page.getByTestId("cta-coding");
+  await expect(cta).toHaveText("Sign in to get Coding");
+  await expect(cta).not.toHaveAttribute("href", /mailto:/);
+  // the contract tier is still a conversation
+  await expect(page.getByTestId("cta-enterprise")).toHaveAttribute("href", /^mailto:/);
+  await cta.click();
+  await expect(page).toHaveURL(/#\/signin\?next=/);
+  const screen = page.getByTestId("sign-in-screen");
+  await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+  await screen.getByLabel("password").fill("correct horse");
+  await screen.getByRole("button", { name: "log in", exact: true }).click();
+  // back on Pricing, and the plan's checkout opens
+  const opened = () => page.evaluate(() =>
+    ((window as unknown as { __paddle?: [string, { items?: { priceId: string }[] }][] }).__paddle ?? [])
+      .filter(([k]) => k === "open").map(([, o]) => o.items?.[0].priceId));
+  await expect.poll(opened).toEqual(["pri_coding"]);
+  await expect(page).toHaveURL(/#\/pricing\?for=coding$/);
+  // signed in as the owner the card is the checkout, not an e-mail
+  await expect(cta).toHaveText("Get Coding");
+  await expect(cta).not.toHaveAttribute("href", /mailto:/);
+  // not again on a reload
+  await page.reload();
+  await expect(page.getByTestId("tier-coding")).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await opened()).toEqual([]);
+});
+
+test("a guest's paid plan is a sign-up, not an e-mail", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: (r.request().headers()["authorization"] ?? "").includes("gs_")
+    ? { auth_enabled: true, authenticated: true, guest: true, guest_sessions: true, scopes: ["read", "ingest", "operate"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
+  await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+    token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+    expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
+  await page.route("**/identity/v1/signup-mode", (r) => r.fulfill({ json: { mode: "open", signup: true } }));
+  await goHash(page, "pricing?for=coding");
+  await page.waitForFunction(() => (sessionStorage.getItem("axor-app") ?? "").includes("gs_e2e_guest_token"));
+  const coding = page.getByTestId("tier-coding");
+  await expect(coding.getByTestId("card-needs-org")).toContainText("a guest session has no workspace to license");
+  await expect(page.getByTestId("cta-coding")).toHaveText("Sign up to get Coding");
+  await page.getByTestId("cta-coding").click();
+  await expect(page.getByTestId("sign-in-screen").getByRole("button", { name: "create workspace" })).toBeVisible();
 });
 
 test("self-hosted, not set up to pay by card: the card says what the install lacks (SH-5)", async ({ page }) => {

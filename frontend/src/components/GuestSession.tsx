@@ -136,7 +136,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}</span>
-          <button onClick={goSignIn}
+          <button onClick={() => goSignIn()}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in</button>
           <button onClick={() => useApp.getState().setSessionEnded(false)}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.mut })}>ok</button>
@@ -148,7 +148,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>this tab is signed out — sign in to see your workspace (each tab signs in on its own)</span>
-          <button onClick={goSignIn}
+          <button onClick={() => goSignIn()}
             style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in here</button>
         </div>
       )}

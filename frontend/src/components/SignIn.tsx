@@ -29,15 +29,18 @@ export function useSignedOut(): boolean {
   return out && !apiToken;
 }
 
-/** Open the sign-in screen, coming back here after. */
-export function goSignIn(): void {
-  const here = window.location.hash.replace(/^#\/?/, "");
-  navigate("signin", { next: here.startsWith("signin") ? undefined : here });
+/** Open the sign-in screen, coming back here (or to `next`) after;
+ *  `signup`: open on creating a workspace. */
+export function goSignIn(next?: string, signup = false): void {
+  const here = next ?? window.location.hash.replace(/^#\/?/, "");
+  navigate("signin", { next: here.startsWith("signin") ? undefined : here, mode: signup ? "signup" : undefined });
 }
 
-// `next`: where to go once signed in (#/signin?next=…); `onSignedUp`: a new
-// workspace was made
-export default function SignIn({ next, onSignedUp }: { next?: string; onSignedUp?: () => void }) {
+// `next`: where to go once signed in (#/signin?next=…), a new workspace too;
+// `onSignedUp`: a new workspace was made, with nowhere to go back to
+export default function SignIn({ next, signup = false, onSignedUp }: {
+  next?: string; signup?: boolean; onSignedUp?: () => void;
+}) {
   const sessionEnded = useApp((s) => s.sessionEnded);
   const email = useApp((s) => s.identityEmail);
   // signed in (here, or already): on to where the person was going. Only on
@@ -57,7 +60,7 @@ export default function SignIn({ next, onSignedUp }: { next?: string; onSignedUp
           <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>{sessionEnded}</div>
         )}
         <AuthReturn />
-        <IdentityLogin onSignedUp={onSignedUp} />
+        <IdentityLogin initialMode={signup ? "signup" : "login"} onSignedUp={next ? undefined : onSignedUp} />
         <TokenFold />
         {onRoute && (
           <button onClick={() => navigate(next || "home")} style={{ background: "none", border: "none",

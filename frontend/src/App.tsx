@@ -321,7 +321,8 @@ export default function App() {
   // the sign-in screen; signed out on a phone or in the installed app, the
   // only one
   if (key === "signin" || (signedOut && (narrow || isStandalone()) && key !== "invite")) {
-    return <SignIn next={key === "signin" ? route.query.next : undefined} onSignedUp={signedUp} />;
+    return <SignIn next={key === "signin" ? route.query.next : undefined}
+      signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
   }
   if (sidebar) {
     return (
