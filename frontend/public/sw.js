@@ -49,35 +49,52 @@ self.addEventListener("fetch", (event) => {
 importScripts("/sw-push.js");
 
 // The page's store (frontend/src/remoteCrypto.ts): db `axor-remote` v1, store
-// `keys`, entry `machine:<id>` = { machineId, deviceId, key: CryptoKey, … }.
-// Opened at the same version, creating the store the same way, so a worker
-// that opens it first leaves exactly what the page expects.
-function pairKeyRecord(machineId) {
+// `keys`, entries `device` = { id, … } and `machine:<id>` = { machineId,
+// deviceId, key: CryptoKey, … }. Opened at the same version, creating the
+// store the same way, so a worker that opens it first leaves exactly what the
+// page expects. The worker adds `push-n:<id>`: the highest n of a sealed push
+// it has shown for the machine.
+function keysDb() {
   return new Promise((resolve) => {
     let req;
     try { req = indexedDB.open("axor-remote", 1); } catch { resolve(null); return; }
     req.onupgradeneeded = () => req.result.createObjectStore("keys");
     req.onerror = () => resolve(null);
-    req.onsuccess = () => {
-      const db = req.result;
-      try {
-        const get = db.transaction("keys", "readonly").objectStore("keys").get("machine:" + machineId);
-        get.onsuccess = () => { db.close(); resolve(get.result ?? null); };
-        get.onerror = () => { db.close(); resolve(null); };
-      } catch { db.close(); resolve(null); }
-    };
+    req.onsuccess = () => resolve(req.result);
+  });
+}
+
+function keysOp(db, mode, run) {
+  return new Promise((resolve) => {
+    try {
+      const r = run(db.transaction("keys", mode).objectStore("keys"));
+      r.onsuccess = () => resolve(r.result ?? null);
+      r.onerror = () => resolve(null);
+    } catch { resolve(null); }
   });
 }
 
 async function openPush(payload) {
   const sealed = payload && payload.sealed;
   if (!sealed || typeof sealed !== "object" || typeof sealed.machine_id !== "string") return null;
+  const db = await keysDb();
+  if (!db) return null;
   try {
-    const rec = await pairKeyRecord(sealed.machine_id);
-    if (!rec || !rec.key || typeof rec.deviceId !== "string") return null;
-    return await self.axorPush.openSealed(rec.key, rec.deviceId, sealed);
+    const dev = await keysOp(db, "readonly", (s) => s.get("device"));
+    const rec = await keysOp(db, "readonly", (s) => s.get("machine:" + sealed.machine_id));
+    // a key made for another device identity is useless here (as the page's loadMachine)
+    if (!dev || !rec || !rec.key || typeof rec.deviceId !== "string" || rec.deviceId !== dev.id) return null;
+    const inner = await self.axorPush.openSealed(rec.key, rec.deviceId, sealed);
+    // the plane sending an old push again: not shown as the laptop's words twice
+    const slot = "push-n:" + sealed.machine_id;
+    const last = await keysOp(db, "readonly", (s) => s.get(slot));
+    if (typeof last === "number" && sealed.n <= last) return null;
+    await keysOp(db, "readwrite", (s) => s.put(sealed.n, slot));
+    return inner;
   } catch {
     return null;   // no key, revoked, re-paired, tampered: the clear text it is
+  } finally {
+    db.close();
   }
 }
 

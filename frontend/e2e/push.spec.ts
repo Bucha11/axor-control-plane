@@ -227,8 +227,9 @@ test.describe("web push", () => {
     expect(clear.icon).toBe(`${sw.origin}/icon-192.png`);
 
     // the page's pair key for the vector machine, stored as remoteCrypto stores
-    // it: non-extractable, in IndexedDB axor-remote/keys, machine:<id>
-    await page.evaluate(async ({ machineId, deviceId, hostPub, raw }) => {
+    // it: non-extractable, in IndexedDB axor-remote/keys, machine:<id> (and
+    // this browser's device, `device`, whose id the key was made for)
+    const storeKey = (device: string) => page.evaluate(async ({ machineId, deviceId, device, hostPub, raw }) => {
       const bytes = Uint8Array.from(atob(raw.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
       const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
       await new Promise<void>((done, fail) => {
@@ -237,13 +238,15 @@ test.describe("web push", () => {
         req.onerror = () => fail(req.error);
         req.onsuccess = () => {
           const t = req.result.transaction("keys", "readwrite");
+          t.objectStore("keys").put({ id: device }, "device");
           t.objectStore("keys").put({ machineId, deviceId, hostPub, key, created: Date.now(), confirmed: true },
             `machine:${machineId}`);
-          t.oncomplete = () => done();
+          t.oncomplete = () => { req.result.close(); done(); };
           t.onerror = () => fail(t.error);
         };
       });
-    }, { machineId: v.machine_id, deviceId: v.device_id, hostPub: v.host_pub, raw: v.pair_key });
+    }, { machineId: v.machine_id, deviceId: v.device_id, device, hostPub: v.host_pub, raw: v.pair_key });
+    await storeKey(v.device_id);
 
     // sealed (a `sessions` push from the laptop): the inner words win
     const inner = { title: "claude-code ждёт разрешения", body: "Bash: rm -rf build/ · ~/src/app",
@@ -253,6 +256,15 @@ test.describe("web push", () => {
     const opened = await notification(page, "s:ab12");
     expect(opened).toMatchObject({ title: inner.title, body: inner.body, tag: "s:ab12", renotify: true,
       data: { url: `${sw.origin}/#/sessions` } });
+
+    // the same push again (the plane can resend what it holds): the clear text,
+    // and so is an older one
+    await sw.push({ v: 1, kind: "session_permission", title: "Сессия ждёт разрешения", body: "машина again",
+      url: "/#/sessions", tag: "s:again", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000500) });
+    expect((await notification(page, "s:again")).body).toBe("машина again");
+    await sw.push({ v: 1, kind: "session_permission", title: "Сессия ждёт разрешения", body: "машина older",
+      url: "/#/sessions", tag: "s:older", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000400) });
+    expect((await notification(page, "s:older")).body).toBe("машина older");
 
     // one that does not open (wrong n in the clear part → the AAD differs):
     // the clear title/body are shown
@@ -271,6 +283,12 @@ test.describe("web push", () => {
     await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина other",
       tag: "s:nokey", sealed: { ...bad, machine_id: "h-unknown" } });
     expect((await notification(page, "s:nokey")).body).toBe("машина other");
+
+    // a pair key made for another device identity than this browser's now: not used
+    await storeKey("d-another-identity");
+    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина stale",
+      tag: "s:stale", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000900) });
+    expect((await notification(page, "s:stale")).body).toBe("машина stale");
   });
 
   test("a click may only go to this app: a foreign url is refused", async ({ page, context }) => {
