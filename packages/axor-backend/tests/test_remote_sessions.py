@@ -493,3 +493,39 @@ async def test_sealing_is_kept_across_a_restart_and_never_undone_from_up(
     assert host["sealed"] is True
     assert (await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
                               json=text)).status_code == 409
+
+
+# ── two workspaces ───────────────────────────────────────────────────────────
+async def test_another_workspace_sees_and_drives_nothing_even_with_the_same_user_id(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    from test_identity_auth import _bearer, _mint
+
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    pid = (await client.post("/v1/remote/hosts/m-laptop/pair", headers=me, json={
+        "device_id": DEV, "device_pub": PUB, "proof": "a" * 64})).json()["pairing_id"]
+    # the same person's id, signed in to another workspace, with its own key
+    other = _bearer(_mint(priv, role="owner", sub="usr_ada", eml="ada@beta.io",
+                          org="org_beta"))
+    other_key = _bearer((await client.post("/v1/keys/mine", headers=other)).json()["secret"])
+
+    assert (await client.get("/v1/remote/hosts", headers=other)).json()["hosts"] == []
+    assert (await client.get("/v1/remote/feed?after=0&wait=0", headers=other)
+            ).json()["items"] == []
+    assert (await client.get("/v1/remote/feed?after=1&wait=0", headers=other)
+            ).json()["items"] == []
+    assert (await client.get(f"/v1/remote/pairings/{pid}", headers=other)).status_code == 404
+    for path in ("/v1/remote/hosts/m-laptop/sessions/claude-code:s1",
+                 "/v1/remote/hosts/m-laptop/inbox?wait=0", "/v1/remote/hosts/m-laptop/pairings"):
+        assert (await client.get(path, headers=other_key if "inbox" in path or "pairings" in path
+                                 else other)).status_code == 404, path
+    for headers, path, body in (
+            (other, "send", {"type": "keys", "session": "claude-code:s1", "keys": ["esc"]}),
+            (other, "pair", {"device_id": OTHER, "device_pub": PUB, "proof": "a" * 64}),
+            (other_key, "up", {"frames": [{"type": "sessions", "sessions": []}]}),
+            (other_key, f"pairings/{pid}/decision", {"status": "approved"}),
+            (other_key, "notify", {"device": DEV, "kind": "session_waiting", "sealed": SEALED})):
+        r = await client.post(f"/v1/remote/hosts/m-laptop/{path}", headers=headers, json=body)
+        assert r.status_code == 404, (path, r.text)
+    assert (await client.get(f"/v1/remote/pairings/{pid}", headers=me)).json()["status"] \
+        == "pending"

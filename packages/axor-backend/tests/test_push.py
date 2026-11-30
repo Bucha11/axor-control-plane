@@ -350,3 +350,24 @@ def test_a_full_debounce_map_drops_its_oldest_not_everything() -> None:
     p._spawn([], {}, None)  # noqa: SLF001
     assert len(p._sent) == push_mod.SENT_MAX  # noqa: SLF001
     assert ("pd-1", "alert") in p._sent and ("old-0", "x") not in p._sent  # noqa: SLF001
+
+
+async def test_another_workspace_sees_and_touches_none_of_the_devices(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    ada, _ = await _developer(client, priv, "ada")
+    service = await _wire(client)
+    dev = (await client.post("/v1/notifications/push/devices", headers=ada,
+                             json=Browser().subscription())).json()["id"]
+    other = _bearer(_mint(priv, role="owner", sub="usr_ada", eml="ada@beta.io",
+                          org="org_beta"))
+    assert (await client.get("/v1/notifications/push/devices",
+                             headers=other)).json()["devices"] == []
+    assert (await client.put(f"/v1/notifications/push/devices/{dev}", headers=other,
+                             json={"label": "x"})).status_code == 404
+    assert (await client.post(f"/v1/notifications/push/devices/{dev}/test",
+                              headers=other)).status_code == 404
+    assert (await client.delete(f"/v1/notifications/push/devices/{dev}",
+                                headers=other)).status_code == 404
+    assert service.got == []
+    (mine,) = (await client.get("/v1/notifications/push/devices", headers=ada)).json()["devices"]
+    assert mine["id"] == dev and mine["label"] == ""
