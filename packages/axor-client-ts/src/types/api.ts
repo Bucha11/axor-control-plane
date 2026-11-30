@@ -1000,6 +1000,8 @@ export interface McpDrift extends Omit<McpServerRow, "changes" | "tools"> {
 export interface Machine {
   machine_id: string; host: string; repo_label: string; agents: string[];
   last_seen: string; online: boolean; yours: boolean;
+  /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
+  jobs?: string[] | null;
 }
 
 export interface SkillEvalSpec {
@@ -1007,11 +1009,18 @@ export interface SkillEvalSpec {
   tasks: { name?: string; prompt: string; check: string }[];
 }
 
+/** an axor.tree.yaml as data: what axor-wrap's parse_tree takes */
+export interface TreeNodeSpec {
+  agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
+  out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
+}
+export interface TreeRunSpec { task: string; nodes: Record<string, TreeNodeSpec> }
+
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
-  progress: { done?: number; total?: number; solved?: number; current?: string };
+  progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 
