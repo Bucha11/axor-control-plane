@@ -5,6 +5,18 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.11 — 2026-11-30
+
+### Fixed
+- **Push turns on in Chrome when its subscription is on `jmt17.google.com`.**
+  Chrome hands out FCM addresses there too; the plane took only
+  `fcm.googleapis.com` and refused the rest with "endpoint is the https://
+  address of a browser's push service".
+- **`AXOR_PUSH_CONTACT` reaches the backend.** It was read by the backend and
+  documented in `.env.example`, but neither compose file passed it to the
+  container, so setting it changed nothing (and Apple refuses pushes without a
+  real contact).
+
 ## 0.7.10 — 2026-11-30
 
 ### Added
