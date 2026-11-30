@@ -115,7 +115,7 @@ test.describe("on a phone", () => {
     // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
     await expect(page.locator(".app-nav")).toHaveCount(0);
     const bar = page.getByTestId("bottom-bar");
-    for (const id of ["Inbox", "Сессии", "Агенты", "Инциденты", "Ещё"]) {
+    for (const id of ["Inbox", "Sessions", "Agents", "Incidents", "More"]) {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();

@@ -12,9 +12,9 @@ export interface NavItem { key: string; label: string; hint: string }
 
 const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
   { key: "inbox", label: "Inbox", Icon: InboxIcon },
-  { key: "sessions", label: "Сессии", Icon: SquareTerminal },
-  { key: "govern", label: "Агенты", Icon: Bot },
-  { key: "evidence", label: "Инциденты", Icon: AlertTriangle },
+  { key: "sessions", label: "Sessions", Icon: SquareTerminal },
+  { key: "govern", label: "Agents", Icon: Bot },
+  { key: "evidence", label: "Incidents", Icon: AlertTriangle },
   { key: "skills", label: "Skills", Icon: Puzzle },
 ];
 
@@ -61,7 +61,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
 
   return (
     <>
-      <nav data-testid="bottom-bar" aria-label="разделы" style={{
+      <nav data-testid="bottom-bar" aria-label="sections" style={{
         position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, background: C.bg,
         borderTop: `1px solid ${C.line}`, display: "flex",
         height: `calc(${BAR_HEIGHT}px + env(safe-area-inset-bottom))`,
@@ -94,14 +94,14 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
         <button data-testid="bar-more" onClick={() => setOpen((v) => !v)} aria-expanded={open}
           aria-current={moreActive ? "page" : undefined} style={tab(moreActive || open)}>
           <Ellipsis size={20} color={moreActive || open ? C.steel : C.mut} />
-          <span>Ещё</span>
+          <span>More</span>
         </button>
       </nav>
       {open && (
         <div onClick={() => setOpen(false)} style={{
           position: "fixed", inset: 0, zIndex: 45, background: "rgba(0,0,0,0.5)",
         }}>
-          <div role="dialog" aria-label="ещё разделы" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
+          <div role="dialog" aria-label="more sections" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
             style={{
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
               borderTop: `1px solid ${C.line}`, borderRadius: "14px 14px 0 0",
@@ -109,8 +109,8 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               padding: `10px 12px calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
             }}>
             <div className="flex items-center justify-between" style={{ padding: "4px 6px 8px" }}>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>ЕЩЁ</span>
-              <button aria-label="закрыть" onClick={() => setOpen(false)}
+              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>MORE</span>
+              <button aria-label="close" onClick={() => setOpen(false)}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
                 <X size={16} />
               </button>

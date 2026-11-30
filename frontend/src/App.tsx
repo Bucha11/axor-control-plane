@@ -71,7 +71,7 @@ type Journey = "coding" | "production" | "both";
 // catching made-up tool results and checking a rule change are production's;
 // a coding team's question before trusting a skill is coding's.
 const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
-  { key: "inbox", label: "Inbox", hint: "Всё, что ждёт вашего решения: сессии, сообщения агентов, запросы на pair, инциденты, ключи.", for: ["coding", "production", "both"] },
+  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", for: ["coding", "production", "both"] },
   { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", for: ["coding", "production", "both"] },
   { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", for: ["coding", "production", "both"] },
   { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", for: ["production", "both"] },
@@ -79,7 +79,7 @@ const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
   { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
-  { key: "sessions", label: "Сессии", hint: "Сессии Claude Code и Codex в терминалах на ваших машинах: смотреть, отвечать, останавливать, запускать новые.", for: ["coding", "both"] },
+  { key: "sessions", label: "Sessions", hint: "Claude Code and Codex sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
 ];
 
