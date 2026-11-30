@@ -7,7 +7,7 @@
 // denied. Without them the wrap only pauses and stops.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Check, Copy, Download, Upload } from "lucide-react";
+import { Check, Download, Upload } from "lucide-react";
 import { api, type WrapTool } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -16,7 +16,7 @@ import { C, MONO, btn } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import { filesFromList, plainGuess } from "../tabs/ConfigBuilder";
-import { AGENT_NAME_MAX, wrapAnywhere } from "./GuardOnboarding";
+import { AGENT_NAME_MAX, Block, wrapAnywhere } from "./GuardOnboarding";
 import RoleNote from "./RoleNote";
 import { useHasScope } from "../team";
 
@@ -30,7 +30,6 @@ const FRAMEWORKS: { id: Framework; label: string; points: string[] }[] = [
       "your tools are checked before every call — one fed by outside text cannot send it out",
       "pause, stop and a call budget from the plane hold every model and tool call",
       "cut a bad tool result from the agent's context, live",
-      "optional: [security] adds reputation across runs, probe=True a health check after each run (costs model calls)",
     ],
   },
   {
@@ -38,7 +37,6 @@ const FRAMEWORKS: { id: Framework; label: string; points: string[] }[] = [
     points: [
       "the session runs on axor-core: its own read / write / bash / search tools are already governed",
       "pause, stop and a call budget from the plane; cut a tool result from the conversation",
-      "optional: [security] adds reputation across runs, probe=True a health check (costs model calls)",
     ],
   },
   {
@@ -67,91 +65,89 @@ interface Row {
 
 const MANIFESTS_FILE = "axor.manifests.json";
 
+// what can be added to the snippet, per framework — each only when chosen
+export type Extra = "probe" | "reputation" | "bench";
+const EXTRAS: { id: Extra; label: string; frameworks: Framework[] }[] = [
+  { id: "probe", label: "a health check after each run (costs model calls)", frameworks: ["langchain", "claude", "python"] },
+  { id: "reputation", label: "reputation across runs", frameworks: ["langchain", "claude"] },
+  { id: "bench", label: "a test bench: a copy with no real users, whose tools the plane may break", frameworks: ["langchain", "claude", "python"] },
+];
+
+/** What to run where the agent runs (`run`), and the lines that go into its
+ *  code (`code`): the fewest that work, with this plane's values in them. The
+ *  manifests are read from this plane on the agent's key — the policy set
+ *  above — unless a file was saved. */
 export function adapterSnippet(
   framework: Framework,
-  o: { origin: string; nodeId: string; key: string | null; tools: string[]; manifestsFile: boolean },
-): string {
+  o: { origin: string; nodeId: string; key: string | null; tools: { name: string; ref: string }[];
+       manifestsFile: boolean; extras?: Extra[] },
+): { run: string; code: string } {
+  const on = new Set(o.extras ?? []);
+  const security = on.has("probe") || on.has("reputation");
+  const install = framework === "claude" ? `pip install 'axor-claude[${security ? "plane,security" : "plane"}]'`
+    : framework === "langchain" ? `pip install 'axor-langchain[${security ? "plane,security" : "plane"}]' axor-wrap httpx`
+    : `pip install 'axor-wrap[plane]>=0.4.1'${on.has("probe") ? " axor-probe" : ""}${on.has("bench") ? " axor-eval" : ""}`;
   // an open plane (auth off) takes no key: no line for one
-  const env = [`export AXOR_PLANE_URL=${o.origin}`, `export AXOR_NODE_ID=${o.nodeId}`,
-    o.key !== null ? `export AXOR_INGEST_KEY=${o.key}` : null].filter(Boolean).join("\n");
+  const run = [install, "", `export AXOR_PLANE_URL=${o.origin}`, `export AXOR_NODE_ID=${o.nodeId}`,
+    o.key !== null ? `export AXOR_INGEST_KEY=${o.key}` : null,
+    on.has("bench") ? "export AXOR_TEST_BENCH=1" : null].filter((l) => l !== null).join("\n");
+  const kwargs = [on.has("reputation") ? "sentinel=True" : null, on.has("probe") ? "probe=True" : null]
+    .filter(Boolean).join(", ");
   if (framework === "claude") {
-    return `pip install 'axor-claude[plane]'
+    return { run, code: `import axor_claude
 
-${env}
-
-import axor_claude
-
-session = axor_claude.make_session()        # live on this plane
-await session.run("...")`;
+session = axor_claude.make_session(${kwargs})   # live on this plane
+await session.run(prompt)` };
   }
-  const names = o.tools.length ? o.tools : ["search_docs", "send_email"];
-  const dict = `{${names.map((n) => `"${n}": ${n}`).join(", ")}}`;
+  const tools = o.tools.length ? o.tools : [{ name: "search_docs", ref: "search_docs" }, { name: "send_email", ref: "send_email" }];
+  const dict = `{${tools.map((t) => `"${t.name}": ${t.ref}`).join(", ")}}`;
+  const auth = o.key !== null ? `, headers={"authorization": "Bearer " + os.environ["AXOR_INGEST_KEY"]}` : "";
   const load = o.manifestsFile
-    ? `manifests = json.load(open("${MANIFESTS_FILE}"))["manifests"]   # from step 2`
-    : `# axor-wrap manifest ./your_agent -o .axor   — finds the tools, one file each
-manifests = [json.loads(p.read_text()) for p in pathlib.Path(".axor").glob("*.manifest.json")]`;
-  const imports = o.manifestsFile ? "import json" : "import json, pathlib";
+    ? `manifests = json.load(open("${MANIFESTS_FILE}"))["manifests"]`
+    : `manifests = httpx.get("${o.origin}/v1/plane/${encodeURIComponent(o.nodeId)}/policy"${auth}).raise_for_status().json()["manifests"]`;
+  const need = o.manifestsFile ? ["json"] : o.key !== null ? ["os", "httpx"] : ["httpx"];
   if (framework === "langchain") {
-    return `pip install 'axor-langchain[plane]' axor-wrap
-
-${env}
-
-${imports}
+    return { run, code: `import ${need.join(", ")}
 from langchain.agents import create_agent
 from langchain_core.tools import tool
 from axor_langchain import AxorMiddleware
 from axor_wrap.runtime import wrap_callables
 
 ${load}
-# your tool functions (for @tool ones, pass search_docs.func)
 checked = wrap_callables(${dict}, manifests)
-
-agent = create_agent(model, [tool(f) for f in checked.values()],
-                     middleware=[AxorMiddleware()])   # pause / stop / budget from the plane`;
+agent = create_agent(model, [tool(f) for f in checked.values()], middleware=[AxorMiddleware(${kwargs})])` };
   }
-  const last = names[names.length - 1];
-  return `pip install 'axor-wrap[plane]'
-
-${env}
-
-${imports}, os, uuid
-from axor_wrap.runtime import WrappedToolset
-from axor_wrap.connect import PlaneConnector
-from axor_wrap.observe import Experiment
-
-${load}
-node = PlaneConnector(os.environ["AXOR_PLANE_URL"], os.environ["AXOR_NODE_ID"],
-                      ingest_key=os.environ.get("AXOR_INGEST_KEY"),
-                      test_bench=os.environ.get("AXOR_TEST_BENCH") == "1").start()   # live, in the background
-node.submit(node.post_profile("agent", agent="axor-wrap"))   # what it is, test bench or not
-# (an async app: asyncio.create_task(node.run()) instead of start(), and await what submit() runs)
-
-def handle(request: str) -> str:
-    run_id = f"{node.session.node_id}-{uuid.uuid4().hex[:10]}"
-    # a tool the plane asked to break on this run — only on a test bench (AXOR_TEST_BENCH=1,
-    # a copy with no real users; pip install axor-eval)
-    test = node.session.take_pending_experiment()
-    # one toolset per request: the task is what the user asked, so values from it are trusted
-    toolset = node.gate(WrappedToolset(${dict}, manifests,
-                                       node_id=node.session.node_id, task=request,
-                                       experiment=Experiment(test["faults"], seed=run_id) if test else None))
-    out = toolset.call("${last}", {...})   # or hand toolset.callables() to your loop
-    answer = ...                           # what your agent tells the user
-    # the run on the plane: every call, its verdict, and the answer it is audited against
-    node.submit(node.post_ingest(toolset.run_lines(answer), run_id))
-    return answer
-
-# optional — drift: a health check after a run (pip install axor-probe; costs model calls)
-# from axor_wrap.observe import HealthCheck
-# health = HealthCheck(probes=2)
-#   in handle(), after post_ingest — infer(messages) -> {"text", "tool_calls"} is your model call;
-#   name each tool result by its tool, so the health page can say which one changed the agent:
-#   body = node.submit(health.run(infer=infer, infer_sync=infer_sync, system_text=SYSTEM,
-#                                 window=messages[-6:],
-#                                 fragments=[(f"{tool}#{i}", brings_outside_text, message), ...],
-#                                 node_id=node.session.node_id, run_id=run_id))
-#   if body: node.submit(node.post_health_check(body))
-# optional — reputation across runs (pip install axor-sentinel): ReputationBook, node.post_reputation`;
+  const probe = on.has("probe");
+  const bench = on.has("bench");
+  const runId = probe || bench;
+  const imports = [...new Set([...need, "os"])].join(", ");
+  const lines = [
+    `import ${imports}`,
+    "from axor_wrap.plane.link import PlaneLink",
+    "from axor_wrap.runtime import WrappedToolset",
+    bench || probe ? `from axor_wrap.observe import ${[bench ? "Experiment" : null, probe ? "HealthCheck" : null].filter(Boolean).join(", ")}` : null,
+    "",
+    "node = PlaneLink.from_env()   # live on this plane, in the background",
+    'node.submit(lambda: node.connector.post_profile("agent", agent="axor-wrap"))',
+    load,
+    probe ? "health = HealthCheck(probes=2)" : null,
+    "",
+    "def handle(request: str) -> str:",
+    runId ? '    run_id = f"{node.node_id}-{os.urandom(5).hex()}"' : null,
+    bench ? "    test = node.take_experiment()   # a tool the plane asked to break on this run" : null,
+    `    tools = node.connector.gate(WrappedToolset(${dict}, manifests,`,
+    `                                               node_id=node.node_id, task=request${bench ? "," : "))"}`,
+    bench ? '                                               experiment=Experiment(test["faults"], seed=run_id) if test else None))' : null,
+    "    answer = your_agent(request, tools.callables())   # your loop, with the checked tools",
+    `    node.submit(lambda: node.connector.post_ingest(tools.run_lines(answer), ${runId ? "run_id" : 'f"{node.node_id}-{os.urandom(5).hex()}"'}))`,
+    probe ? "    # infer / infer_sync: your model call, messages -> {\"text\", \"tool_calls\"}; messages: the run's context" : null,
+    probe ? "    body = node.deliver(lambda: health.run(infer=infer, infer_sync=infer_sync, system_text=SYSTEM, window=messages[-6:]," : null,
+    probe ? "                                           fragments=[], node_id=node.node_id, run_id=run_id), timeout=300)" : null,
+    probe ? "    if body:" : null,
+    probe ? "        node.submit(lambda: node.connector.post_health_check(body))" : null,
+    "    return answer",
+  ];
+  return { run, code: lines.filter((l) => l !== null).join("\n") };
 }
 
 const step = (n: number, text: string) => (
@@ -183,7 +179,7 @@ export default function AdapterOnboarding() {
   const [saved, setSaved] = useState(false);
   const [nodeId, setNodeId] = useState("agent-1");
   const [key, setKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [extras, setExtras] = useState<Set<Extra>>(new Set());
   const connect = useApp((s) => s.connect);
   // the shared record of the agent's tools: a choice made here shows in
   // Policy, in the proxy's onboarding and in a test run
@@ -279,7 +275,10 @@ export default function AdapterOnboarding() {
   const snippet = adapterSnippet(framework, {
     origin: window.location.origin, nodeId: nodeId || "agent-1",
     key: needsKey ? (key ?? "<create the key above>") : null,
-    tools: rows.map((r) => r.tool.id), manifestsFile: saved,
+    // a @tool is a LangChain tool object; the wrap checks the function inside it
+    tools: rows.map((r) => ({ name: r.tool.id,
+                              ref: r.tool.source.includes("langchain:@tool") ? `${r.tool.id}.func` : r.tool.id })),
+    manifestsFile: saved, extras: [...extras].filter((x) => EXTRAS.find((e) => e.id === x)?.frameworks.includes(framework)),
   });
   const fw = FRAMEWORKS.find((f) => f.id === framework)!;
 
@@ -340,14 +339,19 @@ export default function AdapterOnboarding() {
                   <div style={{ ...hint, marginTop: 2 }}>{r.tool.guess.reason ? plainGuess(r.tool.guess.reason, r.tool.guess.confidence) : "from Policy"} · {r.tool.source}</div>
                 </div>
               ))}
-              <div className="px-3 py-2" style={{ borderTop: `1px solid ${C.line}` }}>
-                <button onClick={() => download.mutate()} disabled={download.isPending} data-testid="adapter-download"
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
-                  {saved ? <Check size={12} /> : <Download size={12} />} {saved ? `saved ${MANIFESTS_FILE}` : `Save ${MANIFESTS_FILE}`}
-                </button>
-                <span style={{ ...hint, marginLeft: 10 }}>put it next to your agent</span>
-                {download.isError && <div style={{ ...hint, color: C.red }}>{(download.error as Error).message}</div>}
-              </div>
+              <details className="px-3 py-2" data-testid="adapter-file" style={{ borderTop: `1px solid ${C.line}` }}>
+                <summary style={{ ...hint, color: C.mut, cursor: "pointer" }}>
+                  nothing to download — your agent reads these from the plane. or use a file
+                </summary>
+                <div style={{ marginTop: 6 }}>
+                  <button onClick={() => download.mutate()} disabled={download.isPending} data-testid="adapter-download"
+                    style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+                    {saved ? <Check size={12} /> : <Download size={12} />} {saved ? `saved ${MANIFESTS_FILE}` : `Save ${MANIFESTS_FILE}`}
+                  </button>
+                  <span style={{ ...hint, marginLeft: 10 }}>put it next to your agent</span>
+                  {download.isError && <div style={{ ...hint, color: C.red }}>{(download.error as Error).message}</div>}
+                </div>
+              </details>
             </div>
           )}
           <div style={{ ...hint, marginTop: 8 }}>
@@ -389,13 +393,27 @@ export default function AdapterOnboarding() {
       )}
 
       {step(framework === "claude" ? 3 : 4, "IN YOUR AGENT")}
-      <div className="flex items-start gap-2" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
-        <pre data-testid="adapter-snippet" style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 11.5, color: C.text,
-                                                   whiteSpace: "pre-wrap", lineHeight: 1.6, ...wrapAnywhere }}>{snippet}</pre>
-        <button aria-label="copy" onClick={() => { void navigator.clipboard?.writeText(snippet); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
-          style={btn({ color: C.mut, fontSize: 10, padding: "2px 6px" })}>
-          {copied ? <Check size={11} /> : <Copy size={11} />}
-        </button>
+      <div style={{ ...hint, marginBottom: 4 }}>where it runs:</div>
+      <Block id="adapter-run" text={snippet.run} />
+      <div style={{ ...hint, margin: "10px 0 4px" }}>
+        in its code{framework !== "claude" && !saved
+          ? " — its tools' rules come from this plane (what you set above, or later in Policy), read when it starts"
+          : ""}:
+      </div>
+      <Block id="adapter-snippet" text={snippet.code} />
+      <div className="flex gap-3 flex-wrap" data-testid="adapter-extras" style={{ ...hint, marginTop: 8 }}>
+        <span>add:</span>
+        {EXTRAS.filter((e) => e.frameworks.includes(framework)).map((e) => (
+          <label key={e.id} style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
+            <input type="checkbox" data-testid={`adapter-extra-${e.id}`} checked={extras.has(e.id)}
+              onChange={(ev) => {
+                const next = new Set(extras);
+                if (ev.target.checked) next.add(e.id); else next.delete(e.id);
+                setExtras(next);
+              }} />
+            {e.label}
+          </label>
+        ))}
       </div>
 
       {step(framework === "claude" ? 4 : 5, "RUN IT")}

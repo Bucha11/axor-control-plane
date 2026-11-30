@@ -443,7 +443,7 @@ test.describe("access (QA, 0.7.3)", () => {
     await name.fill("");
     await name.pressSequentially("n".repeat(300), { delay: 0 });
     await expect(name).toHaveValue("n".repeat(128));
-    await expect(page.getByTestId("adapter-snippet")).toContainText(`AXOR_NODE_ID=${"n".repeat(128)}`);
+    await expect(page.getByTestId("adapter-run")).toContainText(`AXOR_NODE_ID=${"n".repeat(128)}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

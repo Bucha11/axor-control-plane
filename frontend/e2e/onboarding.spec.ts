@@ -197,12 +197,31 @@ test.describe("onboarding", () => {
     await goHash(page, "connect?for=production");
     await page.getByTestId("prod-way-code").click();
 
-    // LangChain is the default: the middleware for control, the wrapped tools for refusing calls.
+    // LangChain is the default: what to run where it runs, apart from its code
+    const run = page.getByTestId("adapter-run");
     const snippet = page.getByTestId("adapter-snippet");
-    await expect(snippet).toContainText("pip install 'axor-langchain[plane]' axor-wrap");
+    await expect(run).toContainText("pip install 'axor-langchain[plane]' axor-wrap");
+    await expect(run).toContainText("export AXOR_NODE_ID=agent-1");
+    // the code: only the lines it needs — the manifests from this plane, filled in
     await expect(snippet).toContainText("middleware=[AxorMiddleware()]");
     await expect(snippet).toContainText("wrap_callables(");
-    await expect(snippet).toContainText("AXOR_NODE_ID=agent-1");
+    await expect(snippet).toContainText("/v1/plane/agent-1/policy");
+    const code = (await snippet.textContent()) ?? "";
+    expect(code).not.toContain("export ");
+    expect(code).not.toContain("{...}");
+    expect(code).not.toContain("optional");
+    expect(code.split("\n").filter((l) => l.trim()).length).toBeLessThanOrEqual(8);
+    // the optional parts are added only when chosen
+    await page.getByTestId("adapter-extra-probe").check();
+    await expect(snippet).toContainText("middleware=[AxorMiddleware(probe=True)]");
+    await expect(run).toContainText("axor-langchain[plane,security]");
+    await page.getByTestId("adapter-extra-reputation").check();
+    await expect(snippet).toContainText("AxorMiddleware(sentinel=True, probe=True)");
+    await page.getByTestId("adapter-extra-bench").check();
+    await expect(run).toContainText("export AXOR_TEST_BENCH=1");
+    for (const x of ["probe", "reputation", "bench"]) await page.getByTestId(`adapter-extra-${x}`).uncheck();
+    await expect(snippet).toContainText("middleware=[AxorMiddleware()]");
+    await expect(run).not.toContainText("AXOR_TEST_BENCH");
 
     // The scanner finds the tools; what each does is a choice, prefilled.
     await page.getByTestId("adapter-files").setInputFiles({
@@ -214,24 +233,34 @@ test.describe("onboarding", () => {
     if (await missing.isVisible()) return;
     await expect(page.getByLabel("what send_email does")).toHaveValue("EXPORT");
     await page.getByTestId("adapter-tool-read_inbox").getByText("brings in outside text").click();
+    // a @tool is checked through the function inside it
+    await expect(snippet).toContainText('"send_email": send_email.func');
+    // nothing to download by default; a file only when asked for
+    await expect(page.getByTestId("adapter-download")).toBeHidden();
+    await page.getByTestId("adapter-file").getByText("or use a file").click();
     await page.getByTestId("adapter-download").click();
     await expect(page.getByTestId("adapter-download")).toContainText("saved axor.manifests.json");
     await expect(snippet).toContainText('json.load(open("axor.manifests.json"))');
-    await expect(snippet).toContainText('"send_email": send_email');
 
     // Plain Python: a toolset and the gate, with the same tools.
     await page.getByRole("button", { name: "Plain Python" }).click();
-    await expect(snippet).toContainText("WrappedToolset(");
-    await expect(snippet).toContainText("node.gate(WrappedToolset(");
+    await expect(snippet).toContainText("node = PlaneLink.from_env()");
+    await expect(snippet).toContainText("node.connector.gate(WrappedToolset(");
     // each run reaches the plane with its answer, so a claimed success that failed is caught
     await expect(snippet).toContainText("task=request");
-    await expect(snippet).toContainText("node.post_ingest(toolset.run_lines(answer)");
-    // a synchronous agent: the node runs in the background, its calls go through submit()
-    await expect(snippet).toContainText(".start()   # live, in the background");
-    await expect(snippet).toContainText("node.submit(node.post_health_check(body))");
+    await expect(snippet).toContainText("post_ingest(tools.run_lines(answer)");
+    await expect(snippet).not.toContainText("HealthCheck");
+    await expect(snippet).not.toContainText("Experiment");
+    await expect(page.getByTestId("adapter-extra-reputation")).toHaveCount(0);
+    await page.getByTestId("adapter-extra-probe").check();
+    await expect(snippet).toContainText("health = HealthCheck(probes=2)");
+    await expect(snippet).toContainText("node.connector.post_health_check(body)");
+    await page.getByTestId("adapter-extra-bench").check();
+    await expect(snippet).toContainText('experiment=Experiment(test["faults"], seed=run_id) if test else None');
+    await expect(run).toContainText("axor-eval");
     // Claude: its own tools run on axor-core — no scan step.
     await page.getByRole("button", { name: /Claude Agent/ }).click();
-    await expect(snippet).toContainText("session = axor_claude.make_session()");
+    await expect(snippet).toContainText("session = axor_claude.make_session(probe=True)");
     await expect(page.getByTestId("adapter-files")).toHaveCount(0);
   });
 });
