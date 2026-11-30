@@ -457,8 +457,8 @@ async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
 
 
 # ── push from the laptop (docs/push-v0.1.md) ─────────────────────────────────
-NOTIFY_KINDS = {"session_waiting": "Сессия ждёт вас",
-                "session_permission": "Сессия ждёт разрешения"}
+NOTIFY_KINDS = {"session_waiting": "A session waits for you",
+                "session_permission": "A session asks for permission"}
 
 
 @router.post("/hosts/{machine_id}/notify", status_code=202)
@@ -486,7 +486,7 @@ async def notify(machine_id: str, body: dict, request: Request) -> dict:
     push = request.app.state.push
     sent = await push.to_remote_device(who[1], device, {
         "kind": kind, "title": NOTIFY_KINDS[kind],
-        "body": f"машина {(machine or {}).get('host') or machine_id}"[:80],
+        "body": f"machine {(machine or {}).get('host') or machine_id}"[:80],
         "url": "/#/sessions", "tag": tag or kind,
         "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}})
     return {"devices": sent}
