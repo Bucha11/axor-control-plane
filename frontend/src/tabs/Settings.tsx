@@ -1705,9 +1705,10 @@ export function TokenFold() {
   // sign-in form (QA-102)
   const own = isGuestToken(apiToken) ? "" : apiToken;
   const signedIn = !!authStatus.data?.authenticated && !authStatus.data.guest;
-  // signed in with an account: its token is not a thing to show or paste; on
-  // the hosted plane nobody holds an operator token to paste
-  if (identityEmail || authStatus.data?.hosted) return null;
+  // signed in with an account: its token is not a thing to show or paste; and
+  // where people have accounts at all, they sign in with them — the operator
+  // token is for the API and scripts, not for a browser
+  if (identityEmail || authStatus.data?.accounts) return null;
   return (
     <details className="mt-3" open={!!own || undefined}>
       <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>

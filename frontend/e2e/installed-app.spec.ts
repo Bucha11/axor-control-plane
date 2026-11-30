@@ -214,9 +214,9 @@ test("on a phone the sign-in keeps the workspace id one tap away, and Settings' 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
-test("the hosted plane's sign-in offers no access token: nobody there holds one", async ({ page }) => {
+test("a plane with accounts offers no access token at sign-in: people sign in with their accounts", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json:
-    { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [], hosted: true } }));
+    { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [], accounts: true } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "signin");
   const screen = page.getByTestId("sign-in-screen");

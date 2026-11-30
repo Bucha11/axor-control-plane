@@ -150,9 +150,9 @@ async def auth_status(request: Request, config: ConfigDep) -> dict:
         # such as the sign-up funnel, is asked for only then — not tried and
         # refused with a 403 on every Settings load (QA-042)
         "operator": principal is not None and principal.kind == "master",
-        # the vendor's hosted plane: nobody there holds an operator token, so
-        # the sign-in screen does not offer one
-        "hosted": bool(config.hosted),
+        # people have accounts here (an identity service): they sign in with
+        # them, and the operator token is for the API, not for a browser
+        "accounts": bool(config.identity_jwks or config.identity_jwks_url),
     }
 
 

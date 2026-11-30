@@ -55,7 +55,7 @@ cat <<EOF
 
 Started. Certificates are issued on the first request to each host, so give
 it a minute, then open:
-  https://$CP_HOST   — paste AXOR_API_TOKEN in Settings → auth
+  https://$CP_HOST   — create the owner account (the first sign-up)
   https://$LAB_HOST
 
 Tokens (also in $(pwd)/.env — keep that file private):
