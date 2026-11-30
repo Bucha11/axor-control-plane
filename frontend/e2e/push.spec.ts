@@ -25,6 +25,11 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import type { BrowserContext, Page, Route } from "@playwright/test";
 
+// Notifications need the full Chromium: the headless shell Playwright uses by
+// default (and a preinstalled one) denies them. `playwright install chromium`
+// installs both; AXOR_CHROMIUM still picks a local full build.
+test.use(process.env.AXOR_CHROMIUM ? {} : { channel: "chromium", launchOptions: {} });
+
 const here = dirname(fileURLToPath(import.meta.url));
 const v = JSON.parse(readFileSync(resolve(here, "../../test-vectors/remote-e2e-v1.json"), "utf8"));
 
