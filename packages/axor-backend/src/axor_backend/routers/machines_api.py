@@ -4,12 +4,13 @@ A machine is a developer's `axor-wrap worker`, started by hand in a repository.
 It reports with the developer's personal key, and the key's minter is the
 machine's owner — decided here, never taken from what the machine says.
 
-The owner queues work for their own machine from the UI — a skill eval today —
-and only that owner's machine is offered it. Running one starts a coding agent
-with permissions bypassed and a "done when" shell command the owner wrote: a
-plane that handed it to anyone's machine would run code on every developer's
-laptop. So a job names its owner, a machine names its owner, and the two must
-be the same person on every route: queueing, listing, claiming.
+The owner queues work for their own machine from the UI — a skill eval, or a
+tree of coding agents — and only that owner's machine is offered it. Running
+one starts a coding agent with permissions bypassed (and, for a skill eval, a
+"done when" shell command the owner wrote): a plane that handed it to anyone's
+machine would run code on every developer's laptop. So a job names its owner, a
+machine names its owner, and the two must be the same person on every route:
+queueing, listing, claiming.
 
     machine (ingest)   POST /v1/machines/heartbeat
                        GET  /v1/machines/{machine}/jobs
@@ -21,6 +22,9 @@ be the same person on every route: queueing, listing, claiming.
 
 A running job holds a lease the machine extends; a lapsed lease is `lost`,
 never re-run on its own — the runs cost the owner's tokens.
+
+A worker says in its heartbeat which kinds of job it runs, and is offered only
+those; one that never said (an older axor-wrap) is offered skill evals alone.
 """
 from __future__ import annotations
 
@@ -43,6 +47,14 @@ MAX_TRIALS = 50
 MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
+KINDS = ("skill_eval", "tree_run")
+# a tree of agents (axor_wrap.agents.tree.parse_tree), as the UI may queue it
+MAX_NODES = 8
+MAX_COUNT = 8
+_NODE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+_MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
+NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt")
+OUTS = ("text", "plan", "findings")
 
 
 def _now() -> datetime:
@@ -117,6 +129,69 @@ def _skill_eval_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return out
 
 
+def _tree_run_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
+    """An axor.tree.yaml as data — what parse_tree takes — checked here, and
+    no more of it than the UI builds: no `command` (a node is Claude Code or
+    Codex, never a program of the queuer's choosing), no timeouts."""
+    if not isinstance(spec, dict):
+        raise HTTPException(400, "spec must be an object")
+    unknown = sorted(set(spec) - {"task", "nodes"})
+    if unknown:
+        raise HTTPException(400, f"a tree has a task and nodes, not {', '.join(unknown)}")
+    task = _text(spec.get("task"), "task")
+    raw = spec.get("nodes")
+    if not isinstance(raw, dict) or not 1 <= len(raw) <= MAX_NODES:
+        raise HTTPException(400, f"nodes must name 1 to {MAX_NODES} nodes")
+    nodes: dict[str, dict[str, Any]] = {}
+    for name, node in raw.items():
+        if not _NODE_NAME.match(name):
+            raise HTTPException(400, f"node name {name[:40]!r}: letters, digits, _ and -, "
+                                     "at most 32")
+        if not isinstance(node, dict):
+            raise HTTPException(400, f"node {name!r} must be an object")
+        unknown = sorted(set(node) - set(NODE_KEYS))
+        if unknown:
+            raise HTTPException(400, f"node {name!r}: unknown keys {', '.join(unknown)}")
+        if node.get("agent") not in AGENTS:
+            raise HTTPException(400, f"node {name!r}: agent must be one of {', '.join(AGENTS)}")
+        out: dict[str, Any] = {"agent": node["agent"]}
+        if "model" in node:
+            if not isinstance(node["model"], str) or not _MODEL.match(node["model"]):
+                raise HTTPException(400, f"node {name!r}: model is a plain name "
+                                         "(letters, digits, . _ : / -), at most 64")
+            out["model"] = node["model"]
+        if "count" in node:
+            count = node["count"]
+            if not isinstance(count, int) or isinstance(count, bool) \
+                    or not 1 <= count <= MAX_COUNT:
+                raise HTTPException(400, f"node {name!r}: count must be 1 to {MAX_COUNT}")
+            out["count"] = count
+        if "access" in node:
+            if node["access"] not in ("read", "write"):
+                raise HTTPException(400, f"node {name!r}: access is read or write")
+            out["access"] = node["access"]
+        if "out" in node:
+            if node["out"] not in OUTS:
+                raise HTTPException(400, f"node {name!r}: out is one of {', '.join(OUTS)}")
+            out["out"] = node["out"]
+        if "after" in node:
+            after = [node["after"]] if isinstance(node["after"], str) else node["after"]
+            if not isinstance(after, list) or \
+                    any(not isinstance(a, str) or a not in nodes for a in after):
+                raise HTTPException(400, f"node {name!r}: after names nodes declared before it")
+            out["after"] = list(after)
+        if "shard" in node:
+            source, _, key = str(node["shard"]).partition(".")
+            if key != "questions" or source not in nodes or nodes[source].get("out") != "plan":
+                raise HTTPException(400, f"node {name!r}: shard is '<plan node>.questions', "
+                                         "for a node before it with out: plan")
+            out["shard"] = node["shard"]
+        if "prompt" in node:
+            out["prompt"] = _text(node["prompt"], f"node {name!r}'s prompt", required=False)
+        nodes[name] = out
+    return {"task": task, "nodes": nodes}
+
+
 def _view(job: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in job.items() if k != "owner"}
 
@@ -134,12 +209,14 @@ async def heartbeat(body: dict, request: Request) -> dict:
         # and, with it, the jobs queued for it.
         raise HTTPException(409, "this machine id is registered to someone else")
     agents = [a for a in body.get("agents") or [] if a in AGENTS]
+    jobs = body.get("jobs")
+    jobs = [k for k in jobs if k in KINDS] if isinstance(jobs, list) else None
     p = getattr(request.state, "principal", None)
     now = _now()
     await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
-        agents=agents, ts=_iso(now))
+        agents=agents, ts=_iso(now), jobs=jobs)
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}
@@ -155,10 +232,12 @@ async def _own_machine(request: Request, machine_id: str) -> tuple[dict[str, Any
 
 @router.get("/v1/machines/{machine_id}/jobs")
 async def machine_jobs(machine_id: str, request: Request) -> dict:
-    _, owner = await _own_machine(request, machine_id)
+    machine, owner = await _own_machine(request, machine_id)
     jobs = await request.app.state.store.list_machine_jobs(
         machine_id=machine_id, owner=owner, state="queued")
-    return {"jobs": [_view(j) for j in reversed(jobs)]}   # oldest first
+    # only the kinds it runs: an older worker would take a tree for a skill eval
+    kinds = machine.get("jobs") or ["skill_eval"]
+    return {"jobs": [_view(j) for j in reversed(jobs) if j["kind"] in kinds]}   # oldest first
 
 
 @router.post("/v1/machines/{machine_id}/jobs/{job_id}/claim")
@@ -182,7 +261,8 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
     report = body.get("progress") if isinstance(body.get("progress"), dict) else {}
     ok = await store.report_machine_job(
         job_id, machine_id=machine_id,
-        progress={k: report[k] for k in ("done", "total", "solved", "current") if k in report},
+        progress={k: report[k] for k in ("done", "total", "solved", "current", "tree_run")
+                  if k in report and (k != "tree_run" or _ID.match(str(report[k])))},
         lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now))
     if not ok:
         raise HTTPException(409, "this job is not running on this machine")
@@ -199,7 +279,8 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
     eval_id = body.get("eval_id")
     if eval_id is not None:
         eval_id = _plain_id(eval_id, "eval_id")
-    if state == "done" and eval_id is None:
+    job = await request.app.state.store.get_machine_job(job_id)
+    if state == "done" and eval_id is None and (job or {}).get("kind") == "skill_eval":
         raise HTTPException(400, "a done skill eval names the report it posted (eval_id)")
     ok = await request.app.state.store.finish_machine_job(
         job_id, machine_id=machine_id, state=state, eval_id=eval_id,
@@ -234,14 +315,19 @@ async def queue_job(body: dict, request: Request) -> dict:
     if machine["owner"] != owner:
         raise HTTPException(403, "a job runs only on your own machine: it starts a coding "
                                  "agent and a shell command there")
-    if body.get("kind", "skill_eval") != "skill_eval":
-        raise HTTPException(400, "kind must be skill_eval")
-    spec = _skill_eval_spec(body.get("spec"))
+    kind = body.get("kind", "skill_eval")
+    if kind not in KINDS:
+        raise HTTPException(400, f"kind must be one of {', '.join(KINDS)}")
+    if kind == "tree_run" and "tree_run" not in (machine.get("jobs") or []):
+        raise HTTPException(409, "that machine's axor-wrap does not run trees yet — update it "
+                                 "and start `axor-wrap worker` again")
+    spec = _skill_eval_spec(body.get("spec")) if kind == "skill_eval" \
+        else _tree_run_spec(body.get("spec"))
     p = getattr(request.state, "principal", None)
     job_id = f"job-{uuid.uuid4().hex[:12]}"
     await store.create_machine_job(
         job_id, machine_id=machine_id, owner=owner,
-        created_by=getattr(p, "email", None) or "", kind="skill_eval", spec=spec,
+        created_by=getattr(p, "email", None) or "", kind=kind, spec=spec,
         ts=_iso(_now()))
     return _view(await store.get_machine_job(job_id))
 
