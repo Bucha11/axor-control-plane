@@ -174,3 +174,19 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
   await scope.getByRole("button", { name: "switch to coding agents" }).click();
   await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
 });
+
+test("on a phone nothing scrolls under the status bar, and the bottom bar clears the home indicator", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // an iPhone's insets (Chromium's own emulation of them)
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride" as never, { insets: { top: 47, bottom: 34 } } as never);
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "settings");
+  await page.getByRole("heading", { name: "Settings" }).waitFor();
+  await page.evaluate(() => window.scrollTo(0, 120));
+  // what is drawn under the clock is the cover, not the page scrolled up under it
+  const top = await page.evaluate(() => document.elementFromPoint(195, 20)?.getAttribute("data-testid"));
+  expect(top).toBe("status-bar-cover");
+  const bar = (await page.getByTestId("bottom-bar").boundingBox())!;
+  expect(Math.round(bar.height)).toBe(58 + 34);
+});
