@@ -7,7 +7,9 @@
 // check it against test-vectors/remote-e2e-v1.json.
 
 export const VERSION = "axor-remote-v1";
-export type Direction = "h2d" | "d2h";
+/** host → device (feed frames), device → host (commands), host → push (the
+ *  laptop's notices, sent through the plane's web push) */
+export type Direction = "h2d" | "d2h" | "h2p";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });

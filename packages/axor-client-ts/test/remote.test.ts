@@ -49,8 +49,9 @@ test("remote: every frame seals to the vector bytes and opens back", async () =>
     assert.equal(await core.decryptRaw(ne, f.aad_utf8, f.nonce, f.ct), f.plaintext_utf8, tag);
     const opened = await core.openWith(ne, f.direction, v.machine_id, v.device_id, f.n, f.nonce, f.ct);
     assert.equal(JSON.stringify(opened), JSON.stringify(f.message), tag);
-    const other = f.direction === "h2d" ? "d2h" : "h2d";
-    await assert.rejects(core.openWith(ne, other, v.machine_id, v.device_id, f.n, f.nonce, f.ct), `${tag} wrong direction`);
+    for (const other of (["h2d", "d2h", "h2p"] as const).filter((d) => d !== f.direction)) {
+      await assert.rejects(core.openWith(ne, other, v.machine_id, v.device_id, f.n, f.nonce, f.ct), `${tag} as ${other}`);
+    }
     await assert.rejects(core.openWith(ne, f.direction, v.machine_id, v.device_id, f.n + 1, f.nonce, f.ct), `${tag} wrong n`);
   }
 });

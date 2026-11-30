@@ -1167,7 +1167,7 @@ export interface PushPayload {
   body: string;
   url?: string;
   tag?: string;
-  /** a `sessions` push: sealed `h2d` with the pair key of `machine_id`;
+  /** a `sessions` push: sealed `h2p` with the pair key of `machine_id`;
    *  inside `{title, body, url, tag}` */
   sealed?: { machine_id: string; to: string; n: number; nonce: string; ct: string };
 }

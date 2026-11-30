@@ -53,6 +53,10 @@ async function attempt(name, fn) {
   }
 }
 
+// every direction a frame can be sealed for (core.ts's Direction)
+const DIRECTIONS = ["h2d", "d2h", "h2p"];
+check("the vectors' directions are known", v.frames.every((f) => DIRECTIONS.includes(f.direction)), true);
+
 const importPriv = (jwk) => subtle.importKey("jwk", jwk, EC, false, ["deriveBits"]);
 const pubOfJwk = async (jwk) => {
   const { d, ...pub } = jwk;
@@ -98,9 +102,9 @@ await attempt("vectors", async () => {
       const opened = await core.openWith(nonExtractable, f.direction, v.machine_id, v.device_id, f.n, f.nonce, f.ct);
       check(`${tag} open → message`, JSON.stringify(opened), JSON.stringify(f.message));
     });
-    // a wrong direction or n must not open
-    const other = f.direction === "h2d" ? "d2h" : "h2d";
-    for (const [what, dir, n] of [["direction", other, f.n], ["n", f.direction, f.n + 1]]) {
+    // a wrong direction (any other) or n must not open
+    const others = DIRECTIONS.filter((d) => d !== f.direction).map((d) => [`direction (${d})`, d, f.n]);
+    for (const [what, dir, n] of [...others, ["n", f.direction, f.n + 1]]) {
       let opened2 = true;
       try { await core.openWith(nonExtractable, dir, v.machine_id, v.device_id, n, f.nonce, f.ct); }
       catch { opened2 = false; }
@@ -136,10 +140,10 @@ await attempt("service worker open", async () => {
     const sealed = { machine_id: v.machine_id, to: v.device_id, n: f.n, nonce: f.nonce, ct: f.ct };
     let opened = null;
     try { opened = await sw.openSealed(key, v.device_id, sealed); } catch { opened = null; }
-    // a push is always h2d: the h2d vector opens to its message, the d2h one must not open
-    check(`${tag} ${f.direction === "h2d" ? "opens to the message" : "refused (pushes are h2d only)"}`,
-      JSON.stringify(opened), f.direction === "h2d" ? JSON.stringify(f.message) : "null");
-    if (f.direction !== "h2d") continue;
+    // a push is always h2p: the h2p vector opens to its message, an h2d or d2h one must not open
+    check(`${tag} ${f.direction === "h2p" ? "opens to the message" : "refused (pushes are h2p only)"}`,
+      JSON.stringify(opened), f.direction === "h2p" ? JSON.stringify(f.message) : "null");
+    if (f.direction !== "h2p") continue;
     for (const [what, bad] of [
       ["n", { ...sealed, n: f.n + 1 }],
       ["machine", { ...sealed, machine_id: v.machine_id + "x" }],
@@ -159,10 +163,17 @@ await attempt("service worker open", async () => {
   // a push the laptop would send: sealed by the shared core, opened by the worker
   const inner = { title: "Сессия ждёт разрешения", body: "claude-code · ~/src/app", url: "/#/sessions", tag: "s:ab12" };
   const n = 1732870000000123;
-  const s2 = await core.sealWith(await core.derivePairKeyWith(await importPriv(v.host_private_jwk), v.device_pub,
-    v.machine_id, v.device_id), "h2d", v.machine_id, v.device_id, n, inner);
+  const hostKey = await core.derivePairKeyWith(await importPriv(v.host_private_jwk), v.device_pub,
+    v.machine_id, v.device_id);
+  const s2 = await core.sealWith(hostKey, "h2p", v.machine_id, v.device_id, n, inner);
   const got = await sw.openSealed(key, v.device_id, { machine_id: v.machine_id, to: v.device_id, n, ...s2 });
   check("sw opens a push sealed host-side", JSON.stringify(got), JSON.stringify(inner));
+  // the same notice sealed as a feed frame (h2d) is not a push
+  const asFeed = await core.sealWith(hostKey, "h2d", v.machine_id, v.device_id, n, inner);
+  let feedOpened = true;
+  try { await sw.openSealed(key, v.device_id, { machine_id: v.machine_id, to: v.device_id, n, ...asFeed }); }
+  catch { feedOpened = false; }
+  check("sw refuses an h2d frame as a push", feedOpened, false);
   const shown = sw.notificationFor({ v: 1, kind: "session_permission", title: "clear", body: "машина", tag: "s:x" },
     got, "https://axor.example");
   check("sw notification: inner title", shown.title, inner.title);

@@ -28,7 +28,8 @@
     return VERSION + "|" + dir + "|" + machineId + "|" + deviceId + "|" + n;
   }
 
-  /** Open one sealed `h2d` push for this device: AES-256-GCM under `key` (the
+  /** Open one sealed `h2p` push for this device (`h2p`, not the feed's `h2d`:
+   *  a feed frame replayed as a push does not open): AES-256-GCM under `key` (the
    *  machine's pair key, a CryptoKey) with the spec's AAD; the plaintext is
    *  JSON. Throws when anything (key, ids, n, nonce, ciphertext, tag) is off,
    *  or the push is addressed to another device. */
@@ -39,7 +40,7 @@
     var nonce = unb64u(sealed.nonce);
     if (nonce.length !== 12) throw new Error("nonce must be 12 bytes");
     var pt = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode(aad("h2d", sealed.machine_id, deviceId, sealed.n)),
+      { name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode(aad("h2p", sealed.machine_id, deviceId, sealed.n)),
         tagLength: 128 },
       key, unb64u(sealed.ct));
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(pt));

@@ -128,13 +128,14 @@ async function notification(page: Page, tag: string): Promise<Shown> {
   return got!;
 }
 
-/** Seal `inner` h2d for the vector device, as the laptop does (spec AAD). */
-async function sealForDevice(inner: unknown, n: number) {
+/** Seal `inner` for the vector device, as the laptop does (spec AAD): a push
+ *  is `h2p`. */
+async function sealForDevice(inner: unknown, n: number, dir = "h2p") {
   const subtle = globalThis.crypto.subtle;
   const b64u = (b: ArrayBuffer | Uint8Array) => Buffer.from(b instanceof Uint8Array ? b : new Uint8Array(b)).toString("base64url");
   const key = await subtle.importKey("raw", Buffer.from(v.pair_key, "base64url"), "AES-GCM", false, ["encrypt"]);
   const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const aad = `axor-remote-v1|h2d|${v.machine_id}|${v.device_id}|${n}`;
+  const aad = `axor-remote-v1|${dir}|${v.machine_id}|${v.device_id}|${n}`;
   const ct = await subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: new TextEncoder().encode(aad), tagLength: 128 },
     key, new TextEncoder().encode(JSON.stringify(inner)));
   return { machine_id: v.machine_id, to: v.device_id, n, nonce: b64u(nonce), ct: b64u(ct) };
@@ -260,6 +261,11 @@ test.describe("web push", () => {
       url: "/#/sessions", tag: "s:fallback", sealed: { ...bad, n: bad.n + 1 } });
     const fallback = await notification(page, "s:fallback");
     expect(fallback).toMatchObject({ title: "Сессия ждёт вас", body: "машина ann-mbp", renotify: false });
+
+    // a feed frame (h2d) replayed as a push does not open: the clear text
+    await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина feed",
+      tag: "s:feed", sealed: await sealForDevice({ ...inner, tag: "s:never" }, 1732870000000700, "h2d") });
+    expect((await notification(page, "s:feed")).body).toBe("машина feed");
 
     // a machine this browser holds no key for: the clear text too
     await sw.push({ v: 1, kind: "session_waiting", title: "Сессия ждёт вас", body: "машина other",
