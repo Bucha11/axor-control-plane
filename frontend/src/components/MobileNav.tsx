@@ -4,7 +4,7 @@
 // "Ещё" opens a sheet with the rest of the person's menu and Settings. The
 // desktop layout (header row from 768px, sidebar from 1000px) is unchanged.
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
+import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
 import { C, MONO } from "../theme";
 import { navigate } from "../router";
 
@@ -15,23 +15,28 @@ const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
   { key: "sessions", label: "Сессии", Icon: SquareTerminal },
   { key: "govern", label: "Агенты", Icon: Bot },
   { key: "evidence", label: "Инциденты", Icon: AlertTriangle },
+  { key: "skills", label: "Skills", Icon: Puzzle },
 ];
 
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, scope }: {
+export default function MobileNav({ items, active, badges, bar: keys, top, scope }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
   active: string;
   badges: Partial<Record<string, number>>;
+  /** which sections the bar shows (the journey's), besides "more" */
+  bar: string[];
+  /** the coding / production switch, at the top of the sheet */
+  top?: React.ReactNode;
   /** "show everything / fewer", under the sheet's list */
   scope?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
-  const bar = BAR.filter((b) => has.has(b.key));
+  const bar = BAR.filter((b) => has.has(b.key) && keys.includes(b.key));
   const rest = items.filter((i) => !bar.some((b) => b.key === i.key));
   const moreActive = active === "settings" || rest.some((i) => i.key === active);
 
@@ -110,6 +115,7 @@ export default function MobileNav({ items, active, badges, scope }: {
                 <X size={16} />
               </button>
             </div>
+            {top}
             {rest.map((i) => (
               <SheetItem key={i.key} label={i.label} hint={i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />

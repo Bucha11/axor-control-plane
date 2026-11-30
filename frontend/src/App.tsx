@@ -92,21 +92,65 @@ function useMenu(): { items: typeof LOOP; journey: Journey | null; all: boolean 
   return { items, journey, all };
 }
 
-/** Under a journey's menu: which one it is, and the way to everything else. */
-function MenuScope() {
+/** Under a journey's menu: which one it is, and the way to everything else.
+ * `switcher`: the way to the other journey too (the phone's sheet has its own). */
+function MenuScope({ switcher = true }: { switcher?: boolean }) {
   const { journey, all } = useMenu();
   const setAll = useApp((s) => s.setMenuAll);
+  const switchTo = useSwitchJourney();
   if (!journey || journey === "both") return null;
+  const link = { background: "none", border: "none", padding: 0,
+    cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel } as const;
+  const other = journey === "coding" ? "production" : "coding";
   return (
     <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
       {journey === "coding" ? "coding agents" : "production agents"} ·{" "}
-      <button onClick={() => setAll(!all)} style={{ background: "none", border: "none", padding: 0,
-        cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel }}>
+      <button onClick={() => setAll(!all)} style={link}>
         {all ? "show fewer" : "show everything"}
       </button>
+      {switcher && <>
+        <br />
+        <button data-testid="journey-switch-link" onClick={() => switchTo(other)} style={{ ...link, marginTop: 6 }}>
+          switch to {other} agents
+        </button>
+      </>}
     </div>
   );
 }
+
+/** Switching journeys changes what the menu and the bottom bar show, nothing else. */
+function useSwitchJourney(): (j: "coding" | "production") => void {
+  const setJourney = useApp((s) => s.setJourney);
+  const setAll = useApp((s) => s.setMenuAll);
+  return (j) => { setJourney(j); setAll(false); };
+}
+
+/** The phone's two-way switch, at the top of the "more" sheet. */
+function JourneySwitch() {
+  const journey = useApp((s) => s.journey);
+  const switchTo = useSwitchJourney();
+  return (
+    <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
+      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+      {(["coding", "production"] as const).map((j) => (
+        <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
+          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
+          background: journey === j ? "rgba(127,168,204,0.14)" : "none",
+          color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
+          {j === "coding" ? "Coding" : "Production"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The bottom bar's sections for a journey (Inbox and "more" always);
+ * no journey, or both: all four. */
+const BAR_FOR: Record<Journey, string[]> = {
+  coding: ["inbox", "sessions", "skills"],
+  production: ["inbox", "govern", "evidence"],
+  both: ["inbox", "sessions", "govern", "evidence"],
+};
 
 /** Screens without a tab of their own light up the tab they belong to. */
 const PARENT_TAB: Record<string, string> = { catch: "chaos" };
@@ -339,11 +383,12 @@ function PhoneNav({ active }: { active: string }) {
   const incidents = useIncidentCount();
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+      bar={BAR_FOR[menu.journey ?? "both"]} top={<JourneySwitch />}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={active === "connect"} full />
         </div>
-        <MenuScope />
+        <MenuScope switcher={false} />
       </>} />
   );
 }

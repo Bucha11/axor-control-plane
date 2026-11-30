@@ -125,3 +125,52 @@ test("on a phone, Settings is reached one way: the header has no gear, learn or 
   // what the dot meant, in words
   await expect(sheet.getByRole("button", { name: /^connection:/ })).toContainText(/\w/);
 });
+
+test("a phone switches between coding and production agents, and the bottom bar follows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("journey-set")) return;
+    sessionStorage.setItem("journey-set", "1");
+    const s = JSON.parse(localStorage.getItem("axor-app")!);
+    s.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(s));
+  });
+  await goHash(page, "inbox");
+  const bar = page.getByTestId("bottom-bar");
+  await expect(bar.getByTestId("bar-sessions")).toBeVisible();
+  await expect(bar.getByTestId("bar-skills")).toBeVisible();
+  await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
+  await bar.getByTestId("bar-more").click();
+  const sw = page.getByTestId("more-sheet").getByTestId("journey-switch");
+  await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
+  await sw.getByRole("button", { name: "Production" }).click();
+  await expect(bar.getByTestId("bar-govern")).toBeVisible();
+  await expect(bar.getByTestId("bar-evidence")).toBeVisible();
+  await expect(bar.getByTestId("bar-sessions")).toHaveCount(0);
+  await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
+  // kept, as the journey always was
+  await page.reload();
+  await expect(page.getByTestId("bottom-bar").getByTestId("bar-govern")).toBeVisible();
+});
+
+test("the sidebar's journey line switches to the other journey", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem("axor-app")!);
+    s.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(s));
+  });
+  await goHash(page, "inbox");
+  const side = page.getByRole("complementary");
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  const scope = page.getByTestId("menu-scope");
+  await expect(scope).toContainText("coding agents");
+  await scope.getByRole("button", { name: "switch to production agents" }).click();
+  await expect(scope).toContainText("production agents");
+  await expect(side.getByRole("button", { name: "Chaos tests", exact: true })).toBeVisible();
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+  await scope.getByRole("button", { name: "switch to coding agents" }).click();
+  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+});
