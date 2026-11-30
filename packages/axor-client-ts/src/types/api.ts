@@ -1083,7 +1083,9 @@ export type RemoteFrame =
   | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
   | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
   | { type: "screen"; session: string; text: string }
-  | { type: "result"; ref: number; ok: boolean; error: string | null }
+  /** `id`: inside a sealed frame, the id of the sealed command it answers
+   *  (`ref` is the clear envelope's seq, which the plane could change) */
+  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 

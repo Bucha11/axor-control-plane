@@ -19,7 +19,7 @@ import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession } from 
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
- *  is taken as revoked; a younger one may just not be reported yet. */
+ *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
 const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result"]);
@@ -34,8 +34,12 @@ interface RemoteState {
   devReady: boolean;
   /** sealed machines this browser holds a pair key for (missing: not read yet) */
   keyed: Record<string, boolean>;
-  /** sealed machines that stopped listing this device while the app was open */
+  /** sealed machines whose `devices` list (as the plane relays it) no longer
+   *  has this device: shown, and the key kept until the person forgets it */
   revoked: Record<string, boolean>;
+  /** machines this browser holds a pair key for that the plane says do not
+   *  encrypt: they stay sealed here, this is only shown */
+  downgraded: Record<string, boolean>;
   feedDown: boolean;
   /** bumped on the feed's first answer and on each reset: sealed machines are
    *  asked for a fresh `sync` each time */
@@ -43,7 +47,8 @@ interface RemoteState {
 }
 
 export const useRemote = create<RemoteState>(() => ({
-  hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, feedDown: false, syncEpoch: 0,
+  hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
+  syncEpoch: 0,
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -66,15 +71,35 @@ export function onRemoteReset(f: () => void): () => void {
 
 // ── actions ─────────────────────────────────────────────────────────────────
 
+/** Whether this browser holds a pair key for the machine. Once it does, the
+ *  machine is sealed here for good, whatever the plane says: everything to it
+ *  goes sealed, and only what comes out of a sealed frame shows its sessions. */
+async function holdsKey(machineId: string): Promise<boolean> {
+  if (!remoteCrypto.supported()) return false;
+  try { return !!(await remoteCrypto.loadMachine(machineId)); } catch { return false; }
+}
+
+/** The plane said a keyed machine is not sealed: kept sealed, shown. */
+function noteDowngrade(machineId: string): void {
+  useRemote.setState((st) => (st.downgraded[machineId] ? {} : { downgraded: { ...st.downgraded, [machineId]: true } }));
+}
+
 export function loadRemoteHosts(): void {
   api.remoteHosts()
-    .then((r) => {
+    .then(async (r) => {
+      const keyed = await Promise.all(r.hosts.map((h) => holdsKey(h.machine_id)));
+      r.hosts.forEach((h, i) => { if (keyed[i] && !h.sealed) noteDowngrade(h.machine_id); });
       // the plane cannot read a sealed machine's sessions: keep the ones it
-      // sent this device (decrypted from the feed)
+      // sent this device (decrypted from the feed). For a machine this
+      // browser holds a key for, the plane's list is never taken.
       useRemote.setState((st) => ({
         hostsError: null,
-        hosts: r.hosts.map((h) => {
-          const old = h.sealed ? st.hosts?.find((p) => p.machine_id === h.machine_id) : undefined;
+        hosts: r.hosts.map((h, i) => {
+          const old = h.sealed || keyed[i] ? st.hosts?.find((p) => p.machine_id === h.machine_id) : undefined;
+          if (keyed[i]) {
+            return { ...h, sealed: true, sessions: old?.sessions ?? [],
+              terminals: h.terminals?.length ? h.terminals : old?.terminals };
+          }
           return old && !h.sessions.length
             ? { ...h, sessions: old.sessions, terminals: h.terminals?.length ? h.terminals : old.terminals }
             : h;
@@ -84,13 +109,27 @@ export function loadRemoteHosts(): void {
     .catch((e) => useRemote.setState({ hostsError: e }));
 }
 
+// the ids of sealed commands sent, awaiting their result: a sealed result is
+// matched by the id inside it, and one with an id not sent from here is dropped
+const pendingIds = new Set<string>();
+const PENDING_MAX = 500;
+
+function commandId(): string {
+  const id = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  pendingIds.add(id);
+  if (pendingIds.size > PENDING_MAX) pendingIds.delete(pendingIds.values().next().value!);
+  return id;
+}
+
 /** Sends one command; to a sealed machine it goes sealed. Throws on refusal;
  *  `false` for a sealed-only command to a plaintext machine. */
 export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Promise<boolean> {
   const h = useRemote.getState().hosts?.find((x) => x.machine_id === machineId);
-  if (h?.sealed) {
-    // seal() refuses without a pair key (never paired, or revoked)
-    await api.remoteSend(machineId, await remoteCrypto.seal(machineId, cmd));
+  // a machine this browser holds a key for gets nothing in the clear, whatever
+  // the plane says about it
+  if (h?.sealed || await holdsKey(machineId)) {
+    // seal() refuses without a pair key (never paired, or forgotten)
+    await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id: commandId() }));
   } else {
     if (cmd.type === "sync" || cmd.type === "history") return false;   // sealed-only
     await api.remoteSend(machineId, cmd);
@@ -104,10 +143,24 @@ export async function refreshRemoteKeys(machineId?: string): Promise<void> {
   useRemote.setState((st) => {
     const keyed = { ...st.keyed };
     const revoked = { ...st.revoked };
-    if (machineId) { delete keyed[machineId]; delete revoked[machineId]; }
-    return { dev: d?.id ?? null, devReady: true, keyed, revoked };
+    const downgraded = { ...st.downgraded };
+    if (machineId) { delete keyed[machineId]; delete revoked[machineId]; delete downgraded[machineId]; }
+    return { dev: d?.id ?? null, devReady: true, keyed, revoked, downgraded };
   });
   loadRemoteHosts();
+}
+
+/** The person's own decision (never the plane's): forget the pair key for the
+ *  machine, e.g. after it revoked this device. */
+export async function forgetRemoteKey(machineId: string): Promise<void> {
+  await remoteCrypto.forgetMachine(machineId);
+  await refreshRemoteKeys(machineId);
+}
+
+/** Sign-out: no device, no keys (remoteCrypto.forgetAll), nothing shown. */
+export function resetRemote(): void {
+  pendingIds.clear();
+  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {} });
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
@@ -129,20 +182,28 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
         return { hosts: next };
       });
       break;
+    case "result":
+      // a sealed result answers a sealed command sent from here, by its id
+      if (viaSeal && !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
+      for (const f of frameListeners) f(machineId, frame);
+      break;
     case "chat":
     case "screen":
-    case "result":
       for (const f of frameListeners) f(machineId, frame);
       break;
     case "devices": {
       // open metadata: who is paired, with what rights
       const known = useRemote.getState().hosts?.find((h) => h.machine_id === machineId);
+      // the plane relays it in the clear: for a machine this browser holds a
+      // key for, `sealed: false` is only shown, never taken
+      const keyed = remoteCrypto.hasPairKey(machineId);
+      if (keyed && frame.sealed === false) noteDowngrade(machineId);
       useRemote.setState((st) => {
         const list = st.hosts ?? [];
         const i = list.findIndex((h) => h.machine_id === machineId);
         if (i < 0) return {};
         const next = [...list];
-        const sealed = typeof frame.sealed === "boolean" ? frame.sealed : next[i].sealed;
+        const sealed = keyed || (typeof frame.sealed === "boolean" ? frame.sealed : next[i].sealed);
         // turning sealed drops what was shown in the clear (as the plane does)
         const dropClear = sealed && !next[i].sealed;
         next[i] = { ...next[i], devices: frame.devices, sealed, ...(dropClear ? { sessions: [] } : {}) };
@@ -200,27 +261,31 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
     return () => window.clearInterval(t);
   }, [enabled]);
 
-  // ── E2E: pair keys per sealed machine; a machine that stopped listing this
-  // device revoked it ──────────────────────────────────────────────────────
+  // ── E2E: pair keys per machine; a machine whose list no longer has this
+  // device is shown so — the key is the person's to forget, not the plane's ──
   useEffect(() => {
     if (!enabled || !hosts || !remoteCrypto.supported()) return;
     let alive = true;
     void (async () => {
       const d = await remoteCrypto.loadDevice();
       for (const h of hosts) {
-        if (!h.sealed) continue;
         const m = h.machine_id;
         const rec = d ? await remoteCrypto.loadMachine(m) : null;
+        if (!h.sealed && !rec) continue;
+        let gone = false;
         if (rec && h.devices) {
           if (h.devices.some((x) => x.id === rec.deviceId)) {
             await remoteCrypto.confirmMachine(m);
-          } else if (rec.confirmed || Date.now() - rec.created > REVOKE_GRACE_MS) {
-            await remoteCrypto.forgetMachine(m);
-            if (alive) useRemote.setState((st) => ({ revoked: { ...st.revoked, [m]: true }, keyed: { ...st.keyed, [m]: false } }));
-            continue;
+          } else {
+            gone = rec.confirmed || Date.now() - rec.created > REVOKE_GRACE_MS;
           }
         }
-        if (alive) useRemote.setState((st) => (st.keyed[m] === !!rec ? {} : { keyed: { ...st.keyed, [m]: !!rec } }));
+        if (alive) {
+          useRemote.setState((st) => ({
+            ...(st.keyed[m] === !!rec ? {} : { keyed: { ...st.keyed, [m]: !!rec } }),
+            ...(!!st.revoked[m] === gone ? {} : { revoked: { ...st.revoked, [m]: gone } }),
+          }));
+        }
       }
     })();
     return () => { alive = false; };
@@ -259,7 +324,17 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
           }
           first = false;
           for (const it of r.items) {
-            if (it.frame.type !== "sealed") { applyFrame(it.machine_id, it.frame); continue; }
+            if (it.frame.type !== "sealed") {
+              // a machine that encrypts (or that this browser holds a key for)
+              // shows only what came out of a sealed frame: the plane's clear
+              // sessions/chat/screen/result for it would be its own words
+              const keyedHere = await holdsKey(it.machine_id);
+              if (signal.aborted) return;
+              const sealedHere = keyedHere
+                || !!useRemote.getState().hosts?.find((h) => h.machine_id === it.machine_id)?.sealed;
+              if (!sealedHere || it.frame.type === "devices") applyFrame(it.machine_id, it.frame);
+              continue;
+            }
             if (!device || it.frame.to !== device) continue;
             let inner: unknown;
             try {

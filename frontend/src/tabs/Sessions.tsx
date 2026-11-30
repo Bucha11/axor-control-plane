@@ -25,7 +25,9 @@ import {
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
-import { loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote } from "../remoteStore";
+import {
+  forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+} from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
@@ -106,14 +108,17 @@ type Access =
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
 const NOT_PAIRED = "это устройство не спарено с машиной — на ноутбуке: axor-wrap host pair";
-const REVOKED = "доступ отозван на ноутбуке";
+const REVOKED = "ноутбук больше не перечисляет это устройство — если доступ отозван там, спарьте заново";
+const DOWNGRADED = "плейн сообщает, что машина не шифрует; это устройство держит её ключ и шифрует как прежде. "
+  + "Если шифрование выключено на ноутбуке, забудьте ключ";
 const viewOnly = (id: string) => `только просмотр — права выдаются на ноутбуке: axor-wrap host devices grant ${id} control`;
 const noSpawn = (id: string) =>
   `запуск новых сессий не разрешён этому устройству — на ноутбуке: axor-wrap host devices grant ${id} control --allow-spawn`;
 
 function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
   revoked: Record<string, boolean>): Access {
-  if (!h?.sealed) return { kind: "plain" };
+  // a machine this browser holds a key for is sealed here, whatever the plane says
+  if (!h || (!h.sealed && !keyed[h.machine_id])) return { kind: "plain" };
   const m = h.machine_id;
   if (revoked[m]) return { kind: "revoked" };
   if (!remoteCrypto.supported()) return { kind: "unpaired" };
@@ -122,6 +127,17 @@ function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<s
   const me = h.devices?.find((d) => d.id === dev);
   // until the machine reports this device, it has what pairing gives: view
   return { kind: "paired", deviceId: dev, rights: me?.rights ?? "view", allowSpawn: !!me?.allow_spawn };
+}
+
+/** Forget the pair key: the person's call, never the plane's. */
+function ForgetKey({ machineId }: { machineId: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 10.5, marginLeft: 8 })}
+      onClick={() => { setBusy(true); void forgetRemoteKey(machineId).finally(() => setBusy(false)); }}>
+      забыть ключ
+    </button>
+  );
 }
 
 /** Why spawning on the machine is not allowed, or null. */
@@ -387,6 +403,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
   access: (h: RemoteHost) => Access;
 }) {
   const [profile, setProfile] = useState<string | null>(null);
+  const downgraded = useRemote((s) => s.downgraded);
   const profiles = useMemo(() => {
     const seen = new Map<string, string | null>();
     for (const h of hosts ?? []) for (const s of h.sessions) {
@@ -469,6 +486,14 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
               <div data-testid={a.kind === "revoked" ? "host-revoked" : "host-unpaired"}
                 style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
                 {blocked}
+                {a.kind === "revoked" && <ForgetKey machineId={h.machine_id} />}
+              </div>
+            )}
+            {downgraded[h.machine_id] && a.kind !== "plain" && (
+              <div data-testid="host-downgraded"
+                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
+                {DOWNGRADED}
+                <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {a.kind === "loading" && (
@@ -620,6 +645,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       <div data-testid={access.kind === "revoked" ? "session-revoked" : "session-unpaired"}
         style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }}>
         {access.kind === "revoked" ? REVOKED : NOT_PAIRED}
+        {access.kind === "revoked" && <ForgetKey machineId={machineId} />}
       </div>
     );
   }

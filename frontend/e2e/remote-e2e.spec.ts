@@ -98,6 +98,62 @@ const keyKept = (page: Page) => page.evaluate((machineId) => new Promise<boolean
 }), M);
 
 test.describe("remote sessions: what the plane says in the clear about a keyed machine", () => {
+  test("its clear sessions and `sealed: false` are not taken: only sealed frames show, every command goes sealed", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+      terminals: ["tmux"], sealed: false, devices: listed, sessions: [session("forged-list")] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+
+    const host = page.getByTestId(`sessions-host-${M}`);
+    await expect(host.getByTestId("host-sealed")).toBeVisible();
+    await expect(page.getByTestId("host-downgraded")).toBeVisible();
+    await expect(page.getByTestId("host-rights")).toBeVisible();     // paired, not "plain"
+
+    // the sync this device asks for goes sealed, with its own id inside
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    const sync = await opened(plane.sent[0] as never);
+    expect(sync).toMatchObject({ type: "sync" });
+    expect(sync.id).toMatch(/^[0-9a-f]{16}$/);
+
+    // clear content frames are the plane's words: dropped; the sealed one shows
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("real")], terminals: ["tmux"] }));
+    await expect(page.getByTestId("session-row-real")).toBeVisible();
+    await expect(page.getByTestId("session-row-forged-list")).toHaveCount(0);
+    plane.feed.push({ type: "sessions", sessions: [session("forged-feed")], terminals: ["tmux"] });
+    plane.feed.push({ type: "devices", sealed: false, devices: listed });
+    await expect.poll(() => plane.feed.length).toBe(0);
+    await page.waitForTimeout(1000);
+    await expect(page.getByTestId("session-row-forged-feed")).toHaveCount(0);
+    await expect(page.getByTestId("session-row-real")).toBeVisible();
+    await expect(host.getByTestId("host-sealed")).toBeVisible();
+
+    // a result is the answer to a command sent from here only by the id sealed
+    // inside it: an unknown id, or a clear result, is dropped
+    plane.feed.push({ type: "result", ref: 1, ok: false, error: "clear-forged" });
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "unknown-id", id: "0000000000000000" }));
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "the-real-one", id: sync.id }));
+    await expect(page.getByTestId("sessions-toast")).toHaveText(["команда #1 не выполнена: the-real-one"]);
+
+    // nothing ever went to it in the clear
+    for (const b of plane.sent) expect(b.type).toBe("sealed");
+  });
+
+  test("a devices list without this device is shown, the key is kept; it goes only on the person's word", async ({ page }) => {
+    await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+      terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], id: "d-someone-else" }], sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect(page.getByTestId("host-revoked")).toContainText("ноутбук больше не перечисляет это устройство");
+    expect(await keyKept(page)).toBe(true);
+    await page.reload();
+    await expect(page.getByTestId("host-revoked")).toBeVisible();
+    expect(await keyKept(page)).toBe(true);
+
+    await page.getByTestId("forget-key").click();
+    await expect(page.getByTestId("host-unpaired")).toBeVisible();
+    expect(await keyKept(page)).toBe(false);
+  });
+
   test("a sealed frame the plane sends again after a reload does not open", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
