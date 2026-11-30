@@ -106,11 +106,16 @@ async function swRegistration(context: BrowserContext, page: Page) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   const cdp = await context.newCDPSession(page);
   const regs: { registrationId: string; scopeURL: string; isDeleted: boolean }[] = [];
+  const versions: { registrationId: string; status: string }[] = [];
   cdp.on("ServiceWorker.workerRegistrationUpdated", (e) => regs.push(...e.registrations));
+  cdp.on("ServiceWorker.workerVersionUpdated", (e) => versions.push(...e.versions));
   await cdp.send("ServiceWorker.enable");
   const origin = new URL(page.url()).origin;
   await expect.poll(() => regs.some((r) => r.scopeURL === origin + "/" && !r.isDeleted)).toBe(true);
   const reg = regs.filter((r) => r.scopeURL === origin + "/" && !r.isDeleted).at(-1)!;
+  // a push delivered to a worker still installing is dropped: wait for it to be on
+  await expect.poll(() => versions.some((x) => x.registrationId === reg.registrationId && x.status === "activated"))
+    .toBe(true);
   return {
     origin,
     push: (payload: unknown) => cdp.send("ServiceWorker.deliverPushMessage",
