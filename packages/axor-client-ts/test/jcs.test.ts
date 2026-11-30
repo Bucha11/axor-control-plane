@@ -20,3 +20,11 @@ test("jcs: floats are refused, as the kernel refuses them", () => {
 test("jcs: key order does not change the bytes", () => {
   assert.equal(canonicalize({ b: 1, a: [true, null, "x"] }), canonicalize({ a: [true, null, "x"], b: 1 }));
 });
+
+test("jcs: a lone surrogate is refused (it would encode as U+FFFD), a pair is kept", () => {
+  for (const bad of ["\ud800", "a\udc00b", "\udbff\ud800"]) {
+    assert.throws(() => canonicalize({ x: bad }), /lone surrogate/);
+    assert.throws(() => canonicalize({ [bad]: 1 }), /lone surrogate/);
+  }
+  assert.equal(canonicalize("😀"), '"😀"');
+});

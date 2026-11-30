@@ -28,6 +28,10 @@ function escapeString(s: string): string {
     const esc = ESCAPES[ch];
     if (esc !== undefined) {
       out += esc;
+    } else if (ch.length === 1 && ch >= "\ud800" && ch <= "\udfff") {
+      // A lone surrogate: TextEncoder would turn it into U+FFFD, so two
+      // different strings would sign as one. The kernel refuses it too.
+      throw new Error("JCS: lone surrogate in a string");
     } else if (ch < "\x20") {
       // Remaining C0 controls -> \u00xx (lowercase hex, matching the kernel).
       out += "\\u" + ch.charCodeAt(0).toString(16).padStart(4, "0");
