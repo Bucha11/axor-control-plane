@@ -16,6 +16,25 @@ async function authenticator(page: Page, verified = true) {
   return { cdp, authenticatorId };
 }
 
+/** Records whether the cover was ever put on the page since it loaded: an
+ *  unlock that answers at once takes it off before an assertion could look. */
+async function watchLock(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __lockSeen: boolean };
+    w.__lockSeen = false;
+    new MutationObserver(() => {
+      if (document.querySelector('[data-testid="app-lock"]')) w.__lockSeen = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+}
+const lockSeen = (page: Page) => page.evaluate(() => (window as unknown as { __lockSeen: boolean }).__lockSeen);
+
+/** The page going to the background and coming back. */
+const setVisible = (page: Page, visible: boolean) => page.evaluate((v) => {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (v ? "visible" : "hidden") });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, visible);
+
 async function turnOn(page: Page) {
   const toggle = page.getByTestId("lock-toggle");
   await expect(toggle).toBeEnabled();
@@ -45,6 +64,7 @@ test.describe("app lock", () => {
 
   test("turned on, the app opens only through the authenticator; a failed check keeps it covered", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
+    await watchLock(page);
     const { cdp, authenticatorId } = await authenticator(page);
     await goHash(page, "settings");
     const toggle = page.getByTestId("lock-toggle");
@@ -63,6 +83,7 @@ test.describe("app lock", () => {
     await page.reload();
     await expect(page.getByTestId("app-lock")).toHaveCount(0, { timeout: 15_000 });
     await expect(page.getByTestId("lock-setting")).toBeVisible();
+    expect(await lockSeen(page)).toBe(true);
 
     // an authenticator that does not verify the person: the cover stays, and
     // nothing behind it can be reached
@@ -84,6 +105,29 @@ test.describe("app lock", () => {
     await page.reload();
     await expect(page.getByTestId("lock-setting")).toBeVisible();
     await expect(page.getByTestId("app-lock")).toHaveCount(0);
+    expect(await lockSeen(page)).toBe(false);
+  });
+
+  test("more than 5 minutes in the background locks it again; less does not", async ({ page }) => {
+    await page.clock.install();
+    await setConnection(page, { mode: "demo" });
+    const { cdp, authenticatorId } = await authenticator(page);
+    await goHash(page, "settings");
+    await turnOn(page);
+    // from here the authenticator does not verify: a cover that comes stays
+    await cdp.send("WebAuthn.setUserVerified", { authenticatorId, isUserVerified: false });
+
+    await setVisible(page, false);
+    await page.clock.fastForward("04:59");
+    await setVisible(page, true);
+    await page.waitForTimeout(300);
+    await expect(page.getByTestId("app-lock")).toHaveCount(0);
+
+    await setVisible(page, false);
+    await page.clock.fastForward("05:01");
+    await setVisible(page, true);
+    await expect(page.getByTestId("app-lock").getByRole("alert")).toBeVisible();
+    expect(await page.evaluate(() => (document.getElementById("root") as HTMLElement).inert)).toBe(true);
   });
 
   test("can't unlock: the way out removes every credential on the device, then the lock", async ({ page }) => {
