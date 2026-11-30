@@ -1231,7 +1231,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     authStatus: () =>
       af("/v1/auth/status").then((r) =>
         j<{ auth_enabled: boolean; authenticated: boolean; scopes: string[];
-            guest_sessions?: boolean; guest?: boolean; operator?: boolean }>(r),
+            guest_sessions?: boolean; guest?: boolean; operator?: boolean;
+            hosted?: boolean }>(r),
       ),
     listKeys: () =>
       af("/v1/keys").then((r) =>

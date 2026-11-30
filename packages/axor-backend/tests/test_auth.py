@@ -55,6 +55,8 @@ async def test_enabled_blocks_unauthenticated(secured: httpx.AsyncClient) -> Non
     assert (await secured.get("/v1/healthz")).status_code == 200
     status = (await secured.get("/v1/auth/status")).json()
     assert status["auth_enabled"] is True and status["authenticated"] is False
+    # a self-hosted plane: its operator may sign in with the operator token
+    assert status["hosted"] is False
 
 
 # ── master token ──────────────────────────────────────────────────────────────

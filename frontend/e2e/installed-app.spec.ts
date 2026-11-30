@@ -213,3 +213,13 @@ test("on a phone the sign-in keeps the workspace id one tap away, and Settings' 
   expect([...ys]).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("the hosted plane's sign-in offers no access token: nobody there holds one", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json:
+    { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [], hosted: true } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByText("use an access token instead")).toHaveCount(0);
+});
