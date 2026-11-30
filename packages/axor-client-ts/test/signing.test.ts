@@ -21,7 +21,7 @@ async function seedSigner(operator: string | null): Promise<Signer> {
     operator: operator ?? "op_ui",
     sig: hex(await crypto.subtle.sign({ name: "Ed25519" }, key, new TextEncoder().encode(canonicalize(p)))),
   });
-  return { operatorId: async () => operator, sign, armed: () => true, signOwn: sign, ownReady: () => true,
+  return { operatorId: async () => operator ?? "op_ui", sign, armed: () => true, signOwn: sign, ownReady: () => true,
            ownPublicKey: async () => doc.public_key_hex, setOwnOperatorId: async () => undefined };
 }
 
@@ -129,6 +129,24 @@ test("composeSigner: this device's key first, else the custody as op_ui, else no
   assert.equal(await s.operatorId(), "op_me");
   assert.deepEqual(await s.sign({}), { operator: "op_me", sig: "own" });
   assert.equal(s.ownReady(), true);
+});
+
+test("composeSigner: the operator a command records is the one that signs it", async () => {
+  // this device's key has an operator id, but signs nothing (a key that can no
+  // longer sign): the custody must not sign, as op_ui, a state naming op_me
+  const own: DeviceKey = {
+    load: async () => ({ pubHex: "p", operatorId: "op_me" }), create: async () => ({ pubHex: "p" }),
+    ready: () => true, sign: async () => null, setOperatorId: async () => undefined,
+  };
+  const s = composeSigner(own, { keyId: () => "k1", sign: async () => "custody-sig" });
+  const { body, signed } = await signCommand(s, "n", 2, { replan: { goal: "g" } }, "T");
+  assert.equal(signed, null);
+  assert.notEqual(body.operator, "op_ui");
+
+  // any Signer whose signature names another operator than the stamp: refused
+  const odd = fakeSigner({ operatorId: async () => "op_me" }, "op_ui");
+  await assert.rejects(signCommand(odd, "n", 2, { replan: { goal: "g" } }, "T"), /signed by op_ui/);
+  await assert.rejects(signFact(odd, "n", { kind: "x", operator: "x" }, "T"), /signed by op_ui/);
 });
 
 test("signedStatement: signed by this device's key, or undefined", async () => {

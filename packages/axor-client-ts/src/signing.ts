@@ -51,6 +51,10 @@ export const CUSTODY_OPERATOR = "op_ui";
 
 /** A Signer from this device's own key, falling back to the signing custody. */
 export function composeSigner(own: DeviceKey, custody: SigningCustody): Signer {
+  // One choice for both: the operator a command records is the one that signs
+  // it. This device's key once it has an operator id (no falling back to the
+  // custody then: that would sign as op_ui a state that names another).
+  const ownSigns = async () => !!(await own.load())?.operatorId;
   return {
     operatorId: async () => {
       const k = await own.load();
@@ -58,8 +62,7 @@ export function composeSigner(own: DeviceKey, custody: SigningCustody): Signer {
       return custody.keyId() ? CUSTODY_OPERATOR : null;
     },
     sign: async (payload) => {
-      const s = await own.sign(payload);
-      if (s) return s;
+      if (await ownSigns()) return own.sign(payload);
       if (custody.keyId()) return { operator: CUSTODY_OPERATOR, sig: await custody.sign(payload) };
       return null;
     },
@@ -88,6 +91,15 @@ export function withOperator(state: Record<string, unknown>, who: string | null)
   return out;
 }
 
+/** A signature by someone other than the operator the payload was stamped
+ *  with (the key changed in between) is not sent. */
+function sameSigner(signed: Signature | null, who: string | null): Signature | null {
+  if (signed && signed.operator !== who) {
+    throw new Error(`signed by ${signed.operator}, but the command names ${who ?? "nobody"} — try again`);
+  }
+  return signed;
+}
+
 /** What the adapter reconstructs and verifies for a plane command or fact:
  *  (node_id, version, body, timestamp). Facts sign version 0. */
 export function planePayload(nodeId: string, version: number, body: unknown, timestamp: string):
@@ -106,8 +118,9 @@ export async function signCommand(
              signed: Signature | null }> {
   // One timestamp, signed and sent — the adapter reconstructs the exact bytes
   // from (node_id, version, body=state, timestamp), so they must match.
-  const s = withOperator(state, await signer.operatorId());
-  const signed = await signer.sign(planePayload(nodeId, version, s, timestamp));
+  const who = await signer.operatorId();
+  const s = withOperator(state, who);
+  const signed = sameSigner(await signer.sign(planePayload(nodeId, version, s, timestamp)), who);
   return {
     body: { version, state: s, operator: signed?.operator ?? "", timestamp, sig: signed?.sig ?? "" },
     signed,
@@ -124,7 +137,7 @@ export async function signFact(
              signed: Signature | null }> {
   const who = await signer.operatorId();
   const body = who && "operator" in fact ? { ...fact, operator: who } : fact;
-  const signed = await signer.sign(planePayload(nodeId, 0, body, timestamp));
+  const signed = sameSigner(await signer.sign(planePayload(nodeId, 0, body, timestamp)), who);
   return { body: { fact: body, operator: signed?.operator ?? "", timestamp, sig: signed?.sig ?? "" }, signed };
 }
 
