@@ -5,6 +5,7 @@
 import { create } from "zustand";
 import { guessKlass } from "./policyConfig";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { isStandalone } from "./pwa";
 import type { ToolClass } from "@axor/client";
 
 // The connection model (spec section 2). Depth determines the availability
@@ -176,6 +177,12 @@ function safeSet(store: Storage, name: string, value: string): void {
   }
 }
 
+// What an installed app keeps on disk to sign back in when it is opened again:
+// the refresh token and who it is for. The access token is not kept; the
+// first request exchanges the refresh token for one (api.ts sessionSettled).
+const RESUME_KEYS = ["refreshToken", "identityEmail"] as const;
+const resumeName = (name: string) => `${name}-resume`;
+
 const splitStorage: Storage = {
   get length() {
     return window.localStorage.length;
@@ -187,6 +194,7 @@ const splitStorage: Storage = {
   },
   removeItem: (name) => {
     window.localStorage.removeItem(name);
+    window.localStorage.removeItem(resumeName(name));
     window.sessionStorage.removeItem(name);
   },
   getItem: (name) => {
@@ -197,6 +205,10 @@ const splitStorage: Storage = {
       const secret = safeGet(window.sessionStorage, name);
       if (secret !== null) {
         parsed.state = { ...parsed.state, ...JSON.parse(secret).state };
+      } else if (isStandalone()) {
+        // an installed app opened again: its session storage starts empty
+        const resume = safeGet(window.localStorage, resumeName(name));
+        if (resume !== null) parsed.state = { ...parsed.state, ...JSON.parse(resume) };
       }
       return JSON.stringify(parsed);
     } catch {
@@ -224,6 +236,16 @@ const splitStorage: Storage = {
             JSON.stringify({ ...parsed, state: secretState }));
     safeSet(window.localStorage, name,
             JSON.stringify({ ...parsed, state: durableState }));
+    if (isStandalone()) {
+      // signed out (or never signed in): nothing is kept to resume
+      if (parsed.state.refreshToken) {
+        const resume: Record<string, unknown> = {};
+        for (const key of RESUME_KEYS) resume[key] = parsed.state[key];
+        safeSet(window.localStorage, resumeName(name), JSON.stringify(resume));
+      } else {
+        try { window.localStorage.removeItem(resumeName(name)); } catch { /* storage unavailable */ }
+      }
+    }
   },
 };
 
@@ -328,6 +350,14 @@ export const useApp = create<AppState>()(
       //
       // The trade: opening the app in a new tab asks you to sign in again.
       // For a governance console that is the right side of the trade.
+      //
+      // An installed app (added to the home screen) is the exception: each
+      // launch gets fresh session storage, so it asked for a sign-in every
+      // time. There the refresh token and the email are also kept in
+      // localStorage (RESUME_KEYS) and the next launch signs back in with
+      // them. An installed app is one app, not a tab among many, and the app
+      // lock is what protects it; signing out or the lock's wipe removes the
+      // copy (setItem, with no refresh token left).
       storage: createJSONStorage(() => splitStorage),
       partialize: ({ sessionEnded, policyNotice, policyLoads, policyRead, policyApplied, ...s }) => s,
     },

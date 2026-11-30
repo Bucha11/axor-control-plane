@@ -10,7 +10,7 @@ import { api, ApiError } from "./api";
 import type { PushTopic } from "./api";
 import * as remoteCrypto from "./remoteCrypto";
 import { unb64u } from "./remoteCryptoCore";
-import { serviceWorkerRegistration, workerEnabled } from "./pwa";
+import { isStandalone, serviceWorkerRegistration, workerEnabled } from "./pwa";
 import { defaultDeviceLabel, isIOS } from "./deviceLabel";
 
 export const PUSH_TOPICS: { id: PushTopic; label: string; hint: string }[] = [
@@ -69,13 +69,6 @@ export function forgetPushLocal(): void {
  *  `no-worker`: this build registers no service worker (the dev server
  *  without ?sw=1). */
 export type PushSupport = "ok" | "unsupported" | "ios-install" | "no-worker";
-
-export function isStandalone(): boolean {
-  try {
-    return (navigator as Navigator & { standalone?: boolean }).standalone === true
-      || window.matchMedia("(display-mode: standalone)").matches;
-  } catch { return false; }
-}
 
 export function pushSupport(): PushSupport {
   if (typeof window === "undefined") return "unsupported";
