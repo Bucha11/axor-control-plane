@@ -23,7 +23,7 @@ import Tooltip from "../components/Tooltip";
 import { isoDate, localTime, zoneOf } from "../time";
 import { FLEET_EXAMPLE, codingExampleOnly, fleetExampleOnly, isCodingSession } from "../components/CodingOnboarding";
 import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAction";
-import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
+import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isDemoNode, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import TreeBuilder from "../components/TreeBuilder";
@@ -551,6 +551,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const oneColumn = useMedia(ONE_COLUMN);
   const panelRef = useRef<HTMLElement | null>(null);
   const [idOpen, setIdOpen] = useState(false);
+  const examplesAsked = useApp((st) => st.examplesAsked);
   useEffect(() => {
     setIdOpen(false);
     if (!sel || !oneColumn) return;
@@ -649,13 +650,21 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
       </div>
     );
   }
+  // The product's own examples (the example fleet, the demo node, the outside
+  // peer they reach for) left traces in a workspace a guest's work moved into:
+  // drawn on an empty Agents page they greeted a person who connected nothing.
+  // Their map shows when this person asked for an example, or once something
+  // of their own has traced here.
+  const ownTraced = traced.filter((n) => !n.example && !FLEET_EXAMPLE.includes(n.node_id)
+                                         && !isDemoNode(n.node_id) && n.kind !== "peer");
+  const mapShown = ownTraced.length > 0 || examplesAsked;
   if (list.length === 0 && looseTrees.length === 0) {
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>No agents connected yet</h1>
         <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
-          {traced.length > 0
-            ? <>none of yours reports to the plane yet — the map below is what the examples traced.</>
+          {mapShown && traced.length > 0
+            ? <>none of yours reports to the plane yet — the map below is what {ownTraced.length ? "has traced here" : "the examples traced"}.</>
             : <>connect one of yours, or look at an example first.</>}
         </div>
         {goneSel && <div className="mt-3"><DemoLeft nodeId={goneSel.node_id} at={demoLeftAt(goneSel)!} /></div>}
@@ -677,7 +686,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           </summary>
           <SpawnGoverned switchToAdapter />
         </details>
-        {topoData && traced.length > 0 && (
+        {topoData && traced.length > 0 && mapShown && (
           <div className="mt-4">
             <TopologyGraph
               payload={topoData}
