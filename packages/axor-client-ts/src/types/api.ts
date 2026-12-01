@@ -1025,8 +1025,12 @@ export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: numbe
 /** a skill of one of the machine's repositories, as it reported them */
 export type SkillJobKind = "skill_check" | "skill_try" | "skill_share";
 export interface SkillJobSpec { repo: string; skill: string; agent?: "claude-code" | "codex" }
-/** what a finished skill job found */
-export interface SkillJobResult { ok?: boolean; summary: string; details: string[] }
+/** what a finished skill job found, as axor-wrap sends it: a check's report;
+ *  a try's run; a share's version */
+export type SkillJobResult = Partial<SkillReport> & {
+  node_id?: string; returncode?: number; answer?: string; check?: SkillReport;
+  name?: string; version?: number | string; live_version?: number | string | null;
+};
 
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;

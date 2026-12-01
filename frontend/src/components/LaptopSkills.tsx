@@ -4,7 +4,7 @@
 // what the laptop answered. The same commands by hand stay folded away.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type MachineJob, type SkillJobKind, type SkillJobSpec } from "../api";
+import { api, type MachineJob, type SkillJobKind, type SkillJobSpec, type SkillReport } from "../api";
 import { isGuestToken, useApp } from "../store";
 import { useHasScope } from "../team";
 import { C, MONO, btn } from "../theme";
@@ -134,28 +134,48 @@ export default function LaptopSkills() {
   );
 }
 
+/** What a skill check found, in one line and its findings. */
+function checkWords(r: SkillReport | undefined): { line: string; bad: boolean; lines: string[] } | null {
+  if (!r?.summary) return null;
+  const { danger, warn } = r.summary;
+  const lines = (r.findings ?? []).filter((f) => f.severity !== "info").map((f) => `${f.what} — ${f.where}`);
+  if (!danger && !warn) return { line: "nothing risky in its files", bad: false, lines };
+  return { line: [danger ? `${danger} dangerous` : "", warn ? `${warn} to look at` : ""].filter(Boolean).join(" · "),
+           bad: true, lines };
+}
+
 /** One job of a skill: waiting, running, or what the laptop answered. */
 function JobLine({ job }: { job: MachineJob }) {
   const kind = job.kind as SkillJobKind;
   const r = job.progress.result;
-  const color = job.state === "done" ? (r?.ok === false ? C.amber : C.green)
+  const found = checkWords(kind === "skill_check" ? (r as SkillReport | undefined) : r?.check);
+  const words = !r ? DONE_WORDS[kind]
+    : kind === "skill_check" ? found?.line ?? DONE_WORDS[kind]
+    : kind === "skill_share" ? `shared as ${r.name ?? "it"}${r.version != null ? ` v${r.version}` : ""}${
+        r.live_version != null && r.live_version === r.version ? " — on for the team" : " — turn it on for the team above"}`
+    : DONE_WORDS[kind];
+  const color = job.state === "done" ? (found?.bad ? C.amber : C.green)
     : ACTIVE.has(job.state) ? C.steel : job.state === "cancelled" ? C.dim : C.red;
   const what = { skill_check: "check", skill_try: "try", skill_share: "share" }[kind];
+  const more = job.state !== "done" ? []
+    : [...(kind === "skill_try" && r?.answer ? [`the agent said: ${r.answer.slice(0, 300)}`] : []),
+       ...(kind !== "skill_check" && found ? [`its files: ${found.line}`] : []),
+       ...(found?.lines ?? [])];
   return (
     <div data-testid={`laptop-skill-job-${job.job_id}`} style={{ ...small, color: C.mut, marginTop: 4,
       overflowWrap: "anywhere" }}>
       <span style={{ color }}>{what}: </span>
       {job.state === "queued" ? "waiting for the laptop to take it"
         : job.state === "running" ? "running…"
-        : job.state === "done" ? (r?.summary || DONE_WORDS[kind])
+        : job.state === "done" ? words
         : job.state === "cancelled" ? "cancelled"
         : job.state === "lost" ? "the laptop stopped answering"
         : `failed${job.error ? ` — ${job.error}` : ""}`}
-      {job.state === "done" && r?.details.length ? (
+      {more.length > 0 && (
         <ul style={{ margin: "2px 0 0", paddingLeft: 16 }}>
-          {r.details.slice(0, 8).map((d, i) => <li key={i}>{d}</li>)}
+          {more.slice(0, 8).map((d, i) => <li key={i}>{d}</li>)}
         </ul>
-      ) : null}
+      )}
     </div>
   );
 }

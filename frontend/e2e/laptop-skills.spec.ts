@@ -74,18 +74,28 @@ test("Check, Try it and Share queue a job for that skill of that repository, and
     { machine_id: "m-laptop", kind: "skill_share", spec: { repo: API, skill: "changelog" } },
   ]);
 
-  // the laptop answered
+  // the laptop answered, in axor-wrap's shapes: a check's report, a try's run, a share's version
+  const report = { name: "changelog", summary: { danger: 1, warn: 0, info: 2 },
+                   findings: [{ severity: "danger", what: "downloads code and runs it", where: "SKILL.md:12" },
+                              { severity: "info", what: "runs commands", where: "SKILL.md:20" }] };
   state.jobs = [
-    job({ job_id: "job-s3", kind: "skill_share", state: "done" }),
+    job({ job_id: "job-s3", kind: "skill_share", state: "done",
+          progress: { result: { name: "changelog", version: 3, live_version: 2, check: report } } }),
     job({ job_id: "job-s2", kind: "skill_try", spec: { repo: API, skill: "release-notes", agent: "codex" },
-          state: "failed", error: "codex is not installed" }),
-    job({ state: "done", progress: { result: { ok: false, summary: "1 thing to look at",
-                                                details: ["downloads code and runs it — SKILL.md:12"] } } }),
+          state: "failed", error: "the agent exited 1" }),
+    job({ state: "done", progress: { result: report } }),
   ];
-  await expect(box.getByTestId("laptop-skill-job-job-s1")).toContainText("1 thing to look at");
+  await expect(box.getByTestId("laptop-skill-job-job-s1")).toContainText("check: 1 dangerous");
   await expect(box.getByTestId("laptop-skill-job-job-s1")).toContainText("downloads code and runs it — SKILL.md:12");
-  await expect(box.getByTestId("laptop-skill-job-job-s2")).toContainText("failed — codex is not installed");
-  await expect(box.getByTestId("laptop-skill-job-job-s3")).toContainText("shared — turn it on for the team above");
+  await expect(box.getByTestId("laptop-skill-job-job-s1")).not.toContainText("runs commands");
+  await expect(box.getByTestId("laptop-skill-job-job-s2")).toContainText("failed — the agent exited 1");
+  await expect(box.getByTestId("laptop-skill-job-job-s3")).toContainText(
+    "shared as changelog v3 — turn it on for the team above");
+  state.jobs = [job({ job_id: "job-s2", kind: "skill_try", state: "done", progress: { result: {
+    node_id: "skill-try.codex.release-notes", returncode: 0, answer: "wrote the notes", check: report } } })];
+  await page.reload();   // nothing was running: the page is not asking
+  await expect(box.getByTestId("laptop-skill-job-job-s2")).toContainText("tried — the run is under dry runs below");
+  await expect(box.getByTestId("laptop-skill-job-job-s2")).toContainText("the agent said: wrote the notes");
 
   // another repository, its own skills
   await box.getByTestId("laptop-skills-repo").selectOption({ label: "acme/web" });
@@ -123,8 +133,8 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("the laptop's skills, with their buttons and an answer, fit a 390px screen", async ({ page }) => {
     const { state } = await stub(page);
-    state.jobs = [job({ state: "done", progress: { result: { ok: true, summary: "nothing risky in its files",
-                                                             details: [] } } })];
+    state.jobs = [job({ state: "done", progress: { result: { name: "changelog",
+                                                             summary: { danger: 0, warn: 0, info: 1 }, findings: [] } } })];
     await goHash(page, "skills");
     await expect(page.getByTestId("laptop-skill-skill_share-changelog")).toBeVisible();
     await expect(page.getByTestId("laptop-skill-job-job-s1")).toContainText("nothing risky");
