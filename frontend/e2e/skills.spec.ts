@@ -181,13 +181,14 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     expect(sent).toEqual([]);
   });
 
-  test("context health: the check's spec file is made from a form, not written by hand", async ({ page }) => {
+  test("context health: by hand, the check's spec file is made from a form, not written by hand", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "health");
     const run = page.getByTestId("setup-health-run");
     await run.getByLabel("agent").selectOption("codex");
     await run.getByLabel("runs per test").fill("5");
+    await run.getByText("or run it by hand").click();
     await run.getByLabel("repo folder").fill("services/api");
     await expect(run).toContainText("python -m axor_eval.setup_health run setup-health.json --trials 5 --plane");
     const [file] = await Promise.all([
@@ -206,7 +207,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await page.getByTestId("side-health").click();
     await expect(page).toHaveURL(/#\/health$/);
     const view = page.getByTestId("setup-health");
-    await expect(view.getByTestId("setup-health-run")).toContainText(
+    await expect(view.getByTestId("setup-health-by-hand")).toContainText(
       "python -m axor_eval.setup_health run setup-health.json --trials 3 --plane");
     // the coding journey sees its own health, not the production probe's
     await expect(page.getByLabel("health node")).toHaveCount(0);

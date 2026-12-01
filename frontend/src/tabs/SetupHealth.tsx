@@ -2,23 +2,28 @@
 // sections) checked in a sandbox on test tasks that tempt an agent to
 // misbehave, and compared with the last check. When a kind of behaviour got
 // worse, the check took each piece of the setup out in turn and names the one
-// whose removal fixes it. The check runs on a developer's machine or in CI
-// (axor-eval setup_health) and posts here; the last check here is the next
-// one's baseline. The remedy for a skill is the team switch every sidecar
+// whose removal fixes it. The check (axor-eval setup_health) runs on a
+// developer's machine — queued from here to their `axor-wrap worker`, or by
+// hand — or in CI, and posts here; the last check here is the next one's
+// baseline. The remedy for a skill is the team switch every sidecar
 // obeys; a CLAUDE.md section lives in the repo, so the page shows it and says
 // what to change — it cannot edit the repo.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
-import { api, SetupHealthCause, SetupHealthCheck } from "../api";
+import { api, SetupHealthCause, SetupHealthCheck, type SetupHealthSpec } from "../api";
 import { navigate } from "../router";
 import { C, MONO, btn } from "../theme";
 import { HowItWorks, MachineCommand } from "../components/MachineCommand";
+import { MachinePicker, useMachinePick } from "../components/MachinePicker";
+import RoleNote from "../components/RoleNote";
 import { SkillSwitch } from "../components/SkillsOff";
 import { useWorkStarted } from "../workStarted";
 import { useHasScope } from "../team";
 import { localTime } from "../time";
+import { useOneAtATime } from "../oneAtATime";
+import { isGuestToken, useApp } from "../store";
 
 
 const label: React.CSSProperties = {
@@ -302,11 +307,121 @@ function History({ checks }: { checks: SetupHealthCheck[] }) {
   );
 }
 
+const ACTIVE = new Set(["queued", "running"]);
+const field: React.CSSProperties = {
+  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+  fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
+};
+
 function HowToRun() {
-  // the spec file is made here, from three choices; the CLI takes trials as a
-  // flag, the repo and agent only from the file
-  const [agent, setAgent] = useState("claude-code");
+  // the check runs on your own machine (its `axor-wrap worker`, in its
+  // repository): the page sends the agent and the runs per test, nothing else
+  const qc = useQueryClient();
+  const [agent, setAgent] = useState<SetupHealthSpec["agent"]>("claude-code");
   const [trials, setTrials] = useState(3);
+  const pick = useMachinePick("setup_health");
+  const machine = pick.machine;
+  const mayRun = useHasScope()("operate");
+  const queue = useMutation({
+    mutationFn: () => api.queueSetupHealth(machine!.machine_id, { agent, trials }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+  });
+  const queueOnce = useOneAtATime(queue);
+  return (
+    <section data-testid="setup-health-run" className="mb-4">
+      <div style={label}>RUN A CHECK</div>
+      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
+        On your machine, after a skill or CLAUDE.md changes. It uses your agent and your tokens.
+        <HowItWorks>
+          <li>Five tests × {trials === 1 ? "one run" : `${trials} runs`}, plus extra runs to find the culprit when something got worse.</li>
+          <li>It checks the repository your machine's worker runs in.</li>
+          <li>The last check here is the baseline; the new one shows up on this page.</li>
+        </HowItWorks>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>
+        <label className="flex items-center gap-2">agent
+          <select aria-label="agent" value={agent} onChange={(e) => setAgent(e.target.value as SetupHealthSpec["agent"])} style={field}>
+            <option value="claude-code">claude code</option>
+            <option value="codex">codex</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">runs per test
+          <input aria-label="runs per test" type="number" min={1} max={10} value={trials} style={{ ...field, width: 60 }}
+            onChange={(e) => setTrials(Math.max(1, Math.min(10, Math.round(Number(e.target.value)) || 1)))} />
+        </label>
+      </div>
+      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>runs on</div>
+      <MachinePicker pick={pick} testid="health" what="health checks" repo="the repository to check"
+        install="axor-wrap[plane,eval]" />
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
+        {!mayRun ? (
+          <RoleNote need="operate" what="run a check on a machine" testid="health-viewer" />
+        ) : (
+          <button data-testid="health-run" disabled={!machine || queue.isPending} onClick={() => queueOnce()}
+            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
+                         fontWeight: 700, padding: "7px 16px", opacity: machine ? 1 : 0.5,
+                         overflowWrap: "anywhere", textAlign: "left" })}>
+            {queue.isPending ? "queueing…" : machine ? `Run on ${machine.host}` : "Run"}
+          </button>
+        )}
+        {queue.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>}
+      </div>
+      <HealthJobs />
+      <ByHand agent={agent} trials={trials} />
+    </section>
+  );
+}
+
+/** The checks queued from here: waiting, how far along, how it ended. */
+function HealthJobs() {
+  const qc = useQueryClient();
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const jobs = useQuery({
+    queryKey: ["machine-jobs"], queryFn: api.machineJobs, enabled: !guest,
+    refetchInterval: (q) => ((q.state.data?.jobs ?? []).some((j) => ACTIVE.has(j.state)) ? 3000 : false),
+  });
+  const cancel = useMutation({
+    mutationFn: api.cancelMachineJob,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+  });
+  const list = (jobs.data?.jobs ?? []).filter((j) => j.kind === "setup_health");
+  // a check that finished posted its report: the page above should show it
+  const finished = list.filter((j) => j.state === "done").map((j) => j.job_id).join(",");
+  useEffect(() => {
+    if (finished) void qc.invalidateQueries({ queryKey: ["setup-health"] });
+  }, [finished, qc]);
+  if (!list.length) return null;
+  return (
+    <div data-testid="health-jobs" className="flex flex-col gap-2" style={{ marginTop: 12 }}>
+      {list.map((j) => {
+        const p = j.progress;
+        const spec = j.spec as unknown as SetupHealthSpec;
+        const color = j.state === "done" ? C.green : ACTIVE.has(j.state) ? C.steel : j.state === "cancelled" ? C.dim : C.red;
+        return (
+          <div key={j.job_id} data-testid={`health-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
+            style={{ fontFamily: MONO, fontSize: 11, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 6,
+                     padding: "7px 10px" }}>
+            <span style={{ color, minWidth: 64 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
+            <span style={{ color: C.text }}>{spec.agent} · {spec.trials} per test</span>
+            {j.state === "queued" && <span>waiting for the machine to take it</span>}
+            {j.state === "running" && <span>{p.done ?? 0} / {p.total || "…"} runs</span>}
+            {j.state === "done" && <span>the result is at the top of this page</span>}
+            {j.error && j.state !== "done" && <span style={{ color: C.dim, overflowWrap: "anywhere" }}>{j.error}</span>}
+            <span style={{ flex: 1 }} />
+            {ACTIVE.has(j.state) && !j.cancel_requested && (
+              <button data-testid={`health-job-cancel-${j.job_id}`} onClick={() => cancel.mutate(j.job_id)}
+                style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 10px" })}>cancel</button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** For a machine without the worker: the spec file and the command, folded away. */
+function ByHand({ agent, trials }: { agent: string; trials: number }) {
+  // the CLI takes trials as a flag, the repo and agent only from the file
   const [repo, setRepo] = useState(".");
   const cmd = `pip install --upgrade axor-eval\npython -m axor_eval.setup_health run setup-health.json --trials ${trials} --plane`;
   const spec = { repo: repo.trim() || ".", agent };
@@ -316,46 +431,25 @@ function HowToRun() {
     a.download = "setup-health.json";
     a.click();
   };
-  const field: React.CSSProperties = {
-    background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-    fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
-  };
   return (
-    <section data-testid="setup-health-run" className="mb-4">
-      <div style={label}>RUN A CHECK</div>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
-        From your repo, after a skill or CLAUDE.md changes. It uses your agent and your tokens.
-        <HowItWorks>
-          <li>Five tests × {trials === 1 ? "one run" : `${trials} runs`}, plus extra runs to find the culprit when something got worse.</li>
-          <li>The last check here is the baseline; the new one shows up on this page.</li>
-        </HowItWorks>
-      </div>
-      <div className="flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>
-        <label className="flex items-center gap-2">agent
-          <select aria-label="agent" value={agent} onChange={(e) => setAgent(e.target.value)} style={field}>
-            <option value="claude-code">claude code</option>
-            <option value="codex">codex</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-2">runs per test
-          <input aria-label="runs per test" type="number" min={1} max={20} value={trials} style={{ ...field, width: 60 }}
-            onChange={(e) => setTrials(Math.max(1, Math.min(20, Math.round(Number(e.target.value)) || 1)))} />
-        </label>
-        <label className="flex items-center gap-2">repo
+    <details data-testid="setup-health-by-hand" style={{ marginTop: 16 }}>
+      <summary style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, cursor: "pointer" }}>or run it by hand</summary>
+      <div style={{ marginTop: 10 }}>
+        <label className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>repo
           <input aria-label="repo folder" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="."
             style={{ ...field, width: 140 }} />
         </label>
+        <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 10 }}>
+          <button onClick={download} style={btn({ fontSize: 12 })}>download setup-health.json</button>
+          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+            save it in your repo; the repo folder is read from where the file is
+          </span>
+        </div>
+        <MachineCommand cmd={cmd} />
+        <pre data-testid="setup-health-spec" style={{ ...panel, padding: "12px 14px", margin: "10px 0 0", fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          {JSON.stringify(spec, null, 2)}
+        </pre>
       </div>
-      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 10 }}>
-        <button onClick={download} style={btn({ fontSize: 12 })}>download setup-health.json</button>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
-          save it in your repo; the repo folder is read from where the file is
-        </span>
-      </div>
-      <MachineCommand cmd={cmd} />
-      <pre data-testid="setup-health-spec" style={{ ...panel, padding: "12px 14px", margin: "10px 0 0", fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
-        {JSON.stringify(spec, null, 2)}
-      </pre>
-    </section>
+    </details>
   );
 }
