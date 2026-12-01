@@ -79,16 +79,21 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(report).toContainText("git log --oneline");
   });
 
-  test("a plane without the skill check says what to run instead", async ({ page }) => {
+  test("a plane without the skill check says where else to check it, with no command", async ({ page }) => {
     await page.route("**/v1/wrap/skill-check", (route) =>
       route.fulfill({ status: 501, json: { detail: "no skill check" } }));
     await goHash(page, "skills");
     await page.getByTestId("skill-example").click();
-    await expect(page.getByText(/axor-wrap skill check \.\/my-skill/)).toBeVisible();
+    await expect(page.getByText("this plane cannot read skills yet — use Check beside the skill under ON YOUR LAPTOP"))
+      .toBeVisible();
+    await expect(page.getByText(/axor-wrap skill check/)).toBeHidden();
   });
 
-  test("the dry run command, and an example dry run where the dangerous calls were refused", async ({ page }) => {
+  test("the dry run command by hand, and an example dry run where the dangerous calls were refused", async ({ page }) => {
     await goHash(page, "skills");
+    // folded away: the page starts a dry run itself
+    await expect(page.getByTestId("skill-try-cmd")).toBeHidden();
+    await page.getByTestId("skill-try-by-hand").getByText("or by hand").click();
     await expect(page.getByTestId("skill-try-cmd")).toContainText("axor-wrap skill try ./my-skill");
     await page.getByRole("button", { name: "Codex", exact: true }).click();
     await expect(page.getByTestId("skill-try-cmd")).toContainText("--agent codex");
@@ -117,9 +122,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
 
   test("skill evals: which skills help and what they cost, from an example report", async ({ page }) => {
     await goHash(page, "skill-evals");
-    // no machine of yours on line: the one command that brings one (a run is
-    // started from here once it is)
-    await expect(page.getByTestId("skill-eval-cmd")).toContainText("axor-wrap worker");
+    // no laptop of yours: the setup block (a run is started from here once there is)
+    await expect(page.getByTestId("eval-no-machine")).toBeVisible();
     const example = page.getByTestId("skill-eval-example");
     await page.waitForLoadState("networkidle");   // the list decides whether the example button shows
     if (await example.isVisible()) await example.click();
@@ -246,6 +250,9 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     // the team's skills are on Skills, with the rest of what is done about skills
     await goHash(page, "skills");
     const panel = page.getByTestId("team-skills");
+    await expect(panel.getByTestId("team-share-cmd")).toBeHidden();
+    await expect(panel.getByTestId("team-share-how")).toContainText("Share with the team beside it under ON YOUR LAPTOP");
+    await panel.getByTestId("team-share-by-hand").getByText("or by hand").click();
     await expect(panel.getByTestId("team-share-cmd")).toHaveText("axor-wrap skill share ./.claude/skills/my-skill");
     // no environment variables on the page: the machine's connection is set once
     await expect(page.getByText(/AXOR_[A-Z_]+/)).toHaveCount(0);

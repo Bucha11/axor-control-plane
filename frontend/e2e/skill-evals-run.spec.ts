@@ -1,5 +1,5 @@
-// A skill eval started from the UI on the developer's own machine (their
-// `axor-wrap worker`): the machine and the queue are stubbed on the wire, the
+// A skill eval started from the UI on the developer's own laptop (its
+// `axor-wrap daemon`): the machine and the queue are stubbed on the wire, the
 // page is the real one.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
@@ -33,10 +33,12 @@ test("Run queues the eval on your machine, and the page follows it to the report
   });
 
   await goHash(page, "skill-evals");
-  // only your own machine that is on line is offered
-  await expect(page.getByTestId("eval-machine").locator("option")).toHaveText(
-    ["acme/api · laptop · claude-code"]);
-  await expect(page.getByTestId("skill-eval-cmd")).toHaveCount(0);   // nothing to copy
+  // only your own laptops; the one asleep is shown, not offered
+  await expect(page.getByTestId("eval-machines").getByRole("button")).toHaveCount(2);
+  await expect(page.getByTestId("eval-machine-m-laptop")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("eval-machine-m-old")).toBeDisabled();
+  await expect(page.getByTestId("eval-machine-m-old")).toContainText("the laptop is asleep or off");
+  await expect(page.getByTestId("eval-setup-cmd")).toHaveCount(0);   // nothing to copy
 
   await page.getByTestId("eval-skill").fill("./.claude/skills/changelog");
   await page.getByTestId("eval-trials").fill("3");
@@ -58,11 +60,12 @@ test("Run queues the eval on your machine, and the page follows it to the report
   await expect(page).toHaveURL(/#\/skill-evals\/se-run1$/);
 });
 
-test("with no machine of yours on line, the one command that brings one", async ({ page }) => {
+test("with no laptop of yours, the one setup block", async ({ page }) => {
   await machines(page, [{ ...MINE, yours: false }]);
   await goHash(page, "skill-evals");
-  await expect(page.getByTestId("eval-no-machine")).toContainText("no machine of yours is on line");
-  await expect(page.getByTestId("skill-eval-cmd")).toContainText("axor-wrap worker");
+  await expect(page.getByTestId("eval-no-machine")).toContainText("no laptop of yours is connected yet");
+  await expect(page.getByTestId("eval-setup-cmd")).toContainText("axor-wrap connect http");
+  await expect(page.getByTestId("eval-no-machine")).not.toContainText("worker");
   await expect(page.getByTestId("eval-run")).toHaveCount(0);
 });
 
@@ -93,13 +96,14 @@ test("times each: holds what is typed, only a whole number 1–50 runs (QA-027)"
   await expect(run).toBeEnabled();
 });
 
-test("one way to install axor-wrap: the worker's command is Skills' with the eval extra (QA-028)", async ({ page }) => {
+test("one way to install axor-wrap: the setup block is the same on every page (QA-028)", async ({ page }) => {
   await machines(page, []);
   await goHash(page, "skill-evals");
-  await expect(page.getByTestId("skill-eval-cmd")).toContainText("uv tool install --upgrade 'axor-wrap[plane,eval]'");
-  await expect(page.getByTestId("skill-eval-cmd")).not.toContainText("pip install");
+  const evals = await page.getByTestId("eval-setup-cmd").textContent();
+  expect(evals).toContain("uv tool install 'axor-wrap[plane]'\naxor-wrap connect");
+  expect(evals).not.toContain("pip install");
   await goHash(page, "skills");
-  await expect(page.getByTestId("skill-try-cmd")).toContainText("uv tool install 'axor-wrap[plane]'");
+  await expect(page.getByTestId("laptop-skills-setup-cmd")).toHaveText(evals!);
 });
 
 test("a guest has no machines: the page does not ask for them (QA-042)", async ({ page }) => {
@@ -118,11 +122,11 @@ test("a guest has no machines: the page does not ask for them (QA-042)", async (
   });
   await setConnection(page, { mode: "demo" });
   await goHash(page, "skill-evals");
-  await expect(page.getByTestId("skill-eval-cmd")).toBeVisible();
+  await expect(page.getByTestId("eval-setup")).toContainText("sign in, then set up your laptop once");
   // the guest session is in place (the page asks with it); opened again with it
   await expect.poll(() => withGuest).toBeGreaterThan(0);
   await page.reload();
-  await expect(page.getByTestId("skill-eval-cmd")).toBeVisible();
+  await expect(page.getByTestId("eval-setup")).toContainText("sign in, then set up your laptop once");
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1000);
   expect(asked).toEqual([]);
@@ -173,6 +177,6 @@ test.describe("what a viewer is offered, and an id that is not there (QA-425, QA
     await expect(page.getByTestId("skill-example")).toHaveCount(0);
     await goHash(page, "skill-evals");
     await expect(page.getByTestId("eval-viewer")).toContainText("you can't run a skill eval on a machine");
-    await expect(page.getByTestId("skill-eval-cmd")).toHaveCount(0);
+    await expect(page.getByTestId("eval-setup")).toHaveCount(0);
   });
 });

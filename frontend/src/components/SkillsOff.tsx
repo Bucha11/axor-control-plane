@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, TeamSkill } from "../api";
 import { C, MONO, btn } from "../theme";
-import { HowItWorks, MachineCommand } from "./MachineCommand";
+import { ByHand, HowItWorks, MachineCommand } from "./MachineCommand";
 import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useHasScope } from "../team";
@@ -192,8 +192,12 @@ export function TeamSkillsPanel() {
         </div>
       )}
       {!mayDecide && <div className="mb-3"><RoleNote need="operate" what="turn skills on or off for the team" testid="team-skills-viewer" /></div>}
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6 }}>share one</div>
-      <MachineCommand testId="team-share-cmd" cmd="axor-wrap skill share ./.claude/skills/my-skill" />
+      <div data-testid="team-share-how" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6 }}>
+        share one: Share with the team beside it under ON YOUR LAPTOP
+      </div>
+      <ByHand testId="team-share-by-hand">
+        <MachineCommand testId="team-share-cmd" cmd="axor-wrap skill share ./.claude/skills/my-skill" />
+      </ByHand>
       {!shared.length && !started && mayDecide && (
         <button onClick={() => example.mutate()} data-testid="team-skill-example"
           style={{ ...link, fontSize: 11.5, marginTop: 8 }}>
