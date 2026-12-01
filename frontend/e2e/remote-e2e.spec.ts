@@ -291,6 +291,13 @@ test.describe("remote sessions: a paired device lowers rights from the console",
 
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
+    test("a phone not paired yet is sent to the laptop's Sessions page, not to a command", async ({ page }) => {
+      await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+        terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+      await page.goto("/#/sessions");
+      await expect(page.getByTestId("host-unpaired")).toContainText("pair a phone from your laptop: open Sessions there");
+      await expect(page.getByTestId("host-unpaired")).not.toContainText("axor-wrap host pair");
+    });
     test("the devices and their confirmation fit a 390px screen", async ({ page }) => {
       await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true },
         { ...tablet, label: "a tablet with a rather long name for its owner" }]));
