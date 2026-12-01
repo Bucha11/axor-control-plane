@@ -26,13 +26,6 @@ const AGENTS: { id: Agent; label: string; note: string }[] = [
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
-const TREE = `task: Add rate limiting to the auth module
-nodes:
-  plan: {agent: claude-code, model: claude-fable-5-2, out: plan}
-  read: {agent: codex, model: luna, count: 5, access: read,
-         shard: plan.questions, out: findings}
-  impl: {agent: claude-code, model: claude-opus-5-5, after: [read]}`;
-
 export function isCodingSession(nodeId: string): boolean {
   return nodeId.startsWith("claude-code-") || nodeId.startsWith("codex-");
 }
@@ -284,16 +277,12 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         )}
       </div>
 
-      <details className="mt-4">
-        <summary style={{ fontFamily: MONO, fontSize: 11, color: C.steel, cursor: "pointer" }}>
-          several agents on one task — a tree (planner → readers → implementer)
-        </summary>
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, margin: "8px 0" }}>
-          axor.tree.yaml, then <span style={{ color: C.text }}>axor-wrap tree run</span>. Readers run read-only,
-          their findings are checked against the files they opened, and the run shows under Agents → agent trees.
-        </div>
-        <Block id="tree" copied={copied} onCopy={copy} text={TREE} />
-      </details>
+      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <span>several agents on one task — planner → readers → implementer — a tree.</span>
+        <button data-testid="coding-build-tree" onClick={() => navigate("trees", { build: 1 })}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+                   fontSize: 11, color: C.steel }}>build a tree →</button>
+      </div>
 
       <div className="flex gap-3 mt-5 items-center">
         {then ? (

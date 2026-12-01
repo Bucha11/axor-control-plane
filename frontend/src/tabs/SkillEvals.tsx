@@ -170,7 +170,9 @@ function HowToRun() {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: !guest });
-  const mine = (machines.data?.machines ?? []).filter((m) => m.yours && m.online);
+  // a worker without axor-eval runs trees only, and says so
+  const mine = (machines.data?.machines ?? []).filter((m) => m.yours && m.online
+    && (!m.jobs || m.jobs.includes("skill_eval")));
   const machine = mine.find((m) => m.machine_id === picked) ?? mine[0];
   const agent = machine?.agents.includes("claude-code") ? "claude-code" : machine?.agents[0] ?? "claude-code";
   const queue = useMutation({
@@ -276,7 +278,8 @@ function Jobs() {
     mutationFn: api.cancelMachineJob,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
-  const list = jobs.data?.jobs ?? [];
+  // a tree queued from Agents → agent trees is followed there
+  const list = (jobs.data?.jobs ?? []).filter((j) => j.kind === "skill_eval");
   // a job that finished posted a report: the list above should show it — once
   // per newly finished job, not on every render
   const finished = list.filter((j) => j.state === "done").map((j) => j.job_id).join(",");

@@ -10,12 +10,13 @@ import { askConfirm, askPrompt } from "../components/Ask";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type TreeItem, type TreeNode, type TreeRun } from "../api";
-import { navigate, safeDecode } from "../router";
+import { navigate, safeDecode, useRoute } from "../router";
 import { errorWords } from "../refusal";
 import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
+import TreeBuilder from "../components/TreeBuilder";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -35,18 +36,33 @@ export default function Trees({ treeRun }: { treeRun?: string }) {
 function TreeList() {
   const trees = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: IDLE_MS });
   const rows = trees.data?.trees ?? [];
+  // the builder is a link of its own: Connect → coding opens it
+  const building = useRoute().query.build === "1";
   return (
     <Shell>
-      <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>Agent trees</h1>
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 6 }}>
+        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Agent trees</h1>
+        {!building && (
+          <button data-testid="trees-new" onClick={() => navigate("trees", { build: 1 })}
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px", marginLeft: "auto" })}>
+            New tree run
+          </button>
+        )}
+      </div>
       <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 16 }}>
-        Trees of coding agents run with <span style={{ color: C.text }}>axor-wrap tree run</span>:
+        Trees of coding agents — planner, readers, implementer — run on your machine:
         which agent and model each node ran on, and what context flowed between them.
       </div>
+      {building && <TreeBuilder onClose={() => navigate("trees")} />}
       {trees.isError && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(trees.error as Error).message}</div>}
       {trees.isSuccess && rows.length === 0 && (
         <div data-testid="trees-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
-          no tree runs yet — write an <span style={{ color: C.text }}>axor.tree.yaml</span> and run{" "}
-          <span style={{ color: C.text }}>axor-wrap tree run</span> on a connected machine
+          no tree runs yet —{" "}
+          {building ? "build one above and run it on your machine" : (
+            <button data-testid="trees-empty-build" onClick={() => navigate("trees", { build: 1 })}
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+                       fontSize: 12, color: C.steel }}>build one and run it on your machine →</button>
+          )}
         </div>
       )}
       {rows.length > 0 && (

