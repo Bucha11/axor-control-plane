@@ -2632,18 +2632,24 @@ class Store:
         invoice. The rows are the evidence; every number below is derived.
         """
         org = current_org_id()
-        async with self.engine.begin() as conn:
-            existing = (await conn.execute(
-                select(node_activity.c.node_id).where(
-                    node_activity.c.org_id == org,
-                    node_activity.c.node_id == node_id,
-                    node_activity.c.day == day,
-                )
-            )).first()
-            if existing is None:
-                await conn.execute(insert(node_activity).values(
-                    org_id=org, node_id=node_id, day=day,
-                ))
+        try:
+            async with self.engine.begin() as conn:
+                existing = (await conn.execute(
+                    select(node_activity.c.node_id).where(
+                        node_activity.c.org_id == org,
+                        node_activity.c.node_id == node_id,
+                        node_activity.c.day == day,
+                    )
+                )).first()
+                if existing is None:
+                    await conn.execute(insert(node_activity).values(
+                        org_id=org, node_id=node_id, day=day,
+                    ))
+        except IntegrityError:
+            # two reports of a node's first one that day, side by side: both
+            # saw no row and both inserted — the other one wrote it (a 500 on
+            # the telemetry that lost, before)
+            pass
 
     # ── operators' browser keys ───────────────────────────────────────────────
 

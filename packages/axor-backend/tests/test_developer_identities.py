@@ -109,3 +109,9 @@ async def test_a_second_claim_disputes_and_an_admin_settles(client: httpx.AsyncC
     # unbinding gives it back to nobody
     await client.put("/v1/identities/dev-shared-box", headers=admin, json={"email": None})
     assert (await client.get("/v1/identities", headers=admin)).json()["identities"] == []
+
+
+async def test_a_plane_with_accounts_says_so_so_the_sign_in_offers_no_token(
+        client: httpx.AsyncClient) -> None:
+    # people sign in with their accounts; the operator token is for the API
+    assert (await client.get("/v1/auth/status")).json()["accounts"] is True

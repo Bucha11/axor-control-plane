@@ -121,8 +121,8 @@ the owner of this installation, and in first-only mode nobody else can.
 Operator master token (also in $(pwd)/.env — keep that file private):
   AXOR_API_TOKEN=$AXOR_API_TOKEN
 
-It is NOT how people log in; it is yours, for Settings -> auth, to mint the
-proxy's ingest key.
+It is NOT how anyone logs in: it is for the API and scripts. People, you
+included, sign in with their accounts; the proxy's key is made on Connect.
 TXT
 if [ -n "${LAB_HOST:-}" ] && [ "${COMPOSE_PROFILES:-}" = "lab" ]; then
     cat <<TXT

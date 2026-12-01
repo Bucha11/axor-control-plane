@@ -126,12 +126,13 @@ membership.
 
 ## Two tokens, and which is which
 
-- **`AXOR_API_TOKEN`** — your operator master secret, generated into `.env`. It
-  is not how anyone logs in. You paste it once in Settings → auth to mint the
-  proxy's ingest key.
+- **`AXOR_API_TOKEN`** — your operator master secret, generated into `.env`.
+  It is for the API and scripts (`Authorization: Bearer …`), not for a
+  browser: nobody signs in to the console with it — people use their accounts.
 - **The ingest key** — a scoped credential the proxy uses to upload run traces
   (`POST /v1/ingest/...`). It can do that and nothing else, so a compromised
-  node cannot escalate. Mint it in the UI, then:
+  node cannot escalate. The owner makes it on Connect (signed in with their
+  account), then:
 
 ```sh
 sed -i 's/^AXOR_INGEST_KEY=.*/AXOR_INGEST_KEY=…/' .env

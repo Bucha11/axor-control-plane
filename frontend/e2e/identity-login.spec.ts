@@ -986,3 +986,32 @@ test("a duplicated tab does not end the sign-in in both tabs (QA-480)", async ({
       .toBe("ref-2");
   }
 });
+
+test("a password the phone filled in by itself still signs in", async ({ page }) => {
+  // iOS fills a saved e-mail and password without the input event the form's
+  // state listens for: the button was disabled on that empty state and a tap
+  // did nothing — no request left the phone
+  await page.route("**/v1/auth/status", jsonRoute(200, { auth_enabled: true, authenticated: false, scopes: [] }));
+  let sent: Record<string, unknown> | null = null;
+  await page.route("**/identity/v1/login", (r) => { sent = r.request().postDataJSON(); return r.fulfill({ json: SESSION }); });
+  await setConnection(page, { mode: "none" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await screen.getByLabel("password").waitFor();
+  await page.evaluate(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(document.querySelector('input[name="email"]'), "ada@acme.io");
+    set.call(document.querySelector('input[name="password"]'), "correct horse");
+  });
+  await screen.getByRole("button", { name: "log in", exact: true }).click();
+  await expect.poll(() => sent).toMatchObject({ email: "ada@acme.io", password: "correct horse" });
+});
+
+test("an empty sign-in says what is missing instead of doing nothing", async ({ page }) => {
+  await page.route("**/v1/auth/status", jsonRoute(200, { auth_enabled: true, authenticated: false, scopes: [] }));
+  await setConnection(page, { mode: "none" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await screen.getByRole("button", { name: "log in", exact: true }).click();
+  await expect(screen.getByText("enter your e-mail and password")).toBeVisible();
+});

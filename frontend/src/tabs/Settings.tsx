@@ -8,7 +8,7 @@ import { PushSettings } from "../components/PushSettings";
 import { useEffect, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Loader2, Trash2, Upload } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
@@ -932,6 +932,10 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   );
 }
 
+// a way somewhere else, not an action of this form: text, not a button
+const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
+                                    color: C.steel, fontFamily: MONO, fontSize: 11 };
+
 export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compact = false }: {
   onDone?: () => void; initialMode?: "login" | "signup";
   // a new workspace was just made (before onDone)
@@ -1001,12 +1005,12 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     );
   }
 
-  async function submit() {
+  async function submit(v: { email: string; password: string; orgName: string; orgId: string }) {
     setBusy(true);
     setError(null);
     if (mode === "forgot") {
       try {
-        setSent((await forgotPassword(email)).detail);
+        setSent((await forgotPassword(v.email)).detail);
       } catch (err) {
         setError(err instanceof IdentityError ? err.message : "could not send the link");
       } finally {
@@ -1017,8 +1021,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     try {
       const session =
         mode === "signup"
-          ? await signup(email, password, orgName)
-          : await login(email, password, orgId || undefined);
+          ? await signup(v.email, v.password, v.orgName)
+          : await login(v.email, v.password, v.orgId || undefined);
       setSession(session.access_token, session.refresh_token, session.user.email);
       if (mode === "signup") { track("signup_completed"); onSignedUp?.(); }
       setPassword("");
@@ -1027,13 +1031,11 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       onDone?.();
     } catch (err) {
       setError(err instanceof IdentityError ? err.message : "login failed");
-      if (err instanceof IdentityError && err.code === "sso_required") void checkSso(email);
+      if (err instanceof IdentityError && err.code === "sso_required") void checkSso(v.email);
     } finally {
       setBusy(false);
     }
   }
-
-  const canSubmit = mode === "forgot" ? email : email && password && (mode === "login" || orgName);
 
   return (
     // noValidate: the browser's own bubble for a bad address showed nothing
@@ -1042,12 +1044,25 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (!canSubmit || busy) return;
-        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email.trim())) {
+        if (busy) return;
+        // what the fields hold now: iOS fills a saved password without the
+        // input event the state listens for, so the state can be empty while
+        // the screen is not — and a button disabled on it did nothing at all
+        const f = new FormData(e.currentTarget);
+        const read = (k: string, held: string) => String(f.get(k) ?? "") || held;
+        const v = { email: read("email", email).trim(), password: read("password", password),
+                    orgName: read("orgName", orgName), orgId: read("orgId", orgId) };
+        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName); setOrgId(v.orgId);
+        if (!v.email || (mode !== "forgot" && !v.password) || (mode === "signup" && !v.orgName)) {
+          setError(mode === "signup" ? "fill in your e-mail, a password and the workspace's name"
+            : mode === "forgot" ? "enter your e-mail" : "enter your e-mail and password");
+          return;
+        }
+        if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(v.email)) {
           setError("that is not an e-mail address we can send to");
           return;
         }
-        submit();
+        submit(v);
       }}
       className="mb-3"
       style={{ display: "flex", flexDirection: "column", gap: 8 }}
@@ -1068,7 +1083,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
           <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>or with e-mail</div>
         </>
       )}
-      <input type="email" autoComplete="email" value={email} placeholder="email"
+      <input type="email" name="email" autoComplete={mode === "signup" ? "email" : "username"} value={email} placeholder="email"
         onChange={(e) => setEmail(e.target.value)} onBlur={() => { if (mode === "login") void checkSso(email); }}
         style={INPUT_STYLE} aria-label="email" />
       {mode === "login" && ssoFor && (
@@ -1082,14 +1097,22 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         </div>
       )}
       {mode !== "forgot" && (
-      <input type="password" value={password} placeholder="password"
+      <input type="password" name="password" value={password} placeholder="password"
         autoComplete={mode === "signup" ? "new-password" : "current-password"}
         onChange={(e) => setPassword(e.target.value)} style={INPUT_STYLE} aria-label="password" />
+      )}
+      {/* forgetting is about the password: said beside it, small — not one more
+          button as loud as logging in */}
+      {mode === "login" && canMail && (
+        <button type="button" onClick={() => { setError(null); setSent(null); setMode("forgot"); }}
+          style={{ ...LINK, alignSelf: "flex-end", marginTop: -2 }}>
+          forgot password?
+        </button>
       )}
       {mode === "forgot" ? (
         sent && <div data-testid="reset-sent" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>{sent}</div>
       ) : mode === "signup" ? (
-        <input value={orgName} placeholder="organization name"
+        <input name="orgName" value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
       ) : narrow && !withOrg ? (
         // on a phone the placeholder did not fit: the field is one tap away
@@ -1099,43 +1122,47 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
           sign in to a specific workspace
         </button>
       ) : (
-        <input value={orgId} placeholder="organization id (optional)"
+        <input name="orgId" value={orgId} placeholder="organization id (optional)"
           onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
       )}
       {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
-      {/* a label on one line: a narrow panel wraps whole buttons, never "log / in" (QA-022) */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <button type="submit" disabled={!canSubmit || busy}
-          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 14px", whiteSpace: "nowrap" })}>
-          {/* busy keeps its label (and so its width): shrunk to "…", the second
-              click of a double-click landed on "back to log in" (QA-484) */}
-          {mode === "signup" ? "create workspace" : mode === "forgot" ? "send reset link" : "log in"}{busy ? "…" : ""}
-        </button>
-        {mode === "login" && !ssoFor && (
+      {/* one thing to do here, and it looks like it: the rest are other ways
+          in (SSO), or another place (a new workspace, a reset) */}
+      <button type="submit" disabled={busy}
+        style={{ ...btn({ color: C.bg, borderColor: C.steel, fontSize: 11.5, padding: "6px 14px", whiteSpace: "nowrap" }),
+                 background: C.steel, fontWeight: 700, width: "100%", marginTop: 4, justifyContent: "center", textAlign: "center",
+                 opacity: busy ? 0.55 : 1 }}>
+        {/* busy keeps its label (and so its width): shrunk to "…", the second
+            click of a double-click landed on "back to log in" (QA-484) */}
+        {mode === "signup" ? "create workspace" : mode === "forgot" ? "send reset link" : "log in"}{busy ? "…" : ""}
+      </button>
+      {mode === "login" && !ssoFor && (
+        <>
+          <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+            <span style={{ flex: 1, height: 1, background: C.line }} />or<span style={{ flex: 1, height: 1, background: C.line }} />
+          </div>
+          {/* a pill with a key, centred: a full-width box read as one more field */}
           <button type="button" data-testid="sso-start" onClick={() => void startSso()}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
-            sign in with SSO
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "5px 16px", whiteSpace: "nowrap" }),
+                     alignSelf: "center", borderRadius: 20, display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <KeyRound size={13} aria-hidden /> sign in with SSO
           </button>
-        )}
-        {mode === "login" && canMail && (
-          <button type="button" onClick={() => { setError(null); setSent(null); setMode("forgot"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
-            forgot password?
-          </button>
-        )}
-        {mode === "forgot" && (
-          <button type="button" onClick={() => { setError(null); setMode("login"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
-            back to log in
-          </button>
-        )}
-        {mode !== "forgot" && (canSignup !== false || mode === "signup") && (
+        </>
+      )}
+      {mode === "forgot" && (
+        <button type="button" onClick={() => { setError(null); setMode("login"); }}
+          style={{ ...LINK, alignSelf: "center" }}>
+          back to log in
+        </button>
+      )}
+      {mode !== "forgot" && (canSignup !== false || mode === "signup") && (
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, textAlign: "center", marginTop: 8 }}>
           <button type="button" onClick={() => { setError(null); setMode(mode === "signup" ? "login" : "signup"); }}
-            style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px", whiteSpace: "nowrap" })}>
+            style={LINK}>
             {mode === "signup" ? "have an account? log in" : "new? create a workspace"}
           </button>
-        )}
-      </div>
+        </div>
+      )}
     </form>
   );
 }
@@ -1750,8 +1777,10 @@ export function TokenFold() {
   // sign-in form (QA-102)
   const own = isGuestToken(apiToken) ? "" : apiToken;
   const signedIn = !!authStatus.data?.authenticated && !authStatus.data.guest;
-  // signed in with an account: its token is not a thing to show or paste
-  if (identityEmail) return null;
+  // signed in with an account: its token is not a thing to show or paste; and
+  // where people have accounts at all, they sign in with them — the operator
+  // token is for the API and scripts, not for a browser
+  if (identityEmail || authStatus.data?.accounts) return null;
   return (
     <details className="mt-3" open={!!own || undefined}>
       <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>

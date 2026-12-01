@@ -118,16 +118,29 @@ async function swRegistration(context: BrowserContext, page: Page) {
     .toBe(true);
   return {
     origin,
-    push: (payload: unknown) => cdp.send("ServiceWorker.deliverPushMessage",
-      { origin, registrationId: reg.registrationId, data: JSON.stringify(payload) }),
+    push: (payload: unknown) => {
+      const send = () => cdp.send("ServiceWorker.deliverPushMessage",
+        { origin, registrationId: reg.registrationId, data: JSON.stringify(payload) });
+      lastPush = send;
+      return send();
+    },
   };
 }
+
+// On a busy CI runner a push now and then never reaches the worker (the call
+// returns, no `push` event runs). The same push again is what the push service
+// would do: a notification with the same tag replaces the first, so nothing
+// shows twice — and a sealed one that was never handled was never counted.
+let lastPush: (() => Promise<unknown>) | null = null;
 
 interface Shown { title: string; body: string; tag: string; renotify: boolean; icon: string; data: { url: string } }
 
 async function notification(page: Page, tag: string): Promise<Shown> {
   let got: Shown | null = null;
+  const since = Date.now();
+  let resent = false;
   await expect.poll(async () => {
+    if (!resent && lastPush && Date.now() - since > 4_000) { resent = true; await lastPush(); }
     got = await page.evaluate(async (t) => {
       const reg = await navigator.serviceWorker.ready;
       const n = (await reg.getNotifications({ tag: t }))[0];

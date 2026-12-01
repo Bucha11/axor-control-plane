@@ -213,3 +213,34 @@ test("on a phone the sign-in keeps the workspace id one tap away, and Settings' 
   expect([...ys]).toHaveLength(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("a plane with accounts offers no access token at sign-in: people sign in with their accounts", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json:
+    { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [], accounts: true } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "signin");
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen.getByLabel("password")).toBeVisible();
+  await expect(screen.getByText("use an access token instead")).toHaveCount(0);
+});
+
+test("signed out on a phone, the sign-in screen still lets one in as a guest", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  // the first guest start is refused (the reason an installed app or a signed-out
+  // visitor lands on the sign-in screen); asked for, the second is let in
+  let tries = 0;
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: (r.request().headers()["authorization"] ?? "").includes("gs_")
+    ? { auth_enabled: true, authenticated: true, guest: true, guest_sessions: true, scopes: ["read"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
+  await page.route("**/v1/auth/guest", (r) => (++tries === 1
+    ? r.fulfill({ status: 503, json: { detail: "busy" } })
+    : r.fulfill({ status: 201, json: { token: "gs_e2e_later", org: "guest_e2e", ttl_seconds: 1800,
+                                       expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } })));
+  await setConnection(page, { mode: "demo" });
+  await goHash(page, "inbox");
+  const screen = page.getByTestId("sign-in-screen");
+  await expect(screen).toBeVisible();
+  await screen.getByTestId("continue-as-guest").click();
+  await expect(screen).toHaveCount(0);
+  expect(tries).toBe(2);
+});

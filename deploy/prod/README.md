@@ -68,8 +68,8 @@ created in either app works in the other.
    To fill `.env` by hand instead, copy `.env.example` and follow its comments.
 4. **Check.** `docker compose ps` should show every service `healthy`.
    Certificates are issued on the first request to each host.
-5. **Ingest key.** Open `https://plane.useaxor.net` and paste `AXOR_API_TOKEN` in
-   Settings → auth. Mint an `ingest` API key, set `AXOR_INGEST_KEY` in `.env`,
+5. **Ingest key.** Open `https://plane.useaxor.net`, sign in with the owner
+   account, make the proxy's key on Connect, set `AXOR_INGEST_KEY` in `.env`,
    and restart the proxy with `docker compose up -d proxy`.
 6. **Landings.** In both repos, go to Settings → Pages → Source = "GitHub
    Actions", then set the custom domain: `landing-plane.useaxor.net` in this
