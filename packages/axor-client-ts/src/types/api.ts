@@ -1002,7 +1002,10 @@ export interface Machine {
   last_seen: string; online: boolean; yours: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
+  /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
+  repos?: MachineRepo[];
 }
+export interface MachineRepo { path: string; label: string; skills: string[] }
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
@@ -1016,14 +1019,21 @@ export interface TreeNodeSpec {
 }
 export interface TreeRunSpec { task: string; nodes: Record<string, TreeNodeSpec> }
 
-/** a context health check of the worker's own repository: no path, no more */
-export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number }
+/** a context health check: in one of the machine's repositories (none: its worker's own) */
+export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }
+
+/** a skill of one of the machine's repositories, as it reported them */
+export type SkillJobKind = "skill_check" | "skill_try" | "skill_share";
+export interface SkillJobSpec { repo: string; skill: string; agent?: "claude-code" | "codex" }
+/** what a finished skill job found */
+export interface SkillJobResult { ok?: boolean; summary: string; details: string[] }
 
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
-  progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string };
+  progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
+              result?: SkillJobResult };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 
