@@ -180,12 +180,12 @@ test.describe("access (QA, 0.7.3)", () => {
     await page.route("**/v1/coding/skills", (r) => r.fulfill({ json: {
       off: [{ skill: "old-skill", ts: "2026-11-27T10:00:00Z", by: "ada@acme.io" }], attempts: {}, team: [] } }));
     await goHash(page, "skills");
-    const panel = page.getByTestId("skills-off");
-    await expect(panel.getByTestId("skills-off-viewer"))
-      .toHaveText("as a viewer you can't turn a skill off for the team — an owner, admin or member can");
-    await expect(panel.getByTestId("off-row-old-skill")).toBeVisible();
+    const panel = page.getByTestId("skill-list");
+    await expect(panel.getByTestId("skills-viewer")).toHaveText("as a viewer you can't turn a skill on or off for the "
+      + "team, or run one on a laptop — an owner, admin or member can");
+    await expect(panel.getByTestId("skill-row-old-skill")).toBeVisible();
     await expect(panel.getByLabel("skill to turn off")).toHaveCount(0);
-    await expect(panel.getByRole("button", { name: /turn off|turn back on/ })).toHaveCount(0);
+    await expect(panel.getByRole("button", { name: /turn off|turn back on|turn on/i })).toHaveCount(0);
   });
 
   test("a guest is not offered the audit tab (QA-238)", async ({ page }) => {

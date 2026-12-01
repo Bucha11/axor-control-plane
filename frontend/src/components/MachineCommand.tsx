@@ -7,8 +7,9 @@ import { Check, Copy } from "lucide-react";
 import { navigate } from "../router";
 import { C, MONO } from "../theme";
 
-export function MachineCommand({ cmd, testId, connectHint = true }: {
+export function MachineCommand({ cmd, testId, connectHint = true, shown = cmd }: {
   cmd: string; testId?: string; connectHint?: boolean;
+  shown?: string;      // what is on the page, when it is shortened: the copy is always cmd, whole
 }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -16,7 +17,7 @@ export function MachineCommand({ cmd, testId, connectHint = true }: {
       <div style={{ position: "relative" }}>
         <pre data-testid={testId} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6,
           padding: "10px 34px 10px 12px", fontFamily: MONO, fontSize: 11.5, color: C.text, margin: 0,
-          whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{cmd}</pre>
+          whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{shown}</pre>
         <button aria-label="copy" onClick={() => {
           void navigator.clipboard?.writeText(cmd); setCopied(true); setTimeout(() => setCopied(false), 1500);
         }} style={{ position: "absolute", top: 8, right: 8, background: "none", border: "none", color: C.dim, cursor: "pointer" }}>

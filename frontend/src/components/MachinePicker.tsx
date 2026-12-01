@@ -9,6 +9,7 @@ import { api, type Machine } from "../api";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
+import { useNarrow } from "../useNarrow";
 
 /** Whether a job of this kind may go to the machine now. */
 function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
@@ -92,6 +93,54 @@ export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
           {machine.host || "this laptop"} has reported no repository yet
         </div>
       ))}
+    </div>
+  );
+}
+
+/** The same choice in one line — "<what> on <laptop> · <repository>" — shown
+ * only where there is a choice: more than one laptop ready, or repository.
+ * A laptop of yours that cannot take the job is said, with why. */
+export function MachineLine({ pick, testid, what, children, always = false, install = "axor-wrap[plane]" }: {
+  pick: ReturnType<typeof useMachinePick>;
+  testid: string;
+  what: string;
+  children?: React.ReactNode;     // more choices on the same line (an agent)
+  always?: boolean;               // said with no choice too: where a job will run
+  install?: string;               // the package an older laptop updates to
+}) {
+  const { kind, mine, machine, repos, repo } = pick;
+  const narrow = useNarrow();
+  const ready = mine.filter((m) => workerState(m, kind) === "ready");
+  if (!machine) {
+    return (
+      <div data-testid={`${testid}-not-ready`} className="flex flex-col gap-1" style={{ ...small, lineHeight: 1.6 }}>
+        {mine.map((m) => (
+          <div key={m.machine_id} style={{ overflowWrap: "anywhere" }}>
+            {m.host || m.machine_id} — {workerState(m, kind) === "offline" ? "the laptop is asleep or off"
+              : narrow ? "update axor-wrap there"
+              : <>update axor-wrap there: <span style={{ color: C.mut }}>uv tool install --upgrade '{install}'</span></>}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (ready.length < 2 && repos.length < 2 && !children && !always) return null;
+  return (
+    <div data-testid={`${testid}-where`} className="flex items-center gap-2 flex-wrap" style={small}>
+      {what} on{" "}
+      {ready.length > 1 ? (
+        <select data-testid={`${testid}-machine`} aria-label="laptop" value={machine.machine_id} style={field}
+          onChange={(e) => pick.pick(e.target.value)}>
+          {ready.map((m) => <option key={m.machine_id} value={m.machine_id}>{m.host || m.machine_id}</option>)}
+        </select>
+      ) : <span style={{ color: C.mut }}>{machine.host || machine.machine_id}</span>}{" "}
+      {repos.length > 1 ? (
+        <>· <select data-testid={`${testid}-repo`} aria-label="repository" value={repo?.path ?? ""} style={field}
+          onChange={(e) => pick.pickRepo(e.target.value)}>
+          {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
+        </select></>
+      ) : repo && <span style={{ color: C.mut }}>· {repo.label || repo.path}</span>}{" "}
+      {children}
     </div>
   );
 }

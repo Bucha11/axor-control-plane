@@ -21,6 +21,12 @@ export function setupCommand(key: string | null, needsKey: boolean, flags: strin
   return `${INSTALL}\naxor-wrap connect ${PLANE_URL}${needsKey ? ` --key ${key ?? "<create the key below>"}` : ""}${flags}`;
 }
 
+/** The command as shown on a phone: a key 40 characters or longer (an
+ * operator key's "who#id=hex") shortened to its ends — copied whole. */
+export function shortened(cmd: string): string {
+  return cmd.replace(/\S{40,}/g, (w) => `${w.slice(0, 16)}…${w.slice(-6)}`);
+}
+
 const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
 
 /** "No laptop of yours yet": the setup block, with the key one click away. */
@@ -48,7 +54,8 @@ export default function SetupCommand({ testId }: { testId: string }) {
       <div style={{ ...small, marginBottom: 6 }}>
         set up your laptop once — in a terminal there, then everything runs from here:
       </div>
-      <MachineCommand testId={`${testId}-cmd`} cmd={setupCommand(key, needsKey, flags)} connectHint={false} />
+      <MachineCommand testId={`${testId}-cmd`} cmd={setupCommand(key, needsKey, flags)} connectHint={false}
+        shown={shortened(setupCommand(key, needsKey, flags))} />
       {needsKey && !key && (
         <button data-testid={`${testId}-key`} onClick={() => mintOnce()} disabled={mint.isPending}
           style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "3px 10px", marginTop: 6 })}>

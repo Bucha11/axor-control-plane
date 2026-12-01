@@ -452,7 +452,8 @@ test.describe("layout at 390 and 1366 (QA-104, QA-106, QA-107)", () => {
   test("Skill evals: 'times each' stays on one line", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m-laptop", host: "laptop",
-      repo_label: "acme/api", agents: ["claude-code"], last_seen: new Date().toISOString(), online: true, yours: true }] } }));
+      repo_label: "acme/api", agents: ["claude-code"], last_seen: new Date().toISOString(), online: true, yours: true,
+      repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: ["changelog"] }] }] } }));
     await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "skill-evals");
