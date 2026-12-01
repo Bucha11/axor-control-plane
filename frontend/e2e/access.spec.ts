@@ -88,7 +88,7 @@ test.describe("access (QA, 0.7.3)", () => {
     await expect(page.getByTestId("spawn-viewer"))
       .toHaveText("as a viewer you can't add agents or examples — an owner, admin or member can");
     await expect(page.getByRole("button", { name: /Spawn a governed demo/ })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Load an example fleet" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Show an example" })).toHaveCount(0);
   });
 
   test("a viewer is offered neither arming a chaos test nor its schedule (QA-175, QA-152)", async ({ page }) => {

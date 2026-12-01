@@ -53,9 +53,9 @@ test("after the first demo node the other examples are still one click away (QA-
   await goHash(page, "govern");
   const more = page.getByTestId("more-examples");
   await more.getByRole("button", { name: "try more examples ▾" }).click();
-  await expect(more.getByRole("button", { name: "Spawn a governed demo node" })).toBeVisible();
-  await expect(more.getByRole("button", { name: "Spawn a governed demo TREE" })).toBeVisible();
-  await expect(more.getByRole("button", { name: /load the canned tree/ })).toBeVisible();
+  await expect(more.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
+  await expect(more.getByRole("button", { name: "Start a live example tree" })).toBeVisible();
+  await expect(more.getByRole("button", { name: /load an example tree/ })).toBeVisible();
 });
 
 test("a lie caught by a chaos test is not offered as keepable (QA-193)", async ({ page, request }) => {

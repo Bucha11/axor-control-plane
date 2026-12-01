@@ -228,7 +228,7 @@ export default function Sentinel() {
           </div>
           {!started && <button onClick={() => seed.mutate()} disabled={seed.isPending}
             style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "7px 14px" })}>
-            <Radar size={13} /> {seed.isPending ? "loading…" : "Load an example fleet"}
+            <Radar size={13} /> {seed.isPending ? "loading…" : "Show an example"}
           </button>}
           {seed.isError && <div style={{ color: C.red, fontFamily: MONO, fontSize: 11, marginTop: 8 }}>{(seed.error as Error).message}</div>}
         </div>
