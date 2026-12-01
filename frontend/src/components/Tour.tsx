@@ -61,7 +61,7 @@ export const TOURS: Record<TourSide, TourStep[]> = {
       body: "When an agent says the tests passed and they failed, or runs what a web page told it to, it lands here — what really happened next to what the agent said. Settings → alerts sends it to e-mail or a webhook as it happens.",
     },
     {
-      route: "trees/tree-example-coding", target: sel("example-intro"), title: "A team of agents on one task",
+      route: "govern/tree/tree-example-coding", target: sel("example-intro"), title: "A team of agents on one task",
       body: "Claude Code writes a plan, five Codex readers look through the code, Claude Code does the work. A finding about a file its reader never opened is marked unverified, and an instruction found in a web page never reaches the agent that writes code.",
     },
     {

@@ -188,7 +188,7 @@ async def test_a_worker_machine_is_listed_with_its_person(client: httpx.AsyncCli
                                      "online": True}]
 
 
-# ── a tree of agents, built in Agents → agent trees ─────────────────────────
+# ── a tree of agents, built in Agents → New tree run ────────────────────────
 
 # what the console's builder queues for "planner → readers → implementer"
 # (axor-wrap's tests hold a copy: its worker's parse_tree takes the same file)

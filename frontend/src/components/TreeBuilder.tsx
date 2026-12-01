@@ -376,7 +376,7 @@ function TreeJobs() {
                 style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 10px" })}>cancel</button>
             )}
             {run && (
-              <button data-testid={`tree-job-open-${j.job_id}`} onClick={() => navigate(`trees/${encodeURIComponent(run)}`)}
+              <button data-testid={`tree-job-open-${j.job_id}`} onClick={() => navigate(`govern/tree/${encodeURIComponent(run)}`)}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
                          fontSize: 11, color: C.steel }}>
                 {j.state === "running" ? "follow it — pause or stop it there →" : "the tree →"}

@@ -313,7 +313,7 @@ class _TreeNodeSession(PlaneSession):
 
 
 class _TreeReport:
-    """The demo tree's snapshot on #/trees, as `axor-wrap tree run` posts its
+    """The demo tree's snapshot on Agents, as `axor-wrap tree run` posts its
     own: the three nodes in spawn order, each run's state as its session has
     it. Posted when that changes and every half minute (a running tree silent
     for ten minutes reads as quiet); "done" when the demo ends. Only uploaded,

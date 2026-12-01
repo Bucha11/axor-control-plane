@@ -255,7 +255,7 @@ function Jobs() {
     mutationFn: api.cancelMachineJob,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
-  // a tree queued from Agents → agent trees is followed there
+  // a tree queued from Agents → New tree run is followed there
   const list = (jobs.data?.jobs ?? []).filter((j) => j.kind === "skill_eval");
   // a job that finished posted a report: the list above should show it — once
   // per newly finished job, not on every render
