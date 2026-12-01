@@ -179,20 +179,38 @@ export function guestRetryAfter(): number {
 
 /** Start a guest session (hosted plane, AXOR_GUEST_SESSIONS). False when the
  * deployment offers none or is full. One at a time. */
+// why the last guest start failed, in words the page can show ("" when it did not)
+let guestFailure = "";
+export function guestStartFailure(): string {
+  return guestFailure;
+}
+
 export async function startGuest(stale?: string): Promise<boolean> {
   if (stale && apiToken() !== stale) return true;   // someone else renewed it
   if (!renewing) {
-    renewing = fetch("/v1/auth/guest", { method: "POST" })
+    guestFailure = "";
+    // Safari drops a POST on a kept-alive connection the server just closed
+    // ("Load failed") — the plane may have answered; one more ask is harmless:
+    // a second guest session costs nothing but a row
+    const ask = () => fetch("/v1/auth/guest", { method: "POST" });
+    renewing = ask().catch(() => ask())
       .then(async (r) => {
         guestWait = r.status === 429 ? Number(r.headers.get("retry-after")) || 60 : 0;
         guestRefused = !r.ok;
-        if (!r.ok) return false;
+        if (!r.ok) { guestFailure = `the plane answered ${r.status}`; return false; }
         const g = (await r.json()) as { token: string; expires_at: string };
         useApp.getState().setGuest(g.token, g.expires_at);
-        track("guest_started");
+        try { track("guest_started"); } catch { /* a count, never the session's fault */ }
         return true;
       })
-      .catch(() => false)
+      .catch((e: unknown) => {
+        // a session the plane gave and this app kept is a session, whatever
+        // threw after it: an error after the 201 read as "could not start"
+        if (apiToken().startsWith("gs_")) return true;
+        guestFailure = e instanceof Error ? e.message : String(e);
+        console.error("axor: the guest session did not start", e);
+        return false;
+      })
       .finally(() => {
         renewing = null;
       });

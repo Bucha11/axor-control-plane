@@ -229,6 +229,7 @@ export default function App() {
   const firstVisit = (key === "home" && !isConnected(mode) && !lookedAround) || key === "invite";
   // here, not in the header: the header is another one on the page it goes to
   const [welcome, setWelcome] = useState(false);
+  const signedInAs = useApp((st) => st.identityEmail);
   // a new workspace goes on to Connect — or back to Pricing, where it was buying a plan
   const signedUp = (next?: string) => {
     setWelcome(true);
@@ -275,7 +276,9 @@ export default function App() {
   );
   const body = (
     <>
-      {welcome && <SignedUpNote onDismiss={() => setWelcome(false)} />}
+      {/* only while the account it greets is signed in: after a sign-out it read
+          "signed in as ." over the guest that came next */}
+      {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
       <GuestSession invite={key === "invite"} />
       <Offline />
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")

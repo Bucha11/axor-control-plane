@@ -813,6 +813,13 @@ test("a sign-up from the header says so and goes on to Connect (QA-036)", async 
   await dialog.getByRole("button", { name: "create workspace" }).click();
   await expect(page.getByTestId("signup-done")).toContainText("your workspace is ready — signed in as ada@acme.io");
   await expect(page).toHaveURL(/#\/connect/);
+  // signed out, the greeting goes with the account: it read "signed in as ."
+  await page.getByTestId("signup-done").waitFor();
+  await page.evaluate(async () => {
+    const m = await import("/src/store.ts");
+    m.useApp.getState().clearSession();
+  });
+  await expect(page.getByTestId("signup-done")).toHaveCount(0);
 });
 
 test("the header's sign-in panel opens on log in, its buttons one line each (QA-022)", async ({ page }) => {

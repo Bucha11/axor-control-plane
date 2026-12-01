@@ -6,7 +6,7 @@
 // an installed app.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { api, guestRetryAfter, sessionSettled, startGuest, tabSignedOut } from "../api";
+import { api, guestRetryAfter, guestStartFailure, sessionSettled, startGuest, tabSignedOut } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
@@ -107,7 +107,7 @@ function GuestWay({ onIn }: { onIn: () => void }) {
             if (ok) { onIn(); return; }
             const wait = guestRetryAfter();
             setNote(wait ? `too many new visitors from your network right now — try again in about ${wait < 60 ? `${wait} s` : "a minute"}`
-              : "a guest session could not start just now — sign in, or create a workspace");
+              : `a guest session could not start${guestStartFailure() ? ` (${guestStartFailure()})` : ""} — try again, sign in, or create a workspace`);
           });
         }}
         style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,

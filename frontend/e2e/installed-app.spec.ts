@@ -244,3 +244,40 @@ test("signed out on a phone, the sign-in screen still lets one in as a guest", a
   await expect(screen).toHaveCount(0);
   expect(tries).toBe(2);
 });
+
+test("a guest start Safari dropped on the network is asked once more", async ({ page }) => {
+  // an iPhone showed "could not start" while the plane had answered 201: the
+  // POST was lost on the way back ("Load failed"), and nothing asked again
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: (r.request().headers()["authorization"] ?? "").includes("gs_")
+    ? { auth_enabled: true, authenticated: true, guest: true, guest_sessions: true, scopes: ["read"] }
+    : { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
+  let tries = 0;
+  await page.route("**/v1/auth/guest", (r) => {
+    tries += 1;
+    // the first (automatic) start is refused, so the sign-in screen shows; the
+    // button's first ask is lost on the network, its second goes through
+    if (tries === 1) return r.fulfill({ status: 503, json: { detail: "busy" } });
+    if (tries === 2) return r.abort("failed");
+    return r.fulfill({ status: 201, json: { token: "gs_e2e_again", org: "guest_e2e", ttl_seconds: 1800,
+                                            expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } });
+  });
+  await setConnection(page, { mode: "demo" });
+  await goHash(page, "inbox");
+  const screen = page.getByTestId("sign-in-screen");
+  await screen.getByTestId("continue-as-guest").click();
+  await expect(screen).toHaveCount(0);
+  expect(tries).toBe(3);
+});
+
+test("a guest start that fails says why", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json:
+    { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
+  await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 503, json: { detail: "busy" } }));
+  await setConnection(page, { mode: "demo" });
+  await goHash(page, "inbox");
+  const screen = page.getByTestId("sign-in-screen");
+  await screen.getByTestId("continue-as-guest").click();
+  await expect(screen).toContainText("a guest session could not start (the plane answered 503)");
+});
