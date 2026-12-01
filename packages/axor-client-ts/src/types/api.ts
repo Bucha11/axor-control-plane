@@ -1016,6 +1016,9 @@ export interface TreeNodeSpec {
 }
 export interface TreeRunSpec { task: string; nodes: Record<string, TreeNodeSpec> }
 
+/** a context health check of the worker's own repository: no path, no more */
+export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number }
+
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
