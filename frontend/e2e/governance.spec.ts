@@ -15,7 +15,7 @@ test.describe.serial("governance on the example fleet", () => {
     // folded — and when one of them already loaded the example fleet (its
     // tree is today's, QA-039), the page offers no second load
     const fold = page.getByRole("button", { name: "example agents ▾" });
-    const load = page.getByRole("button", { name: "Load an example fleet" }).first();
+    const load = page.getByRole("button", { name: "Show an example" }).first();
     const tree = page.getByText("tree-orch").first();
     await expect(fold.or(load).or(tree).first()).toBeVisible();
     if (await fold.isVisible()) await fold.click();

@@ -305,3 +305,20 @@ test.describe("header at every width", () => {
     });
   }
 });
+
+test("no agents yet: one thing to do, one example to look at, the live demos folded", async ({ page }) => {
+  // a person who connected nothing met four demo buttons ("Spawn a governed
+  // demo TREE", "load the canned tree (lateral + foreign peer)") as the screen
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
+  await page.route("**/v1/fleet**", (r) => r.fulfill({ json: { nodes: [], summary: {} } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agents-connect")).toHaveText("Connect your first agent →");
+  await expect(page.getByRole("button", { name: "Show an example" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeHidden();
+  await page.getByTestId("live-examples").locator("summary").click();
+  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
+  await page.getByTestId("agents-connect").click();
+  await expect(page).toHaveURL(/#\/connect/);
+});

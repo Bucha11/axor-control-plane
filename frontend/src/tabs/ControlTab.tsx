@@ -224,7 +224,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
           disabled={spawn.isPending}
           style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12, fontWeight: 700, padding: "8px 14px" })}
         >
-          {spawn.isPending ? "spawning…" : "Spawn a governed demo node"}
+          {spawn.isPending ? "starting…" : "Start a live example agent"}
         </button>
       </Tooltip>
       <Tooltip content="Runs a REAL 3-node governed tree (axor-core IntentLoops over the message bus): the scraper's web taint is carried up two delegation hops and the orchestrator's export is denied — containment, live.">
@@ -233,7 +233,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
           disabled={spawnTree.isPending}
           style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "8px 14px" })}
         >
-          {spawnTree.isPending ? "spawning tree…" : "Spawn a governed demo TREE"}
+          {spawnTree.isPending ? "starting the tree…" : "Start a live example tree"}
         </button>
       </Tooltip>
       {/* The canned tree, which until now had no way in: the backend route
@@ -246,7 +246,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
           disabled={seedTree.isPending}
           style={btn({ color: C.mut, fontSize: 11.5, padding: "7px 12px" })}
         >
-          {seedTree.isPending ? "loading…" : "or load the canned tree (lateral + foreign peer)"}
+          {seedTree.isPending ? "loading…" : "or load an example tree (no proxy)"}
         </button>
       </Tooltip>
       </div>
@@ -257,7 +257,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
       )}
       {seedTree.isSuccess && (
         <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 8 }}>
-          canned tree loaded — 4 nodes plus the opaque foreign peer, on the map below.
+          example tree loaded — 4 agents and an outside peer they were stopped from reaching, on the map below.
         </div>
       )}
       {spawn.isSuccess && (
@@ -295,7 +295,7 @@ export function ExampleFleet({ compact = false }: { compact?: boolean }) {
     <div className={compact ? "" : "mt-3"}>
       <button onClick={() => seed.mutate()} disabled={seed.isPending}
         style={btn({ color: C.green, borderColor: C.green, fontSize: 12, padding: "7px 14px" })}>
-        {seed.isPending ? "loading…" : "Load an example fleet"}
+        {seed.isPending ? "loading…" : "Show an example"}
       </button>
       {!compact && (
         <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginLeft: 10 }}>
@@ -631,17 +631,29 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   if (list.length === 0) {
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
-        <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+        <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>No agents connected yet</h1>
+        <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
           {traced.length > 0
-            ? <>No node is reporting to the plane yet, so there is nothing to pause
-                or stop — but {traced.length} node{traced.length === 1 ? "" : "s"} have
-                traced here, and the shape they describe is below.</>
-            : <>No agents on the plane yet. Load an example fleet to see what this
-                looks like:</>}
+            ? <>none of yours reports to the plane yet — the map below is what the examples traced.</>
+            : <>connect one of yours, or look at an example first.</>}
         </div>
         {goneSel && <div className="mt-3"><DemoLeft nodeId={goneSel.node_id} at={demoLeftAt(goneSel)!} /></div>}
-        <ExampleFleet />
-        <SpawnGoverned switchToAdapter />
+        {/* one thing to do, then one way to look around; the live examples are
+            folded — four buttons of demos read as the product's own controls */}
+        <div className="flex flex-wrap items-center gap-2 mt-3">
+          <button data-testid="agents-connect" onClick={() => navigate("connect")}
+            style={btn({ color: C.bg, background: C.steel, borderColor: C.steel, fontSize: 12, fontWeight: 700,
+                         padding: "8px 14px" })}>
+            Connect your first agent →
+          </button>
+          <ExampleFleet compact />
+        </div>
+        <details className="mt-3" data-testid="live-examples">
+          <summary style={{ fontFamily: MONO, fontSize: 11, color: C.mut, cursor: "pointer" }}>
+            more examples — a live agent you can pause, a live tree
+          </summary>
+          <SpawnGoverned switchToAdapter />
+        </details>
         {topoData && traced.length > 0 && (
           <div className="mt-4">
             <TopologyGraph

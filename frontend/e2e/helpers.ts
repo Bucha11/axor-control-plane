@@ -174,3 +174,11 @@ export async function asFree(page: Page, ent: Record<string, unknown> = {}): Pro
     } });
   });
 }
+
+/** On an empty Agents page the live examples are folded: open them (once). */
+export async function openLiveExamples(page: import("@playwright/test").Page): Promise<void> {
+  const live = page.getByTestId("live-examples");
+  if (await live.count() && !(await live.evaluate((d) => (d as HTMLDetailsElement).open))) {
+    await live.locator("summary").click();
+  }
+}

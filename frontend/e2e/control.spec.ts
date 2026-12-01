@@ -5,7 +5,7 @@
 // axor-core IntentLoop + plane), the rest use a seeded node for determinism.
 import { expect, request, test } from "@playwright/test";
 import snapshotFixture from "./fixtures/reputation-snapshot.json" with { type: "json" };
-import { answerAsk, BACKEND, goHash, seedDegradedNode, seedNode, setConnection, uniqueNode } from "./helpers";
+import { answerAsk, BACKEND, goHash, openLiveExamples, seedDegradedNode, seedNode, setConnection, uniqueNode } from "./helpers";
 
 // With agents already on the plane the example tools are folded under one
 // line; with none they are open. Either way, open them.
@@ -13,6 +13,7 @@ async function openExamples(page: import("@playwright/test").Page): Promise<void
   const fold = page.getByRole("button", { name: "example agents ▾" });
   await page.getByText(/needs them wrapped in code/).waitFor();
   if (await fold.isVisible()) await fold.click();
+  await openLiveExamples(page);
 }
 
 test.describe("control", () => {
@@ -24,8 +25,8 @@ test.describe("control", () => {
     await expect(page.getByText(/live control of/)).toBeVisible();
     await expect(page.getByText(/needs them wrapped in code/)).toBeVisible();
     await openExamples(page);
-    await expect(page.getByRole("button", { name: "Load an example fleet" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Spawn a governed demo node/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Show an example" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Start a live example agent/ })).toBeVisible();
   });
 
   test("a live node is listed and its desired/reported state is shown", async ({ page, request }) => {
@@ -320,7 +321,7 @@ test.describe("control", () => {
     await setConnection(page, { mode: "proxy" });
     await goHash(page, "control");
     await openExamples(page);
-    await page.getByRole("button", { name: /Spawn a governed demo node/ }).click();
+    await page.getByRole("button", { name: /Start a live example agent/ }).click();
     // The proxy runs a real axor-core IntentLoop, uploads its trace and keeps a
     // PlaneClient heartbeating; the UI switches to adapter and lists it live.
     await expect(page.getByText(/governed-[0-9a-f]+/).first()).toBeVisible({ timeout: 30_000 });

@@ -194,7 +194,7 @@ test.describe("a failed read is said, never shown as empty (QA-231, QA-233, QA-2
     await goHash(page, "govern");
     await expect(page.getByTestId("read-failed")).toContainText("could not load the agents");
     await expect(page.getByText("No agents on the plane yet")).toHaveCount(0);
-    await expect(page.getByText("Load an example fleet")).toHaveCount(0);
+    await expect(page.getByText("Show an example")).toHaveCount(0);
     await page.unroute("**/v1/plane/fleet");
     await page.getByTestId("read-failed-retry").click();
     await expect(page.getByTestId("read-failed")).toHaveCount(0);
