@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 
 from axor_backend import incidents
-from axor_backend.examples import is_example_node, without_examples
+from axor_backend.examples import is_real_node, without_examples
 from axor_backend.routers.pair_api import PAIR_TTL, _mine, _person
 from axor_backend.routers.runs import SEARCH_SCAN
 
@@ -62,11 +62,18 @@ async def inbox(request: Request) -> dict:
                 for r in requests if r["status"] == "pending"][:MAX_ITEMS]
 
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
+    # what the workspace's own agents did: an example's or the demo node's
+    # incident is the product showing itself, not a decision waiting for anyone
     fresh = [i for i in items if i["status"] == "new" and i["kind"] in incidents.NEEDS_A_LOOK
-             and not is_example_node(str(i.get("node_id") or ""))]
+             and is_real_node(str(i.get("node_id") or ""))]
 
     keys = []
-    if _may_vouch(principal):
+    # a key nobody vouched for holds nothing back until something checks
+    # signatures: with no machine and no agent of the workspace's own, asking
+    # to vouch is noise on a first visit
+    checked = (await store.list_machines()
+               or any(is_real_node(n) for n in await store.all_reported()))
+    if checked and _may_vouch(principal):
         keys = [{"operator_id": k["operator_id"], "label": k["label"], "email": k["email"],
                  "created_ts": k["created_ts"]}
                 for k in await store.operator_keys_list()
