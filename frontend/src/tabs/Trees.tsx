@@ -57,12 +57,9 @@ function TreeList() {
       {trees.isError && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(trees.error as Error).message}</div>}
       {trees.isSuccess && rows.length === 0 && (
         <div data-testid="trees-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
-          no tree runs yet —{" "}
-          {building ? "build one above and run it on your machine" : (
-            <button data-testid="trees-empty-build" onClick={() => navigate("trees", { build: 1 })}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-                       fontSize: 12, color: C.steel }}>build one and run it on your machine →</button>
-          )}
+          {/* "New tree run" above is the one way in: a second link beside it
+              went to the same place */}
+          no tree runs yet — {building ? "build one above" : "New tree run"} and run it on your machine
         </div>
       )}
       {rows.length > 0 && (

@@ -161,7 +161,9 @@ test("Connect → coding and an empty Agent trees lead to the builder, not to YA
   await page.getByTestId("tree-builder-close").click();
   await expect(page.getByTestId("tree-builder")).toHaveCount(0);
   await expect(page.getByTestId("trees-empty")).not.toContainText("axor.tree.yaml");
-  await page.getByTestId("trees-empty-build").click();
+  // one way in: the empty list points at "New tree run", it is not a second button
+  await expect(page.getByTestId("trees-empty").getByRole("button")).toHaveCount(0);
+  await page.getByRole("button", { name: "New tree run" }).click();
   await expect(page.getByTestId("tree-builder")).toBeVisible();
 });
 
