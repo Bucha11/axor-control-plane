@@ -5,6 +5,44 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.13 — 2026-12-01
+
+### Added
+- **Agent trees from the console.** Agent trees → New tree run: a task, the
+  nodes (agent, model, how many, read-only or writing, what each takes), a
+  "planner → readers → implementer" preset, and Run on one of your machines —
+  `axor-wrap worker` (0.4.5) runs it there. The YAML is a "copy as file" fold.
+- **The proxy takes its policy from the plane.** With no `--config` /
+  `--manifests`, `axor-proxy` reads its tools and manifests with its own key
+  (`GET /v1/plane/{node}/policy`) and re-reads them (every 15 s,
+  `AXOR_POLICY_POLL_S`). Onboarding has nothing to download any more.
+- **A tool's new address needs an operator's signature.** Rules follow the plane
+  live; a changed or new tool address takes effect only when a trusted operator
+  key signed it (Policy → "Sign and approve"). Until then calls keep their old
+  address and a new tool is refused.
+- **Forms instead of hand-written config:** "Safe to ship?" tries a change per
+  tool; context health builds its file from a form; the license is a file you
+  drop; SAML metadata is fetched from the provider's URL; the skill's folder
+  fills the dry-run command; the Python, LangChain and Claude snippets are the
+  few lines they need, with their values filled in.
+
+### Changed
+- **Sign-in:** one main action (SSO and the reset are secondary), a password iOS
+  fills in works, "continue as a guest" where the plane has guests, and no
+  access-token option where people have accounts.
+- **A confirmed e-mail** is needed to invite people and to pay by card, where the
+  install can send the confirmation link.
+
+### Fixed
+- Two telemetry posts on a node's first report of a day no longer answer 500.
+- The plane keeps a reputation snapshot as axor-sentinel read it, so counts and
+  alerts see one spelling.
+
+### Upgrade
+- Migration 0043 (which job kinds a machine's worker runs) runs on start.
+- Trees from the console need `axor-wrap` 0.4.5 on the machine; an older worker
+  is not offered one.
+
 ## 0.7.12 — 2026-11-30
 
 The console as an installed phone app.
