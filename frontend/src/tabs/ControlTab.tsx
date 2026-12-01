@@ -18,7 +18,7 @@ import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
 import { isAdapter, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import Coach from "../components/Coach";
-import { incidentWhat } from "./Evidence";
+import { incidentWhat, useExamplesAsked } from "./Evidence";
 import Tooltip from "../components/Tooltip";
 import { isoDate, localTime, zoneOf } from "../time";
 import { FLEET_EXAMPLE, codingExampleOnly, fleetExampleOnly, isCodingSession } from "../components/CodingOnboarding";
@@ -182,6 +182,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
     mutationFn: () => api.spawnGovernedTree(),
     onSuccess: async () => {
       setErr(null);
+      useApp.getState().setExamplesAsked(true);
       if (switchToAdapter) connect("adapter");
       await qc.invalidateQueries({ queryKey: ["nodes"] });
       await qc.invalidateQueries({ queryKey: ["topology"] });
@@ -193,6 +194,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
     mutationFn: () => api.seedTreeRun(),
     onSuccess: async () => {
       setErr(null);
+      useApp.getState().setExamplesAsked(true);
       if (switchToAdapter) connect("adapter");
       await qc.invalidateQueries({ queryKey: ["nodes"] });
       await qc.invalidateQueries({ queryKey: ["topology"] });
@@ -205,6 +207,7 @@ function SpawnGoverned({ switchToAdapter }: { switchToAdapter?: boolean }) {
     mutationFn: () => api.spawnGoverned(),
     onSuccess: async () => {
       setErr(null);
+      useApp.getState().setExamplesAsked(true);
       if (switchToAdapter) connect("adapter");
       await qc.invalidateQueries({ queryKey: ["nodes"] });
       await qc.invalidateQueries({ queryKey: ["topology"] });
@@ -283,6 +286,7 @@ export function ExampleFleet({ compact = false }: { compact?: boolean }) {
     mutationFn: api.seedFleet,
     onSuccess: () => {
       unhide(false);
+      useApp.getState().setExamplesAsked(true);
       // "fleet" too: until it is read again the cards fell back to the seeding
       // time and the 24h totals to nothing, beside a feed of the run (QA-039)
       for (const key of ["nodes", "topology", "probe-report", "repair", "reputation", "fleet"]) {
@@ -457,7 +461,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   // counted as "not shown" (QA-370)
   const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
   // what each agent did that needs a look (the Incidents feed, newest first)
-  const incidentsQ = useQuery({ queryKey: ["incidents", "all"], queryFn: () => api.incidents({}),
+  const examples = useExamplesAsked();
+  const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
                                 refetchInterval: REFETCH_MS });
   const lookOf = new Map<string, { label: string; more: number }>();
   for (const i of incidentsQ.data?.items ?? []) {
