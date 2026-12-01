@@ -51,6 +51,9 @@ class Claims:
     # the identity service has seen proof the address is theirs (a provider
     # vouched, or a mailed link was followed). Absent in older tokens: False.
     email_verified: bool = False
+    # the identity service mails links that confirm an address, so an
+    # unconfirmed one can be confirmed. Absent in older tokens: False.
+    email_confirmable: bool = False
     # the sign-in (refresh-token family) and the membership epoch it was issued
     # at — what the revocation feed is checked against. Absent in older tokens.
     session_id: str | None = None
@@ -63,6 +66,7 @@ class Claims:
                        org=payload["org"], role=payload["role"],
                        tier=payload["tier"],
                        email_verified=payload.get("evf") is True,
+                       email_confirmable=payload.get("evc") is True,
                        session_id=payload.get("sid") if isinstance(payload.get("sid"), str)
                        else None,
                        epoch=payload.get("ep") if isinstance(payload.get("ep"), int) else 0)

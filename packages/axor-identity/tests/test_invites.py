@@ -6,6 +6,7 @@ from __future__ import annotations
 import pathlib
 
 import httpx
+import jwt
 import pytest
 from axor_identity.app import create_app
 from axor_identity.keys import generate_pem, load_signing_key
@@ -105,3 +106,69 @@ async def test_bound_to_an_address_revocable_and_admin_only(client: httpx.AsyncC
                               headers=_h(sam))).status_code == 403
     assert (await client.post("/v1/orgs/org_acme/invites", json={"role": "owner"},
                               headers=_h(owner))).status_code == 422
+
+
+class _Outbox:
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def send(self, to: str, subject: str, body: str) -> None:
+        self.sent.append(to)
+
+
+@pytest.fixture
+async def mailing(tmp_path: pathlib.Path):  # noqa: ANN201
+    # an install that mails links, so an address can be confirmed
+    app = create_app(f"sqlite+aiosqlite:///{tmp_path}/m.db",
+                     signing_key=load_signing_key(generate_pem(), kid="k"), signup="closed",
+                     public_url="https://cp.example.com/identity", providers={},
+                     mailer=_Outbox())
+    async with app.router.lifespan_context(app), httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://identity.io") as c:
+        yield c
+
+
+async def test_an_unconfirmed_inviter_is_asked_to_confirm_first(
+        mailing: httpx.AsyncClient) -> None:
+    owner = await _owner(mailing)
+    # the token tells the control plane the address can be confirmed here
+    assert jwt.decode(owner["access_token"], options={"verify_signature": False})["evc"] is True
+    r = await mailing.post("/v1/orgs/org_acme/invites", json={"role": "member"},
+                           headers=_h(owner))
+    assert r.status_code == 403 and "confirm your e-mail" in r.json()["detail"]
+    store = mailing._transport.app.state.store  # type: ignore[attr-defined]
+    await store.mark_verified("usr_owner")
+    r = await mailing.post("/v1/orgs/org_acme/invites", json={"role": "member"},
+                           headers=_h(owner))
+    assert r.status_code == 201, r.text
+
+
+async def test_where_no_mail_goes_out_nobody_is_asked_to_confirm(
+        client: httpx.AsyncClient) -> None:
+    # nobody could confirm on this install (no mail), so the unconfirmed owner invites
+    owner = await _owner(client)
+    assert (await client.get("/v1/email")).json() == {"available": False}
+    assert jwt.decode(owner["access_token"], options={"verify_signature": False})["evc"] is False
+    r = await client.post("/v1/orgs/org_acme/invites", json={"role": "member"},
+                          headers=_h(owner))
+    assert r.status_code == 201, r.text
+
+
+async def test_the_identity_provider_still_provisions_people(
+        mailing: httpx.AsyncClient) -> None:
+    # SCIM members are provisioned, not invited by a person: their addresses
+    # come vouched for, and nothing in provisioning asks for a confirmation
+    owner = await _owner(mailing)
+    store = mailing._transport.app.state.store  # type: ignore[attr-defined]
+    await store.set_org_tier("org_acme", "business", "2999-01-01")
+    scim = (await mailing.post("/v1/orgs/org_acme/scim/token", headers=_h(owner))).json()
+    assert (await mailing.post("/v1/orgs/org_acme/invites", json={"role": "member"},
+                               headers=_h(owner))).status_code == 403
+    # the workspace's domain is the owner's once their address is confirmed
+    await store.mark_verified("usr_owner")
+    r = await mailing.post("/scim/v2/Users", json={"userName": "anna@acme.io", "active": True},
+                           headers={"Authorization": f"Bearer {scim['token']}",
+                                    "Content-Type": "application/scim+json"})
+    assert r.status_code == 201, r.text
+    anna = await store.get_user_by_email("anna@acme.io")
+    assert anna["email_verified"] and await store.role_in_org(anna["user_id"], "org_acme")

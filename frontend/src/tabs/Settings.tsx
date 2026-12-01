@@ -69,19 +69,27 @@ const INPUT_STYLE = {
 // The signed-in human's organization: which orgs they belong to (from the
 // identity service's /v1/me, which also proves the session is still live) and,
 // for an admin, adding an existing user to the active org.
+/** The signed-in address is not confirmed, and could be: the identity
+ * service sends mail. Inviting and paying by card wait for it. */
+export function useUnconfirmed(enabled = true): boolean {
+  const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled });
+  const [canMail, setCanMail] = useState(false);
+  useEffect(() => { if (enabled) void emailAvailable().then(setCanMail); }, [enabled]);
+  return canMail && me.data?.user.email_verified === false;
+}
+
 /** "Address not confirmed · resend" — shown only while it is not, and only
  * where the identity service sends mail. */
-function EmailStatus() {
-  const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe });
-  const [canMail, setCanMail] = useState(false);
-  useEffect(() => { void emailAvailable().then(setCanMail); }, []);
+export function EmailStatus({ text = "e-mail not confirmed — confirm it to invite people, pay by card and get alert mail",
+  testId = "email-unverified" }: { text?: string; testId?: string } = {}) {
+  const unconfirmed = useUnconfirmed();
   const resend = useMutation({ mutationFn: () => api.resendVerification(here()) });
   const resendOnce = useOneAtATime(resend);  // a double-click sent two links (QA-069)
-  if (!canMail || me.data?.user.email_verified !== false) return null;
+  if (!unconfirmed) return null;
   return (
-    <div className="flex items-center gap-2 mb-2 flex-wrap" data-testid="email-unverified"
+    <div className="flex items-center gap-2 mb-2 flex-wrap" data-testid={testId}
       style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
-      e-mail not confirmed — alert mail goes only to a confirmed address
+      {text}
       {resend.isSuccess ? (
         <span style={{ color: C.green }}>· link sent to {resend.data.sent_to}</span>
       ) : (
@@ -698,6 +706,9 @@ const inviteUrl = (token: string) =>
  * install sends mail. */
 function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const qc = useQueryClient();
+  // an invitation goes out in this person's name: identity asks for a
+  // confirmed address first, so the form waits for it too
+  const unconfirmed = useUnconfirmed(isAdmin);
   // while an invite waits, whoever accepts it shows up here by themselves —
   // asked again every 15 s and when the page is back in view (QA-067)
   const invites = useQuery({ queryKey: ["org-invites", orgId], queryFn: () => api.orgInvites(orgId),
@@ -831,6 +842,12 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       )}
       {isAdmin && (
         <>
+          {unconfirmed ? (
+            // the account above already offers the link: one "resend" on the page
+            <div data-testid="invite-confirm-first" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
+              confirm your e-mail to invite people — the link is in your inbox, or send it again under your account above
+            </div>
+          ) : (
           <form onSubmit={(e) => {
             e.preventDefault();
             if (needsSeat) { setOffer(true); return; }
@@ -849,7 +866,8 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
               {invite.isPending ? "…" : "invite"}
             </button>
           </form>
-          {seatNote && (
+          )}
+          {seatNote && !unconfirmed && (
             <div data-testid="invite-seat-note" className="mt-1"
               style={{ fontSize: 10.5, color: seatNote.warn ? C.amber : C.dim, lineHeight: 1.6 }}>
               {seatNote.text}

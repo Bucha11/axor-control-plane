@@ -94,6 +94,14 @@ async function af(path: string, init: RequestInit = {}, retried = false): Promis
   // not accepted) refreshes, above.
   // only for something the user DID: a panel's background read that needs an
   // account shows that inline, it does not throw a sign-up in their face
+  // The one 403 a fresh token can change: the address was confirmed (maybe on
+  // another device) after this access token was issued — it still says "not
+  // confirmed" for up to its lifetime. Refresh once and ask again.
+  if (resp.status === 403 && !retried && token && !token.startsWith("gs_")
+      && /confirm your e-mail address first/.test(await resp.clone().text().catch(() => ""))
+      && (await refreshSession(token))) {
+    return af(path, init, true);
+  }
   if (resp.status === 403 && (init.method ?? "GET").toUpperCase() !== "GET") {
     noteAccountRequired(resp);
   }

@@ -248,6 +248,28 @@ test.describe("settings (QA, 0.7.2)", () => {
     expect(resends).toBe(1);
   });
 
+  test("an unconfirmed address is asked to confirm before inviting, with the link to send again", async ({ page }) => {
+    await signInAsOwner(page);
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+      user: { ...SESSION.user, email_verified: false }, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+    await page.route("**/identity/v1/email", (r) => r.fulfill({ json: { available: true } }));
+    await page.route("**/identity/v1/email/verify/send", (r) => r.fulfill({ json: { sent_to: "ada@acme.io" } }));
+    await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
+      { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] } }));
+    await page.route("**/identity/v1/orgs/org_1/invites", (r) => r.fulfill({ json: { invites: [] } }));
+    await logIn(page);
+    const ask = page.getByTestId("invite-confirm-first");
+    await expect(ask).toContainText("confirm your e-mail to invite people");
+    await expect(page.getByLabel("invite email")).toHaveCount(0);
+    // one "resend" on the page: the account's, which says what confirming unlocks
+    const account = page.getByTestId("email-unverified");
+    await expect(account).toContainText("confirm it to invite people, pay by card and get alert mail");
+    await account.getByRole("button", { name: "resend link" }).click();
+    await expect(account).toContainText("link sent to ada@acme.io");
+    await expect(page.getByRole("button", { name: "resend link" })).toHaveCount(0);
+  });
+
   test("a guest's Settings asks for nothing a guest cannot have; after log-in it asks with the new token (QA-049)", async ({ page }) => {
     await page.route("**/v1/auth/status", (r) => {
       const bearer = r.request().headers()["authorization"] ?? "";

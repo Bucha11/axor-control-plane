@@ -21,6 +21,7 @@ import { ADDS, CARD, lostOnMove, quotes, RUNG_NAME, type Rung } from "../quote";
 import { openCheckout, paddlePrice } from "../paddle";
 import { isGuestToken, useApp } from "../store";
 import { goSignIn } from "../components/SignIn";
+import { EmailStatus, useUnconfirmed } from "./Settings";
 
 // A feature is either shipping today or on the roadmap. We mark the difference
 // explicitly rather than listing aspirational capabilities as if they exist — a
@@ -333,6 +334,9 @@ export default function Pricing() {
   const owner = useHasScopeKnown()("admin");
   const ownerKnown = useQuery({ queryKey: ["auth-status", token], queryFn: api.authStatus }).data !== undefined;
   const signedIn = !!email;
+  // a card payment is made in the owner's name: the plane asks for a
+  // confirmed address first, so the card waits for it too
+  const unconfirmed = useUnconfirmed(signedIn);
   // The plan in force, and whether it is paid by card here: then another rung
   // is a change of that subscription, not a second one bought beside it
   // (QA-131), and the rung in force is not offered again (QA-157).
@@ -408,10 +412,12 @@ export default function Pricing() {
     const notOwners = !!price && signedIn && status.data !== undefined && !owner;
     // self-hosted: what the install still needs before it can buy by card (SH-5)
     const blocker = selfHosted ? status.data?.card_checkout_blocker ?? null : null;
-    const card = price && org && !blocker && !inForce && !notOwners ? { price, org } : undefined;
+    const confirmFirst = !!price && !!org && !blocker && !inForce && !notOwners && unconfirmed;
+    const card = price && org && !blocker && !inForce && !notOwners && !confirmFirst
+      ? { price, org } : undefined;
     const switchTo = card && byCard && rung ? rung : undefined;
     const account = !!price && !!rung && !org && !signedIn && !selfHosted;
-    return { price, rung, inForce, notOwners, blocker, card, switchTo, account };
+    return { price, rung, inForce, notOwners, blocker, card, switchTo, account, confirmFirst };
   };
   const checkout = (card: { price: string; org: string }) => {
     setPayNote(null);
@@ -510,7 +516,7 @@ export default function Pricing() {
           const meta = KIND_META[t.kind];
           const o = cta ? undefined : offer(t);
           const { price, rung, inForce = false, notOwners = false, blocker = null, card, switchTo,
-                  account = false } = o ?? {};
+                  account = false, confirmFirst = false } = o ?? {};
           // a card plan with nobody to license it to on a self-hosted install:
           // the note says what is missing, and there is nothing to click
           const noWay = !!price && !org && selfHosted;
@@ -631,7 +637,12 @@ export default function Pricing() {
                   {inForce ? "your plan" : "the workspace owner chooses the plan"}
                 </div>
               )}
-              {!(inForce || notOwners || noWay) && <a
+              {confirmFirst && (
+                <div style={{ marginTop: 8 }}>
+                  <EmailStatus text="confirm your e-mail to pay by card" testId="card-confirm-first" />
+                </div>
+              )}
+              {!(inForce || notOwners || noWay || confirmFirst) && <a
                 // card checkout is not an e-mail: the address is this page's
                 href={cta ? `#/${cta.route}` : account ? `#/signin?next=${encodeURIComponent(`pricing?for=${journey}&buy=${rung}`)}`
                   : card ? `#/pricing?for=${journey}` : ctaHref(t)}

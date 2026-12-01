@@ -108,3 +108,9 @@ hour; following it sets the password, verifies the address and revokes every
 open session. Links open `return_to` (same rules as sign-in) with
 `?axor_verify=` / `?axor_reset=`; one link per purpose is live at a time, and
 at most one is sent a minute.
+
+Where mail is sent, an unconfirmed address cannot invite anyone (403, "confirm
+your e-mail address first"), and the access token's `evc` claim tells the
+control plane it may ask the same before a card checkout or a plan change.
+Without mail nobody could confirm, so neither is asked. Members a provider
+signs in or provisions (SSO, SCIM) are not invited, and are not affected.
