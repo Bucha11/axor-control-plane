@@ -153,7 +153,7 @@ test.describe("settings", () => {
     // the paid-plan estimate called Team's $299 base "so far this month" with nothing used
     await page.route("**/v1/license/status", (r) => r.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({ active: false, vendor_key_configured: true, licensed_to: "Acme",
-                             auto_renewal: true, usage_reporting: false, hosted: true }) }));
+                             auto_renewal: true, usage_reporting: false, hosted: false }) }));
     await page.route("**/v1/license/billing", (r) => r.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({
         plan: { tier: "community", licensed: false, organization: null, expires_at: null, base: "$0.00",
@@ -479,13 +479,28 @@ test("the audit trail: who did what to which agent; its export is the Business p
 });
 
 test("on the hosted plane, a card plan has nothing to paste (QA-139)", async ({ page }) => {
+  // there is no file on the hosted plane: a plan bought by card installs itself,
+  // so the drop zone and the paste box were a dead end — the plan is named instead
   await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
     active: true, vendor_key_configured: true, hosted: true, auto_renewal: true,
     licensed_to: "org_acme", workspace_tier: "coding", expires_at: "2999-01-01" } }));
   await goHash(page, "settings?tab=workspace");
-  // an active license opens the fold by itself
-  await expect(page.getByText(/installed and renewed by itself — there is nothing to/)).toBeVisible();
-  await expect(page.getByText(/nothing calls us/)).toHaveCount(0);
+  await expect(page.getByTestId("license-hosted")).toHaveText("your plan: coding · change it in Pricing");
+  await expect(page.getByTestId("license-fold")).toHaveCount(0);
+  await expect(page.getByTestId("license-drop")).toHaveCount(0);
+  await expect(page.getByText("LICENSE · the file you were sent")).toHaveCount(0);
+  await page.getByTestId("license-hosted").getByRole("button", { name: "Pricing" }).click();
+  await expect(page).toHaveURL(/#\/?pricing/);
+});
+
+test("a self-hosted plane keeps the license file: dropped or pasted", async ({ page }) => {
+  await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
+    active: false, vendor_key_configured: true, hosted: false, auto_renewal: false } }));
+  await goHash(page, "settings?tab=workspace");
+  await expect(page.getByText("LICENSE · the file you were sent")).toBeVisible();
+  await page.getByTestId("license-fold").locator("summary").click();
+  await expect(page.getByTestId("license-drop")).toBeVisible();
+  await expect(page.getByTestId("license-hosted")).toHaveCount(0);
 });
 
 test("self-hosted, paid with the page closed: Settings fetches the license now (SH-3)", async ({ page }) => {

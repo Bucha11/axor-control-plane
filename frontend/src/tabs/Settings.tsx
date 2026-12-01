@@ -1343,9 +1343,22 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             {/* web push to this browser (docs/push-v0.1.md) */}
             <PushSettings />
           </Section>
-          {/* a guest has no license to paste; a signed-in workspace does — the
-              file the vendor sent after an upgrade is applied here */}
-          {(!authStatus.data?.guest || licenseStatus.data?.active) && authStatus.data?.authenticated !== false
+          {/* the vendor's hosted plane: a plan is bought by card and installs
+              itself — there is no file to paste, only the plan to name */}
+          {licenseStatus.data?.hosted && !authStatus.data?.guest && authStatus.data?.authenticated !== false && (
+            <div data-testid="license-hosted" className="mb-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+              your plan: {licenseStatus.data.active ? licenseStatus.data.workspace_tier : "free"} · change it in{" "}
+              <button onClick={() => navigate("pricing")}
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                Pricing
+              </button>
+            </div>
+          )}
+          {/* a guest has no license to paste; a signed-in self-hosted workspace
+              does — the file the vendor sent after an upgrade is applied here.
+              Only a plane that SAID it is self-hosted (QA-301) */}
+          {licenseStatus.data?.hosted === false
+            && (!authStatus.data?.guest || licenseStatus.data?.active) && authStatus.data?.authenticated !== false
             && <Section title="LICENSE · the file you were sent">
             <details data-testid="license-fold" open={!!licenseStatus.data?.active || !!licenseStatus.data?.expired || undefined}>
               <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
@@ -1356,12 +1369,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               </summary>
               <div className="mt-3">
         <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 10 }}>
-          {/* on the hosted plane a card plan installs itself (QA-139) */}
-          {licenseStatus.data?.hosted
-            ? <>A plan bought here by card is installed and renewed by itself — there is nothing to
-              paste. Paste a license file only if you were sent one (a contracted plan). When it
-              expires the paid features turn read-only; what gets blocked never depends on a license.</>
-            : licenseStatus.data?.auto_renewal
+          {licenseStatus.data?.auto_renewal
             ? <>A plan bought on the pricing page by card is fetched by this install after the payment
               and renewed by itself every period — there is nothing to paste. Paste a license file only
               if you were sent one (a contracted or air-gapped plan). It is checked here, offline. When
