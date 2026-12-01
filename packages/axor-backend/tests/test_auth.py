@@ -55,6 +55,8 @@ async def test_enabled_blocks_unauthenticated(secured: httpx.AsyncClient) -> Non
     assert (await secured.get("/v1/healthz")).status_code == 200
     status = (await secured.get("/v1/auth/status")).json()
     assert status["auth_enabled"] is True and status["authenticated"] is False
+    # no identity service here: the operator token is the only way in
+    assert status["accounts"] is False
 
 
 # ── master token ──────────────────────────────────────────────────────────────

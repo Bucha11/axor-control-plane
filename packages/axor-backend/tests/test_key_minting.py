@@ -241,5 +241,5 @@ class TestAuthStatusIsNotASilentOracle:
             r = await client.get("/v1/auth/status")
         assert r.json() == {"auth_enabled": True, "authenticated": False,
                             "scopes": [], "guest_sessions": False, "guest": False,
-                            "operator": False}
+                            "operator": False, "accounts": False}
         assert caplog.records == []
