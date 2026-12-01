@@ -126,7 +126,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const [task, setTask] = useState("");
   const [rows, setRows] = useState<Row[]>([row({})]);
   const [copied, setCopied] = useState(false);
-  const pick = useMachinePick("tree_run");
+  const pick = useMachinePick("tree_run", "optional");
   const machine = pick.machine;
   const scopes = useScopes();
   const mayRun = !scopes || scopes.length === 0 || scopes.includes("operate");
@@ -135,7 +135,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const spec = toSpec(task, rows);
   const families = new Set(rows.map((r) => r.agent));
   const queue = useMutation({
-    mutationFn: () => api.queueTreeRun(machine!.machine_id, spec),
+    mutationFn: () => api.queueTreeRun(machine!.machine_id, { ...spec, ...(pick.repo ? { repo: pick.repo.path } : {}) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);

@@ -13,7 +13,8 @@ async function machines(page: Page, list: unknown[]) {
 
 test("Run queues the eval on your machine, and the page follows it to the report", async ({ page }) => {
   await machines(page, [
-    MINE,
+    { ...MINE, jobs: ["skill_eval"], repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: [] },
+                                             { path: "/home/ada/src/web", label: "acme/web", skills: [] }] },
     { ...MINE, machine_id: "m-bob", host: "bob-laptop", yours: false },        // someone else's
     { ...MINE, machine_id: "m-old", host: "old-laptop", online: false },        // gone quiet
   ]);
@@ -40,6 +41,8 @@ test("Run queues the eval on your machine, and the page follows it to the report
   await expect(page.getByTestId("eval-machine-m-old")).toContainText("the laptop is asleep or off");
   await expect(page.getByTestId("eval-setup-cmd")).toHaveCount(0);   // nothing to copy
 
+  await expect(page.getByTestId("eval-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
+  await page.getByTestId("eval-repo").selectOption({ label: "acme/web" });
   await page.getByTestId("eval-skill").fill("./.claude/skills/changelog");
   await page.getByTestId("eval-trials").fill("3");
   // a double-click queues one job (the QA-045/087/101 sweep)
@@ -48,7 +51,8 @@ test("Run queues the eval on your machine, and the page follows it to the report
   expect(queued.length).toBe(1);
   expect(queued[0]).toEqual({ machine_id: "m-laptop", kind: "skill_eval", spec: {
     skills: ["./.claude/skills/changelog"], agent: "claude-code", trials: 3,
-    tasks: [{ name: "task-1", prompt: "fix the failing test in tests/", check: "python -m pytest -q" }] } });
+    tasks: [{ name: "task-1", prompt: "fix the failing test in tests/", check: "python -m pytest -q" }],
+    repo: "/home/ada/src/web" } });
   await expect(page.getByTestId("eval-job-job-1")).toContainText("waiting for the machine");
 
   jobs = [job({ state: "running", progress: { done: 2, total: 6, solved: 1 } })];

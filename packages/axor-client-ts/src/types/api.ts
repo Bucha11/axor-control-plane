@@ -1009,6 +1009,8 @@ export interface MachineRepo { path: string; label: string; skills: string[] }
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
+  /** one of the machine's reported repository paths; none: the one it was connected in */
+  repo?: string;
   tasks: { name?: string; prompt: string; check: string }[];
 }
 
@@ -1017,7 +1019,11 @@ export interface TreeNodeSpec {
   agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
 }
-export interface TreeRunSpec { task: string; nodes: Record<string, TreeNodeSpec> }
+export interface TreeRunSpec {
+  task: string; nodes: Record<string, TreeNodeSpec>;
+  /** one of the machine's reported repository paths; none: the one it was connected in */
+  repo?: string;
+}
 
 /** a context health check: in one of the machine's repositories (none: its worker's own) */
 export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }

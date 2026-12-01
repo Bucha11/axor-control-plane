@@ -167,12 +167,13 @@ function HowToRun() {
   const trials = /^\d{1,2}$/.test(trialsText.trim()) && Number(trialsText) >= 1 && Number(trialsText) <= 50
     ? Number(trialsText) : null;
   // your laptops (a guest has none: the plane refuses them the list, QA-042)
-  const pick = useMachinePick("skill_eval");
+  const pick = useMachinePick("skill_eval", "optional");
   const machine = pick.machine;
   const agent = machine?.agents.includes("claude-code") ? "claude-code" : machine?.agents[0] ?? "claude-code";
   const queue = useMutation({
     mutationFn: () => api.queueSkillEval(machine!.machine_id, {
-      skills: [skill], agent, trials: trials!, tasks: [{ name: "task-1", prompt, check: checkCmd }] }),
+      skills: [skill], agent, trials: trials!, tasks: [{ name: "task-1", prompt, check: checkCmd }],
+      ...(pick.repo ? { repo: pick.repo.path } : {}) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);
