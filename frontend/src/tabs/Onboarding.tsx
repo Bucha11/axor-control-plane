@@ -14,6 +14,7 @@ import { ConnectionMode, useApp, type ToolKlass } from "../store";
 import { C, MONO, btn } from "../theme";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
+import SetupOnLaptop from "../components/SetupOnLaptop";
 import { useWorkStarted } from "../workStarted";
 
 interface Tool {
@@ -209,7 +210,7 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
         <WaySwitch way={way} setWay={setWay} />
-        <AdapterOnboarding />
+        <SetupOnLaptop for="production" testId="prod-setup"><AdapterOnboarding /></SetupOnLaptop>
       </div>
     );
   }
@@ -217,8 +218,10 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
         <WaySwitch way={way} setWay={setWay} />
-        <ProxyModes onWrap={() => setWay("code")} initial={proxyMode
-          ?? (initial === "proxy" ? "test" : stored(PROXY_MODE_KEY, ["guard", "test"] as const) ?? "guard")} />
+        <SetupOnLaptop for="production" testId="prod-setup">
+          <ProxyModes onWrap={() => setWay("code")} initial={proxyMode
+            ?? (initial === "proxy" ? "test" : stored(PROXY_MODE_KEY, ["guard", "test"] as const) ?? "guard")} />
+        </SetupOnLaptop>
       </div>
     );
   }

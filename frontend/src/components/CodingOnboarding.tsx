@@ -18,6 +18,7 @@ import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
 import { setupCommand } from "./SetupCommand";
+import SetupOnLaptop, { useOnPhone } from "./SetupOnLaptop";
 import { useCanAdmin } from "../team";
 
 type Agent = "claude-code" | "codex";
@@ -94,6 +95,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
     onSuccess: (k) => setKey(k.secret),
   });
   const mintOnce = useOneAtATime(mint);
+  const phone = useOnPhone();
   // the role as stored, not as this access token remembers it
   const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled: !!email, retry: false });
   const myRole = me.data?.memberships.find((m) => m.org_id === me.data?.active_org)?.role ?? me.data?.role;
@@ -204,6 +206,9 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
             </button>
           </div>
         </div>
+      ) : phone ? (
+        // nobody copies a command and a key from a phone
+        <SetupOnLaptop for="coding" testId="coding-setup" />
       ) : (
         <>
           <Block id="connect" copied={copied} onCopy={copy} text={connectCmd} unready={needsKey && !key} />
@@ -257,9 +262,11 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           {AGENTS.find((x) => x.id === a)!.label}: {AGENTS.find((x) => x.id === a)!.note}
         </div>
       ))}
-      <div data-testid="coding-after" style={{ ...hint, marginTop: 6 }}>
-        that is the last command: sessions, trees, checks and skills then run from this console, phone included.
-      </div>
+      {!phone && (
+        <div data-testid="coding-after" style={{ ...hint, marginTop: 6 }}>
+          that is the last command: sessions, trees, checks and skills then run from this console, phone included.
+        </div>
+      )}
 
       {step(3, "START A SESSION")}
       <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5 }}>

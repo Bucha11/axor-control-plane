@@ -8,7 +8,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Machine } from "../api";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
-import SetupCommand from "./SetupCommand";
+import SetupOnLaptop from "./SetupOnLaptop";
 
 /** Whether a job of this kind may go to the machine now. */
 function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
@@ -56,7 +56,7 @@ export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
     return (
       <div data-testid={`${testid}-no-machine`}>
         <div style={{ ...small, marginBottom: 6, lineHeight: 1.6 }}>no laptop of yours is connected yet</div>
-        <SetupCommand testId={`${testid}-setup`} />
+        <SetupOnLaptop for="coding" testId={`${testid}-setup`} />
       </div>
     );
   }

@@ -32,6 +32,7 @@ import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
 import { setupCommand } from "../components/SetupCommand";
+import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -2216,6 +2217,7 @@ function MyKeys() {
     onSuccess: (r) => { setMade({ secret: r.secret, keyId: r.key_id }); void qc.invalidateQueries({ queryKey: ["my-keys"] }); },
   });
   const mintOnce = useOneAtATime(mint);
+  const phone = useOnPhone();
   const revoke = useMutation({
     mutationFn: api.revokeMyKey,
     onSuccess: (_r, keyId) => {
@@ -2226,7 +2228,8 @@ function MyKeys() {
   return (
     <div data-testid="my-keys" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
       <div style={{ marginBottom: 8 }}>A key for your machine, with what your role can do: your agents report, and you see and steer them.</div>
-      {secret ? (
+      {/* a key is made where it is put to use: on the computer */}
+      {phone ? <div style={{ marginBottom: 8 }}><SetupOnLaptop for="coding" testId="my-key-setup" /></div> : secret ? (
         <>
           <pre data-testid="my-key-connect" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
             padding: "8px 10px", margin: "0 0 4px", color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
@@ -2283,6 +2286,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
     },
   });
   const mintOnce = useOneAtATime(mint);
+  const phone = useOnPhone();
   const revoke = useMutation({
     mutationFn: (keyId: string) => api.revokeKey(keyId),
     onSuccess: (_r, keyId) => {
@@ -2295,12 +2299,14 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
   if (authStatus.data && !authStatus.data.auth_enabled) {
     return (
       <div data-testid="keys-open" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
-        This plane is open — no key needed. A developer's machine:
+        This plane is open — no key needed.{phone ? <div className="mt-2"><SetupOnLaptop for="coding" testId="keys-setup" /></div> : <>
+        {" "}A developer's machine:
         <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text,
           whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
           {setupCommand(null, false, signedKeys.flags)}
         </pre>
         <div style={{ marginTop: 8 }}>A production agent's process: <span style={{ color: C.text }}>AXOR_PLANE_URL={PLANE_URL}</span></div>
+        </>}
       </div>
     );
   }
@@ -2329,6 +2335,8 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
     : "";
   return (
     <div data-testid="agent-keys">
+      {/* a key is made where it is put to use: on the computer; its list stays */}
+      {phone ? <div className="mb-3"><SetupOnLaptop for={journey === "production" ? "production" : "coding"} testId="agent-keys-setup" /></div> : <>
       <div className="flex gap-2 flex-wrap mb-2">
         {presets.map((x) => (
           <button key={x.id} onClick={() => { setPreset(x.id); setScopes(x.scopes); setMinted(null); }}
@@ -2372,6 +2380,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
           <pre style={{ margin: 0, fontFamily: MONO, fontSize: 10.5, color: C.green, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{env}</pre>
         </div>
       )}
+      </>}
       {(keys.data ?? []).map((k) => (
         <div key={k.key_id} className="flex items-center gap-2 py-1">
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.text }}>{k.key_id}</span>

@@ -341,3 +341,64 @@ test("no agents yet: one thing to do, one example to look at, the live demos fol
   await page.getByTestId("agents-connect").click();
   await expect(page).toHaveURL(/#\/connect/);
 });
+
+// Nobody copies an install command or a key from a phone: where a page sets up
+// a laptop or an agent, a phone gets one line and a link sent to the computer.
+const SETUP_PAGES: [string, "coding" | "production"][] = [
+  ["connect?for=coding", "coding"], ["sessions", "coding"], ["sessions/new", "coding"],
+  ["settings?tab=connect", "coding"], ["trees?build=1", "coding"],
+  ["connect?for=production&how=code", "production"], ["connect?for=production&how=guard", "production"],
+];
+
+test.describe("setting up, on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  });
+
+  test("no command block: the Connect link is sent to the computer", async ({ page }) => {
+    await page.addInitScript(() => {
+      const sent: string[] = [];
+      (window as unknown as { shared: string[] }).shared = sent;
+      Object.defineProperty(navigator, "share", { configurable: true,
+        value: (d: ShareData) => { sent.push(String(d.url)); return Promise.resolve(); } });
+    });
+    for (const [route, side] of SETUP_PAGES) {
+      await goHash(page, route);
+      const send = page.getByTestId("send-to-computer").first();
+      await expect(send, route).toBeVisible();
+      await expect(page.locator("pre:visible"), route).toHaveCount(0);
+      await expect(page.getByText(/axor-wrap connect|uv tool install|pip install/), route).toHaveCount(0);
+      await send.click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared.at(-1)), route)
+        .toBe(`http://localhost:5173/#/connect?for=${side}`);
+    }
+  });
+
+  test("without a share sheet the link is copied, and says so", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+    });
+    await goHash(page, "connect?for=coding");
+    await page.getByTestId("send-to-computer").click();
+    await expect(page.getByText("link copied")).toBeVisible();
+  });
+});
+
+test.describe("setting up, on a computer", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("the commands are still there", async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+    for (const [route] of SETUP_PAGES) {
+      await goHash(page, route);
+      await expect(page.locator("pre:visible").first(), route).toBeVisible();
+      await expect(page.getByTestId("send-to-computer"), route).toHaveCount(0);
+    }
+  });
+});
