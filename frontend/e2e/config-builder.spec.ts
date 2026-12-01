@@ -4,7 +4,7 @@
 // each, and the builder emits a replayable config. When the backend lacks the
 // wrap extra, the builder shows an honest "engine not installed" panel instead.
 import { expect, test } from "@playwright/test";
-import { goHash } from "./helpers";
+import { BACKEND, goHash } from "./helpers";
 
 const AGENT_PY = [
   "from langchain_core.tools import tool",
@@ -278,6 +278,24 @@ test.describe("config builder", () => {
     const reading = page.getByTestId("policy-reading");
     await expect(reading).toContainText("Only to boss@corp.example — any other value is refused.");
     await expect(reading).toContainText("there is no approval from this plane");
+  });
+
+  test("opening a config file lands on the form, the JSON stays opt-in", async ({ page, request }) => {
+    // the workspace's policy read first: a read landing after the file would start the list again from it
+    await Promise.all([
+      page.waitForResponse((r) => r.url().endsWith("/v1/policy") && r.request().method() === "GET"),
+      goHash(page, "config-builder"),
+    ]);
+    await page.getByTestId("config-import").setInputFiles({
+      name: "axor.config.json", mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify({ version: "axor-config/1", default: "DENY",
+        sinks: { send_email: { consequence_class: "EXPORT" } } })),
+    });
+    await expect(page.getByTestId("policy-tool-send_email")).toBeVisible();
+    await expect(page.getByLabel("the config, as JSON")).toHaveCount(0);
+    await page.getByTestId("config-split").click();
+    await expect(page.getByLabel("the config, as JSON")).toHaveValue(/"send_email": \{/);
+    await request.put(`${BACKEND}/v1/policy`, { data: { tools: {} } });
   });
 
   test("the config beside the form: a click shows where, a hand edit comes back", async ({ page }) => {

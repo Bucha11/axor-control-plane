@@ -152,6 +152,10 @@ _MAIL_GAP = 60
 _INVITE_TTL = 7 * 24 * 3600
 
 
+class MetadataURLBody(BaseModel):
+    url: str = Field(max_length=2000)
+
+
 class SSOBody(BaseModel):
     protocol: str = "oidc"                 # oidc | saml
     # OpenID Connect: the provider and this app's client there
@@ -1159,6 +1163,24 @@ def create_app(database_url: str | None = None, *,
         await _on_trail(org_id, "sso_set", issuer, **_by(caller), protocol="oidc",
                         domains=domains, enforce=body.enforce, default_role=body.default_role)
         return _sso_view(org_id, await store.get_sso(org_id), provable)
+
+    @app.post("/v1/orgs/{org_id}/sso/saml-metadata")
+    async def fetch_saml_metadata(org_id: str, body: MetadataURLBody,
+                                  caller: Claims = Depends(_member)) -> dict:
+        """The provider's metadata from its URL, to fill the form with; nothing
+        is saved. Its admin only, on the plan single sign-on is on: this
+        service dials the address (saml.fetch_metadata guards where)."""
+        _sso_admin(org_id, caller)
+        if not await _on_business(org_id):
+            raise HTTPException(402, {"code": "plan_required", "plan": "business",
+                                      "detail": "single sign-on is on the Business plan "
+                                                "($40 per developer) — see Pricing"})
+        try:
+            async with _http() as http:
+                xml = await saml.fetch_metadata(http, body.url)
+        except saml.SAMLError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        return {"metadata": xml}
 
     @app.delete("/v1/orgs/{org_id}/sso", status_code=204)
     async def delete_sso(org_id: str, caller: Claims = Depends(_member)) -> None:

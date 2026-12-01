@@ -277,8 +277,12 @@ function CheckReport({ report }: { report: SkillReport }) {
 
 function RunSkill() {
   const [agent, setAgent] = useState<"claude-code" | "codex">("claude-code");
+  const [path, setPath] = useState("./my-skill");
+  // quoted for the shell when it holds a space or the like
+  const p = path.trim() || "./my-skill";
+  const arg = /^[\w./~@%+=:,-]+$/.test(p) ? p : `'${p.replace(/'/g, "'\\''")}'`;
   // the same install the Connect page gives: one tool, one way to get it
-  const cmd = `uv tool install 'axor-wrap[plane]'\naxor-wrap skill try ./my-skill${agent === "codex" ? " --agent codex" : ""}`;
+  const cmd = `uv tool install 'axor-wrap[plane]'\naxor-wrap skill try ${arg}${agent === "codex" ? " --agent codex" : ""}`;
   return (
     <section className="mb-8">
       <div style={label}>2 · WHAT AN AGENT ACTUALLY DOES WITH IT</div>
@@ -294,6 +298,12 @@ function RunSkill() {
           }}>{a === "codex" ? "Codex" : "Claude Code"}</button>
         ))}
       </div>
+      <label className="flex items-center gap-2 mb-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        the skill's folder
+        <input aria-label="the skill's folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder="./my-skill"
+          spellCheck={false} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+            fontFamily: MONO, fontSize: 11.5, padding: "4px 8px", width: 260 }} />
+      </label>
       <MachineCommand testId="skill-try-cmd" cmd={cmd} />
     </section>
   );

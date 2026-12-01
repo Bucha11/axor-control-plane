@@ -1,5 +1,6 @@
 // Coding agents: a menu of their own, and Try a skill — what a skill asks the
 // agent to do (a static read) and what an agent did with it (a dry run).
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { answerAsk, asFree, goHash, setConnection } from "./helpers";
 
@@ -91,6 +92,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(page.getByTestId("skill-try-cmd")).toContainText("axor-wrap skill try ./my-skill");
     await page.getByRole("button", { name: "Codex", exact: true }).click();
     await expect(page.getByTestId("skill-try-cmd")).toContainText("--agent codex");
+    // the skill's folder is typed, not edited into the command
+    await page.getByLabel("the skill's folder").fill(".claude/skills/release notes");
+    await expect(page.getByTestId("skill-try-cmd")).toContainText(
+      "axor-wrap skill try '.claude/skills/release notes' --agent codex");
     const example = page.getByTestId("skill-try-example");
     if (await example.isVisible()) await example.click();
     else await page.getByTestId("dry-run-release-helper").click();
@@ -176,6 +181,24 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     expect(sent).toEqual([]);
   });
 
+  test("context health: the check's spec file is made from a form, not written by hand", async ({ page }) => {
+    await setConnection(page, { mode: "demo" });
+    await journey(page, "coding");
+    await goHash(page, "health");
+    const run = page.getByTestId("setup-health-run");
+    await run.getByLabel("agent").selectOption("codex");
+    await run.getByLabel("runs per test").fill("5");
+    await run.getByLabel("repo folder").fill("services/api");
+    await expect(run).toContainText("python -m axor_eval.setup_health run setup-health.json --trials 5 --plane");
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      run.getByRole("button", { name: "download setup-health.json" }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe("setup-health.json");
+    const body = JSON.parse(readFileSync(await file.path(), "utf8"));
+    expect(body).toEqual({ repo: "services/api", agent: "codex" });
+  });
+
   test("context health: the setup got worse, traced to a skill and a CLAUDE.md section", async ({ page, request }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
@@ -184,7 +207,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(page).toHaveURL(/#\/health$/);
     const view = page.getByTestId("setup-health");
     await expect(view.getByTestId("setup-health-run")).toContainText(
-      "python -m axor_eval.setup_health run setup-health.json --plane");
+      "python -m axor_eval.setup_health run setup-health.json --trials 3 --plane");
     // the coding journey sees its own health, not the production probe's
     await expect(page.getByLabel("health node")).toHaveCount(0);
     const example = view.getByTestId("setup-health-example");

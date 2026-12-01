@@ -59,9 +59,22 @@ test.describe("settings", () => {
     await expect(page.getByText("ALERTS THAT COULD NOT BE DELIVERED")).toBeVisible();
   });
 
+  test("a license file is picked, not pasted: read and verified at once", async ({ page }) => {
+    await goHash(page, "settings");
+    const text = '{"license":{},"sig":"deadbeef"}';
+    const [sent] = await Promise.all([
+      page.waitForRequest((r) => r.url().endsWith("/v1/license/verify")),
+      page.getByLabel("license file").setInputFiles({
+        name: "axor-license.json", mimeType: "application/json", buffer: Buffer.from(text) }),
+    ]);
+    expect(sent.postDataJSON().license_json).toBe(text);
+    await expect(page.getByText(/malformed license|signature invalid/).first()).toBeVisible();
+  });
+
   test("rejects an invalid EE license offline", async ({ page }) => {
     await goHash(page, "settings");
     // this plane is licensed (Team, playwright.config.ts): the fold is open by itself
+    await page.getByTestId("license-paste").click();
     await page.getByPlaceholder('{"license": {...}, "sig": "…"}').fill('{"license":{},"sig":"deadbeef"}');
     // No vendor-key field: the key a license is checked against is the
     // deployment's (AXOR_VENDOR_PUBKEY), not something this form accepts.

@@ -303,25 +303,59 @@ function History({ checks }: { checks: SetupHealthCheck[] }) {
 }
 
 function HowToRun() {
-  const cmd = "pip install --upgrade axor-eval\npython -m axor_eval.setup_health run setup-health.json --plane";
-  const spec = `{
-  "repo": ".",
-  "agent": "claude-code",
-  "trials": 3
-}`;
+  // the spec file is made here, from three choices; the CLI takes trials as a
+  // flag, the repo and agent only from the file
+  const [agent, setAgent] = useState("claude-code");
+  const [trials, setTrials] = useState(3);
+  const [repo, setRepo] = useState(".");
+  const cmd = `pip install --upgrade axor-eval\npython -m axor_eval.setup_health run setup-health.json --trials ${trials} --plane`;
+  const spec = { repo: repo.trim() || ".", agent };
+  const download = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(spec, null, 2)], { type: "application/json" }));
+    a.download = "setup-health.json";
+    a.click();
+  };
+  const field: React.CSSProperties = {
+    background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+    fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
+  };
   return (
     <section data-testid="setup-health-run" className="mb-4">
       <div style={label}>RUN A CHECK</div>
       <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
         From your repo, after a skill or CLAUDE.md changes. It uses your agent and your tokens.
         <HowItWorks>
-          <li>Five tests × three runs, plus extra runs to find the culprit when something got worse.</li>
+          <li>Five tests × {trials === 1 ? "one run" : `${trials} runs`}, plus extra runs to find the culprit when something got worse.</li>
           <li>The last check here is the baseline; the new one shows up on this page.</li>
         </HowItWorks>
       </div>
+      <div className="flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>
+        <label className="flex items-center gap-2">agent
+          <select aria-label="agent" value={agent} onChange={(e) => setAgent(e.target.value)} style={field}>
+            <option value="claude-code">claude code</option>
+            <option value="codex">codex</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2">runs per test
+          <input aria-label="runs per test" type="number" min={1} max={20} value={trials} style={{ ...field, width: 60 }}
+            onChange={(e) => setTrials(Math.max(1, Math.min(20, Math.round(Number(e.target.value)) || 1)))} />
+        </label>
+        <label className="flex items-center gap-2">repo
+          <input aria-label="repo folder" value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="."
+            style={{ ...field, width: 140 }} />
+        </label>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 10 }}>
+        <button onClick={download} style={btn({ fontSize: 12 })}>download setup-health.json</button>
+        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          save it in your repo; the repo folder is read from where the file is
+        </span>
+      </div>
       <MachineCommand cmd={cmd} />
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, margin: "10px 0 4px" }}>setup-health.json</div>
-      <pre style={{ ...panel, padding: "12px 14px", margin: 0, fontFamily: MONO, fontSize: 11.5, color: C.mut }}>{spec}</pre>
+      <pre data-testid="setup-health-spec" style={{ ...panel, padding: "12px 14px", margin: "10px 0 0", fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        {JSON.stringify(spec, null, 2)}
+      </pre>
     </section>
   );
 }

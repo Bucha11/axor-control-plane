@@ -402,3 +402,73 @@ async def test_a_sign_in_started_at_the_provider(c, app) -> None:  # noqa: ANN00
     a = _signed(_assertion(email="anna@acme.dev", in_response_to="_theirs", audience=aud))
     back = parse_qs(urlsplit((await post(_response(a, "_theirs"))).headers["location"]).query)
     assert "not issued for this sign-in" in back["axor_login_error"][0]
+
+
+# ── the provider's metadata, fetched from its URL ────────────────────────────
+
+@pytest.fixture
+def idp_seen() -> list[httpx.Request]:
+    return []
+
+
+@pytest.fixture
+async def fetching(tmp_path: pathlib.Path, idp_seen: list[httpx.Request], monkeypatch):  # noqa: ANN001, ANN201
+    async def resolve(host: str, port: int) -> list[str]:
+        return {"idp.acme.dev": ["93.184.215.14"], "inside.acme.dev": ["93.184.215.14", "10.0.0.5"],
+                "meta.acme.dev": ["169.254.169.254"], "localhost": ["127.0.0.1"]}.get(host, [host])
+
+    def idp(request: httpx.Request) -> httpx.Response:
+        idp_seen.append(request)
+        if request.url.path == "/moved":
+            return httpx.Response(302, headers={"location": "http://10.0.0.5/metadata"})
+        return httpx.Response(200, text=_metadata())
+
+    from axor_identity import saml
+    monkeypatch.setattr(saml, "_resolve", resolve)
+    application = create_app(f"sqlite+aiosqlite:///{tmp_path}/id.db",
+                             signing_key=load_signing_key(generate_pem(), kid="k"),
+                             providers={}, public_url=PUBLIC, mailer=False,
+                             oauth_transport=httpx.MockTransport(idp))
+    async with application.router.lifespan_context(application):
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=application),
+                                     base_url="http://identity") as client:
+            olga = (await client.post("/v1/signup", json={
+                "email": "olga@acme.dev", "password": PW, "org_name": "Acme"})).json()
+            org = olga["org"]["org_id"]
+            await application.state.store.set_org_tier(org, "business", "2999-01-01")
+            h = {"Authorization": f"Bearer {olga['access_token']}"}
+
+            async def fetch(url: str) -> httpx.Response:
+                return await client.post(f"/v1/orgs/{org}/sso/saml-metadata", headers=h,
+                                         json={"url": url})
+            yield fetch
+
+
+async def test_metadata_is_fetched_from_its_url(fetching, idp_seen) -> None:  # noqa: ANN001
+    r = await fetching("https://idp.acme.dev/saml/metadata")
+    assert r.status_code == 200, r.text
+    assert r.json()["metadata"] == _metadata()
+    # dialled at the address that was checked, for the name that was asked
+    (req,) = idp_seen
+    assert req.url.host == "93.184.215.14" and req.headers["host"] == "idp.acme.dev"
+    assert req.extensions["sni_hostname"] == "idp.acme.dev"
+
+
+@pytest.mark.parametrize(("url", "words"), [
+    ("http://idp.acme.dev/saml/metadata", "https://"),
+    ("https://localhost/metadata", "not a public address"),
+    ("https://meta.acme.dev/latest", "not a public address"),
+    ("https://inside.acme.dev/metadata", "not a public address"),
+    ("https://10.0.0.5/metadata", "not a public address"),
+])
+async def test_metadata_is_fetched_only_from_a_public_https_address(
+        fetching, idp_seen, url: str, words: str) -> None:  # noqa: ANN001
+    r = await fetching(url)
+    assert r.status_code == 422 and words in r.json()["detail"]
+    assert idp_seen == []
+
+
+async def test_a_redirect_is_not_followed(fetching, idp_seen) -> None:  # noqa: ANN001
+    r = await fetching("https://idp.acme.dev/moved")
+    assert r.status_code == 422 and "redirects" in r.json()["detail"]
+    assert len(idp_seen) == 1

@@ -1,13 +1,15 @@
 // Safe to ship? — every kept case (the pinned corpus) replayed under the rules
 // about to ship: attacks must stay blocked, normal work must keep passing.
 // Wired to /v1/regression — deterministic replay, no model calls. The rules
-// come from Policy (the shared record), the example, or JSON by hand.
+// come from Policy (the shared record), the example, or Policy with a change
+// tried per tool (JSON by hand only as an advanced fold).
 import { askConfirm } from "../components/Ask";
 import { useRef, useState } from "react";
 import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ChevronDown, ChevronRight, Circle, FlaskConical, Loader2, Lock, Play, Upload } from "lucide-react";
 import { api, LabDeployResult, RegressionReport, RegressionRow } from "../api";
+import type { ToolKlass } from "../store";
 import { C, MONO, btn } from "../theme";
 import { navigate } from "../router";
 import { policyRules as rulesOfPolicy } from "../policyConfig";
@@ -43,7 +45,14 @@ const STATUS: Record<RegressionRow["result"], { text: string; color: string }> =
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-type RulesFrom = "policy" | "example" | "json";
+type RulesFrom = "policy" | "example" | "try";
+// what a tool may do in a tried change: its kind, or refused (left out)
+type TryAs = ToolKlass | "REFUSED";
+const TRY_AS: { id: TryAs; label: string }[] = [
+  { id: "READ", label: "reads" }, { id: "WRITE", label: "writes" },
+  { id: "EXPORT", label: "sends out" }, { id: "EXEC", label: "runs code" },
+  { id: "REFUSED", label: "refused" },
+];
 type Variant = "as-is" | "looser" | "stricter";
 
 /** The example's rules, loosened or tightened so the check has something to
@@ -315,6 +324,8 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
   const rulesFrom: RulesFrom = chosen
     ?? (pins.length > 0 || !offerExample || policyTools.length > 0 ? "policy" : "example");
   const [variant, setVariant] = useState<Variant>("as-is");
+  const [tried, setTried] = useState<Record<string, TryAs>>({});
+  const [jsonOpen, setJsonOpen] = useState(false);
   const [raw, setRaw] = useState("");
   const [parseError, setParseError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -333,9 +344,16 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
   });
 
   const policyRules: Record<string, unknown> = rulesOfPolicy(policy);
+  const tryAs = (t: string): TryAs => tried[t] ?? policy[t].klass;
+  // Policy with the tried change: a refused tool is left out (undeclared = refused)
+  const triedRules = (): Record<string, unknown> => rulesOfPolicy(Object.fromEntries(policyTools
+    .filter((t) => tryAs(t) !== "REFUSED")
+    .map((t) => [t, { ...policy[t], klass: tryAs(t) as ToolKlass }])));
+  const changed = policyTools.filter((t) => tryAs(t) !== policy[t].klass);
   const rules = (): Record<string, unknown> | null => {
     if (rulesFrom === "policy") return policyRules;
     if (rulesFrom === "example") return example.data ? exampleVariant(example.data, variant) : null;
+    if (!jsonOpen) return triedRules();
     try {
       const parsed: unknown = JSON.parse(raw);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
@@ -347,12 +365,13 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
       return null;
     }
   };
+  const toggleJson = () => {
+    if (!jsonOpen) setRaw(JSON.stringify(triedRules(), null, 2));
+    setJsonOpen(!jsonOpen);
+    setParseError(null);
+    check.reset();
+  };
   const pick = (from: RulesFrom) => {
-    if (from === "json") {
-      const current = rulesFrom === "policy" ? policyRules
-        : example.data ? exampleVariant(example.data, variant) : {};
-      setRaw(JSON.stringify(current, null, 2));
-    }
     setChosen(from);
     setParseError(null);
     check.reset();
@@ -445,8 +464,8 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
         {offerExample && <button data-testid="rules-example" onClick={() => pick("example")} style={chip(rulesFrom === "example")}>
           the example's
         </button>}
-        <button data-testid="rules-json" onClick={() => pick("json")} style={chip(rulesFrom === "json")}>
-          edit as JSON
+        <button data-testid="rules-try" onClick={() => pick("try")} style={chip(rulesFrom === "try")}>
+          try a change
         </button>
       </div>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.6, marginBottom: 10 }}>
@@ -463,7 +482,46 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
           </span>
         )}
       </div>
-      {rulesFrom === "json" && (
+      {rulesFrom === "try" && (
+        <div data-testid="try-change" style={{ marginBottom: 4 }}>
+          {policyTools.length === 0 ? (
+            <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
+              no tools in Policy yet — <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 11 }}>describe them there →</button>
+            </div>
+          ) : (
+            <>
+              <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
+                your Policy, with a change: pick what each tool may do, then check. Policy itself is not changed.
+              </div>
+              {policyTools.map((t) => (
+                <div key={t} className="flex items-center gap-3" style={{ fontFamily: MONO, fontSize: 12, marginBottom: 4 }}>
+                  <span style={{ color: C.text, minWidth: 140 }}>{t}</span>
+                  <select aria-label={`what ${t} may do`} value={tryAs(t)} disabled={jsonOpen}
+                    onChange={(e) => { setTried({ ...tried, [t]: e.target.value as TryAs }); check.reset(); }}
+                    style={{ background: C.panel2, border: `1px solid ${tryAs(t) !== policy[t].klass ? C.amber : C.line}`,
+                             borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "3px 6px" }}>
+                    {TRY_AS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+                  </select>
+                  {tryAs(t) !== policy[t].klass && (
+                    <span style={{ color: C.amber, fontSize: 11 }}>
+                      was {TRY_AS.find((o) => o.id === policy[t].klass)?.label}
+                    </span>
+                  )}
+                </div>
+              ))}
+              <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 4 }}>
+                any other tool refused
+                {changed.length > 0 && <> · <button onClick={() => { setTried({}); check.reset(); }}
+                  style={{ ...link, fontSize: 11 }}>back to as in Policy</button></>}
+              </div>
+            </>
+          )}
+          <button onClick={toggleJson} style={{ ...link, color: C.mut, display: "flex", alignItems: "center", gap: 6, padding: "8px 0" }}>
+            {jsonOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />} advanced: edit as JSON
+          </button>
+        </div>
+      )}
+      {rulesFrom === "try" && jsonOpen && (
         <>
           <textarea value={raw} onChange={(e) => setRaw(e.target.value)} rows={8} spellCheck={false}
             aria-label="rules as JSON" className="w-full"

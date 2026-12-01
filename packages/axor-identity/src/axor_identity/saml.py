@@ -26,14 +26,19 @@ our certificate, all in our metadata.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import datetime
+import ipaddress
 import secrets
+import socket
 import zlib
 from dataclasses import dataclass
 from typing import Any
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from xml.sax.saxutils import escape
+
+import httpx
 
 PREFIX = "saml:"
 SKEW = datetime.timedelta(minutes=3)
@@ -127,6 +132,58 @@ def from_metadata(xml: str) -> IdP:
         raise SAMLError("the metadata carries no signing certificate")
     return IdP(redirect[0], entity.get("entityID", ""),
                "".join(normalize_cert(b) for b in bodies[:4]))
+
+
+METADATA_MAX = 200_000                   # as much as the SSO form takes
+
+
+async def _resolve(host: str, port: int) -> list[str]:
+    infos = await asyncio.get_running_loop().getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    return [str(i[4][0]) for i in infos]
+
+
+async def fetch_metadata(http: httpx.AsyncClient, url: str) -> str:
+    """The provider's metadata, fetched from the URL it publishes it at, for
+    the admin to look at before saving. This service dials an address a
+    workspace admin typed, so: https only, a host that resolves only to public
+    addresses, and the connection made to the address checked (a name that
+    resolves again to somewhere else in between is not followed), no
+    redirects, and no more than the form takes."""
+    parts = urlsplit(url.strip())
+    host = parts.hostname or ""
+    if parts.scheme != "https" or not host:
+        raise SAMLError("the metadata URL starts with https://")
+    port = parts.port or 443
+    try:
+        found = await _resolve(host, port)
+    except OSError as exc:
+        raise SAMLError(f"no such host: {host}") from exc
+    addresses = [ipaddress.ip_address(a.split("%")[0]) for a in found]
+    if not addresses or not all(a.is_global for a in addresses):
+        raise SAMLError(f"{host} is not a public address — metadata is fetched only from one")
+    ip = addresses[0]
+    pinned = parts._replace(netloc=f"[{ip}]:{port}" if ip.version == 6 else f"{ip}:{port}")
+    try:
+        async with http.stream("GET", pinned.geturl(), headers={"Host": parts.netloc},
+                               extensions={"sni_hostname": host},
+                               follow_redirects=False) as r:
+            if r.is_redirect:
+                raise SAMLError("the metadata URL redirects — give the address it ends at")
+            if r.status_code != 200:
+                raise SAMLError(f"the metadata URL answered {r.status_code}")
+            body = b""
+            async for chunk in r.aiter_bytes():
+                body += chunk
+                if len(body) > METADATA_MAX:
+                    raise SAMLError("the metadata is larger than a provider's metadata is")
+    except httpx.HTTPError as exc:
+        raise SAMLError(f"the metadata could not be fetched from {host}") from exc
+    try:
+        xml = body.decode()
+    except UnicodeDecodeError as exc:
+        raise SAMLError("the metadata is not XML") from exc
+    from_metadata(xml)                   # what it says is checked here, as on save
+    return xml
 
 
 # ── this service as a service provider: its key, its metadata ────────────────
