@@ -156,6 +156,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const [kind, setKind] = useState<"path" | "command">("path");
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
   const what = (id: string) => d.catalog?.find((r) => r.id === id)?.what ?? id;
   const everything = value.replace(/[*/\s]/g, "") === "";
   return (
@@ -195,15 +196,23 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
             <option value="command">command</option>
           </select>
           <input data-testid="policy-exception-value" value={value} onChange={(e) => setValue(e.target.value)}
-            placeholder={kind === "path" ? "tests/fixtures/*" : "env | grep JWT"} style={{ ...field, flex: 1, minWidth: 180 }} />
+            placeholder={kind === "path" ? "e.g. tests/fixtures/*" : "e.g. env | grep JWT"} style={{ ...field, flex: 1, minWidth: 180 }} />
           <input aria-label="why" value={note} onChange={(e) => setNote(e.target.value)} placeholder="why (optional)"
             style={{ ...field, width: 160 }} />
-          <button data-testid="policy-exception-add" disabled={!value.trim() || everything || save.isPending}
-            onClick={() => save.mutate({ d, more: { exceptions: [...d.exceptions, { rule, [kind]: value.trim(), note }] } },
-              { onSuccess: () => { setValue(""); setNote(""); } })}
+          {/* never a button that silently does nothing: on a phone the grey
+              example in the field read as typed, and "add" just stayed put */}
+          <button data-testid="policy-exception-add" disabled={save.isPending}
+            onClick={() => {
+              if (!value.trim()) { setAsk(`type the ${kind} to let through — e.g. ${kind === "path" ? "tests/fixtures/*" : "env | grep JWT"}`); return; }
+              if (everything) { setAsk("only * and / would let the rule through everywhere — name the path or command"); return; }
+              setAsk(null);
+              save.mutate({ d, more: { exceptions: [...d.exceptions, { rule, [kind]: value.trim(), note }] } },
+                { onSuccess: () => { setValue(""); setNote(""); } });
+            }}
             style={btn({ fontSize: 11, padding: "4px 12px" })}>add</button>
         </div>
       )}
+      {ask && <div data-testid="policy-exception-ask" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>{ask}</div>}
       {canEdit && !d.set && (
         <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
           adding one saves the team's policy as shown above
@@ -217,6 +226,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
 function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const save = useSaveMore();
   const [host, setHost] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
   const clean = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
   return (
     <div data-testid="policy-trusted-sources">
@@ -247,13 +257,18 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
       {canEdit && (
         <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
           <input data-testid="trusted-source-host" value={host} onChange={(e) => setHost(e.target.value)}
-            placeholder="pypi.org or *.readthedocs.io" style={{ ...field, width: 260 }} />
-          <button data-testid="trusted-source-add" disabled={!clean || save.isPending}
-            onClick={() => save.mutate({ d, more: { trusted_sources: [...d.trusted_sources, clean] } },
-              { onSuccess: () => setHost("") })}
+            placeholder="e.g. pypi.org or *.readthedocs.io" style={{ ...field, width: 260 }} />
+          <button data-testid="trusted-source-add" disabled={save.isPending}
+            onClick={() => {
+              if (!clean) { setAsk("type a host to trust — e.g. pypi.org"); return; }
+              setAsk(null);
+              save.mutate({ d, more: { trusted_sources: [...d.trusted_sources, clean] } },
+                { onSuccess: () => setHost("") });
+            }}
             style={btn({ fontSize: 11, padding: "4px 12px" })}>trust</button>
         </div>
       )}
+      {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>{ask}</div>}
       {save.isError && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );

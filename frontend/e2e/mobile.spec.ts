@@ -419,4 +419,23 @@ test("an empty Agents page does not draw the examples' map until an example was 
   ids = ["tree-orch", "billing-agent"];
   await page.reload();
   await expect(page.getByTestId("topo-node-billing-agent")).toBeVisible();
+test("on a phone, add and trust with an empty field say what to type instead of doing nothing", async ({ page }) => {
+  // the grey example in the field read as typed; "add" and "trust" just stayed put
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {   // the coding side: its policy has the exceptions
+    const data = JSON.parse(localStorage.getItem("axor-app") || '{"state":{},"version":0}');
+    data.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(data));
+  });
+  await goHash(page, "policy");
+  const ex = page.getByTestId("policy-exceptions");
+  await ex.scrollIntoViewIfNeeded();
+  await expect(ex.getByTestId("policy-exception-value")).toHaveAttribute("placeholder", /^e\.g\. /);
+  await ex.getByLabel("why").fill("Poo");
+  await ex.getByTestId("policy-exception-add").click();
+  await expect(ex.getByTestId("policy-exception-ask")).toContainText("type the path to let through");
+  const src = page.getByTestId("policy-trusted-sources");
+  await src.getByTestId("trusted-source-add").click();
+  await expect(src.getByTestId("trusted-source-ask")).toContainText("type a host to trust");
 });
