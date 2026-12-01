@@ -470,13 +470,18 @@ async def test_a_skill_job_goes_from_the_page_to_the_machine_and_back(
     assert [j["job_id"] for j in offered] == [job["job_id"]]
     base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
     assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
-    result = {"ok": False, "summary": "2 problems", "details": ["no description", "x" * 900]}
-    r = await client.post(f"{base}/complete", headers=key, json={
-        "state": "done", "result": result, **({"eval_id": "sh-1"} if kind == "setup_health" else {})})
+    # what axor-wrap sends back for a try; kept as it came
+    result = {"node_id": "skill-try.codex.changelog", "returncode": 0, "answer": "done",
+              "report": {"refused": 1}, "check": {"summary": {"danger": 1, "warn": 0, "info": 2}}}
+    done = {"state": "done", **({"eval_id": "sh-1"} if kind == "setup_health" else {})}
+    r = await client.post(f"{base}/complete", headers=key,
+                          json={**done, "result": {"x": "y" * 300_000}})
+    assert r.status_code == 413, r.text
+    r = await client.post(f"{base}/complete", headers=key, json={**done, "result": result})
     assert r.status_code == 200, r.text
     seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
     assert seen["state"] == "done"
-    assert seen["progress"]["result"] == {**result, "details": ["no description", "x" * 400]}
+    assert seen["progress"]["result"] == result
 
 
 @pytest.mark.parametrize("kind,spec,why", [
@@ -495,6 +500,9 @@ async def test_a_skill_job_goes_from_the_page_to_the_machine_and_back(
     ("skill_try", {"repo": API, "skill": "changelog", "command": "rm -rf /"}, "not command"),
     ("skill_try", [API, "changelog"], "object"),
     ("setup_health", {"repo": "/home/ada/src/elsewhere"}, "repo must be one of"),
+    ("setup_health", {"repo": "./api"}, "repo must be one of"),
+    ("skill_check", {"repo": ".", "skill": "changelog"}, "repo must be one of"),
+    ("skill_check", {"repo": "", "skill": "changelog"}, "repo must be one of"),
 ])
 async def test_a_skill_job_off_what_the_machine_reported_is_refused(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
@@ -531,3 +539,14 @@ async def test_a_machine_that_never_said_it_runs_a_skill_job_is_not_handed_one(
     await _daemon(client, key)
     offered = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
     assert [j["job_id"] for j in offered] == [job["job_id"]]
+
+
+@pytest.mark.parametrize("repo", ["", "."])
+async def test_a_health_check_in_the_machine_s_default_repository(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey, repo: str) -> None:  # noqa: F811
+    """No repo, "" or ".": the repository the laptop was connected in."""
+    me, key = await _developer(client, priv, "ada")
+    await _daemon(client, key)
+    r = await _queue_kind(client, me, "setup_health", {"agent": "codex", "trials": 2, "repo": repo})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"] == {"agent": "codex", "trials": 2}

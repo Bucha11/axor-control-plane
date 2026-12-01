@@ -33,6 +33,7 @@ skills: checked against the report, so no path comes from the browser.
 """
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -62,6 +63,8 @@ UPDATE = "uv tool install --upgrade 'axor-wrap[plane]'"
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
 MAX_PATH = 400
+# a skill job's result, as stored with the job
+MAX_RESULT = 256_000
 _SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # a context health check (axor_eval.setup_health) on the worker's repository
 MAX_HEALTH_TRIALS = 10
@@ -231,8 +234,10 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
 
 
 def _repo(spec: dict, machine: dict[str, Any], *, required: bool = True) -> dict[str, Any] | None:
-    """The machine's repository the spec names: one of the paths it reported."""
-    if "repo" not in spec and not required:
+    """The machine's repository the spec names: one of the paths it reported
+    — or, where the job may run in the machine's default repository (the one
+    it was connected in), none: no repo, "" or "."."""
+    if not required and spec.get("repo") in (None, "", "."):
         return None
     path = spec.get("repo")
     for r in machine.get("repos") or []:
@@ -291,18 +296,14 @@ def _skill_job_spec(kind: str, spec: Any, machine: dict[str, Any]) -> dict[str, 
 
 
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
-    """What a finished skill job found, as the page shows it: whether it
-    passed, one line, and a few more."""
+    """What a finished skill job found, kept as the laptop sent it for the
+    page to show: a check's report; a try's {node_id, returncode, answer,
+    report, check}; a share's {name, version, live_version, check}."""
     if not isinstance(value, dict):
         raise HTTPException(400, "result must be an object")
-    details = value.get("details") or []
-    if not isinstance(details, list):
-        raise HTTPException(400, "result.details must be a list of lines")
-    out: dict[str, Any] = {"summary": str(value.get("summary") or "")[:MAX_TEXT],
-                           "details": [str(d)[:400] for d in details[:50]]}
-    if isinstance(value.get("ok"), bool):
-        out["ok"] = value["ok"]
-    return out
+    if len(json.dumps(value)) > MAX_RESULT:
+        raise HTTPException(413, f"result is at most {MAX_RESULT} bytes of JSON")
+    return value
 
 
 def _view(job: dict[str, Any]) -> dict[str, Any]:
