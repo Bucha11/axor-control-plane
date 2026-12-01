@@ -13,6 +13,7 @@ import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
 import { MachinePicker, useMachinePick } from "./MachinePicker";
+import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -27,14 +28,6 @@ export interface Row {
 export const MAX_NODES = 8;
 const MAX_COUNT = 8;
 const NAME = /^[A-Za-z0-9_-]{1,32}$/;
-const MODEL = /^[A-Za-z0-9._:/-]{1,64}$/;
-const AGENT_LABEL: Record<Agent, string> = { "claude-code": "Claude Code", codex: "Codex" };
-// "" is the agent's own default
-const MODELS: Record<Agent, string[]> = {
-  "claude-code": ["", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5"],
-  codex: ["", "luna"],
-};
-const OTHER = "other…";   // not a model name: those are plain
 const OUT_LABEL: Record<Out, string> = { text: "the work", plan: "a plan", findings: "findings" };
 
 const row = (over: Partial<Row>): Row => ({
