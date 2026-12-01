@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.15 — 2026-12-02
+
+### Changed
+- **Agent trees are part of Agents.** A tree run is one row in the Agents list
+  (task, agents, status, last active) — finished and traced-only runs included —
+  and its page opens inside Agents (`#/govern/tree/<id>`). "New tree run" sits
+  beside "Connect your first agent" and in the list header. The separate
+  "agent trees" tab is gone; old `#/trees` links still land on the right place.
+- The tree page fits a phone's screen.
+
 ## 0.7.14 — 2026-12-02
 
 Set the laptop up once, then the console.
