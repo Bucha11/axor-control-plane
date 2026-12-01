@@ -9,7 +9,7 @@ const ROUTES = [
   "home", "eval", "replay", "regression", "control", "get-started",
   "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
   // the screens added since, with their example data seeded (below)
-  "pair", "memory", "trees", "trees?build=1", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
+  "pair", "memory", "trees", "trees?build=1", "govern?build=1", "govern/tree/tree-example-coding", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
   "settings?tab=billing", "settings?tab=connect", "settings?tab=alerts", "settings?tab=security",
   "settings?tab=learn", "explain/ex_coding_claude", "inbox",
 ];
@@ -312,6 +312,8 @@ test("no agents yet: one thing to do, one example to look at, the live demos fol
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
   await page.route("**/v1/fleet**", (r) => r.fulfill({ json: { nodes: [], summary: {} } }));
+  // tree runs are rows on Agents too (other specs share this plane)
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await expect(page.getByTestId("agents-connect")).toHaveText("Connect your first agent →");

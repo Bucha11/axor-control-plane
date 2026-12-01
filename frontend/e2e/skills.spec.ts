@@ -808,7 +808,7 @@ test.describe("session controls for coding agents", () => {
         after: [], runs: [{ index: 0, node_id: "node_e2e1", status: "running" }] } }, items: [], flow: {} } });
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
-    await goHash(page, `trees/${tree}`);
+    await goHash(page, `govern/tree/${tree}`);
     await page.getByTestId("tree-pause").click();
     await expect(page.getByTestId("tree-pause")).toHaveText("resume the tree");
     const desired = async () => ((await (await request.get(`${B}/v1/plane/nodes`)).json())

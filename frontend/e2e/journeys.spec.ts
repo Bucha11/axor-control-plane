@@ -193,8 +193,8 @@ test("home: the coding example is one session first, then the next agent, then a
   await story.getByTestId("run-example-govern").click();
   await expect(page).toHaveURL(/#\/govern\/run\/ex_coding_codex$/);
   await expect(page.getByTestId("refusal-reason")).toContainText("came from text from outside");
-  await page.getByTestId("run-example-trees").click();
-  await expect(page).toHaveURL(/#\/trees\/tree-example-coding/);
+  await page.getByTestId("run-example-govern").click();
+  await expect(page).toHaveURL(/#\/govern\/tree\/tree-example-coding/);
   await expect(page.getByTestId("tree-node-read")).toContainText("codex/luna");
   await expect(page.getByTestId("tree-item-read#3/f0")).toContainText("withheld · untrusted");
   // the example tells its story: who did what, and what was caught — each a link to its row
@@ -242,7 +242,7 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   if (await row.getByText("▸ show agents").isVisible()) await row.getByText("▸ show agents").click();
   await expect(page.getByTestId("agent-row-codex-example-r0")).toBeVisible();
   await row.getByRole("button", { name: "open tree →" }).click();
-  await expect(page).toHaveURL(/#\/trees\/tree-example-coding/);
+  await expect(page).toHaveURL(/#\/govern\/tree\/tree-example-coding/);
 });
 
 test("past the free plan a session is kept but locked, and says what unlocks it", async ({ page, request }) => {
