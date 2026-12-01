@@ -1002,10 +1002,15 @@ export interface Machine {
   last_seen: string; online: boolean; yours: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
+  /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
+  repos?: MachineRepo[];
 }
+export interface MachineRepo { path: string; label: string; skills: string[] }
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
+  /** one of the machine's reported repository paths; none: the one it was connected in */
+  repo?: string;
   tasks: { name?: string; prompt: string; check: string }[];
 }
 
@@ -1014,13 +1019,31 @@ export interface TreeNodeSpec {
   agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
 }
-export interface TreeRunSpec { task: string; nodes: Record<string, TreeNodeSpec> }
+export interface TreeRunSpec {
+  task: string; nodes: Record<string, TreeNodeSpec>;
+  /** one of the machine's reported repository paths; none: the one it was connected in */
+  repo?: string;
+}
+
+/** a context health check: in one of the machine's repositories (none: its worker's own) */
+export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }
+
+/** a skill of one of the machine's repositories, as it reported them */
+export type SkillJobKind = "skill_check" | "skill_try" | "skill_share";
+export interface SkillJobSpec { repo: string; skill: string; agent?: "claude-code" | "codex" }
+/** what a finished skill job found, as axor-wrap sends it: a check's report;
+ *  a try's run; a share's version */
+export type SkillJobResult = Partial<SkillReport> & {
+  node_id?: string; returncode?: number; answer?: string; check?: SkillReport;
+  name?: string; version?: number | string; live_version?: number | string | null;
+};
 
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
-  progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string };
+  progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
+              result?: SkillJobResult };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 
@@ -1077,7 +1100,9 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
-  | { type: "history"; session: string };
+  | { type: "history"; session: string }
+  /** lower a paired device's rights ("none": remove it); the laptop never raises them */
+  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
 
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;

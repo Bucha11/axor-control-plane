@@ -14,12 +14,13 @@ import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { SkillSwitch, TeamSwitch } from "../components/SkillsOff";
-import { HowItWorks, MachineCommand } from "../components/MachineCommand";
+import { HowItWorks } from "../components/MachineCommand";
 import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "../components/RoleNote";
+import { MachinePicker, useMachinePick } from "../components/MachinePicker";
 
 const label: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -154,8 +155,8 @@ function short(v: string): string {
 }
 
 function HowToRun() {
-  // Run from here: the eval runs on the developer's own machine (their
-  // `axor-wrap worker`, in the repository), which takes only jobs its owner
+  // Run from here: the eval runs on the developer's own laptop (its
+  // `axor-wrap daemon`), which takes only jobs its owner
   // queued — a job starts a coding agent and a shell command there.
   const qc = useQueryClient();
   const [skill, setSkill] = useState("./.claude/skills/my-skill");
@@ -165,19 +166,14 @@ function HowToRun() {
   const [trialsText, setTrialsText] = useState("5");
   const trials = /^\d{1,2}$/.test(trialsText.trim()) && Number(trialsText) >= 1 && Number(trialsText) <= 50
     ? Number(trialsText) : null;
-  const [picked, setPicked] = useState("");
-  // a guest has no account, so no machine: the plane refuses them the list (QA-042)
-  const guest = isGuestToken(useApp((s) => s.apiToken));
-  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
-                              enabled: !guest });
-  // a worker without axor-eval runs trees only, and says so
-  const mine = (machines.data?.machines ?? []).filter((m) => m.yours && m.online
-    && (!m.jobs || m.jobs.includes("skill_eval")));
-  const machine = mine.find((m) => m.machine_id === picked) ?? mine[0];
+  // your laptops (a guest has none: the plane refuses them the list, QA-042)
+  const pick = useMachinePick("skill_eval", "optional");
+  const machine = pick.machine;
   const agent = machine?.agents.includes("claude-code") ? "claude-code" : machine?.agents[0] ?? "claude-code";
   const queue = useMutation({
     mutationFn: () => api.queueSkillEval(machine!.machine_id, {
-      skills: [skill], agent, trials: trials!, tasks: [{ name: "task-1", prompt, check: checkCmd }] }),
+      skills: [skill], agent, trials: trials!, tasks: [{ name: "task-1", prompt, check: checkCmd }],
+      ...(pick.repo ? { repo: pick.repo.path } : {}) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);
@@ -219,25 +215,16 @@ function HowToRun() {
                 {trials * 2} agent runs on your tokens · 5 each tells a big difference, a small one needs 20+
               </span>}
         </label>
-        {mine.length > 0 && (
-          <label className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-            <span style={{ width: 110 }}>on</span>
-            <select value={machine?.machine_id ?? ""} onChange={(ev) => setPicked(ev.target.value)}
-              data-testid="eval-machine"
-              style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                       fontFamily: MONO, fontSize: 11.5, padding: "5px 8px" }}>
-              {mine.map((m) => (
-                <option key={m.machine_id} value={m.machine_id}>
-                  {m.repo_label || "a repository"} · {m.host} · {m.agents.join(", ") || "no agent found"}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
+      {mayRun && (
+        <div className="mb-3">
+          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>runs on</div>
+          <MachinePicker pick={pick} testid="eval" install="axor-wrap[plane,eval]" />
+        </div>
+      )}
       {!mayRun ? (
         <RoleNote need="operate" what="run a skill eval on a machine" testid="eval-viewer" />
-      ) : mine.length > 0 ? (
+      ) : machine ? (
         <div className="flex items-center gap-3 flex-wrap">
           <button data-testid="eval-run" disabled={!ready || queue.isPending} onClick={() => queueOnce()}
             style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
@@ -248,17 +235,7 @@ function HowToRun() {
             <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>
           )}
         </div>
-      ) : (
-        <div data-testid="eval-no-machine">
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6, lineHeight: 1.6 }}>
-            no machine of yours is on line · once, in the repository the eval runs in (it stays open and
-            runs what you start here — only yours):
-          </div>
-          {/* the same install as Connect and Skills give, with the extra the worker needs */}
-          <MachineCommand testId="skill-eval-cmd"
-            cmd={"uv tool install --upgrade 'axor-wrap[plane,eval]'\naxor-wrap worker"} />
-        </div>
-      )}
+      ) : null}
       <Jobs />
     </section>
   );

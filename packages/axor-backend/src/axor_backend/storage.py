@@ -636,6 +636,8 @@ machines = Table(
     Column("sealed", Boolean, nullable=True),
     # the kinds of job its worker runs, a JSON list: null until it says (0043)
     Column("jobs", Text, nullable=True),
+    # its repositories and their skills, a JSON list: null until it says (0044)
+    Column("repos", Text, nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1704,11 +1706,13 @@ class Store:
 
     async def upsert_machine(self, machine_id: str, *, owner: str, key_id: str, host: str,
                              repo_label: str, agents: list[str], ts: str,
-                             jobs: list[str] | None = None) -> None:
+                             jobs: list[str] | None = None,
+                             repos: list[dict[str, Any]] | None = None) -> None:
         org = current_org_id()
         values = dict(owner=owner, key_id=key_id, host=host[:120], repo_label=repo_label[:200],
                       agents=json.dumps(agents), last_seen=ts,
-                      jobs=None if jobs is None else json.dumps(jobs))
+                      jobs=None if jobs is None else json.dumps(jobs),
+                      repos=None if repos is None else json.dumps(repos))
         async with self.engine.begin() as conn:
             done = await conn.execute(machines.update().where(
                 machines.c.org_id == org, machines.c.machine_id == machine_id).values(**values))
@@ -1721,7 +1725,8 @@ class Store:
         return {"machine_id": r.machine_id, "owner": r.owner, "key_id": r.key_id,
                 "host": r.host, "repo_label": r.repo_label,
                 "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen,
-                "sealed": r.sealed, "jobs": None if r.jobs is None else json.loads(r.jobs)}
+                "sealed": r.sealed, "jobs": None if r.jobs is None else json.loads(r.jobs),
+                "repos": json.loads(r.repos or "[]")}
 
     async def set_machine_sealed(self, machine_id: str, sealed: bool) -> None:
         async with self.engine.begin() as conn:
@@ -1804,13 +1809,17 @@ class Store:
         return bool(done.rowcount)
 
     async def finish_machine_job(self, job_id: str, *, machine_id: str, state: str,
-                                 eval_id: str | None, error: str, ts: str) -> bool:
+                                 eval_id: str | None, error: str, ts: str,
+                                 progress: dict | None = None) -> bool:
+        values: dict[str, Any] = dict(state=state, eval_id=eval_id, error=error[:4000],
+                                      lease_until=None, updated_ts=ts)
+        if progress is not None:
+            values["progress"] = json.dumps(progress)
         async with self.engine.begin() as conn:
             done = await conn.execute(machine_jobs.update().where(
                 machine_jobs.c.org_id == current_org_id(), machine_jobs.c.job_id == job_id,
                 machine_jobs.c.machine_id == machine_id, machine_jobs.c.state == "running",
-            ).values(state=state, eval_id=eval_id, error=error[:4000], lease_until=None,
-                     updated_ts=ts))
+            ).values(**values))
         return bool(done.rowcount)
 
     async def cancel_machine_job(self, job_id: str, ts: str) -> str | None:

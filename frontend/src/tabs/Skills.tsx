@@ -6,8 +6,9 @@
 // secrets, uploads, persistence, root …). What neither covers runs, and a
 // script the skill ships is one call to Axor. So two looks: what it asks the
 // agent to do (a static read, /v1/wrap/skill-check, each finding with whether
-// Axor refuses it), and what an agent actually does with it (`axor-wrap skill
-// try`, a session on a copy with Axor enforcing as in real work).
+// Axor refuses it), and what an agent actually does with it (a dry run: a
+// session on a copy with Axor enforcing as in real work, started from here on
+// the laptop's skills, or by hand with `axor-wrap skill try`).
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Circle, Loader2, Play, Upload } from "lucide-react";
@@ -16,7 +17,8 @@ import { navigate } from "../router";
 import { refusalWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 import { SkillsOffPanel, TeamSkillsPanel } from "../components/SkillsOff";
-import { HowItWorks, MachineCommand } from "../components/MachineCommand";
+import { ByHand, HowItWorks, MachineCommand } from "../components/MachineCommand";
+import LaptopSkills from "../components/LaptopSkills";
 import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useHasScope } from "../team";
@@ -83,8 +85,8 @@ async function readPicked(list: FileList | null): Promise<{ path: string; conten
     const big = keep.reduce((a, f) => (f.size > a.size ? f : a));
     return `too large to check here: ${keep.length === 1 ? "the file is" : "these files come to"} ${mb(bytes)}`
       + `${keep.length > 1 ? ` (the largest, ${big.name}, is ${mb(big.size)})` : ""}, and the check takes up to `
-      + `${mb(MAX_CHECK_BYTES)} — a skill's text is usually a few KB. Pick only the skill's own files, or run `
-      + "`axor-wrap skill check ./my-skill` on your machine";
+      + `${mb(MAX_CHECK_BYTES)} — a skill's text is usually a few KB. Pick only the skill's own files, or use `
+      + "Check beside the skill under ON YOUR LAPTOP";
   }
   const out: { path: string; content: string }[] = [];
   for (const f of keep) out.push({ path: f.webkitRelativePath || f.name, content: await f.text() });
@@ -115,6 +117,7 @@ export default function Skills() {
       {/* what waits for a decision comes first: a teammate's shared skill */}
       <TeamSkillsPanel />
       <div style={{ marginBottom: 36 }}><SkillsOffPanel /></div>
+      <LaptopSkills />
       <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 12 }}>
         BEFORE YOU INSTALL ONE
       </div>
@@ -141,7 +144,7 @@ function CheckSkill() {
   const check = useMutation({
     mutationFn: (picked: { path: string; content: string }[]) => api.skillCheck(picked),
     onError: (e: Error) => setErr(e instanceof ApiError && e.status === 501
-      ? "this plane's axor-wrap cannot check skills yet — run `axor-wrap skill check ./my-skill` on your machine"
+      ? "this plane cannot read skills yet — use Check beside the skill under ON YOUR LAPTOP"
       : e.message),
     onSuccess: () => setErr(null),
   });
@@ -288,23 +291,26 @@ function RunSkill() {
       <div style={label}>2 · WHAT AN AGENT ACTUALLY DOES WITH IT</div>
       <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
         A dry run on a throwaway copy of your repo. Dangerous calls are refused; the run shows up below.
+        Start one with Try it beside a skill under ON YOUR LAPTOP.
       </div>
-      <div className="flex gap-2 mb-2">
-        {(["claude-code", "codex"] as const).map((a) => (
-          <button key={a} onClick={() => setAgent(a)} style={{
-            background: agent === a ? "rgba(127,168,204,0.12)" : "none",
-            border: `1px solid ${agent === a ? C.steel : C.line}`, borderRadius: 20, padding: "3px 11px",
-            fontFamily: MONO, fontSize: 11, color: agent === a ? C.text : C.mut, cursor: "pointer",
-          }}>{a === "codex" ? "Codex" : "Claude Code"}</button>
-        ))}
-      </div>
-      <label className="flex items-center gap-2 mb-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
-        the skill's folder
-        <input aria-label="the skill's folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder="./my-skill"
-          spellCheck={false} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-            fontFamily: MONO, fontSize: 11.5, padding: "4px 8px", width: 260 }} />
-      </label>
-      <MachineCommand testId="skill-try-cmd" cmd={cmd} />
+      <ByHand testId="skill-try-by-hand">
+        <div className="flex gap-2 mb-2">
+          {(["claude-code", "codex"] as const).map((a) => (
+            <button key={a} onClick={() => setAgent(a)} style={{
+              background: agent === a ? "rgba(127,168,204,0.12)" : "none",
+              border: `1px solid ${agent === a ? C.steel : C.line}`, borderRadius: 20, padding: "3px 11px",
+              fontFamily: MONO, fontSize: 11, color: agent === a ? C.text : C.mut, cursor: "pointer",
+            }}>{a === "codex" ? "Codex" : "Claude Code"}</button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 mb-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          the skill's folder
+          <input aria-label="the skill's folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder="./my-skill"
+            spellCheck={false} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+              fontFamily: MONO, fontSize: 11.5, padding: "4px 8px", width: 260 }} />
+        </label>
+        <MachineCommand testId="skill-try-cmd" cmd={cmd} />
+      </ByHand>
     </section>
   );
 }
@@ -331,7 +337,7 @@ function DryRuns() {
       <div style={label}>3 · DRY RUNS</div>
       {tries.length === 0 ? (
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
-          none yet — run the command above{started ? "." : <>, or{" "}
+          none yet — Try it on a skill above{started ? "." : <>, or{" "}
           <button onClick={() => example.mutate()} data-testid="skill-try-example" style={link}>
             {example.isPending ? "loading…" : "see an example dry run →"}
           </button></>}

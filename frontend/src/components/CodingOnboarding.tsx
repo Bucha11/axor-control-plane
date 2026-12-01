@@ -1,7 +1,8 @@
 // The coding-agent way in: Claude Code and Codex governed through their hooks.
-// No tools to declare, no base URLs to repoint — one install, one command per
-// repository, two environment variables, then the first session shows up here
-// on its own. What a first-time visitor asks before any of that is answered at
+// No tools to declare, no base URLs to repoint — one setup block, once per
+// laptop (install, then `axor-wrap connect`: the agents' hooks and a background
+// service that runs what the console starts), then the first session shows up
+// here on its own and nothing else is done in a terminal. What a first-time visitor asks before any of that is answered at
 // the top: what is free, and whether they need an account (they do when the
 // plane has auth on — the sessions report into their workspace).
 import { useOperatorKeys } from "../signedConnect";
@@ -16,15 +17,15 @@ import { C, MONO, btn } from "../theme";
 import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
+import { setupCommand } from "./SetupCommand";
 import { useCanAdmin } from "../team";
 
 type Agent = "claude-code" | "codex";
 const AGENTS: { id: Agent; label: string; note: string }[] = [
-  { id: "claude-code", label: "Claude Code", note: "adds hooks to .claude/settings.json — nothing else to do" },
-  { id: "codex", label: "Codex", note: "adds hooks to .codex/hooks.json — then run /hooks in Codex once and approve them" },
+  { id: "claude-code", label: "Claude Code", note: "its hooks are added for you — nothing else to do" },
+  { id: "codex", label: "Codex", note: "its hooks are added for you — the first time, type /hooks in Codex and approve them" },
 ];
 
-const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
 export function isCodingSession(nodeId: string): boolean {
   return nodeId.startsWith("claude-code-") || nodeId.startsWith("codex-");
@@ -116,11 +117,11 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
     setAgents((cur) => (cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]));
 
   const needsKey = authOn !== false;
-  // one command, once per machine: axor-wrap saves the plane and the key, and
-  // every axor command on the machine reads them — nothing to export
+  // one block, once per laptop: axor-wrap saves the plane and the key, adds
+  // the agents' hooks and starts its background service — nothing to export
   const signedKeys = useOperatorKeys();
   const admin = useCanAdmin();
-  const connectCmd = `axor-wrap connect ${PLANE_URL}${needsKey ? ` --key ${key ?? "<create the key below>"}` : ""}${signedKeys.flags}`;
+  const connectCmd = setupCommand(key, needsKey, signedKeys.flags);
   // on to the next part of "both" is not a connection: nothing reported yet
   const goAgents = () => { if (then) { then(); return; } connect("adapter", []); navigate("govern"); };
 
@@ -180,11 +181,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         </div>
       )}
 
-      {step(2, "INSTALL — ONCE, ON YOUR MACHINE")}
-      <Block id="install" copied={copied} onCopy={copy} text="uv tool install 'axor-wrap[plane]'" />
-      <div style={hint}>no uv? <span style={{ color: C.mut }}>pipx install 'axor-wrap[plane]'</span></div>
-
-      {step(3, "CONNECT THIS MACHINE — ONCE")}
+      {step(2, "SET UP YOUR LAPTOP — ONCE, IN A TERMINAL THERE")}
       {needsKey && authOn && !signedIn ? (
         <div data-testid="coding-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
           <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
@@ -255,20 +252,22 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         </>
       )}
 
-      {step(4, "IN EACH REPOSITORY")}
-      <Block id="repo" copied={copied} onCopy={copy}
-        text={agents.map((a) => `axor-wrap agents install ${a}`).join("\n") || "# pick an agent above"} />
-      <div style={hint}>already installed? run it again — it adds axor_pair, so agents can write to each other.</div>
       {agents.map((a) => (
-        <div key={a} style={hint}>
+        <div key={a} style={{ ...hint, marginTop: 6 }}>
           {AGENTS.find((x) => x.id === a)!.label}: {AGENTS.find((x) => x.id === a)!.note}
         </div>
       ))}
+      <div data-testid="coding-after" style={{ ...hint, marginTop: 6 }}>
+        that is the last command: sessions, trees, checks and skills then run from this console, phone included.
+      </div>
 
-      {step(5, "START A SESSION")}
+      {step(3, "START A SESSION")}
       <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5 }}>
         {sessions.length === 0 ? (
-          <span style={{ color: C.mut }}>waiting for the first session — run <span style={{ color: C.text }}>claude</span> or <span style={{ color: C.text }}>codex</span> in the repository…</span>
+          <span style={{ color: C.mut }}>waiting for the first session — start one from{" "}
+            <button onClick={() => navigate("sessions/new")} style={{ background: "none", border: "none", padding: 0,
+              cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel }}>Sessions → New session</button>,
+            or use Claude Code or Codex on the laptop as usual…</span>
         ) : (
           <>
             <div style={{ color: C.green, marginBottom: 6 }}>● {sessions.length} session{sessions.length === 1 ? "" : "s"} governed</div>

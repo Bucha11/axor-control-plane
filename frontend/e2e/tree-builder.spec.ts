@@ -12,7 +12,9 @@ const PRESET = JSON.parse(readFileSync(new URL("tree-preset.json", FIXTURES), "u
 const PRESET_YAML = readFileSync(new URL("tree-preset.yaml", FIXTURES), "utf8");
 
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code", "codex"],
-               last_seen: new Date().toISOString(), online: true, yours: true, jobs: ["skill_eval", "tree_run"] };
+               last_seen: new Date().toISOString(), online: true, yours: true, jobs: ["skill_eval", "tree_run"],
+               repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: [] },
+                       { path: "/home/ada/src/web", label: "acme/web", skills: [] }] };
 const MACHINES = [
   MINE,
   { ...MINE, machine_id: "m-quiet", host: "old-laptop", online: false },             // gone quiet
@@ -60,9 +62,13 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
   await expect(machines.getByRole("button")).toHaveCount(3);
   await expect(page.getByTestId("tree-machine-m-laptop")).toBeEnabled();
   await expect(page.getByTestId("tree-machine-m-quiet")).toBeDisabled();
-  await expect(page.getByTestId("tree-machine-m-quiet")).toContainText("start axor-wrap worker in the repository");
+  await expect(page.getByTestId("tree-machine-m-quiet")).toContainText("the laptop is asleep or off");
   await expect(page.getByTestId("tree-machine-m-older")).toBeDisabled();
-  await expect(page.getByTestId("tree-machine-m-older")).toContainText("runs no trees yet");
+  await expect(page.getByTestId("tree-machine-m-older")).toContainText(
+    "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane]'");
+  // the repository: one of those the laptop reported
+  await expect(page.getByTestId("tree-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
+  await page.getByTestId("tree-repo").selectOption({ label: "acme/web" });
 
   // no task yet: said, and nothing to run
   await expect(page.getByTestId("tree-problems")).toContainText("say what the tree should do");
@@ -76,7 +82,8 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
   // a double-click queues one job
   await page.getByTestId("tree-run").dblclick();
   await expect(page.getByTestId("tree-job-job-t1")).toContainText("waiting for the machine");
-  expect(queued).toEqual([{ machine_id: "m-laptop", kind: "tree_run", spec: PRESET }]);
+  expect(queued).toEqual([{ machine_id: "m-laptop", kind: "tree_run",
+                            spec: { ...PRESET, repo: "/home/ada/src/web" } }]);
 
   state.jobs = [job({ state: "running", progress: { done: 0, total: 7, tree_run: "tree-abc12345" } })];
   await page.getByTestId("tree-job-open-job-t1").click();
@@ -145,10 +152,13 @@ test("the copied YAML reads back as the queued tree", async ({ page }) => {
   expect(await page.getByTestId("tree-yaml").textContent()).toBe(PRESET_YAML);
 });
 
-test("with no worker of yours on line, the builder says how to start one", async ({ page }) => {
+test("with no laptop of yours, the builder shows the one setup block", async ({ page }) => {
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [MACHINES[3]] } }));
   await goHash(page, "trees?build=1");
-  await expect(page.getByTestId("tree-worker-cmd")).toContainText("axor-wrap worker");
+  const cmd = page.getByTestId("tree-setup-cmd");
+  await expect(cmd).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(cmd).not.toContainText("worker");
+  await expect(page.getByTestId("tree-builder")).not.toContainText("axor-wrap worker");
   await expect(page.getByTestId("tree-run")).toBeDisabled();
 });
 

@@ -31,6 +31,7 @@ import { useStartTour } from "../components/Tour";
 import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
+import { setupCommand } from "../components/SetupCommand";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -2221,9 +2222,11 @@ function MyKeys() {
         <>
           <pre data-testid="my-key-connect" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
             padding: "8px 10px", margin: "0 0 4px", color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            axor-wrap connect {PLANE_URL} --key {secret}{signedKeys.flags}
+            {setupCommand(secret, true, signedKeys.flags)}
           </pre>
-          <div style={{ color: C.amber, fontSize: 10.5, marginBottom: 8 }}>shown once — run it on your machine now</div>
+          <div style={{ color: C.amber, fontSize: 10.5, marginBottom: 8 }}>
+            shown once — run it in a terminal on your laptop now; after that, everything runs from here
+          </div>
         </>
       ) : (
         <button data-testid="my-key-create" onClick={() => mintOnce()} disabled={mint.isPending}
@@ -2285,8 +2288,9 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
     return (
       <div data-testid="keys-open" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
         This plane is open — no key needed. A developer's machine:
-        <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text }}>
-          axor-wrap connect {PLANE_URL}{signedKeys.flags}
+        <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text,
+          whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+          {setupCommand(null, false, signedKeys.flags)}
         </pre>
         <div style={{ marginTop: 8 }}>A production agent's process: <span style={{ color: C.text }}>AXOR_PLANE_URL={PLANE_URL}</span></div>
       </div>
@@ -2313,7 +2317,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
       ? `export AXOR_PLANE_URL=${PLANE_URL}\nexport AXOR_NODE_ID=${node.trim()}\nexport AXOR_INGEST_KEY=${minted.secret}`
       : minted.preset === "ci"
         ? `AXOR_PLANE_URL=${PLANE_URL}\nAXOR_INGEST_KEY=${minted.secret}   # as CI secrets`
-        : `axor-wrap connect ${PLANE_URL} --key ${minted.secret}${signedKeys.flags}`
+        : setupCommand(minted.secret, true, signedKeys.flags)
     : "";
   return (
     <div data-testid="agent-keys">

@@ -142,7 +142,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     const { seq } = await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id }));
     return { seq, id };
   }
-  if (cmd.type === "sync" || cmd.type === "history") return false;   // sealed-only
+  if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }

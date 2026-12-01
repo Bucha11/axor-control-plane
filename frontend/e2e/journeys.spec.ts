@@ -11,19 +11,23 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("journey-chooser")).toBeVisible();
     await page.getByTestId("way-coding").click();
     await expect(page).toHaveURL(/#\/connect\?for=coding/);
-    await expect(page.getByTestId("cmd-install")).toContainText("uv tool install");
+    // one setup block: install and connect — no per-repository step, no worker, no host
+    const setup = page.getByTestId("cmd-connect");
+    await expect(setup).toContainText(/^uv tool install 'axor-wrap\[plane\]'\saxor-wrap connect http/);
+    const onboarding = page.getByTestId("coding-onboarding");
+    await expect(onboarding.locator("pre")).toHaveCount(1);
+    for (const old of ["agents install", "axor-wrap worker", "axor-wrap host", "cmd-install", "cmd-repo"]) {
+      await expect(onboarding).not.toContainText(old);
+    }
+    await expect(page.getByTestId("coding-after")).toContainText("that is the last command");
     // free tier, said before anything is installed
     await expect(page.getByTestId("coding-free")).toContainText("free for 1 developer");
-    const install = page.getByTestId("cmd-repo");
     // one agent by default — the free plan; adding the second says it is the paid one
-    await expect(install).toContainText("axor-wrap agents install claude-code");
-    await expect(install).not.toContainText("codex");
     await expect(page.getByTestId("coding-both-note")).toHaveCount(0);
     await page.getByTestId("pick-codex").click();
-    await expect(install).toContainText("axor-wrap agents install codex");
     await expect(page.getByTestId("coding-both-note")).toContainText("paid plan");
+    await expect(onboarding).toContainText("Codex: its hooks are added for you");
     // the machine connects with one command — no env vars to export
-    await expect(page.getByTestId("cmd-connect")).toContainText("axor-wrap connect http");
     await expect(page.getByText(/AXOR_[A-Z_]+/)).toHaveCount(0);
     // this plane has no operator keys: it says so, and asks for no flag
     await expect(page.getByTestId("connect-unsigned")).toContainText("signs nothing yet");
