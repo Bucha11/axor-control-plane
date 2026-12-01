@@ -25,6 +25,11 @@ never re-run on its own — the runs cost the owner's tokens.
 
 A worker says in its heartbeat which kinds of job it runs, and is offered only
 those; one that never said (an older axor-wrap) is offered skill evals alone.
+
+`axor-wrap daemon` runs for the whole machine, so its heartbeat also lists the
+repositories it knows and their skills. A job that works in one names it by
+the path the machine reported, and a skill job one of that repository's
+skills: checked against the report, so no path comes from the browser.
 """
 from __future__ import annotations
 
@@ -47,7 +52,17 @@ MAX_TRIALS = 50
 MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
-KINDS = ("skill_eval", "tree_run", "setup_health")
+KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
+# what the UI calls each kind, for "its axor-wrap does not run … yet"
+KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
+              "skill_check": "skill checks", "skill_try": "skill tries",
+              "skill_share": "skill sharing"}
+UPDATE = "uv tool install --upgrade 'axor-wrap[plane]'"
+# a heartbeat's repositories: absolute paths, no "..", skills by folder name
+MAX_REPOS = 50
+MAX_REPO_SKILLS = 100
+MAX_PATH = 400
+_SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 # a context health check (axor_eval.setup_health) on the worker's repository
 MAX_HEALTH_TRIALS = 10
 # a tree of agents (axor_wrap.agents.tree.parse_tree), as the UI may queue it
@@ -194,23 +209,100 @@ def _tree_run_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return {"task": task, "nodes": nodes}
 
 
-def _setup_health_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
-    """Which agent, how many runs per test — nothing else: the repository is
-    the worker's own, so no path comes from the browser."""
-    if not isinstance(spec, dict):
-        raise HTTPException(400, "spec must be an object")
-    unknown = sorted(set(spec) - {"agent", "trials"})
-    if unknown:
-        raise HTTPException(400, "a health check has an agent and trials, "
-                                 f"not {', '.join(unknown)}")
+def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
+    """The repositories a heartbeat lists, as far as they are plain: an
+    absolute path with no "..", a label, skills named by their folder. Others
+    are dropped, so no job can ever name them. None when it did not say."""
+    if not isinstance(value, list):
+        return None
+    out: list[dict[str, Any]] = []
+    for r in value[:MAX_REPOS]:
+        path = r.get("path") if isinstance(r, dict) else None
+        if not isinstance(path, str) or not 0 < len(path) <= MAX_PATH \
+                or not (path.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", path)) \
+                or ".." in re.split(r"[\\/]", path) \
+                or any(ord(c) < 32 for c in path) or path in {x["path"] for x in out}:
+            continue
+        skills = r.get("skills") if isinstance(r.get("skills"), list) else []
+        out.append({"path": path, "label": str(r.get("label") or "")[:200],
+                    "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
+                                      if isinstance(s, str) and _SKILL.match(s)})})
+    return out
+
+
+def _repo(spec: dict, machine: dict[str, Any], *, required: bool = True) -> dict[str, Any] | None:
+    """The machine's repository the spec names: one of the paths it reported."""
+    if "repo" not in spec and not required:
+        return None
+    path = spec.get("repo")
+    for r in machine.get("repos") or []:
+        if isinstance(path, str) and r["path"] == path:
+            return r
+    raise HTTPException(400, "repo must be one of the repositories that machine reported")
+
+
+def _agent(spec: dict) -> str:
     agent = spec.get("agent", "claude-code")
     if agent not in AGENTS:
         raise HTTPException(400, f"agent must be one of {', '.join(AGENTS)}")
+    return str(agent)
+
+
+def _keys(spec: Any, allowed: set[str], what: str) -> dict:  # noqa: ANN401
+    if not isinstance(spec, dict):
+        raise HTTPException(400, "spec must be an object")
+    unknown = sorted(set(spec) - allowed)
+    if unknown:
+        raise HTTPException(400, f"{what}, not {', '.join(unknown)}")
+    return spec
+
+
+def _setup_health_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """Which agent, how many runs per test, and in which of the machine's
+    repositories (none: the one its worker runs in)."""
+    spec = _keys(spec, {"agent", "trials", "repo"},
+                 "a health check has an agent, trials and a repo")
+    agent = _agent(spec)
     trials = spec.get("trials", 3)
     if not isinstance(trials, int) or isinstance(trials, bool) \
             or not 1 <= trials <= MAX_HEALTH_TRIALS:
         raise HTTPException(400, f"trials must be 1 to {MAX_HEALTH_TRIALS}")
-    return {"agent": agent, "trials": trials}
+    out: dict[str, Any] = {"agent": agent, "trials": trials}
+    repo = _repo(spec, machine, required=False)
+    if repo is not None:
+        out["repo"] = repo["path"]
+    return out
+
+
+def _skill_job_spec(kind: str, spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """A skill of one of the machine's repositories, both as it reported them
+    — checked, tried (a dry run, with an agent) or shared with the team."""
+    allowed = {"repo", "skill", "agent"} if kind == "skill_try" else {"repo", "skill"}
+    spec = _keys(spec, allowed, f"{kind} takes {', '.join(sorted(allowed))}")
+    repo = _repo(spec, machine)
+    if repo is None:  # required: _repo raised
+        raise HTTPException(400, "repo is required")
+    if spec.get("skill") not in repo["skills"]:
+        raise HTTPException(400, "skill must be one of the skills that repository reported")
+    out: dict[str, Any] = {"repo": repo["path"], "skill": spec["skill"]}
+    if kind == "skill_try" and "agent" in spec:
+        out["agent"] = _agent(spec)
+    return out
+
+
+def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
+    """What a finished skill job found, as the page shows it: whether it
+    passed, one line, and a few more."""
+    if not isinstance(value, dict):
+        raise HTTPException(400, "result must be an object")
+    details = value.get("details") or []
+    if not isinstance(details, list):
+        raise HTTPException(400, "result.details must be a list of lines")
+    out: dict[str, Any] = {"summary": str(value.get("summary") or "")[:MAX_TEXT],
+                           "details": [str(d)[:400] for d in details[:50]]}
+    if isinstance(value.get("ok"), bool):
+        out["ok"] = value["ok"]
+    return out
 
 
 def _view(job: dict[str, Any]) -> dict[str, Any]:
@@ -232,12 +324,13 @@ async def heartbeat(body: dict, request: Request) -> dict:
     agents = [a for a in body.get("agents") or [] if a in AGENTS]
     jobs = body.get("jobs")
     jobs = [k for k in jobs if k in KINDS] if isinstance(jobs, list) else None
+    repos = _repos(body.get("repos"))
     p = getattr(request.state, "principal", None)
     now = _now()
     await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
-        agents=agents, ts=_iso(now), jobs=jobs)
+        agents=agents, ts=_iso(now), jobs=jobs, repos=repos)
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}
@@ -305,9 +398,13 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
             and (job or {}).get("kind") in ("skill_eval", "setup_health"):
         raise HTTPException(400, "a done skill eval or health check names the report it "
                                  "posted (eval_id)")
+    # a skill job's answer is shown on the page as it came: kept with its progress
+    progress = None
+    if body.get("result") is not None:
+        progress = {**(job or {}).get("progress", {}), "result": _result(body["result"])}
     ok = await request.app.state.store.finish_machine_job(
         job_id, machine_id=machine_id, state=state, eval_id=eval_id,
-        error=str(body.get("error") or ""), ts=_iso(_now()))
+        error=str(body.get("error") or ""), ts=_iso(_now()), progress=progress)
     if not ok:
         raise HTTPException(409, "this job is not running on this machine")
     return {"job_id": job_id, "state": state}
@@ -320,8 +417,10 @@ async def list_machines(request: Request) -> dict:
     owner = await _owner(request)
     cutoff = _iso(_now() - timedelta(seconds=ONLINE_SECONDS))
     machines = await request.app.state.store.list_machines()
+    # a machine's repository paths are its owner's to see
     return {"machines": [
         {**{k: v for k, v in m.items() if k not in ("owner", "key_id")},
+         "repos": m["repos"] if m["owner"] == owner else [],
          "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner}
         for m in machines
     ]}
@@ -341,14 +440,18 @@ async def queue_job(body: dict, request: Request) -> dict:
     kind = body.get("kind", "skill_eval")
     if kind not in KINDS:
         raise HTTPException(400, f"kind must be one of {', '.join(KINDS)}")
-    if kind == "tree_run" and "tree_run" not in (machine.get("jobs") or []):
-        raise HTTPException(409, "that machine's axor-wrap does not run trees yet — update it "
-                                 "and start `axor-wrap worker` again")
-    if kind == "setup_health" and "setup_health" not in (machine.get("jobs") or []):
-        raise HTTPException(409, "that machine's axor-wrap does not run health checks yet — "
-                                 "update it (with axor-eval) and start `axor-wrap worker` again")
-    spec = {"skill_eval": _skill_eval_spec, "tree_run": _tree_run_spec,
-            "setup_health": _setup_health_spec}[kind](body.get("spec"))
+    if kind != "skill_eval" and kind not in (machine.get("jobs") or []):
+        raise HTTPException(409, f"that machine's axor-wrap does not run {KIND_WORDS[kind]} "
+                                 f"yet — update it: {UPDATE}")
+    raw = body.get("spec")
+    if kind == "skill_eval":
+        spec = _skill_eval_spec(raw)
+    elif kind == "tree_run":
+        spec = _tree_run_spec(raw)
+    elif kind == "setup_health":
+        spec = _setup_health_spec(raw, machine)
+    else:
+        spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)
     job_id = f"job-{uuid.uuid4().hex[:12]}"
     await store.create_machine_job(
