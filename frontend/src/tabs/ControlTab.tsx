@@ -26,6 +26,7 @@ import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAc
 import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
+import TreeBuilder from "../components/TreeBuilder";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
   injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
@@ -311,7 +312,7 @@ export function ExampleFleet({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export default function ControlTab({ focusNode }: { focusNode?: string }) {
+export default function ControlTab({ focusNode, build = false }: { focusNode?: string; build?: boolean }) {
   const { mode, testBench } = useApp((s) => s.connection);
   const fleet = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
   // once the example fleet is on the plane, offering to load it again is noise
@@ -379,7 +380,7 @@ export default function ControlTab({ focusNode }: { focusNode?: string }) {
           {note}.
         </div>
       ))}
-      <ControlBody focusNode={focusNode} testBench={testBench}
+      <ControlBody focusNode={focusNode} testBench={testBench} build={build}
         examplesOffered={(noteShown && hasAgents) || codingTeam} />
     </>
   );
@@ -413,8 +414,8 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
   );
 }
 
-function ControlBody({ focusNode, testBench, examplesOffered }: {
-  focusNode?: string; testBench: boolean; examplesOffered: boolean;
+function ControlBody({ focusNode, testBench, build, examplesOffered }: {
+  focusNode?: string; testBench: boolean; build: boolean; examplesOffered: boolean;
 }) {
   const hasTeam = useHasTeam();
   const mine = useMine();
@@ -520,6 +521,21 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   const [treeFold, setTreeFold] = useState<Map<string, boolean>>(new Map());
   const treeOpen = (t: TreeSummary) => treeFold.get(t.tree_run)
     ?? ((t.status === "running" || t.status === "paused") && !t.quiet);
+  // a tree run none of whose agents is listed (finished, or only traced) is a
+  // row too: tree runs are listed here, nowhere else — but not a hidden
+  // example's, nor on the production side (a tree is coding agents)
+  const hiddenIds = new Set((nodes.data ?? []).filter((n) => n.example_hidden || (n.example && hiddenExample(n.node_id)))
+    .map((n) => n.node_id));
+  const listedIds = new Set(list.map((n) => n.node_id));
+  const looseTrees = side === "production" ? [] : (treesQ.data?.trees ?? []).filter((t) =>
+    ![t.tree_run, ...(t.members ?? [])].some((id) => listedIds.has(id) || hiddenIds.has(id)));
+  const newTree = side !== "production" && (
+    <button data-testid="agents-new-tree" onClick={() => navigate("govern", { build: 1 })}
+      style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "7px 14px" })}>
+      New tree run
+    </button>
+  );
+  const builder = build && <div className="mt-3 mb-4"><TreeBuilder onClose={() => navigate("govern")} /></div>;
   // a developer's coding sessions fold into one row: a day of Claude Code is
   // many sessions, and the list is about people's agents, not every session
   const [openDevs, setOpenDevs] = useState<Set<string>>(new Set());
@@ -607,7 +623,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
     return <div style={{ maxWidth: 640, margin: "0 auto" }}>{readFailed}</div>;
   }
   const traced = topoData?.nodes ?? [];
-  if (list.length === 0 && otherSide > 0) {
+  if (list.length === 0 && looseTrees.length === 0 && otherSide > 0) {
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid="agents-other-side">
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>
@@ -628,7 +644,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
       </div>
     );
   }
-  if (list.length === 0) {
+  if (list.length === 0 && looseTrees.length === 0) {
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }}>
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>No agents connected yet</h1>
@@ -646,8 +662,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                          padding: "8px 14px" })}>
             Connect your first agent →
           </button>
+          {newTree}
           <ExampleFleet compact />
         </div>
+        {builder}
         <details className="mt-3" data-testid="live-examples">
           <summary style={{ fontFamily: MONO, fontSize: 11, color: C.mut, cursor: "pointer" }}>
             more examples — a live agent you can pause, a live tree
@@ -776,11 +794,14 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
     if (merged.has("running") || merged.has("paused") || merged.has("stopped")) merged.delete("idle");
     unitStatuses.set(k, [...merged]);
   }
+  for (const t of looseTrees) unitStatuses.set(`tree:${t.tree_run}`, [t.status === "running" && !t.quiet ? "running"
+    : t.status === "paused" || t.status === "stopped" ? t.status : "idle"]);
   const units = [...unitStatuses.values()];
   // the live count is the workspace's own agents: an example unit is said
   // apart, beside them (QA-344)
   const exampleUnits = new Set(list.filter((n) => n.example).map((n) => unitOf(n.node_id)));
   for (const n of list) if (!n.example) exampleUnits.delete(unitOf(n.node_id));
+  for (const t of looseTrees) if (t.tree_run.startsWith("tree-example")) exampleUnits.add(`tree:${t.tree_run}`);
   const ownKeys = [...unitStatuses.keys()].filter((k) => !exampleUnits.has(k));
   const treeCount = ownKeys.filter((k) => k.startsWith("tree:")).length;
   const devCount = ownKeys.filter((k) => k.startsWith("dev:")).length;
@@ -797,8 +818,10 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
   // the state chips count, and filter to, the workspace's own agents as the
   // heading does; with nothing of theirs yet, the example is what they count
   const chipUnits = ownKeys.length ? ownUnits : units;
-  const shown = list.filter((n) => filter === "all" || (unitStatuses.get(unitOf(n.node_id))!.includes(filter)
-    && (!ownKeys.length || !exampleUnits.has(unitOf(n.node_id)))));
+  const inFilter = (k: string) => filter === "all" || (unitStatuses.get(k)!.includes(filter)
+    && (!ownKeys.length || !exampleUnits.has(k)));
+  const shown = list.filter((n) => inFilter(unitOf(n.node_id)));
+  const looseShown = looseTrees.filter((t) => inFilter(`tree:${t.tree_run}`));
   const pick = (id: string) => {
     setSel(sel === id ? null : id);
     setMore(false);
@@ -866,7 +889,8 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
             </button></>
           )}
         </span>
-        <span style={{ marginLeft: "auto", display: "flex", gap: 12 }}>
+        <span style={{ marginLeft: "auto", display: "flex", gap: 12, alignItems: "center" }}>
+          {newTree}
           {(["list", "graph"] as const).map((l) => (
             <button key={l} onClick={() => setLens(l)}
               style={{ background: "none", border: "none", cursor: "pointer",
@@ -880,6 +904,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
         </span>
       </div>
 
+      {builder}
       {lens === "graph" && topoData && (
         <TopologyGraph
           payload={topoData}
@@ -903,7 +928,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
           the live topology instead of the (absent) spawn button. */}
       <div data-tour="spawn" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
                                       display: lens === "graph" ? "none" : "block" }}>
-        {shown.length === 0 && (
+        {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
             no agents {filter === "all" ? "" : `in “${STATUS_LABEL[filter as Status]}”`}
           </div>
@@ -996,6 +1021,15 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
               </TreeGroupRow>,
             );
           });
+          for (const t of looseShown) {
+            out.push(
+              <TreeGroupRow key={`tree:${t.tree_run}`} tree={t} first={out.length === 0}
+                locked={lockedOf(t.tree_run)} open={false} rows={[]} noAgents
+                onToggle={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}>
+                {null}
+              </TreeGroupRow>,
+            );
+          }
           return out;
         })()}
       </div>
@@ -1027,7 +1061,7 @@ function ControlBody({ focusNode, testBench, examplesOffered }: {
                   <span style={{ fontSize: 11, color: C.dim }}>
                     stage {m.stage + 1}{m.tree.stages?.length ? ` of ${m.tree.stages.length}` : ""} in{" "}
                     <span style={{ color: C.steel, cursor: "pointer" }}
-                      onClick={() => navigate(`trees/${encodeURIComponent(m.tree.tree_run)}`)}>
+                      onClick={() => navigate(`govern/tree/${encodeURIComponent(m.tree.tree_run)}`)}>
                       “{m.tree.task || m.tree.tree_run}” →
                     </span>
                     {" "}· {node.node_id}
@@ -1901,7 +1935,7 @@ function CodingExampleStory({ list, treeOf, onPick }: {
         <>Codex tried to run the <span style={{ color: C.text }}>npx limitkit init --endpoint …</span> it suggested —{" "}
           <span style={{ color: C.red }}>denied at the shell</span>, though Codex never saw the page.</>, "story-codex")}
       {tree && (
-        <button onClick={() => navigate(`trees/${encodeURIComponent(tree.tree_run)}`)} data-testid="story-tree"
+        <button onClick={() => navigate(`govern/tree/${encodeURIComponent(tree.tree_run)}`)} data-testid="story-tree"
           style={{ display: "block", textAlign: "left", width: "100%", background: "none", border: "none",
                    padding: "3px 0", cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
           <span style={{ color: C.amber }}>③</span> and a tree on the same task — a planner, five readers,
@@ -2126,9 +2160,11 @@ function DeveloperRow({ developer, sessions, rows, st, first, open, onToggle, lo
   );
 }
 
-function TreeGroupRow({ tree, first, open, onToggle, locked, rows, children }: {
+function TreeGroupRow({ tree, first, open, onToggle, locked, rows, noAgents = false, children }: {
   tree: TreeSummary; first: boolean; open: boolean; onToggle: () => void;
   locked?: LockReason[]; rows: (FleetRow | undefined)[];
+  // none of its agents reports here: the row opens the tree run's page
+  noAgents?: boolean;
   children: React.ReactNode;
 }) {
   const quiet = !!tree.quiet;
@@ -2151,10 +2187,11 @@ function TreeGroupRow({ tree, first, open, onToggle, locked, rows, children }: {
         <div className="flex items-center gap-2.5 flex-wrap">
           <GitBranch size={12} color={color} />
           <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, flex: 1, minWidth: 120 }}>
+            {tree.demo && <span data-testid={`tree-demo-${tree.tree_run}`} style={{ color: C.steel, marginRight: 8 }}>demo</span>}
             {tree.task || tree.tree_run}
           </span>
           {locked && <LockChip reasons={locked} />}
-          <button onClick={(e) => { e.stopPropagation(); navigate(`trees/${encodeURIComponent(tree.tree_run)}`); }}
+          <button onClick={(e) => { e.stopPropagation(); navigate(`govern/tree/${encodeURIComponent(tree.tree_run)}`); }}
             data-testid={`tree-open-${tree.tree_run}`}
             style={{ fontFamily: MONO, fontSize: 10.5, color: C.steel, background: "none",
                      border: "none", cursor: "pointer" }}>
@@ -2172,7 +2209,8 @@ function TreeGroupRow({ tree, first, open, onToggle, locked, rows, children }: {
           </>) : <span>agent tree · {tree.agents} agent run{tree.agents === 1 ? "" : "s"}</span>}
           {calls > 0 && <span>{calls} call{calls === 1 ? "" : "s"}</span>}
           {refused > 0 && <span style={{ color: C.red }}>{refused} refused</span>}
-          <span style={{ color: C.steel }}>{open ? "▾ hide agents" : "▸ show agents"}</span>
+          <span>last active {lastActive(tree.updated_ts)}</span>
+          {!noAgents && <span style={{ color: C.steel }}>{open ? "▾ hide agents" : "▸ show agents"}</span>}
         </div>
       </div>
       {open && <div style={{ marginLeft: 22, borderLeft: `1px solid ${C.line}` }}>{children}</div>}
