@@ -5,6 +5,30 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.16 — 2026-12-02
+
+### Changed
+- **Skills is one list.** Each skill says where it is (on your laptop, on for
+  the team, a newer upload waits, turned off for the team) and has only the
+  buttons that apply: Check, Try it, Turn on for the team, Update, Turn off.
+  Results open under the row; "how it works" and the by-hand commands fold.
+- **Skill evals: picked, not typed.** The skill comes from the laptop's report;
+  agent and model are picked (one model list shared with the tree builder, the
+  model checked like a tree node's); "done when" has presets.
+- **No setup commands on a phone.** Where a page would show install/connect
+  commands or a key, a phone (or the installed app) shows one line and "Send
+  the link to my computer". Long keys are shortened on screen, copied whole.
+- **Settings on the hosted plane** names the plan; the license file block is
+  for self-hosted planes only.
+
+### Fixed
+- Incidents lists the workspace's own agents; the examples' and the demo
+  node's items only once an example was asked for (`?examples=1`).
+- An empty Agents page no longer draws the examples' map.
+- Replay search on a phone: each step is a card, not squeezed columns.
+- Policy exceptions and trusted sources: an empty field says what to type
+  instead of the button silently doing nothing.
+
 ## 0.7.15 — 2026-12-02
 
 ### Changed
