@@ -401,6 +401,8 @@ test.describe("setting up, on a computer", () => {
       await expect(page.getByTestId("send-to-computer"), route).toHaveCount(0);
     }
   });
+});
+
 test("an empty Agents page does not draw the examples' map until an example was asked for", async ({ page }) => {
   // a person whose guest work had moved into the account met the example
   // fleet's map (tree-orch, the demo node, a DENIED edge) as their Agents page
@@ -419,6 +421,8 @@ test("an empty Agents page does not draw the examples' map until an example was 
   ids = ["tree-orch", "billing-agent"];
   await page.reload();
   await expect(page.getByTestId("topo-node-billing-agent")).toBeVisible();
+});
+
 test("on a phone, add and trust with an empty field say what to type instead of doing nothing", async ({ page }) => {
   // the grey example in the field read as typed; "add" and "trust" just stayed put
   await page.setViewportSize({ width: 390, height: 844 });
