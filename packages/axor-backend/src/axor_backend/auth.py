@@ -160,6 +160,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/plane/", "/profile", "ingest"),
     # ...and, a coding session, what it was asked first: its title
     ("/v1/plane/", "/title", "ingest"),
+    # ...and, a proxy, which of its tools' new addresses wait for a signature
+    ("/v1/plane/", "/addresses", "ingest"),
     # Influence ranking is subgraph ablation: replay with one value excised.
     # Its siblings /v1/replay and /v1/regression are `read` for exactly that
     # reason; this one inherited `ingest` from the /v1/runs/ prefix, so a
@@ -299,6 +301,7 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
 # check had no baseline. Matched before the read table.
 _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
+    ("/v1/plane/", "/policy"),         # ...and the tools and manifests its proxy runs with
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
@@ -370,7 +373,8 @@ def accepts_query_token(method: str, path: str) -> bool:
 # `/command` and `/cascade-stop` are excluded deliberately — they are operator
 # actions aimed AT a node, not the node speaking, and they carry their own
 # ed25519 signature check.
-_SPEAKS_AS_NODE_SUFFIXES = ("/telemetry", "/facts", "/consumed", "/probe-report", "/title")
+_SPEAKS_AS_NODE_SUFFIXES = ("/telemetry", "/facts", "/consumed", "/probe-report", "/title",
+                            "/addresses")
 _PLANE_PREFIX = "/v1/plane/"
 
 
@@ -383,10 +387,10 @@ def plane_node_of(method: str, path: str) -> str | None:
     """
     if not path.startswith(_PLANE_PREFIX):
         return None
-    # a node's own desired state is read AS that node: a node-bound key
-    # subscribes to its own pause/stop, never a neighbour's
+    # a node's own desired state (and policy) is read AS that node: a
+    # node-bound key subscribes to its own pause/stop, never a neighbour's
     if method in _READ_METHODS:
-        if not path.endswith("/desired"):
+        if not path.endswith(("/desired", "/policy")):
             return None
     elif not path.endswith(_SPEAKS_AS_NODE_SUFFIXES):
         return None

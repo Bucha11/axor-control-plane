@@ -75,6 +75,7 @@ ALL_ROUTERS: tuple[APIRouter, ...] = (
     lab.router,
     corpus_api.router,
     policy_api.router,
+    policy_api.node_router,
     incidents_api.router,
     chaos_api.router,
     provenance_api.router,

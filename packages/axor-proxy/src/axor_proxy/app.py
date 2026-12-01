@@ -214,6 +214,7 @@ class ProxyState:
         vault_tool_names: frozenset[str] | None = None,
         guard: Any = None,  # noqa: ANN401 - axor_proxy.guard.Guard
         pins: Pinning | None = None,
+        policy: Any = None,  # noqa: ANN401 - axor_proxy.plane_policy.PlanePolicy
     ) -> None:
         import os as _os
 
@@ -236,6 +237,9 @@ class ProxyState:
         # are fingerprinted; in guard mode a changed one is not listed in its
         # new form nor called until an operator approves it.
         self.pins = pins
+        # The tools and manifests read from the plane when no file gave them
+        # (axor_proxy.plane_policy): read again while the proxy runs.
+        self.policy = policy
         # tool name -> upstream: an HTTP base url, or a live StdioMcpServer
         # (the stdio-MCP gateway) registered via /axor/mcp/discover.
         self.tools: dict[str, str | StdioMcpServer] = dict(tools)
@@ -406,6 +410,11 @@ async def _guarded_call(state: ProxyState, request: Request, tool: str, path: st
     its answer folded into the session's ledger (axor_proxy.guard)."""
     guard = state.guard
     upstream_base = state.tools.get(tool)
+    if upstream_base is None and state.policy is not None and tool in state.policy.held:
+        # a tool the plane added, whose address no operator signed yet
+        return JSONResponse({"error": "address_unsigned", "tool": tool,
+                             "detail": f"{tool}'s address waits for an operator's signature "
+                                       "(Policy on the plane)"}, status_code=403)
     if upstream_base is None:
         return JSONResponse({"error": "unknown_tool", "tool": tool}, status_code=404)
     body = await request.body()
@@ -1225,9 +1234,15 @@ def create_app(state: ProxyState) -> Starlette:
         if state.pins is not None and state.pins.backend_url:
             poll = asyncio.get_running_loop().create_task(
                 state.pins.run(float(os.environ.get("AXOR_MCP_PINS_POLL_S", "15"))))
+        reread = None
+        if state.policy is not None:
+            reread = asyncio.get_running_loop().create_task(state.policy.run(
+                state.tools, state.guard, float(os.environ.get("AXOR_POLICY_POLL_S", "15")),
+                state.pins))
         yield
-        if poll is not None:
-            poll.cancel()
+        for task in (poll, reread):
+            if task is not None:
+                task.cancel()
         # Spawned stdio-MCP gateways die with the proxy, not as orphans.
         for upstream in state.tools.values():
             if isinstance(upstream, StdioMcpServer):

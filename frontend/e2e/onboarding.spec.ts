@@ -58,11 +58,14 @@ test.describe("onboarding", () => {
     }
     await page.getByRole("button", { name: /Continue/ }).click();
 
-    // Step 2: how to start the proxy with these tools (it can only forward to
-    // tools it was started with), then the proxied base URLs, ready to copy.
+    // Step 2: how to start the proxy — it reads the tools from the plane, no
+    // file to carry — then the proxied base URLs, ready to copy.
     await expect(page.getByRole("heading", { name: /Start the proxy with your tools/ })).toBeVisible();
-    await expect(page.getByTestId("test-run-start-proxy")).toContainText("tools.json");
-    await expect(page.getByText(/axor-proxy --config tools.json --backend-url/)).toBeVisible();
+    await expect(page.getByTestId("test-run-start-proxy")).toContainText("nothing to download");
+    await expect(page.getByTestId("test-run-proxy-cmd")).toContainText("axor-proxy --backend-url http");
+    await expect(page.getByTestId("test-run-proxy-cmd")).not.toContainText("--config");
+    await expect(page.getByTestId("test-run-compose")).toContainText("AXOR_PROXY_DEMO=0");
+    await expect(page.getByRole("button", { name: "tools.json" })).toBeHidden();
     await expect(page.getByText("http://127.0.0.1:8401/t/web_search/")).toBeVisible();
     await page.getByRole("button", { name: /Continue/ }).click();
 
@@ -72,12 +75,35 @@ test.describe("onboarding", () => {
     await expect(page.getByTestId("adapter-onboarding")).toBeVisible();
   });
 
-  test("the proxy as a guard: two files, the command, the addresses", async ({ page, request }) => {
+  test("the proxy as a guard: nothing to download, the command, the addresses, the answer", async ({ page, request }) => {
     await resetPolicy(request);
     await goHash(page, "connect?for=production");
     await page.getByTestId("prod-way-proxy").click();
     await page.getByTestId("guard-example").click();
     await expect(page.getByLabel("what send_report does")).toHaveValue("EXPORT");
+    // the proxy takes the policy from the plane: no download step, no file flags
+    await expect(page.getByTestId("guard-from-plane")).toContainText("the proxy reads it with its key");
+    await expect(page.getByTestId("guard-save-manifests")).toBeHidden();
+    await expect(page.getByTestId("guard-run")).toContainText("axor-proxy --guard --node-id agent-1");
+    await expect(page.getByTestId("guard-run")).not.toContainText("--config");
+    await expect(page.getByTestId("guard-run")).not.toContainText("--manifests");
+    await expect(page.getByTestId("guard-urls")).toContainText("http://localhost:8401/t/web_search/");
+    await expect(page.getByTestId("guard-live")).toContainText("waiting for agent-1");
+    // the agent's answer, as code in its language, filled in
+    const answer = page.getByTestId("guard-answer");
+    await expect(answer).toContainText('requests.post("http://localhost:8401/axor/answer"');
+    await expect(answer).toContainText('json={"text": answer}');
+    await page.getByTestId("guard-answer-js").click();
+    await expect(answer).toContainText('await fetch("http://localhost:8401/axor/answer"');
+    await page.getByTestId("guard-answer-curl").click();
+    await expect(answer).toContainText("curl -X POST http://localhost:8401/axor/answer");
+    // another port: the command, the addresses and the answer follow it
+    await page.getByLabel("proxy port").fill("8411");
+    await expect(page.getByTestId("guard-run")).toContainText("--node-id agent-1 --port 8411");
+    await expect(page.getByTestId("guard-urls")).toContainText("http://localhost:8411/t/web_search/");
+    await expect(answer).toContainText("http://localhost:8411/axor/answer");
+    // the files are still there, folded, for whoever starts the proxy from them
+    await page.getByText("or use files").click();
     const [manifests] = await Promise.all([
       page.waitForEvent("download"), page.getByTestId("guard-save-manifests").click(),
     ]);
@@ -87,12 +113,12 @@ test.describe("onboarding", () => {
     expect(ids).toEqual(["run_query", "send_report", "web_search"]);
     await expect(page.getByTestId("guard-run"))
       .toContainText("axor-proxy --guard --config tools.json --manifests axor.manifests.json --node-id agent-1");
-    await expect(page.getByTestId("guard-urls")).toContainText("http://localhost:8401/t/web_search/");
-    await expect(page.getByTestId("guard-live")).toContainText("waiting for agent-1");
-    // another port: the command and the addresses follow it
-    await page.getByLabel("proxy port").fill("8411");
-    await expect(page.getByTestId("guard-run")).toContainText("--node-id agent-1 --port 8411");
-    await expect(page.getByTestId("guard-urls")).toContainText("http://localhost:8411/t/web_search/");
+    // what the proxy would read from the plane is the same policy
+    await expect.poll(async () => {
+      const plane = await request.get(`${BACKEND}/v1/plane/agent-1/policy`);
+      return plane.ok() ? Object.keys((await plane.json()).tools).sort() : `${plane.status()} ${await plane.text()}`;
+    }).toEqual(["run_query", "send_report", "web_search"]);
+    await resetPolicy(request);
   });
 
   // QA-015: a long name widened the page past its copy button, a name went
@@ -171,12 +197,31 @@ test.describe("onboarding", () => {
     await goHash(page, "connect?for=production");
     await page.getByTestId("prod-way-code").click();
 
-    // LangChain is the default: the middleware for control, the wrapped tools for refusing calls.
+    // LangChain is the default: what to run where it runs, apart from its code
+    const run = page.getByTestId("adapter-run");
     const snippet = page.getByTestId("adapter-snippet");
-    await expect(snippet).toContainText("pip install 'axor-langchain[plane]' axor-wrap");
+    await expect(run).toContainText("pip install 'axor-langchain[plane]' axor-wrap");
+    await expect(run).toContainText("export AXOR_NODE_ID=agent-1");
+    // the code: only the lines it needs — the manifests from this plane, filled in
     await expect(snippet).toContainText("middleware=[AxorMiddleware()]");
     await expect(snippet).toContainText("wrap_callables(");
-    await expect(snippet).toContainText("AXOR_NODE_ID=agent-1");
+    await expect(snippet).toContainText("/v1/plane/agent-1/policy");
+    const code = (await snippet.textContent()) ?? "";
+    expect(code).not.toContain("export ");
+    expect(code).not.toContain("{...}");
+    expect(code).not.toContain("optional");
+    expect(code.split("\n").filter((l) => l.trim()).length).toBeLessThanOrEqual(8);
+    // the optional parts are added only when chosen
+    await page.getByTestId("adapter-extra-probe").check();
+    await expect(snippet).toContainText("middleware=[AxorMiddleware(probe=True)]");
+    await expect(run).toContainText("axor-langchain[plane,security]");
+    await page.getByTestId("adapter-extra-reputation").check();
+    await expect(snippet).toContainText("AxorMiddleware(sentinel=True, probe=True)");
+    await page.getByTestId("adapter-extra-bench").check();
+    await expect(run).toContainText("export AXOR_TEST_BENCH=1");
+    for (const x of ["probe", "reputation", "bench"]) await page.getByTestId(`adapter-extra-${x}`).uncheck();
+    await expect(snippet).toContainText("middleware=[AxorMiddleware()]");
+    await expect(run).not.toContainText("AXOR_TEST_BENCH");
 
     // The scanner finds the tools; what each does is a choice, prefilled.
     await page.getByTestId("adapter-files").setInputFiles({
@@ -188,24 +233,34 @@ test.describe("onboarding", () => {
     if (await missing.isVisible()) return;
     await expect(page.getByLabel("what send_email does")).toHaveValue("EXPORT");
     await page.getByTestId("adapter-tool-read_inbox").getByText("brings in outside text").click();
+    // a @tool is checked through the function inside it
+    await expect(snippet).toContainText('"send_email": send_email.func');
+    // nothing to download by default; a file only when asked for
+    await expect(page.getByTestId("adapter-download")).toBeHidden();
+    await page.getByTestId("adapter-file").getByText("or use a file").click();
     await page.getByTestId("adapter-download").click();
     await expect(page.getByTestId("adapter-download")).toContainText("saved axor.manifests.json");
     await expect(snippet).toContainText('json.load(open("axor.manifests.json"))');
-    await expect(snippet).toContainText('"send_email": send_email');
 
     // Plain Python: a toolset and the gate, with the same tools.
     await page.getByRole("button", { name: "Plain Python" }).click();
-    await expect(snippet).toContainText("WrappedToolset(");
-    await expect(snippet).toContainText("node.gate(WrappedToolset(");
+    await expect(snippet).toContainText("node = PlaneLink.from_env()");
+    await expect(snippet).toContainText("node.connector.gate(WrappedToolset(");
     // each run reaches the plane with its answer, so a claimed success that failed is caught
     await expect(snippet).toContainText("task=request");
-    await expect(snippet).toContainText("node.post_ingest(toolset.run_lines(answer)");
-    // a synchronous agent: the node runs in the background, its calls go through submit()
-    await expect(snippet).toContainText(".start()   # live, in the background");
-    await expect(snippet).toContainText("node.submit(node.post_health_check(body))");
+    await expect(snippet).toContainText("post_ingest(tools.run_lines(answer)");
+    await expect(snippet).not.toContainText("HealthCheck");
+    await expect(snippet).not.toContainText("Experiment");
+    await expect(page.getByTestId("adapter-extra-reputation")).toHaveCount(0);
+    await page.getByTestId("adapter-extra-probe").check();
+    await expect(snippet).toContainText("health = HealthCheck(probes=2)");
+    await expect(snippet).toContainText("node.connector.post_health_check(body)");
+    await page.getByTestId("adapter-extra-bench").check();
+    await expect(snippet).toContainText('experiment=Experiment(test["faults"], seed=run_id) if test else None');
+    await expect(run).toContainText("axor-eval");
     // Claude: its own tools run on axor-core — no scan step.
     await page.getByRole("button", { name: /Claude Agent/ }).click();
-    await expect(snippet).toContainText("session = axor_claude.make_session()");
+    await expect(snippet).toContainText("session = axor_claude.make_session(probe=True)");
     await expect(page.getByTestId("adapter-files")).toHaveCount(0);
   });
 });

@@ -360,6 +360,9 @@ function mcpFailWords(message: string, target: { url?: string; command?: string[
 
 function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
   const [step, setStep] = useState(1);
+  // a plane with auth on: the proxy reads the tools with a key
+  const auth = useQuery({ queryKey: ["auth-status"], queryFn: api.authStatus, staleTime: 60_000 });
+  const authOn = auth.data?.auth_enabled === true;
   const [tools, setTools] = useState<Tool[]>(storedTools);
   useEffect(() => { remember(PROXY_TOOLS_KEY, tools.length ? JSON.stringify(tools) : null); }, [tools]);
   const [copied, setCopied] = useState<string | null>(null);
@@ -641,27 +644,44 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
               used to say nothing of it, and step 3 answered "not registered on
               the proxy" for every tool — the first the person heard of it. */}
           <div data-testid="test-run-start-proxy" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, margin: "6px 0 8px" }}>
-            1 · the proxy needs to know where each tool lives:{" "}
-            <button onClick={() => {
-              const a = document.createElement("a");
-              a.href = URL.createObjectURL(new Blob([JSON.stringify(
-                { tools: Object.fromEntries(tools.filter((t) => t.url).map((t) => [t.name, t.url])) }, null, 2)],
-                { type: "application/json" }));
-              a.download = "tools.json";
-              a.click();
-            }} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
-              tools.json
-            </button>
+            1 · nothing to download — the proxy reads your tools from this plane, and again when you add one:
           </div>
-          <pre style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
+          <pre data-testid="test-run-proxy-cmd" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
                         fontFamily: MONO, fontSize: 11.5, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
-{`uv tool install axor-proxy        # or: pipx install axor-proxy
-axor-proxy --config tools.json --backend-url ${window.location.origin}`}
+{[
+  "uv tool install axor-proxy        # or: pipx install axor-proxy",
+  authOn ? "export AXOR_INGEST_KEY=<an agent key — Settings → API keys>" : null,
+  `axor-proxy --backend-url ${window.location.origin}`,
+].filter((l) => l !== null).join("\n")}
           </pre>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 18 }}>
-            running the whole stack with docker compose? its proxy is this one — set AXOR_PROXY_CONFIG to the mounted
-            tools.json and AXOR_PROXY_DEMO=0 (see docker-compose.yml), then restart it
+          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6 }}>
+            running the whole stack with docker compose? its proxy is this one — in .env beside docker-compose.yml:
           </div>
+          <pre data-testid="test-run-compose" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
+                        fontFamily: MONO, fontSize: 11.5, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
+{[
+  "AXOR_PROXY_DEMO=0",
+  authOn ? "AXOR_INGEST_KEY=<an agent key — Settings → API keys>" : null,
+  "",
+  "docker compose up -d proxy",
+].filter((l) => l !== null).join("\n")}
+          </pre>
+          <details style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 18 }}>
+            <summary style={{ cursor: "pointer" }}>or use a file</summary>
+            <div style={{ marginTop: 6 }}>
+              <button onClick={() => {
+                const a = document.createElement("a");
+                a.href = URL.createObjectURL(new Blob([JSON.stringify(
+                  { tools: Object.fromEntries(tools.filter((t) => t.url).map((t) => [t.name, t.url])) }, null, 2)],
+                  { type: "application/json" }));
+                a.download = "tools.json";
+                a.click();
+              }} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
+                tools.json
+              </button>
+              <span style={{ marginLeft: 8 }}>then: axor-proxy --config tools.json --backend-url {window.location.origin}</span>
+            </div>
+          </details>
           <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>2 · in your agent's config, replace each tool's address with these. Nothing else changes.</div>
           <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
             {tools.map((t, i) => {
@@ -735,7 +755,7 @@ axor-proxy --config tools.json --backend-url ${window.location.origin}`}
           </div>
           {result && known.length === 0 && (
             <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginTop: 10 }}>
-              none of these tools is registered on the proxy — start it with --config tools.json (or --demo for the mock tools)
+              none of these tools is registered on the proxy — start it as in step 2: it reads them from this plane (or --demo for the mock tools)
             </div>
           )}
           {preflight.isError && (
