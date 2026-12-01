@@ -113,9 +113,10 @@ def _text(value: Any, what: str, *, required: bool = True) -> str:  # noqa: ANN4
     return value
 
 
-def _skill_eval_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
-    """What axor-eval's skill eval takes (axor_eval.skills.spec), checked, and
-    pinned to the repository the worker runs in: `repo` is always "."."""
+def _skill_eval_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """What axor-eval's skill eval takes (axor_eval.skills.spec), checked, in
+    one of the machine's repositories: `repo` is a path it reported, or "."
+    for the one it was connected in."""
     if not isinstance(spec, dict):
         raise HTTPException(400, "spec must be an object")
     skills = spec.get("skills")
@@ -132,7 +133,7 @@ def _skill_eval_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
         raise HTTPException(400, f"agent must be one of {', '.join(AGENTS)}")
     out: dict[str, Any] = {
         "skills": [_text(s, "a skill") for s in skills],
-        "repo": ".",
+        "repo": (_repo(spec, machine, required=False) or {"path": "."})["path"],
         "agent": agent,
         "trials": trials,
         "tasks": [
@@ -149,13 +150,15 @@ def _skill_eval_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return out
 
 
-def _tree_run_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
+def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str, Any]:  # noqa: ANN401
     """An axor.tree.yaml as data — what parse_tree takes — checked here, and
     no more of it than the UI builds: no `command` (a node is Claude Code or
-    Codex, never a program of the queuer's choosing), no timeouts."""
+    Codex, never a program of the queuer's choosing), no timeouts. With a
+    machine, it may name one of its repositories (`repo`, which the worker
+    takes off before parse_tree sees the tree)."""
     if not isinstance(spec, dict):
         raise HTTPException(400, "spec must be an object")
-    unknown = sorted(set(spec) - {"task", "nodes"})
+    unknown = sorted(set(spec) - {"task", "nodes", *(("repo",) if machine else ())})
     if unknown:
         raise HTTPException(400, f"a tree has a task and nodes, not {', '.join(unknown)}")
     task = _text(spec.get("task"), "task")
@@ -209,7 +212,11 @@ def _tree_run_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
         if "prompt" in node:
             out["prompt"] = _text(node["prompt"], f"node {name!r}'s prompt", required=False)
         nodes[name] = out
-    return {"task": task, "nodes": nodes}
+    tree: dict[str, Any] = {"task": task, "nodes": nodes}
+    repo = _repo(spec, machine, required=False) if machine else None
+    if repo is not None:
+        tree["repo"] = repo["path"]
+    return tree
 
 
 def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
@@ -446,9 +453,9 @@ async def queue_job(body: dict, request: Request) -> dict:
                                  f"yet — update it: {UPDATE}")
     raw = body.get("spec")
     if kind == "skill_eval":
-        spec = _skill_eval_spec(raw)
+        spec = _skill_eval_spec(raw, machine)
     elif kind == "tree_run":
-        spec = _tree_run_spec(raw)
+        spec = _tree_run_spec(raw, machine)
     elif kind == "setup_health":
         spec = _setup_health_spec(raw, machine)
     else:

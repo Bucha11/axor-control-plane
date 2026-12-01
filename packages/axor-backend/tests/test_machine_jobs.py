@@ -51,7 +51,10 @@ async def test_a_job_goes_from_the_ui_to_the_machine_and_back(
     assert machine["agents"] == ["claude-code"]       # only the agents it can run
     assert "owner" not in machine and "key_id" not in machine
 
+    # a path the machine never reported is no repository of its own
     r = await _queue(client, me, spec={**SPEC, "repo": "/etc"})
+    assert r.status_code == 400 and "repo must be one of" in r.json()["detail"], r.text
+    r = await _queue(client, me)
     assert r.status_code == 201, r.text
     job = r.json()
     assert job["state"] == "queued" and job["spec"]["repo"] == "."   # its own repository
@@ -267,7 +270,7 @@ def _node(**over: object) -> dict:
 
 @pytest.mark.parametrize("spec,why", [
     ("plan → impl", "object"),
-    ({**PRESET, "repo": "/etc"}, "not repo"),
+    ({**PRESET, "repo": "/etc"}, "repo must be one of"),
     ({**PRESET, "task": ""}, "task"),
     ({**PRESET, "task": "x" * 4001}, "task"),
     ({"task": "t", "nodes": {}}, "1 to 8"),
@@ -550,3 +553,39 @@ async def test_a_health_check_in_the_machine_s_default_repository(
     r = await _queue_kind(client, me, "setup_health", {"agent": "codex", "trials": 2, "repo": repo})
     assert r.status_code == 201, r.text
     assert r.json()["spec"] == {"agent": "codex", "trials": 2}
+
+
+# ── a tree or a skill eval in one of the laptop's repositories ─────────────
+
+@pytest.mark.parametrize("kind,spec,repo", [
+    ("tree_run", PRESET, API),
+    ("skill_eval", SPEC, API),
+])
+async def test_a_tree_or_skill_eval_runs_in_the_repository_picked(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        kind: str, spec: dict, repo: str) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _daemon(client, key)
+    r = await _queue_kind(client, me, kind, {**spec, "repo": repo})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"]["repo"] == repo
+    # no repo, "" or ".": the repository the laptop was connected in
+    for default in (None, "", "."):
+        asked = spec if default is None else {**spec, "repo": default}
+        r = await _queue_kind(client, me, kind, asked)
+        assert r.status_code == 201, r.text
+        if kind == "tree_run":
+            assert "repo" not in r.json()["spec"]
+        else:
+            assert r.json()["spec"]["repo"] == "."
+
+
+@pytest.mark.parametrize("kind,spec", [("tree_run", PRESET), ("skill_eval", SPEC)])
+@pytest.mark.parametrize("repo", ["/home/ada/src/other", API + "/../web", "acme/api", "../api", 7])
+async def test_a_tree_or_skill_eval_off_the_reported_repositories_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        kind: str, spec: dict, repo: object) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _daemon(client, key)
+    r = await _queue_kind(client, me, kind, {**spec, "repo": repo})
+    assert r.status_code == 400 and "repo must be one of" in r.json()["detail"], r.text
