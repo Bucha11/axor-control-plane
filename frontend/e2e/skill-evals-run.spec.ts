@@ -4,8 +4,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
+const REPOS = [{ path: "/home/ada/src/api", label: "acme/api", skills: ["changelog", "test-first"] },
+               { path: "/home/ada/src/web", label: "acme/web", skills: ["changelog"] }];
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code"],
-               last_seen: new Date().toISOString(), online: true, yours: true };
+               last_seen: new Date().toISOString(), online: true, yours: true, repos: [REPOS[0]] };
 
 async function machines(page: Page, list: unknown[]) {
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: list } }));
@@ -13,8 +15,7 @@ async function machines(page: Page, list: unknown[]) {
 
 test("Run queues the eval on your machine, and the page follows it to the report", async ({ page }) => {
   await machines(page, [
-    { ...MINE, jobs: ["skill_eval"], repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: [] },
-                                             { path: "/home/ada/src/web", label: "acme/web", skills: [] }] },
+    { ...MINE, jobs: ["skill_eval"], repos: REPOS },
     { ...MINE, machine_id: "m-bob", host: "bob-laptop", yours: false },        // someone else's
     { ...MINE, machine_id: "m-old", host: "old-laptop", online: false },        // gone quiet
   ]);
@@ -34,16 +35,14 @@ test("Run queues the eval on your machine, and the page follows it to the report
   });
 
   await goHash(page, "skill-evals");
-  // only your own laptops; the one asleep is shown, not offered
-  await expect(page.getByTestId("eval-machines").getByRole("button")).toHaveCount(2);
-  await expect(page.getByTestId("eval-machine-m-laptop")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("eval-machine-m-old")).toBeDisabled();
-  await expect(page.getByTestId("eval-machine-m-old")).toContainText("the laptop is asleep or off");
-  await expect(page.getByTestId("eval-setup-cmd")).toHaveCount(0);   // nothing to copy
+  // only your own laptops, and only one ready: said, not offered as a choice
+  await expect(page.getByTestId("eval-where")).toContainText("runs on laptop");
+  await expect(page.getByTestId("eval-machine")).toHaveCount(0);
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toHaveCount(0);   // nothing to copy
 
   await expect(page.getByTestId("eval-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
   await page.getByTestId("eval-repo").selectOption({ label: "acme/web" });
-  await page.getByTestId("eval-skill").fill("./.claude/skills/changelog");
+  await expect(page.getByTestId("eval-skill").locator("option")).toHaveText(["changelog"]);
   await page.getByTestId("eval-trials").fill("3");
   // a double-click queues one job (the QA-045/087/101 sweep)
   await page.getByTestId("eval-run").dblclick();
@@ -64,11 +63,85 @@ test("Run queues the eval on your machine, and the page follows it to the report
   await expect(page).toHaveURL(/#\/skill-evals\/se-run1$/);
 });
 
+test("the skill is one the laptop reported; the agent, its model and when it is done are picked", async ({ page }) => {
+  await machines(page, [{ ...MINE, agents: ["claude-code", "codex"], jobs: ["skill_eval"] }]);
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  const queued: { spec: Record<string, unknown> }[] = [];
+  await page.route("**/v1/machine-jobs", async (r) => {
+    queued.push(r.request().postDataJSON());
+    await r.fulfill({ status: 500, json: { detail: "not in this test" } });
+  });
+  await goHash(page, "skill-evals");
+  // no path to type: the repository's skills, as the laptop reported them
+  await expect(page.getByTestId("eval-skill").locator("option")).toHaveText(["changelog", "test-first"]);
+  await page.getByTestId("eval-skill").selectOption("test-first");
+  // a model per agent: the agent's default, a short list, or another typed
+  await expect(page.getByTestId("eval-model").locator("option")).toHaveText(
+    ["the agent's default", "claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5", "other…"]);
+  await page.getByTestId("eval-model").selectOption("claude-sonnet-5-5");
+  // done when: the usual test commands, or one typed
+  await expect(page.getByTestId("eval-check-preset").locator("option")).toHaveText(
+    ["tests pass: python -m pytest -q", "tests pass: npm test", "custom…"]);
+  await expect(page.getByTestId("eval-check")).toHaveCount(0);
+  await page.getByTestId("eval-check-preset").selectOption({ label: "tests pass: npm test" });
+  await page.getByTestId("eval-run").click();
+  await expect.poll(() => queued.length).toBe(1);
+  expect(queued[0].spec).toEqual({ skills: ["./.claude/skills/test-first"], agent: "claude-code", trials: 5,
+    tasks: [{ name: "task-1", prompt: "fix the failing test in tests/", check: "npm test" }],
+    repo: "/home/ada/src/api", model: "claude-sonnet-5-5" });
+
+  // Codex: its own list; a model typed after other…, checked before it is sent
+  await page.getByTestId("eval-agent").selectOption("codex");
+  await expect(page.getByTestId("eval-model")).toHaveValue("");
+  await page.getByTestId("eval-model").selectOption("other…");
+  await page.getByTestId("eval-model-other").fill("gpt 5");
+  await expect(page.getByText("a model is a plain name")).toBeVisible();
+  await expect(page.getByTestId("eval-run")).toBeDisabled();
+  await page.getByTestId("eval-model-other").fill("gpt-5.1-codex");
+  await page.getByTestId("eval-check-preset").selectOption({ label: "custom…" });
+  await page.getByTestId("eval-check").fill("make check");
+  await page.getByTestId("eval-model").selectOption("other…");   // stays as typed
+  await page.getByTestId("eval-run").click();
+  await expect.poll(() => queued.length).toBe(2);
+  expect(queued[1].spec).toMatchObject({ agent: "codex", model: "gpt-5.1-codex",
+                                          tasks: [{ name: "task-1", prompt: "fix the failing test in tests/", check: "make check" }] });
+  // the agent's default: no model in the spec
+  await page.getByTestId("eval-model").selectOption({ label: "the agent's default" });
+  await page.getByTestId("eval-run").click();
+  await expect.poll(() => queued.length).toBe(3);
+  expect(queued[2].spec).not.toHaveProperty("model");
+});
+
+test("a repository with no skills says so, and nothing runs", async ({ page }) => {
+  await machines(page, [{ ...MINE, repos: [{ ...REPOS[0], skills: [] }] }]);
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  await goHash(page, "skill-evals");
+  await expect(page.getByTestId("eval-no-skills")).toHaveText("no skills in acme/api yet");
+  await expect(page.getByTestId("eval-run")).toBeDisabled();
+});
+
+test("the setup block shortens a long operator key on the page and copies the command whole", async ({ page }) => {
+  const hex = "2b9219f3e23beb4787c362677a0fe06412358a054a14f1fad2d89a97e0d2e83a";
+  await machines(page, []);
+  await page.route("**/v1/coding/operator-keys", (r) => r.fulfill({ json: { keys: { "ada@acme.io#2b9219f3": hex } } }));
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: (t: string) => {
+      (window as unknown as { copied: string }).copied = t; return Promise.resolve(); } } });
+  });
+  await goHash(page, "skill-evals");
+  const cmd = page.getByTestId("setup-on-laptop-coding-cmd");
+  await expect(cmd).toContainText("--operator-key ada@acme.io#2b92…d2e83a");
+  await expect(cmd).not.toContainText(hex);
+  await page.getByTestId("eval-no-machine").getByRole("button", { name: "copy" }).click();
+  expect(await page.evaluate(() => (window as unknown as { copied: string }).copied))
+    .toContain(`--operator-key ada@acme.io#2b9219f3=${hex}`);
+});
+
 test("with no laptop of yours, the one setup block", async ({ page }) => {
   await machines(page, [{ ...MINE, yours: false }]);
   await goHash(page, "skill-evals");
   await expect(page.getByTestId("eval-no-machine")).toContainText("no laptop of yours is connected yet");
-  await expect(page.getByTestId("eval-setup-cmd")).toContainText("axor-wrap connect http");
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("axor-wrap connect http");
   await expect(page.getByTestId("eval-no-machine")).not.toContainText("worker");
   await expect(page.getByTestId("eval-run")).toHaveCount(0);
 });
@@ -103,11 +176,11 @@ test("times each: holds what is typed, only a whole number 1–50 runs (QA-027)"
 test("one way to install axor-wrap: the setup block is the same on every page (QA-028)", async ({ page }) => {
   await machines(page, []);
   await goHash(page, "skill-evals");
-  const evals = await page.getByTestId("eval-setup-cmd").textContent();
+  const evals = await page.getByTestId("setup-on-laptop-coding-cmd").textContent();
   expect(evals).toContain("uv tool install 'axor-wrap[plane]'\naxor-wrap connect");
   expect(evals).not.toContain("pip install");
   await goHash(page, "skills");
-  await expect(page.getByTestId("laptop-skills-setup-cmd")).toHaveText(evals!);
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toHaveText(evals!);
 });
 
 test("a guest has no machines: the page does not ask for them (QA-042)", async ({ page }) => {
@@ -126,11 +199,11 @@ test("a guest has no machines: the page does not ask for them (QA-042)", async (
   });
   await setConnection(page, { mode: "demo" });
   await goHash(page, "skill-evals");
-  await expect(page.getByTestId("eval-setup")).toContainText("sign in, then set up your laptop once");
+  await expect(page.getByTestId("setup-on-laptop-coding")).toContainText("sign in, then set up your laptop once");
   // the guest session is in place (the page asks with it); opened again with it
   await expect.poll(() => withGuest).toBeGreaterThan(0);
   await page.reload();
-  await expect(page.getByTestId("eval-setup")).toContainText("sign in, then set up your laptop once");
+  await expect(page.getByTestId("setup-on-laptop-coding")).toContainText("sign in, then set up your laptop once");
   await page.waitForLoadState("networkidle");
   await page.waitForTimeout(1000);
   expect(asked).toEqual([]);
@@ -181,6 +254,6 @@ test.describe("what a viewer is offered, and an id that is not there (QA-425, QA
     await expect(page.getByTestId("skill-example")).toHaveCount(0);
     await goHash(page, "skill-evals");
     await expect(page.getByTestId("eval-viewer")).toContainText("you can't run a skill eval on a machine");
-    await expect(page.getByTestId("eval-setup")).toHaveCount(0);
+    await expect(page.getByTestId("setup-on-laptop-coding")).toHaveCount(0);
   });
 });

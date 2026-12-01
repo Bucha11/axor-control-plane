@@ -1009,6 +1009,8 @@ export interface MachineRepo { path: string; label: string; skills: string[] }
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
+  /** passed to the agent as --model (Claude Code) or -m (Codex); none: the agent's default */
+  model?: string;
   /** one of the machine's reported repository paths; none: the one it was connected in */
   repo?: string;
   tasks: { name?: string; prompt: string; check: string }[];

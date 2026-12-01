@@ -20,7 +20,9 @@ import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "../components/RoleNote";
-import { MachinePicker, useMachinePick } from "../components/MachinePicker";
+import { MachineLine, useMachinePick } from "../components/MachinePicker";
+import SetupOnLaptop from "../components/SetupOnLaptop";
+import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
 
 const label: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -159,21 +161,33 @@ function HowToRun() {
   // `axor-wrap daemon`), which takes only jobs its owner
   // queued — a job starts a coding agent and a shell command there.
   const qc = useQueryClient();
-  const [skill, setSkill] = useState("./.claude/skills/my-skill");
+  const [skillPicked, setSkill] = useState("");
+  const [agentPicked, setAgent] = useState<CodingAgent>("claude-code");
+  const [model, setModel] = useState("");
+  const [otherModel, setOtherModel] = useState(false);
   const [prompt, setPrompt] = useState("fix the failing test in tests/");
-  const [checkCmd, setCheckCmd] = useState("python -m pytest -q");
+  const [checkPreset, setCheckPreset] = useState(CHECKS[0]);
+  const [checkText, setCheckText] = useState("");
   // "times each" as typed: a whole number 1–50, or said not to be (QA-027)
   const [trialsText, setTrialsText] = useState("5");
   const trials = /^\d{1,2}$/.test(trialsText.trim()) && Number(trialsText) >= 1 && Number(trialsText) <= 50
     ? Number(trialsText) : null;
   // your laptops (a guest has none: the plane refuses them the list, QA-042)
-  const pick = useMachinePick("skill_eval", "optional");
-  const machine = pick.machine;
-  const agent = machine?.agents.includes("claude-code") ? "claude-code" : machine?.agents[0] ?? "claude-code";
+  const pick = useMachinePick("skill_eval", "required");
+  const { machine, repo } = pick;
+  // the skills of the repository picked, as the laptop reported them
+  const skills = repo?.skills ?? [];
+  const skill = skills.includes(skillPicked) ? skillPicked : skills[0] ?? "";
+  const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
+    .filter((a) => !machine?.agents.length || machine.agents.includes(a));
+  const agent = agents.includes(agentPicked) ? agentPicked : agents[0] ?? "claude-code";
+  const listed = !otherModel && MODELS[agent].includes(model);
+  const badModel = !!model && !MODEL.test(model);
+  const checkCmd = checkPreset === CUSTOM ? checkText : checkPreset;
   const queue = useMutation({
     mutationFn: () => api.queueSkillEval(machine!.machine_id, {
-      skills: [skill], agent, trials: trials!, tasks: [{ name: "task-1", prompt, check: checkCmd }],
-      ...(pick.repo ? { repo: pick.repo.path } : {}) }),
+      skills: [`./.claude/skills/${skill}`], agent, trials: trials!,
+      tasks: [{ name: "task-1", prompt, check: checkCmd }], repo: repo!.path, ...(model ? { model } : {}) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);
@@ -182,64 +196,122 @@ function HowToRun() {
   // (one signed in without it: a visitor not yet signed in has no scopes)
   const scopes = useScopes();
   const mayRun = !scopes || scopes.length === 0 || scopes.includes("operate");
-  const ready = !!machine && trials !== null && skill.trim() && prompt.trim() && checkCmd.trim();
-  const field = (labelText: string, value: string, set: (v: string) => void, testId: string) => (
-    <label className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-      <span style={{ width: 110 }}>{labelText}</span>
-      <input value={value} onChange={(ev) => set(ev.target.value)} data-testid={testId}
-        style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                 fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none" }} />
+  const ready = !!machine && !!repo && !!skill && trials !== null && !badModel && prompt.trim() && checkCmd.trim();
+  const control: React.CSSProperties = {
+    flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
+    fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none",
+  };
+  const row = (labelText: string, children: React.ReactNode, testId?: string) => (
+    <label data-testid={testId} className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      {/* the label keeps its width and its line at 390 (QA-104) */}
+      <span style={{ width: 110, flexShrink: 0, whiteSpace: "nowrap" }}>{labelText}</span>
+      {children}
     </label>
   );
   return (
     <section>
       <div style={label}>DOES A SKILL HELP?</div>
       <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
-        Your agent does the same task with the skill and without it, a few times each; a command
-        says whether the task was done. You see which way solves it more often, and for fewer tokens.
+        Your agent does a task with the skill and without it, a few times each. You see which way
+        solves it more often, and for fewer tokens.
       </div>
-      <div className="flex flex-col gap-2 mb-3">
-        {field("the skill", skill, setSkill, "eval-skill")}
-        {field("a task", prompt, setPrompt, "eval-prompt")}
-        {field("done when", checkCmd, setCheckCmd, "eval-check")}
-        <label className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-          {/* the label keeps its width and its line at 390 (QA-104) */}
-          <span data-testid="eval-trials-label" style={{ width: 110, flexShrink: 0, whiteSpace: "nowrap" }}>times each</span>
-          <input inputMode="numeric" value={trialsText} data-testid="eval-trials"
-            onChange={(ev) => setTrialsText(ev.target.value)}
-            style={{ width: 70, background: C.bg, border: `1px solid ${trials === null ? C.red : C.line}`, borderRadius: 5,
-                     color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none" }} />
-          {trials === null
-            ? <span style={{ color: C.red }}>a whole number from 1 to 50</span>
-            : <span style={{ color: C.dim }}>
-                {trials * 2} agent runs on your tokens · 5 each tells a big difference, a small one needs 20+
-              </span>}
-        </label>
-      </div>
-      {mayRun && (
-        <div className="mb-3">
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>runs on</div>
-          <MachinePicker pick={pick} testid="eval" install="axor-wrap[plane,eval]" />
-        </div>
-      )}
       {!mayRun ? (
         <RoleNote need="operate" what="run a skill eval on a machine" testid="eval-viewer" />
-      ) : machine ? (
-        <div className="flex items-center gap-3 flex-wrap">
-          <button data-testid="eval-run" disabled={!ready || queue.isPending} onClick={() => queueOnce()}
-            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
-                         fontWeight: 700, padding: "7px 16px" })}>
-            {queue.isPending ? "queueing…" : "Run"}
-          </button>
-          {queue.isError && (
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>
-          )}
+      ) : pick.guest || pick.mine.length === 0 ? (
+        <div data-testid="eval-no-machine">
+          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6 }}>
+            no laptop of yours is connected yet
+          </div>
+          <SetupOnLaptop for="coding" />
         </div>
-      ) : null}
+      ) : (
+        <>
+          <div className="mb-3"><MachineLine pick={pick} testid="eval" what="runs" always install="axor-wrap[plane,eval]" /></div>
+          {machine && !repo && (
+            <div data-testid="eval-no-repo" className="mb-3" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+              {machine.host || "this laptop"} has reported no repository yet
+            </div>
+          )}
+          {machine && repo && (
+            <div className="flex flex-col gap-2 mb-3">
+              {row("the skill", skills.length ? (
+                <select data-testid="eval-skill" value={skill} onChange={(e) => setSkill(e.target.value)} style={control}>
+                  {skills.map((x) => <option key={x} value={x}>{x}</option>)}
+                </select>
+              ) : (
+                <span data-testid="eval-no-skills" style={{ color: C.dim }}>no skills in {repo.label || repo.path} yet</span>
+              ))}
+              {row("agent",
+                <select data-testid="eval-agent" value={agent} style={control} onChange={(e) => {
+                  const a = e.target.value as CodingAgent;
+                  setAgent(a);
+                  if (!otherModel && !MODELS[a].includes(model)) setModel("");
+                }}>
+                  {agents.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+                </select>)}
+              {row("model", <>
+                <select data-testid="eval-model" value={listed ? model : OTHER_MODEL} style={control}
+                  onChange={(e) => {
+                    if (e.target.value === OTHER_MODEL) setOtherModel(true);
+                    else { setModel(e.target.value); setOtherModel(false); }
+                  }}>
+                  {MODELS[agent].map((m) => <option key={m} value={m}>{m || "the agent's default"}</option>)}
+                  <option value={OTHER_MODEL}>other…</option>
+                </select>
+                {!listed && (
+                  <input data-testid="eval-model-other" value={model} placeholder="model name" aria-label="model name"
+                    onChange={(e) => setModel(e.target.value.trim())} style={{ ...control, flexBasis: "100%", marginLeft: 118 }} />
+                )}
+                {badModel && <span style={{ color: C.red, marginLeft: 118 }}>a model is a plain name (letters, digits, . _ : / -)</span>}
+              </>)}
+              {row("a task",
+                <input value={prompt} onChange={(e) => setPrompt(e.target.value)} data-testid="eval-prompt" style={control} />)}
+              {row("done when", <>
+                <select data-testid="eval-check-preset" value={checkPreset} style={control}
+                  onChange={(e) => setCheckPreset(e.target.value)}>
+                  {CHECKS.map((c) => <option key={c} value={c}>tests pass: {c}</option>)}
+                  <option value={CUSTOM}>custom…</option>
+                </select>
+                {checkPreset === CUSTOM && (
+                  <input data-testid="eval-check" value={checkText} placeholder="a command: exit 0 = done"
+                    aria-label="done when" onChange={(e) => setCheckText(e.target.value)}
+                    style={{ ...control, flexBasis: "100%", marginLeft: 118 }} />
+                )}
+              </>)}
+              {row("times each", <>
+                <input inputMode="numeric" value={trialsText} data-testid="eval-trials"
+                  onChange={(ev) => setTrialsText(ev.target.value)}
+                  style={{ ...control, flex: "0 0 70px", border: `1px solid ${trials === null ? C.red : C.line}` }} />
+                {trials === null
+                  ? <span style={{ color: C.red }}>a whole number from 1 to 50</span>
+                  : <span style={{ color: C.dim }}>
+                      {trials * 2} agent runs on your tokens · 5 each tells a big difference, a small one needs 20+
+                    </span>}
+              </>, "eval-trials-row")}
+            </div>
+          )}
+          {machine && repo && (
+            <div className="flex items-center gap-3 flex-wrap">
+              <button data-testid="eval-run" disabled={!ready || queue.isPending} onClick={() => queueOnce()}
+                style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
+                             fontWeight: 700, padding: "7px 16px" })}>
+                {queue.isPending ? "queueing…" : "Run"}
+              </button>
+              {queue.isError && (
+                <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>
+              )}
+            </div>
+          )}
+        </>
+      )}
       <Jobs />
     </section>
   );
 }
+
+// "done when": the usual test commands, or one typed
+const CHECKS = ["python -m pytest -q", "npm test"];
+const CUSTOM = "custom";
 
 const ACTIVE = new Set(["queued", "running"]);
 
