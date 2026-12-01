@@ -262,8 +262,12 @@ test.describe("settings (QA, 0.7.2)", () => {
     const ask = page.getByTestId("invite-confirm-first");
     await expect(ask).toContainText("confirm your e-mail to invite people");
     await expect(page.getByLabel("invite email")).toHaveCount(0);
-    await ask.getByRole("button", { name: "resend link" }).click();
-    await expect(ask).toContainText("link sent to ada@acme.io");
+    // one "resend" on the page: the account's, which says what confirming unlocks
+    const account = page.getByTestId("email-unverified");
+    await expect(account).toContainText("confirm it to invite people, pay by card and get alert mail");
+    await account.getByRole("button", { name: "resend link" }).click();
+    await expect(account).toContainText("link sent to ada@acme.io");
+    await expect(page.getByRole("button", { name: "resend link" })).toHaveCount(0);
   });
 
   test("a guest's Settings asks for nothing a guest cannot have; after log-in it asks with the new token (QA-049)", async ({ page }) => {

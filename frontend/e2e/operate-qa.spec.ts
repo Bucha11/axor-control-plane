@@ -365,6 +365,7 @@ test.describe("operating screens say what is going on (QA-090, QA-091)", () => {
     const replay = page.getByRole("button", { name: /Replay this moment/ });
     await expect(replay).toBeVisible({ timeout: 20_000 });
     for (const b of [replay, page.getByTestId("case-export")]) {
+      await expect(b).toBeVisible();   // the case's actions render after its first line
       expect((await b.boundingBox())!.height).toBeLessThan(30);
     }
     const node = uniqueNode("gov-cap390");
