@@ -63,7 +63,7 @@ test.describe("tour", () => {
       ["Is your setup making agents worse?", /#\/health$/],
       ["Skills: which help, shared in one click", /#\/skill-evals$/],
       ["Incidents", /#\/evidence$/],
-      ["A team of agents on one task", /#\/trees\/tree-example-coding$/],
+      ["A team of agents on one task", /#\/govern\/tree\/tree-example-coding$/],
       ["Your team", /#\/settings\?tab=connect$/],
       ["Now yours", /#\/home\?for=coding$/],
     ] as const) {

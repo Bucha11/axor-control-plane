@@ -37,7 +37,7 @@ import ChaosTests from "./tabs/ChaosTests";
 import ReplaySearch from "./tabs/ReplaySearch";
 import Onboarding from "./tabs/Onboarding";
 import RunControl from "./tabs/RunControl";
-import Trees from "./tabs/Trees";
+import TreeView from "./tabs/Trees";
 import ConfigBuilder from "./tabs/ConfigBuilder";
 import Health from "./tabs/Health";
 import Sentinel from "./tabs/Sentinel";
@@ -213,6 +213,13 @@ export default function App() {
 
   const head = route.segments[0] ?? "home";
   const runIdParam = route.segments[1];
+  // agent trees were a tab of their own: a tree run is now a row on Agents,
+  // its page under it — the old links land there
+  useEffect(() => {
+    if (head !== "trees") return;
+    window.location.replace(runIdParam ? `#/govern/tree/${runIdParam}`
+      : route.query.build === "1" ? "#/govern?build=1" : "#/govern");
+  }, [head, runIdParam, route.query.build]);
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -242,7 +249,7 @@ export default function App() {
   const sidebar = wide && !firstVisit;
   // a phone gets a bottom tab bar instead of the header's row of sections
   const bottomBar = narrow && !firstVisit;
-  const governView = ["health", "sentinel", "trees", "pair", "memory"].includes(head) ? head : "govern";
+  const governView = ["health", "sentinel", "pair", "memory"].includes(head) ? head : "govern";
   const header = (
     <div className="app-header" style={{ maxWidth: 1200, margin: "0 auto 36px" }}>
       <div className="app-header-left">
@@ -296,14 +303,16 @@ export default function App() {
       {key === "govern" && (
         <>
           {!sidebar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => (r !== "pair" || hasTeam) && (menu.all
-            || menu.journey !== "coding" || ["govern", "trees", "health", "pair", "memory"].includes(r)))} />}
+            || menu.journey !== "coding" || ["govern", "health", "pair", "memory"].includes(r)))} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
-            : head === "trees" ? <Trees treeRun={runIdParam} />
+            : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
-              : <ControlTab focusNode={runIdParam} />}
+            : runIdParam === "tree" && route.segments[2]
+              ? <TreeView treeRun={safeDecode(route.segments[2])} />
+              : <ControlTab focusNode={runIdParam} build={route.query.build === "1"} />}
         </>
       )}
       {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
@@ -486,7 +495,7 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
 }
 
 const GOVERN_VIEWS: [string, string][] = [
-  ["govern", "agents"], ["trees", "agent trees"], ["pair", "pair sessions"], ["memory", "team memory"],
+  ["govern", "agents"], ["pair", "pair sessions"], ["memory", "team memory"],
   ["sentinel", "data across sessions"], ["health", "context health & repair"],
 ];
 
@@ -569,7 +578,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
             {l.key === "govern" && (
               <div className="flex flex-col" style={{ gap: 1, margin: "2px 0 6px" }}>
                 {GOVERN_VIEWS.slice(1).filter(([route]) => (route !== "pair" || hasTeam) && (menu.all
-                  || menu.journey !== "coding" || ["trees", "health", "pair", "memory"].includes(route))).map(([route, label]) => (
+                  || menu.journey !== "coding" || ["health", "pair", "memory"].includes(route))).map(([route, label]) => (
                   <button key={route} onClick={() => navigate(route)}
                     aria-current={view === route ? "page" : undefined}
                     data-testid={`side-${route}`} style={item(view === route, true)}>

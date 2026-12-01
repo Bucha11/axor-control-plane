@@ -368,7 +368,7 @@ const EXAMPLE_STORY: Record<string, { title: string; body: string; next: [string
     title: "EXAMPLE · CODEX IN THE SAME REPOSITORY",
     body: "Codex never read the docs page — but the command it tried came from it, and every agent "
       + "in a repository shares one record of where text came from. Refused at the shell.",
-    next: [["trees/tree-example-coding", "and several agents on one task — a tree →"],
+    next: [["govern/tree/tree-example-coding", "and several agents on one task — a tree →"],
            ["connect?for=coding", "connect your own agents →"]],
   },
 };

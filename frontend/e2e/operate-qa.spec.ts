@@ -71,6 +71,8 @@ async function onlyTheExampleFleet(page: import("@playwright/test").Page,
     await route.fulfill({ json: { ...t, nodes: t.nodes.filter((n) => keep(n.node_id)),
                                   edges: t.edges.filter((e) => keep(e.from) && keep(e.to)) } });
   });
+  // tree runs are rows on Agents too: none on this plane
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
 }
 
 test("the example fleet keeps the spawn actions and can be hidden (QA-082)", async ({ page, request }) => {
@@ -392,6 +394,8 @@ test.describe("operating screens say what is going on (QA-090, QA-091)", () => {
 test("the agent map names a spawned tree's agents in full, over the edges (QA-033)", async ({ page }) => {
   const ids = ["gov-tree-3914-orch", "gov-tree-3914-research", "gov-tree-3914-scraper"];
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
+  // tree runs are rows on Agents too (other specs share this plane)
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
   await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: {
     nodes: ids.map((node_id) => ({ node_id, kind: "self" })),
     edges: [

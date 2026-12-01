@@ -1,5 +1,5 @@
-// Agent trees: a tree run (axor-wrap `tree run`) posts its snapshot; the screen
-// shows its stages, each node's agent and model, the runs linked to their plane
+// Agent trees: a tree run (axor-wrap `tree run`) posts its snapshot; it is a
+// row on Agents, and its page (#/govern/tree/<id>) shows its stages, each node's agent and model, the runs linked to their plane
 // nodes, the context between them — and cutting an item sends a signed
 // pending_excision to the tree's own node.
 import { expect, test } from "@playwright/test";
@@ -40,8 +40,9 @@ test.describe("agent trees", () => {
     expect(r.status()).toBe(204);
     await setConnection(page, { mode: "adapter" });
 
-    await goHash(page, "trees");
-    await page.getByTestId("trees-table").getByText("Add rate limiting to the auth module").first().click();
+    await goHash(page, "govern");
+    await page.getByTestId(`tree-open-${tree}`).click();
+    await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
     await expect(page.getByTestId("tree-status")).toContainText("running");
 
     const read = page.getByTestId("tree-node-read");
@@ -108,7 +109,7 @@ test.describe("agent trees", () => {
     // on Free the backend locks it (and refuses a cut with 402): test_free_plan.py's
     await asFree(page, { locked_trees: { [tree]: ["agent_family"] } });
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, `trees/${tree}`);
+    await goHash(page, `govern/tree/${tree}`);
     await expect(page.getByTestId("tree-node-read")).toContainText("codex/luna");
     await expect(page.getByTestId("tree-plan-lock")).toContainText("mixes agent families");
   });
@@ -118,8 +119,68 @@ test.describe("agent trees", () => {
     await seedNode(request, tree);
     await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, `trees/${tree}`);
+    await goHash(page, `govern/tree/${tree}`);
     await expect(page.getByTestId("tree-status")).toContainText("done");
     await expect(page.getByTestId("tree-items").getByRole("button", { name: "cut" })).toHaveCount(0);
+  });
+
+  test("a tree run none of whose agents reports is a row on Agents, and opens its page there", async ({ page, request }) => {
+    const tree = uniqueNode("tree");
+    const snap = snapshot("done");
+    snap.task = `Finished ${tree.slice(-8)}`;
+    await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snap });
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "govern");
+    const row = page.getByTestId(`tree-row-${tree}`);
+    await expect(row).toContainText(snap.task);
+    await expect(page.getByTestId(`tree-counts-${tree}`)).toContainText("last active");
+    // nothing of it to unfold: the row is the way to its page
+    await expect(row).not.toContainText("show agents");
+    await row.getByText(snap.task).click();
+    await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
+    await expect(page.getByTestId("tree-status")).toContainText("done");
+    // the page is under Agents: Agents is lit, and the way back is one link
+    await expect(page.getByTestId("sidebar").getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+    await page.getByTestId("tree-back").click();
+    await expect(page).toHaveURL(/#\/govern$/);
+  });
+
+  test("the old #/trees links land on Agents", async ({ page, request }) => {
+    const tree = uniqueNode("tree");
+    await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "trees");
+    await expect(page).toHaveURL(/#\/govern$/);
+    await expect(page.getByTestId(`tree-row-${tree}`)).toBeVisible();
+    await goHash(page, "trees?build=1");
+    await expect(page).toHaveURL(/#\/govern\?build=1$/);
+    await expect(page.getByTestId("tree-builder")).toBeVisible();
+    await goHash(page, `trees/${tree}`);
+    await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
+    await expect(page.getByTestId("tree-status")).toContainText("done");
+  });
+
+  test("Agents has no sub-tab of its own for trees", async ({ page }) => {
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "govern");
+    await expect(page.getByTestId("side-memory")).toBeVisible();
+    await expect(page.getByTestId("side-trees")).toHaveCount(0);
+    await expect(page.getByTestId("sidebar")).not.toContainText("agent trees");
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("the sub-tabs have no trees, and a tree run's page fits", async ({ page, request }) => {
+      const tree = uniqueNode("tree");
+      await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
+      await setConnection(page, { mode: "adapter" });
+      await goHash(page, "govern");
+      await expect(page.getByRole("tab", { name: "team memory" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "agent trees" })).toHaveCount(0);
+      await goHash(page, `govern/tree/${tree}`);
+      await expect(page.getByTestId("tree-status")).toBeVisible();
+      await expect(page.getByRole("tab", { name: "agents", exact: true })).toHaveAttribute("aria-selected", "true");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
   });
 });

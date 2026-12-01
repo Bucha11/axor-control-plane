@@ -1,4 +1,4 @@
-// New tree run: a tree of coding agents built on Agent trees and run on the
+// New tree run: a tree of coding agents built on Agents and run on the
 // person's own machine (their `axor-wrap worker`). The machines and the queue
 // are stubbed on the wire; the page is the real one. The queued spec and the
 // "copy as axor.tree.yaml" are the fixtures axor-wrap's tests feed parse_tree.
@@ -44,9 +44,9 @@ async function stub(page: Page) {
 
 test("the preset fills the rows, Run queues that tree on your machine, and the page follows it", async ({ page }) => {
   const { queued, state } = await stub(page);
-  await goHash(page, "trees");
-  await page.getByTestId("trees-new").click();
-  await expect(page).toHaveURL(/#\/trees\?build=1$/);
+  await goHash(page, "govern");
+  await page.getByTestId("agents-new-tree").click();
+  await expect(page).toHaveURL(/#\/govern\?build=1$/);
 
   await page.getByTestId("tree-preset").click();
   await expect(page.getByTestId("tree-name-0")).toHaveValue("plan");
@@ -87,12 +87,12 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
 
   state.jobs = [job({ state: "running", progress: { done: 0, total: 7, tree_run: "tree-abc12345" } })];
   await page.getByTestId("tree-job-open-job-t1").click();
-  await expect(page).toHaveURL(/#\/trees\/tree-abc12345$/);
+  await expect(page).toHaveURL(/#\/govern\/tree\/tree-abc12345$/);
 });
 
 test("what would not run is said, row by row, and Run waits for it", async ({ page }) => {
   await stub(page);
-  await goHash(page, "trees?build=1");
+  await goHash(page, "govern?build=1");
   await page.getByTestId("tree-task").fill("Tidy the auth module");
   await page.getByTestId("tree-preset").click();
 
@@ -146,7 +146,7 @@ test("the copied YAML reads back as the queued tree", async ({ page }) => {
   }
   expect(parsed).toEqual(PRESET);
   await stub(page);
-  await goHash(page, "trees?build=1");
+  await goHash(page, "govern?build=1");
   await page.getByTestId("tree-preset").click();
   await page.getByTestId("tree-task").fill(PRESET.task);
   expect(await page.getByTestId("tree-yaml").textContent()).toBe(PRESET_YAML);
@@ -154,7 +154,7 @@ test("the copied YAML reads back as the queued tree", async ({ page }) => {
 
 test("with no laptop of yours, the builder shows the one setup block", async ({ page }) => {
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [MACHINES[3]] } }));
-  await goHash(page, "trees?build=1");
+  await goHash(page, "govern?build=1");
   const cmd = page.getByTestId("tree-setup-cmd");
   await expect(cmd).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
   await expect(cmd).not.toContainText("worker");
@@ -162,26 +162,36 @@ test("with no laptop of yours, the builder shows the one setup block", async ({ 
   await expect(page.getByTestId("tree-run")).toBeDisabled();
 });
 
-test("Connect → coding and an empty Agent trees lead to the builder, not to YAML", async ({ page }) => {
-  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+test("Connect → coding leads to the builder on Agents, not to YAML", async ({ page }) => {
   await goHash(page, "connect?for=coding");
   await expect(page.getByTestId("cmd-tree")).toHaveCount(0);
   await page.getByTestId("coding-build-tree").click();
+  await expect(page).toHaveURL(/#\/govern\?build=1$/);
   await expect(page.getByTestId("tree-builder")).toBeVisible();
   await page.getByTestId("tree-builder-close").click();
+  await expect(page).toHaveURL(/#\/govern$/);
   await expect(page.getByTestId("tree-builder")).toHaveCount(0);
-  await expect(page.getByTestId("trees-empty")).not.toContainText("axor.tree.yaml");
-  // one way in: the empty list points at "New tree run", it is not a second button
-  await expect(page.getByTestId("trees-empty").getByRole("button")).toHaveCount(0);
-  await page.getByRole("button", { name: "New tree run" }).click();
+  await page.getByTestId("agents-new-tree").click();
   await expect(page.getByTestId("tree-builder")).toBeVisible();
+});
+
+test("with no agents yet, New tree run sits beside Connect your first agent", async ({ page }) => {
+  await stub(page);
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agents-connect")).toBeVisible();
+  await page.getByTestId("agents-new-tree").click();
+  await expect(page).toHaveURL(/#\/govern\?build=1$/);
+  await expect(page.getByTestId("tree-builder")).toBeVisible();
+  await expect(page.getByTestId("agents-connect")).toBeVisible();
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
   test("the builder, filled, fits a 390px screen", async ({ page }) => {
     await stub(page);
-    await goHash(page, "trees?build=1");
+    await goHash(page, "govern?build=1");
     await page.getByTestId("tree-preset").click();
     await page.getByTestId("tree-model-1").selectOption("other…");
     await expect(page.getByTestId("tree-machine-m-older")).toBeVisible();

@@ -73,6 +73,8 @@ test.describe("control graph lens", () => {
     await ctx.dispose();
     await page.route("**/v1/plane/nodes", (route) =>
       route.fulfill({ json: [] }));
+    // tree runs are rows on Agents too: none on this plane
+    await page.route("**/v1/trees", (route) => route.fulfill({ json: { trees: [] } }));
 
     await goHash(page, "control");
     await expect(page.getByText(/the map below is what the examples traced/)).toBeVisible();

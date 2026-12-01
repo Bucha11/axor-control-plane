@@ -165,7 +165,7 @@ test("the recorded example tree takes no commands, and says so up front (QA-368)
   const commands: string[] = [];
   await page.route("**/v1/plane/*/command", (r) => { commands.push(r.request().url()); return r.continue(); });
   await setConnection(page, { mode: "demo" });
-  await goHash(page, "trees/tree-example-coding");
+  await goHash(page, "govern/tree/tree-example-coding");
   await expect(page.getByTestId("example-intro")).toBeVisible();
   await expect(page.getByTestId("tree-example-no-commands")).toContainText("it takes no commands");
   await expect(page.getByTestId("tree-pause")).toHaveCount(0);

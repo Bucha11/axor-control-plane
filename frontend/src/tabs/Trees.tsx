@@ -1,7 +1,8 @@
 // Agent trees: a tree of coding agents (axor-wrap `tree run`) as one screen —
 // planner, readers in parallel, implementer — each node with the agent and model
 // it ran on, each run linked to its own plane node, and the context that flowed
-// between them: pushed, withheld as untrusted, or cut by an operator.
+// between them: pushed, withheld as untrusted, or cut by an operator. It opens
+// from the tree run's row on Agents; it has no tab of its own.
 //
 // Cutting goes through the tree's own node and the ordinary signed command door
 // (`pending_excision`); the run takes it before its next stage, so the item never
@@ -10,13 +11,12 @@ import { askConfirm, askPrompt } from "../components/Ask";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type TreeItem, type TreeNode, type TreeRun } from "../api";
-import { navigate, safeDecode, useRoute } from "../router";
+import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
-import TreeBuilder from "../components/TreeBuilder";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -29,62 +29,8 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <div style={{ maxWidth: 1200, margin: "0 auto" }}>{children}</div>;
 }
 
-export default function Trees({ treeRun }: { treeRun?: string }) {
-  return treeRun ? <TreeView treeRun={safeDecode(treeRun)} /> : <TreeList />;
-}
-
-function TreeList() {
-  const trees = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: IDLE_MS });
-  const rows = trees.data?.trees ?? [];
-  // the builder is a link of its own: Connect → coding opens it
-  const building = useRoute().query.build === "1";
-  return (
-    <Shell>
-      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 6 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Agent trees</h1>
-        {!building && (
-          <button data-testid="trees-new" onClick={() => navigate("trees", { build: 1 })}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px", marginLeft: "auto" })}>
-            New tree run
-          </button>
-        )}
-      </div>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 16 }}>
-        Trees of coding agents — planner, readers, implementer — run on your machine:
-        which agent and model each node ran on, and what context flowed between them.
-      </div>
-      {building && <TreeBuilder onClose={() => navigate("trees")} />}
-      {trees.isError && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(trees.error as Error).message}</div>}
-      {trees.isSuccess && rows.length === 0 && (
-        <div data-testid="trees-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
-          {/* "New tree run" above is the one way in: a second link beside it
-              went to the same place */}
-          no tree runs yet — {building ? "build one above" : "New tree run"} and run it on your machine
-        </div>
-      )}
-      {rows.length > 0 && (
-        <table data-testid="trees-table" style={{ width: "100%", borderCollapse: "collapse", fontFamily: MONO, fontSize: 12 }}>
-          <tbody>
-            {rows.map((t) => (
-              <tr key={t.tree_run} style={{ borderBottom: `1px solid ${C.line}`, cursor: "pointer" }}
-                onClick={() => navigate(`trees/${encodeURIComponent(t.tree_run)}`)}>
-                <td style={{ padding: "7px 6px", color: STATUS_COLOR[t.status] ?? C.dim }}>● {t.status}</td>
-                <td style={{ padding: "7px 6px", color: C.text }}>
-                  {t.demo && <span data-testid={`tree-demo-${t.tree_run}`} style={{ color: C.steel, marginRight: 8 }}>demo</span>}
-                  {t.task}
-                </td>
-                <td style={{ padding: "7px 6px", color: C.mut }}>{t.nodes} nodes · {t.agents} agent runs</td>
-                <td style={{ padding: "7px 6px", color: C.dim }}>{t.tree_run}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </Shell>
-  );
-}
-
-function TreeView({ treeRun }: { treeRun: string }) {
+/** A tree run's own page, opened from its row on Agents (#/govern/tree/<id>). */
+export default function TreeView({ treeRun }: { treeRun: string }) {
   const qc = useQueryClient();
   const [live, setLive] = useState(true);
   const tree = useQuery({
@@ -132,7 +78,7 @@ function TreeView({ treeRun }: { treeRun: string }) {
   return (
     <Shell>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6 }}>
-        <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("trees")}>agent trees</span>
+        <span data-testid="tree-back" style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("govern")}>← agents</span>
         {" · "}{t.tree_run}
       </div>
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
@@ -368,7 +314,8 @@ function ContextItems({ tree, pending, canCut, onCut, lit }: {
                       : <span style={{ color: C.amber }}>unverified</span>)
                       : <span style={{ color: C.dim }}>{i.kind}</span>}
               </td>
-              <td style={{ padding: "5px 6px", color: C.text, textDecoration: i.excised ? "line-through" : "none" }}>
+              <td style={{ padding: "5px 6px", color: C.text, textDecoration: i.excised ? "line-through" : "none",
+                           overflowWrap: "anywhere" }}>
                 {/* the status column says verified; the tag repeated in the text read
                     oddly beside "untrusted" */}
                 {i.headline.split("\n")[0].replace(/^\[verified\]\s*/i, "")}
