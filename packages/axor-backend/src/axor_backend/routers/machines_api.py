@@ -4,13 +4,13 @@ A machine is a developer's `axor-wrap worker`, started by hand in a repository.
 It reports with the developer's personal key, and the key's minter is the
 machine's owner — decided here, never taken from what the machine says.
 
-The owner queues work for their own machine from the UI — a skill eval, or a
-tree of coding agents — and only that owner's machine is offered it. Running
-one starts a coding agent with permissions bypassed (and, for a skill eval, a
-"done when" shell command the owner wrote): a plane that handed it to anyone's
-machine would run code on every developer's laptop. So a job names its owner, a
-machine names its owner, and the two must be the same person on every route:
-queueing, listing, claiming.
+The owner queues work for their own machine from the UI — a skill eval, a
+tree of coding agents, a context health check — and only that owner's machine
+is offered it. Running one starts a coding agent with permissions bypassed
+(and, for a skill eval, a "done when" shell command the owner wrote): a plane
+that handed it to anyone's machine would run code on every developer's laptop.
+So a job names its owner, a machine names its owner, and the two must be the
+same person on every route: queueing, listing, claiming.
 
     machine (ingest)   POST /v1/machines/heartbeat
                        GET  /v1/machines/{machine}/jobs
@@ -47,7 +47,9 @@ MAX_TRIALS = 50
 MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
-KINDS = ("skill_eval", "tree_run")
+KINDS = ("skill_eval", "tree_run", "setup_health")
+# a context health check (axor_eval.setup_health) on the worker's repository
+MAX_HEALTH_TRIALS = 10
 # a tree of agents (axor_wrap.agents.tree.parse_tree), as the UI may queue it
 MAX_NODES = 8
 MAX_COUNT = 8
@@ -192,6 +194,25 @@ def _tree_run_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return {"task": task, "nodes": nodes}
 
 
+def _setup_health_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
+    """Which agent, how many runs per test — nothing else: the repository is
+    the worker's own, so no path comes from the browser."""
+    if not isinstance(spec, dict):
+        raise HTTPException(400, "spec must be an object")
+    unknown = sorted(set(spec) - {"agent", "trials"})
+    if unknown:
+        raise HTTPException(400, "a health check has an agent and trials, "
+                                 f"not {', '.join(unknown)}")
+    agent = spec.get("agent", "claude-code")
+    if agent not in AGENTS:
+        raise HTTPException(400, f"agent must be one of {', '.join(AGENTS)}")
+    trials = spec.get("trials", 3)
+    if not isinstance(trials, int) or isinstance(trials, bool) \
+            or not 1 <= trials <= MAX_HEALTH_TRIALS:
+        raise HTTPException(400, f"trials must be 1 to {MAX_HEALTH_TRIALS}")
+    return {"agent": agent, "trials": trials}
+
+
 def _view(job: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in job.items() if k != "owner"}
 
@@ -280,8 +301,10 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
     if eval_id is not None:
         eval_id = _plain_id(eval_id, "eval_id")
     job = await request.app.state.store.get_machine_job(job_id)
-    if state == "done" and eval_id is None and (job or {}).get("kind") == "skill_eval":
-        raise HTTPException(400, "a done skill eval names the report it posted (eval_id)")
+    if state == "done" and eval_id is None \
+            and (job or {}).get("kind") in ("skill_eval", "setup_health"):
+        raise HTTPException(400, "a done skill eval or health check names the report it "
+                                 "posted (eval_id)")
     ok = await request.app.state.store.finish_machine_job(
         job_id, machine_id=machine_id, state=state, eval_id=eval_id,
         error=str(body.get("error") or ""), ts=_iso(_now()))
@@ -321,8 +344,11 @@ async def queue_job(body: dict, request: Request) -> dict:
     if kind == "tree_run" and "tree_run" not in (machine.get("jobs") or []):
         raise HTTPException(409, "that machine's axor-wrap does not run trees yet — update it "
                                  "and start `axor-wrap worker` again")
-    spec = _skill_eval_spec(body.get("spec")) if kind == "skill_eval" \
-        else _tree_run_spec(body.get("spec"))
+    if kind == "setup_health" and "setup_health" not in (machine.get("jobs") or []):
+        raise HTTPException(409, "that machine's axor-wrap does not run health checks yet — "
+                                 "update it (with axor-eval) and start `axor-wrap worker` again")
+    spec = {"skill_eval": _skill_eval_spec, "tree_run": _tree_run_spec,
+            "setup_health": _setup_health_spec}[kind](body.get("spec"))
     p = getattr(request.state, "principal", None)
     job_id = f"job-{uuid.uuid4().hex[:12]}"
     await store.create_machine_job(
