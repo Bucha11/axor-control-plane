@@ -5,14 +5,14 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
-import { api, type Machine, type TreeNodeSpec, type TreeRunSpec } from "../api";
+import { api, type TreeNodeSpec, type TreeRunSpec } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
-import { MachineCommand } from "./MachineCommand";
+import { MachinePicker, useMachinePick } from "./MachinePicker";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -106,12 +106,6 @@ export function toYaml(spec: TreeRunSpec): string {
   return lines.join("\n") + "\n";
 }
 
-/** A machine that runs `axor-wrap worker` for this person, and whether a tree may go to it now. */
-function workerState(m: Machine): "ready" | "offline" | "old" {
-  if (!m.online) return "offline";
-  return m.jobs?.includes("tree_run") ? "ready" : "old";
-}
-
 const input: React.CSSProperties = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none", width: "100%", boxSizing: "border-box",
@@ -131,15 +125,9 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const [task, setTask] = useState("");
   const [rows, setRows] = useState<Row[]>([row({})]);
-  const [picked, setPicked] = useState("");
   const [copied, setCopied] = useState(false);
-  const guest = isGuestToken(useApp((s) => s.apiToken));
-  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
-                              enabled: !guest });
-  // your own workers: an `axor-wrap host` (no repository, no jobs) is not one
-  const mine = (machines.data?.machines ?? []).filter((m) => m.yours && (m.repo_label || m.jobs));
-  const ready = mine.filter((m) => workerState(m) === "ready");
-  const machine = ready.find((m) => m.machine_id === picked) ?? ready[0];
+  const pick = useMachinePick("tree_run");
+  const machine = pick.machine;
   const scopes = useScopes();
   const mayRun = !scopes || scopes.length === 0 || scopes.includes("operate");
 
@@ -314,34 +302,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       )}
 
       <div style={{ ...small, margin: "14px 0 4px" }}>runs on</div>
-      {guest || mine.length === 0 ? (
-        <div data-testid="tree-no-machine">
-          <div style={{ ...small, marginBottom: 6, lineHeight: 1.6 }}>
-            no machine of yours runs jobs yet · once, in the repository the tree works in (it stays open and runs
-            what you start here — only yours):
-          </div>
-          <MachineCommand testId="tree-worker-cmd" cmd={"uv tool install --upgrade 'axor-wrap[plane]'\naxor-wrap worker"} />
-        </div>
-      ) : (
-        <div className="flex flex-col gap-1" data-testid="tree-machines">
-          {mine.map((m) => {
-            const state = workerState(m);
-            const on = state === "ready" && m.machine_id === machine?.machine_id;
-            return (
-              <button key={m.machine_id} data-testid={`tree-machine-${m.machine_id}`} disabled={state !== "ready"}
-                aria-pressed={on} onClick={() => setPicked(m.machine_id)}
-                style={{ textAlign: "left", background: on ? "rgba(127,168,204,0.08)" : "none",
-                  border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 6, padding: "6px 10px",
-                  cursor: state === "ready" ? "pointer" : "default", fontFamily: MONO, fontSize: 11,
-                  color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
-                {state === "ready" ? "● " : "○ "}{m.repo_label || "a repository"} · {m.host}
-                {state === "offline" && <span> — off line · start <span style={{ color: C.mut }}>axor-wrap worker</span> in the repository</span>}
-                {state === "old" && <span> — its axor-wrap runs no trees yet · <span style={{ color: C.mut }}>uv tool install --upgrade 'axor-wrap[plane]'</span>, then start the worker again</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
+      <MachinePicker pick={pick} testid="tree" what="trees" repo="the repository the tree works in"
+        install="axor-wrap[plane]" />
 
       <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
         {!mayRun ? (
