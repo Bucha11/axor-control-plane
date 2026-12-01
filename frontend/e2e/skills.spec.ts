@@ -84,23 +84,17 @@ test.describe("coding agents: their menu, and trying a skill", () => {
       route.fulfill({ status: 501, json: { detail: "no skill check" } }));
     await goHash(page, "skills");
     await page.getByTestId("skill-example").click();
-    await expect(page.getByText("this plane cannot read skills yet — use Check beside the skill under ON YOUR LAPTOP"))
+    await expect(page.getByText("this plane cannot read skills yet — use Check on the skill's row above"))
       .toBeVisible();
     await expect(page.getByText(/axor-wrap skill check/)).toBeHidden();
   });
 
   test("the dry run command by hand, and an example dry run where the dangerous calls were refused", async ({ page }) => {
     await goHash(page, "skills");
-    // folded away: the page starts a dry run itself
-    await expect(page.getByTestId("skill-try-cmd")).toBeHidden();
-    await page.getByTestId("skill-try-by-hand").getByText("or by hand").click();
-    await expect(page.getByTestId("skill-try-cmd")).toContainText("axor-wrap skill try ./my-skill");
-    await page.getByRole("button", { name: "Codex", exact: true }).click();
-    await expect(page.getByTestId("skill-try-cmd")).toContainText("--agent codex");
-    // the skill's folder is typed, not edited into the command
-    await page.getByLabel("the skill's folder").fill(".claude/skills/release notes");
-    await expect(page.getByTestId("skill-try-cmd")).toContainText(
-      "axor-wrap skill try '.claude/skills/release notes' --agent codex");
+    // folded away, in the one fold at the bottom: the page starts a dry run itself
+    await expect(page.getByTestId("skills-cmd")).toBeHidden();
+    await page.getByTestId("skills-by-hand").getByText("or by hand").click();
+    await expect(page.getByTestId("skills-cmd")).toContainText("axor-wrap skill try ./.claude/skills/my-skill");
     const example = page.getByTestId("skill-try-example");
     if (await example.isVisible()) await example.click();
     else await page.getByTestId("dry-run-release-helper").click();
@@ -149,34 +143,32 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     // turned off by name where skills are tried — the example eval's own cards
     // carry no switch: they would change the real team (QA-005)
     await goHash(page, "skills");
-    const panel = page.getByTestId("skills-off");
-    await panel.getByLabel("skill to turn off").fill("test-first");
-    await panel.getByLabel("skill to turn off").press("Enter");
-    await expect(panel.getByTestId("off-row-test-first")).toBeVisible();
+    const list = page.getByTestId("skill-list");
+    await list.getByLabel("skill to turn off").fill("test-first");
+    await list.getByLabel("skill to turn off").press("Enter");
+    await expect(list.getByTestId("skill-where-test-first")).toHaveText("turned off for the team");
     // what every developer's sidecar fetches
     const policy = await (await request.get("http://127.0.0.1:8400/v1/coding/policy")).json();
     expect(policy.skills_off).toContain("test-first");
-    // the list says what it can and cannot do, and turns it back on
-    await expect(panel).toContainText("No agent on the team can use it");
-    // the detail is one click away, not a wall of text
-    await expect(panel).not.toContainText("until the skill's folder is deleted");
-    await panel.getByText("how it works").click();
-    await expect(panel).toContainText("until the skill's folder is deleted");
-    await expect(panel.getByTestId("off-row-test-first")).toContainText("0 refused attempts");
-    await panel.getByTestId("off-row-test-first").getByRole("button", { name: "turn back on" }).click();
-    await expect(panel.getByTestId("off-row-test-first")).toHaveCount(0);
+    // the page says what it does in a line; the detail is one click away, not a wall of text
+    await expect(page.getByText("turn it off and no agent can use it")).toBeVisible();
+    await expect(page.getByText(/until the skill's folder is deleted/)).toBeHidden();
+    await page.getByTestId("skills-how").click();
+    await expect(page.getByText(/until the skill's folder is deleted/)).toBeVisible();
+    await list.getByTestId("skill-back-on-test-first").click();
+    await expect(list.getByTestId("skill-row-test-first")).toHaveCount(0);
     // and one can be turned off by name, without an eval
-    await panel.getByLabel("skill to turn off").fill("house-style");
-    await panel.getByLabel("skill to turn off").press("Enter");
-    await expect(panel.getByTestId("off-row-house-style")).toBeVisible();
-    await panel.getByTestId("off-row-house-style").getByRole("button", { name: "turn back on" }).click();
+    await list.getByLabel("skill to turn off").fill("house-style");
+    await list.getByLabel("skill to turn off").press("Enter");
+    await expect(list.getByTestId("skill-row-house-style")).toBeVisible();
+    await list.getByTestId("skill-back-on-house-style").click();
   });
 
   test("turning off a skill by a name that is no plain id: said before anything is sent (QA-026)", async ({ page }) => {
     const sent: string[] = [];
     page.on("request", (r) => { if (r.url().includes("/v1/coding/skills/")) sent.push(r.url()); });
     await goHash(page, "skills");
-    const panel = page.getByTestId("skills-off");
+    const panel = page.getByTestId("skills-off-by-name");
     await panel.getByLabel("skill to turn off").fill("<b>bad</b>");
     await panel.getByLabel("skill to turn off").press("Enter");
     await expect(panel).toContainText("a skill name is a plain id (letters, digits, - _ . :)");
@@ -249,23 +241,22 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await request.post(`${B}/v1/demo/seed-skill-eval`);
     // the team's skills are on Skills, with the rest of what is done about skills
     await goHash(page, "skills");
-    const panel = page.getByTestId("team-skills");
-    await expect(panel.getByTestId("team-share-cmd")).toBeHidden();
-    await expect(panel.getByTestId("team-share-how")).toContainText("Share with the team beside it under ON YOUR LAPTOP");
-    await panel.getByTestId("team-share-by-hand").getByText("or by hand").click();
-    await expect(panel.getByTestId("team-share-cmd")).toHaveText("axor-wrap skill share ./.claude/skills/my-skill");
+    const panel = page.getByTestId("skill-list");
+    await expect(page.getByTestId("skills-cmd")).toBeHidden();
+    await page.getByTestId("skills-by-hand").getByText("or by hand").click();
+    await expect(page.getByTestId("skills-cmd")).toContainText("axor-wrap skill share ./.claude/skills/my-skill");
     // no environment variables on the page: the machine's connection is set once
     await expect(page.getByText(/AXOR_[A-Z_]+/)).toHaveCount(0);
 
     // The product's example is shown as one and never turned on for the team:
     // that would hand it to every developer's agent (QA-005).
-    const example = panel.getByTestId("team-skill-example");
+    const example = page.getByTestId("team-skill-example");
     await page.waitForLoadState("networkidle");   // the list decides whether the example button shows
     if (await example.isVisible()) await example.click();
     else await request.post(`${B}/v1/demo/seed-team-skill`);
-    const ex = panel.getByTestId("team-row-changelog-entries");
-    await expect(ex.getByTestId("team-example-changelog-entries")).toBeVisible();
-    await expect(ex.getByTestId("team-on-changelog-entries")).toHaveCount(0);
+    const ex = panel.getByTestId("skill-row-changelog-entries");
+    await expect(ex.getByTestId("skill-where-changelog-entries")).toContainText("example · share your own to turn one on");
+    await expect(ex.getByTestId("skill-on-changelog-entries")).toHaveCount(0);
     expect((await request.put(`${B}/v1/coding/skills/changelog-entries`, { data: { team: true } })).status())
       .toBe(409);
     // ...and the example eval has no switches that would change the real team
@@ -281,22 +272,25 @@ test.describe("coding agents: their menu, and trying a skill", () => {
       { path: "SKILL.md", content: `---\nname: ${name}\ndescription: release notes\n---\n\n## Unreleased\nWrite one line.\n` },
       { path: "templates/entry.md", content: "- {what changed}\n" }] } })).status()).toBe(201);
     await goHash(page, "skills");
-    const row = panel.getByTestId(`team-row-${name}`);
-    await expect(row).toContainText("not on");
+    const row = panel.getByTestId(`skill-row-${name}`);
+    await expect(row.getByTestId(`skill-where-${name}`)).toHaveText("shared, not on");
     await row.getByRole("button", { name: "read SKILL.md" }).click();
-    await expect(row.getByTestId(`team-md-${name}`)).toContainText("## Unreleased");
-    await row.getByTestId(`team-on-${name}`).click();
-    await expect(row.getByTestId(`team-is-on-${name}`)).toBeVisible();
+    await expect(row.getByTestId(`skill-md-${name}`)).toContainText("## Unreleased");
+    await row.getByTestId(`skill-on-${name}`).click();
+    await expect(row.getByTestId(`skill-where-${name}`)).toHaveText("on for the team");
     await expect(row).toContainText("on since");
     // what every developer's sidecar fetches, and then installs
     const policy = await (await request.get(`${B}/v1/coding/policy`)).json();
     expect(policy.skills_team.find((t: { name: string }) => t.name === name).version).toBeTruthy();
     const bundle = await (await request.get(`${B}/v1/coding/skill-bundles/${name}`)).json();
     expect(bundle.files.map((f: { path: string }) => f.path)).toEqual(["SKILL.md", "templates/entry.md"]);
-    await row.getByRole("button", { name: "take off the team" }).click();
-    await expect(row.getByTestId(`team-on-${name}`)).toBeVisible();
+    // turned off for the team: off the team too
+    await row.getByTestId(`skill-off-${name}`).click();
+    await expect(row.getByTestId(`skill-where-${name}`)).toHaveText("turned off for the team");
     const after = await (await request.get(`${B}/v1/coding/policy`)).json();
     expect(after.skills_team.map((t: { name: string }) => t.name)).not.toContain(name);
+    await row.getByTestId(`skill-back-on-${name}`).click();
+    await expect(row.getByTestId(`skill-on-${name}`)).toBeVisible();
   });
 
   test("pair sessions: watch a session live, a note reaches the agent, two side by side", async ({ page, request }) => {
@@ -683,12 +677,12 @@ test.describe("the team's policy for coding agents", () => {
     await setConnection(page, { mode: "adapter" });
     await journey(page, "coding");
     await goHash(page, "skills");
-    const row = page.getByTestId("team-row-quick-setup");
+    const row = page.getByTestId("skill-row-quick-setup");
     await expect(row).toContainText("dangerous");
-    await row.getByTestId("team-on-quick-setup").click();
-    await expect(row.getByTestId("team-confirm-quick-setup")).toContainText("every developer's agent gets them");
+    await row.getByTestId("skill-on-quick-setup").click();
+    await expect(row.getByTestId("skill-confirm-quick-setup")).toContainText("every developer's agent gets them");
     await row.getByRole("button", { name: "cancel" }).click();
-    await row.getByTestId("team-reject-quick-setup").click();
+    await row.getByTestId("skill-off-quick-setup").click();
     // rejected: turned off for the team, and no longer waiting for a decision
     await expect.poll(async () => JSON.stringify((await (await request.get(`${B}/v1/coding/policy`)).json()).skills_off))
       .toContain("quick-setup");

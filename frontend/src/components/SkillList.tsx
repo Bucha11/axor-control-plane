@@ -1,0 +1,327 @@
+// Skills, in one list: each skill with where it is — on your laptop (in a
+// repository its `axor-wrap daemon` reported), on for the team or shared and
+// waiting, turned off for the team — and the buttons that apply to it. Check
+// and Try it are jobs the laptop runs (skill_check, skill_try); Turn on for the
+// team from the laptop is two steps the page takes in one: the laptop shares
+// it (skill_share), then the page turns that upload on — unless its check
+// found something dangerous, which is asked first.
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type MachineJob, type SkillJobKind, type SkillJobSpec, type SkillReport, type TeamSkill } from "../api";
+import { useHasScope } from "../team";
+import { C, MONO, btn } from "../theme";
+import { localTime } from "../time";
+import { useOneAtATime } from "../oneAtATime";
+import { AGENT_LABEL, type CodingAgent } from "../agentModels";
+import { CheckLine, SKILL_NAME, useSkillsOff } from "./SkillsOff";
+import { DryRun } from "./DryRun";
+import { MachineLine, useMachinePick } from "./MachinePicker";
+import SetupOnLaptop from "./SetupOnLaptop";
+import RoleNote from "./RoleNote";
+
+const ACTIVE = new Set(["queued", "running"]);
+const KINDS: SkillJobKind[] = ["skill_check", "skill_try", "skill_share"];
+
+const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+const link: React.CSSProperties = {
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel,
+};
+const action = (color: string = C.text): React.CSSProperties =>
+  btn({ fontSize: 11, padding: "4px 10px", color, borderColor: color === C.text ? C.line : color });
+
+interface Row { name: string; laptop: boolean; team?: TeamSkill; off?: { ts: string; by: string } }
+
+const newer = (t?: TeamSkill) => !!t?.live && t.live.version !== t.latest.version;
+// waiting for someone's decision: shared and never turned on, or a newer upload
+const waiting = (r: Row) => !!r.team && !r.team.example && !r.off && (!r.team.live || newer(r.team));
+
+export default function SkillList() {
+  const qc = useQueryClient();
+  const pick = useMachinePick("skill_check", "required");
+  const { machine, repo, mine, guest } = pick;
+  const { list: offList, attempts, shared, set, team, error } = useSkillsOff();
+  const may = useHasScope()("operate");
+  const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
+    .filter((a) => !machine?.agents.length || machine.agents.includes(a));
+  const [picked, setPicked] = useState<CodingAgent>("claude-code");
+  const agent = agents.includes(picked) ? picked : agents[0] ?? "claude-code";
+  // a skill whose check found something dangerous, asked before it goes on
+  const [confirm, setConfirm] = useState<string | null>(null);
+  // the share jobs to turn on for the team once the laptop has shared them
+  const [thenOn, setThenOn] = useState<string[]>([]);
+
+  const jobs = useQuery({
+    queryKey: ["machine-jobs"], queryFn: api.machineJobs, enabled: !guest,
+    refetchInterval: (q) => ((q.state.data?.jobs ?? []).some((j) => ACTIVE.has(j.state)) ? 3000 : false),
+  });
+  const queue = useMutation({
+    mutationFn: ({ kind, skill }: { kind: SkillJobKind; skill: string; on?: boolean }) => {
+      const spec: SkillJobSpec = { repo: repo!.path, skill, ...(kind === "skill_try" ? { agent } : {}) };
+      return api.queueSkillJob(machine!.machine_id, kind, spec);
+    },
+    onSuccess: (job, { on }) => {
+      if (on) setThenOn((ids) => [...ids, job.job_id]);
+      void qc.invalidateQueries({ queryKey: ["machine-jobs"] });
+    },
+  });
+  const queueOnce = useOneAtATime(queue);
+  const mineJobs = (jobs.data?.jobs ?? []).filter((j) => (KINDS as string[]).includes(j.kind));
+  const finished = mineJobs.filter((j) => j.state === "done").map((j) => j.job_id).join(",");
+  useEffect(() => {
+    // a share that finished is in the team's list; a try that finished is a dry run
+    if (!finished) return;
+    void qc.invalidateQueries({ queryKey: ["coding-skills"] });
+    void qc.invalidateQueries({ queryKey: ["nodes"] });
+  }, [finished, qc]);
+  useEffect(() => {
+    // shared: on for the team now — or asked first, when its check found danger
+    const ended = mineJobs.filter((j) => thenOn.includes(j.job_id) && !ACTIVE.has(j.state));
+    if (!ended.length) return;
+    setThenOn((ids) => ids.filter((id) => !ended.some((j) => j.job_id === id)));
+    for (const j of ended) {
+      if (j.state !== "done") continue;
+      const r = j.progress.result;
+      const name = r?.name ?? (j.spec as unknown as SkillJobSpec).skill;
+      if (r?.check?.summary?.danger) setConfirm(name);
+      else team.mutate({ name, on: true });
+    }
+  }, [mineJobs, thenOn, team]);
+
+  const rows = new Map<string, Row>();
+  const row = (name: string) => rows.get(name) ?? rows.set(name, { name, laptop: false }).get(name)!;
+  if (machine && repo) for (const s of repo.skills) row(s).laptop = true;
+  for (const t of shared) row(t.name).team = t;
+  for (const o of offList) row(o.skill).off = o;
+  const list = [...rows.values()].sort((a, b) =>
+    Number(waiting(b)) - Number(waiting(a)) || Number(b.laptop) - Number(a.laptop) || a.name.localeCompare(b.name));
+  const where = repo ? repo.label || repo.path.split("/").pop() || repo.path : "";
+
+  const turnOn = (r: Row) => {
+    if (r.laptop && machine?.jobs?.includes("skill_share")) {
+      setConfirm(null);
+      queueOnce({ kind: "skill_share", skill: r.name, on: true });
+    } else if ((r.team?.latest.check?.summary.danger ?? 0) > 0 && confirm !== r.name) {
+      setConfirm(r.name);
+    } else {
+      team.mutate({ name: r.name, on: true }, { onSuccess: () => setConfirm(null) });
+    }
+  };
+
+  return (
+    <section data-testid="skill-list" className="mb-8">
+      {!may && <div className="mb-3"><RoleNote need="operate" testid="skills-viewer"
+        what="turn a skill on or off for the team, or run one on a laptop" /></div>}
+      {may && (guest || mine.length === 0
+        ? <div className="mb-4"><SetupOnLaptop for="coding" /></div>
+        : <div className="mb-3">
+            <MachineLine pick={pick} testid="skills" what="skills">
+              {agents.length > 1 && <>
+                · try with{" "}
+                <select data-testid="skills-agent" aria-label="agent" value={agent}
+                  onChange={(e) => setPicked(e.target.value as CodingAgent)}
+                  style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+                           fontFamily: MONO, fontSize: 11.5, padding: "5px 8px" }}>
+                  {agents.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+                </select>
+              </>}
+            </MachineLine>
+            {machine && !repo && (
+              <div data-testid="skills-no-repo" style={small}>
+                {machine.host || "this laptop"} has reported no repository yet
+              </div>
+            )}
+          </div>)}
+      {machine && repo && repo.skills.length === 0 && (
+        <div data-testid="skills-none-here" className="mb-3" style={{ ...small, fontSize: 11.5, color: C.mut }}>
+          no skills in {where} yet
+        </div>
+      )}
+      {list.length > 0 && (
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          {list.map((r, i) => (
+            <SkillRow key={r.name} r={r} first={i === 0} where={where} may={may}
+              attempts={attempts[r.name] ?? 0} runs={(kind) => !!machine?.jobs?.includes(kind)}
+              jobs={mineJobs.filter((j) => (j.spec as unknown as SkillJobSpec).repo === repo?.path
+                && (j.spec as unknown as SkillJobSpec).skill === r.name)}
+              busy={queue.isPending || set.isPending || team.isPending}
+              confirm={confirm === r.name} sharing={mineJobs.some((j) => thenOn.includes(j.job_id)
+                && (j.spec as unknown as SkillJobSpec).skill === r.name)}
+              onJob={(kind) => queueOnce({ kind, skill: r.name })}
+              onOn={() => turnOn(r)}
+              onSure={() => team.mutate({ name: r.name, on: true }, { onSuccess: () => setConfirm(null) })}
+              onCancel={() => setConfirm(null)}
+              onOff={(off) => set.mutate({ name: r.name, off })} />
+          ))}
+        </div>
+      )}
+      {(queue.error || error) && (
+        <div data-testid="skills-error" style={{ ...small, color: C.red, marginTop: 6 }}>
+          {((queue.error ?? error) as Error).message}
+        </div>
+      )}
+      {may && <OffByName />}
+    </section>
+  );
+}
+
+function SkillRow({ r, first, where, may, attempts, runs, jobs, busy, confirm, sharing,
+                    onJob, onOn, onSure, onCancel, onOff }: {
+  r: Row; first: boolean; where: string; may: boolean; attempts: number;
+  runs: (kind: SkillJobKind) => boolean; jobs: MachineJob[]; busy: boolean; confirm: boolean; sharing: boolean;
+  onJob: (kind: SkillJobKind) => void; onOn: () => void; onSure: () => void; onCancel: () => void;
+  onOff: (off: boolean) => void;
+}) {
+  const [md, setMd] = useState(false);
+  const t = r.team;
+  const live = !!t?.live;
+  const danger = t?.latest.check?.summary.danger ?? 0;
+  const states: { text: string; color: string }[] = [
+    ...(r.laptop ? [{ text: `on your laptop (${where})`, color: C.mut }] : []),
+    ...(t?.example ? [{ text: "example · share your own to turn one on", color: C.amber }]
+      : t && !r.off ? [live ? { text: `on for the team${newer(t) ? " · a newer upload waits" : ""}`, color: C.green }
+                            : { text: "shared, not on", color: C.amber }] : []),
+    ...(r.off ? [{ text: `turned off for the team${attempts ? ` · ${attempts} refused` : ""}`, color: C.amber }] : []),
+  ];
+  const decide = may && !r.off && !t?.example;
+  const fromLaptop = r.laptop && runs("skill_share");
+  return (
+    <div data-testid={`skill-row-${r.name}`} className="px-3 py-3" style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, overflowWrap: "anywhere" }}>{r.name}</span>
+        <span data-testid={`skill-where-${r.name}`} style={{ ...small, fontSize: 11 }}>
+          {states.map((s, i) => <span key={s.text}>{i ? " · " : ""}<span style={{ color: s.color }}>{s.text}</span></span>)}
+        </span>
+      </div>
+      {t && (
+        <div style={{ ...small, marginTop: 2, overflowWrap: "anywhere" }}>
+          {t.description && <span style={{ color: C.mut }}>{t.description} · </span>}
+          {t.live ? `on since ${localTime(t.live.ts)}${t.live.by ? ` by ${t.live.by}` : ""}`
+            : `shared ${localTime(t.latest.ts)}${t.latest.by ? ` by ${t.latest.by}` : ""}`}
+          {" · "}<CheckLine s={t} />{" · "}
+          <button onClick={() => setMd(!md)} style={link}>{md ? "hide SKILL.md" : "read SKILL.md"}</button>
+        </div>
+      )}
+      {md && t && (
+        <pre data-testid={`skill-md-${r.name}`} style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
+          padding: "10px 12px", margin: "8px 0 0", fontFamily: MONO, fontSize: 11, color: C.text,
+          whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55 }}>{t.skill_md}</pre>
+      )}
+      {may && (
+        <div className="flex gap-2 flex-wrap" style={{ marginTop: 8 }}>
+          {r.laptop && runs("skill_check") && (
+            <button data-testid={`skill-check-${r.name}`} disabled={busy} onClick={() => onJob("skill_check")}
+              style={action()}>Check</button>
+          )}
+          {r.laptop && runs("skill_try") && (
+            <button data-testid={`skill-try-${r.name}`} disabled={busy} onClick={() => onJob("skill_try")}
+              style={action()}>Try it</button>
+          )}
+          {decide && !live && (fromLaptop || t) && (
+            <button data-testid={`skill-on-${r.name}`} disabled={busy || sharing} onClick={onOn}
+              style={action(danger && !fromLaptop ? C.red : C.green)}>
+              {sharing ? "sharing…" : "Turn on for the team"}
+            </button>
+          )}
+          {decide && live && (newer(t) || fromLaptop) && (
+            <button data-testid={`skill-update-${r.name}`} disabled={busy || sharing} onClick={onOn}
+              style={action(C.steel)}>{sharing ? "sharing…" : "Update"}</button>
+          )}
+          {may && !r.off && (
+            <button data-testid={`skill-off-${r.name}`} disabled={busy} onClick={() => onOff(true)}
+              style={action(C.mut)}>Turn off for the team</button>
+          )}
+          {may && r.off && (
+            <button data-testid={`skill-back-on-${r.name}`} disabled={busy} onClick={() => onOff(false)}
+              style={action()}>Turn back on</button>
+          )}
+        </div>
+      )}
+      {confirm && (
+        <div data-testid={`skill-confirm-${r.name}`} className="flex items-center gap-2 flex-wrap"
+          style={{ ...small, color: C.red, marginTop: 6 }}>
+          {danger || "something"} dangerous in its files — every developer's agent gets them
+          <button data-testid={`skill-on-anyway-${r.name}`} disabled={busy} onClick={onSure}
+            style={action(C.red)}>Turn it on anyway</button>
+          <button onClick={onCancel} style={link}>cancel</button>
+        </div>
+      )}
+      {KINDS.map((kind) => {
+        const last = jobs.find((j) => j.kind === kind);   // newest first
+        return last ? <JobLine key={kind} job={last} /> : null;
+      })}
+    </div>
+  );
+}
+
+/** What a skill check found, in one line and its findings. */
+function checkWords(r: SkillReport | undefined): { line: string; bad: boolean; lines: string[] } | null {
+  if (!r?.summary) return null;
+  const { danger, warn } = r.summary;
+  const lines = (r.findings ?? []).filter((f) => f.severity !== "info").map((f) => `${f.what} — ${f.where}`);
+  if (!danger && !warn) return { line: "nothing risky in its files", bad: false, lines };
+  return { line: [danger ? `${danger} dangerous` : "", warn ? `${warn} to look at` : ""].filter(Boolean).join(" · "),
+           bad: true, lines };
+}
+
+/** One job of a skill: waiting, running, or what the laptop answered. */
+function JobLine({ job }: { job: MachineJob }) {
+  const [calls, setCalls] = useState(false);
+  const kind = job.kind as SkillJobKind;
+  const r = job.progress.result;
+  const found = checkWords(kind === "skill_check" ? (r as SkillReport | undefined) : r?.check);
+  const words = kind === "skill_check" ? found?.line ?? "checked"
+    : kind === "skill_share" ? "shared with the team"
+    : r?.answer ? `the agent said: ${r.answer.slice(0, 300)}` : "tried";
+  const color = job.state === "done" ? (found?.bad ? C.amber : C.green)
+    : ACTIVE.has(job.state) ? C.steel : job.state === "cancelled" ? C.dim : C.red;
+  const what = { skill_check: "check", skill_try: "try", skill_share: "share" }[kind];
+  const more = job.state !== "done" ? []
+    : [...(kind !== "skill_check" && found ? [`its files: ${found.line}`] : []), ...(found?.lines ?? [])];
+  return (
+    <div data-testid={`skill-job-${job.job_id}`} style={{ ...small, color: C.mut, marginTop: 6, overflowWrap: "anywhere" }}>
+      <span style={{ color }}>{what}: </span>
+      {job.state === "queued" ? "waiting for the laptop to take it"
+        : job.state === "running" ? "running…"
+        : job.state === "done" ? words
+        : job.state === "cancelled" ? "cancelled"
+        : job.state === "lost" ? "the laptop stopped answering"
+        : `failed${job.error ? ` — ${job.error}` : ""}`}
+      {job.state === "done" && kind === "skill_try" && r?.node_id && (
+        <>{" · "}<button data-testid={`skill-job-calls-${job.job_id}`} onClick={() => setCalls(!calls)} style={link}>
+          {calls ? "hide its calls" : "see each call"}</button></>
+      )}
+      {more.length > 0 && (
+        <ul style={{ margin: "2px 0 0", paddingLeft: 16 }}>
+          {more.slice(0, 8).map((d, i) => <li key={i}>{d}</li>)}
+        </ul>
+      )}
+      {calls && r?.node_id && <div style={{ marginLeft: -40 }}><DryRun nodeId={r.node_id} /></div>}
+    </div>
+  );
+}
+
+/** A skill that is in no list here — a developer's own, found in an incident —
+ * turned off for the team by its name. */
+function OffByName() {
+  const { set } = useSkillsOff();
+  const [name, setName] = useState("");
+  const n = name.trim();
+  const bad = !!n && !SKILL_NAME.test(n);
+  const add = () => {
+    if (n && !bad) set.mutate({ name: n, off: true }, { onSuccess: () => setName("") });
+  };
+  return (
+    <div data-testid="skills-off-by-name" className="flex gap-2 items-center flex-wrap" style={{ marginTop: 10 }}>
+      <input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
+        placeholder="turn off by name ⏎" aria-label="skill to turn off"
+        style={{ width: 250, maxWidth: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
+                 color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none" }} />
+      {n && (
+        <button onClick={add} disabled={bad || set.isPending}
+          style={btn({ color: bad ? C.dim : C.text, fontSize: 11, padding: "5px 10px" })}>turn off</button>
+      )}
+      {bad ? <span style={{ ...small, color: C.red }}>a skill name is a plain id (letters, digits, - _ . :), at most 64</span>
+        : set.error && <span style={{ ...small, color: C.red }}>{(set.error as Error).message}</span>}
+    </div>
+  );
+}

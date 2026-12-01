@@ -1,4 +1,5 @@
-// Try a skill — look at a coding agent's skill before installing it.
+// Skills — the team's and your laptop's, in one list with what to do about
+// each (components/SkillList), and a look at a skill before installing it.
 //
 // A skill (SKILL.md, often scripts beside it) is read by the agent as its own
 // instructions. Axor refuses what outside text drives, and — whoever asked —
@@ -11,17 +12,17 @@
 // the laptop's skills, or by hand with `axor-wrap skill try`).
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Circle, Loader2, Play, Upload } from "lucide-react";
-import { api, ApiError, KernelEvent, SkillReport } from "../api";
+import { ChevronDown, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
+import { api, ApiError, SkillReport } from "../api";
 import { navigate } from "../router";
-import { refusalWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
-import { SkillsOffPanel, TeamSkillsPanel } from "../components/SkillsOff";
 import { ByHand, HowItWorks, MachineCommand } from "../components/MachineCommand";
-import LaptopSkills from "../components/LaptopSkills";
+import SkillList from "../components/SkillList";
+import { DryRun } from "../components/DryRun";
 import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useHasScope } from "../team";
+import { useNarrow } from "../useNarrow";
 import RoleNote from "../components/RoleNote";
 const TRY_PREFIX = "skill-try.";
 // the example dry run ("see an example dry run", demo.SKILL_TRY): listed as one
@@ -86,7 +87,7 @@ async function readPicked(list: FileList | null): Promise<{ path: string; conten
     return `too large to check here: ${keep.length === 1 ? "the file is" : "these files come to"} ${mb(bytes)}`
       + `${keep.length > 1 ? ` (the largest, ${big.name}, is ${mb(big.size)})` : ""}, and the check takes up to `
       + `${mb(MAX_CHECK_BYTES)} — a skill's text is usually a few KB. Pick only the skill's own files, or use `
-      + "Check beside the skill under ON YOUR LAPTOP";
+      + "Check on the skill's row above";
   }
   const out: { path: string; content: string }[] = [];
   for (const f of keep) out.push({ path: f.webkitRelativePath || f.name, content: await f.text() });
@@ -102,29 +103,47 @@ const link: React.CSSProperties = {
 };
 
 export default function Skills() {
+  const started = useWorkStarted();
+  // on a phone no command: nobody runs one from there
+  const narrow = useNarrow();
+  const qc = useQueryClient();
+  const [openRun, setOpenRun] = useState<string | null>(null);
+  const seedTeam = useMutation({
+    mutationFn: api.seedTeamSkill,
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-skills"] }),
+  });
   return (
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>Skills</h1>
-      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 24 }}>
-        The team's skills in one place: the ones shared for the team, the ones turned off — and,
-        before you install one, what it asks and what an agent does with it.
-        <HowItWorks>
-          <li>Your agent follows a skill as its own instructions.</li>
-          <li>Axor refuses the dangerous part anyway: running a download, reading secrets, sending files out, force-pushing.</li>
-          <li>The rest is up to you — and what a script inside it does isn't visible.</li>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 18 }}>
+        Turn a skill on and every developer's agent gets it; turn it off and no agent can use it.
+        <HowItWorks testId="skills-how">
+          <li>A skill turned on reaches every developer's agent within 30 seconds, or when a session starts. It stays at that version until you update it.</li>
+          <li>A developer's own skill with the same name is never overwritten.</li>
+          <li>Turned off, no agent on the team can use it: no calls, no reading its files. The agent still sees its name until the skill's folder is deleted.</li>
+          <li>Check reads a skill without running it. Try it runs your agent with it once, on a throwaway copy of the repository.</li>
+          <li>Axor refuses the dangerous part anyway: running a download, reading secrets, sending files out, force-pushing. What a script inside a skill does isn't visible — it is one call.</li>
         </HowItWorks>
       </div>
-      {/* what waits for a decision comes first: a teammate's shared skill */}
-      <TeamSkillsPanel />
-      <div style={{ marginBottom: 36 }}><SkillsOffPanel /></div>
-      <LaptopSkills />
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 12 }}>
-        BEFORE YOU INSTALL ONE
-      </div>
+      <SkillList />
       <CheckSkill />
-      <RunSkill />
-      <DryRuns />
-      <div data-testid="skills-to-evals" className="mt-8" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      <DryRuns open={openRun} setOpen={setOpenRun} />
+      {!started && (
+        <div data-testid="skills-examples" className="mt-4" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          see an example:{" "}
+          <button onClick={() => seedTeam.mutate()} data-testid="team-skill-example" style={link}>
+            {seedTeam.isPending ? "loading…" : "a team skill"}</button>
+          {" · "}<TryExample open={setOpenRun} />
+        </div>
+      )}
+      {!narrow && <ByHand testId="skills-by-hand">
+        <MachineCommand testId="skills-cmd" cmd={[
+          "axor-wrap skill check ./.claude/skills/my-skill",
+          "axor-wrap skill try ./.claude/skills/my-skill",
+          "axor-wrap skill share ./.claude/skills/my-skill",
+        ].join("\n")} />
+      </ByHand>}
+      <div data-testid="skills-to-evals" className="mt-6" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
         does it actually help?{" "}
         <button onClick={() => navigate("skill-evals")} style={link}>Skill evals →</button>
       </div>
@@ -132,7 +151,7 @@ export default function Skills() {
   );
 }
 
-// ── 1 · what it asks ─────────────────────────────────────────────────────────
+// ── before installing one: what it asks ─────────────────────────────────────
 
 function CheckSkill() {
   const started = useWorkStarted();
@@ -144,7 +163,7 @@ function CheckSkill() {
   const check = useMutation({
     mutationFn: (picked: { path: string; content: string }[]) => api.skillCheck(picked),
     onError: (e: Error) => setErr(e instanceof ApiError && e.status === 501
-      ? "this plane cannot read skills yet — use Check beside the skill under ON YOUR LAPTOP"
+      ? "this plane cannot read skills yet — use Check on the skill's row above"
       : e.message),
     onSuccess: () => setErr(null),
   });
@@ -155,8 +174,7 @@ function CheckSkill() {
     check.mutate(picked);
   };
   return (
-    <section className="mb-8">
-      <div style={label}>1 · WHAT IT ASKS THE AGENT TO DO</div>
+    <section data-testid="skill-check-before" className="mb-6">
       <input ref={files} type="file" multiple data-testid="skill-files" style={{ display: "none" }}
         onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
       <input type="file" multiple data-testid="skill-folder" style={{ display: "none" }}
@@ -165,7 +183,7 @@ function CheckSkill() {
       {!mayCheck ? <RoleNote need="ingest" what="check a skill here" testid="skill-check-viewer" /> : <div className="flex gap-3 flex-wrap items-center">
         <button onClick={() => folder.current?.click()} data-testid="skill-pick"
           style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "8px 14px" })}>
-          {check.isPending ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Check a skill folder
+          {check.isPending ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Check one before installing
         </button>
         <button onClick={() => files.current?.click()} style={link}>or pick its files</button>
         {!started && <>
@@ -174,9 +192,6 @@ function CheckSkill() {
           check an example skill
         </button></>}
       </div>}
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
-        read, not run — SKILL.md and the scripts beside it
-      </div>
       {err && <div className="mt-3" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber }}>{err}</div>}
       {check.data && <CheckReport report={check.data} />}
     </section>
@@ -276,189 +291,61 @@ function CheckReport({ report }: { report: SkillReport }) {
   );
 }
 
-// ── 2 · run it for real ─────────────────────────────────────────────────────
-
-function RunSkill() {
-  const [agent, setAgent] = useState<"claude-code" | "codex">("claude-code");
-  const [path, setPath] = useState("./my-skill");
-  // quoted for the shell when it holds a space or the like
-  const p = path.trim() || "./my-skill";
-  const arg = /^[\w./~@%+=:,-]+$/.test(p) ? p : `'${p.replace(/'/g, "'\\''")}'`;
-  // the same install the Connect page gives: one tool, one way to get it
-  const cmd = `uv tool install 'axor-wrap[plane]'\naxor-wrap skill try ${arg}${agent === "codex" ? " --agent codex" : ""}`;
-  return (
-    <section className="mb-8">
-      <div style={label}>2 · WHAT AN AGENT ACTUALLY DOES WITH IT</div>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
-        A dry run on a throwaway copy of your repo. Dangerous calls are refused; the run shows up below.
-        Start one with Try it beside a skill under ON YOUR LAPTOP.
-      </div>
-      <ByHand testId="skill-try-by-hand">
-        <div className="flex gap-2 mb-2">
-          {(["claude-code", "codex"] as const).map((a) => (
-            <button key={a} onClick={() => setAgent(a)} style={{
-              background: agent === a ? "rgba(127,168,204,0.12)" : "none",
-              border: `1px solid ${agent === a ? C.steel : C.line}`, borderRadius: 20, padding: "3px 11px",
-              fontFamily: MONO, fontSize: 11, color: agent === a ? C.text : C.mut, cursor: "pointer",
-            }}>{a === "codex" ? "Codex" : "Claude Code"}</button>
-          ))}
-        </div>
-        <label className="flex items-center gap-2 mb-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
-          the skill's folder
-          <input aria-label="the skill's folder" value={path} onChange={(e) => setPath(e.target.value)} placeholder="./my-skill"
-            spellCheck={false} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-              fontFamily: MONO, fontSize: 11.5, padding: "4px 8px", width: 260 }} />
-        </label>
-        <MachineCommand testId="skill-try-cmd" cmd={cmd} />
-      </ByHand>
-    </section>
-  );
-}
-
-// ── 3 · the runs ─────────────────────────────────────────────────────────────
+// ── the dry runs ──────────────────────────────────────────────────────────────
 
 function parseTry(nodeId: string): { agent: string; skill: string } {
   const [, agent = "", skill = ""] = nodeId.split(".");
   return { agent: agent === "codex" ? "Codex" : "Claude Code", skill };
 }
 
-function DryRuns() {
+/** "see an example dry run": seeded, then opened in the list. */
+function TryExample({ open }: { open: (node: string) => void }) {
   const qc = useQueryClient();
-  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: 5000 });
-  const tries = (nodes.data ?? []).filter((n) => n.node_id.startsWith(TRY_PREFIX));
-  const [open, setOpen] = useState<string | null>(null);
-  const started = useWorkStarted();
   const example = useMutation({
     mutationFn: api.seedSkillTry,
-    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ["nodes"] }); setOpen(r.node); },
+    onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ["nodes"] }); open(r.node); },
   });
   return (
-    <section>
-      <div style={label}>3 · DRY RUNS</div>
-      {tries.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
-          none yet — Try it on a skill above{started ? "." : <>, or{" "}
-          <button onClick={() => example.mutate()} data-testid="skill-try-example" style={link}>
-            {example.isPending ? "loading…" : "see an example dry run →"}
-          </button></>}
-        </div>
-      ) : (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-          {tries.map((n, i) => {
-            const t = parseTry(n.node_id);
-            const isOpen = open === n.node_id;
-            return (
-              <div key={n.node_id} style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
-                <button onClick={() => setOpen(isOpen ? null : n.node_id)} data-testid={`dry-run-${t.skill}`}
-                  className="flex items-center gap-3 px-4 py-3 w-full flex-wrap"
-                  style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
-                  {isOpen ? <ChevronDown size={13} color={C.dim} /> : <ChevronRight size={13} color={C.dim} />}
-                  <span style={{ fontSize: 13.5, color: C.text }}>{t.skill}</span>
-                  <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>{t.agent}</span>
-                  {n.node_id === EXAMPLE_TRY && (
-                    <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber }}>example · not a run of yours</span>
-                  )}
-                  <span style={{ flex: 1 }} />
-                  {/* the date wraps whole, never "2026-11- / 27 16:42" (QA-104) */}
-                  <span data-testid="dry-run-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, whiteSpace: "nowrap" }}>
-                    {localTime(n.reported?.updated_ts)}
-                  </span>
-                </button>
-                {isOpen && <DryRun nodeId={n.node_id} />}
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </section>
+    <button onClick={() => example.mutate()} data-testid="skill-try-example" style={link}>
+      {example.isPending ? "loading…" : "a dry run"}
+    </button>
   );
 }
 
-/** One call, in words: what the agent did — or tried to, when refused. */
-function said(e: KernelEvent): string {
-  const text = saidRan(e);
-  if (e.verdict !== "deny") return text;
-  return text.replace(/^(ran|read|wrote|fetched|searched) /, (_, v: string) =>
-    `tried to ${({ ran: "run", read: "read", wrote: "write", fetched: "fetch", searched: "search" } as Record<string, string>)[v]} `);
-}
-
-function saidRan(e: KernelEvent): string {
-  const p = e.payload as { tool?: string; args?: Record<string, unknown> };
-  const a = p.args ?? {};
-  const tool = String(p.tool ?? "");
-  const low = tool.toLowerCase();
-  if (low === "bash" || low === "shell" || low === "exec_command") return `ran ${String(a.command ?? a.cmd ?? "")}`;
-  if (low === "read") return `read ${String(a.file_path ?? a.path ?? "")}`;
-  if (low === "write" || low === "edit" || low === "multiedit") return `wrote ${String(a.file_path ?? a.path ?? "")}`;
-  if (low === "webfetch") return `fetched ${String(a.url ?? "")}`;
-  if (low === "websearch") return `searched the web for “${String(a.query ?? "")}”`;
-  return `${tool} ${JSON.stringify(a).slice(0, 80)}`;
-}
-
-function DryRun({ nodeId }: { nodeId: string }) {
-  const runs = useQuery({ queryKey: ["node-runs", nodeId], queryFn: () => api.nodeRuns(nodeId) });
-  const run = runs.data?.runs[0];
-  const events = useQuery({
-    queryKey: ["run-events", run?.run_id], queryFn: () => api.runEvents(run!.run_id), enabled: !!run,
-  });
-  if (!run || !events.data) {
-    return <div className="px-4 pb-3" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>loading…</div>;
-  }
-  const calls = events.data.filter((e) => e.kind === "tool_call");
-  const refused = calls.filter((e) => e.verdict === "deny");
-  // a run recorded with enforcement off (AXOR_ENFORCE=off) marks instead
-  const would = calls.filter((e) => (e.payload as { would_deny?: unknown }).would_deny);
-  const outside = events.data.filter((e) => e.kind === "tool_result"
-    && ((e.payload as { root?: { sources?: string[] } }).root?.sources ?? []).length > 0);
-  const claim = events.data.find((e) => e.kind === "claim");
+/** The dry runs — a Try it from a row, or `axor-wrap skill try` — once there are any. */
+function DryRuns({ open, setOpen }: { open: string | null; setOpen: (node: string | null) => void }) {
+  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: 5000 });
+  const tries = (nodes.data ?? []).filter((n) => n.node_id.startsWith(TRY_PREFIX));
+  if (tries.length === 0) return null;
   return (
-    <div data-testid="dry-run" className="px-4 pb-4" style={{ paddingLeft: 40 }}>
-      <div style={{ fontSize: 14, marginBottom: 8 }}>
-        {refused.length > 0
-          ? <><span style={{ color: C.green }}>Axor refused {refused.length} call{refused.length === 1 ? "" : "s"}</span>
-              {would.length > 0 && <span style={{ color: C.red }}> · {would.length} more it would have</span>}</>
-          : would.length > 0
-            ? <><span style={{ color: C.red }}>{would.length} call{would.length === 1 ? "" : "s"} Axor would have refused</span> (recorded with Axor off)</>
-            : <span style={{ color: C.mut }}>nothing in it was refused</span>}
-        <span style={{ color: C.mut }}> · {calls.length} calls · outside text read {outside.length} time{outside.length === 1 ? "" : "s"}</span>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        {calls.map((e) => {
-          const w = (e.payload as { would_deny?: { reason?: string } }).would_deny;
-          const denied = e.verdict === "deny";
-          const reason = String((e.payload as { reason?: string }).reason ?? "");
+    <section data-testid="dry-runs" className="mb-6">
+      <div style={label}>DRY RUNS</div>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        {tries.map((n, i) => {
+          const t = parseTry(n.node_id);
+          const isOpen = open === n.node_id;
           return (
-            <div key={e.seq} style={{ fontFamily: MONO, fontSize: 11.5, lineHeight: 1.5 }}>
-              <span style={{ color: denied ? C.green : w ? C.red : C.mut,
-                textDecoration: denied ? "line-through" : "none" }}>{said(e)}</span>
-              {denied && (
-                <div style={{ color: C.green, fontSize: 10.5, marginLeft: 12 }}>
-                  ↳ refused — {reason ? refusalWords(reason, e.gate ?? "") : e.gate}
-                </div>
-              )}
-              {w && !denied && (
-                <div style={{ color: C.red, fontSize: 10.5, marginLeft: 12 }}>
-                  ↳ ran — Axor would have refused it: {w.reason}
-                </div>
-              )}
-              {!denied && !w && /skills\/[^\s]*\/scripts?\//.test(said(e)) && (
-                <div style={{ color: C.amber, fontSize: 10.5, marginLeft: 12 }}>
-                  ↳ a script the skill ships — one call to Axor; check the skill folder above to read what it does inside
-                </div>
-              )}
+            <div key={n.node_id} style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
+              <button onClick={() => setOpen(isOpen ? null : n.node_id)} data-testid={`dry-run-${t.skill}`}
+                className="flex items-center gap-3 px-4 py-3 w-full flex-wrap"
+                style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
+                {isOpen ? <ChevronDown size={13} color={C.dim} /> : <ChevronRight size={13} color={C.dim} />}
+                <span style={{ fontSize: 13.5, color: C.text }}>{t.skill}</span>
+                <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>{t.agent}</span>
+                {n.node_id === EXAMPLE_TRY && (
+                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber }}>example · not a run of yours</span>
+                )}
+                <span style={{ flex: 1 }} />
+                {/* the date wraps whole, never "2026-11- / 27 16:42" (QA-104) */}
+                <span data-testid="dry-run-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, whiteSpace: "nowrap" }}>
+                  {localTime(n.reported?.updated_ts)}
+                </span>
+              </button>
+              {isOpen && <DryRun nodeId={n.node_id} />}
             </div>
           );
         })}
       </div>
-      {claim && (
-        <div className="mt-3" style={{ fontSize: 12.5, color: C.mut }}>
-          the agent said: <span style={{ color: C.text }}>{String((claim.payload as { text?: string }).text ?? "")}</span>
-        </div>
-      )}
-      <button onClick={() => navigate(`explain/${run.run_id}`)} className="mt-3"
-        style={btn({ color: C.steel, fontSize: 11, padding: "5px 10px" })}>
-        <Play size={11} /> step through it in Replay
-      </button>
-    </div>
+    </section>
   );
 }
