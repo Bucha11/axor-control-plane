@@ -2,7 +2,7 @@
 // derived from traced spawn/message events (the seeded multi-agent tree run),
 // never from self-reported parents.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("control graph lens", () => {
   test.beforeEach(async ({ page }) => {
@@ -49,7 +49,8 @@ test.describe("control graph lens", () => {
     await page.getByText(/needs them wrapped in code/).waitFor();
     const fold = page.getByRole("button", { name: "example agents ▾" });
     if (await fold.isVisible()) await fold.click();
-    await page.getByRole("button", { name: /load the canned tree/ }).click();
+    await openLiveExamples(page);
+    await page.getByRole("button", { name: /load an example tree/ }).click();
     // Seeding from here also connects in adapter mode, so Control swaps to the
     // real view — the confirmation line belongs to the screen that stays.
     await page.getByRole("button", { name: "graph", exact: true }).click();
@@ -74,7 +75,7 @@ test.describe("control graph lens", () => {
       route.fulfill({ json: [] }));
 
     await goHash(page, "control");
-    await expect(page.getByText(/have traced here/)).toBeVisible();
+    await expect(page.getByText(/the map below is what the examples traced/)).toBeVisible();
     await expect(page.getByText(/No governed nodes connected yet/)).toHaveCount(0);
     await expect(page.getByTestId("topo-node-tree-orch")).toBeVisible();
     await expect(page.getByTestId("topo-node-partner-agent")).toBeVisible();
