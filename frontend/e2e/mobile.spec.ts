@@ -87,6 +87,23 @@ test.describe("on a phone", () => {
     });
   }
 
+  test("Replay's search: each step is a card that reads, and the filters fit", async ({ page, request }) => {
+    // the desktop table's four columns squeezed the call to a letter a line
+    expect((await request.post("http://127.0.0.1:8400/v1/demo/seed-prod-incident")).ok()).toBeTruthy();
+    await goHash(page, "explain?when=30d");
+    await page.getByLabel("contains").fill("orders");
+    const row = page.getByTestId("search-row").filter({ hasText: "DROP TABLE orders" }).first();
+    await expect(row).toBeVisible();
+    const call = await row.getByTestId("search-row-call").boundingBox();
+    expect(call!.width).toBeGreaterThan(120);
+    await expect(row).toContainText("let through");
+    for (const field of ["agent", "tool", "contains"]) {
+      const box = await page.getByTestId("search-filters").getByLabel(field).boundingBox();
+      expect(box!.x + box!.width, field).toBeLessThanOrEqual(390);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("QA-442 / QA-444: checkboxes keep their size beside long labels, and the page has its main landmark", async ({ page }) => {
     await goHash(page, "settings?tab=alerts");
     const box = page.locator('input[type="checkbox"]').first();

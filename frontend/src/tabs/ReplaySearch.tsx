@@ -12,6 +12,7 @@ import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import Coach from "../components/Coach";
 import { localTime } from "../time";
+import { useNarrow } from "../useNarrow";
 
 export const LAST_SEARCH = "axor-replay-search";
 
@@ -80,6 +81,7 @@ const MAX_TEXT = 200;
 
 export default function ReplaySearch({ query }: { query: Record<string, string> }) {
   const qc = useQueryClient();
+  const narrow = useNarrow();
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const when = (query.when as When) || "7d";
   const set = (patch: Record<string, string>) => {
@@ -261,16 +263,27 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
                     : s.does.includes("deletes") ? C.red : C.green;
                 return (
                   <div key={`${s.run_id}:${s.node_id}:${s.seq}`} onClick={() => open(s)} data-testid="search-row"
-                    style={{ display: "grid", gridTemplateColumns: "160px 170px 1fr 150px", gap: 12, alignItems: "baseline",
+                    style={{ ...(narrow ? { display: "flex", flexDirection: "column", gap: 4 }
+                               : { display: "grid", gridTemplateColumns: "160px 170px 1fr 150px", gap: 12, alignItems: "baseline" }),
                              padding: "9px 12px", cursor: "pointer", background: i % 2 ? C.panel : C.panel2,
                              borderLeft: `3px solid ${color}` }}>
-                    <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{stamp(s.ts)}</span>
-                    <span style={{ fontFamily: MONO, fontSize: 11, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                      title={s.node_id}>{s.node_id}</span>
-                    <span style={{ minWidth: 0 }}>
+                    {/* a phone: a card — when · who on one line, then the call
+                        and why; four columns squeezed its text to a letter a line */}
+                    {narrow ? (
+                      <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        title={s.node_id}>{stamp(s.ts)} · <span style={{ color: C.text }}>{s.node_id}</span></span>
+                    ) : (
+                      <>
+                        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{stamp(s.ts)}</span>
+                        <span style={{ fontFamily: MONO, fontSize: 11, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                          title={s.node_id}>{s.node_id}</span>
+                      </>
+                    )}
+                    <span data-testid="search-row-call" style={{ minWidth: 0 }}>
                       <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.text }}>{s.tool}{s.kind === "tool_result" ? " answered" : ""}</span>
                       {s.what && (
-                        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginLeft: 8, overflowWrap: "anywhere" }}>
+                        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut, overflowWrap: "anywhere",
+                                       ...(narrow ? { display: "block", marginTop: 2 } : { marginLeft: 8 }) }}>
                           {s.what.length > 140 ? `${s.what.slice(0, 140)}…` : s.what}
                         </span>
                       )}
@@ -283,7 +296,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
                         </div>
                       )}
                     </span>
-                    <span style={{ fontFamily: MONO, fontSize: 11, color, textAlign: "right" }}>
+                    <span style={{ fontFamily: MONO, fontSize: 11, color, textAlign: narrow ? "left" : "right" }}>
                       {OUTCOME_WORDS[s.outcome]} →
                     </span>
                   </div>
