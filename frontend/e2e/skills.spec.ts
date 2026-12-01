@@ -611,7 +611,9 @@ test.describe("the team's policy for coding agents", () => {
     const ex = page.getByTestId("policy-exceptions");
     await ex.getByLabel("rule").selectOption("secrets");
     await ex.getByTestId("policy-exception-value").fill("*");
-    await expect(ex.getByTestId("policy-exception-add")).toBeDisabled();   // never everything
+    // never everything — and said, not a button that silently does nothing
+    await ex.getByTestId("policy-exception-add").click();
+    await expect(ex.getByTestId("policy-exception-ask")).toContainText("would let the rule through everywhere");
     await ex.getByTestId("policy-exception-value").fill("tests/fixtures/*");
     await ex.getByLabel("why").fill("fake credentials for tests");
     await ex.getByTestId("policy-exception-add").click();
