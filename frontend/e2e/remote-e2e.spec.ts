@@ -208,3 +208,98 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await expect(refused).toHaveCount(0);
   });
 });
+
+test.describe("remote sessions: a paired device lowers rights from the console", () => {
+  const tablet = { id: "d-tablet", label: "tablet", rights: "control", allow_spawn: true };
+  const hostWith = (devices: unknown[]) => ({ machine_id: M, host: "laptop", online: true,
+    last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices, sessions: [] });
+
+  /** the commands this browser sent, opened as the laptop opens them */
+  async function commands(plane: Plane) {
+    const out: { type: string; [k: string]: unknown }[] = [];
+    for (const b of plane.sent) out.push(await opened(b as never));
+    return out;
+  }
+
+  test("view only and remove this device ask first, then go sealed as a rights command", async ({ page }) => {
+    const plane = await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    const host = page.getByTestId(`sessions-host-${M}`);
+    // paired is full rights: nothing tells this device to go to the laptop
+    await expect(host.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    await host.getByTestId("host-devices-toggle").click();
+    await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("phone (this device)");
+
+    await host.getByTestId("host-device-view-d-tablet").click();
+    await expect(host.getByTestId("host-device-confirm-d-tablet")).toContainText(
+      "tablet will only watch: no typing, no new sessions.");
+    const before = plane.sent.length;
+    await host.getByTestId("host-device-yes-d-tablet").click();
+    await expect(host.getByTestId("host-device-d-tablet")).toContainText("set to view only — the laptop applies it");
+    await expect.poll(async () => (await commands(plane)).filter((c) => c.type === "rights").length).toBe(1);
+
+    await host.getByTestId(`host-device-remove-${DEV}`).click();
+    await expect(host.getByTestId(`host-device-confirm-${DEV}`)).toContainText(
+      "phone will no longer see or steer this machine.");
+    await host.getByTestId(`host-device-confirm-${DEV}`).getByRole("button", { name: "cancel" }).click();
+    await expect(host.getByTestId(`host-device-confirm-${DEV}`)).toHaveCount(0);
+    await host.getByTestId(`host-device-remove-${DEV}`).click();
+    await host.getByTestId(`host-device-yes-${DEV}`).click();
+    await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("removed — the laptop applies it");
+
+    await expect.poll(async () => (await commands(plane)).filter((c) => c.type === "rights").length).toBe(2);
+    const rights = (await commands(plane)).filter((c) => c.type === "rights");
+    expect(rights.map(({ id: _id, ...c }) => c)).toEqual([
+      { type: "rights", device: "d-tablet", rights: "view", allow_spawn: false },
+      { type: "rights", device: DEV, rights: "none", allow_spawn: false },
+    ]);
+    for (const c of rights) expect(c.id).toMatch(/^[0-9a-f]{16}$/);
+    for (const b of plane.sent.slice(before)) expect(b.type).toBe("sealed");
+    // a device that is only view has no "view only" to press
+    await expect(host.getByTestId(`host-device-view-${DEV}`)).toHaveCount(0);
+  });
+
+  test("a device the laptop made view only is told so with no laptop command", async ({ page }) => {
+    await mockPlane(page, hostWith([{ ...listed[0], rights: "view" }]));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    const form = page.getByTestId("new-session");
+    await expect(form).toContainText("view only — this device may watch, not type. Pair it again for full rights");
+    await expect(page.locator("body")).not.toContainText("axor-wrap host devices");
+    await expect(page.locator("body")).not.toContainText("grant");
+  });
+
+  test("a device the machine has not listed yet has what pairing gives: everything", async ({ page }) => {
+    await mockPlane(page, { ...hostWith([]), devices: undefined });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect(page.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    await expect(page.getByTestId("host-devices")).toHaveCount(0);
+  });
+
+  test("with no machine yet, the one setup block", async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.goto("/#/sessions");
+    await expect(page.getByTestId("sessions-setup-cmd")).toContainText(
+      "uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+    await expect(page.getByTestId("sessions-empty")).not.toContainText("axor-wrap host");
+    await page.goto("/#/sessions/new");
+    await expect(page.getByTestId("new-session-setup-cmd")).toBeVisible();
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("the devices and their confirmation fit a 390px screen", async ({ page }) => {
+      await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true },
+        { ...tablet, label: "a tablet with a rather long name for its owner" }]));
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      await page.getByTestId("host-devices-toggle").click();
+      await page.getByTestId("host-device-remove-d-tablet").click();
+      await expect(page.getByTestId("host-device-confirm-d-tablet")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
+  });
+});

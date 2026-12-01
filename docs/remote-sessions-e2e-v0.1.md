@@ -72,7 +72,7 @@ axor-wrap host pair
   ◀── GET …/pairings?wait (long-poll)
   проверяет proof (иначе отказ),
   показывает: «Спарить "<label>"? SAS XXXX-XXXX [y/N]»                   показывает тот же SAS
-  y → devices.json (rights=view)
+  y → devices.json (rights=control, allow_spawn)
   ──▶ POST …/pairings/{id} {status: approved|rejected}
                                               GET /v1/remote/pairings/{id} ──▶ approved
                                                                          выводит ключ пары, сохраняет
@@ -99,10 +99,14 @@ axor-wrap host pair
 | `control` | плюс `text`, `keys` |
 | `allow_spawn` (флаг) | плюс `spawn` |
 
-Меняются только на ноутбуке:
+Спаривание даёт устройству всё сразу: `control` и `allow_spawn`.
+Понизить права можно с любого спаренного устройства (консоль: Sessions →
+paired devices) запечатанной командой `rights`; ноутбук применяет её, только
+если она понижает. Повысить — только на ноутбуке:
 `axor-wrap host devices`, `… grant <id> control [--allow-spawn]`,
-`… grant <id> view`, `… revoke <id>`. Отзыв действует сразу: ноутбук
-перестаёт шифровать для устройства и принимать его команды.
+`… grant <id> view`, `… revoke <id>`, или спарить устройство заново. Отзыв
+действует сразу: ноутбук перестаёт шифровать для устройства и принимать его
+команды.
 
 ## 5. Кадры
 
@@ -140,6 +144,9 @@ Push-уведомления ноутбук шифрует тем же ключо
 {"type": "sync"}                                   // пришли sessions и terminals
 {"type": "history", "session": "<id>"}             // пришли весь chat сессии (reset, всегда —
                                                    // пустой, если транскрипта нет) и экран
+{"type": "rights", "device": "<id>", "rights": "view" | "control" | "none",
+ "allow_spawn": false}                             // понизить права устройства ("none": убрать его);
+                                                   // команда, которая повышает, отклоняется
 ```
 
 ### Плейн

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, X } from "lucide-react";
 import {
   api, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
-  RemoteRights, RemoteSession, RemoteStatus,
+  RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
@@ -29,6 +29,7 @@ import {
   answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
+import SetupCommand from "../components/SetupCommand";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
@@ -111,9 +112,10 @@ const NOT_PAIRED = "this device is not paired with the machine — on the laptop
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
 const DOWNGRADED = "the plane says the machine does not encrypt; this device holds its key and encrypts as before. "
   + "If encryption was turned off on the laptop, forget the key";
-const viewOnly = (id: string) => `view only — rights are granted on the laptop: axor-wrap host devices grant ${id} control`;
-const noSpawn = (id: string) =>
-  `this device may not start new sessions — on the laptop: axor-wrap host devices grant ${id} control --allow-spawn`;
+// rights only go down from here (the laptop takes nothing else); pairing
+// again is what gives a device full rights
+const VIEW_ONLY = "view only — this device may watch, not type. Pair it again for full rights";
+const NO_SPAWN = "this device may not start new sessions here. Pair it again for full rights";
 
 function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
   revoked: Record<string, boolean>): Access {
@@ -125,8 +127,70 @@ function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<s
   if (keyed[m] === undefined) return { kind: "loading" };
   if (!keyed[m] || !dev) return { kind: "unpaired" };
   const me = h.devices?.find((d) => d.id === dev);
-  // until the machine reports this device, it has what pairing gives: view
-  return { kind: "paired", deviceId: dev, rights: me?.rights ?? "view", allowSpawn: !!me?.allow_spawn };
+  // until the machine reports this device, it has what pairing gives: everything
+  return { kind: "paired", deviceId: dev, rights: me?.rights ?? "control", allowSpawn: me ? !!me.allow_spawn : true };
+}
+
+/** The devices paired with a machine, each a step down away: watch only, or
+ *  gone. Sent sealed; the laptop takes a `rights` command only when it lowers. */
+function HostDevices({ machineId, devices, me, send }: {
+  machineId: string; devices: RemoteDevice[]; me: string; send: SendFn;
+}) {
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
+  const [sent, setSent] = useState<Record<string, "view" | "none">>({});
+  const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+  const lower = async (d: RemoteDevice, to: "view" | "none") => {
+    const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
+    setAsking(null);
+    if (ok) setSent((m) => ({ ...m, [d.id]: to }));
+  };
+  return (
+    <div data-testid="host-devices" style={{ paddingLeft: 15, marginBottom: 6 }}>
+      <button onClick={() => setOpen(!open)} data-testid="host-devices-toggle"
+        style={{ ...small, background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+        {open ? "▾" : "▸"} paired devices ({devices.length})
+      </button>
+      {open && devices.map((d) => {
+        const name = d.label || d.id;
+        const ask = asking?.id === d.id ? asking.to : null;
+        return (
+          <div key={d.id} data-testid={`host-device-${d.id}`} className="flex items-center gap-2 flex-wrap"
+            style={{ ...small, marginTop: 4 }}>
+            <span style={{ color: C.text, overflowWrap: "anywhere" }}>{name}{d.id === me ? " (this device)" : ""}</span>
+            <span>{d.rights === "control" ? (d.allow_spawn ? "control + start" : "control") : "view"}</span>
+            {sent[d.id] ? (
+              <span style={{ color: C.green }}>
+                {sent[d.id] === "view" ? "set to view only" : "removed"} — the laptop applies it
+              </span>
+            ) : ask ? (
+              <span data-testid={`host-device-confirm-${d.id}`} className="flex items-center gap-2 flex-wrap">
+                <span style={{ color: C.amber }}>
+                  {ask === "view"
+                    ? `${name} will only watch: no typing, no new sessions.`
+                    : `${name} will no longer see or steer this machine.`}
+                </span>
+                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)}
+                  style={btn({ padding: "1px 8px", fontSize: 10.5, color: C.red, borderColor: C.red })}>
+                  {ask === "view" ? "view only" : "remove"}
+                </button>
+                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 10.5 })}>cancel</button>
+              </span>
+            ) : (
+              <>
+                {d.rights === "control" && (
+                  <button data-testid={`host-device-view-${d.id}`} onClick={() => setAsking({ id: d.id, to: "view" })}
+                    style={btn({ padding: "1px 8px", fontSize: 10.5 })}>view only</button>
+                )}
+                <button data-testid={`host-device-remove-${d.id}`} onClick={() => setAsking({ id: d.id, to: "none" })}
+                  style={btn({ padding: "1px 8px", fontSize: 10.5 })}>remove this device</button>
+              </>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 /** Forget the pair key: the person's call, never the plane's. */
@@ -147,7 +211,7 @@ function spawnBlocked(a: Access): string | null {
     case "loading": return "checking this device's key…";
     case "unpaired": return NOT_PAIRED;
     case "revoked": return REVOKED;
-    case "paired": return a.rights !== "control" ? viewOnly(a.deviceId) : !a.allowSpawn ? noSpawn(a.deviceId) : null;
+    case "paired": return a.rights !== "control" ? VIEW_ONLY : !a.allowSpawn ? NO_SPAWN : null;
   }
 }
 
@@ -330,7 +394,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   // ── layout ────────────────────────────────────────────────────────────────
   const list = (
     <SessionList hosts={hosts} error={hostsError} retry={loadHosts} openKey={openKey}
-      feedDown={feedDown} access={access} />
+      feedDown={feedDown} access={access} send={send} />
   );
   const right = isNew ? (
     <NewSession hosts={hosts ?? []} send={send} access={access} />
@@ -397,10 +461,10 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
 // ── list ─────────────────────────────────────────────────────────────────────
 
-function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
+function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   hosts: RemoteHost[] | null; error: unknown; retry: () => void;
   openKey: { machine: string; session: string } | null; feedDown: boolean;
-  access: (h: RemoteHost) => Access;
+  access: (h: RemoteHost) => Access; send: SendFn;
 }) {
   const [profile, setProfile] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
@@ -455,9 +519,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
         </div>
       )}
       {hosts != null && hosts.length === 0 && (
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          No machines yet. Run <span style={{ color: C.text }}>axor-wrap host</span> on your laptop,
-          and its sessions show up here.
+        <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ marginBottom: 8 }}>No machines yet. Once your laptop is set up, its sessions show up here.</div>
+          <SetupCommand testId="sessions-setup" />
         </div>
       )}
       {(hosts ?? []).map((h) => {
@@ -481,6 +545,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access }: {
                 this device's rights: {a.rights === "control" ? "control" : "view"}
                 {a.rights === "control" && a.allowSpawn ? " + start" : ""}
               </div>
+            )}
+            {a.kind === "paired" && (h.devices?.length ?? 0) > 0 && (
+              <HostDevices machineId={h.machine_id} devices={h.devices!} me={a.deviceId} send={send} />
             )}
             {blocked != null && (
               <div data-testid={a.kind === "revoked" ? "host-revoked" : "host-unpaired"}
@@ -608,7 +675,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const readOnlyWhy = !session ? null
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
     : !controllable ? "read only: the session runs in a terminal that is not supported"
-    : access.kind === "paired" && !rightsOk ? viewOnly(access.deviceId)
+    : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
 
   // the screen is streamed only while the terminal view is open
@@ -883,7 +950,9 @@ function NewSession({ hosts, send, access }: {
       <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
       {online.length === 0 ? (
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          No machines online. Run <span style={{ color: C.text }}>axor-wrap host</span> on your laptop.
+          {hosts.length
+            ? "No machine online — your laptop is asleep or off."
+            : <>No machines yet.<div style={{ marginTop: 8 }}><SetupCommand testId="new-session-setup" /></div></>}
         </div>
       ) : (
         <>

@@ -1090,7 +1090,9 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
-  | { type: "history"; session: string };
+  | { type: "history"; session: string }
+  /** lower a paired device's rights ("none": remove it); the laptop never raises them */
+  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
 
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
