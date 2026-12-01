@@ -23,6 +23,7 @@ import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useHasScope } from "../team";
 import { useNarrow } from "../useNarrow";
+import { useOnPhone } from "../components/SetupOnLaptop";
 import RoleNote from "../components/RoleNote";
 const TRY_PREFIX = "skill-try.";
 // the example dry run ("see an example dry run", demo.SKILL_TRY): listed as one
@@ -106,6 +107,8 @@ export default function Skills() {
   const started = useWorkStarted();
   // on a phone no command: nobody runs one from there
   const narrow = useNarrow();
+  // a skill to install is on the computer, not the phone: nothing to pick there
+  const phone = useOnPhone();
   const qc = useQueryClient();
   const [openRun, setOpenRun] = useState<string | null>(null);
   const seedTeam = useMutation({
@@ -126,7 +129,7 @@ export default function Skills() {
         </HowItWorks>
       </div>
       <SkillList />
-      <CheckSkill />
+      {!phone && <CheckSkill />}
       <DryRuns open={openRun} setOpen={setOpenRun} />
       {!started && (
         <div data-testid="skills-examples" className="mt-4" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>

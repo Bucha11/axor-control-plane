@@ -212,6 +212,7 @@ test.describe("on a phone", () => {
       await expect(page.getByTestId("setup-on-laptop-coding-phone").getByTestId("send-to-computer"))
         .toHaveText("Send the link to my computer");
       await expect(page.locator("pre")).toHaveCount(0);
+      await expect(page.getByTestId("skill-check-before")).toHaveCount(0);   // installing is on the computer
       await expect(page.getByText(/axor-wrap|uv tool install|--operator-key/)).toHaveCount(0);
       await expect(page.getByText("or by hand")).toHaveCount(0);
     }
