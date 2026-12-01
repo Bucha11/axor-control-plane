@@ -1,7 +1,7 @@
 // Evidence — the inventory of caught discrepancies (Evidence.tsx). Before this
 // screen an EvidenceCase lived only inside the run that produced it.
 import { expect, test } from "@playwright/test";
-import { BACKEND, goHash, setConnection } from "./helpers";
+import { askedForExamples, BACKEND, goHash, setConnection } from "./helpers";
 
 test.describe("evidence", () => {
   test("a case caught by a fault test is listed, and opens in Replay", async ({ page }) => {
@@ -55,6 +55,7 @@ test.describe("evidence", () => {
     // the badge counted 2, the default view (refusals left out) listed 1
     expect((await request.post(`${BACKEND}/v1/demo/seed-tree-run`)).ok()).toBeTruthy();
     await setConnection(page, { mode: "adapter" });
+    await askedForExamples(page);  // the example's incidents are listed once asked for
     await goHash(page, "evidence");
     const badge = page.getByTestId("incidents-count");
     const listed = page.getByTestId("evidence-list").locator(":scope > [data-kind]");
@@ -66,9 +67,46 @@ test.describe("evidence", () => {
     else await expect(badge).toHaveText(String(own));
   });
 
+  test("the demo node's incidents are not the workspace's: listed only once an example was asked for", async ({ page, request }) => {
+    // a guest session carried the demo node's refusal into an account that
+    // connected nothing: "tried to send out text that came from outside ·
+    // agent governed-…" greeted them as their own
+    const hex = () => Math.floor(Math.random() * 0xffffff).toString(16).padStart(6, "0");
+    const demo = `governed-${hex()}`;
+    const own = `e2e-own-${hex()}`;
+    for (const node of [demo, own]) {
+      const r = await request.post(`${BACKEND}/v1/plane/${node}/telemetry`, { data: { run_id: `${node}-t1`, events: [{
+        schema_version: "1.0", seq: 0, node_id: node, kind: "tool_call", ts: new Date().toISOString(),
+        causal_root: null, gate: null, verdict: "deny",
+        payload: { tool: "slack_post", args: { text: "EXTERNAL: rates" }, reason: "came from outside" } }] } });
+      expect(r.ok()).toBeTruthy();
+    }
+    const asked: string[] = [];
+    page.on("request", (q) => { if (q.url().includes("/v1/incidents?")) asked.push(q.url()); });
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "evidence");
+    await page.getByTestId("incident-filters").getByRole("button", { name: "everything" }).click();
+    await page.getByRole("button", { name: "any status" }).click();
+    // the agent picker lists every agent the feed holds
+    const picker = page.getByTestId("incident-filters").getByLabel("agent");
+    const option = picker.locator(`option[value="${demo}"]`);
+    await expect(picker.locator(`option[value="${own}"]`)).toHaveCount(1);
+    await expect(option).toHaveCount(0);
+    expect(asked.every((u) => !u.includes("examples=1"))).toBeTruthy();
+
+    // asked for an example: the demo's are listed (the flag goes on the request)
+    await askedForExamples(page);
+    await page.reload();
+    await page.getByTestId("incident-filters").getByRole("button", { name: "everything" }).click();
+    await page.getByRole("button", { name: "any status" }).click();
+    await expect(option).toHaveCount(1);
+    expect(asked.some((u) => u.includes("examples=1"))).toBeTruthy();
+  });
+
   test("a dangerous call let through is in the feed; settling it takes it off the new list", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-prod-incident`)).ok()).toBeTruthy();
     await setConnection(page, { mode: "adapter" });
+    await askedForExamples(page);  // the example's incidents are listed once asked for
     await goHash(page, "evidence");
     await page.getByTestId("incident-filters").getByRole("button", { name: /dangerous, let through/ }).click();
     // the example's own: other specs record its events as an agent's own run

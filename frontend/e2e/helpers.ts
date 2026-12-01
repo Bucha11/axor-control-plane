@@ -182,3 +182,13 @@ export async function openLiveExamples(page: import("@playwright/test").Page): P
     await live.locator("summary").click();
   }
 }
+
+/** This browser asked for an example (Show an example, a live demo): the
+ *  examples' map shows on an empty Agents page. Call after setConnection. */
+export async function askedForExamples(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() => {
+    const held = JSON.parse(window.localStorage.getItem("axor-app") || '{"state":{},"version":0}');
+    held.state = { ...held.state, examplesAsked: true };
+    window.localStorage.setItem("axor-app", JSON.stringify(held));
+  });
+}

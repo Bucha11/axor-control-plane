@@ -2,7 +2,7 @@
 // derived from traced spawn/message events (the seeded multi-agent tree run),
 // never from self-reported parents.
 import { expect, request, test } from "@playwright/test";
-import { BACKEND, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, askedForExamples, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("control graph lens", () => {
   test.beforeEach(async ({ page }) => {
@@ -73,11 +73,12 @@ test.describe("control graph lens", () => {
     await ctx.dispose();
     await page.route("**/v1/plane/nodes", (route) =>
       route.fulfill({ json: [] }));
+    await askedForExamples(page);   // the example tree's map shows to someone who asked
     // tree runs are rows on Agents too: none on this plane
     await page.route("**/v1/trees", (route) => route.fulfill({ json: { trees: [] } }));
 
     await goHash(page, "control");
-    await expect(page.getByText(/the map below is what the examples traced/)).toBeVisible();
+    await expect(page.getByText(/the map below is what (the examples traced|has traced here)/)).toBeVisible();
     await expect(page.getByText(/No governed nodes connected yet/)).toHaveCount(0);
     await expect(page.getByTestId("topo-node-tree-orch")).toBeVisible();
     await expect(page.getByTestId("topo-node-partner-agent")).toBeVisible();

@@ -87,6 +87,23 @@ test.describe("on a phone", () => {
     });
   }
 
+  test("Replay's search: each step is a card that reads, and the filters fit", async ({ page, request }) => {
+    // the desktop table's four columns squeezed the call to a letter a line
+    expect((await request.post("http://127.0.0.1:8400/v1/demo/seed-prod-incident")).ok()).toBeTruthy();
+    await goHash(page, "explain?when=30d");
+    await page.getByLabel("contains").fill("orders");
+    const row = page.getByTestId("search-row").filter({ hasText: "DROP TABLE orders" }).first();
+    await expect(row).toBeVisible();
+    const call = await row.getByTestId("search-row-call").boundingBox();
+    expect(call!.width).toBeGreaterThan(120);
+    await expect(row).toContainText("let through");
+    for (const field of ["agent", "tool", "contains"]) {
+      const box = await page.getByTestId("search-filters").getByLabel(field).boundingBox();
+      expect(box!.x + box!.width, field).toBeLessThanOrEqual(390);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("QA-442 / QA-444: checkboxes keep their size beside long labels, and the page has its main landmark", async ({ page }) => {
     await goHash(page, "settings?tab=alerts");
     const box = page.locator('input[type="checkbox"]').first();
@@ -323,4 +340,106 @@ test("no agents yet: one thing to do, one example to look at, the live demos fol
   await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
   await page.getByTestId("agents-connect").click();
   await expect(page).toHaveURL(/#\/connect/);
+});
+
+// Nobody copies an install command or a key from a phone: where a page sets up
+// a laptop or an agent, a phone gets one line and a link sent to the computer.
+const SETUP_PAGES: [string, "coding" | "production"][] = [
+  ["connect?for=coding", "coding"], ["sessions", "coding"], ["sessions/new", "coding"],
+  ["settings?tab=connect", "coding"], ["trees?build=1", "coding"],
+  ["connect?for=production&how=code", "production"], ["connect?for=production&how=guard", "production"],
+];
+
+test.describe("setting up, on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test.beforeEach(async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  });
+
+  test("no command block: the Connect link is sent to the computer", async ({ page }) => {
+    await page.addInitScript(() => {
+      const sent: string[] = [];
+      (window as unknown as { shared: string[] }).shared = sent;
+      Object.defineProperty(navigator, "share", { configurable: true,
+        value: (d: ShareData) => { sent.push(String(d.url)); return Promise.resolve(); } });
+    });
+    for (const [route, side] of SETUP_PAGES) {
+      await goHash(page, route);
+      const send = page.getByTestId("send-to-computer").first();
+      await expect(send, route).toBeVisible();
+      await expect(page.locator("pre:visible"), route).toHaveCount(0);
+      await expect(page.getByText(/axor-wrap connect|uv tool install|pip install/), route).toHaveCount(0);
+      await send.click();
+      await expect.poll(() => page.evaluate(() => (window as unknown as { shared: string[] }).shared.at(-1)), route)
+        .toBe(`http://localhost:5173/#/connect?for=${side}`);
+    }
+  });
+
+  test("without a share sheet the link is copied, and says so", async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+    });
+    await goHash(page, "connect?for=coding");
+    await page.getByTestId("send-to-computer").click();
+    await expect(page.getByText("link copied")).toBeVisible();
+  });
+});
+
+test.describe("setting up, on a computer", () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+
+  test("the commands are still there", async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+    for (const [route] of SETUP_PAGES) {
+      await goHash(page, route);
+      await expect(page.locator("pre:visible").first(), route).toBeVisible();
+      await expect(page.getByTestId("send-to-computer"), route).toHaveCount(0);
+    }
+  });
+});
+
+test("an empty Agents page does not draw the examples' map until an example was asked for", async ({ page }) => {
+  // a person whose guest work had moved into the account met the example
+  // fleet's map (tree-orch, the demo node, a DENIED edge) as their Agents page
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  const topo = (ids: string[]) => ({ nodes: ids.map((id) => ({ node_id: id, kind: "self" })), edges: [] });
+  let ids = ["tree-orch", "tree-research", "governed-356493"];
+  await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: topo(ids) }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agents-connect")).toBeVisible();
+  await expect(page.getByTestId("topo-node-tree-orch")).toHaveCount(0);
+  await expect(page.getByText(/the examples traced/)).toHaveCount(0);
+  // something of the workspace's own traced here: its map is worth showing
+  ids = ["tree-orch", "billing-agent"];
+  await page.reload();
+  await expect(page.getByTestId("topo-node-billing-agent")).toBeVisible();
+});
+
+test("on a phone, add and trust with an empty field say what to type instead of doing nothing", async ({ page }) => {
+  // the grey example in the field read as typed; "add" and "trust" just stayed put
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {   // the coding side: its policy has the exceptions
+    const data = JSON.parse(localStorage.getItem("axor-app") || '{"state":{},"version":0}');
+    data.state.journey = "coding";
+    localStorage.setItem("axor-app", JSON.stringify(data));
+  });
+  await goHash(page, "policy");
+  const ex = page.getByTestId("policy-exceptions");
+  await ex.scrollIntoViewIfNeeded();
+  await expect(ex.getByTestId("policy-exception-value")).toHaveAttribute("placeholder", /^e\.g\. /);
+  await ex.getByLabel("why").fill("Poo");
+  await ex.getByTestId("policy-exception-add").click();
+  await expect(ex.getByTestId("policy-exception-ask")).toContainText("type the path to let through");
+  const src = page.getByTestId("policy-trusted-sources");
+  await src.getByTestId("trusted-source-add").click();
+  await expect(src.getByTestId("trusted-source-ask")).toContainText("type a host to trust");
 });

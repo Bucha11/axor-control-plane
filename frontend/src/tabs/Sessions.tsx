@@ -29,7 +29,7 @@ import {
   answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
-import SetupCommand from "../components/SetupCommand";
+import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
@@ -109,6 +109,8 @@ type Access =
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
 const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
+// a phone has no terminal: the laptop's Sessions page pairs it
+const NOT_PAIRED_PHONE = "this device is not paired with the machine — pair a phone from your laptop: open Sessions there";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
 const DOWNGRADED = "the plane says the machine does not encrypt; this device holds its key and encrypts as before. "
   + "If encryption was turned off on the laptop, forget the key";
@@ -205,11 +207,11 @@ function ForgetKey({ machineId }: { machineId: string }) {
 }
 
 /** Why spawning on the machine is not allowed, or null. */
-function spawnBlocked(a: Access): string | null {
+function spawnBlocked(a: Access, phone = false): string | null {
   switch (a.kind) {
     case "plain": return null;
     case "loading": return "checking this device's key…";
-    case "unpaired": return NOT_PAIRED;
+    case "unpaired": return phone ? NOT_PAIRED_PHONE : NOT_PAIRED;
     case "revoked": return REVOKED;
     case "paired": return a.rights !== "control" ? VIEW_ONLY : !a.allowSpawn ? NO_SPAWN : null;
   }
@@ -468,6 +470,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
 }) {
   const [profile, setProfile] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
+  const phone = useOnPhone();
   const profiles = useMemo(() => {
     const seen = new Map<string, string | null>();
     for (const h of hosts ?? []) for (const s of h.sessions) {
@@ -521,13 +524,13 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {hosts != null && hosts.length === 0 && (
         <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ marginBottom: 8 }}>No machines yet. Once your laptop is set up, its sessions show up here.</div>
-          <SetupCommand testId="sessions-setup" />
+          <SetupOnLaptop for="coding" testId="sessions-setup" />
         </div>
       )}
       {(hosts ?? []).map((h) => {
         const a = access(h);
         const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
-        const blocked = a.kind === "unpaired" ? NOT_PAIRED : a.kind === "revoked" ? REVOKED : null;
+        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : NOT_PAIRED) : a.kind === "revoked" ? REVOKED : null;
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
             <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
@@ -661,6 +664,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
 }) {
   const [mode, setMode] = useState<"chat" | "terminal">("chat");
+  const phone = useOnPhone();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
@@ -711,7 +715,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     return (
       <div data-testid={access.kind === "revoked" ? "session-revoked" : "session-unpaired"}
         style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }}>
-        {access.kind === "revoked" ? REVOKED : NOT_PAIRED}
+        {access.kind === "revoked" ? REVOKED : phone ? NOT_PAIRED_PHONE : NOT_PAIRED}
         {access.kind === "revoked" && <ForgetKey machineId={machineId} />}
       </div>
     );
@@ -897,6 +901,7 @@ function NewSession({ hosts, send, access }: {
 }) {
   const online = hosts.filter((h) => h.online);
   const [machineId, setMachineId] = useState("");
+  const phone = useOnPhone();
   const [agent, setAgent] = useState<RemoteAgent>("claude-code");
   const [cwd, setCwd] = useState("");
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
@@ -926,7 +931,7 @@ function NewSession({ hosts, send, access }: {
     return [...all];
   }, [hosts]);
 
-  const blocked = chosen ? spawnBlocked(access(chosen)) : null;
+  const blocked = chosen ? spawnBlocked(access(chosen), phone) : null;
 
   const submit = async () => {
     if (!chosen || !cwd.trim() || busy || blocked) return;
@@ -952,7 +957,7 @@ function NewSession({ hosts, send, access }: {
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
           {hosts.length
             ? "No machine online — your laptop is asleep or off."
-            : <>No machines yet.<div style={{ marginTop: 8 }}><SetupCommand testId="new-session-setup" /></div></>}
+            : <>No machines yet.<div style={{ marginTop: 8 }}><SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
         </div>
       ) : (
         <>

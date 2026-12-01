@@ -129,9 +129,17 @@ const small: React.CSSProperties = {
   fontFamily: MONO, fontSize: 11, padding: "4px 10px", cursor: "pointer",
 };
 
+/** `?examples=1` once this person asked for an example: the examples' and the
+ *  demo node's items are listed then — otherwise only the workspace's own. */
+export function useExamplesAsked(): "1" | undefined {
+  return useApp((s) => s.examplesAsked) ? "1" : undefined;
+}
+
 /** The menu's count: new items that need a look. */
 export function useIncidentCount(): number {
-  const q = useQuery({ queryKey: ["incidents", "count"], queryFn: () => api.incidents({ status: "new" }),
+  const examples = useExamplesAsked();
+  const q = useQuery({ queryKey: ["incidents", "count", examples],
+                       queryFn: () => api.incidents({ status: "new", examples }),
                        refetchInterval: 30_000 });
   return q.data?.needs_a_look ?? 0;
 }
@@ -147,11 +155,12 @@ export default function Evidence({ agent: agentParam }: { agent?: string } = {})
   const [status, setStatus] = useState("new");
   // `?agent=` — arriving from an agent's row in Agents
   const [agent, setAgent] = useState(agentParam ?? "");
+  const examples = useExamplesAsked();
   const feed = useQuery({
-    queryKey: ["incidents", kind, status, agent],
-    queryFn: () => api.incidents({ kind, status, agent }),
+    queryKey: ["incidents", kind, status, agent, examples],
+    queryFn: () => api.incidents({ kind, status, agent, examples }),
   });
-  const all = useQuery({ queryKey: ["incidents", "all"], queryFn: () => api.incidents({}) });
+  const all = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }) });
   const agents = [...new Set((all.data?.items ?? []).map((i) => i.node_id))].sort();
   // who and what: a coding session reads as its developer and its first request
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });

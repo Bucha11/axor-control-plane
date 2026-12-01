@@ -1156,7 +1156,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       ),
 
     // ── demo: seed adapter-fidelity runs (recorded verdicts + provenance) ──────
-    incidents: (q: { kind?: string; status?: string; agent?: string; since?: string } = {}) => {
+    incidents: (q: { kind?: string; status?: string; agent?: string; since?: string; examples?: "1" } = {}) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
       return af(`/v1/incidents?${qs}`).then((r) => j<{
         items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number }>(r));
