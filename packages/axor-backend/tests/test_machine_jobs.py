@@ -158,12 +158,27 @@ async def test_cancel_stops_a_queued_job_now_and_a_running_one_between_runs(
     assert done.status_code == 200
 
 
+async def test_the_model_picked_goes_to_the_machine_with_the_eval(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    r = await _queue(client, me, spec={**SPEC, "agent": "codex", "model": "gpt-5.1/codex"})
+    assert r.status_code == 201, r.text
+    (offered,) = (await client.get("/v1/machines/m-laptop/jobs", headers=key)).json()["jobs"]
+    assert offered["spec"]["model"] == "gpt-5.1/codex"
+    # the agent's own default: no model in the spec
+    r = await _queue(client, me, spec={**SPEC, "model": ""})
+    assert r.status_code == 201 and "model" not in r.json()["spec"]
+
+
 @pytest.mark.parametrize("spec,why", [
     ({**SPEC, "trials": 0}, "trials"),
     ({**SPEC, "trials": 51}, "trials"),
     ({**SPEC, "skills": []}, "skills"),
     ({**SPEC, "tasks": [{"prompt": "x"}]}, "check"),
     ({**SPEC, "agent": "rm -rf"}, "agent"),
+    ({**SPEC, "model": "opus; rm -rf ~"}, "model"),
+    ({**SPEC, "model": "m" * 65}, "model"),
 ])
 async def test_a_spec_the_eval_cannot_run_is_refused(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811

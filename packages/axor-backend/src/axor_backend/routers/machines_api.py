@@ -146,7 +146,11 @@ def _skill_eval_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # n
     if len(out["tasks"]) != len(tasks):
         raise HTTPException(400, "every task must be an object with a prompt and a check")
     if spec.get("model"):
-        out["model"] = _text(spec["model"], "model")
+        # passed to the agent's CLI as --model / -m: a plain name, as a tree node's
+        if not isinstance(spec["model"], str) or not _MODEL.match(spec["model"]):
+            raise HTTPException(400, "model is a plain name (letters, digits, . _ : / -), "
+                                     "at most 64")
+        out["model"] = spec["model"]
     return out
 
 
