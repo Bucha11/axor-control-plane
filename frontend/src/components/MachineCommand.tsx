@@ -53,3 +53,15 @@ export function HowItWorks({ children, testId }: { children: React.ReactNode; te
     </div>
   );
 }
+
+/** The terminal way, folded away: for a laptop without `axor-wrap daemon`. */
+export function ByHand({ children, testId, summary = "or by hand" }: {
+  children: React.ReactNode; testId?: string; summary?: string;
+}) {
+  return (
+    <details data-testid={testId} style={{ marginTop: 10 }}>
+      <summary style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, cursor: "pointer" }}>{summary}</summary>
+      <div style={{ marginTop: 8 }}>{children}</div>
+    </details>
+  );
+}

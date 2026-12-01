@@ -60,9 +60,12 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
   await expect(machines.getByRole("button")).toHaveCount(3);
   await expect(page.getByTestId("tree-machine-m-laptop")).toBeEnabled();
   await expect(page.getByTestId("tree-machine-m-quiet")).toBeDisabled();
-  await expect(page.getByTestId("tree-machine-m-quiet")).toContainText("start axor-wrap worker in the repository");
+  await expect(page.getByTestId("tree-machine-m-quiet")).toContainText("the laptop is asleep or off");
   await expect(page.getByTestId("tree-machine-m-older")).toBeDisabled();
-  await expect(page.getByTestId("tree-machine-m-older")).toContainText("runs no trees yet");
+  await expect(page.getByTestId("tree-machine-m-older")).toContainText(
+    "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane]'");
+  // a tree takes no repository of the laptop's: none is asked for
+  await expect(page.getByTestId("tree-repo")).toHaveCount(0);
 
   // no task yet: said, and nothing to run
   await expect(page.getByTestId("tree-problems")).toContainText("say what the tree should do");
@@ -145,10 +148,13 @@ test("the copied YAML reads back as the queued tree", async ({ page }) => {
   expect(await page.getByTestId("tree-yaml").textContent()).toBe(PRESET_YAML);
 });
 
-test("with no worker of yours on line, the builder says how to start one", async ({ page }) => {
+test("with no laptop of yours, the builder shows the one setup block", async ({ page }) => {
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [MACHINES[3]] } }));
   await goHash(page, "trees?build=1");
-  await expect(page.getByTestId("tree-worker-cmd")).toContainText("axor-wrap worker");
+  const cmd = page.getByTestId("tree-setup-cmd");
+  await expect(cmd).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(cmd).not.toContainText("worker");
+  await expect(page.getByTestId("tree-builder")).not.toContainText("axor-wrap worker");
   await expect(page.getByTestId("tree-run")).toBeDisabled();
 });
 

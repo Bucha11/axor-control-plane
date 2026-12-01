@@ -302,8 +302,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       )}
 
       <div style={{ ...small, margin: "14px 0 4px" }}>runs on</div>
-      <MachinePicker pick={pick} testid="tree" what="trees" repo="the repository the tree works in"
-        install="axor-wrap[plane]" />
+      <MachinePicker pick={pick} testid="tree" />
 
       <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
         {!mayRun ? (

@@ -1,13 +1,15 @@
 // Context health, run from the page: the check goes to the person's own
-// machine (their `axor-wrap worker`, in its repository) as a job of two
-// choices — no file, no command. The machines, the queue and the checks are
+// laptop (its `axor-wrap daemon`, in a repository it reported) as a job of
+// three choices — no file, no command. The machines, the queue and the checks are
 // stubbed on the wire; the page is the real one.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code", "codex"],
                last_seen: new Date().toISOString(), online: true, yours: true,
-               jobs: ["skill_eval", "tree_run", "setup_health"] };
+               jobs: ["skill_eval", "tree_run", "setup_health"],
+               repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: ["changelog"] },
+                       { path: "/home/ada/src/web", label: "acme/web", skills: [] }] };
 const MACHINES = [
   MINE,
   { ...MINE, machine_id: "m-quiet", host: "old-laptop", online: false },                // gone quiet
@@ -61,18 +63,22 @@ test("Run queues the agent and runs per test on your machine, and the result sho
   await expect(run.getByTestId("health-machines").getByRole("button")).toHaveCount(3);
   await expect(run.getByTestId("health-machine-m-laptop")).toBeEnabled();
   await expect(run.getByTestId("health-machine-m-quiet")).toBeDisabled();
-  await expect(run.getByTestId("health-machine-m-quiet")).toContainText("start axor-wrap worker in the repository");
+  await expect(run.getByTestId("health-machine-m-quiet")).toContainText("the laptop is asleep or off");
   await expect(run.getByTestId("health-machine-m-older")).toBeDisabled();
-  await expect(run.getByTestId("health-machine-m-older")).toContainText("runs no health checks yet");
-  await expect(run.getByTestId("health-machine-m-older")).toContainText("uv tool install --upgrade 'axor-wrap[plane,eval]'");
+  await expect(run.getByTestId("health-machine-m-older")).toContainText(
+    "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane,eval]'");
 
+  // the repository: one of those the laptop reported
+  await expect(run.getByTestId("health-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
+  await run.getByTestId("health-repo").selectOption({ label: "acme/web" });
   await run.getByLabel("agent").selectOption("codex");
   await run.getByLabel("runs per test").fill("5");
   // a double-click queues one job
   await run.getByTestId("health-run").dblclick();
   await expect(run.getByTestId("health-run")).toHaveText("Run on laptop");
   await expect(run.getByTestId("health-job-job-h1")).toContainText("waiting for the machine");
-  expect(queued).toEqual([{ machine_id: "m-laptop", kind: "setup_health", spec: { agent: "codex", trials: 5 } }]);
+  expect(queued).toEqual([{ machine_id: "m-laptop", kind: "setup_health",
+                            spec: { agent: "codex", trials: 5, repo: "/home/ada/src/web" } }]);
 
   state.jobs = [job({ state: "running", progress: { done: 4, total: 25, solved: 0 } })];
   await expect(run.getByTestId("health-job-job-h1")).toContainText("4 / 25 runs");
@@ -105,12 +111,22 @@ test("no file and no command by default; the fold has them", async ({ page }) =>
   await expect(fold.getByTestId("setup-health-spec")).toContainText('"agent": "claude-code"');
 });
 
-test("with no worker of yours, the page says how to start one", async ({ page }) => {
+test("a laptop that reports no repositories runs the check where its worker runs", async ({ page }) => {
+  const { queued } = await stub(page, [{ ...MINE, repos: [] }]);
+  await goHash(page, "health");
+  const run = page.getByTestId("setup-health-run");
+  await expect(run.getByTestId("health-repo")).toHaveCount(0);
+  await run.getByTestId("health-run").click();
+  await expect.poll(() => queued).toEqual([{ machine_id: "m-laptop", kind: "setup_health",
+                                             spec: { agent: "claude-code", trials: 3 } }]);
+});
+
+test("with no laptop of yours, the page shows the one setup block", async ({ page }) => {
   await stub(page, [MACHINES[3], MACHINES[4]]);
   await goHash(page, "health");
   const run = page.getByTestId("setup-health-run");
-  await expect(run.getByTestId("health-worker-cmd")).toHaveText(
-    "uv tool install --upgrade 'axor-wrap[plane,eval]'\naxor-wrap worker");
+  await expect(run.getByTestId("health-setup-cmd")).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(run).not.toContainText("axor-wrap worker");
   await expect(run.getByTestId("health-run")).toBeDisabled();
 });
 

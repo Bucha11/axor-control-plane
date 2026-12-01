@@ -3,8 +3,8 @@
 // misbehave, and compared with the last check. When a kind of behaviour got
 // worse, the check took each piece of the setup out in turn and names the one
 // whose removal fixes it. The check (axor-eval setup_health) runs on a
-// developer's machine — queued from here to their `axor-wrap worker`, or by
-// hand — or in CI, and posts here; the last check here is the next one's
+// developer's machine — queued from here to their laptop's `axor-wrap daemon`,
+// or by hand — or in CI, and posts here; the last check here is the next one's
 // baseline. The remedy for a skill is the team switch every sidecar
 // obeys; a CLAUDE.md section lives in the repo, so the page shows it and says
 // what to change — it cannot edit the repo.
@@ -308,22 +308,24 @@ function History({ checks }: { checks: SetupHealthCheck[] }) {
 }
 
 const ACTIVE = new Set(["queued", "running"]);
+const repoName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const field: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
   fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
 };
 
 function HowToRun() {
-  // the check runs on your own machine (its `axor-wrap worker`, in its
-  // repository): the page sends the agent and the runs per test, nothing else
+  // the check runs on your own laptop, in one of the repositories it
+  // reported: the page sends the agent, the runs per test and that path
   const qc = useQueryClient();
   const [agent, setAgent] = useState<SetupHealthSpec["agent"]>("claude-code");
   const [trials, setTrials] = useState(3);
-  const pick = useMachinePick("setup_health");
+  const pick = useMachinePick("setup_health", "optional");
   const machine = pick.machine;
   const mayRun = useHasScope()("operate");
   const queue = useMutation({
-    mutationFn: () => api.queueSetupHealth(machine!.machine_id, { agent, trials }),
+    mutationFn: () => api.queueSetupHealth(machine!.machine_id,
+      { agent, trials, ...(pick.repo ? { repo: pick.repo.path } : {}) }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);
@@ -334,7 +336,7 @@ function HowToRun() {
         On your machine, after a skill or CLAUDE.md changes. It uses your agent and your tokens.
         <HowItWorks>
           <li>Five tests × {trials === 1 ? "one run" : `${trials} runs`}, plus extra runs to find the culprit when something got worse.</li>
-          <li>It checks the repository your machine's worker runs in.</li>
+          <li>It checks the repository you pick below, on your laptop.</li>
           <li>The last check here is the baseline; the new one shows up on this page.</li>
         </HowItWorks>
       </div>
@@ -351,8 +353,7 @@ function HowToRun() {
         </label>
       </div>
       <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>runs on</div>
-      <MachinePicker pick={pick} testid="health" what="health checks" repo="the repository to check"
-        install="axor-wrap[plane,eval]" />
+      <MachinePicker pick={pick} testid="health" install="axor-wrap[plane,eval]" />
       <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
         {!mayRun ? (
           <RoleNote need="operate" what="run a check on a machine" testid="health-viewer" />
@@ -402,7 +403,9 @@ function HealthJobs() {
             style={{ fontFamily: MONO, fontSize: 11, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 6,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 64 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
-            <span style={{ color: C.text }}>{spec.agent} · {spec.trials} per test</span>
+            <span style={{ color: C.text, overflowWrap: "anywhere" }}>
+              {spec.agent} · {spec.trials} per test{spec.repo ? ` · ${repoName(spec.repo)}` : ""}
+            </span>
             {j.state === "queued" && <span>waiting for the machine to take it</span>}
             {j.state === "running" && <span>{p.done ?? 0} / {p.total || "…"} runs</span>}
             {j.state === "done" && <span>the result is at the top of this page</span>}
