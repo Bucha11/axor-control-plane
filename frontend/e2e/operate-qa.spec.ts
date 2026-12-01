@@ -1,6 +1,6 @@
 // Operating screens: findings of the 2026-11-27 QA run on 0.7.2.
 import { expect, test } from "@playwright/test";
-import { BACKEND, answerAsk, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, answerAsk, askedForExamples, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("times on the operating screens", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });   // +05:45: never equal to UTC
@@ -404,6 +404,7 @@ test("the agent map names a spawned tree's agents in full, over the edges (QA-03
       { from: ids[2], to: ids[0], kind: "lateral", messages: 1, denied: 1, last_gate: "taint_floor" },
     ] } }));
   await setConnection(page, { mode: "adapter" });
+  await askedForExamples(page);   // the demo tree was spawned from here
   await goHash(page, "control");
   for (const id of ids) {
     const label = page.getByTestId(`topo-node-${id}`).locator("text").first();

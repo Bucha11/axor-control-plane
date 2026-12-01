@@ -79,6 +79,9 @@ interface AppState {
   // the example fleet, hidden from Agents by "hide the example" (QA-082);
   // loading it again shows it again
   fleetExampleHidden: boolean;
+  /** this person asked for an example (Show an example, a live demo): its map may show */
+  examplesAsked: boolean;
+  setExamplesAsked: (v: boolean) => void;
   setFleetExampleHidden: (v: boolean) => void;
   // What each of the agent's tools does — one record, written wherever it is
   // decided (the wrap's and the proxy's onboarding, Policy) and read by all of
@@ -276,6 +279,8 @@ export const useApp = create<AppState>()(
       menuAll: false,
       setMenuAll: (v) => set({ menuAll: v }),
       fleetExampleHidden: false,
+      examplesAsked: false,
+      setExamplesAsked: (v) => set({ examplesAsked: v }),
       setFleetExampleHidden: (v) => set({ fleetExampleHidden: v }),
       toolPolicy: {},
       setToolClass: (name, patch) =>

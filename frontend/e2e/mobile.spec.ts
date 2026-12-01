@@ -324,3 +324,23 @@ test("no agents yet: one thing to do, one example to look at, the live demos fol
   await page.getByTestId("agents-connect").click();
   await expect(page).toHaveURL(/#\/connect/);
 });
+
+test("an empty Agents page does not draw the examples' map until an example was asked for", async ({ page }) => {
+  // a person whose guest work had moved into the account met the example
+  // fleet's map (tree-orch, the demo node, a DENIED edge) as their Agents page
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  const topo = (ids: string[]) => ({ nodes: ids.map((id) => ({ node_id: id, kind: "self" })), edges: [] });
+  let ids = ["tree-orch", "tree-research", "governed-356493"];
+  await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: topo(ids) }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agents-connect")).toBeVisible();
+  await expect(page.getByTestId("topo-node-tree-orch")).toHaveCount(0);
+  await expect(page.getByText(/the examples traced/)).toHaveCount(0);
+  // something of the workspace's own traced here: its map is worth showing
+  ids = ["tree-orch", "billing-agent"];
+  await page.reload();
+  await expect(page.getByTestId("topo-node-billing-agent")).toBeVisible();
+});
