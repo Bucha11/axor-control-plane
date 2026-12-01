@@ -5,6 +5,37 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.14 — 2026-12-02
+
+Set the laptop up once, then the console.
+
+### Added
+- **No terminal after setup.** Connect → coding is one block (install and
+  `axor-wrap connect`, which sets up the hooks and a background daemon with
+  axor-wrap 0.4.6). After it, from the console: Context health runs on your
+  laptop ("Run on <laptop>"), Skills can be checked, tried and shared with the
+  team, trees and skill evals run in the repository you pick. A shared picker
+  chooses the laptop and one of the repositories it reported. Commands and JSON
+  are only in closed "by hand" folds.
+- **Pairing a phone gives it full rights**; in Sessions a paired device can be
+  set to view only or removed.
+
+### Changed
+- **Agents with none connected:** "Connect your first agent", "Show an example",
+  and the live demos folded under plain names. Agent trees has one way to the
+  builder.
+- **Inbox** asks only about the workspace's own agents: no demo incidents, and
+  no vouching for keys while nothing checks a signature.
+
+### Fixed
+- "Continue as a guest" on an iPhone asks again when Safari drops the request,
+  and a failure says why; the sign-up greeting no longer outlives the account.
+
+### Upgrade
+- Migration 0044 (the repositories a laptop reports) runs on start.
+- Run checks, skills and trees from the console with `axor-wrap` 0.4.6 on the
+  laptop; an older one is shown "update axor-wrap".
+
 ## 0.7.13 — 2026-12-01
 
 ### Added
