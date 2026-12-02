@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- **Incidents on a coding workspace** no longer offer "test the example agent":
+  that example is a production agent (a support bot whose search breaks), and
+  the button switched the console to it.
+
 ## 0.7.18 — 2026-12-03
 
 ### Added

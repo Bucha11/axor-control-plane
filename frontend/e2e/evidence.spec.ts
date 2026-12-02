@@ -50,6 +50,23 @@ test.describe("evidence", () => {
     await expect(page).toHaveURL(/#\/catch$/);
   });
 
+  test("a coding workspace's empty Incidents offers no production example agent", async ({ page }) => {
+    await page.route("**/v1/incidents**", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json",
+        body: JSON.stringify({ items: [], new: { made_up: 0, dangerous: 0, would_refuse: 0, refused: 0 },
+                               needs_a_look: 0 }) }),
+    );
+    await page.addInitScript(() => {
+      const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      Object.assign(data.state, { journey: "coding" });
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await goHash(page, "evidence");
+    await expect(page.getByTestId("evidence-empty")).toContainText("No incidents yet.");
+    await expect(page.getByRole("button", { name: /test the example agent/ })).toHaveCount(0);
+    await expect(page.getByTestId("evidence-empty")).not.toContainText("example agent");
+  });
+
   test("the menu's count is what the page lists first (QA-040)", async ({ page, request }) => {
     // the tree example has a made-up answer and a refused send-out, both new:
     // the badge counted 2, the default view (refusals left out) listed 1
