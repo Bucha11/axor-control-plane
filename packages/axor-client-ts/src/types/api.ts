@@ -1004,6 +1004,10 @@ export interface Machine {
   jobs?: string[] | null;
   /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
   repos?: MachineRepo[];
+  /** its system: "windows", "linux", "darwin"; null: it never said */
+  platform?: string | null;
+  /** what it offers beyond jobs ("remote_sessions"); null: it never said (sessions, then) */
+  capabilities?: string[] | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 

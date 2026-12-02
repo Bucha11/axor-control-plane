@@ -25,6 +25,9 @@ never re-run on its own — the runs cost the owner's tokens.
 
 A worker says in its heartbeat which kinds of job it runs, and is offered only
 those; one that never said (an older axor-wrap) is offered skill evals alone.
+It also says its system and what it offers beyond jobs: an axor-wrap on
+native Windows leaves out `remote_sessions`, and the console says sessions
+from the phone are not there yet. One that never said offers them.
 
 `axor-wrap daemon` runs for the whole machine, so its heartbeat also lists the
 repositories it knows and their skills. A job that works in one names it by
@@ -54,6 +57,9 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
+# what a machine may offer beyond jobs
+CAPABILITIES = ("remote_sessions",)
+_PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
@@ -337,12 +343,18 @@ async def heartbeat(body: dict, request: Request) -> dict:
     jobs = body.get("jobs")
     jobs = [k for k in jobs if k in KINDS] if isinstance(jobs, list) else None
     repos = _repos(body.get("repos"))
+    platform = body.get("platform")
+    platform = platform.lower() if isinstance(platform, str) and _PLATFORM.match(platform.lower()) \
+        else None
+    caps = body.get("capabilities")
+    caps = [c for c in CAPABILITIES if c in caps] if isinstance(caps, list) else None
     p = getattr(request.state, "principal", None)
     now = _now()
     await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
-        agents=agents, ts=_iso(now), jobs=jobs, repos=repos)
+        agents=agents, ts=_iso(now), jobs=jobs, repos=repos, platform=platform,
+        capabilities=caps)
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}
