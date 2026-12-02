@@ -4,6 +4,7 @@
 // skills then all run from the console. Everywhere a page has no laptop to
 // run on, it shows this block, not a command per feature.
 import { useState } from "react";
+import { create } from "zustand";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { navigate } from "../router";
@@ -16,20 +17,27 @@ export const PLANE_URL = typeof window === "undefined" ? "" : window.location.or
 export const INSTALL = "uv tool install 'axor-wrap[plane]'";
 // installs uv when it is missing, then axor-wrap, then connects (site/install.sh)
 export const INSTALL_SH = "https://useaxor.net/install.sh";
+// the same for Windows itself, in PowerShell (site/install.ps1)
+export const INSTALL_PS1 = "https://useaxor.net/install.ps1";
 
 const keyOr = (key: string | null) => key ?? "<create the key below>";
 
-/** install + connect in one line, the key in it when the plane asks for one */
-export function setupCommand(key: string | null, needsKey: boolean): string {
-  return `curl -LsSf ${INSTALL_SH} | sh -s -- ${PLANE_URL}${needsKey ? ` ${keyOr(key)}` : ""}`;
+export type Os = "macos" | "linux" | "windows";
+
+/** install + connect in one line, the key in it when the plane asks for one.
+ * Windows: PowerShell runs the script as a script block, so no execution
+ * policy stands in the way and its arguments pass as they do to sh. */
+export function setupCommand(key: string | null, needsKey: boolean, os: Os = "macos"): string {
+  const args = `${PLANE_URL}${needsKey ? ` ${keyOr(key)}` : ""}`;
+  return os === "windows"
+    ? `& ([scriptblock]::Create((irm ${INSTALL_PS1}))) ${args}`
+    : `curl -LsSf ${INSTALL_SH} | sh -s -- ${args}`;
 }
 
 /** the same, step by step — for whoever would rather not pipe a script to sh */
 export function setupSteps(key: string | null, needsKey: boolean): string {
   return `${INSTALL}\naxor-wrap connect ${PLANE_URL}${needsKey ? ` --key ${keyOr(key)}` : ""}`;
 }
-
-type Os = "macos" | "linux" | "windows";
 
 function detectOs(): Os {
   if (typeof navigator === "undefined") return "macos";
@@ -43,13 +51,25 @@ function detectOs(): Os {
 const WHERE: Record<Os, { label: string; text: React.ReactNode }> = {
   macos: { label: "macOS", text: "Open Terminal (⌘ Space, type Terminal, Return), paste, press Return." },
   linux: { label: "Linux", text: "Open a terminal, paste, press Return." },
-  windows: { label: "Windows", text: <>Open Ubuntu (WSL) — not PowerShell — paste, press Return. No WSL
-    yet: in PowerShell run <span style={{ color: C.text }}>wsl --install</span>, restart, open Ubuntu.</> },
+  windows: { label: "Windows", text: <>Open PowerShell (Windows key, type PowerShell, Enter), paste, press
+    Enter. Agents you run in WSL? Use the Linux line inside Ubuntu.</> },
 };
+
+// the system the setup lines are for: one choice for the whole page, the
+// browser's own until the person picks another
+const useOs = create<{ os: Os; setOs: (os: Os) => void }>((set) => ({
+  os: detectOs(), setOs: (os) => set({ os }),
+}));
+
+/** The system picked for the setup lines (WhereToPaste switches it). */
+export function useSetupOs(): Os {
+  return useOs((s) => s.os);
+}
 
 /** Where the command goes: this computer's system, picked from the browser, switchable. */
 export function WhereToPaste({ testId }: { testId: string }) {
-  const [os, setOs] = useState<Os>(detectOs);
+  const os = useOs((s) => s.os);
+  const setOs = useOs((s) => s.setOs);
   return (
     <div data-testid={testId} style={{ ...small, marginBottom: 6 }}>
       <div className="flex gap-2" style={{ marginBottom: 2 }}>
@@ -93,6 +113,7 @@ export default function SetupCommand({ testId }: { testId: string }) {
   const signedIn = !!email || (!!token && !isGuestToken(token));
   const mint = useMutation({ mutationFn: () => api.createMyKey(), onSuccess: (k) => setKey(k.secret) });
   const mintOnce = useOneAtATime(mint);
+  const os = useSetupOs();
   if (needsKey && !signedIn) {
     return (
       <div data-testid={testId} style={small}>
@@ -108,8 +129,8 @@ export default function SetupCommand({ testId }: { testId: string }) {
         set up your laptop once — in a terminal there, then everything runs from here:
       </div>
       <WhereToPaste testId={`${testId}-where`} />
-      <MachineCommand testId={`${testId}-cmd`} cmd={setupCommand(key, needsKey)} connectHint={false}
-        shown={shortened(setupCommand(key, needsKey))} />
+      <MachineCommand testId={`${testId}-cmd`} cmd={setupCommand(key, needsKey, os)} connectHint={false}
+        shown={shortened(setupCommand(key, needsKey, os))} />
       {needsKey && !key && (
         <button data-testid={`${testId}-key`} onClick={() => mintOnce()} disabled={mint.isPending}
           style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "3px 10px", marginTop: 6 })}>

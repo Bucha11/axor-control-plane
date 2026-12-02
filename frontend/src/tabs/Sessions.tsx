@@ -18,8 +18,9 @@
 // UI strings are Russian: this feature's audience reads Russian.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, X } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import {
-  api, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
+  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
   RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
@@ -29,6 +30,7 @@ import {
   answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
+import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
@@ -109,6 +111,10 @@ type Access =
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
 const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
+const NOT_PAIRED_WINDOWS = "this device is not paired with the machine — on the laptop, in PowerShell: axor-wrap host pair";
+// Windows: connecting the laptop put claude / codex behind the shim, so any
+// terminal will do (WezTerm too)
+const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
 // a phone has no terminal: the laptop's Sessions page pairs it
 const NOT_PAIRED_PHONE = "this device is not paired with the machine — pair a phone from your laptop: open Sessions there";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
@@ -471,6 +477,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const [profile, setProfile] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
+  const noRemote = useNoRemote(hosts);
+  const onWindows = useWindowsMachines();
   const profiles = useMemo(() => {
     const seen = new Map<string, string | null>();
     for (const h of hosts ?? []) for (const s of h.sessions) {
@@ -521,7 +529,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           <Loader2 size={13} className="animate-spin" /> loading…
         </div>
       )}
-      {hosts != null && hosts.length === 0 && (
+      {hosts != null && hosts.length === 0 && noRemote.length === 0 && (
         <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ marginBottom: 8 }}>No machines yet. Once your laptop is set up, its sessions show up here.</div>
           <SetupOnLaptop for="coding" testId="sessions-setup" />
@@ -530,7 +538,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {(hosts ?? []).map((h) => {
         const a = access(h);
         const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
-        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : NOT_PAIRED) : a.kind === "revoked" ? REVOKED : null;
+        const windows = onWindows.has(h.machine_id);
+        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : windows ? NOT_PAIRED_WINDOWS : NOT_PAIRED)
+          : a.kind === "revoked" ? REVOKED : null;
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
             <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
@@ -572,8 +582,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               </div>
             )}
             {blocked == null && a.kind !== "loading" && shown.length === 0 && (
-              <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "no sessions of this profile" : "no sessions"}
+              <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
+                {h.sessions.length ? "no sessions of this profile" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
@@ -586,13 +596,52 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </div>
         );
       })}
+      {noRemote.map((m) => (
+        <div key={m.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-no-remote-${m.machine_id}`}>
+          <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 7, background: m.online ? C.green : C.dim }} />
+            <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{m.host || m.machine_id}</span>
+            {!m.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+          </div>
+          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, paddingLeft: 15, lineHeight: 1.6 }}>
+            {noRemoteWords(m)} — its agents are governed and report, and jobs from here run on it
+          </div>
+        </div>
+      ))}
     </div>
   );
+}
+
+/** Your machines as their heartbeats say them (system, what they offer). */
+function useMyMachines(): Machine[] {
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
+                              enabled: !guest });
+  return (machines.data?.machines ?? []).filter((m) => m.yours);
+}
+
+/** Your machines that run no sessions host: the first axor-wrap builds for
+ * Windows say they offer no remote sessions. Shown as they are, not offered
+ * for pairing; one that offers them is a host like any other. */
+function useNoRemote(hosts: RemoteHost[] | null): Machine[] {
+  return useMyMachines().filter((m) => m.capabilities != null
+    && !m.capabilities.includes("remote_sessions") && !(hosts ?? []).some((h) => h.machine_id === m.machine_id));
+}
+
+/** The ids of your Windows machines: what to type there is said for PowerShell. */
+function useWindowsMachines(): Set<string> {
+  return new Set(useMyMachines().filter((m) => m.platform === "windows").map((m) => m.machine_id));
+}
+
+export function noRemoteWords(m: Pick<Machine, "platform">): string {
+  return m.platform === "windows" ? "sessions from the phone: not on Windows yet"
+    : "sessions from the phone: not on this machine";
 }
 
 const TERMINAL_LABEL: Record<string, string> = {
   wezterm: "WezTerm", tmux: "tmux", kitty: "kitty", iterm2: "iTerm2",
   terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "custom command",
+  console: "console window",
 };
 
 export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
@@ -665,6 +714,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 }) {
   const [mode, setMode] = useState<"chat" | "terminal">("chat");
   const phone = useOnPhone();
+  const windows = useWindowsMachines().has(machineId);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
@@ -678,7 +728,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const canDrive = canWatch && rightsOk;
   const readOnlyWhy = !session ? null
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? "read only: the session runs in a terminal that is not supported"
+    : !controllable ? (windows ? "read only: it was started in a terminal opened before Axor was set up — "
+        + "start it again in a new one to type into it from here"
+      : "read only: the session runs in a terminal that is not supported")
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
 

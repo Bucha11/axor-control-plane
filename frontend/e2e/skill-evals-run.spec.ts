@@ -145,7 +145,7 @@ test("with no laptop of yours, the one setup block", async ({ page }) => {
   await machines(page, [{ ...MINE, yours: false }]);
   await goHash(page, "skill-evals");
   await expect(page.getByTestId("eval-no-machine")).toContainText("no laptop of yours is connected yet");
-  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   await expect(page.getByTestId("eval-no-machine")).not.toContainText("worker");
   await expect(page.getByTestId("eval-run")).toHaveCount(0);
 });
@@ -181,7 +181,7 @@ test("one way to install axor-wrap: the setup block is the same on every page (Q
   await machines(page, []);
   await goHash(page, "skill-evals");
   const evals = await page.getByTestId("setup-on-laptop-coding-cmd").textContent();
-  expect(evals).toContain("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
+  expect(evals).toContain("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   expect(evals).not.toContain("pip install");
   await goHash(page, "skills");
   await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toHaveText(evals!);

@@ -5,6 +5,29 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+- **Windows without WSL.** `site/install.ps1`: in PowerShell (5.1 or 7),
+  `& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) <plane> <key>`
+  installs uv if missing, then axor-wrap (0.5.0+), and connects; the key is
+  never printed. The setup block's Windows tab says "Open PowerShell (Windows
+  key, type PowerShell, Enter), paste, press Enter" with that line; agents run
+  in WSL still use the Linux line inside Ubuntu. The landing says the same.
+- **A machine's heartbeat says its system and whether it offers remote
+  sessions** (`platform`, `capabilities`; migration 0045; null until an
+  axor-wrap says). A Windows laptop shows on Sessions as itself — "sessions
+  from the phone: not on Windows yet" — instead of the setup block or a pairing
+  it could not complete.
+- **Sessions from the phone on Windows.** A Windows laptop whose axor-wrap
+  offers remote sessions is a host like any other: shown, and offered
+  pairing. What to type there is said for PowerShell — "on the laptop, in
+  PowerShell: axor-wrap host pair" — and how to start a session the phone can
+  type into: in any terminal on the laptop (connecting it set that up), on
+  an empty host; a read-only one was started before that — start it again in
+  a new terminal. No command to type for it. A new session can open in its "console window"
+  (or WezTerm). A build that does not offer them keeps "not on Windows yet".
+
 ## 0.7.17 — 2026-12-02
 
 ### Changed

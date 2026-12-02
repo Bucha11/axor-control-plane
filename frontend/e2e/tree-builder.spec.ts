@@ -156,7 +156,7 @@ test("with no laptop of yours, the builder shows the one setup block", async ({ 
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [MACHINES[3]] } }));
   await goHash(page, "govern?build=1");
   const cmd = page.getByTestId("tree-setup-cmd");
-  await expect(cmd).toContainText("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
+  await expect(cmd).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   await expect(cmd).not.toContainText("worker");
   await expect(page.getByTestId("tree-builder")).not.toContainText("axor-wrap worker");
   await expect(page.getByTestId("tree-run")).toBeDisabled();

@@ -6,7 +6,8 @@
 # Installs uv if it is missing, then axor-wrap, then runs
 # `axor-wrap connect <plane-url> --key <key>`: the agents' hooks and the
 # background service. The key comes from the plane's Connect page; an open
-# plane needs none. macOS and Linux (Windows: in Ubuntu on WSL).
+# plane needs none. macOS and Linux, and Ubuntu on WSL for agents run there
+# (Windows itself: install.ps1, in PowerShell).
 set -eu
 
 fail() {
@@ -19,8 +20,8 @@ url=$1
 
 case "$(uname -s)" in
   Darwin | Linux) ;;
-  MINGW* | MSYS* | CYGWIN* | Windows_NT) fail "Windows: run this in Ubuntu (WSL), not PowerShell — no WSL yet: in PowerShell run wsl --install, restart, open Ubuntu" ;;
-  *) fail "$(uname -s) is not supported: macOS or Linux (Windows: Ubuntu on WSL)" ;;
+  MINGW* | MSYS* | CYGWIN* | Windows_NT) fail "Windows: run the PowerShell line in PowerShell — & ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) <plane-url> <key>" ;;
+  *) fail "$(uname -s) is not supported: macOS or Linux (Windows: https://useaxor.net/install.ps1 in PowerShell)" ;;
 esac
 
 command -v curl >/dev/null 2>&1 || fail "curl is needed: install it, then run this again"

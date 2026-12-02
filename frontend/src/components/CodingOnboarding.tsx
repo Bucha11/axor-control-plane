@@ -17,7 +17,7 @@ import { C, MONO, btn } from "../theme";
 import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
-import { PLANE_URL, SetupSteps, WhereToPaste, setupCommand, setupSteps } from "./SetupCommand";
+import { PLANE_URL, SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "./SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "./SetupOnLaptop";
 import { useCanAdmin } from "../team";
 
@@ -123,7 +123,8 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
   // the agents' hooks and starts its background service — nothing to export
   const signedKeys = useOperatorKeys();
   const admin = useCanAdmin();
-  const connectCmd = setupCommand(key, needsKey);
+  const os = useSetupOs();
+  const connectCmd = setupCommand(key, needsKey, os);
   // on to the next part of "both" is not a connection: nothing reported yet
   const goAgents = () => { if (then) { then(); return; } connect("adapter", []); navigate("govern"); };
 

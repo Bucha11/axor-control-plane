@@ -79,7 +79,7 @@ def test_uv_is_installed_when_missing(box: dict) -> None:
 
 @pytest.mark.parametrize(("args", "env", "curl", "said"), [
     ((), {}, True, "usage: curl -LsSf https://useaxor.net/install.sh | sh -s -- <plane-url> <key>"),
-    (("https://p", KEY), {"FAKE_UNAME": "MINGW64_NT-10.0"}, True, "run this in Ubuntu (WSL)"),
+    (("https://p", KEY), {"FAKE_UNAME": "MINGW64_NT-10.0"}, True, "the PowerShell line"),
     (("https://p", KEY), {"FAKE_UNAME": "FreeBSD"}, True, "FreeBSD is not supported"),
     (("https://p", KEY), {}, False, "curl is needed"),
 ])
