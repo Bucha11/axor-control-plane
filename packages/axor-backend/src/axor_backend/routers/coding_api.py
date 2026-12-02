@@ -704,9 +704,9 @@ async def sign_policy(body: dict, request: Request, store: StoreDep,
 
 @router.get("/operator-keys")
 async def operator_keys(request: Request) -> dict:
-    """The operators' public keys and their fingerprint — what the Connect page
-    puts into ``axor-wrap connect --operator-key``, so a machine connects in
-    the signed posture with no extra step. Trust on first use: a person can
+    """The operators' public keys and their fingerprint — what ``axor-wrap
+    connect`` pins (as with ``--operator-key``), so a machine connects in the
+    signed posture with no extra step. Trust on first use: a person can
     compare the fingerprint ``axor-wrap connect`` prints with one their admin
     shared out of band."""
     from axor_backend.signing import fingerprint

@@ -309,6 +309,9 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
     "/v1/license/entitlements",        # what the plan allows (a mixed tree is paid)
     "/v1/setup-health/latest",         # the baseline the next check compares with
+    # the operators' public keys `axor-wrap connect` pins, on the key it was
+    # given — the coding preset's is ingest only
+    "/v1/coding/operator-keys",
 )
 
 
