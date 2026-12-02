@@ -25,9 +25,11 @@ never re-run on its own — the runs cost the owner's tokens.
 
 A worker says in its heartbeat which kinds of job it runs, and is offered only
 those; one that never said (an older axor-wrap) is offered skill evals alone.
-It also says its system and what it offers beyond jobs: an axor-wrap on
-native Windows leaves out `remote_sessions`, and the console says sessions
-from the phone are not there yet. One that never said offers them.
+It also says its system and what it offers beyond jobs: the first axor-wrap
+builds for native Windows leave out `remote_sessions`, and the console says
+sessions from the phone are not there yet; later ones offer them, and the
+console says what to type there for PowerShell. One that never said offers
+them.
 
 `axor-wrap daemon` runs for the whole machine, so its heartbeat also lists the
 repositories it knows and their skills. A job that works in one names it by

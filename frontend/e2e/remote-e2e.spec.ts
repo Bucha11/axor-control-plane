@@ -309,6 +309,46 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await expect(page.getByTestId("host-unpaired")).toHaveCount(0);        // nothing offered to pair
   });
 
+  test("a Windows laptop that offers sessions is a host like any other; pairing it is said for PowerShell", async ({ page }) => {
+    const host = (id: string, name: string) => ({ machine_id: id, host: name, online: true,
+      last_seen: new Date().toISOString(), terminals: [], sealed: true, devices: [], sessions: [] });
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host("h-win", "WIN-DESK"), host("h-lin", "devbox")] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    const machine = (id: string, name: string, platform: string) => ({ machine_id: id, host: name, repo_label: "",
+      agents: ["claude-code"], yours: true, online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"],
+      repos: [], platform, capabilities: ["remote_sessions"] });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+      machine("h-win", "WIN-DESK", "windows"), machine("h-lin", "devbox", "linux")] } }));
+    await page.goto("/#/sessions");
+    const win = page.getByTestId("sessions-host-h-win");
+    await expect(win.getByTestId("host-unpaired")).toContainText("on the laptop, in PowerShell: axor-wrap host pair");
+    await expect(page.getByTestId("sessions-no-remote-h-win")).toHaveCount(0);
+    const lin = page.getByTestId("sessions-host-h-lin").getByTestId("host-unpaired");
+    await expect(lin).toContainText("on the laptop: axor-wrap host pair");
+    await expect(lin).not.toContainText("PowerShell");
+  });
+
+  test("on a paired Windows laptop: how to start a session to type into, and its console window to open one in", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "WIN-DESK", online: true, last_seen: new Date().toISOString(),
+      terminals: ["console"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: M, host: "WIN-DESK",
+      repo_label: "", agents: ["claude-code"], yours: true, online: true, last_seen: new Date().toISOString(),
+      jobs: ["tree_run"], repos: [], platform: "windows", capabilities: ["remote_sessions"] }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    // no shim on Windows: the wrapper is the way, said where there is nothing yet
+    await expect(page.getByTestId("host-no-sessions")).toContainText(
+      "in PowerShell there: axor-wrap session claude-code (or codex)");
+    // a session started without it is read only, and the way is said there too
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
+      sessions: [{ ...session("plain-claude"), controllable: false, terminal: "" }] }));
+    await page.getByTestId("session-row-plain-claude").click();
+    await expect(page.getByTestId("session-readonly")).toContainText(
+      "start the agent with axor-wrap session claude-code (or codex) in PowerShell");
+    await page.goto("/#/sessions/new");
+    await expect(page.getByTestId("new-session-terminal").locator("option", { hasText: "console window" })).toHaveCount(1);
+  });
+
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
     test("a phone not paired yet is sent to the laptop's Sessions page, not to a command", async ({ page }) => {
