@@ -186,7 +186,7 @@ test("the picker shows only with a choice; an asleep laptop is not offered; no l
   await page.unroute("**/v1/machines");
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...MINE, yours: false }] } }));
   await page.reload();
-  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
   await expect(page.getByTestId("skill-row-house-style")).toBeVisible();
   await expect(page.getByTestId("skill-check-house-style")).toHaveCount(0);
 });

@@ -17,7 +17,7 @@ import { C, MONO, btn } from "../theme";
 import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
-import { setupCommand } from "./SetupCommand";
+import { PLANE_URL, SetupSteps, WhereToPaste, setupCommand, setupSteps } from "./SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "./SetupOnLaptop";
 import { useCanAdmin } from "../team";
 
@@ -123,7 +123,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
   // the agents' hooks and starts its background service — nothing to export
   const signedKeys = useOperatorKeys();
   const admin = useCanAdmin();
-  const connectCmd = setupCommand(key, needsKey, signedKeys.flags);
+  const connectCmd = setupCommand(key, needsKey);
   // on to the next part of "both" is not a connection: nothing reported yet
   const goAgents = () => { if (then) { then(); return; } connect("adapter", []); navigate("govern"); };
 
@@ -211,6 +211,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         <SetupOnLaptop for="coding" testId="coding-setup" />
       ) : (
         <>
+          <WhereToPaste testId="connect-where" />
           <Block id="connect" copied={copied} onCopy={copy} text={connectCmd} unready={needsKey && !key} />
           {needsKey && !key && (
             <button onClick={() => mintOnce()} disabled={mint.isPending} data-testid="mint-coding-key"
@@ -223,7 +224,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
               <span style={{ color: C.green }}>signed</span>: your agents take the team's rules, skills and
               notes only when an operator signed them. Keys fingerprint{" "}
               <span style={{ color: C.text }}>{signedKeys.fingerprint}</span> — the command prints it too.
-              Already connected? Run it again without <span style={{ color: C.text }}>--key</span>: your key is kept.
+              Already connected? Run <span style={{ color: C.text }}>axor-wrap connect {PLANE_URL}</span>: your key is kept.
             </div>
           ) : (
             signedKeys.unsignedCommands ? (
@@ -254,6 +255,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
                 : `could not create a key — ${(mint.error as Error).message.replace(/^\d{3}\s*/, "")}`}
             </div>
           )}
+          <SetupSteps testId="connect-steps" cmd={setupSteps(key, needsKey)} />
         </>
       )}
 

@@ -125,7 +125,7 @@ test("with no laptop of yours, the page shows the one setup block", async ({ pag
   await stub(page, [MACHINES[3], MACHINES[4]]);
   await goHash(page, "health");
   const run = page.getByTestId("setup-health-run");
-  await expect(run.getByTestId("health-setup-cmd")).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(run.getByTestId("health-setup-cmd")).toContainText("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
   await expect(run).not.toContainText("axor-wrap worker");
   await expect(run.getByTestId("health-run")).toBeDisabled();
 });

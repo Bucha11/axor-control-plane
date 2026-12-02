@@ -21,7 +21,6 @@ import { useNarrow } from "../useNarrow";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
-import { useOperatorKeys } from "../signedConnect";
 import * as opKey from "../opKey";
 import { signOut } from "../signOut";
 import Coach from "../components/Coach";
@@ -31,7 +30,7 @@ import { useStartTour } from "../components/Tour";
 import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
-import { setupCommand } from "../components/SetupCommand";
+import { SetupSteps, WhereToPaste, setupCommand, setupSteps } from "../components/SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
@@ -2208,7 +2207,6 @@ function KeyRole({ keyId, scopes }: { keyId: string; scopes: string[] }) {
 /** A member's own keys: one per machine, ingest only, theirs to revoke. */
 function MyKeys() {
   const qc = useQueryClient();
-  const signedKeys = useOperatorKeys();
   const mine = useQuery({ queryKey: ["my-keys"], queryFn: api.myKeys, retry: false });
   const [made, setMade] = useState<{ secret: string; keyId: string } | null>(null);
   const secret = made?.secret ?? null;
@@ -2231,13 +2229,15 @@ function MyKeys() {
       {/* a key is made where it is put to use: on the computer */}
       {phone ? <div style={{ marginBottom: 8 }}><SetupOnLaptop for="coding" testId="my-key-setup" /></div> : secret ? (
         <>
+          <WhereToPaste testId="my-key-where" />
           <pre data-testid="my-key-connect" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
             padding: "8px 10px", margin: "0 0 4px", color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            {setupCommand(secret, true, signedKeys.flags)}
+            {setupCommand(secret, true)}
           </pre>
           <div style={{ color: C.amber, fontSize: 10.5, marginBottom: 8 }}>
             shown once — run it in a terminal on your laptop now; after that, everything runs from here
           </div>
+          <div style={{ marginBottom: 8 }}><SetupSteps testId="my-key-steps" cmd={setupSteps(secret, true)} /></div>
         </>
       ) : (
         <button data-testid="my-key-create" onClick={() => mintOnce()} disabled={mint.isPending}
@@ -2261,7 +2261,6 @@ function MyKeys() {
 /** API keys, minted for what they are for, with the lines to put them to use. */
 function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boolean }) {
   const qc = useQueryClient();
-  const signedKeys = useOperatorKeys();
   const apiToken = useApp((s) => s.apiToken);
   const authStatus = useQuery({ queryKey: ["auth-status", apiToken], queryFn: api.authStatus });
   const admin = (authStatus.data?.scopes ?? []).includes("admin");
@@ -2301,10 +2300,12 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
       <div data-testid="keys-open" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
         This plane is open — no key needed.{phone ? <div className="mt-2"><SetupOnLaptop for="coding" testId="keys-setup" /></div> : <>
         {" "}A developer's machine:
+        <div style={{ marginTop: 8 }}><WhereToPaste testId="keys-open-where" /></div>
         <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text,
           whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-          {setupCommand(null, false, signedKeys.flags)}
+          {setupCommand(null, false)}
         </pre>
+        <SetupSteps testId="keys-open-steps" cmd={setupSteps(null, false)} />
         <div style={{ marginTop: 8 }}>A production agent's process: <span style={{ color: C.text }}>AXOR_PLANE_URL={PLANE_URL}</span></div>
         </>}
       </div>
@@ -2331,7 +2332,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
       ? `export AXOR_PLANE_URL=${PLANE_URL}\nexport AXOR_NODE_ID=${node.trim()}\nexport AXOR_INGEST_KEY=${minted.secret}`
       : minted.preset === "ci"
         ? `AXOR_PLANE_URL=${PLANE_URL}\nAXOR_INGEST_KEY=${minted.secret}   # as CI secrets`
-        : setupCommand(minted.secret, true, signedKeys.flags)
+        : setupCommand(minted.secret, true)
     : "";
   return (
     <div data-testid="agent-keys">
@@ -2377,7 +2378,10 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
               {keyCopied === minted.keyId ? <><Check size={12} color={C.green} /> copied</> : <Copy size={12} color={C.mut} />}
             </button>
           </div>
+          {minted.preset !== "node" && minted.preset !== "ci" && <WhereToPaste testId="key-minted-where" />}
           <pre style={{ margin: 0, fontFamily: MONO, fontSize: 10.5, color: C.green, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{env}</pre>
+          {minted.preset !== "node" && minted.preset !== "ci" &&
+            <SetupSteps testId="key-minted-steps" cmd={setupSteps(minted.secret, true)} />}
         </div>
       )}
       </>}
