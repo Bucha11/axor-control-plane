@@ -5,6 +5,28 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.17 — 2026-12-02
+
+### Changed
+- **Setting up a laptop is one line, one key.** `curl -LsSf
+  https://useaxor.net/install.sh | sh -s -- <plane> <key>` installs uv if
+  missing, then axor-wrap (0.4.7+, which pins the operators' keys itself), and
+  connects. The setup block says where to paste it (macOS Terminal, a Linux
+  terminal, Ubuntu on WSL) and keeps the two commands folded as "step by
+  step". No `--operator-key` in any command the console shows.
+  `/v1/coding/operator-keys` takes a read or an ingest key.
+- **Signed out, the app is the sign-in screen at any width** (Pricing and
+  invitations still open); the landing's "sign up" opens on creating a
+  workspace.
+- **Empty Agents page**: one "Show an example"; "New tree run" only with a
+  laptop of yours connected.
+- **Skills on a phone**: no "check one before installing" (a skill is installed
+  on the computer); the team's skills are still switched from the phone.
+
+### Fixed
+- Landing: no Axor Lab mention; command blocks wrap instead of scrolling
+  sideways.
+
 ## 0.7.16 — 2026-12-02
 
 ### Changed
