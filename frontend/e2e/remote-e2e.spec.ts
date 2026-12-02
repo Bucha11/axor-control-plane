@@ -328,7 +328,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await expect(lin).not.toContainText("PowerShell");
   });
 
-  test("on a paired Windows laptop: how to start a session to type into, and its console window to open one in", async ({ page }) => {
+  test("on a paired Windows laptop: WezTerm or the shim to start a session to type into, and its console window to open one in", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "WIN-DESK", online: true, last_seen: new Date().toISOString(),
       terminals: ["console"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: M, host: "WIN-DESK",
@@ -336,15 +336,17 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       jobs: ["tree_run"], repos: [], platform: "windows", capabilities: ["remote_sessions"] }] } }));
     await storeKeys(page);
     await page.goto("/#/sessions");
-    // no shim on Windows: the wrapper is the way, said where there is nothing yet
+    // WezTerm or the shim is the way, said where there is nothing yet
     await expect(page.getByTestId("host-no-sessions")).toContainText(
-      "in PowerShell there: axor-wrap session claude-code (or codex)");
+      "start claude (or codex) in WezTerm, or anywhere after axor-wrap agents install claude-code --user --shim");
+    await expect(page.getByTestId("host-no-sessions")).not.toContainText("axor-wrap session");
     // a session started without it is read only, and the way is said there too
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
       sessions: [{ ...session("plain-claude"), controllable: false, terminal: "" }] }));
     await page.getByTestId("session-row-plain-claude").click();
     await expect(page.getByTestId("session-readonly")).toContainText(
-      "start the agent with axor-wrap session claude-code (or codex) in PowerShell");
+      "start the agent in WezTerm, or install the shim (axor-wrap agents install claude-code --user --shim)");
+    await expect(page.getByTestId("session-readonly")).not.toContainText("PowerShell");
     await page.goto("/#/sessions/new");
     await expect(page.getByTestId("new-session-terminal").locator("option", { hasText: "console window" })).toHaveCount(1);
   });

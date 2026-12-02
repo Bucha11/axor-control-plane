@@ -22,11 +22,11 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Sessions from the phone on Windows.** A Windows laptop whose axor-wrap
   offers remote sessions is a host like any other: shown, and offered
   pairing. What to type there is said for PowerShell — "on the laptop, in
-  PowerShell: axor-wrap host pair" — and, since Windows has no shim, how to
-  start a session the phone can type into (`axor-wrap session claude-code`),
-  on an empty host and on a read-only session. A new session can open in its
-  "console window". A build that does not offer them keeps "not on Windows
-  yet".
+  PowerShell: axor-wrap host pair" — and how to start a session the phone can
+  type into: in WezTerm, or anywhere once the shim is installed
+  (`axor-wrap agents install claude-code --user --shim`), on an empty host
+  and on a read-only session. A new session can open in its "console window"
+  (or WezTerm). A build that does not offer them keeps "not on Windows yet".
 
 ## 0.7.17 — 2026-12-02
 
