@@ -112,8 +112,9 @@ type Access =
 
 const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
 const NOT_PAIRED_WINDOWS = "this device is not paired with the machine — on the laptop, in PowerShell: axor-wrap host pair";
-// Windows: an agent in WezTerm, or anywhere once the shim is installed
-const START_WINDOWS = "start claude (or codex) in WezTerm, or anywhere after axor-wrap agents install claude-code --user --shim";
+// Windows: connecting the laptop put claude / codex behind the shim, so any
+// terminal will do (WezTerm too)
+const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
 // a phone has no terminal: the laptop's Sessions page pairs it
 const NOT_PAIRED_PHONE = "this device is not paired with the machine — pair a phone from your laptop: open Sessions there";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
@@ -727,8 +728,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const canDrive = canWatch && rightsOk;
   const readOnlyWhy = !session ? null
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? (windows ? "read only: to type into it from here, start the agent in WezTerm, "
-        + "or install the shim (axor-wrap agents install claude-code --user --shim) and start it again"
+    : !controllable ? (windows ? "read only: it was started in a terminal opened before Axor was set up — "
+        + "start it again in a new one to type into it from here"
       : "read only: the session runs in a terminal that is not supported")
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
