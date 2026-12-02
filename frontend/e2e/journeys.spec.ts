@@ -11,11 +11,12 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("journey-chooser")).toBeVisible();
     await page.getByTestId("way-coding").click();
     await expect(page).toHaveURL(/#\/connect\?for=coding/);
-    // one setup block: install and connect — no per-repository step, no worker, no host
+    // one setup line: install and connect — no per-repository step, no worker, no host
     const setup = page.getByTestId("cmd-connect");
-    await expect(setup).toContainText(/^uv tool install 'axor-wrap\[plane\]'\saxor-wrap connect http/);
+    await expect(setup).toContainText(/^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http/);
     const onboarding = page.getByTestId("coding-onboarding");
-    await expect(onboarding.locator("pre")).toHaveCount(1);
+    // (the same two steps, folded under it, are not another block)
+    await expect(onboarding.locator("pre:not(details pre)")).toHaveCount(1);
     for (const old of ["agents install", "axor-wrap worker", "axor-wrap host", "cmd-install", "cmd-repo"]) {
       await expect(onboarding).not.toContainText(old);
     }
@@ -36,7 +37,7 @@ test.describe("three ways in", () => {
     await expect(page.getByText("What tools does your agent use?")).toHaveCount(0);
   });
 
-  test("a plane with operator keys puts them into the connect command", async ({ page }) => {
+  test("a plane with operator keys: one key in the command, the fingerprint to compare", async ({ page }) => {
     await setConnection(page, { mode: "none" });
     const hex = "ab".repeat(32);
     await page.route("**/v1/coding/operator-keys", (route) => route.fulfill({
@@ -45,8 +46,11 @@ test.describe("three ways in", () => {
     }));
     await goHash(page, "connect");
     await page.getByTestId("way-coding").click();
-    await expect(page.getByTestId("cmd-connect")).toContainText(`--operator-key op_ui=${hex}`);
-    await expect(page.getByTestId("connect-signed")).toContainText("1a2b 3c4d 5e6f 7a8b");
+    // axor-wrap connect reads the operators' keys from the plane: none in the command
+    await expect(page.getByTestId("connect-signed")).toContainText("1a2b 3c4d 5e6f 7a8b — the command prints it too");
+    await expect(page.getByTestId("cmd-connect")).not.toContainText("--operator-key");
+    await expect(page.getByTestId("cmd-connect")).not.toContainText(hex);
+    await expect(page.getByTestId("connect-steps")).not.toContainText("--operator-key");
   });
 
   test("with auth on, a visitor with no account is asked to sign in before the key", async ({ page }) => {
@@ -79,7 +83,7 @@ test.describe("three ways in", () => {
     });
     await goHash(page, "connect?for=coding");
     await page.getByTestId("mint-coding-key").dblclick();
-    await expect(page.getByTestId("cmd-connect")).toContainText("--key ak_secret1");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(/ http\S+ ak_secret1$/);
     expect(posts).toBe(1);
   });
 
@@ -440,4 +444,45 @@ test("free plan: a second governed node is shown, protected, and not operated", 
   await page.getByTestId("plan-lock-pricing").click();
   await expect(page).toHaveURL(/#\/pricing\?for=production/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// the setup line says where it goes: the system is picked from the browser
+const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+async function connectWithKey(page: import("@playwright/test").Page) {
+  await setConnection(page, { mode: "none", apiToken: "ax_e2e_member" });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: { auth_enabled: true, authenticated: true, scopes: ["read", "ingest"] } }));
+  await page.route("**/v1/keys/mine", (r) => r.request().method() === "POST"
+    ? r.fulfill({ status: 201, json: { key_id: "k_1", secret: "ak_mac1", scopes: ["ingest"], node_id: null } })
+    : r.fulfill({ json: [] }));
+  await goHash(page, "connect?for=coding");
+  await page.getByTestId("mint-coding-key").click();
+}
+
+test.describe("on a Mac", () => {
+  test.use({ userAgent: MAC_UA });
+  test("Terminal, and one line with the key; the two steps folded under it", async ({ page }) => {
+    await connectWithKey(page);
+    await expect(page.getByTestId("connect-where-text")).toHaveText(
+      "Open Terminal (⌘ Space, type Terminal, Return), paste, press Return.");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(
+      /^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http\S+ ak_mac1$/);
+    const steps = page.getByTestId("connect-steps");
+    await steps.locator("summary").click();
+    await expect(steps.getByTestId("connect-steps-cmd")).toHaveText(
+      /^uv tool install 'axor-wrap\[plane\]'\naxor-wrap connect http\S+ --key ak_mac1$/);
+    // switchable: someone setting up another computer
+    await page.getByTestId("connect-where-linux").click();
+    await expect(page.getByTestId("connect-where-text")).toHaveText("Open a terminal, paste, press Return.");
+  });
+});
+
+test.describe("on Windows", () => {
+  test.use({ userAgent: WIN_UA });
+  test("Ubuntu (WSL), not PowerShell", async ({ page }) => {
+    await connectWithKey(page);
+    await expect(page.getByTestId("connect-where-text")).toContainText("Open Ubuntu (WSL) — not PowerShell");
+    await expect(page.getByTestId("connect-where-text")).toContainText("wsl --install");
+  });
 });

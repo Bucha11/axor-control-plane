@@ -183,3 +183,14 @@ async def test_connect_is_told_whether_unsigned_commands_are_taken(
             r = await c.post("/v1/plane/agent-1/command", headers=ada,
                              json={"version": 1, "state": {"paused": True}})
             assert r.status_code == 403
+
+
+async def test_a_coding_agents_ingest_key_reads_the_keys_connect_pins(
+        client: httpx.AsyncClient) -> None:
+    """`axor-wrap connect <url> --key …` pins the operators' keys it reads
+    here on the key it was given — the Settings preset's is ingest only."""
+    r = await client.post("/v1/keys", headers={"Authorization": "Bearer m"},
+                          json={"scopes": ["ingest"], "label": "coding agents"})
+    ingest = {"Authorization": f"Bearer {r.json()['secret']}"}
+    got = await client.get("/v1/coding/operator-keys", headers=ingest)
+    assert got.status_code == 200 and "keys" in got.json()

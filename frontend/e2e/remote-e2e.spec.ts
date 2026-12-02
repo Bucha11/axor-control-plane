@@ -283,7 +283,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
     await page.goto("/#/sessions");
     await expect(page.getByTestId("sessions-setup-cmd")).toContainText(
-      "uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+      "curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
     await expect(page.getByTestId("sessions-empty")).not.toContainText("axor-wrap host");
     await page.goto("/#/sessions/new");
     await expect(page.getByTestId("new-session-setup-cmd")).toBeVisible();
