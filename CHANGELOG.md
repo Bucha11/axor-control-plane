@@ -11,6 +11,9 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Incidents on a coding workspace** no longer offer "test the example agent":
   that example is a production agent (a support bot whose search breaks), and
   the button switched the console to it.
+- **Agents' views follow the journey.** Production agents no longer get team
+  memory or pair sessions under Agents (a coding team's), and coding agents no
+  data across sessions — "show everything" widens the sections, not these.
 
 ## 0.7.18 — 2026-12-03
 

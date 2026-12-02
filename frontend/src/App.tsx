@@ -301,8 +301,7 @@ export default function App() {
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {!sidebar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => (r !== "pair" || hasTeam) && (menu.all
-            || menu.journey !== "coding" || ["govern", "health", "pair", "memory"].includes(r)))} />}
+          {!sidebar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam))} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
@@ -501,6 +500,17 @@ const GOVERN_VIEWS: [string, string][] = [
   ["sentinel", "data across sessions"], ["health", "context health & repair"],
 ];
 
+// each journey's own views under Agents: a coding team's memory and pair
+// sessions are nothing to a production agent, data across sessions nothing to
+// a coding team — whatever the menu shows ("show everything" is the sections)
+const GOVERN_ONLY: Record<string, Journey> = { pair: "coding", memory: "coding", sentinel: "production" };
+
+function governViewShown(route: string, menu: { journey: Journey | null }, hasTeam: boolean): boolean {
+  if (route === "pair" && !hasTeam) return false;
+  const only = GOVERN_ONLY[route];
+  return !only || !menu.journey || menu.journey === "both" || menu.journey === only;
+}
+
 const WIDE = "(min-width: 1000px)";
 
 const SECTION_TITLE: Record<string, string> = {
@@ -579,8 +589,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
             </button>
             {l.key === "govern" && (
               <div className="flex flex-col" style={{ gap: 1, margin: "2px 0 6px" }}>
-                {GOVERN_VIEWS.slice(1).filter(([route]) => (route !== "pair" || hasTeam) && (menu.all
-                  || menu.journey !== "coding" || ["health", "pair", "memory"].includes(route))).map(([route, label]) => (
+                {GOVERN_VIEWS.slice(1).filter(([route]) => governViewShown(route, menu, hasTeam)).map(([route, label]) => (
                   <button key={route} onClick={() => navigate(route)}
                     aria-current={view === route ? "page" : undefined}
                     data-testid={`side-${route}`} style={item(view === route, true)}>
