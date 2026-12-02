@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.18 — 2026-12-03
 
 ### Added
 - **Windows without WSL.** `site/install.ps1`: in PowerShell (5.1 or 7),
