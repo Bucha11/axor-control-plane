@@ -175,7 +175,7 @@ test("Connect → coding leads to the builder on Agents, not to YAML", async ({ 
   await expect(page.getByTestId("tree-builder")).toBeVisible();
 });
 
-test("with no agents yet, New tree run sits beside Connect your first agent", async ({ page }) => {
+test("with no agents yet and a laptop connected, New tree run sits beside Connect your first agent", async ({ page }) => {
   await stub(page);
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
   await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));

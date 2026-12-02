@@ -1,6 +1,6 @@
 // Operating screens: findings of the 2026-11-27 QA run on 0.7.2.
 import { expect, test } from "@playwright/test";
-import { BACKEND, answerAsk, askedForExamples, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, answerAsk, askedForExamples, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("times on the operating screens", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });   // +05:45: never equal to UTC
@@ -89,8 +89,6 @@ test("the example fleet keeps the spawn actions and can be hidden (QA-082)", asy
   await expect(story).toHaveCount(0);
   await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);
   await expect(page.getByTestId("topo-node-tree-orch")).toHaveCount(0);
-  await openLiveExamples(page);
-  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
   // hidden for good (the store keeps it), until asked for again
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app")!).state.fleetExampleHidden)).toBe(true);
   await page.getByRole("button", { name: "Show an example" }).click();

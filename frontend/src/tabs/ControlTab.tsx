@@ -27,6 +27,7 @@ import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isDemoN
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import TreeBuilder from "../components/TreeBuilder";
+import { useMachinePick } from "../components/MachinePicker";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
   injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
@@ -534,6 +535,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const listedIds = new Set(list.map((n) => n.node_id));
   const looseTrees = side === "production" ? [] : (treesQ.data?.trees ?? []).filter((t) =>
     ![t.tree_run, ...(t.members ?? [])].some((id) => listedIds.has(id) || hiddenIds.has(id)));
+  const laptops = useMachinePick("tree_run");
   const newTree = side !== "production" && (
     <button data-testid="agents-new-tree" onClick={() => navigate("govern", { build: 1 })}
       style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "7px 14px" })}>
@@ -676,16 +678,13 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
                          padding: "8px 14px" })}>
             Connect your first agent →
           </button>
-          {newTree}
+          {/* a tree runs on a laptop of yours: with none there is nothing to run it on */}
+          {laptops.mine.length > 0 && newTree}
+          {/* one example: three (a fleet, a live agent, a live tree) read as
+              three things to tell apart; the live ones are under it once open */}
           <ExampleFleet compact />
         </div>
         {builder}
-        <details className="mt-3" data-testid="live-examples">
-          <summary style={{ fontFamily: MONO, fontSize: 11, color: C.mut, cursor: "pointer" }}>
-            more examples — a live agent you can pause, a live tree
-          </summary>
-          <SpawnGoverned switchToAdapter />
-        </details>
         {topoData && traced.length > 0 && mapShown && (
           <div className="mt-4">
             <TopologyGraph
