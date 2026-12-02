@@ -13,7 +13,8 @@ test.describe("three ways in", () => {
     await expect(page).toHaveURL(/#\/connect\?for=coding/);
     // one setup line: install and connect — no per-repository step, no worker, no host
     const setup = page.getByTestId("cmd-connect");
-    await expect(setup).toContainText(/^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http/);
+    // Playwright's Desktop Chrome says Windows: the PowerShell line (the others: "on a Mac" below)
+    await expect(setup).toContainText(/^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http/);
     const onboarding = page.getByTestId("coding-onboarding");
     // (the same two steps, folded under it, are not another block)
     await expect(onboarding.locator("pre:not(details pre)")).toHaveCount(1);
@@ -480,9 +481,16 @@ test.describe("on a Mac", () => {
 
 test.describe("on Windows", () => {
   test.use({ userAgent: WIN_UA });
-  test("Ubuntu (WSL), not PowerShell", async ({ page }) => {
+  test("PowerShell, and its own line", async ({ page }) => {
     await connectWithKey(page);
-    await expect(page.getByTestId("connect-where-text")).toContainText("Open Ubuntu (WSL) — not PowerShell");
-    await expect(page.getByTestId("connect-where-text")).toContainText("wsl --install");
+    await expect(page.getByTestId("connect-where-text")).toContainText(
+      "Open PowerShell (Windows key, type PowerShell, Enter), paste, press Enter.");
+    await expect(page.getByTestId("connect-where-text")).toContainText(
+      "Agents you run in WSL? Use the Linux line inside Ubuntu.");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(
+      /^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http\S+ ak_mac1$/);
+    // the Linux line, for the agents in Ubuntu
+    await page.getByTestId("connect-where-linux").click();
+    await expect(page.getByTestId("cmd-connect")).toHaveText(/^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http\S+ ak_mac1$/);
   });
 });

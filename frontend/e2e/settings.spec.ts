@@ -219,7 +219,7 @@ test.describe("settings", () => {
     await expect(page.getByLabel(/its own run contradicts/)).toBeVisible();
     await expect(page.getByLabel(/restricted further/)).toHaveCount(0);
     await tabs.getByRole("tab", { name: "connect agents" }).click();
-    await expect(page.getByTestId("keys-open")).toContainText("curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
+    await expect(page.getByTestId("keys-open")).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   });
 
   test("a member makes a key for their own machine — not only the owner", async ({ page }) => {
@@ -241,7 +241,7 @@ test.describe("settings", () => {
     await expect(mine).toContainText("A key for your machine");
     await page.getByTestId("my-key-create").click();
     // the one setup line: install and connect, nothing per repository after it
-    await expect(page.getByTestId("my-key-connect")).toHaveText(/^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http\S+ ak_dev2secret$/);
+    await expect(page.getByTestId("my-key-connect")).toHaveText(/^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http\S+ ak_dev2secret$/);
     await expect(page.getByTestId("my-key-steps")).toContainText("--key ak_dev2secret");
     await expect(mine).toContainText("k_dev2");
   });

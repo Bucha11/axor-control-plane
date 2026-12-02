@@ -283,10 +283,30 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
     await page.goto("/#/sessions");
     await expect(page.getByTestId("sessions-setup-cmd")).toContainText(
-      "curl -LsSf https://useaxor.net/install.sh | sh -s -- http");
+      "& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
     await expect(page.getByTestId("sessions-empty")).not.toContainText("axor-wrap host");
     await page.goto("/#/sessions/new");
     await expect(page.getByTestId("new-session-setup-cmd")).toBeVisible();
+  });
+
+  test("a Windows laptop is said as it is: no sessions from the phone there yet", async ({ page }) => {
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+      { machine_id: "h-win", host: "WIN-DESK", repo_label: "acme/api", agents: ["claude-code"], yours: true,
+        online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"], repos: [],
+        platform: "windows", capabilities: [] },
+      // an older axor-wrap never said: a sessions host, listed by /v1/remote/hosts when it runs
+      { machine_id: "h-old", host: "old-mac", repo_label: "", agents: [], yours: true, online: true,
+        last_seen: new Date().toISOString(), jobs: null, platform: null, capabilities: null },
+    ] } }));
+    await page.goto("/#/sessions");
+    await expect(page.getByTestId("sessions-no-remote-h-win")).toContainText("WIN-DESK");
+    await expect(page.getByTestId("sessions-no-remote-h-win")).toContainText(
+      "sessions from the phone: not on Windows yet");
+    await expect(page.getByTestId("sessions-no-remote-h-old")).toHaveCount(0);
+    await expect(page.getByTestId("sessions-empty")).toHaveCount(0);       // no setup block: it is set up
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(0);        // nothing offered to pair
   });
 
   test.describe("on a phone", () => {

@@ -30,7 +30,7 @@ import { useStartTour } from "../components/Tour";
 import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
-import { SetupSteps, WhereToPaste, setupCommand, setupSteps } from "../components/SetupCommand";
+import { SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "../components/SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
@@ -2216,6 +2216,7 @@ function MyKeys() {
   });
   const mintOnce = useOneAtATime(mint);
   const phone = useOnPhone();
+  const os = useSetupOs();
   const revoke = useMutation({
     mutationFn: api.revokeMyKey,
     onSuccess: (_r, keyId) => {
@@ -2232,7 +2233,7 @@ function MyKeys() {
           <WhereToPaste testId="my-key-where" />
           <pre data-testid="my-key-connect" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
             padding: "8px 10px", margin: "0 0 4px", color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            {setupCommand(secret, true)}
+            {setupCommand(secret, true, os)}
           </pre>
           <div style={{ color: C.amber, fontSize: 10.5, marginBottom: 8 }}>
             shown once — run it in a terminal on your laptop now; after that, everything runs from here
@@ -2286,6 +2287,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
   });
   const mintOnce = useOneAtATime(mint);
   const phone = useOnPhone();
+  const os = useSetupOs();
   const revoke = useMutation({
     mutationFn: (keyId: string) => api.revokeKey(keyId),
     onSuccess: (_r, keyId) => {
@@ -2303,7 +2305,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
         <div style={{ marginTop: 8 }}><WhereToPaste testId="keys-open-where" /></div>
         <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text,
           whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-          {setupCommand(null, false)}
+          {setupCommand(null, false, os)}
         </pre>
         <SetupSteps testId="keys-open-steps" cmd={setupSteps(null, false)} />
         <div style={{ marginTop: 8 }}>A production agent's process: <span style={{ color: C.text }}>AXOR_PLANE_URL={PLANE_URL}</span></div>
@@ -2332,7 +2334,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
       ? `export AXOR_PLANE_URL=${PLANE_URL}\nexport AXOR_NODE_ID=${node.trim()}\nexport AXOR_INGEST_KEY=${minted.secret}`
       : minted.preset === "ci"
         ? `AXOR_PLANE_URL=${PLANE_URL}\nAXOR_INGEST_KEY=${minted.secret}   # as CI secrets`
-        : setupCommand(minted.secret, true)
+        : setupCommand(minted.secret, true, os)
     : "";
   return (
     <div data-testid="agent-keys">
