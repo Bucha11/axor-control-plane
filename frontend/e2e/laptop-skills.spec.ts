@@ -193,6 +193,20 @@ test("the picker shows only with a choice; an asleep laptop is not offered; no l
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+  test("the team's skills are switched from the phone: turn off, back on, update, turn on", async ({ page }) => {
+    // installing is on the computer; what is installed is run from anywhere
+    const { put } = await stub(page, []);
+    await goHash(page, "skills");
+    await page.getByTestId("skill-off-house-style").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "house-style", body: { off: true } });
+    await page.getByTestId("skill-back-on-old-skill").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "old-skill", body: { off: false } });
+    await page.getByTestId("skill-update-house-style").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "house-style", body: { team: true } });
+    await page.getByTestId("skill-on-release-notes").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "release-notes", body: { team: true } });
+  });
+
   test("the list, its buttons and an answer fit a 390px screen", async ({ page }) => {
     const { state } = await stub(page, [MINE]);
     state.jobs = [job({ state: "done", progress: { result: CHECK(1) } })];
@@ -212,6 +226,7 @@ test.describe("on a phone", () => {
       await expect(page.getByTestId("setup-on-laptop-coding-phone").getByTestId("send-to-computer"))
         .toHaveText("Send the link to my computer");
       await expect(page.locator("pre")).toHaveCount(0);
+      await expect(page.getByTestId("skill-check-before")).toHaveCount(0);   // installing is on the computer
       await expect(page.getByText(/axor-wrap|uv tool install|--operator-key/)).toHaveCount(0);
       await expect(page.getByText("or by hand")).toHaveCount(0);
     }
