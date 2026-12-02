@@ -799,11 +799,18 @@ test("signed in, one click fills in drift alerts to your own address", async ({ 
 
 test("a sign-up from the header says so and goes on to Connect (QA-036)", async ({ page }) => {
   // it closed the panel and left the new user on the marketing Home, nothing said
-  await page.route("**/v1/auth/status", jsonRoute(200, { auth_enabled: true, authenticated: false, scopes: [] }));
+  // a guest: the header is there (with no session at all, the app is the
+  // sign-in screen — the sign-up from it is in access.spec)
+  await page.route("**/v1/auth/status", jsonRoute(200, { auth_enabled: true, authenticated: false, scopes: [],
+    guest_sessions: true }));
+  await page.route("**/v1/auth/guest", jsonRoute(201, {
+    token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+    expires_at: new Date(Date.now() + 29 * 60_000).toISOString() }));
   await page.route("**/identity/v1/signup-mode", jsonRoute(200, { mode: "open", signup: true }));
   await page.route("**/identity/v1/signup", jsonRoute(201, SESSION));
   await setConnection(page, { mode: "none" });
   await goHash(page, "home");
+  await page.waitForFunction(() => (sessionStorage.getItem("axor-app") ?? "").includes("gs_e2e_guest_token"));
   await page.getByRole("button", { name: "sign in", exact: true }).click();
   const dialog = page.getByTestId("sign-in-screen");
   await dialog.getByRole("button", { name: "new? create a workspace" }).click();

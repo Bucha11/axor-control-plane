@@ -295,13 +295,17 @@ test.describe("header at every width", () => {
   for (const width of [800, 900, 1000, 1024, 1101, 1280, 1400, 1440]) {
     test(`nav and account controls do not overlap at ${width}px`, async ({ page }) => {
       await setConnection(page, { mode: "demo" });
+      // a guest: the header's widest state (signed out, the app is the sign-in screen)
       await page.route("**/v1/auth/status", (route) =>
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+          body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
         }),
       );
+      await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+        token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+        expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
       await page.setViewportSize({ width, height: 600 });
       await goHash(page, "evidence");
       await page.waitForLoadState("networkidle");

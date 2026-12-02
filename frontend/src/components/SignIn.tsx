@@ -62,8 +62,10 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
       padding: "calc(48px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))" }}>
       <main style={{ maxWidth: 420, margin: "0 auto" }}>
         <div style={{ fontFamily: MONO, fontSize: 16, fontWeight: 700, marginBottom: 32 }}><Brand /></div>
-        {typeof sessionEnded === "string" && (
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>{sessionEnded}</div>
+        {sessionEnded && (
+          <div data-testid="session-ended" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>
+            {typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}
+          </div>
         )}
         {guest && (
           <div data-testid="sign-in-guest" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 16 }}>

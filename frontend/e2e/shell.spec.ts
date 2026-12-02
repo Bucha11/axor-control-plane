@@ -61,14 +61,19 @@ test.describe("shell", () => {
   });
 
   test("the product is visible first; sign-in is one click from the header", async ({ page }) => {
-    // a deployment with auth ON (this suite's backend runs with it off)
+    // a deployment with auth ON (this suite's backend runs with it off) and
+    // guest sessions: with neither a sign-in nor a guest, the app is the
+    // sign-in screen (access.spec, QA-170)
     await page.route("**/v1/auth/status", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+        body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
       }),
     );
+    await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+      token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+      expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "home");
     // No wall: the funnel is on screen before anyone has an account.
     await expect(page.getByText("Govern Claude Code and Codex.")).toBeVisible();
