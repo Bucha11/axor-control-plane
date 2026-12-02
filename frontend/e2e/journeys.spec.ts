@@ -49,12 +49,16 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("connect-signed")).toContainText("1a2b 3c4d 5e6f 7a8b");
   });
 
-  test("with auth on, a signed-out visitor is asked to sign in before the key", async ({ page }) => {
+  test("with auth on, a visitor with no account is asked to sign in before the key", async ({ page }) => {
     await setConnection(page, { mode: "none" });
+    // a guest: with no session at all the whole app is the sign-in screen
     await page.route("**/v1/auth/status", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+      body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
     }));
+    await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+      token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+      expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "connect?for=coding");
     await expect(page.getByTestId("coding-signin")).toContainText("needs an account");
     await expect(page.getByTestId("mint-coding-key")).toHaveCount(0);

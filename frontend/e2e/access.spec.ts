@@ -251,9 +251,41 @@ test.describe("access (QA, 0.7.3)", () => {
       if (path.startsWith("/v1/") && path !== "/v1/auth/status" && path !== "/v1/funnel") reads.push(path);
     });
     await goHash(page, "govern");
-    await expect(page.getByTestId("tab-signed-out")).toContainText("this tab is signed out — sign in");
+    // the sign-in screen, not the page with every panel saying "signed out"
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    await expect(page.getByText(/you are signed out/)).toHaveCount(0);
     await page.waitForTimeout(3000);
     expect(reads).toEqual([]);
+  });
+
+  test("signed out on a wide screen, the app is the sign-in screen; the landing's sign-up opens on a new workspace", async ({ page }) => {
+    // "sign up" on the landing page opened Agents under "this tab is signed
+    // out", every panel saying "you are signed out"
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
+      ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["read", "ingest", "operate", "admin"] }
+      : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
+    await page.route("**/identity/v1/signup-mode", (r) => r.fulfill({ json: { mode: "open", signup: true } }));
+    await page.route("**/identity/v1/signup", (r) => r.fulfill({ status: 201, json: {
+      access_token: "acc-new", refresh_token: "ref-new", token_type: "Bearer", expires_in: 900,
+      user: { user_id: "u1", email: "ada@acme.io" }, org: { org_id: "org_1", role: "owner", tier: "free" } } }));
+    await goHash(page, "govern");
+    const screen = page.getByTestId("sign-in-screen");
+    await expect(screen).toBeVisible();
+    await expect(screen.getByRole("button", { name: "log in", exact: true })).toBeVisible();
+    await expect(page.getByText(/you are signed out/)).toHaveCount(0);
+    await expect(page.getByTestId("tab-signed-out")).toHaveCount(0);
+    // the landing's "sign up" (a page load from another site): on creating a
+    // workspace, and on to Connect
+    await page.goto("about:blank");
+    await goHash(page, "signin?mode=signup");
+    await expect(screen.getByRole("button", { name: "create workspace" })).toBeVisible();
+    await screen.getByLabel("email").fill("ada@acme.io");
+    await screen.getByLabel("password").fill("correct horse");
+    await screen.getByLabel("organization name").fill("Acme");
+    await screen.getByRole("button", { name: "create workspace" }).click();
+    await expect(page.getByTestId("signup-done")).toContainText("your workspace is ready — signed in as ada@acme.io");
+    await expect(page).toHaveURL(/#\/connect/);
   });
 
   test("a refused guest's screens wait instead of hammering the plane with 401s (QA-042, QA-214)", async ({ page }) => {
@@ -370,16 +402,18 @@ test.describe("access (QA, 0.7.3)", () => {
     await page.route("**/identity/v1/login", (r) => r.fulfill({ json: {
       access_token: "acc-new", refresh_token: "ref-new", token_type: "Bearer", expires_in: 900,
       user: { user_id: "u1", email: "ada@acme.io" }, org: { org_id: "org_1", role: "owner", tier: "free" } } }));
+    // signed out, Policy is the sign-in screen (no refusal under a banner)
     await goHash(page, "policy");
-    await expect(page.getByTestId("policy-read-failed")).toContainText("signed out");
-    // signing in is its own screen, not a form in Settings
-    await goHash(page, "signin?next=settings");
-    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
-    await page.getByLabel("password").fill("correct horse");
-    await page.getByRole("button", { name: "log in", exact: true }).click();
-    await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
-    await goHash(page, "policy");
+    const screen = page.getByTestId("sign-in-screen");
+    await screen.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await screen.getByLabel("password").fill("correct horse");
+    await screen.getByRole("button", { name: "log in", exact: true }).click();
+    // signed in, Policy itself, with no refusal left from before
+    await expect(screen).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/policy$/);
     await expect(page.getByTestId("policy-read-failed")).toHaveCount(0);
+    await goHash(page, "settings");
+    await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
   });
 
   test("the kernel badge appears once the tab signs in, without a reload (QA-462)", async ({ page }) => {
@@ -392,9 +426,10 @@ test.describe("access (QA, 0.7.3)", () => {
     await page.route("**/identity/v1/login", (r) => r.fulfill({ json: {
       access_token: "acc-new", refresh_token: "ref-new", token_type: "Bearer", expires_in: 900,
       user: { user_id: "u1", email: "ada@acme.io" }, org: { org_id: "org_1", role: "owner", tier: "free" } } }));
+    // signed out, Settings is the sign-in screen
     await goHash(page, "settings?tab=workspace");
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
     await expect(page.getByText("kernel 0.13.0")).toHaveCount(0);
-    await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();

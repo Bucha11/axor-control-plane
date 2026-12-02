@@ -335,7 +335,8 @@ test.describe("settings (QA, 0.7.2)", () => {
     // QA-321: a sign-in that ended starts no guest session in its place
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => sessionStorage.getItem("axor-app") ?? "")).not.toContain("gs_e2e_guest_token");
-    await expect(page.getByTestId("account-signed-out")).toContainText("not signed in");
+    // one state: the sign-in screen, not Settings
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
     await expect(page.getByText("● signed in", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/^can: /)).toHaveCount(0);
   });

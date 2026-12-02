@@ -62,7 +62,6 @@ import Inbox, { useInboxCount } from "./tabs/Inbox";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
-import { isStandalone } from "./pwa";
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -335,9 +334,12 @@ export default function App() {
     </>
   );
 
-  // the sign-in screen; signed out on a phone or in the installed app, the
-  // only one
-  if (key === "signin" || (signedOut && (narrow || isStandalone()) && key !== "invite")) {
+  // the sign-in screen; signed out, the only one — at any width: a page of
+  // panels each saying "you are signed out" under a banner saying it again
+  // was what "sign up" on the landing page opened. Not over an invitation, nor
+  // Pricing: the landing's "get Coding" opens it, and its card signs in first
+  // and comes back to that plan's checkout
+  if (key === "signin" || (signedOut && key !== "invite" && key !== "pricing")) {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
   }

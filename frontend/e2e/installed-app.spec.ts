@@ -89,17 +89,15 @@ test.describe("on a phone", () => {
   });
 });
 
-test("signed out, Settings has no sign-in form: signing in is its own screen", async ({ page }) => {
+test("signed out, Settings is not shown with a sign-in form: signing in is its own screen", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
     ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
     : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
   await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "settings?tab=workspace");
-  await expect(page.getByTestId("account-signed-out")).toBeVisible();
-  await expect(page.getByLabel("password")).toHaveCount(0);
-  await expect(page.getByText("use an access token instead")).toHaveCount(0);
-  await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
+  // at any width, the sign-in screen in its place, not Settings saying "not signed in"
+  await expect(page.getByTestId("account-signed-out")).toHaveCount(0);
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
   await expect(screen.getByText("use an access token instead")).toBeVisible();
