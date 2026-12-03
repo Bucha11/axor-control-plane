@@ -18,3 +18,13 @@ export function isIOS(): boolean {
   const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
+
+/** The browser's word for its platform, as an older key's label has it
+ *  (navigator.platform: "MacIntel", "Win32", "Linux x86_64"). A newer key is
+ *  labelled "Mac · Chrome" already. */
+export const platformWord = (label: string): string => {
+  if (!label || label.includes(" · ")) return label;
+  const words: [RegExp, string][] = [[/^Mac/i, "Mac"], [/^Win/i, "Windows"], [/^iPhone/i, "iPhone"],
+                                     [/^iPad/i, "iPad"], [/Android/i, "Android"], [/^Linux/i, "Linux"]];
+  return words.find(([re]) => re.test(label))?.[1] ?? label;
+};

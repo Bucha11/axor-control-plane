@@ -65,5 +65,9 @@ async def test_keys_are_asked_to_be_vouched_for_only_once_something_checks_them(
     await _report(client, "governed-0a1b2c")   # the demo node checks nothing of ours
     assert (await client.get("/v1/inbox")).json()["operator_keys"] == []
     await _report(client, "orders-bot")        # the workspace's own agent
+    # alone in the workspace: nobody else could vouch, so nothing is asked
+    assert (await client.get("/v1/inbox")).json()["operator_keys"] == []
+    await store.add_operator_key("bob@acme.io#cd34", "bob@acme.io", "11" * 32, "Mac · Chrome",
+                                 "2026-12-02T00:00:00Z")
     keys = (await client.get("/v1/inbox")).json()["operator_keys"]
-    assert [k["label"] for k in keys] == ["iPhone"]
+    assert sorted(k["label"] for k in keys) == ["Mac · Chrome", "iPhone"]

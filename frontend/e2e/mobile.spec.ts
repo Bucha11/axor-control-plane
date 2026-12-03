@@ -174,7 +174,7 @@ test.describe("on a phone", () => {
       pair_requests: [{ id: 3, node_id: "n-api", title: "api", by: "bob@acme.io", ts: new Date().toISOString() }],
       incidents: { new: 1, items: [{ id: "made_up:n-api:0", kind: "made_up", ts: new Date().toISOString(),
         node_id: "n-api", run_id: "r", seq: 1, what: "fabricated_tool_result", detail: "", count: 1, status: "new" }] },
-      operator_keys: [{ operator_id: "op_x", label: "iPhone", created_ts: new Date().toISOString() }],
+      operator_keys: [{ operator_id: "op_x", label: "Win32", created_ts: new Date().toISOString() }],
       total } }));
     await page.route("**/v1/coding/say/n-api/held/12", (r) => {
       decided = r.request().postDataJSON();
@@ -187,7 +187,10 @@ test.describe("on a phone", () => {
     await expect(held.getByTestId("inbox-taint")).toHaveText("web");
     await expect(page.getByTestId("inbox-pair-row")).toContainText("bob@acme.io");
     await expect(page.getByTestId("inbox-incident")).toContainText("said a failed tool worked");
-    await expect(page.getByTestId("inbox-keys")).toContainText("iPhone");
+    // an older key's label is its platform's word; the line says who it holds back
+    await expect(page.getByTestId("inbox-keys")).toContainText("Windows");
+    await expect(page.getByTestId("inbox-keys")).not.toContainText("Win32");
+    await expect(page.getByTestId("inbox-keys")).toContainText("machines connected before these keys were made");
     await expect(page.getByTestId("bar-badge-inbox")).toHaveText("4");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await held.getByTestId("inbox-held-send").click();

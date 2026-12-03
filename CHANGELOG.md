@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- **Inbox: "keys not vouched for" only when someone could answer it.** A key
+  holds nothing back from a machine connected after it was made, and only
+  another person's key can vouch for it — so alone in a workspace the card was
+  a question nobody could answer. It shows when another person in the
+  workspace holds a key; its line says which machines wait ("connected before
+  these keys were made"), and an older key reads "Windows", not "Win32".
+
 ## 0.7.22 — 2026-12-03
 
 ### Added
