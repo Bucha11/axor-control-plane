@@ -1,7 +1,8 @@
 // New tree run: a tree of coding agents built on Agents and run on the
 // person's own machine (their `axor-wrap worker`). The machines and the queue
-// are stubbed on the wire; the page is the real one. The queued spec and the
-// "copy as axor.tree.yaml" are the fixtures axor-wrap's tests feed parse_tree.
+// are stubbed on the wire; the page and the recipes (the real backend's) are the
+// real ones. The queued spec and the "copy as axor.tree.yaml" are the fixtures
+// axor-wrap's tests feed parse_tree.
 import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { expect, test, type Page } from "@playwright/test";
@@ -13,6 +14,7 @@ const PRESET_YAML = readFileSync(new URL("tree-preset.yaml", FIXTURES), "utf8");
 
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code", "codex"],
                last_seen: new Date().toISOString(), online: true, yours: true, jobs: ["skill_eval", "tree_run"],
+               capabilities: ["remote_sessions", "tree_recipes"],
                repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: [] },
                        { path: "/home/ada/src/web", label: "acme/web", skills: [] }] };
 const MACHINES = [
@@ -42,12 +44,13 @@ async function stub(page: Page) {
   return { queued, state };
 }
 
-test("the preset fills the rows, Run queues that tree on your machine, and the page follows it", async ({ page }) => {
+test("customize: the preset fills the rows, Run queues that tree on your machine, and the page follows it", async ({ page }) => {
   const { queued, state } = await stub(page);
   await goHash(page, "govern");
   await page.getByTestId("agents-new-tree").click();
   await expect(page).toHaveURL(/#\/govern\?build=1$/);
 
+  await page.getByTestId("tree-customize-open").click();
   await page.getByTestId("tree-preset").click();
   await expect(page.getByTestId("tree-name-0")).toHaveValue("plan");
   await expect(page.getByTestId("tree-agent-1")).toHaveValue("codex");
@@ -66,9 +69,9 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
   await expect(page.getByTestId("tree-machine-m-older")).toBeDisabled();
   await expect(page.getByTestId("tree-machine-m-older")).toContainText(
     "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane]'");
-  // the repository: one of those the laptop reported
-  await expect(page.getByTestId("tree-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
-  await page.getByTestId("tree-repo").selectOption({ label: "acme/web" });
+  // the folder: one of those the laptop reported, or a new one
+  await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["acme/api", "acme/web", "new folder…"]);
+  await page.getByTestId("tree-folder").selectOption({ label: "acme/web" });
 
   // no task yet: said, and nothing to run
   await expect(page.getByTestId("tree-problems")).toContainText("say what the tree should do");
@@ -82,8 +85,9 @@ test("the preset fills the rows, Run queues that tree on your machine, and the p
   // a double-click queues one job
   await page.getByTestId("tree-run").dblclick();
   await expect(page.getByTestId("tree-job-job-t1")).toContainText("waiting for the machine");
+  // the customized tree, and the recipe it started from (the plane says it was customized)
   expect(queued).toEqual([{ machine_id: "m-laptop", kind: "tree_run",
-                            spec: { ...PRESET, repo: "/home/ada/src/web" } }]);
+                            spec: { ...PRESET, recipe: "auto", repo: "/home/ada/src/web" } }]);
 
   state.jobs = [job({ state: "running", progress: { done: 0, total: 7, tree_run: "tree-abc12345" } })];
   await page.getByTestId("tree-job-open-job-t1").click();
@@ -94,6 +98,7 @@ test("what would not run is said, row by row, and Run waits for it", async ({ pa
   await stub(page);
   await goHash(page, "govern?build=1");
   await page.getByTestId("tree-task").fill("Tidy the auth module");
+  await page.getByTestId("tree-customize-open").click();
   await page.getByTestId("tree-preset").click();
 
   await page.getByTestId("tree-count-1").fill("9");
@@ -147,6 +152,7 @@ test("the copied YAML reads back as the queued tree", async ({ page }) => {
   expect(parsed).toEqual(PRESET);
   await stub(page);
   await goHash(page, "govern?build=1");
+  await page.getByTestId("tree-customize-open").click();
   await page.getByTestId("tree-preset").click();
   await page.getByTestId("tree-task").fill(PRESET.task);
   expect(await page.getByTestId("tree-yaml").textContent()).toBe(PRESET_YAML);
@@ -192,6 +198,9 @@ test.describe("on a phone", () => {
   test("the builder, filled, fits a 390px screen", async ({ page }) => {
     await stub(page);
     await goHash(page, "govern?build=1");
+    await page.getByTestId("tree-task").fill("Create an auth app in a folder");
+    await expect(page.getByTestId("tree-recipe-why")).toContainText("auth");
+    await page.getByTestId("tree-customize-open").click();
     await page.getByTestId("tree-preset").click();
     await page.getByTestId("tree-model-1").selectOption("other…");
     await expect(page.getByTestId("tree-machine-m-older")).toBeVisible();

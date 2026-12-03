@@ -202,6 +202,10 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "ingest"),
     # queueing or cancelling a job on your own machine: an operator's act
     ("/v1/machine-jobs", "operate"),
+    # which recipe "auto" picks for a task: a read; saving or deleting one of
+    # the workspace's recipes: an operator's
+    ("/v1/tree-recipes/pick", "read"),
+    ("/v1/tree-recipes", "operate"),
     # MCP tool pinning: a proxy reports what its servers list on its ingest
     # key; deciding to trust a changed tool is an operator's (routers/mcp_api)
     ("/v1/mcp/snapshots", "ingest"),

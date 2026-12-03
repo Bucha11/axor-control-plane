@@ -15,7 +15,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, SkillEvalSpec, TreeRunSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest
 } from "./types/index.ts";
@@ -622,6 +622,23 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "tree_run", spec }),
       }).then((r) => j<MachineJob>(r)),
+    treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
+    pickTreeRecipe: (task: string) =>
+      af("/v1/tree-recipes/pick", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task }),
+      }).then((r) => j<TreeRecipe & { why: string }>(r)),
+    saveTreeRecipe: (name: string, nodes: Record<string, TreeNodeSpec>) =>
+      af("/v1/tree-recipes", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, nodes }),
+      }).then((r) => j<TreeRecipe>(r)),
+    deleteTreeRecipe: (id: string) =>
+      af(`/v1/tree-recipes/${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) => {
+        if (!r.ok) return j<unknown>(r);
+        return undefined;
+      }),
+    continueMachineJob: (jobId: string) =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/continue`, { method: "POST" })
+        .then((r) => j<{ job_id: string; continues: string }>(r)),
     queueSetupHealth: (machineId: string, spec: SetupHealthSpec) =>
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },

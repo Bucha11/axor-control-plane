@@ -34,6 +34,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - No `axor-wrap host pair` anywhere in the console (nor its PowerShell
   variant): an unpaired machine says "on the laptop, open Sessions and press
   Pair a phone"; an expired pairing on the phone, to press it again.
+- **A job's failure is shown as one plain sentence.** An older axor-wrap's
+  "ValueError: …" loses the exception's name, and the job that named no
+  folder on a laptop with no default one says what to do.
+- A laptop whose axor-wrap is older than 0.5.1 gets recipe trees without
+  fallbacks; a new folder or waiting after the plan is refused there with the
+  one command that updates it.
 
 ### Fixed
 - **A new machine's first heartbeats no longer race into an HTTP 500.** Its
@@ -41,6 +47,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   insert, and the second failed on `machines_pkey` (UniqueViolation). The
   heartbeat is now one `INSERT … ON CONFLICT DO UPDATE`, with the owner check
   in the same statement (another person's machine id is still a 409).
+
 
 ## 0.7.20 — 2026-12-03
 

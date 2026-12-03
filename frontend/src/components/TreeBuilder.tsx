@@ -1,11 +1,16 @@
-// New tree run: a tree of coding agents composed here and run on the person's
-// own machine — their `axor-wrap worker`, in the repository — as `axor-wrap tree
-// run` would run an axor.tree.yaml. The builder makes that file's data (the job's
-// spec is what parse_tree takes), and copies it as YAML for whoever wants the file.
+// New tree run: a tree of coding agents run on the person's own laptop — their
+// `axor-wrap daemon` — as `axor-wrap tree run` would run an axor.tree.yaml.
+//
+// The form is short: the task, a recipe (a tree by name: built in, the
+// workspace's own, or "auto", which the plane picks for the task and says why),
+// where (one of the laptop's folders, or a new one it makes), "ask me after the
+// plan", Run. The node editor is under "customize": it opens on the recipe's
+// nodes, and a customized tree can be saved as a recipe for the workspace. The
+// job's spec is what parse_tree takes, and "copy as axor.tree.yaml" copies it.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
-import { api, type TreeNodeSpec, type TreeRunSpec } from "../api";
+import { api, type MachineJob, type TreeNodeSpec, type TreeRecipe, type TreeRunSpec } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
@@ -23,16 +28,25 @@ export interface Row {
   access: "read" | "write"; out: Out;
   after: string[];          // the nodes it waits for
   shard: string;            // "": takes what came before; else the plan node whose questions it splits
+  fallback: Agent | "";     // the other agent, when this one cannot work at all
+  fallbackModel: string;
+  prompt: string;           // a recipe's words for the node, kept as they are
 }
 
 export const MAX_NODES = 8;
 const MAX_COUNT = 8;
 const NAME = /^[A-Za-z0-9_-]{1,32}$/;
+// a new folder's name, as the laptop makes it on any system (axor_wrap.folders)
+const FOLDER = /^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$/;
+const DEVICES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const OUT_LABEL: Record<Out, string> = { text: "the work", plan: "a plan", findings: "findings" };
+const AUTO = "auto";
+const NEW = "\u0000new";
+const UPDATE = "uv tool install --upgrade 'axor-wrap[plane]'";
 
 const row = (over: Partial<Row>): Row => ({
   name: "impl", agent: "claude-code", model: "", other: false, count: "1", access: "write", out: "text",
-  after: [], shard: "", ...over,
+  after: [], shard: "", fallback: "", fallbackModel: "", prompt: "", ...over,
 });
 
 /** planner → readers → implementer: the tree Connect used to show as YAML */
@@ -78,10 +92,34 @@ export function toSpec(task: string, rows: Row[]): TreeRunSpec {
     const usual = i === 0 ? [] : [rows[i - 1].name];
     if (r.after.join("\n") !== usual.join("\n")) n.after = [...r.after];
     if (r.shard) n.shard = `${r.shard}.questions`;
+    if (r.prompt) n.prompt = r.prompt;
+    if (r.fallback && r.fallback !== r.agent) {
+      n.fallback = r.fallback;
+      if (r.fallbackModel) n.fallback_model = r.fallbackModel;
+    }
     nodes[r.name] = n;
   });
   return { task: task.trim(), nodes };
 }
+
+/** A recipe's nodes as the editor's rows. */
+export function fromNodes(nodes: Record<string, TreeNodeSpec>): Row[] {
+  const names = Object.keys(nodes);
+  return names.map((name, i) => {
+    const n = nodes[name];
+    const model = n.model ?? "";
+    return row({
+      name, agent: n.agent, model, other: !MODELS[n.agent].includes(model),
+      count: String(n.count ?? 1), access: n.access ?? "write", out: n.out ?? "text",
+      after: n.after ? [...n.after] : i === 0 ? [] : [names[i - 1]],
+      shard: n.shard ? n.shard.split(".")[0] : "", prompt: n.prompt ?? "",
+      fallback: n.fallback ?? "", fallbackModel: n.fallback_model ?? "",
+    });
+  });
+}
+
+const same = (a: Record<string, TreeNodeSpec>, b: Record<string, TreeNodeSpec>) =>
+  JSON.stringify(toSpec("t", fromNodes(a)).nodes) === JSON.stringify(toSpec("t", fromNodes(b)).nodes);
 
 const YAML_WORDS = /^(true|false|yes|no|on|off|y|n|null|~)$/i;
 const scalar = (v: string) => (/^[A-Za-z][A-Za-z0-9._/-]*$/.test(v) && !YAML_WORDS.test(v) ? v : JSON.stringify(v));
@@ -99,11 +137,21 @@ export function toYaml(spec: TreeRunSpec): string {
   return lines.join("\n") + "\n";
 }
 
+function useDebounced<T>(value: T, ms: number): T {
+  const [v, setV] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return v;
+}
+
 const input: React.CSSProperties = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none", width: "100%", boxSizing: "border-box",
 };
 const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim };
+const label: React.CSSProperties = { ...small, margin: "14px 0 5px" };
 
 function Field({ label, children, grow = "1 1 130px" }: { label: string; children: React.ReactNode; grow?: string }) {
   return (
@@ -116,23 +164,244 @@ function Field({ label, children, grow = "1 1 130px" }: { label: string; childre
 
 export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
+  const guest = isGuestToken(useApp((s) => s.apiToken));
   const [task, setTask] = useState("");
-  const [rows, setRows] = useState<Row[]>([row({})]);
+  const [recipeId, setRecipeId] = useState(AUTO);
+  const [rows, setRows] = useState<Row[] | null>(null);    // null: the recipe's nodes, as they are
+  const [customize, setCustomize] = useState(false);
+  const [folder, setFolder] = useState("");                // "": the first there is; NEW: a new one
+  const [folderName, setFolderName] = useState("");
+  const [askAfterPlan, setAskAfterPlan] = useState(false);
+  const [saveName, setSaveName] = useState("");
   const [copied, setCopied] = useState(false);
-  const pick = useMachinePick("tree_run", "optional");
+  const pick = useMachinePick("tree_run");
   const machine = pick.machine;
   const scopes = useScopes();
   const mayRun = !scopes || scopes.length === 0 || scopes.includes("operate");
 
-  const wrong = problems(task, rows);
-  const spec = toSpec(task, rows);
-  const families = new Set(rows.map((r) => r.agent));
+  const recipes = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
+  const list = recipes.data?.recipes ?? [];
+  const asked = useDebounced(task.trim(), 400);
+  const picked = useQuery({
+    queryKey: ["tree-recipe-pick", asked], queryFn: () => api.pickTreeRecipe(asked),
+    enabled: !guest && recipeId === AUTO && !!asked,
+  });
+  const fallbackDefault = list.find((r) => r.id === recipes.data?.default);
+  const recipe: TreeRecipe | undefined = recipeId === AUTO
+    ? (asked && picked.data) || fallbackDefault
+    : list.find((r) => r.id === recipeId);
+  const recipeRows = recipe ? fromNodes(recipe.nodes) : [];
+  const effective = rows ?? recipeRows;
+  const customized = !!rows && !!recipe && !same(toSpec("t", rows).nodes, recipe.nodes);
+
+  const choose = (id: string) => {
+    setRecipeId(id);
+    if (rows) {
+      const next = id === AUTO ? (asked && picked.data) || fallbackDefault : list.find((r) => r.id === id);
+      setRows(next ? fromNodes(next.nodes) : null);
+    }
+  };
+  const openCustomize = () => {
+    if (!customize && !rows) setRows(recipeRows.map((r) => ({ ...r, after: [...r.after] })));
+    setCustomize(!customize);
+  };
+
+  // where: one of the laptop's folders, or a new one it makes; with none known, a new one
+  const recipesOk = !!machine?.capabilities?.includes("tree_recipes");
+  const repos = machine?.repos ?? [];
+  const where = recipesOk && (folder === NEW || (!folder && repos.length === 0)) ? NEW
+    : repos.find((r) => r.path === folder)?.path ?? repos[0]?.path ?? "";
+  const planNode = effective.find((r) => r.out === "plan")?.name;
+
+  const wrong = [
+    ...problems(task, effective),
+    ...(where === NEW && (!FOLDER.test(folderName) || DEVICES.test(folderName.split(".")[0].trim()))
+      ? [folderName ? "a folder's name is letters, digits, spaces, . _ and - (at most 64)" : "name the new folder"]
+      : []),
+  ];
+  const spec = toSpec(task, effective);
+  const families = new Set(effective.map((r) => r.agent));
+  const queued = (): TreeRunSpec => ({
+    ...spec, recipe: recipeId,
+    ...(where === NEW ? { new_folder: folderName } : where ? { repo: where } : {}),
+    ...(askAfterPlan && planNode && recipesOk ? { pause_after: planNode } : {}),
+  });
   const queue = useMutation({
-    mutationFn: () => api.queueTreeRun(machine!.machine_id, { ...spec, ...(pick.repo ? { repo: pick.repo.path } : {}) }),
+    mutationFn: () => api.queueTreeRun(machine!.machine_id, queued()),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
   });
   const queueOnce = useOneAtATime(queue);
+  const save = useMutation({
+    mutationFn: () => api.saveTreeRecipe(saveName.trim(), spec.nodes),
+    onSuccess: (saved) => {
+      setSaveName("");
+      setRecipeId(saved.id);
+      void qc.invalidateQueries({ queryKey: ["tree-recipes"] });
+    },
+  });
+  const drop = useMutation({
+    mutationFn: (id: string) => api.deleteTreeRecipe(id),
+    onSuccess: () => { choose(AUTO); void qc.invalidateQueries({ queryKey: ["tree-recipes"] }); },
+  });
+  const yaml = toYaml(spec);
 
+  return (
+    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel,
+      padding: "12px 14px", marginBottom: 18 }}>
+      <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
+        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.steel, letterSpacing: "0.06em" }}>NEW TREE RUN</span>
+        <span style={{ flex: 1 }} />
+        <button aria-label="close" data-testid="tree-builder-close" onClick={onClose}
+          style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 2 }}>
+          <X size={14} />
+        </button>
+      </div>
+      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
+        One task, a few agents working on it in turn, on your laptop.
+      </div>
+
+      <Field label="task" grow="1 1 100%">
+        <textarea data-testid="tree-task" value={task} rows={2} onChange={(e) => setTask(e.target.value)}
+          placeholder="Add rate limiting to the auth module" style={{ ...input, resize: "vertical" }} />
+      </Field>
+
+      <div style={label}>recipe</div>
+      <div data-testid="tree-recipes" role="radiogroup" aria-label="recipe" className="flex flex-wrap gap-1">
+        {[{ id: AUTO, name: "auto: pick for the task" }, ...list].map((r) => {
+          const on = r.id === recipeId;
+          return (
+            <button key={r.id} role="radio" aria-checked={on} data-testid={`tree-recipe-${r.id}`} onClick={() => choose(r.id)}
+              style={btn({ fontSize: 11, padding: "4px 10px", color: on ? C.text : C.mut,
+                           borderColor: on ? C.steel : C.line, background: on ? "rgba(127,168,204,0.08)" : undefined })}>
+              {r.name}
+            </button>
+          );
+        })}
+      </div>
+      <div data-testid="tree-recipe-why" style={{ ...small, marginTop: 5, lineHeight: 1.6, overflowWrap: "anywhere" }}>
+        {recipeId === AUTO
+          ? (!asked ? "picks a recipe once there is a task"
+            : picked.data ? <>→ <span style={{ color: C.text }}>{picked.data.name}</span>: {picked.data.why}</>
+              : "picking…")
+          : recipe ? <>{recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
+            {!recipe.builtin && (
+              <button data-testid="tree-recipe-delete" onClick={() => drop.mutate(recipe.id)}
+                style={{ background: "none", border: "none", padding: "0 0 0 8px", cursor: "pointer",
+                         fontFamily: MONO, fontSize: 10.5, color: C.dim }}>delete it</button>
+            )}</> : ""}
+        {customized && <span data-testid="tree-customized" style={{ color: C.amber }}> · customized</span>}
+      </div>
+      {families.size > 1 && (
+        <div data-testid="tree-mixed" style={{ ...small, marginTop: 4 }}>
+          Claude Code and Codex in one tree is the paid plan; one agent family per tree is free.
+        </div>
+      )}
+
+      <div style={label}>where</div>
+      <MachinePicker pick={pick} testid="tree" />
+      {machine && (
+        <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 6 }}>
+          <select data-testid="tree-folder" aria-label="folder" value={where} style={{ ...input, width: "auto", maxWidth: "100%" }}
+            onChange={(e) => setFolder(e.target.value)}>
+            {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
+            {!repos.length && !recipesOk && <option value="">the folder axor-wrap was connected in</option>}
+            {recipesOk && <option value={NEW}>new folder…</option>}
+          </select>
+          {where === NEW && (
+            <input data-testid="tree-folder-name" value={folderName} placeholder="my-app" aria-label="new folder's name"
+              onChange={(e) => setFolderName(e.target.value)} style={{ ...input, width: 180 }} />
+          )}
+          {where === NEW && (
+            <span data-testid="tree-folder-where" style={small}>
+              made in your projects folder on {machine.host || "the laptop"} ({machine.platform === "windows"
+                ? "%USERPROFILE%\\projects" : "~/projects"}), ready for git
+            </span>
+          )}
+        </div>
+      )}
+      {machine && !recipesOk && (
+        <div data-testid="tree-update-note" style={{ ...small, marginTop: 6, lineHeight: 1.6 }}>
+          {machine.host || "this laptop"}'s axor-wrap runs no new folders, fallbacks or waiting after the plan yet —
+          update it there: <span style={{ color: C.mut }}>{UPDATE}</span>
+        </div>
+      )}
+
+      <label className="flex items-center gap-2" style={{ ...small, marginTop: 12, color: C.mut, cursor: "pointer" }}>
+        <input type="checkbox" data-testid="tree-ask-after-plan" checked={askAfterPlan && !!planNode && recipesOk}
+          disabled={!planNode || !recipesOk} onChange={(e) => setAskAfterPlan(e.target.checked)} />
+        ask me after the plan — the run waits until you continue or stop it, here or on your phone
+      </label>
+      {!planNode && (
+        <div data-testid="tree-ask-none" style={{ ...small, marginLeft: 22 }}>this recipe has no plan step</div>
+      )}
+
+      {wrong.length > 0 && (
+        <div data-testid="tree-problems" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 10,
+          display: "flex", flexDirection: "column", gap: 2 }}>
+          {wrong.map((w) => <span key={w}>· {w}</span>)}
+        </div>
+      )}
+
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
+        {!mayRun ? (
+          <RoleNote need="operate" what="run a tree on a machine" testid="tree-viewer" />
+        ) : (
+          <button data-testid="tree-run" disabled={!machine || wrong.length > 0 || !effective.length || queue.isPending}
+            onClick={() => queueOnce()}
+            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
+                         fontWeight: 700, padding: "7px 16px",
+                         opacity: !machine || wrong.length > 0 || !effective.length ? 0.5 : 1 })}>
+            {queue.isPending ? "queueing…" : "Run"}
+          </button>
+        )}
+        <button data-testid="tree-customize-open" aria-expanded={customize} onClick={openCustomize}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+                   fontSize: 11, color: C.steel }}>
+          {customize ? "▾" : "▸"} customize
+        </button>
+        {queue.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>}
+      </div>
+
+      {customize && rows && (
+        <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
+          <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs ?? []))} />
+          <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 10 }}>
+            <input data-testid="tree-save-name" value={saveName} placeholder="name it for your team" aria-label="recipe name"
+              onChange={(e) => setSaveName(e.target.value)} style={{ ...input, width: 220 }} />
+            <button data-testid="tree-save" disabled={!saveName.trim() || problems("t", rows).length > 0 || save.isPending}
+              onClick={() => save.mutate()}
+              style={btn({ fontSize: 11, padding: "5px 12px", opacity: !saveName.trim() ? 0.5 : 1 })}>
+              save as a team recipe
+            </button>
+            {save.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(save.error as Error).message}</span>}
+            {save.isSuccess && !saveName && <span data-testid="tree-saved" style={{ ...small, color: C.green }}>saved — your team sees it in the list</span>}
+          </div>
+          <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
+            <button data-testid="tree-copy-yaml" onClick={() => {
+              void navigator.clipboard?.writeText(yaml); setCopied(true); setTimeout(() => setCopied(false), 1500);
+            }} style={btn({ fontSize: 11, padding: "6px 12px" })}>
+              {copied ? <Check size={11} /> : <Copy size={11} />} copy as axor.tree.yaml
+            </button>
+          </div>
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ ...small, cursor: "pointer" }}>see the file</summary>
+            <pre data-testid="tree-yaml" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
+              padding: "8px 10px", fontFamily: MONO, fontSize: 11, color: C.text, margin: "6px 0 0",
+              whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{yaml}</pre>
+            <div style={{ ...small, marginTop: 4 }}>in the repository: <span style={{ color: C.mut }}>axor-wrap tree run</span></div>
+          </details>
+        </div>
+      )}
+      <TreeJobs />
+    </div>
+  );
+}
+
+const fallbackValue = (r: Row) => (r.fallback && r.fallback !== r.agent ? `${r.fallback}|${r.fallbackModel}` : "");
+
+/** The nodes, one row each: who, which model, how many, what it may do, what it answers with,
+ *  what it takes, when it runs, and who takes over when its agent cannot work. */
+function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) => Row[]) => void }) {
   const set = (i: number, over: Partial<Row>) => setRows((rs) => {
     const next = rs.map((r, k) => (k === i ? { ...r, ...over } : r));
     const before = rs[i].name;
@@ -156,33 +425,12 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
     while (taken.has(`node${n}`)) n += 1;
     return [...rs, row({ name: `node${n}`, after: rs.length ? [rs[rs.length - 1].name] : [] })];
   });
-  const yaml = toYaml(spec);
-
   return (
-    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel,
-      padding: "12px 14px", marginBottom: 18 }}>
-      <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.steel, letterSpacing: "0.06em" }}>NEW TREE RUN</span>
-        <span style={{ flex: 1 }} />
-        <button aria-label="close" data-testid="tree-builder-close" onClick={onClose}
-          style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 2 }}>
-          <X size={14} />
-        </button>
-      </div>
-      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
-        One task, several agents: each node runs after the ones it waits for and gets what they found.
-        It runs on your machine, in its repository.
-      </div>
-
-      <Field label="task" grow="1 1 100%">
-        <textarea data-testid="tree-task" value={task} rows={2} onChange={(e) => setTask(e.target.value)}
-          placeholder="Add rate limiting to the auth module" style={{ ...input, resize: "vertical" }} />
-      </Field>
-
-      <div className="flex items-center gap-2 flex-wrap" style={{ margin: "12px 0 6px" }}>
+    <>
+      <div className="flex items-center gap-2 flex-wrap" style={{ margin: "0 0 6px" }}>
         <span style={small}>nodes</span>
         <span style={{ flex: 1 }} />
-        <button data-testid="tree-preset" onClick={() => setRows(PRESET.map((r) => ({ ...r, after: [...r.after] })))}
+        <button data-testid="tree-preset" onClick={() => setRows(() => PRESET.map((r) => ({ ...r, after: [...r.after] })))}
           style={btn({ fontSize: 10.5, padding: "3px 10px" })}>planner → readers → implementer</button>
       </div>
       <div className="flex flex-col gap-2">
@@ -191,6 +439,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           const plans = earlier.filter((e) => e.out === "plan" && e.name);
           const models = MODELS[r.agent];
           const listed = !r.other && models.includes(r.model);
+          const otherAgent: Agent = r.agent === "codex" ? "claude-code" : "codex";
           return (
             <div key={i} data-testid={`tree-row-${i}`} style={{ border: `1px solid ${C.line}`, borderRadius: 6,
               padding: "8px 10px", background: C.panel2 }}>
@@ -203,7 +452,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
                   <select data-testid={`tree-agent-${i}`} value={r.agent} style={input}
                     onChange={(e) => {
                       const agent = e.target.value as Agent;
-                      set(i, { agent, model: MODELS[agent].includes(r.model) || r.other ? r.model : "" });
+                      set(i, { agent, model: MODELS[agent].includes(r.model) || r.other ? r.model : "",
+                               ...(r.fallback === agent ? { fallback: r.agent, fallbackModel: "" } : {}) });
                     }}>
                     {(Object.keys(AGENT_LABEL) as Agent[]).map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
                   </select>
@@ -237,6 +487,20 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
                     {(Object.keys(OUT_LABEL) as Out[]).map((o) => <option key={o} value={o}>{OUT_LABEL[o]}</option>)}
                   </select>
                 </Field>
+                <Field label="if it cannot work (quota, login)" grow="2 1 170px">
+                  <select data-testid={`tree-fallback-${i}`} value={fallbackValue(r)} style={input}
+                    onChange={(e) => {
+                      const [agent, model] = e.target.value.split("|");
+                      set(i, { fallback: (agent || "") as Row["fallback"], fallbackModel: model ?? "" });
+                    }}>
+                    <option value="">it fails</option>
+                    {MODELS[otherAgent].map((m) => (
+                      <option key={m} value={`${otherAgent}|${m}`}>
+                        {AGENT_LABEL[otherAgent]} takes over{m ? ` · ${m}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
               {i > 0 && (
                 <div className="flex flex-wrap gap-2" style={{ marginTop: 6 }}>
@@ -267,6 +531,9 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
                   </div>
                 </div>
               )}
+              {r.prompt && (
+                <div style={{ ...small, marginTop: 6, lineHeight: 1.5, overflowWrap: "anywhere" }}>told: {r.prompt}</div>
+              )}
               {rows.length > 1 && (
                 <button data-testid={`tree-remove-${i}`} onClick={() => remove(i)}
                   style={{ background: "none", border: "none", padding: 0, marginTop: 6, cursor: "pointer",
@@ -281,63 +548,88 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
                      opacity: rows.length >= MAX_NODES ? 0.5 : 1 })}>
         + add node{rows.length >= MAX_NODES ? ` (at most ${MAX_NODES})` : ""}
       </button>
-
-      {wrong.length > 0 && (
-        <div data-testid="tree-problems" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 10,
-          display: "flex", flexDirection: "column", gap: 2 }}>
-          {wrong.map((w) => <span key={w}>· {w}</span>)}
-        </div>
-      )}
-      {families.size > 1 && (
-        <div data-testid="tree-mixed" style={{ ...small, marginTop: 8 }}>
-          Claude Code and Codex in one tree is the paid plan; one agent family per tree is free.
-        </div>
-      )}
-
-      <div style={{ ...small, margin: "14px 0 4px" }}>runs on</div>
-      <MachinePicker pick={pick} testid="tree" />
-
-      <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
-        {!mayRun ? (
-          <RoleNote need="operate" what="run a tree on a machine" testid="tree-viewer" />
-        ) : (
-          <button data-testid="tree-run" disabled={!machine || wrong.length > 0 || queue.isPending}
-            onClick={() => queueOnce()}
-            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 12,
-                         fontWeight: 700, padding: "7px 16px",
-                         opacity: !machine || wrong.length > 0 ? 0.5 : 1 })}>
-            {queue.isPending ? "queueing…" : "Run"}
-          </button>
-        )}
-        <button data-testid="tree-copy-yaml" onClick={() => {
-          void navigator.clipboard?.writeText(yaml); setCopied(true); setTimeout(() => setCopied(false), 1500);
-        }} style={btn({ fontSize: 11, padding: "6px 12px" })}>
-          {copied ? <Check size={11} /> : <Copy size={11} />} copy as axor.tree.yaml
-        </button>
-        {queue.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>}
-      </div>
-      <details style={{ marginTop: 8 }}>
-        <summary style={{ ...small, cursor: "pointer" }}>see the file</summary>
-        <pre data-testid="tree-yaml" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
-          padding: "8px 10px", fontFamily: MONO, fontSize: 11, color: C.text, margin: "6px 0 0",
-          whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{yaml}</pre>
-        <div style={{ ...small, marginTop: 4 }}>in the repository: <span style={{ color: C.mut }}>axor-wrap tree run</span></div>
-      </details>
-      <TreeJobs />
-    </div>
+    </>
   );
 }
 
 const ACTIVE = new Set(["queued", "running"]);
 
-/** The trees queued from here: waiting, running (and which tree it is), how it ended. */
-function TreeJobs() {
-  const qc = useQueryClient();
+/** The machine jobs, polled while one is waiting or running. */
+export function useMachineJobs() {
   const guest = isGuestToken(useApp((s) => s.apiToken));
-  const jobs = useQuery({
+  return useQuery({
     queryKey: ["machine-jobs"], queryFn: api.machineJobs, enabled: !guest,
     refetchInterval: (q) => ((q.state.data?.jobs ?? []).some((j) => ACTIVE.has(j.state)) ? 3000 : false),
   });
+}
+
+/** What a tree job says beyond its state: the recipe it ran (and why auto
+ *  picked it), a node taken over by its fallback, and — when it waits after
+ *  its plan — the plan, with continue and stop. */
+export function TreeJobDetail({ job }: { job: MachineJob }) {
+  const qc = useQueryClient();
+  const go = useMutation({
+    mutationFn: () => api.continueMachineJob(job.job_id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+  });
+  const stop = useMutation({
+    mutationFn: () => api.cancelMachineJob(job.job_id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+  });
+  const recipe = (job.spec as unknown as TreeRunSpec).recipe;
+  const waiting = job.state === "running" && job.progress.waiting;
+  return (
+    <>
+      {recipe && typeof recipe === "object" && (
+        <div data-testid={`tree-job-recipe-${job.job_id}`} style={{ ...small, width: "100%", overflowWrap: "anywhere" }}>
+          recipe: <span style={{ color: C.mut }}>{recipe.name}</span>{recipe.why ? ` — ${recipe.why}` : ""}
+        </div>
+      )}
+      {(job.progress.notes ?? []).map((n) => (
+        <div key={n} data-testid={`tree-job-note-${job.job_id}`} style={{ ...small, color: C.amber, width: "100%", overflowWrap: "anywhere" }}>
+          {n}
+        </div>
+      ))}
+      {waiting && (
+        <div data-testid={`tree-job-waiting-${job.job_id}`} style={{ width: "100%", border: `1px solid ${C.amber}`,
+          borderRadius: 6, padding: "8px 10px", marginTop: 4 }}>
+          <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 6 }}>
+            the plan is ready — the run waits for you
+          </div>
+          {job.progress.plan && (
+            <pre data-testid={`tree-job-plan-${job.job_id}`} style={{ fontFamily: MONO, fontSize: 11, color: C.text,
+              whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0 0 8px", maxHeight: 220, overflowY: "auto" }}>
+              {job.progress.plan}
+            </pre>
+          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button data-testid={`tree-job-continue-${job.job_id}`} disabled={go.isPending || go.isSuccess || job.cancel_requested}
+              onClick={() => go.mutate()}
+              style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 11.5,
+                           fontWeight: 700, padding: "5px 14px" })}>
+              {go.isSuccess ? "continuing…" : "Continue"}
+            </button>
+            <button data-testid={`tree-job-stop-${job.job_id}`} disabled={stop.isPending || job.cancel_requested}
+              onClick={() => stop.mutate()}
+              style={btn({ color: C.red, borderColor: C.red, fontSize: 11.5, padding: "5px 14px" })}>
+              {job.cancel_requested || stop.isSuccess ? "stopping…" : "Stop"}
+            </button>
+            {(go.isError || stop.isError) && (
+              <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+                {((go.error ?? stop.error) as Error).message}
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The trees queued from here: waiting, running (and which tree it is), how it ended. */
+function TreeJobs() {
+  const qc = useQueryClient();
+  const jobs = useMachineJobs();
   const cancel = useMutation({
     mutationFn: api.cancelMachineJob,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
@@ -362,7 +654,7 @@ function TreeJobs() {
             <span style={{ color, minWidth: 64 }}>{j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>{task}</span>
             {j.state === "queued" && <span>waiting for the machine to take it</span>}
-            {j.error && j.state !== "done" && <span style={{ color: C.dim }}>{j.error}</span>}
+            {j.error && j.state !== "done" && <span data-testid={`tree-job-error-${j.job_id}`} style={{ color: C.dim }}>{j.error}</span>}
             <span style={{ flex: 1 }} />
             {j.state === "queued" && !j.cancel_requested && (
               <button data-testid={`tree-job-cancel-${j.job_id}`} onClick={() => cancel.mutate(j.job_id)}
@@ -375,6 +667,7 @@ function TreeJobs() {
                 {j.state === "running" ? "follow it — pause or stop it there →" : "the tree →"}
               </button>
             )}
+            <TreeJobDetail job={j} />
           </div>
         );
       })}

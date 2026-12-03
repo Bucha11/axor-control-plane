@@ -949,6 +949,8 @@ export interface Entitlements {
 export interface TreeNodeRun {
   index: number; node_id?: string; status: string; reason?: string;
   verified?: number; unverified?: number;
+  /** its agent could not work and its fallback did: "codex was out of quota → reviewed by claude-code" */
+  fallback?: string;
 }
 export interface TreeNode {
   agent: string; model: string; count: number; access: string; out: string;
@@ -1024,12 +1026,27 @@ export interface SkillEvalSpec {
 export interface TreeNodeSpec {
   agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
+  /** the other agent, when this one cannot work at all (quota, rate limit, login, not installed) */
+  fallback?: "claude-code" | "codex"; fallback_model?: string;
 }
 export interface TreeRunSpec {
   task: string; nodes: Record<string, TreeNodeSpec>;
   /** one of the machine's reported repository paths; none: the one it was connected in */
   repo?: string;
+  /** a folder the laptop makes (under its projects folder) and runs in, by name */
+  new_folder?: string;
+  /** the plan node after which the tree waits for continue or stop */
+  pause_after?: string;
+  /** queued: a recipe's id, or "auto"; as the plane keeps it: its name (and why auto picked it) */
+  recipe?: string | { id: string; name: string; why?: string };
 }
+
+/** a tree by name, in New tree run: built in, or saved by the workspace */
+export interface TreeRecipe {
+  id: string; name: string; about: string; nodes: Record<string, TreeNodeSpec>;
+  builtin: boolean; mixed: boolean; by?: string;
+}
+export interface TreeRecipes { recipes: TreeRecipe[]; default: string; mixed_ok: boolean }
 
 /** a context health check: in one of the machine's repositories (none: its worker's own) */
 export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }
@@ -1049,7 +1066,11 @@ export interface MachineJob {
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
   progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
-              result?: SkillJobResult };
+              result?: SkillJobResult;
+              /** a tree waiting for continue or stop after this node, and the plan it made */
+              waiting?: string; plan?: string;
+              /** lines about the run: "review: codex was out of quota → reviewed by claude-code" */
+              notes?: string[] };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 
