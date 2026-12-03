@@ -95,6 +95,17 @@ OUTS = ("text", "plan", "findings")
 _FOLDER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$")
 _DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
             *(f"lpt{i}" for i in range(1, 10))}
+
+
+def new_folder_name(folder: Any) -> str:  # noqa: ANN401 - request JSON
+    """A new folder's name as axor_wrap.folders makes it, or a 400."""
+    if not isinstance(folder, str) or not _FOLDER.match(folder) or ".." in folder \
+            or folder.split(".")[0].strip().lower() in _DEVICES:
+        raise HTTPException(400, "new_folder is a folder's name: letters, digits, "
+                                 "spaces, . _ and -, at most 64")
+    return folder
+
+
 # a progress report's words for the console: a tree waiting after its plan,
 # and lines about the run (a node taken over by its fallback)
 MAX_PLAN = 4000
@@ -260,11 +271,7 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
     if folder not in (None, ""):
         if spec.get("repo") not in (None, "", "."):
             raise HTTPException(400, "a tree runs in a repository or a new folder, not both")
-        if not isinstance(folder, str) or not _FOLDER.match(folder) or ".." in folder \
-                or folder.split(".")[0].strip().lower() in _DEVICES:
-            raise HTTPException(400, "new_folder is a folder's name: letters, digits, "
-                                     "spaces, . _ and -, at most 64")
-        tree["new_folder"] = folder
+        tree["new_folder"] = new_folder_name(folder)
     repo = _repo(spec, machine, required=False)
     if repo is not None:
         tree["repo"] = repo["path"]

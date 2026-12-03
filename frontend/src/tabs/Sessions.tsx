@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
+  api, type Machine, type MachineRepo, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
   RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
@@ -36,6 +36,7 @@ import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
+import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { C, MONO, btn } from "../theme";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -1029,6 +1030,30 @@ function EventRow({ e }: { e: RemoteEvent }) {
 // ── new session ──────────────────────────────────────────────────────────────
 
 const DEFAULT_PROFILE = "";
+// the one profile of a machine with no profiles file (axor_wrap.remote.profiles.DEFAULT)
+const IMPLICIT_PROFILE = "default";
+const NEW_FOLDER = "\u0000new";
+
+interface KnownFolder { path: string; label: string }
+
+/** The folders a new session may start in on a machine: those its sessions
+ *  worked in, latest first, then the repositories it reports; once each. */
+function knownFolders(sessions: RemoteSession[], repos: MachineRepo[]): KnownFolder[] {
+  // C:\a\b, c:/a/b/ and C:\A\B are one folder on Windows
+  const key = (p: string) => {
+    const k = p.replace(/[\\/]+$/, "").replace(/\\/g, "/");
+    return /^[A-Za-z]:/.test(k) ? k.toLowerCase() : k;
+  };
+  const named = new Map(repos.map((r) => [key(r.path), r.label]));
+  const out = new Map<string, KnownFolder>();
+  const add = (path: string) => {
+    const k = key(path);
+    if (path && !out.has(k)) out.set(k, { path, label: named.get(k) || basename(path) });
+  };
+  for (const s of [...sessions].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))) add(s.cwd);
+  for (const r of repos) add(r.path);
+  return [...out.values()];
+}
 
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
@@ -1037,7 +1062,8 @@ function NewSession({ hosts, send, access }: {
   const [machineId, setMachineId] = useState("");
   const phone = useOnPhone();
   const [agent, setAgent] = useState<RemoteAgent>("claude-code");
-  const [cwd, setCwd] = useState("");
+  const [folder, setFolder] = useState("");         // "": the latest one
+  const [folderName, setFolderName] = useState("");
   const [profile, setProfile] = useState(DEFAULT_PROFILE);
   const [prompt, setPrompt] = useState("");
   const [terminal, setTerminal] = useState("");     // "" = the machine decides
@@ -1054,25 +1080,32 @@ function NewSession({ hosts, send, access }: {
     }
   }), [sent]);
   // a refusal stays until the form is changed (or closed)
-  useEffect(() => setRefused(null), [machineId, agent, cwd, profile, prompt, terminal]);
+  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, profile, prompt, terminal]);
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
-  const cwds = useMemo(() => [...new Set((chosen?.sessions ?? []).map((s) => s.cwd).filter(Boolean))], [chosen]);
-  const profiles = useMemo(() => {
-    const all = new Set<string>();
-    for (const h of hosts) for (const s of h.sessions) if (s.profile) all.add(s.profile);
-    return [...all];
-  }, [hosts]);
+  const machine = useMyMachines().find((m) => m.machine_id === chosen?.machine_id);
+  const folders = useMemo(() => knownFolders(chosen?.sessions ?? [], machine?.repos ?? []), [chosen, machine]);
+  // one of them, or a new one the machine makes; with none known, a new one
+  const where = (folder === NEW_FOLDER || (!folder && folders.length === 0)) ? NEW_FOLDER
+    : folders.find((f) => f.path === folder)?.path ?? folders[0]?.path ?? NEW_FOLDER;
+  const folderWrong = where === NEW_FOLDER ? folderNameProblem(folderName) : null;
+  // the machine's own profiles; "default" is the option every machine has
+  const profiles = useMemo(() => [...new Set((chosen?.sessions ?? []).map((s) => s.profile)
+    .filter((p): p is string => !!p && p !== IMPLICIT_PROFILE))], [chosen]);
+  const asProfile = profiles.includes(profile) ? profile : DEFAULT_PROFILE;
+  // one terminal is no choice
+  const terminals = chosen?.terminals ?? [];
+  const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
 
   const blocked = chosen ? spawnBlocked(access(chosen), phone) : null;
 
   const submit = async () => {
-    if (!chosen || !cwd.trim() || busy || blocked) return;
+    if (!chosen || folderWrong || busy || blocked) return;
     setBusy(true);
     const ok = await send(chosen.machine_id, {
-      type: "spawn", agent, cwd: cwd.trim(), prompt: prompt.trim(), profile: profile || null,
-      terminal: terminal || null,
+      type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
+      prompt: prompt.trim(), profile: asProfile || null, terminal: asTerminal,
     });
     setBusy(false);
     if (ok) {
@@ -1112,28 +1145,58 @@ function NewSession({ hosts, send, access }: {
               ))}
             </div>
           </div>
-          <label style={row}>
+          <div style={row}>
             <span style={label}>FOLDER</span>
-            <input value={cwd} onChange={(e) => setCwd(e.target.value)} list="remote-cwds"
-              placeholder="/Users/me/src/project" style={field} data-testid="new-session-cwd" />
-            <datalist id="remote-cwds">
-              {cwds.map((c) => <option key={c} value={c} />)}
-            </datalist>
-          </label>
-          <label style={row}>
-            <span style={label}>PROFILE</span>
-            <select value={profile} onChange={(e) => setProfile(e.target.value)} style={field}>
-              <option value={DEFAULT_PROFILE}>default</option>
-              {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </label>
-          {(chosen?.terminals?.length ?? 0) > 0 && (
+            <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
+              style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 236, overflowY: "auto" }}>
+              {[...folders, { path: NEW_FOLDER, label: "new folder…" }].map((f) => {
+                const on = f.path === where;
+                return (
+                  <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
+                    data-testid="new-session-folder" title={f.path === NEW_FOLDER ? undefined : f.path}
+                    style={{ ...chip(on), borderRadius: 6, padding: "6px 10px", textAlign: "left", minWidth: 0,
+                      display: "flex", flexDirection: "column", gap: 1 }}>
+                    <span style={{ fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                      {f.label}
+                    </span>
+                    {f.path !== NEW_FOLDER && (
+                      <span style={{ fontSize: 10.5, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
+                        maxWidth: "100%" }}>{f.path}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {where === NEW_FOLDER && (
+              <>
+                <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="my-app"
+                  aria-label="new folder's name" style={field} data-testid="new-session-folder-name" />
+                <span data-testid="new-session-folder-note"
+                  style={{ fontFamily: MONO, fontSize: 10.5, color: folderName && folderWrong ? C.amber : C.dim,
+                    lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                  {folderName && folderWrong ? folderWrong : chosen && newFolderWhere({ host: chosen.host,
+                    platform: machine?.platform })}
+                </span>
+              </>
+            )}
+          </div>
+          {profiles.length > 0 && (
+            <label style={row}>
+              <span style={label}>PROFILE</span>
+              <select value={asProfile} onChange={(e) => setProfile(e.target.value)} style={field}
+                data-testid="new-session-profile">
+                <option value={DEFAULT_PROFILE}>{IMPLICIT_PROFILE}</option>
+                {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+          )}
+          {terminals.length > 1 && (
             <label style={row}>
               <span style={label}>TERMINAL</span>
-              <select value={terminal} onChange={(e) => setTerminal(e.target.value)} style={field}
+              <select value={asTerminal ?? ""} onChange={(e) => setTerminal(e.target.value)} style={field}
                 data-testid="new-session-terminal">
-                <option value="">as usual (the machine decides)</option>
-                {chosen!.terminals!.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
+                <option value="">the usual one</option>
+                {terminals.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
               </select>
             </label>
           )}
@@ -1153,9 +1216,9 @@ function NewSession({ hosts, send, access }: {
             </div>
           )}
           <div className="flex items-center gap-2 flex-wrap">
-            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!cwd.trim() || busy || !!blocked}
+            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
               style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
-                opacity: !cwd.trim() || blocked ? 0.4 : 1 })}>
+                opacity: folderWrong || blocked ? 0.4 : 1 })}>
               {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Start
             </button>
             <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>

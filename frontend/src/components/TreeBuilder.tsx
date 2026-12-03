@@ -19,6 +19,7 @@ import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
 import { MachinePicker, useMachinePick } from "./MachinePicker";
 import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
+import { folderNameProblem, newFolderWhere } from "../newFolder";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -36,9 +37,6 @@ export interface Row {
 export const MAX_NODES = 8;
 const MAX_COUNT = 8;
 const NAME = /^[A-Za-z0-9_-]{1,32}$/;
-// a new folder's name, as the laptop makes it on any system (axor_wrap.folders)
-const FOLDER = /^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$/;
-const DEVICES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const OUT_LABEL: Record<Out, string> = { text: "the work", plan: "a plan", findings: "findings" };
 const AUTO = "auto";
 const NEW = "\u0000new";
@@ -211,12 +209,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
     : repos.find((r) => r.path === folder)?.path ?? repos[0]?.path ?? "";
   const planNode = effective.find((r) => r.out === "plan")?.name;
 
-  const wrong = [
-    ...problems(task, effective),
-    ...(where === NEW && (!FOLDER.test(folderName) || DEVICES.test(folderName.split(".")[0].trim()))
-      ? [folderName ? "a folder's name is letters, digits, spaces, . _ and - (at most 64)" : "name the new folder"]
-      : []),
-  ];
+  const folderWrong = where === NEW ? folderNameProblem(folderName) : null;
+  const wrong = [...problems(task, effective), ...(folderWrong ? [folderWrong] : [])];
   const spec = toSpec(task, effective);
   const families = new Set(effective.map((r) => r.agent));
   const queued = (): TreeRunSpec => ({
@@ -310,8 +304,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           )}
           {where === NEW && (
             <span data-testid="tree-folder-where" style={small}>
-              made in your projects folder on {machine.host || "the laptop"} ({machine.platform === "windows"
-                ? "%USERPROFILE%\\projects" : "~/projects"}), ready for git
+              {newFolderWhere(machine)}
             </span>
           )}
         </div>
