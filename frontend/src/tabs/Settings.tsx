@@ -32,6 +32,7 @@ import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
 import { SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "../components/SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
+import { defaultDeviceLabel } from "../deviceLabel";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -148,21 +149,35 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
       {isAdmin && <SingleSignOn orgId={d.active_org} />}
       {isAdmin && <Provisioning orgId={d.active_org} />}
       {isAdmin && <Sessions orgId={d.active_org} />}
-      {isAdmin && <OperatorKeys />}
+      {isAdmin && <BusinessAdds orgId={d.active_org} />}
       {isAdmin && <MachineIds />}
+      {isAdmin && <OperatorKeys />}
       </>
       )}
     </div>
   );
 }
 
-/** This browser's operator key and the workspace's. The private half is made
- *  here (WebCrypto, non-extractable) and never leaves; the plane keeps the
- *  public half. Machines trust a key put into `axor-wrap connect`, and any key
- *  an operator they trust vouched for — so a new operator needs one vouch,
- *  not every machine reconnected. */
+/** The browser's word for its platform, as an older key's label has it
+ *  (navigator.platform: "MacIntel", "Win32", "Linux x86_64"). A newer key is
+ *  labelled "Mac · Chrome" already. */
+const platformWord = (label: string): string => {
+  if (!label || label.includes(" · ")) return label;
+  const words: [RegExp, string][] = [[/^Mac/i, "Mac"], [/^Win/i, "Windows"], [/^iPhone/i, "iPhone"],
+                                     [/^iPad/i, "iPad"], [/Android/i, "Android"], [/^Linux/i, "Linux"]];
+  return words.find(([re]) => re.test(label))?.[1] ?? label;
+};
+
+/** Operator keys — advanced, so folded. The private half is made in a browser
+ *  (WebCrypto, non-extractable) and never leaves; the plane keeps the public
+ *  half. A machine trusts the keys `axor-wrap connect` pinned — since 0.4.7
+ *  every key the plane lists at that moment (GET /v1/coding/operator-keys),
+ *  or the ones given with --operator-key — and any key a key it trusts
+ *  vouched for. So a key made later reaches the machines connected before it
+ *  by one vouch, not by every machine reconnecting. */
 function OperatorKeys() {
   const qc = useQueryClient();
+  const onPhone = useOnPhone();
   const list = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const mine = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
   const can = useQuery({ queryKey: ["op-key-supported"], queryFn: () => opKey.supported() });
@@ -171,79 +186,112 @@ function OperatorKeys() {
     void qc.invalidateQueries({ queryKey: ["op-key-local"] });
     void qc.invalidateQueries({ queryKey: ["operator-keys"] });
   };
-  const make = useMutation({ mutationFn: () => api.registerOperatorKey(navigator.platform || "browser"), onSuccess: done });
+  const make = useMutation({ mutationFn: () => api.registerOperatorKey(defaultDeviceLabel()), onSuccess: done });
   const makeOnce = useOneAtATime(make);
   const vouch = useMutation({ mutationFn: api.endorseOperatorKey, onSuccess: done });
   const revoke = useMutation({ mutationFn: api.revokeOperatorKey, onSuccess: done });
   const forget = useMutation({ mutationFn: () => opKey.forget(), onSuccess: done });
-  const keys = (list.data?.operators ?? []).filter((k) => !k.revoked_ts);
+  const all = list.data?.operators ?? [];
+  const keys = all.filter((k) => !k.revoked_ts);
   // a vouch from a key since revoked vouches for nothing (QA-173)
-  const revokedIds = new Set((list.data?.operators ?? []).filter((k) => k.revoked_ts).map((k) => k.operator_id));
+  const revokedIds = new Set(all.filter((k) => k.revoked_ts).map((k) => k.operator_id));
   const vouched = (k: { endorsement?: { operator: string } | null }) =>
     !!k.endorsement && !revokedIds.has(k.endorsement.operator);
+  // a key by its person, not its id
+  const whose = (id: string) => all.find((k) => k.operator_id === id)?.email || id.split("#")[0];
   const local = mine.data;
   const localId = local?.operatorId ?? null;
   const registered = !!localId && keys.some((k) => k.operator_id === localId);
   const fp = (h: string) => h.slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ");
   const err = (make.error ?? vouch.error ?? revoke.error) as Error | null;
+  const small = { ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim };
   return (
-    <div data-testid="operator-keys" style={{ marginTop: 6 }}>
+    <details data-testid="operator-keys" className="mt-3">
       {/* one name, the one a refused command points to (QA-083) */}
-      <div style={{ color: C.text, marginBottom: 4 }}>operator keys</div>
-      <div style={{ color: C.dim, fontSize: 10.5, marginBottom: 6 }}>
-        a workspace with operator keys takes pause, stop, cap and replan only when an operator signed them,
-        and your agents' machines take the team's rules, skills and notes the same way.
-        The key is made in this browser and never leaves it.
-      </div>
-      {registered ? (
-        <div data-testid="op-key-mine" className="flex gap-2 items-center flex-wrap" style={{ marginBottom: 6 }}>
-          <span style={{ color: C.green }}>this browser signs</span>
-          <span style={{ color: C.text }}>{localId}</span>
-          <span style={{ color: C.dim }}>{fp(local!.pubHex)}</span>
+      <summary data-testid="op-keys-open" style={{ cursor: "pointer", color: C.mut }}>
+        advanced: operator keys{keys.length ? ` · ${keys.length}` : ""}
+      </summary>
+      <div className="flex flex-col" style={{ gap: 8, marginTop: 6 }}>
+        <div style={{ color: C.dim, fontSize: 10.5, lineHeight: 1.6 }}>
+          with operator keys, pause, stop and the team&apos;s rules reach your agents&apos; machines only when signed
+          by a key kept in an operator&apos;s browser — someone who gets into this workspace cannot steer them without one.
         </div>
-      ) : can.data === false ? (
-        <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
-      ) : (
-        <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
-          style={btn({ fontSize: 11, padding: "3px 10px", color: C.text })}>
-          {make.isPending ? "…" : "make an operator key in this browser"}
-        </button>
-      )}
-      {keys.map((k) => {
-        const own = k.operator_id === localId;
-        return (
-          <div key={k.operator_id} data-testid="op-key" className="flex gap-2 items-center flex-wrap">
-            <span style={{ color: C.text }}>{k.operator_id}</span>
-            <span style={{ color: C.dim }}>{fp(k.pubkey)}</span>
-            {vouched(k)
-              ? <span style={{ color: C.green }}>vouched for by {k.endorsement!.operator}</span>
-              : k.endorsement
-                ? <span data-testid="op-key-vouch-revoked" style={{ color: C.amber }}>vouched for by {k.endorsement.operator},
-                    whose key was revoked — that vouch no longer counts; machines trust it only if it was in their connect command</span>
-                : <span style={{ color: C.amber }}>not vouched for — machines trust it only if it was in their connect command</span>}
-            {registered && !own && !vouched(k) && (
-              <button data-testid="op-key-vouch" onClick={() => vouch.mutate(k)} disabled={vouch.isPending}
-                style={btn({ fontSize: 10.5, padding: "1px 8px", color: C.green, borderColor: C.green })}>vouch for it</button>
-            )}
-            <button data-testid="op-key-revoke"
-              onClick={async () => { if (await askConfirm(`Revoke ${k.operator_id}? Machines stop trusting it.`)) revoke.mutate(k.operator_id); }}
-              style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>revoke</button>
+        {registered ? null : can.data === false ? (
+          <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
+        ) : onPhone ? (
+          <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
+            make a key on your computer — it stays in the browser that makes it
           </div>
-        );
-      })}
-      {local && !registered && localId && (
-        <button onClick={() => forget.mutate()} style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>
-          forget the revoked key in this browser
-        </button>
-      )}
-      {err && <div style={{ color: C.red }}>{err.message}</div>}
-    </div>
+        ) : (
+          <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
+            style={{ ...btn({ fontSize: 11, padding: "4px 10px", color: C.text }), alignSelf: "flex-start" }}>
+            {make.isPending ? "…" : "make a key in this browser"}
+          </button>
+        )}
+        {keys.map((k) => {
+          const own = k.operator_id === localId;
+          const made = localDate(k.created_ts);
+          return (
+            <div key={k.operator_id} data-testid="op-key" title={k.operator_id}
+              style={{ borderTop: `1px solid ${C.line}`, paddingTop: 6, lineHeight: 1.6 }}>
+              <div className="flex gap-2 items-start">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ color: C.text, overflowWrap: "anywhere" }}>{k.email || whose(k.operator_id)}</span>
+                  {own && <span data-testid="op-key-mine" style={{ color: C.green }}> · this browser</span>}
+                  <div style={{ color: C.dim, fontSize: 10.5 }}>
+                    {[platformWord(k.label), made && `made ${made}`].filter(Boolean).map((w) => `${w} · `)}
+                    <span style={{ whiteSpace: "nowrap" }}>{fp(k.pubkey)}</span>
+                  </div>
+                </div>
+                <button data-testid="op-key-revoke" style={small}
+                  onClick={async () => {
+                    if (await askConfirm(`Revoke ${k.email || whose(k.operator_id)}'s key${made ? ` made ${made}` : ""}? Machines stop trusting it.`)) {
+                      revoke.mutate(k.operator_id);
+                    }
+                  }}>revoke</button>
+              </div>
+              {/* which machines trust it: connect pins the keys the plane lists
+                  when it runs (axor-wrap 0.4.7), and a vouch from a key a
+                  machine trusts reaches the rest */}
+              <div data-testid="op-key-trust" className="flex gap-2 items-center flex-wrap"
+                style={{ color: C.mut, fontSize: 10.5 }}>
+                {vouched(k) ? (
+                  <span>{whose(k.endorsement!.operator)} vouched for it — every machine that trusts their key trusts this one</span>
+                ) : (
+                  <span>
+                    {k.endorsement && (
+                      <span data-testid="op-key-vouch-revoked">
+                        {whose(k.endorsement.operator)} vouched for it, but their key was revoked, so that no longer counts.{" "}
+                      </span>
+                    )}
+                    machines connected{made ? ` after ${made}` : " since it was made"} trust it; ones connected
+                    earlier do once a key they trust vouches for it
+                  </span>
+                )}
+                {registered && !own && !vouched(k) && (
+                  <button data-testid="op-key-vouch" onClick={() => vouch.mutate(k)} disabled={vouch.isPending}
+                    style={btn({ fontSize: 10.5, padding: "1px 8px", color: C.green })}>vouch for it</button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {local && !registered && localId && (
+          <button onClick={() => forget.mutate()} style={{ ...small, alignSelf: "flex-start" }}>
+            forget the revoked key in this browser
+          </button>
+        )}
+        {err && <div style={{ color: C.red }}>{err.message}</div>}
+      </div>
+    </details>
   );
 }
 
-/** Whose machine is whose: a sidecar names its developer by an opaque id; the
- *  first person whose own key reports it is bound to it, so their sessions on
- *  a team key stay theirs. A second claim disputes it — settle it here. */
+/** Whose machine is whose. A worker machine is its key's person (QA-504). A
+ *  laptop's coding sessions carry an opaque developer id (a hash of its git
+ *  address): the first person whose own key reports it is bound to it, so
+ *  their sessions on a team key stay theirs; a second claim disputes it —
+ *  settled here. The ids stay in a tooltip, for support. */
 function MachineIds() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["identities"], queryFn: api.identities, retry: false });
@@ -254,28 +302,48 @@ function MachineIds() {
   const rows = q.data?.identities ?? [];
   const workers = q.data?.machines ?? [];
   if (!rows.length && !workers.length) return null;
+  const row = { padding: "4px 0", borderTop: `1px solid ${C.line}` } as const;
+  const small = btn({ fontSize: 10.5, padding: "1px 8px" });
   return (
-    <div data-testid="machine-ids" style={{ marginTop: 6 }}>
-      <div style={{ color: C.text, marginBottom: 4 }}>machines and their people</div>
-      {/* a worker reports no developer id: its person is its key's (QA-504) */}
+    <div data-testid="machine-ids" className="mt-3">
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>MACHINES AND THEIR PEOPLE</div>
       {workers.map((m) => (
-        <div key={m.machine_id} data-testid="machine-worker" className="flex gap-2 items-center flex-wrap">
-          <span style={{ color: C.dim }}>{m.machine_id}</span>
-          <span style={{ color: C.dim }}>worker · {[m.host, m.repo_label].filter(Boolean).join(" · ")}{m.online ? " · on" : ""}</span>
-          <span>→ <span style={{ color: C.text }}>{m.email || "the workspace's operator"}</span></span>
+        <div key={m.machine_id} data-testid="machine-worker" title={m.machine_id}
+          className="flex gap-2 items-center flex-wrap" style={row}>
+          <span aria-label={m.online ? "on" : "off"} title={m.online ? "on" : "off"}
+            style={{ color: m.online ? C.green : C.dim }}>{m.online ? "●" : "○"}</span>
+          <span style={{ color: C.text }}>{m.host || "a machine"}</span>
+          {m.repo_label && <span style={{ color: C.dim }}>{m.repo_label}</span>}
+          <span style={{ marginLeft: "auto", overflowWrap: "anywhere" }}>{m.email || "the workspace's operator"}</span>
         </div>
       ))}
+      {rows.length > 0 && (
+        <div style={{ color: C.dim, fontSize: 10.5, margin: "8px 0 2px" }}>
+          coding sessions from laptops count as theirs:
+        </div>
+      )}
       {rows.map((r) => (
-        <div key={r.developer_id} data-testid="machine-id" className="flex gap-2 items-center flex-wrap">
-          <span style={{ color: C.dim }}>{r.developer_id}</span>
-          <span>→ {r.disputed_by ? <span style={{ color: C.amber }}>disputed: {r.email} or {r.disputed_by}?</span>
-                                  : <span style={{ color: C.text }}>{r.email}</span>}</span>
-          {r.disputed_by && [r.email, r.disputed_by].map((e) => (
-            <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })}
-              style={btn({ fontSize: 10.5, padding: "1px 8px" })}>it's {e}</button>
-          ))}
+        <div key={r.developer_id} data-testid="machine-id" title={r.developer_id}
+          className="flex gap-2 items-start" style={row}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {r.disputed_by ? (
+              <span style={{ color: C.amber, overflowWrap: "anywhere" }}>{r.email} or {r.disputed_by}?</span>
+            ) : (
+              <span style={{ color: C.text, overflowWrap: "anywhere" }}>{r.email}</span>
+            )}
+            <div style={{ color: C.dim, fontSize: 10.5 }}>
+              {r.disputed_by ? "both reported this laptop's sessions — whose is it?" : `a laptop, matched ${localDate(r.ts)}`}
+            </div>
+            {r.disputed_by && (
+              <div className="flex gap-2 flex-wrap mt-1">
+                {[r.email, r.disputed_by].map((e) => (
+                  <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })} style={small}>it&apos;s {e}</button>
+                ))}
+              </div>
+            )}
+          </div>
           <button onClick={() => set.mutate({ id: r.developer_id, email: null })}
-            style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>unbind</button>
+            style={{ ...small, color: C.dim }}>unbind</button>
         </div>
       ))}
     </div>
@@ -313,17 +381,14 @@ function Sessions({ orgId }: { orgId: string }) {
               .map((h) => <option key={h} value={h}>{days(h)}</option>)}
           </select>
         ) : (
-          <span>
-            <span style={{ color: C.text }}>{days(d.deployment_hours)}</span>
-            <span style={{ color: C.dim }}> · a shorter limit for the workspace is on the{" "}
-              <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a></span>
-          </span>
+          // a shorter limit is the Business plan's: said once, in BusinessAdds
+          <span style={{ color: C.text }}>{days(d.deployment_hours)}</span>
         )}
       </div>
-      <div className="flex gap-3 items-center flex-wrap">
+      <div className="flex gap-3 items-center flex-wrap mt-1">
         <button data-testid="sessions-end" disabled={end.isPending}
           onClick={async () => { if (await askConfirm("Sign everyone out of this workspace? You stay signed in.")) end.mutate(); }}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber, fontFamily: MONO, fontSize: 11 }}>
+          style={btn({ fontSize: 11, padding: "4px 10px", color: C.text })}>
           sign everyone else out
         </button>
         {end.data && (
@@ -339,6 +404,28 @@ function Sessions({ orgId }: { orgId: string }) {
           <span style={{ color: C.red }}>{errorWords(((set.error ?? end.error) as Error).message)}</span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** What the Business plan adds to this page, in one line with one link — in
+ *  place of an upsell under each of single sign-on, provisioning and sign-ins.
+ *  On the plan the line goes and each shows its real controls. */
+function BusinessAdds({ orgId }: { orgId: string }) {
+  const sso = useQuery({ queryKey: ["sso", orgId], queryFn: () => api.sso(orgId), retry: false });
+  const scim = useQuery({ queryKey: ["scim", orgId], queryFn: () => api.scim(orgId), retry: false });
+  const sessions = useQuery({ queryKey: ["session-policy", orgId], queryFn: () => api.sessionPolicy(orgId), retry: false });
+  const adds = [
+    sso.data?.available && sso.data.plan_ok === false && !sso.data.configured && "single sign-on",
+    scim.data?.available && !scim.data.plan_ok && "provisioning from your identity provider",
+    sessions.data && !sessions.data.plan_ok && "a shorter sign-in limit",
+  ].filter((w): w is string => !!w);
+  if (!adds.length) return null;
+  const words = adds.length === 1 ? adds[0] : `${adds.slice(0, -1).join(", ")} and ${adds[adds.length - 1]}`;
+  return (
+    <div data-testid="business-adds" className="mt-3" style={{ color: C.dim, lineHeight: 1.6 }}>
+      the Business plan adds {words} —{" "}
+      <a href="#/pricing?for=coding" style={{ color: C.steel }}>see the plan</a>
     </div>
   );
 }
@@ -366,75 +453,69 @@ function Provisioning({ orgId }: { orgId: string }) {
     },
   });
   const d = q.data;
-  if (!d || !d.available) return null;
+  // off the plan, BusinessAdds says what it adds
+  if (!d || !d.available || !d.plan_ok) return null;
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11 } as const;
   return (
     <div data-testid="scim" className="mt-3">
       <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>PROVISIONING (SCIM)</div>
-      {!d.plan_ok ? (
-        <div style={{ color: C.dim }}>
-          people come and go with your identity provider — on the{" "}
-          <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a>
+      <div style={{ lineHeight: 1.7 }}>
+        <div>
+          SCIM base URL <span data-testid="scim-base" style={{ color: C.text }}>{d.base_url}</span>
+          {d.enabled
+            ? <span style={{ color: C.dim }}> · token since {localDate(d.created_ts)}
+                {d.last_used_ts ? `, last used ${localTime(d.last_used_ts)}` : ", not used yet"}</span>
+            : <span style={{ color: C.dim }}> · no token yet</span>}
         </div>
-      ) : (
-        <div style={{ lineHeight: 1.7 }}>
-          <div>
-            SCIM base URL <span data-testid="scim-base" style={{ color: C.text }}>{d.base_url}</span>
-            {d.enabled
-              ? <span style={{ color: C.dim }}> · token since {localDate(d.created_ts)}
-                  {d.last_used_ts ? `, last used ${localTime(d.last_used_ts)}` : ", not used yet"}</span>
-              : <span style={{ color: C.dim }}> · no token yet</span>}
+        <div style={{ color: C.dim, fontSize: 10.5 }}>
+          your provider creates people here and deactivates them: they leave the workspace and their
+          sessions end. Roles stay yours to set here.
+        </div>
+        {made && (
+          <div data-testid="scim-token" className="mt-1 p-2" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5 }}>
+            <div style={{ color: C.mut }}>give your provider this token — it is shown once:</div>
+            <div style={{ color: C.green, wordBreak: "break-all" }}>{made}</div>
           </div>
-          <div style={{ color: C.dim, fontSize: 10.5 }}>
-            your provider creates people here and deactivates them: they leave the workspace and their
-            sessions end. Roles stay yours to set here.
-          </div>
-          {made && (
-            <div data-testid="scim-token" className="mt-1 p-2" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5 }}>
-              <div style={{ color: C.mut }}>give your provider this token — it is shown once:</div>
-              <div style={{ color: C.green, wordBreak: "break-all" }}>{made}</div>
-            </div>
-          )}
-          <div className="flex gap-3">
-            <button data-testid="scim-make" disabled={make.isPending} style={{ ...link, color: C.steel }}
-              onClick={async () => { if (!d.enabled || await askConfirm("Make a new token? The one your provider has stops working.")) makeOnce(); }}>
-              {d.enabled ? "make a new token" : "make a token"}
+        )}
+        <div className="flex gap-3">
+          <button data-testid="scim-make" disabled={make.isPending} style={{ ...link, color: C.steel }}
+            onClick={async () => { if (!d.enabled || await askConfirm("Make a new token? The one your provider has stops working.")) makeOnce(); }}>
+            {d.enabled ? "make a new token" : "make a token"}
+          </button>
+          {d.enabled && (
+            <button style={{ ...link, color: C.dim }} disabled={revoke.isPending}
+              onClick={async () => { if (await askConfirm("Turn provisioning off? The provider's token stops working.")) revoke.mutate(); }}>
+              turn off
             </button>
-            {d.enabled && (
-              <button style={{ ...link, color: C.dim }} disabled={revoke.isPending}
-                onClick={async () => { if (await askConfirm("Turn provisioning off? The provider's token stops working.")) revoke.mutate(); }}>
-                turn off
-              </button>
-            )}
-          </div>
-          {(groups.data?.groups ?? []).length > 0 && (
-            <div className="mt-2" data-testid="scim-groups">
-              <div style={{ color: C.dim, fontSize: 10.5 }}>
-                your provider&apos;s groups — map one to a role and its people get it (the highest of
-                their groups; out of all mapped groups, the default). The owner never moves.
-              </div>
-              {groups.data!.groups.map((g) => (
-                <div key={g.group_id} className="flex gap-3 items-center" style={{ padding: "2px 0" }}>
-                  <span style={{ color: C.text, flex: 1 }}>{g.display_name}</span>
-                  <span style={{ color: C.dim }}>{g.members} {g.members === 1 ? "person" : "people"}</span>
-                  <select value={g.role ?? "none"} aria-label={`role of the group ${g.display_name}`}
-                    data-testid={`scim-group-${g.display_name}`} disabled={mapGroup.isPending}
-                    onChange={(e) => mapGroup.mutate({ id: g.group_id, role: e.target.value })}
-                    style={{ ...INPUT_STYLE, width: 110, padding: "1px 4px" }}>
-                    <option value="none">no role</option>
-                    <option value="viewer">viewer</option>
-                    <option value="member">member</option>
-                    <option value="admin">admin</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
-          {(make.isError || revoke.isError) && (
-            <div style={{ color: C.red }}>{errorWords(((make.error ?? revoke.error) as Error).message)}</div>
           )}
         </div>
-      )}
+        {(groups.data?.groups ?? []).length > 0 && (
+          <div className="mt-2" data-testid="scim-groups">
+            <div style={{ color: C.dim, fontSize: 10.5 }}>
+              your provider&apos;s groups — map one to a role and its people get it (the highest of
+              their groups; out of all mapped groups, the default). The owner never moves.
+            </div>
+            {groups.data!.groups.map((g) => (
+              <div key={g.group_id} className="flex gap-3 items-center" style={{ padding: "2px 0" }}>
+                <span style={{ color: C.text, flex: 1 }}>{g.display_name}</span>
+                <span style={{ color: C.dim }}>{g.members} {g.members === 1 ? "person" : "people"}</span>
+                <select value={g.role ?? "none"} aria-label={`role of the group ${g.display_name}`}
+                  data-testid={`scim-group-${g.display_name}`} disabled={mapGroup.isPending}
+                  onChange={(e) => mapGroup.mutate({ id: g.group_id, role: e.target.value })}
+                  style={{ ...INPUT_STYLE, width: 110, padding: "1px 4px" }}>
+                  <option value="none">no role</option>
+                  <option value="viewer">viewer</option>
+                  <option value="member">member</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
+        {(make.isError || revoke.isError) && (
+          <div style={{ color: C.red }}>{errorWords(((make.error ?? revoke.error) as Error).message)}</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -489,6 +570,8 @@ function SingleSignOn({ orgId }: { orgId: string }) {
   });
   const d = q.data;
   if (!d) return null;
+  // off the plan and not set up: BusinessAdds says what it adds
+  if (d.available && !d.configured && d.plan_ok === false) return null;
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
   return (
@@ -515,12 +598,6 @@ function SingleSignOn({ orgId }: { orgId: string }) {
               turn off
             </button>
           </div>
-        </div>
-      ) : !open && d.plan_ok === false ? (
-        <div data-testid="sso-plan" style={{ color: C.dim }}>
-          off — single sign-on is on the{" "}
-          <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a> ($40 per developer):
-          Okta, Entra ID, Google Workspace, any OpenID provider
         </div>
       ) : !open ? (
         <div style={{ color: C.dim }}>
