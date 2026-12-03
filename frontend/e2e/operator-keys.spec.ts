@@ -67,9 +67,14 @@ test("an admin makes a signing key in Settings, and it is registered", async ({ 
   await page.getByLabel("password").fill("correct horse");
   await page.getByRole("button", { name: "log in", exact: true }).click();
   const panel = page.getByTestId("operator-keys");
+  // advanced: folded until asked for
+  await expect(panel.getByTestId("op-key-make")).toBeHidden();
+  await panel.getByTestId("op-keys-open").click();
   await panel.getByTestId("op-key-make").click();
-  await expect(panel.getByTestId("op-key-mine")).toContainText("this browser signs");
+  await expect(panel.getByTestId("op-key-mine")).toContainText("this browser");
   expect(registered).toHaveLength(1);
   expect(registered[0].pubkey).toMatch(/^[0-9a-f]{64}$/);
-  await expect(panel.getByTestId("op-key")).toContainText("not vouched for");
+  // what is true since axor-wrap 0.4.7: connect pins the keys the plane lists
+  await expect(panel.getByTestId("op-key-trust")).toContainText("machines connected after");
+  await expect(panel).not.toContainText("connect command");
 });

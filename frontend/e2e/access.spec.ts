@@ -357,9 +357,13 @@ test.describe("access (QA, 0.7.3)", () => {
                    email: "ada@acme.io", online: true }] } }));
     await goHash(page, "settings?tab=workspace");
     const ids = page.getByTestId("machine-ids");
-    await expect(ids.getByTestId("machine-id")).toContainText("dev-0a1b");
-    await expect(ids.getByTestId("machine-worker")).toContainText(
-      "m-ed6edebfb85c22b8worker · laptop · acme/api · on→ ada@acme.io");
+    // by name, not by id: the ids stay in a tooltip, for support
+    await expect(ids.getByTestId("machine-id")).toContainText("ada@acme.ioa laptop, matched 2026-11-28");
+    await expect(ids.getByTestId("machine-id")).toHaveAttribute("title", "dev-0a1b");
+    await expect(ids.getByTestId("machine-worker")).toContainText("●laptopacme/apiada@acme.io");
+    await expect(ids.getByTestId("machine-worker")).toHaveAttribute("title", "m-ed6edebfb85c22b8");
+    await expect(ids).not.toContainText("m-ed6edebfb85c22b8");
+    await expect(ids).not.toContainText("dev-0a1b");
   });
 
   test("a removed member's tab starts no guest and drops the workspace's data (QA-321, QA-322)", async ({ page }) => {

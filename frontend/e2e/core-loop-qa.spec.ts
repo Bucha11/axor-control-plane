@@ -120,8 +120,10 @@ test.describe("operator keys (QA-173)", () => {
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     const panel = page.getByTestId("operator-keys");
-    await expect(panel.getByTestId("op-key-vouch-revoked")).toContainText("whose key was revoked");
-    await expect(panel.getByText(/^vouched for by ada@acme.io#377c9673$/)).toHaveCount(0);
+    await panel.getByTestId("op-keys-open").click();
+    await expect(panel.getByTestId("op-key-vouch-revoked")).toContainText(
+      "ada@acme.io vouched for it, but their key was revoked, so that no longer counts");
+    await expect(panel.getByText(/every machine that trusts their key/)).toHaveCount(0);
   });
 });
 

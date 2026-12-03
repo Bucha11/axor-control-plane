@@ -5,6 +5,26 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- **Settings: the workspace's security area reads in seconds, on a phone too.**
+  What the Business plan adds (single sign-on, provisioning, a shorter
+  sign-in limit) is one line with one link, instead of a greyed block under
+  each; on the plan each shows its controls as before. Sign-ins are one
+  sentence and a "sign everyone else out" button (still confirmed). Machines
+  and their people list each machine by name with a status dot and its
+  person, and laptops' coding sessions by person and the date they were
+  matched; the raw ids are only in a tooltip. Operator keys fold under
+  "advanced: operator keys", with one line on why you would want them; a key
+  shows whose it is, when and where it was made, and its fingerprint, with a
+  small "revoke". On a phone it says to make a key on your computer.
+- **Which machines trust an operator key, said as it is.** "Not vouched for —
+  machines trust it only if it was in their connect command" was out of date:
+  since axor-wrap 0.4.7 `connect` pins every key the plane lists. A key now
+  says that machines connected after it was made trust it, and ones connected
+  earlier do once a key they trust vouches for it.
+
 ## 0.7.19 — 2026-12-03
 
 ### Fixed
