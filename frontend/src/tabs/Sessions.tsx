@@ -34,6 +34,7 @@ import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
+import { reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
@@ -112,8 +113,9 @@ type Access =
   | { kind: "revoked" }
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
-// pairing is done from the laptop's own Sessions page (Pair a phone)
-const NOT_PAIRED = "this device is not paired with the machine — on the laptop, open Sessions and press Pair a phone";
+// a computer that is not the laptop: the laptop's own browser pairs itself
+// there with one click (Unpaired), or pairs a phone
+const NOT_PAIRED = "this browser is not paired with the machine — open this page on the laptop itself";
 // Windows: connecting the laptop put claude / codex behind the shim, so any
 // terminal will do (WezTerm too)
 const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
@@ -199,6 +201,51 @@ function HostDevices({ machineId, devices, me, send }: {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Why this browser sees nothing of a sealed machine — and, on that laptop
+ *  itself, the one click that pairs it: the laptop's Axor learns this
+ *  browser's key and hands back its own, both over loopback (localDaemon.ts). */
+function Unpaired({ machineId, testId, style }: { machineId: string; testId: string; style: React.CSSProperties }) {
+  const phone = useOnPhone();
+  const { local } = useLaptopHere(!phone);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const here = !phone && local.kind === "here" && local.hello.machine_id === machineId;
+  const pair = async () => {
+    if (local.kind !== "here" || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (!remoteCrypto.supported()) throw new Error("this browser cannot keep keys (no IndexedDB or WebCrypto)");
+      const d = await remoteCrypto.ensureDevice();
+      const got = await selfPairLocal(local.base, {
+        device_id: d.id, device_pub: d.pub, label: defaultDeviceLabel().slice(0, PAIR_LABEL_MAX) });
+      if (got.machine_id !== machineId) throw new Error("the laptop answered for another machine");
+      await remoteCrypto.derivePairKey(got.host_pub, machineId);
+      await refreshRemoteKeys(machineId);
+      void syncPushRemoteDevice();
+      void reprobeLocal();
+    } catch (e) {
+      setProblem(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div data-testid={testId} style={style}>
+      {phone ? NOT_PAIRED_PHONE : !here ? NOT_PAIRED : (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>This browser is on this laptop but cannot see its sessions yet.</span>
+          <button data-testid="use-this-browser" disabled={busy} onClick={() => void pair()}
+            style={btn({ color: C.text, borderColor: C.steel, padding: "4px 12px" })}>
+            {busy ? <Loader2 size={12} className="animate-spin" /> : null} Use this browser
+          </button>
+        </div>
+      )}
+      {problem && <div role="alert" style={{ color: C.red, marginTop: 4 }}>The laptop did not pair this browser: {problem}</div>}
     </div>
   );
 }
@@ -567,8 +614,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         const a = access(h);
         const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
         const windows = onWindows.has(h.machine_id);
-        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : NOT_PAIRED)
-          : a.kind === "revoked" ? REVOKED : null;
+        const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
             <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
@@ -590,11 +636,15 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             {a.kind === "paired" && (h.devices?.length ?? 0) > 0 && (
               <HostDevices machineId={h.machine_id} devices={h.devices!} me={a.deviceId} send={send} />
             )}
-            {blocked != null && (
-              <div data-testid={a.kind === "revoked" ? "host-revoked" : "host-unpaired"}
+            {a.kind === "unpaired" && (
+              <Unpaired machineId={h.machine_id} testId="host-unpaired"
+                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />
+            )}
+            {a.kind === "revoked" && (
+              <div data-testid="host-revoked"
                 style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
-                {blocked}
-                {a.kind === "revoked" && <ForgetKey machineId={h.machine_id} />}
+                {REVOKED}
+                <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {downgraded[h.machine_id] && a.kind !== "plain" && (
@@ -609,13 +659,13 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
                 <Loader2 size={12} className="animate-spin" /> device key…
               </div>
             )}
-            {blocked == null && a.kind !== "loading" && shown.length === 0 && (
+            {!blocked && a.kind !== "loading" && shown.length === 0 && (
               <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
                 {h.sessions.length ? "no sessions of this profile" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
-              {blocked == null && shown.map((s) => (
+              {!blocked && shown.map((s) => (
                 <SessionRow key={s.id} s={s} offline={!h.online}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
@@ -791,12 +841,16 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     if (ok) { setText(""); stick.current = true; }
   };
 
-  if (access.kind === "unpaired" || access.kind === "revoked") {
+  if (access.kind === "unpaired") {
+    return <Unpaired machineId={machineId} testId="session-unpaired"
+      style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
+  }
+  if (access.kind === "revoked") {
     return (
-      <div data-testid={access.kind === "revoked" ? "session-revoked" : "session-unpaired"}
+      <div data-testid="session-revoked"
         style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }}>
-        {access.kind === "revoked" ? REVOKED : phone ? NOT_PAIRED_PHONE : NOT_PAIRED}
-        {access.kind === "revoked" && <ForgetKey machineId={machineId} />}
+        {REVOKED}
+        <ForgetKey machineId={machineId} />
       </div>
     );
   }
@@ -1089,7 +1143,10 @@ function NewSession({ hosts, send, access }: {
               placeholder="what to do (may be left empty)" style={{ ...field, resize: "vertical" }}
               data-testid="new-session-prompt" />
           </label>
-          {blocked && (
+          {blocked && chosen && access(chosen).kind === "unpaired" ? (
+            <Unpaired machineId={chosen.machine_id} testId="new-session-blocked"
+              style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
+          ) : blocked && (
             <div data-testid="new-session-blocked"
               style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 10, lineHeight: 1.6 }}>
               {blocked}

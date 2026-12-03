@@ -321,11 +321,11 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       machine("h-win", "WIN-DESK", "windows"), machine("h-lin", "devbox", "linux")] } }));
     await page.goto("/#/sessions");
     const win = page.getByTestId("sessions-host-h-win");
-    await expect(win.getByTestId("host-unpaired")).toContainText("on the laptop, open Sessions and press Pair a phone");
+    await expect(win.getByTestId("host-unpaired")).toContainText("open this page on the laptop itself");
     await expect(win.getByTestId("host-unpaired")).not.toContainText("axor-wrap");
     await expect(page.getByTestId("sessions-no-remote-h-win")).toHaveCount(0);
     const lin = page.getByTestId("sessions-host-h-lin").getByTestId("host-unpaired");
-    await expect(lin).toContainText("on the laptop, open Sessions and press Pair a phone");
+    await expect(lin).toContainText("open this page on the laptop itself");
     await expect(lin).not.toContainText("axor-wrap");
   });
 

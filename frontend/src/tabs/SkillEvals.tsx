@@ -226,7 +226,7 @@ function HowToRun() {
         </div>
       ) : (
         <>
-          <div className="mb-3"><MachineLine pick={pick} testid="eval" what="runs" always install="axor-wrap[plane,eval]" /></div>
+          <div className="mb-3"><MachineLine pick={pick} testid="eval" what="runs" always /></div>
           {machine && !repo && (
             <div data-testid="eval-no-repo" className="mb-3" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
               {machine.host || "this laptop"} has reported no repository yet

@@ -66,8 +66,9 @@ test("customize: the preset fills the rows, Run queues that tree on your machine
   await expect(page.getByTestId("tree-machine-m-quiet")).toBeDisabled();
   await expect(page.getByTestId("tree-machine-m-quiet")).toContainText("the laptop is asleep or off");
   await expect(page.getByTestId("tree-machine-m-older")).toBeDisabled();
-  await expect(page.getByTestId("tree-machine-m-older")).toContainText(
-    "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane]'");
+  // said plainly, with no command to type
+  await expect(page.getByTestId("tree-machine-m-older")).toContainText("can't run this");
+  await expect(page.getByTestId("tree-machine-m-older")).not.toContainText("axor-wrap");
   // the folder: one of those the laptop reported, or a new one
   await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["acme/api", "acme/web", "new folder…"]);
   await page.getByTestId("tree-folder").selectOption({ label: "acme/web" });

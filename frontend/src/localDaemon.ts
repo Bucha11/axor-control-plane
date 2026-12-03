@@ -97,6 +97,17 @@ export function startLocalPairing(base: string): Promise<LocalPairing> {
     method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
 }
 
+export interface LocalSelfPair { machine_id: string; host_pub: string; device: RemoteDevice }
+
+/** This browser, on the laptop itself, paired with it: its device key goes to
+ *  the laptop over loopback and the laptop's key comes back the same way —
+ *  never through the plane — as a scanned pairing ends, with no code to compare. */
+export function selfPairLocal(base: string, device: { device_id: string; device_pub: string; label: string }):
+  Promise<LocalSelfPair> {
+  return call<LocalSelfPair>(`${base}/v1/local/self-pair`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(device) });
+}
+
 export function localPairingStatus(base: string, token: string): Promise<LocalPairStatus> {
   return call<LocalPairStatus>(`${base}/v1/local/pair/${encodeURIComponent(token)}`);
 }

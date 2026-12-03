@@ -65,8 +65,9 @@ test("Run queues the agent and runs per test on your machine, and the result sho
   await expect(run.getByTestId("health-machine-m-quiet")).toBeDisabled();
   await expect(run.getByTestId("health-machine-m-quiet")).toContainText("the laptop is asleep or off");
   await expect(run.getByTestId("health-machine-m-older")).toBeDisabled();
-  await expect(run.getByTestId("health-machine-m-older")).toContainText(
-    "update axor-wrap: uv tool install --upgrade 'axor-wrap[plane,eval]'");
+  // said plainly, with no command to type
+  await expect(run.getByTestId("health-machine-m-older")).toContainText("can't run this");
+  await expect(run.getByTestId("health-machine-m-older")).not.toContainText("axor-wrap");
 
   // the repository: one of those the laptop reported
   await expect(run.getByTestId("health-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);

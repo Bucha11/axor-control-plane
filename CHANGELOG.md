@@ -5,6 +5,32 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+- **The laptop's own browser sees its sessions, with one click.** Opening
+  Sessions in a browser on the laptop no longer says "this device is not
+  paired — on the laptop, open Sessions and press Pair a phone" (the person is
+  on the laptop, and Pair a phone pairs a phone). Where this browser runs on
+  the machine whose sessions it cannot read, the page says so and offers "Use
+  this browser": the browser makes its device key, sends it to the laptop's
+  Axor over loopback (axor-wrap 0.5.2, `POST /v1/local/self-pair`) and gets
+  the laptop's key back the same way; the laptop pairs it as a scanned
+  pairing ends (control and starting sessions). No QR, no code to compare,
+  and neither key passes through the plane (docs/remote-sessions-e2e-v0.1.md
+  §3.1). On a computer that is not the laptop: "open this page on the laptop
+  itself"; on a phone, the phone's wording as before.
+
+### Changed
+- **No command on Context health, skill evals or trees.** A laptop that cannot
+  run a kind of job is shown as "KOMPUTER can't run this" in the laptop
+  picker, not "update axor-wrap: uv tool install --upgrade …", and queueing
+  one is refused with "that machine can't run …" (409) and no command. The
+  one-command setup (`site/install.sh`, `site/install.ps1`) still installs
+  `axor-wrap[plane]`, which from axor-wrap 0.5.2 carries everything a
+  connected laptop runs (axor-eval for skill evals and Context health, pyte
+  for the phone's terminal view) — release axor-wrap 0.5.2 before this.
+
 ## 0.7.21 — 2026-12-03
 
 ### Added

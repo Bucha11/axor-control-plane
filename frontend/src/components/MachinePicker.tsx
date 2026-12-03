@@ -1,8 +1,7 @@
 // Where a job runs: one of your laptops, and — for a job that works in one —
 // one of the repositories it reported. A laptop that is on and runs the job's
-// kind is offered; one asleep or off, or with an axor-wrap too old for the
-// kind, is shown with what that means (the one command that updates it); with
-// none, the setup block.
+// kind is offered; one asleep or off, or that cannot run the kind, is shown
+// with that said in plain words; with none, the setup block.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Machine } from "../api";
@@ -10,7 +9,6 @@ import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
 import { LaptopElsewhere } from "./PairPhone";
-import { useNarrow } from "../useNarrow";
 
 /** Whether a job of this kind may go to the machine now. */
 function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
@@ -47,13 +45,11 @@ const field: React.CSSProperties = {
   fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", maxWidth: "100%", minWidth: 0,
 };
 
-export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
+export function MachinePicker({ pick, testid }: {
   pick: ReturnType<typeof useMachinePick>;
   testid: string;      // "tree": tree-machines, tree-machine-<id>, tree-repo, tree-no-machine, tree-setup
-  install?: string;    // the package an older laptop updates to: "axor-wrap[plane,eval]"
 }) {
   const { kind, guest, mine, machine, repoNeed, repos, repo } = pick;
-  const upgrade = `uv tool install --upgrade '${install}'`;
   if (guest || mine.length === 0) {
     return (
       <div data-testid={`${testid}-no-machine`}>
@@ -78,7 +74,7 @@ export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
             {state === "ready" ? "● " : "○ "}{m.host || m.machine_id}
             {!m.repos?.length && m.repo_label ? ` · ${m.repo_label}` : ""}
             {state === "offline" && <span> — the laptop is asleep or off</span>}
-            {state === "old" && <span> — update axor-wrap: <span style={{ color: C.mut }}>{upgrade}</span></span>}
+            {state === "old" && <span> — can&apos;t run this</span>}
           </button>
         );
       })}
@@ -102,25 +98,22 @@ export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
 /** The same choice in one line — "<what> on <laptop> · <repository>" — shown
  * only where there is a choice: more than one laptop ready, or repository.
  * A laptop of yours that cannot take the job is said, with why. */
-export function MachineLine({ pick, testid, what, children, always = false, install = "axor-wrap[plane]" }: {
+export function MachineLine({ pick, testid, what, children, always = false }: {
   pick: ReturnType<typeof useMachinePick>;
   testid: string;
   what: string;
   children?: React.ReactNode;     // more choices on the same line (an agent)
   always?: boolean;               // said with no choice too: where a job will run
-  install?: string;               // the package an older laptop updates to
 }) {
   const { kind, mine, machine, repos, repo } = pick;
-  const narrow = useNarrow();
   const ready = mine.filter((m) => workerState(m, kind) === "ready");
   if (!machine) {
     return (
       <div data-testid={`${testid}-not-ready`} className="flex flex-col gap-1" style={{ ...small, lineHeight: 1.6 }}>
         {mine.map((m) => (
           <div key={m.machine_id} style={{ overflowWrap: "anywhere" }}>
-            {m.host || m.machine_id} — {workerState(m, kind) === "offline" ? "the laptop is asleep or off"
-              : narrow ? "update axor-wrap there"
-              : <>update axor-wrap there: <span style={{ color: C.mut }}>uv tool install --upgrade '{install}'</span></>}
+            {m.host || m.machine_id} {workerState(m, kind) === "offline" ? "— the laptop is asleep or off"
+              : "can't run this"}
           </div>
         ))}
       </div>
