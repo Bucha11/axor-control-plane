@@ -476,7 +476,7 @@ async def test_sealing_is_kept_across_a_restart_and_never_undone_from_up(
     text = {"type": "text", "session": "claude-code:s1", "text": "hi"}
     # not said yet: nothing typed goes to it in the clear
     r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me, json=text)
-    assert r.status_code == 409 and "has not said" in r.text
+    assert r.status_code == 409 and "has not reported yet" in r.text
     assert (await _up(client, key, [{"type": "devices", "sealed": True, "devices": [
         {"id": DEV, "rights": "control"}]}])).status_code == 200
 
