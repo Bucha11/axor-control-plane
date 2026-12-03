@@ -9,6 +9,7 @@ import { api, type Machine } from "../api";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
+import { LaptopElsewhere } from "./PairPhone";
 import { useNarrow } from "../useNarrow";
 
 /** Whether a job of this kind may go to the machine now. */
@@ -56,6 +57,7 @@ export function MachinePicker({ pick, testid, install = "axor-wrap[plane]" }: {
   if (guest || mine.length === 0) {
     return (
       <div data-testid={`${testid}-no-machine`}>
+        <LaptopElsewhere testId={`${testid}-elsewhere`} />
         <div style={{ ...small, marginBottom: 6, lineHeight: 1.6 }}>no laptop of yours is connected yet</div>
         <SetupOnLaptop for="coding" testId={`${testid}-setup`} />
       </div>

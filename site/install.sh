@@ -38,7 +38,17 @@ uv tool install --upgrade 'axor-wrap[plane]'
 PATH="$(uv tool dir --bin):$PATH"
 export PATH
 
+# The pipe this script came through is not where a person answers: connect
+# offers to pair a phone (a QR, then "the same code? [y/N]") only when it has a
+# terminal. Given one when there is one; none (CI) — nothing waits.
+connect() {
+  if [ -t 1 ] && (: </dev/tty) 2>/dev/null; then
+    exec axor-wrap connect "$@" </dev/tty
+  fi
+  exec axor-wrap connect "$@"
+}
+
 if [ $# -eq 2 ]; then
-  exec axor-wrap connect "$url" --key "$2"
+  connect "$url" --key "$2"
 fi
-exec axor-wrap connect "$url"
+connect "$url"

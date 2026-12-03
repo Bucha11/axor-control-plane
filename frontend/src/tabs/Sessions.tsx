@@ -9,15 +9,16 @@
 // outcome comes back in the feed as `result` frames.
 //
 // Machines with `sealed: true` encrypt end to end (docs/remote-sessions-e2e-v0.1.md):
-// this browser pairs with one through the QR the laptop prints
-// (#/sessions/pair?m=&k=&c=), then reads its frames from `sealed` feed items
+// this browser pairs with one through the QR the laptop's own Sessions page
+// shows (Pair a phone, components/PairPhone.tsx; #/sessions/pair?m=&k=&c=),
+// then reads its frames from `sealed` feed items
 // addressed to this device and sends every command sealed. History comes from the
 // machine itself (`history`), the session list on `sync`; the plane sees neither.
 // Machines with `sealed` false keep the plaintext path of protocol v0.1.
 //
 // UI strings are Russian: this feature's audience reads Russian.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
@@ -32,6 +33,7 @@ import {
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
+import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
@@ -110,8 +112,8 @@ type Access =
   | { kind: "revoked" }
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
-const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
-const NOT_PAIRED_WINDOWS = "this device is not paired with the machine — on the laptop, in PowerShell: axor-wrap host pair";
+// pairing is done from the laptop's own Sessions page (Pair a phone)
+const NOT_PAIRED = "this device is not paired with the machine — on the laptop, open Sessions and press Pair a phone";
 // Windows: connecting the laptop put claude / codex behind the shim, so any
 // terminal will do (WezTerm too)
 const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
@@ -249,7 +251,8 @@ interface Toast { id: number; text: string }
 
 /** `machine` + `session` (from #/sessions/<machine>/<session>) open a session;
  *  `machine === "new"` with no session opens the new-session form;
- *  `machine === "pair"` with no session is the pairing screen (the laptop's QR). */
+ *  `machine === "pair-phone"` with no session shows the laptop's QR (Pair a phone);
+ *  `machine === "pair"` with no session is the phone's side (the QR scanned). */
 export default function Sessions({ machine, session, query }: {
   machine?: string; session?: string; query?: Record<string, string>;
 }) {
@@ -282,6 +285,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const historyWait = useRef<string | null>(null);
 
   const isNew = machine === "new" && !session;
+  const isPairPhone = machine === "pair-phone" && !session;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -406,6 +410,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   );
   const right = isNew ? (
     <NewSession hosts={hosts ?? []} send={send} access={access} />
+  ) : isPairPhone ? (
+    <PairPhone />
   ) : openKey ? (
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
@@ -479,6 +485,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const phone = useOnPhone();
   const noRemote = useNoRemote(hosts);
   const onWindows = useWindowsMachines();
+  // the laptop this browser runs on, when it is one: its Axor answers here
+  const { local, where } = useLaptopHere(!phone);
   const profiles = useMemo(() => {
     const seen = new Map<string, string | null>();
     for (const h of hosts ?? []) for (const s of h.sessions) {
@@ -491,11 +499,24 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
     <div data-testid="sessions-list">
       <div className="flex items-center justify-between gap-2 mb-3">
         <div style={{ ...label, fontSize: 11 }}>SESSIONS</div>
-        <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
-          style={btn({ padding: "4px 10px", color: C.text })}>
-          <Plus size={13} /> New session
-        </button>
+        <div className="flex items-center gap-2">
+          {!phone && (
+            <button data-testid="sessions-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+              style={btn({ padding: "4px 10px" })}>
+              <Smartphone size={13} /> Pair a phone
+            </button>
+          )}
+          <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
+            style={btn({ padding: "4px 10px", color: C.text })}>
+            <Plus size={13} /> New session
+          </button>
+        </div>
       </div>
+      {(where === "elsewhere" || where === "someone-else") && (
+        <div style={{ marginBottom: 10 }}>
+          <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} />
+        </div>
+      )}
       {feedDown && (
         <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
           no connection to the plane, reconnecting…
@@ -531,7 +552,14 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       )}
       {hosts != null && hosts.length === 0 && noRemote.length === 0 && (
         <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          <div style={{ marginBottom: 8 }}>No machines yet. Once your laptop is set up, its sessions show up here.</div>
+          <div style={{ marginBottom: 8 }}>No laptop is connected to this workspace yet. Once yours is set up, its
+            sessions show up here.</div>
+          {where === "not-here" && (
+            <div data-testid="sessions-empty-elsewhere" style={{ marginBottom: 8, color: C.dim }}>
+              Set one up already? It reports to another workspace (connected with a key from there) — reconnect it
+              to this one, from the laptop:
+            </div>
+          )}
           <SetupOnLaptop for="coding" testId="sessions-setup" />
         </div>
       )}
@@ -539,7 +567,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         const a = access(h);
         const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
         const windows = onWindows.has(h.machine_id);
-        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : windows ? NOT_PAIRED_WINDOWS : NOT_PAIRED)
+        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : NOT_PAIRED)
           : a.kind === "revoked" ? REVOKED : null;
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
@@ -1009,7 +1037,8 @@ function NewSession({ hosts, send, access }: {
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
           {hosts.length
             ? "No machine online — your laptop is asleep or off."
-            : <>No machines yet.<div style={{ marginTop: 8 }}><SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
+            : <>No machines yet.<div style={{ marginTop: 8 }}><LaptopElsewhere testId="new-session-elsewhere" />
+              <SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
         </div>
       ) : (
         <>
@@ -1092,8 +1121,8 @@ function NewSession({ hosts, send, access }: {
 }
 
 // ── pairing (docs/remote-sessions-e2e-v0.1.md §3) ────────────────────────────
-// #/sessions/pair?m=<machine>&k=<host_pub>&c=<code>, the QR `axor-wrap host pair`
-// prints. The code and the host key stay in this browser (the hash never reaches
+// #/sessions/pair?m=<machine>&k=<host_pub>&c=<code>, the QR the laptop's own
+// Sessions page shows (Pair a phone) or `axor-wrap connect` prints. The code and the host key stay in this browser (the hash never reaches
 // the plane); the plane gets device_id, device_pub, label and the proof only.
 
 const PAIR_LABEL_MAX = 60;
@@ -1245,7 +1274,7 @@ function PairScreen({ query }: { query: Record<string, string> }) {
         {phase === "done" && <span style={{ color: C.green }}>paired</span>}
         {phase === "rejected" && <span style={{ color: C.red }}>the laptop declined the pairing</span>}
         {phase === "expired" && (
-          <span style={{ color: C.red }}>the request expired — run axor-wrap host pair on the laptop and scan the new QR</span>
+          <span style={{ color: C.red }}>the request expired — on the laptop, press Pair a phone again and scan the new code</span>
         )}
         {phase === "error" && problem && <span style={{ color: C.red }}>{problem}</span>}
       </div>

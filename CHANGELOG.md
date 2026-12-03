@@ -5,6 +5,43 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+- **Pair a phone from the laptop's console — no terminal.** Sessions has a
+  "Pair a phone" button (not on a phone). On the laptop itself, the page asks
+  the laptop's Axor directly on 127.0.0.1 (axor-wrap 0.5.1's loopback API,
+  ports 47821–47823, answering this plane's origin only) for a pairing, draws
+  the QR itself, and says the three steps: open the plane on the phone and
+  sign in to the same account, scan, done. When the phone answers, the page
+  shows the short code both screens show and pairs on "Same code"; the phone
+  then shows under "paired with this laptop". The code and the laptop's key go
+  from the laptop to the page and the phone's camera, never through the plane
+  (docs/remote-sessions-e2e-v0.1.md §3.1). On a computer that is not the
+  laptop: "open this page on the laptop itself". The QR is drawn with
+  `qrcode-generator` (MIT, no dependencies).
+- **A laptop connected to another workspace is said out loud.** When the
+  laptop this browser runs on reports to another workspace (or on another
+  person's key), Sessions, the new-session form and the laptop picker say so
+  and offer Connect to reconnect it here. With no laptop in the workspace,
+  Sessions says that, and that one set up already reports elsewhere. A phone
+  pairing with a machine its workspace does not have is told the same.
+- `site/install.sh` gives `axor-wrap connect` the terminal when there is one,
+  so it can offer the pairing QR at the end of setup (a piped `curl … | sh`
+  had only the pipe); with none, nothing waits.
+
+### Changed
+- No `axor-wrap host pair` anywhere in the console (nor its PowerShell
+  variant): an unpaired machine says "on the laptop, open Sessions and press
+  Pair a phone"; an expired pairing on the phone, to press it again.
+
+### Fixed
+- **A new machine's first heartbeats no longer race into an HTTP 500.** Its
+  worker and sessions host heartbeat at once; the UPDATE-then-INSERT let both
+  insert, and the second failed on `machines_pkey` (UniqueViolation). The
+  heartbeat is now one `INSERT … ON CONFLICT DO UPDATE`, with the owner check
+  in the same statement (another person's machine id is still a 409).
+
 ## 0.7.20 — 2026-12-03
 
 ### Changed
