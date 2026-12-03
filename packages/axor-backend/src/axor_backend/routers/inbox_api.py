@@ -68,16 +68,19 @@ async def inbox(request: Request) -> dict:
              and is_real_node(str(i.get("node_id") or ""))]
 
     keys = []
-    # a key nobody vouched for holds nothing back until something checks
-    # signatures: with no machine and no agent of the workspace's own, asking
-    # to vouch is noise on a first visit
+    # a key nobody vouched for holds nothing back from a machine connected after
+    # it was made (connect pins every key listed then); only one connected
+    # earlier waits for a vouch, and only another person's key can give it. So
+    # asked only when something checks signatures (a machine, an agent of the
+    # workspace's own) and someone else holds a key: alone, nobody could answer
     checked = (await store.list_machines()
                or any(is_real_node(n) for n in await store.all_reported()))
+    live = [k for k in await store.operator_keys_list() if not k["revoked_ts"]]
     if checked and _may_vouch(principal):
         keys = [{"operator_id": k["operator_id"], "label": k["label"], "email": k["email"],
                  "created_ts": k["created_ts"]}
-                for k in await store.operator_keys_list()
-                if not k["revoked_ts"] and not k["endorsement"]][:MAX_ITEMS]
+                for k in live if not k["endorsement"]
+                and any(o["email"] != k["email"] for o in live)][:MAX_ITEMS]
 
     return {"held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},

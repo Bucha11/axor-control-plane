@@ -19,6 +19,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 import { incidentWhat } from "./Evidence";
+import { platformWord } from "../deviceLabel";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
 
 export const INBOX_POLL_MS = 15_000;
@@ -170,12 +171,12 @@ export default function Inbox() {
             {keys.map((k) => (
               <div key={k.operator_id} style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 4,
                 overflowWrap: "anywhere" }}>
-                {k.label || k.operator_id}
+                {platformWord(k.label) || k.operator_id}
                 <span style={{ color: C.dim }}>{k.email ? ` · ${k.email}` : ""} · {when(k.created_ts)}</span>
               </div>
             ))}
             <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5, margin: "6px 0 8px" }}>
-              the team's machines take no commands signed with these keys until an operator vouches for them
+              machines connected before these keys were made take no commands signed with them until someone in the team vouches for them
             </div>
             <button data-testid="inbox-keys-open" onClick={openOperatorKeys} style={btn({ color: C.steel })}>
               vouch in Settings <ChevronRight size={12} />

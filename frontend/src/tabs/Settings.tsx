@@ -32,7 +32,7 @@ import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
 import { SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "../components/SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
-import { defaultDeviceLabel } from "../deviceLabel";
+import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -158,15 +158,6 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
   );
 }
 
-/** The browser's word for its platform, as an older key's label has it
- *  (navigator.platform: "MacIntel", "Win32", "Linux x86_64"). A newer key is
- *  labelled "Mac · Chrome" already. */
-const platformWord = (label: string): string => {
-  if (!label || label.includes(" · ")) return label;
-  const words: [RegExp, string][] = [[/^Mac/i, "Mac"], [/^Win/i, "Windows"], [/^iPhone/i, "iPhone"],
-                                     [/^iPad/i, "iPad"], [/Android/i, "Android"], [/^Linux/i, "Linux"]];
-  return words.find(([re]) => re.test(label))?.[1] ?? label;
-};
 
 /** Operator keys — advanced, so folded. The private half is made in a browser
  *  (WebCrypto, non-extractable) and never leaves; the plane keeps the public
