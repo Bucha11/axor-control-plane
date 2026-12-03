@@ -83,10 +83,12 @@ test.describe("pair a phone from the laptop's console", () => {
     expect(await pair.getByTestId("pair-phone-qr").locator("path").getAttribute("d")).toMatch(/^M\d+ \d+h1/);
     const steps = pair.getByTestId("pair-phone-steps").locator("li");
     await expect(steps).toHaveText([
-      "On your phone open localhost:5173 and sign in to the same account",
-      "Scan this code with the camera",
+      "On your phone open the Axor app (localhost:5173, signed in to the same account)",
+      "Go to Sessions → Scan the laptop's code, and point it at this code",
       "Done — the phone can watch and type into this laptop's agents",
     ]);
+    await expect(pair.getByTestId("pair-phone-browser")).toHaveText(
+      "Use Axor in the phone's browser, not as an installed app? The phone's camera app works too.");
     await expect(pair.getByTestId("pair-phone-status")).toContainText("waiting for your phone");
 
     // the phone scanned and answered: the short code both screens show, and the person's yes
@@ -270,14 +272,14 @@ test.describe("pair a phone from the laptop's console", () => {
     await expect(page.getByTestId("sessions")).not.toContainText("axor-wrap");
   });
 
-  test("on a phone, an unpaired machine is still the phone's wording: no laptop to ask, nothing to click", async ({ page }) => {
+  test("on a phone, an unpaired machine is still the phone's wording: no laptop to ask, only the scanner", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await plane(page, [host("h-lap", "ada-laptop")], [machine("h-lap")]);
     let asked = 0;
     await page.route(LOCAL, (r) => { asked += 1; return r.abort("connectionrefused"); });
     await page.goto("/#/sessions");
     const unpaired = page.getByTestId("host-unpaired");
-    await expect(unpaired).toContainText("pair a phone from your laptop: open Sessions there");
+    await expect(unpaired).toContainText("on the laptop open Sessions → Pair a phone, then scan its code from here");
     await expect(unpaired.getByTestId("use-this-browser")).toHaveCount(0);
     expect(asked).toBe(0);
   });

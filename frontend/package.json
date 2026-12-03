@@ -14,6 +14,7 @@
   "dependencies": {
     "@microsoft/fetch-event-source": "^2.0.1",
     "@tanstack/react-query": "^5.40.0",
+    "jsqr": "^1.4.0",
     "libsodium-wrappers": "^0.8.4",
     "lucide-react": "^0.400.0",
     "qrcode-generator": "^2.0.4",
