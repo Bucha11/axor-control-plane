@@ -74,7 +74,6 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
               "skill_share": "skill sharing"}
-UPDATE = "uv tool install --upgrade 'axor-wrap[plane]'"
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -532,8 +531,7 @@ async def queue_job(body: dict, request: Request) -> dict:
     if kind not in KINDS:
         raise HTTPException(400, f"kind must be one of {', '.join(KINDS)}")
     if kind != "skill_eval" and kind not in (machine.get("jobs") or []):
-        raise HTTPException(409, f"that machine's axor-wrap does not run {KIND_WORDS[kind]} "
-                                 f"yet — update it: {UPDATE}")
+        raise HTTPException(409, f"that machine can't run {KIND_WORDS[kind]}")
     raw = body.get("spec")
     if kind == "skill_eval":
         spec = _skill_eval_spec(raw, machine)

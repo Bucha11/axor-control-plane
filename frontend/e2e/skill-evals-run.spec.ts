@@ -261,3 +261,14 @@ test.describe("what a viewer is offered, and an id that is not there (QA-425, QA
     await expect(page.getByTestId("setup-on-laptop-coding")).toHaveCount(0);
   });
 });
+
+test("a laptop that cannot run skill evals is said so in plain words — no command to type", async ({ page }) => {
+  await machines(page, [{ ...MINE, host: "KOMPUTER", jobs: ["tree_run"] }]);
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  await goHash(page, "skill-evals");
+  const said = page.getByTestId("eval-not-ready");
+  await expect(said).toHaveText("KOMPUTER can't run this");
+  const text = await page.locator("body").innerText();
+  expect(text).not.toContain("uv tool");
+  expect(text).not.toContain("axor-wrap[");
+});

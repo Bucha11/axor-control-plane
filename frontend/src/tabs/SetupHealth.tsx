@@ -353,7 +353,7 @@ function HowToRun() {
         </label>
       </div>
       <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>runs on</div>
-      <MachinePicker pick={pick} testid="health" install="axor-wrap[plane,eval]" />
+      <MachinePicker pick={pick} testid="health" />
       <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12 }}>
         {!mayRun ? (
           <RoleNote need="operate" what="run a check on a machine" testid="health-viewer" />

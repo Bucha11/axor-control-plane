@@ -256,7 +256,7 @@ async def test_a_worker_that_never_said_it_runs_trees_is_not_handed_one(
     me, key = await _developer(client, priv, "ada")
     await _machine(client, key)                       # no "jobs": an older worker
     r = await _queue_tree(client, me)
-    assert r.status_code == 409 and "update" in r.json()["detail"]
+    assert r.status_code == 409 and r.json()["detail"] == "that machine can't run trees"
 
     await _tree_machine(client, key)
     tree = (await _queue_tree(client, me)).json()
@@ -392,7 +392,7 @@ async def test_a_worker_that_never_said_it_runs_health_checks_is_not_handed_one(
         else:
             await _tree_machine(client, key, jobs=jobs)
         r = await _queue_health(client, me)
-        assert r.status_code == 409 and "update" in r.json()["detail"]
+        assert r.status_code == 409 and r.json()["detail"] == "that machine can't run health checks"
 
     await _tree_machine(client, key, jobs=["setup_health"])
     health = (await _queue_health(client, me)).json()
@@ -548,7 +548,10 @@ async def test_a_machine_that_never_said_it_runs_a_skill_job_is_not_handed_one(
     await _daemon(client, key, jobs=["skill_eval", "tree_run", "setup_health"])
     r = await _queue_kind(client, me, kind, {"repo": API, "skill": "changelog"})
     assert r.status_code == 409, r.text
-    assert "update it: uv tool install --upgrade 'axor-wrap[plane]'" in r.json()["detail"]
+    # said plainly: no command for the person to type
+    detail = r.json()["detail"]
+    assert detail.startswith("that machine can't run skill ") and "uv tool" not in detail
+    assert "axor-wrap" not in detail
     # queued while it said so, then it no longer does: not offered
     await _daemon(client, key)
     job = (await _queue_kind(client, me, kind, {"repo": API, "skill": "changelog"})).json()

@@ -379,15 +379,15 @@ async def send(machine_id: str, request: Request) -> dict:
     if sealed is None and command["type"] != "screen":
         # not known to be in the clear (the laptop has not reported yet):
         # nothing typed goes to it in the clear
-        raise HTTPException(409, "this machine has not said yet whether it encrypts — "
-                                 "wait for `axor-wrap host` to report")
+        raise HTTPException(409, "the laptop has not reported yet — try again in a few "
+                                 "seconds")
     if command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:
             raise HTTPException(404, "no such session on this machine")
         if not target["controllable"]:
-            raise HTTPException(409, "this session is read-only from here: it does not "
-                                     "run in a terminal axor-wrap host can type into")
+            raise HTTPException(409, "this session is read-only from here: it was started "
+                                     "in a terminal opened before Axor was set up")
     seq = hub.send(who, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit

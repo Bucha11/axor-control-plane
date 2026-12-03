@@ -174,10 +174,111 @@ test.describe("pair a phone from the laptop's console", () => {
     await page.goto("/#/sessions");
     for (const id of ["h-win", "h-lin"]) {
       const unpaired = page.getByTestId(`sessions-host-${id}`).getByTestId("host-unpaired");
-      await expect(unpaired).toContainText("on the laptop, open Sessions and press Pair a phone");
+      await expect(unpaired).toContainText("open this page on the laptop itself");
+      await expect(unpaired.getByTestId("use-this-browser")).toHaveCount(0);
     }
     const text = await page.locator("body").innerText();
     expect(text).not.toContain("host pair");
     expect(text).not.toContain("PowerShell");
+  });
+
+  test("the laptop's own browser sees its sessions after one click: its key goes to the laptop over loopback, no code", async ({ page }) => {
+    // the laptop: its own key pair, as axor-wrap keeps it
+    const subtle = globalThis.crypto.subtle;
+    const hostKeys = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+    const hostPub = Buffer.from(new Uint8Array(await subtle.exportKey("raw", hostKeys.publicKey))).toString("base64url");
+    const selfPairs: { device_id: string; device_pub: string; label: string }[] = [];
+    const devices: unknown[] = [];
+
+    const seen: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().startsWith(ORIGIN)) seen.push(`${r.method()} ${r.url()} ${r.postData() ?? ""}`);
+    });
+    // the relay: every frame kept with its seq; each read gets those after its cursor
+    const feed: { seq: number; machine_id: string; frame: unknown }[] = [];
+    const lap = () => ({ ...host("h-lap", "ada-laptop"), devices });
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [lap()] } }));
+    await page.route("**/v1/remote/hosts/*/send", (r) => r.fulfill({ json: { seq: 1 } }));
+    await page.route("**/v1/remote/feed*", async (r) => {
+      const after = Number(new URL(r.request().url()).searchParams.get("after") ?? 0);
+      if (!feed.some((f) => f.seq > after)) await new Promise((ok) => setTimeout(ok, 300));
+      const items = feed.filter((f) => f.seq > after);
+      return r.fulfill({ json: { items, next: feed.length } }).catch(() => undefined);
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [machine("h-lap")] } }));
+    const cors = { "Access-Control-Allow-Origin": ORIGIN, Vary: "Origin" };
+    await page.route(LOCAL, async (route: Route) => {
+      const req = route.request();
+      const url = new URL(req.url());
+      if (req.method() === "OPTIONS") {
+        return route.fulfill({ status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST",
+          "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Private-Network": "true" } });
+      }
+      if (url.port !== "47821") return route.abort("connectionrefused");
+      const json = (body: unknown, status = 200) => route.fulfill({ status, headers: cors, json: body });
+      if (url.pathname === "/v1/local/hello") {
+        return json({ axor: "axor-wrap", version: "0.5.2", machine_id: "h-lap", host: "ada-laptop",
+          plane: ORIGIN, devices });
+      }
+      if (url.pathname === "/v1/local/self-pair" && req.method() === "POST") {
+        const body = JSON.parse(req.postData() ?? "{}");
+        selfPairs.push(body);
+        const device = { id: body.device_id, label: body.label, rights: "control", allow_spawn: true, kind: "browser" };
+        devices.push(device);
+        return json({ machine_id: "h-lap", host_pub: hostPub, device }, 201);
+      }
+      return json({ error: "not found" }, 404);
+    });
+
+    await page.goto("/#/sessions");
+    const unpaired = page.getByTestId("sessions-host-h-lap").getByTestId("host-unpaired");
+    await expect(unpaired).toContainText("This browser is on this laptop but cannot see its sessions yet.");
+    await expect(unpaired).not.toContainText("Pair a phone");
+    await expect(unpaired).not.toContainText("on the laptop");
+    await expect(page.getByTestId("host-no-sessions")).toHaveCount(0);    // not "no sessions": unreadable
+    await unpaired.getByTestId("use-this-browser").click();
+
+    // paired as a scanned pairing ends: everything, and nothing left to do
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
+    await expect(page.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    expect(selfPairs).toHaveLength(1);
+    const [{ device_id: deviceId, device_pub: devicePub }] = selfPairs;
+    expect(deviceId).toMatch(/^d-[0-9a-f]{16}$/);
+
+    // the laptop seals for this browser with the key both derived (ECDH → HKDF), and it opens here
+    const secret = await subtle.deriveBits({ name: "ECDH", public: await subtle.importKey("raw",
+      Buffer.from(devicePub, "base64url"), { name: "ECDH", namedCurve: "P-256" }, false, []) },
+      hostKeys.privateKey, 256);
+    const hkdf = await subtle.importKey("raw", secret, "HKDF", false, ["deriveKey"]);
+    const pairKey = await subtle.deriveKey({ name: "HKDF", hash: "SHA-256",
+      salt: new TextEncoder().encode("axor-remote-v1"), info: new TextEncoder().encode(`h-lap|${deviceId}`) },
+      hkdf, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
+    const n = Date.now() * 1000;
+    const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
+    const inner = { type: "sessions", terminals: ["tmux"], sessions: [{ id: "claude-code:s1", agent: "claude-code",
+      cwd: "/home/ada/api", title: "fix the tests", status: "waiting", profile: "personal", profile_color: "#7FA8CC",
+      controllable: true, last_tool: "", terminal: "tmux", updated: new Date().toISOString() }] };
+    const ct = await subtle.encrypt({ name: "AES-GCM", iv: nonce, tagLength: 128,
+      additionalData: new TextEncoder().encode(`axor-remote-v1|h2d|h-lap|${deviceId}|${n}`) },
+      pairKey, new TextEncoder().encode(JSON.stringify(inner)));
+    feed.push({ seq: feed.length + 1, machine_id: "h-lap", frame: { type: "sealed", to: deviceId, n,
+      nonce: Buffer.from(nonce).toString("base64url"), ct: Buffer.from(new Uint8Array(ct)).toString("base64url") } });
+    await expect(page.getByTestId("session-row-claude-code:s1")).toContainText("fix the tests");
+
+    // the laptop's key came over loopback, never from or to the plane
+    expect(seen.filter((x) => x.includes(hostPub))).toEqual([]);
+    await expect(page.getByTestId("sessions")).not.toContainText("axor-wrap");
+  });
+
+  test("on a phone, an unpaired machine is still the phone's wording: no laptop to ask, nothing to click", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await plane(page, [host("h-lap", "ada-laptop")], [machine("h-lap")]);
+    let asked = 0;
+    await page.route(LOCAL, (r) => { asked += 1; return r.abort("connectionrefused"); });
+    await page.goto("/#/sessions");
+    const unpaired = page.getByTestId("host-unpaired");
+    await expect(unpaired).toContainText("pair a phone from your laptop: open Sessions there");
+    await expect(unpaired.getByTestId("use-this-browser")).toHaveCount(0);
+    expect(asked).toBe(0);
   });
 });
