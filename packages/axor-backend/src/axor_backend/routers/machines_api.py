@@ -352,11 +352,14 @@ async def heartbeat(body: dict, request: Request) -> dict:
     caps = [c for c in CAPABILITIES if c in caps] if isinstance(caps, list) else None
     p = getattr(request.state, "principal", None)
     now = _now()
-    await store.upsert_machine(
+    kept = await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
         agents=agents, ts=_iso(now), jobs=jobs, repos=repos, platform=platform,
         capabilities=caps)
+    if not kept:
+        # another owner's heartbeat registered it between the check above and now
+        raise HTTPException(409, "this machine id is registered to someone else")
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}

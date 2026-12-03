@@ -326,3 +326,28 @@ async def test_two_reseeds_of_one_run_at_once_do_not_collide(pg_store: Store) ->
         pg_store.reseed_run("ex_race", "demo-node", "coding-demo", "2026-01-01T00:00:00Z", lines)
         for _ in range(6)))
     assert len(await pg_store.run_events("ex_race")) == len(lines)
+
+
+async def test_a_new_machines_first_heartbeats_race_without_a_500(pg_store: Store) -> None:
+    """Found in production logs: a new laptop's worker and its sessions host
+    send their first heartbeat at once; with UPDATE-then-INSERT both found no
+    row and both inserted — UniqueViolation on machines_pkey, an HTTP 500."""
+    async def beat(machine: str, i: int) -> bool:
+        return await pg_store.upsert_machine(
+            machine, owner="usr_ada", key_id="k1", host=f"laptop-{i}", repo_label="",
+            agents=["claude-code"], ts=f"2026-12-03T00:00:{i:02d}+00:00")
+
+    for round_ in range(5):
+        machine = f"h-race-{round_}"
+        assert all(await asyncio.gather(*(beat(machine, i) for i in range(10))))
+        held = await pg_store.get_machine(machine)
+        assert held is not None and held["owner"] == "usr_ada"
+    assert len(await pg_store.list_machines()) == 5
+
+
+async def test_a_heartbeat_never_takes_over_another_owners_machine(pg_store: Store) -> None:
+    common = dict(key_id="k", host="laptop", repo_label="", agents=[])
+    assert await pg_store.upsert_machine("h-1", owner="usr_ada", ts="t1", **common)
+    assert not await pg_store.upsert_machine("h-1", owner="usr_bob", ts="t2", **common)
+    held = await pg_store.get_machine("h-1")
+    assert held is not None and (held["owner"], held["last_seen"]) == ("usr_ada", "t1")
