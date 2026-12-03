@@ -29,6 +29,30 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - `site/install.sh` gives `axor-wrap connect` the terminal when there is one,
   so it can offer the pairing QR at the end of setup (a piped `curl … | sh`
   had only the pipe); with none, nothing waits.
+- **New tree run is a short form**: the task; a recipe — "quick: one agent",
+  "plan → build → review", "Claude builds, Codex reviews", "3 attempts, keep
+  the best", the workspace's own, or "auto: pick for the task"; where (one of
+  the laptop's folders, or a new folder by name); "ask me after the plan";
+  Run. The node editor is folded under "customize", opened on the recipe's
+  nodes; a customized tree is saved under a name as a team recipe
+  (`/v1/tree-recipes`, kept per workspace) and listed with the built-in ones.
+  The YAML copy and the old `#/trees` links work as before.
+- **Auto picks the recipe on the plane, deterministically** (no model call):
+  a team recipe whose name the task mentions, else a short list of rules on
+  the task's words (a small change → quick; auth, payments, migrations… → a
+  second agent family reviews, on a plan that runs one; "faster", "try"… →
+  three attempts), else plan → build → review. The pick and why show before
+  Run and on the run ("recipe: Claude builds, Codex reviews — it touches
+  auth: …").
+- **A new folder**: with no repository known on the laptop (one set up from
+  the home folder), "new folder" is the default; the laptop makes it under
+  its projects folder and git-initialises it.
+- **A fallback agent per node** (default in every recipe: Codex ↔ Claude
+  Code), editable under customize; a node taken over by its fallback is said
+  on the job and on the tree's page.
+- **Waiting after the plan**: the run shows its plan with Continue and Stop —
+  in the builder's list and on the tree's page, so from a phone too
+  (`POST /v1/machine-jobs/{job}/continue`).
 
 ### Changed
 - No `axor-wrap host pair` anywhere in the console (nor its PowerShell
