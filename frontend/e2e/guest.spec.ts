@@ -226,6 +226,66 @@ test.describe("guest", () => {
     expect(guestPosts).toBe(posts);
   });
 
+  test("a duplicate tab refused while the claim is still on its way starts no new guest, nor after a reload (QA-467)", async ({ context }) => {
+    // The plane refuses the guest token the moment it claims it; the tab that
+    // signed in hears so a round trip later. A duplicate tab refused in
+    // between must already know the work moved — it started a second guest.
+    let claimed = false;
+    let answer!: () => void;
+    const answered = new Promise<void>((r) => { answer = r; });
+    await context.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+      auth_enabled: true, authenticated: false, scopes: [], guest_sessions: true, guest: false } }));
+    let guestPosts = 0;
+    await context.route("**/v1/auth/guest", (r) => {
+      guestPosts += 1;
+      return r.fulfill({ status: 201, json: { token: GUEST, org: "guest_e2e", ttl_seconds: 1800,
+        expires_at: new Date(Date.now() + 8 * 60_000).toISOString() } });
+    });
+    await context.route("**/v1/auth/claim-guest", async (r) => {
+      claimed = true;
+      await answered;
+      await r.fulfill({ json: { claimed: true, moved: { runs: 1 } } });
+    });
+    await context.route("**/identity/v1/signup-mode", (r) => r.fulfill({ json: { mode: "open", signup: true } }));
+    await context.route("**/identity/v1/signup", (r) => r.fulfill({ json: {
+      access_token: "eyJ.user.token", refresh_token: "rt_1", token_type: "bearer",
+      user: { id: "usr_1", email: "new@acme.io" } } }));
+    let refused = 0;
+    await context.route(/\/v1\//, (r) => {
+      if (!claimed || r.request().headers()["authorization"] !== `Bearer ${GUEST}`) return r.fallback();
+      refused += 1;
+      return r.fulfill({ status: 401, json: { detail: "guest session expired" } });
+    });
+    const a = await context.newPage();
+    await setConnection(a, { mode: "demo" });
+    await goHash(a, "govern");
+    await expect(a.getByRole("button", { name: /save your work · guest/ })).toBeVisible();
+    const secret = await a.evaluate(() => window.sessionStorage.getItem("axor-app"));
+    const b = await context.newPage();
+    await b.addInitScript((v) => window.sessionStorage.setItem("axor-app", v ?? ""), secret);
+    await goHash(b, "govern");
+    await expect(b.getByRole("button", { name: /save your work · guest/ })).toBeVisible();
+    const posts = guestPosts;
+    await a.getByRole("button", { name: /save your work · guest/ }).click();
+    await a.getByPlaceholder(/email/i).first().fill("new@acme.io");
+    await a.getByPlaceholder(/password/i).first().fill("correct horse battery");
+    await a.getByPlaceholder(/organization|workspace/i).first().fill("Acme");
+    await a.getByRole("button", { name: /create|sign up/i }).first().click();
+    await expect.poll(() => claimed).toBe(true);
+    // tab B reads with the spent token before tab A has its answer
+    await goHash(b, "evidence");
+    await expect.poll(() => refused).toBeGreaterThan(0);
+    // what tab B makes of the refusal while tab A still waits for its answer
+    await b.waitForTimeout(1_000);
+    answer();
+    const ended = b.getByTestId("session-ended");
+    await expect(a.getByTestId("guest-claimed")).toContainText("moved into your account: 1 run");
+    await expect(ended).toContainText("your guest work moved into your account");
+    await b.reload();
+    await expect(b.getByTestId("session-ended")).toContainText("your guest work moved into your account");
+    expect(guestPosts).toBe(posts);
+  });
+
   test("a refused guest's panels say the guest session is not there yet, not \"signed out\" (QA-460)", async ({ page }) => {
     await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
       auth_enabled: true, authenticated: false, scopes: [], guest_sessions: true, guest: false } }));
