@@ -34,6 +34,7 @@ import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
+import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
 import { reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
@@ -121,7 +122,7 @@ const NOT_PAIRED = "this browser is not paired with the machine — open this pa
 // terminal will do (WezTerm too)
 const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
 // a phone has no terminal: the laptop's Sessions page pairs it
-const NOT_PAIRED_PHONE = "this device is not paired with the machine — pair a phone from your laptop: open Sessions there";
+const NOT_PAIRED_PHONE = "this device is not paired with the machine — on the laptop open Sessions → Pair a phone, then scan its code from here";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
 const DOWNGRADED = "the plane says the machine does not encrypt; this device holds its key and encrypts as before. "
   + "If encryption was turned off on the laptop, forget the key";
@@ -237,7 +238,12 @@ function Unpaired({ machineId, testId, style }: { machineId: string; testId: str
   };
   return (
     <div data-testid={testId} style={style}>
-      {phone ? NOT_PAIRED_PHONE : !here ? NOT_PAIRED : (
+      {phone ? (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>{NOT_PAIRED_PHONE}</span>
+          <PairScanButton testId={`${testId}-scan`} />
+        </div>
+      ) : !here ? NOT_PAIRED : (
         <div className="flex items-center gap-2 flex-wrap">
           <span>This browser is on this laptop but cannot see its sessions yet.</span>
           <button data-testid="use-this-browser" disabled={busy} onClick={() => void pair()}
@@ -560,6 +566,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </button>
         </div>
       </div>
+      {phone && !(hosts ?? []).some((h) => access(h).kind === "unpaired") && (
+        <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
+      )}
       {(where === "elsewhere" || where === "someone-else") && (
         <div style={{ marginBottom: 10 }}>
           <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} />
@@ -1355,6 +1364,7 @@ function PairScreen({ query }: { query: Record<string, string> }) {
       <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         Once paired, the laptop encrypts sessions for this device; the plane passes them on but cannot read them.
       </div>
+      <AppHasOwnKeys />
       <div style={{ ...label, marginBottom: 4 }}>MACHINE</div>
       <div data-testid="pair-machine" style={{ fontSize: 13, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
         {machineId || "—"}

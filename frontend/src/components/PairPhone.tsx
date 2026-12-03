@@ -19,6 +19,7 @@ import { loadRemoteHosts } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
+import { PairScanButton } from "./PairScanner";
 import { useOnPhone } from "./SetupOnLaptop";
 
 /** The laptop this browser runs on, and whether it reports here as yours. */
@@ -193,12 +194,15 @@ function PairFlow({ base }: { base: string }) {
         <Qr text={phase.link} />
       </div>
       <div style={{ flex: 1, minWidth: 240 }}>
-        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: C.text,
+        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 26, fontSize: 12.5, color: C.text,
           lineHeight: 1.7 }}>
-          <li>On your phone open {plane} and sign in to the same account</li>
-          <li>Scan this code with the camera</li>
+          <li>On your phone open the Axor app ({plane}, signed in to the same account)</li>
+          <li>Go to Sessions → Scan the laptop&apos;s code, and point it at this code</li>
           <li>Done — the phone can watch and type into this laptop&apos;s agents</li>
         </ol>
+        <div data-testid="pair-phone-browser" style={{ fontSize: 11, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
+          Use Axor in the phone&apos;s browser, not as an installed app? The phone&apos;s camera app works too.
+        </div>
         <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 12, lineHeight: 1.6 }}>
           {st.state === "waiting" && (
             <span className="flex items-center gap-2" style={{ color: C.mut }}>
@@ -259,8 +263,11 @@ export default function PairPhone() {
         ones. They are encrypted for the phone; the plane passes them on but cannot read them.
       </div>
       {phone ? (
-        <div style={{ fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          Pair a phone from the laptop: open Sessions there and press Pair a phone.
+        <div data-testid="pair-phone-on-phone" style={{ fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ marginBottom: 8 }}>
+            On the laptop open Sessions and press Pair a phone, then scan the code it shows from here:
+          </div>
+          <PairScanButton testId="pair-phone-scan" />
         </div>
       ) : where === "unknown" ? (
         <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>

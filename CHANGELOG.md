@@ -18,6 +18,14 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   are two to choose from.
 
 ### Fixed
+- **A phone pairs from inside the Axor app.** On an iPhone the home-screen
+  app keeps its own storage apart from Safari, and the camera app opens the
+  laptop's pairing QR in Safari — so Safari got paired, not the app. Sessions
+  on the phone now has "Scan the laptop's code": the camera opens in the page
+  (QR read with jsQR, loaded only then), only this plane's pairing link is
+  taken, and the same pairing runs in this app's storage; the code still never
+  reaches the plane. The laptop's Pair a phone says to scan from the app; the
+  pairing page in iPhone Safari says the app keeps separate keys.
 - **Inbox: "keys not vouched for" only when someone could answer it.** A key
   holds nothing back from a machine connected after it was made, and only
   another person's key can vouch for it — so alone in a workspace the card was
