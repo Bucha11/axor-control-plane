@@ -62,6 +62,7 @@
  "title": "api",                      // basename cwd
  "profile": "Работа" | null,          // null = профиль не опознан
  "profile_color": "#f59e0b" | null,
+ "account": "claude-code:.claude-work" | null,  // аккаунт машины (heartbeat `accounts`), null — ни один
  "status": "working" | "waiting" | "permission" | "ended" | "unknown",
  "last_tool": "Bash" | "",
  "terminal": "pty" | "tmux" | "wezterm" | "kitty" | "iterm2" | "",  // канал ввода
@@ -98,6 +99,8 @@ Long-poll до `wait` секунд. Ответ:
  "terminal": "tmux" | null}                                // null: решает машина (§3.7.6 дизайна)
 {"type": "spawn",  "agent": "codex", "new_folder": "my-app", …}     // вместо cwd: новая папка по имени,
                                                            // машина делает её как новую папку дерева
+{"type": "spawn",  …, "account": "claude-code:.claude-work"}       // аккаунт машины: агент стартует с его
+                                                           // CLAUDE_CONFIG_DIR / CODEX_HOME (mobile-app §6.0)
 ```
 Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
 `ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.

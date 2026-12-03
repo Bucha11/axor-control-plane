@@ -1010,8 +1010,25 @@ export interface Machine {
   platform?: string | null;
   /** what it offers beyond jobs ("remote_sessions"); null: it never said (sessions, then) */
   capabilities?: string[] | null;
+  /** its agent accounts, as its heartbeat says them (yours only) */
+  accounts?: MachineAccount[];
+  /** what you set for them in Settings → machines (yours only) */
+  account_settings?: MachineAccountSettings;
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
+/** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
+export interface MachineAccount {
+  id: string; agent: "claude-code" | "codex"; name: string;
+  /** the agent's own folder (~/.claude, ~/.codex): a session of it needs no override */
+  standard: boolean;
+}
+export interface MachineAccountSettings {
+  accounts?: Record<string, { name?: string; color?: string }>;
+  /** per agent, the account a new session starts with when no folder says otherwise */
+  defaults?: Partial<Record<"claude-code" | "codex", string>>;
+  /** a folder (and its subfolders) that starts its sessions with that account */
+  folders?: { path: string; account: string }[];
+}
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
@@ -1086,6 +1103,8 @@ export interface RemoteSession {
   title: string;                 // basename of cwd
   profile: string | null;        // null: the profile was not recognised
   profile_color: string | null;
+  /** the machine's account it runs under (Machine.accounts), null when none matched */
+  account?: string | null;
   status: RemoteStatus;
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
@@ -1160,7 +1179,9 @@ export type RemoteCommand =
   | { type: "screen"; session: string; watch: boolean }
   /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
   | { type: "spawn"; agent: RemoteAgent; cwd?: string; new_folder?: string; prompt: string;
-      profile: string | null; terminal?: string | null };
+      profile: string | null; terminal?: string | null;
+      /** one of the machine's accounts (Machine.accounts); none: the profile's, or the default */
+      account?: string | null };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];

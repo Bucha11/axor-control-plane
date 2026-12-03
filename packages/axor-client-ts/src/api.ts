@@ -15,7 +15,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccountSettings, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest
 } from "./types/index.ts";
@@ -583,6 +583,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // out to be a guest's — the page may ask before the token is there (QA-042)
     machines: () => guestHasNone({ machines: [] as Machine[] },
       () => af("/v1/machines").then((r) => j<{ machines: Machine[] }>(r))),
+    // your machine's accounts: names, colours, the default, folders (Settings → machines)
+    setMachineAccounts: (machineId: string, settings: MachineAccountSettings) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(settings),
+      }).then((r) => j<MachineAccountSettings>(r)),
     // ── remote sessions (docs/remote-sessions-protocol-v0.1.md): coding-agent
     // sessions in terminals on the owner's machines, relayed by the plane ──────
     remoteHosts: () => af("/v1/remote/hosts").then((r) => j<{ hosts: RemoteHost[] }>(r)),

@@ -153,6 +153,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/machine-jobs/{job_id}/cancel"): "operate",
     # ...and continuing a tree that waits for you after its plan
     ("POST", "/v1/machine-jobs/{job_id}/continue"): "operate",
+    # ...and naming your machine's accounts, giving them folders (console config)
+    ("PUT", "/v1/machine-accounts/{machine_id}"): "operate",
     # tree recipes: listed and "auto"'s pick are reads; the workspace's own
     # are saved and deleted by an operator
     ("GET", "/v1/tree-recipes"): "read",

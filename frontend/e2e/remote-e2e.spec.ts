@@ -45,6 +45,13 @@ const session = (id: string, status = "waiting") => ({ id, agent: "claude-code",
   status, profile: "personal", profile_color: "#7FA8CC", controllable: true, last_tool: "", terminal: "tmux",
   updated: new Date().toISOString() });
 const listed = [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }];
+// the laptop's accounts, as its heartbeat says them (axor_wrap.remote.accounts)
+const ACCOUNTS = [
+  { id: "claude-code:.claude", agent: "claude-code", name: "personal", standard: true },
+  { id: "claude-code:.claude-work", agent: "claude-code", name: "work", standard: false },
+  { id: "codex:.codex", agent: "codex", name: "personal", standard: true }];
+// where the screenshots go, when asked for
+const SHOTS = process.env.AXOR_SHOTS;
 
 interface Plane { host: Record<string, unknown>; feed: unknown[]; sent: { type: string; [k: string]: unknown }[] }
 
@@ -413,8 +420,8 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(options.nth(1)).toContainText("old-tool");
     await expect(options.nth(2)).toContainText("axor-api");
     await expect(options.nth(3)).toHaveText("new folder…");
-    // "default" is the only profile, the console window the only terminal
-    await expect(page.getByTestId("new-session-profile")).toHaveCount(0);
+    // one account, the console window the only terminal: nothing asked
+    await expect(page.getByTestId("new-session-accounts")).toHaveCount(0);
     await expect(page.getByTestId("new-session-terminal")).toHaveCount(0);
     // nothing to type but the prompt
     await expect(page.getByTestId("new-session").locator("input")).toHaveCount(0);
@@ -451,19 +458,97 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(spawn.cwd).toBeUndefined();
   });
 
-  test("a machine with profiles offers each once, its default first", async ({ page }) => {
+  test("a machine's one terminal per kind is offered; two accounts are chips, the folder's preselected and said why", async ({ page }) => {
     const plane = await mockPlane(page, { ...host, terminals: ["wezterm", "console"] });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: ACCOUNTS, account_settings: { folders: [{ path: "C:\\work", account: "claude-code:.claude-work" }] } }] } }));
     await storeKeys(page);
     await page.goto("/#/sessions/new");
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm", "console"], sessions: [
-      at("C:\\a", 1000), at("C:\\b", 2000, "work"), at("C:\\c", 3000, "work")] }));
-    const profile = page.getByTestId("new-session-profile");
-    await expect(profile.locator("option")).toHaveText(["default", "work"]);
+      at("C:\\work\\api", 1000), at("C:\\a", 2000)] }));
     await expect(page.getByTestId("new-session-terminal").locator("option"))
       .toHaveText(["the usual one", "WezTerm", "console window"]);
-    await profile.selectOption("work");
+    const chips = page.getByTestId("new-session-account");
+    // Codex's one account is no choice: only Claude Code's two
+    await expect(chips).toHaveText(["personal", "work"]);
+    await expect(chips.nth(1)).toHaveAttribute("aria-checked", "true");
+    const why = page.getByTestId("new-session-account-why");
+    await expect(why).toContainText("C:\\work → work");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/accounts-new-session.png`, fullPage: true });
     await page.getByTestId("new-session-submit").click();
     await expect.poll(async () => (await spawns(plane)).length).toBe(1);
-    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\a", profile: "work", terminal: null });
+    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\work\\api", account: "claude-code:.claude-work" });
+
+    // a folder no account was given: the default; changed for this one session
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    await expect(chips.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(why).toContainText("the default account: personal");
+    await chips.nth(1).click();
+    await expect(why).toContainText("chosen for this session");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(2);
+    expect((await spawns(plane))[1]).toMatchObject({ cwd: "C:\\a", account: "claude-code:.claude-work" });
+    await page.getByRole("group", { name: "agent" }).getByRole("button", { name: "Codex" }).click();
+    await expect(chips).toHaveCount(0);
+  });
+
+  test("each session wears its account, in the list and in the session", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: ACCOUNTS, account_settings: { accounts: { "claude-code:.claude-work": { name: "ROGII", color: "#f59e0b" } } } }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\api", 1000), account: "claude-code:.claude-work" },
+      { ...at("C:\\home-app", 2000), account: "claude-code:.claude" }] }));
+    const badges = page.getByTestId("session-account");
+    await expect(badges).toHaveText(["ROGII", "personal"]);
+    // the profile every session has without a profiles file says nothing beside it
+    await expect(page.getByTestId("session-row-api").getByText("default", { exact: true })).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/accounts-sessions-list.png`, fullPage: true });
+    await page.getByTestId("session-row-api").click();
+    await expect(page.getByTestId("session-view").getByTestId("session-account")).toHaveText("ROGII");
+  });
+
+  test("Settings → machines: name the accounts, pick the default, give a folder (and so its subfolders) to work", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    const put: unknown[] = [];
+    let settings = {};
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([
+      { path: "C:\\work\\web", label: "web", skills: [] }])["machines"][0], accounts: ACCOUNTS, account_settings: settings }] } }));
+    await page.route("**/v1/machine-accounts/*", (r) => {
+      settings = JSON.parse(r.request().postData()!);
+      put.push(settings);
+      return r.fulfill({ json: settings });
+    });
+    await storeKeys(page);
+    await page.goto("/#/settings?tab=machines");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\work\\api", 1000)] }));
+    const card = page.getByTestId(`machine-accounts-${M}`);
+    await expect(card.getByTestId("machine-account")).toHaveCount(2);         // Codex has one: no choice
+    await expect(card.getByTestId("machine-account-default").first()).toBeChecked();
+    const add = card.getByTestId("machine-account-add-folder");
+    // the laptop's folders and the folders above them; nothing typed
+    await expect.poll(() => add.locator("option").allTextContents()).toEqual([
+      "+ a folder that starts with this account…", "C:\\work", "C:\\work\\api", "C:\\work\\web"]);
+    await add.selectOption("C:\\work");
+    await expect(card.getByTestId("machine-account-folder")).toHaveText(["C:\\work"]);
+    await card.getByTestId("machine-account-name").nth(1).fill("ROGII");
+    await card.getByRole("button", { name: "colour #f59e0b" }).nth(1).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/accounts-settings.png`, fullPage: true });
+    await card.getByTestId("machine-accounts-save").click();
+    await expect.poll(() => put.length).toBe(1);
+    expect(put[0]).toEqual({
+      accounts: { "claude-code:.claude-work": { name: "ROGII", color: "#f59e0b" } }, defaults: {},
+      folders: [{ path: "C:\\work", account: "claude-code:.claude-work" }] });
+    // work made the default: its folders go, personal may be given some
+    await card.getByTestId("machine-account-default").nth(1).check();
+    await expect(card.getByTestId("machine-account-folder")).toHaveCount(0);
+    await card.getByTestId("machine-accounts-save").click();
+    await expect.poll(() => put.length).toBe(2);
+    expect(put[1]).toMatchObject({ defaults: { "claude-code": "claude-code:.claude-work" }, folders: [] });
   });
 });
