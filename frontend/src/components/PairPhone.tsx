@@ -194,7 +194,7 @@ function PairFlow({ base }: { base: string }) {
         <Qr text={phase.link} />
       </div>
       <div style={{ flex: 1, minWidth: 240 }}>
-        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, color: C.text,
+        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 26, fontSize: 12.5, color: C.text,
           lineHeight: 1.7 }}>
           <li>On your phone open the Axor app ({plane}, signed in to the same account)</li>
           <li>Go to Sessions → Scan the laptop&apos;s code, and point it at this code</li>
