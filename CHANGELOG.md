@@ -7,6 +7,16 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Changed
+- **New session: nothing to type but the prompt.** The folder is picked from
+  the laptop's own: the folders of its recent sessions (latest first, chosen)
+  and the repositories it reports, by name, the path only beneath; or "new
+  folder…" by a plain name, which the laptop makes as a tree run's new folder
+  (axor-wrap 0.5.4: `new_folder` in the sealed `spawn`). Profile is shown only
+  when the machine has profiles beyond "default", which is listed once (it was
+  listed twice on a machine with no profiles file); Terminal only when there
+  are two to choose from.
+
 ### Fixed
 - **Inbox: "keys not vouched for" only when someone could answer it.** A key
   holds nothing back from a machine connected after it was made, and only

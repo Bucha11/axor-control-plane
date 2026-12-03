@@ -96,6 +96,8 @@ Long-poll до `wait` секунд. Ответ:
 {"type": "screen", "session": "<id>", "watch": true}                 // включить/выключить трансляцию экрана
 {"type": "spawn",  "agent": "claude-code", "cwd": "/path", "prompt": "…", "profile": "Работа" | null,
  "terminal": "tmux" | null}                                // null: решает машина (§3.7.6 дизайна)
+{"type": "spawn",  "agent": "codex", "new_folder": "my-app", …}     // вместо cwd: новая папка по имени,
+                                                           // машина делает её как новую папку дерева
 ```
 Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
 `ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.

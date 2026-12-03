@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
-from axor_backend.routers.machines_api import _owner
+from axor_backend.routers.machines_api import _owner, new_folder_name
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/remote", tags=["remote"])
@@ -313,9 +313,15 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         agent = body.get("agent")
         if agent not in AGENTS:
             raise HTTPException(400, f"agent is one of {', '.join(AGENTS)}")
-        cwd = body.get("cwd")
-        if not isinstance(cwd, str) or not cwd.strip() or len(cwd) > 1000:
+        cwd, folder = body.get("cwd"), body.get("new_folder")
+        if folder not in (None, ""):
+            if cwd not in (None, ""):
+                raise HTTPException(400, "a session starts in a folder or a new one, not both")
+            where = {"new_folder": new_folder_name(folder)}
+        elif not isinstance(cwd, str) or not cwd.strip() or len(cwd) > 1000:
             raise HTTPException(400, "cwd is the folder to start in")
+        else:
+            where = {"cwd": cwd}
         prompt = body.get("prompt") or ""
         if not isinstance(prompt, str) or len(prompt) > MAX_TEXT:
             raise HTTPException(400, f"prompt is at most {MAX_TEXT} characters")
@@ -326,7 +332,7 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         if terminal is not None and (not isinstance(terminal, str)
                                      or not _TERMINAL.match(terminal)):
             raise HTTPException(400, "terminal is a terminal name the host offered, or null")
-        return {"type": "spawn", "agent": agent, "cwd": cwd, "prompt": prompt,
+        return {"type": "spawn", "agent": agent, **where, "prompt": prompt,
                 "profile": profile or None, "terminal": terminal or None}
     session = body.get("session")
     if not isinstance(session, str) or not _ID.match(session):

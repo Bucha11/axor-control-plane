@@ -181,7 +181,8 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
       terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
     await storeKeys(page);
     await page.goto("/#/sessions/new");
-    await page.getByTestId("new-session-cwd").fill("/home/me/api");
+    // no folder known: a new one, by name
+    await page.getByTestId("new-session-folder-name").fill("api");
     const before = plane.sent.length;
     await page.getByTestId("new-session-submit").click();
     await expect.poll(async () => {
@@ -204,7 +205,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await expect(page.getByTestId("sessions-toast")).toHaveCount(0, { timeout: 15_000 });
     await expect(refused).toBeVisible();
     // changing the form clears it
-    await page.getByTestId("new-session-cwd").fill("/home/me/web");
+    await page.getByTestId("new-session-folder-name").fill("web");
     await expect(refused).toHaveCount(0);
   });
 });
@@ -349,7 +350,9 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       "start it again in a new one to type into it from here");
     await expect(page.getByTestId("session-readonly")).not.toContainText("axor-wrap");
     await page.goto("/#/sessions/new");
-    await expect(page.getByTestId("new-session-terminal").locator("option", { hasText: "console window" })).toHaveCount(1);
+    // its console window is the one terminal there: nothing to choose
+    await expect(page.getByTestId("new-session")).toBeVisible();
+    await expect(page.getByTestId("new-session-terminal")).toHaveCount(0);
   });
 
   test.describe("on a phone", () => {
@@ -371,5 +374,96 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       await expect(page.getByTestId("host-device-confirm-d-tablet")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
+  });
+});
+
+test.describe("remote sessions: a new session from a phone, nothing to type but the prompt", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  const host = { machine_id: M, host: "KOMPUTER", online: true, last_seen: new Date().toISOString(),
+    terminals: ["console"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] };
+  const machines = (repos: unknown[]) => ({ machines: [{ machine_id: M, host: "KOMPUTER", repo_label: "",
+    agents: ["claude-code"], yours: true, online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"],
+    platform: "windows", capabilities: ["remote_sessions"], repos }] });
+  const at = (cwd: string, ago: number, profile = "default") => ({ ...session(cwd.split("\\").pop()!), cwd, profile,
+    updated: new Date(Date.now() - ago).toISOString() });
+
+  /** the spawn commands the browser sent, opened */
+  async function spawns(plane: Plane) {
+    const out = [];
+    for (const b of plane.sent) { const c = await opened(b as never); if (c.type === "spawn") out.push(c); }
+    return out;
+  }
+
+  test("the laptop's folders by name, the latest first and chosen; one profile and one terminal ask nothing", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] },
+      // the same folder as a session's, said another way: listed once
+      { path: "c:/projects/unity-flow-app/", label: "unity-flow-app", skills: [] }]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      at("C:\\work\\old-tool", 86_400_000), at("C:\\projects\\unity-flow-app", 1000)] }));
+
+    const options = page.getByTestId("new-session-folder");
+    await expect(options).toHaveCount(4);
+    await expect(options.nth(0)).toContainText("unity-flow-app");
+    await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(options.nth(0)).toHaveAttribute("title", "C:\\projects\\unity-flow-app");
+    await expect(options.nth(1)).toContainText("old-tool");
+    await expect(options.nth(2)).toContainText("axor-api");
+    await expect(options.nth(3)).toHaveText("new folder…");
+    // "default" is the only profile, the console window the only terminal
+    await expect(page.getByTestId("new-session-profile")).toHaveCount(0);
+    await expect(page.getByTestId("new-session-terminal")).toHaveCount(0);
+    // nothing to type but the prompt
+    await expect(page.getByTestId("new-session").locator("input")).toHaveCount(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    const [spawn] = await spawns(plane);
+    expect(spawn).toMatchObject({ cwd: "C:\\projects\\unity-flow-app", profile: null, terminal: null });
+    expect(spawn.new_folder).toBeUndefined();
+    for (const b of plane.sent) expect(b.type).toBe("sealed");
+  });
+
+  test("a new folder by a plain name, made by the laptop; a name it cannot make is said and not sent", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] }]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-folder").filter({ hasText: "new folder…" }).click();
+    const name = page.getByTestId("new-session-folder-name");
+    await expect(page.getByTestId("new-session-folder-note")).toContainText("made in your projects folder on KOMPUTER");
+    await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    for (const bad of ["con", "../up", "a/b"]) {
+      await name.fill(bad);
+      await expect(page.getByTestId("new-session-folder-note")).toContainText("a folder's name is letters, digits");
+      await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    }
+    await name.fill("my app");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    const [spawn] = await spawns(plane);
+    expect(spawn).toMatchObject({ new_folder: "my app" });
+    expect(spawn.cwd).toBeUndefined();
+  });
+
+  test("a machine with profiles offers each once, its default first", async ({ page }) => {
+    const plane = await mockPlane(page, { ...host, terminals: ["wezterm", "console"] });
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm", "console"], sessions: [
+      at("C:\\a", 1000), at("C:\\b", 2000, "work"), at("C:\\c", 3000, "work")] }));
+    const profile = page.getByTestId("new-session-profile");
+    await expect(profile.locator("option")).toHaveText(["default", "work"]);
+    await expect(page.getByTestId("new-session-terminal").locator("option"))
+      .toHaveText(["the usual one", "WezTerm", "console window"]);
+    await profile.selectOption("work");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\a", profile: "work", terminal: null });
   });
 });

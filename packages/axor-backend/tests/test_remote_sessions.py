@@ -147,6 +147,12 @@ async def test_commands_are_checked_before_they_reach_a_laptop(
                        "terminal": "ghostty; rm -rf ~"}) == 400
     assert await send({"type": "spawn", "agent": "codex", "cwd": "/w",
                        "terminal": "terminal_app"}) == 202
+    # a new folder goes by its name, as a tree run's does
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "my app"}) == 202
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "../up"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "nul"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "x",
+                       "cwd": "/w"}) == 400
 
 
 async def test_frames_are_checked_before_they_reach_a_phone(

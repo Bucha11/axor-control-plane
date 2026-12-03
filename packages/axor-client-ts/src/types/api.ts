@@ -1158,8 +1158,9 @@ export type RemoteCommand =
   | { type: "text"; session: string; text: string; submit: boolean }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
-  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null;
-      terminal?: string | null };
+  /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
+  | { type: "spawn"; agent: RemoteAgent; cwd?: string; new_folder?: string; prompt: string;
+      profile: string | null; terminal?: string | null };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];
