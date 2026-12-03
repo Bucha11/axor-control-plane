@@ -202,6 +202,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "ingest"),
     # queueing or cancelling a job on your own machine: an operator's act
     ("/v1/machine-jobs", "operate"),
+    # naming your machine's accounts and giving them folders: console config
+    ("/v1/machine-accounts", "operate"),
     # which recipe "auto" picks for a task: a read; saving or deleting one of
     # the workspace's recipes: an operator's
     ("/v1/tree-recipes/pick", "read"),

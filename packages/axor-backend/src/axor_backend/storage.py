@@ -644,6 +644,10 @@ machines = Table(
     # ("remote_sessions"), a JSON list: null until it says (0045)
     Column("platform", String(20), nullable=True),
     Column("capabilities", Text, nullable=True),
+    # its agent accounts, a JSON list its heartbeat says, and its owner's
+    # names, colours, default and folders for them, a JSON object (0046)
+    Column("accounts", Text, nullable=True),
+    Column("account_settings", Text, nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1715,7 +1719,8 @@ class Store:
                              jobs: list[str] | None = None,
                              repos: list[dict[str, Any]] | None = None,
                              platform: str | None = None,
-                             capabilities: list[str] | None = None) -> bool:
+                             capabilities: list[str] | None = None,
+                             accounts: list[dict[str, Any]] | None = None) -> bool:
         """One heartbeat, kept: False when the machine id is another owner's.
 
         One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
@@ -1731,7 +1736,8 @@ class Store:
                       jobs=None if jobs is None else json.dumps(jobs),
                       repos=None if repos is None else json.dumps(repos),
                       platform=platform[:20] if platform else None,
-                      capabilities=None if capabilities is None else json.dumps(capabilities))
+                      capabilities=None if capabilities is None else json.dumps(capabilities),
+                      accounts=None if accounts is None else json.dumps(accounts))
         async with self.engine.begin() as conn:
             upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
             stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
@@ -1749,7 +1755,16 @@ class Store:
                 "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen,
                 "sealed": r.sealed, "jobs": None if r.jobs is None else json.loads(r.jobs),
                 "repos": json.loads(r.repos or "[]"), "platform": r.platform,
-                "capabilities": None if r.capabilities is None else json.loads(r.capabilities)}
+                "capabilities": None if r.capabilities is None else json.loads(r.capabilities),
+                "accounts": json.loads(r.accounts or "[]"),
+                "account_settings": json.loads(r.account_settings or "{}")}
+
+    async def set_machine_account_settings(self, machine_id: str,
+                                           value: dict[str, Any]) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(account_settings=json.dumps(value)))
 
     async def set_machine_sealed(self, machine_id: str, sealed: bool) -> None:
         async with self.engine.begin() as conn:

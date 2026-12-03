@@ -38,6 +38,12 @@ skills: checked against the report, so no path comes from the browser. A
 tree may instead ask for a new folder by its name (`new_folder`), which the
 laptop makes under its projects folder.
 
+A heartbeat also lists the machine's agent accounts (axor_wrap.remote.accounts:
+each Claude Code config folder, each Codex home — an id, the agent, a suggested
+name; never a path, key or email). Its owner names and colours them, picks the
+default per agent and gives folders to the others in the console
+(`PUT /v1/machine-accounts/{machine}`, operate): what New session preselects.
+
 A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
 give a node a fallback agent, and may wait for its owner after its plan
 (`pause_after`; the console's continue is `POST /v1/machine-jobs/{job}/continue`,
@@ -78,6 +84,11 @@ KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": 
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
 MAX_PATH = 400
+# a heartbeat's accounts: "<agent>:<folder name>"; what the owner sets for them
+MAX_ACCOUNTS = 20
+MAX_ACCOUNT_NAME = 40
+MAX_ACCOUNT_FOLDERS = 100
+_ACCOUNT = re.compile(r"^(claude-code|codex):[A-Za-z0-9._-]{1,60}$")
 # a skill job's result, as stored with the job
 MAX_RESULT = 256_000
 _SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -305,6 +316,72 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
     return out
 
 
+def _accounts(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
+    """A heartbeat's accounts, as far as they are plain; None when it did not say."""
+    if not isinstance(value, list):
+        return None
+    out: list[dict[str, Any]] = []
+    for a in value[:MAX_ACCOUNTS]:
+        if not isinstance(a, dict) or not isinstance(a.get("id"), str) \
+                or not _ACCOUNT.match(a["id"]) or a.get("agent") != a["id"].split(":")[0] \
+                or a["id"] in {x["id"] for x in out}:
+            continue
+        name = a.get("name") if isinstance(a.get("name"), str) else ""
+        out.append({"id": a["id"], "agent": a["agent"],
+                    "name": name.strip()[:MAX_ACCOUNT_NAME] or a["id"].split(":", 1)[1],
+                    "standard": a.get("standard") is True})
+    return out
+
+
+def _folder(path: Any) -> str:  # noqa: ANN401 - request JSON
+    if not isinstance(path, str) or not 0 < len(path) <= MAX_PATH \
+            or not (path.startswith("/") or re.match(r"^[A-Za-z]:[\\/]", path)) \
+            or ".." in re.split(r"[\\/]", path) or any(ord(c) < 32 for c in path):
+        raise HTTPException(400, "a folder is an absolute path the machine reported")
+    return path
+
+
+def account_settings(body: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """What the owner set for a machine's accounts, checked against those it
+    reported: ``{"accounts": {id: {"name", "color"}}, "defaults": {agent: id},
+    "folders": [{"path", "account"}]}``."""
+    if not isinstance(body, dict):
+        raise HTTPException(400, "the settings are an object")
+    known = {a["id"]: a for a in machine.get("accounts") or []}
+    named: dict[str, dict[str, Any]] = {}
+    for aid, v in (body.get("accounts") or {}).items() if isinstance(body.get("accounts"),
+                                                                     dict) else ():
+        if aid not in known or not isinstance(v, dict):
+            raise HTTPException(400, "accounts are those the machine reported")
+        name, color = v.get("name"), v.get("color")
+        if name is not None and (not isinstance(name, str) or len(name) > MAX_ACCOUNT_NAME):
+            raise HTTPException(400, f"an account's name is at most {MAX_ACCOUNT_NAME} "
+                                     "characters")
+        if color is not None and (not isinstance(color, str)
+                                  or not re.fullmatch(r"#[0-9a-fA-F]{6}", color)):
+            raise HTTPException(400, "an account's colour is #rrggbb")
+        named[aid] = {k: x for k, x in (("name", (name or "").strip()), ("color", color)) if x}
+    defaults: dict[str, str] = {}
+    for agent, aid in (body.get("defaults") or {}).items() \
+            if isinstance(body.get("defaults"), dict) else ():
+        if agent not in AGENTS or aid not in known or known[aid]["agent"] != agent:
+            raise HTTPException(400, "a default is one of that agent's accounts")
+        defaults[agent] = aid
+    folders: list[dict[str, str]] = []
+    raw = body.get("folders") if isinstance(body.get("folders"), list) else []
+    if len(raw) > MAX_ACCOUNT_FOLDERS:
+        raise HTTPException(400, f"at most {MAX_ACCOUNT_FOLDERS} folders")
+    for f in raw:
+        if not isinstance(f, dict) or f.get("account") not in known:
+            raise HTTPException(400, "a folder goes to one of the machine's accounts")
+        path = _folder(f.get("path"))
+        agent = known[f["account"]]["agent"]
+        if any(x["path"] == path and known[x["account"]]["agent"] == agent for x in folders):
+            raise HTTPException(400, "a folder goes to one account of an agent")
+        folders.append({"path": path, "account": f["account"]})
+    return {"accounts": named, "defaults": defaults, "folders": folders}
+
+
 def _repo(spec: dict, machine: dict[str, Any], *, required: bool = True) -> dict[str, Any] | None:
     """The machine's repository the spec names: one of the paths it reported
     — or, where the job may run in the machine's default repository (the one
@@ -403,13 +480,14 @@ async def heartbeat(body: dict, request: Request) -> dict:
         else None
     caps = body.get("capabilities")
     caps = [c for c in CAPABILITIES if c in caps] if isinstance(caps, list) else None
+    accounts = _accounts(body.get("accounts"))
     p = getattr(request.state, "principal", None)
     now = _now()
     kept = await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
         agents=agents, ts=_iso(now), jobs=jobs, repos=repos, platform=platform,
-        capabilities=caps)
+        capabilities=caps, accounts=accounts)
     if not kept:
         # another owner's heartbeat registered it between the check above and now
         raise HTTPException(409, "this machine id is registered to someone else")
@@ -514,13 +592,27 @@ async def list_machines(request: Request) -> dict:
     owner = await _owner(request)
     cutoff = _iso(_now() - timedelta(seconds=ONLINE_SECONDS))
     machines = await request.app.state.store.list_machines()
-    # a machine's repository paths are its owner's to see
+    # a machine's repository paths, its accounts and its folders are its owner's to see
     return {"machines": [
         {**{k: v for k, v in m.items() if k not in ("owner", "key_id")},
          "repos": m["repos"] if m["owner"] == owner else [],
+         "accounts": m["accounts"] if m["owner"] == owner else [],
+         "account_settings": m["account_settings"] if m["owner"] == owner else {},
          "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner}
         for m in machines
     ]}
+
+
+@router.put("/v1/machine-accounts/{machine_id}")
+async def set_account_settings(machine_id: str, body: dict, request: Request) -> dict:
+    """The owner's names, colours, default and folders for a machine's accounts."""
+    store = request.app.state.store
+    machine = await store.get_machine(_plain_id(machine_id, "machine_id"))
+    if machine is None or machine["owner"] != await _owner(request):
+        raise HTTPException(404, "no such machine of yours")
+    value = account_settings(body, machine)
+    await store.set_machine_account_settings(machine_id, value)
+    return value
 
 
 @router.post("/v1/machine-jobs", status_code=201)

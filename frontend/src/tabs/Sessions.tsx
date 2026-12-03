@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, type MachineRepo, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
+  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
   RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
@@ -38,6 +38,7 @@ import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
 import { reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
+import { type Account, accountFor, accountsOf, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn } from "../theme";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -539,6 +540,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const phone = useOnPhone();
   const noRemote = useNoRemote(hosts);
   const onWindows = useWindowsMachines();
+  const mine = useMyMachines();
   // the laptop this browser runs on, when it is one: its Axor answers here
   const { local, where } = useLaptopHere(!phone);
   const profiles = useMemo(() => {
@@ -622,6 +624,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       )}
       {(hosts ?? []).map((h) => {
         const a = access(h);
+        const machine = mine.find((m) => m.machine_id === h.machine_id);
         const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
@@ -676,7 +679,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
               {!blocked && shown.map((s) => (
-                <SessionRow key={s.id} s={s} offline={!h.online}
+                <SessionRow key={s.id} s={s} offline={!h.online} account={sessionAccount(machine, s)}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
               ))}
@@ -742,6 +745,16 @@ export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile
   );
 }
 
+/** Which of the machine's accounts a session runs under (2+ of its agent's only). */
+export function AccountBadge({ account }: { account: Pick<Account, "label" | "color"> }) {
+  return (
+    <span data-testid="session-account" style={{ background: account.color, color: C.bg, borderRadius: 999,
+      padding: "0 7px", fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", fontWeight: 700 }}>
+      {account.label}
+    </span>
+  );
+}
+
 export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
   const loud = status === "waiting" || status === "permission";
@@ -754,8 +767,8 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
   );
 }
 
-function SessionRow({ s, offline, active, onOpen }: {
-  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void;
+function SessionRow({ s, offline, active, onOpen, account }: {
+  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account;
 }) {
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
@@ -771,7 +784,8 @@ function SessionRow({ s, offline, active, onOpen }: {
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
         <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[s.agent] ?? s.agent}</span>
-        <ProfileChip s={s} />
+        {account && <AccountBadge account={account} />}
+        {!(account && s.profile === IMPLICIT_PROFILE) && <ProfileChip s={s} />}
         {s.last_tool && (
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>· {s.last_tool}</span>
         )}
@@ -803,6 +817,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const [mode, setMode] = useState<"chat" | "terminal">("chat");
   const phone = useOnPhone();
   const windows = useWindowsMachines().has(machineId);
+  const machine = useMyMachines().find((m) => m.machine_id === machineId);
+  const account = session ? sessionAccount(machine, session) : undefined;
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
@@ -896,7 +912,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[session.agent] ?? session.agent}</span>
-          <ProfileChip s={session} />
+          {account && <AccountBadge account={account} />}
+          {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
             {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}
           </span>
@@ -1038,31 +1055,9 @@ function EventRow({ e }: { e: RemoteEvent }) {
 
 // ── new session ──────────────────────────────────────────────────────────────
 
-const DEFAULT_PROFILE = "";
 // the one profile of a machine with no profiles file (axor_wrap.remote.profiles.DEFAULT)
 const IMPLICIT_PROFILE = "default";
 const NEW_FOLDER = "\u0000new";
-
-interface KnownFolder { path: string; label: string }
-
-/** The folders a new session may start in on a machine: those its sessions
- *  worked in, latest first, then the repositories it reports; once each. */
-function knownFolders(sessions: RemoteSession[], repos: MachineRepo[]): KnownFolder[] {
-  // C:\a\b, c:/a/b/ and C:\A\B are one folder on Windows
-  const key = (p: string) => {
-    const k = p.replace(/[\\/]+$/, "").replace(/\\/g, "/");
-    return /^[A-Za-z]:/.test(k) ? k.toLowerCase() : k;
-  };
-  const named = new Map(repos.map((r) => [key(r.path), r.label]));
-  const out = new Map<string, KnownFolder>();
-  const add = (path: string) => {
-    const k = key(path);
-    if (path && !out.has(k)) out.set(k, { path, label: named.get(k) || basename(path) });
-  };
-  for (const s of [...sessions].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))) add(s.cwd);
-  for (const r of repos) add(r.path);
-  return [...out.values()];
-}
 
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
@@ -1073,7 +1068,7 @@ function NewSession({ hosts, send, access }: {
   const [agent, setAgent] = useState<RemoteAgent>("claude-code");
   const [folder, setFolder] = useState("");         // "": the latest one
   const [folderName, setFolderName] = useState("");
-  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [accountPick, setAccountPick] = useState<string | null>(null);   // null: as the settings say
   const [prompt, setPrompt] = useState("");
   const [terminal, setTerminal] = useState("");     // "" = the machine decides
   const [busy, setBusy] = useState(false);
@@ -1089,7 +1084,9 @@ function NewSession({ hosts, send, access }: {
     }
   }), [sent]);
   // a refusal stays until the form is changed (or closed)
-  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, profile, prompt, terminal]);
+  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal]);
+  // another machine, agent or folder: the account follows the settings again
+  useEffect(() => setAccountPick(null), [machineId, agent, folder]);
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
@@ -1099,10 +1096,10 @@ function NewSession({ hosts, send, access }: {
   const where = (folder === NEW_FOLDER || (!folder && folders.length === 0)) ? NEW_FOLDER
     : folders.find((f) => f.path === folder)?.path ?? folders[0]?.path ?? NEW_FOLDER;
   const folderWrong = where === NEW_FOLDER ? folderNameProblem(folderName) : null;
-  // the machine's own profiles; "default" is the option every machine has
-  const profiles = useMemo(() => [...new Set((chosen?.sessions ?? []).map((s) => s.profile)
-    .filter((p): p is string => !!p && p !== IMPLICIT_PROFILE))], [chosen]);
-  const asProfile = profiles.includes(profile) ? profile : DEFAULT_PROFILE;
+  // the machine's accounts of this agent: the folder's (Settings → machines), else the default
+  const accounts = accountsOf(machine, agent);
+  const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where);
+  const account = accounts.find((a) => a.id === accountPick) ?? ruled.account;
   // one terminal is no choice
   const terminals = chosen?.terminals ?? [];
   const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
@@ -1114,7 +1111,8 @@ function NewSession({ hosts, send, access }: {
     setBusy(true);
     const ok = await send(chosen.machine_id, {
       type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
-      prompt: prompt.trim(), profile: asProfile || null, terminal: asTerminal,
+      prompt: prompt.trim(), profile: null, terminal: asTerminal,
+      ...(account ? { account: account.id } : {}),
     });
     setBusy(false);
     if (ok) {
@@ -1189,15 +1187,31 @@ function NewSession({ hosts, send, access }: {
               </>
             )}
           </div>
-          {profiles.length > 0 && (
-            <label style={row}>
-              <span style={label}>PROFILE</span>
-              <select value={asProfile} onChange={(e) => setProfile(e.target.value)} style={field}
-                data-testid="new-session-profile">
-                <option value={DEFAULT_PROFILE}>{IMPLICIT_PROFILE}</option>
-                {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </label>
+          {accounts.length > 1 && account && (
+            <div style={row}>
+              <span style={label}>ACCOUNT</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="account"
+                data-testid="new-session-accounts">
+                {accounts.map((a) => (
+                  <button key={a.id} role="radio" aria-checked={a.id === account.id} onClick={() => setAccountPick(a.id)}
+                    data-testid="new-session-account" style={chip(a.id === account.id, a.color)}>
+                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
+                      background: a.color }} />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+              <span data-testid="new-session-account-why"
+                style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                {account.id === ruled.account?.id ? ruled.why : `chosen for this session — ${ruled.why}`}
+                {" · "}
+                <button onClick={() => navigate("settings", { tab: "machines" })} data-testid="new-session-account-settings"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                    fontFamily: MONO, fontSize: 10.5 }}>
+                  settings
+                </button>
+              </span>
+            </div>
           )}
           {terminals.length > 1 && (
             <label style={row}>

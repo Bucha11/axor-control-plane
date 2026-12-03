@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
-from axor_backend.routers.machines_api import _owner, new_folder_name
+from axor_backend.routers.machines_api import _ACCOUNT, _owner, new_folder_name
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/remote", tags=["remote"])
@@ -160,6 +160,9 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "profile": _str(raw.get("profile"), 80) or None,
         "profile_color": color if isinstance(color, str) and
         re.fullmatch(r"#[0-9a-fA-F]{3,8}", color) else None,
+        # the machine's account it runs under (machines_api: accounts), or null
+        "account": raw["account"] if isinstance(raw.get("account"), str)
+        and _ACCOUNT.match(raw["account"]) else None,
         "status": raw.get("status") if raw.get("status") in STATUSES else "unknown",
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
@@ -328,12 +331,17 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         profile = body.get("profile")
         if profile is not None and (not isinstance(profile, str) or len(profile) > 80):
             raise HTTPException(400, "profile is a profile name or null")
+        account = body.get("account")
+        if account not in (None, "") and (not isinstance(account, str)
+                                          or not _ACCOUNT.match(account)):
+            raise HTTPException(400, "account is one of the machine's account ids, or null")
         terminal = body.get("terminal")
         if terminal is not None and (not isinstance(terminal, str)
                                      or not _TERMINAL.match(terminal)):
             raise HTTPException(400, "terminal is a terminal name the host offered, or null")
         return {"type": "spawn", "agent": agent, **where, "prompt": prompt,
-                "profile": profile or None, "terminal": terminal or None}
+                "profile": profile or None, "account": account or None,
+                "terminal": terminal or None}
     session = body.get("session")
     if not isinstance(session, str) or not _ID.match(session):
         raise HTTPException(400, "the command names its `session`")

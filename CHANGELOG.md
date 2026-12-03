@@ -7,6 +7,16 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Added
+- **A laptop's accounts, chosen per session.** A laptop's Claude Code and Codex
+  accounts (each config folder: `~/.claude`, `~/.claude-work`, …) come with its
+  heartbeat (axor-wrap 0.5.5). Settings → machines names and colours them,
+  picks the default and gives folders (and so their subfolders) to the others;
+  New session offers them as chips in place of the Profile select,
+  preselected by the folder or the default, and the sealed `spawn` carries the
+  chosen `account`. Each session wears its account in the list and the
+  session. Migration 0046.
+
 ### Changed
 - **New session: nothing to type but the prompt.** The folder is picked from
   the laptop's own: the folders of its recent sessions (latest first, chosen)

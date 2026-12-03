@@ -33,6 +33,7 @@ import { localDate, localTime } from "../time";
 import { SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "../components/SetupCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
+import MachineAccounts from "../components/MachineAccounts";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -1347,7 +1348,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const prod = !journey || menuAll || journey !== "coding";
   const coding = !journey || menuAll || journey !== "production";
   const tabs: [SettingsTab, string][] = [
-    ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"], ["alerts", "alerts"],
+    ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"],
+    ...(coding ? [["machines", "machines"]] as [SettingsTab, string][] : []),
+    ["alerts", "alerts"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
     ["learn", "learn"],
@@ -1796,6 +1799,12 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
+      {active === "machines" && (
+        <Section title="ACCOUNTS · which one a new session starts with">
+          <MachineAccounts />
+        </Section>
+      )}
+
       {active === "learn" && (
         <Section title="LEARN">
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1835,7 +1844,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "alerts" | "security" | "audit" | "learn" | "operator";
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "alerts" | "security" | "audit" | "learn"
+  | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
