@@ -34,7 +34,14 @@ them.
 `axor-wrap daemon` runs for the whole machine, so its heartbeat also lists the
 repositories it knows and their skills. A job that works in one names it by
 the path the machine reported, and a skill job one of that repository's
-skills: checked against the report, so no path comes from the browser.
+skills: checked against the report, so no path comes from the browser. A
+tree may instead ask for a new folder by its name (`new_folder`), which the
+laptop makes under its projects folder.
+
+A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
+give a node a fallback agent, and may wait for its owner after its plan
+(`pause_after`; the console's continue is `POST /v1/machine-jobs/{job}/continue`,
+which the laptop hears on its next progress report).
 """
 from __future__ import annotations
 
@@ -59,7 +66,8 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
-# what a machine may offer beyond jobs
+# what a machine may offer beyond jobs: remote sessions; trees with recipes
+# (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1)
 CAPABILITIES = ("remote_sessions",)
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
@@ -81,8 +89,18 @@ MAX_NODES = 8
 MAX_COUNT = 8
 _NODE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
-NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt")
+NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt",
+             "fallback", "fallback_model")
 OUTS = ("text", "plan", "findings")
+# a new folder's name, as axor_wrap.folders makes it on any system
+_FOLDER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$")
+_DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
+            *(f"lpt{i}" for i in range(1, 10))}
+# a progress report's words for the console: a tree waiting after its plan,
+# and lines about the run (a node taken over by its fallback)
+MAX_PLAN = 4000
+MAX_NOTES = 10
+MAX_NOTE = 300
 
 
 def _now() -> datetime:
@@ -166,11 +184,13 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
     """An axor.tree.yaml as data — what parse_tree takes — checked here, and
     no more of it than the UI builds: no `command` (a node is Claude Code or
     Codex, never a program of the queuer's choosing), no timeouts. With a
-    machine, it may name one of its repositories (`repo`, which the worker
-    takes off before parse_tree sees the tree)."""
+    machine, it may name one of its repositories (`repo`) or a new folder
+    (`new_folder`), which the worker takes off before parse_tree sees the
+    tree, and the plan node it waits after (`pause_after`)."""
     if not isinstance(spec, dict):
         raise HTTPException(400, "spec must be an object")
-    unknown = sorted(set(spec) - {"task", "nodes", *(("repo",) if machine else ())})
+    extra = ("repo", "new_folder", "pause_after") if machine else ()
+    unknown = sorted(set(spec) - {"task", "nodes", *extra})
     if unknown:
         raise HTTPException(400, f"a tree has a task and nodes, not {', '.join(unknown)}")
     task = _text(spec.get("task"), "task")
@@ -223,11 +243,38 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             out["shard"] = node["shard"]
         if "prompt" in node:
             out["prompt"] = _text(node["prompt"], f"node {name!r}'s prompt", required=False)
+        if node.get("fallback") not in (None, ""):
+            if node["fallback"] not in AGENTS or node["fallback"] == out["agent"]:
+                raise HTTPException(400, f"node {name!r}: a fallback is the other agent")
+            out["fallback"] = node["fallback"]
+        if node.get("fallback_model") not in (None, ""):
+            if "fallback" not in out or not isinstance(node["fallback_model"], str) \
+                    or not _MODEL.match(node["fallback_model"]):
+                raise HTTPException(400, f"node {name!r}: fallback_model is a plain name, "
+                                         "with a fallback")
+            out["fallback_model"] = node["fallback_model"]
         nodes[name] = out
     tree: dict[str, Any] = {"task": task, "nodes": nodes}
-    repo = _repo(spec, machine, required=False) if machine else None
+    if machine is None:
+        return tree
+    folder = spec.get("new_folder")
+    if folder not in (None, ""):
+        if spec.get("repo") not in (None, "", "."):
+            raise HTTPException(400, "a tree runs in a repository or a new folder, not both")
+        if not isinstance(folder, str) or not _FOLDER.match(folder) or ".." in folder \
+                or folder.split(".")[0].strip().lower() in _DEVICES:
+            raise HTTPException(400, "new_folder is a folder's name: letters, digits, "
+                                     "spaces, . _ and -, at most 64")
+        tree["new_folder"] = folder
+    repo = _repo(spec, machine, required=False)
     if repo is not None:
         tree["repo"] = repo["path"]
+    pause = spec.get("pause_after")
+    if pause not in (None, ""):
+        if pause not in nodes or nodes[pause].get("out") != "plan":
+            raise HTTPException(400, "pause_after names a node of the tree that answers "
+                                     "with a plan")
+        tree["pause_after"] = pause
     return tree
 
 
@@ -402,15 +449,30 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
     store = request.app.state.store
     now = _now()
     report = body.get("progress") if isinstance(body.get("progress"), dict) else {}
+    kept = {k: report[k] for k in ("done", "total", "solved", "current", "tree_run")
+            if k in report and (k != "tree_run" or _ID.match(str(report[k])))}
+    if isinstance(report.get("waiting"), str) and _NODE_NAME.match(report["waiting"]):
+        kept["waiting"] = report["waiting"]
+        kept["plan"] = str(report.get("plan") or "")[:MAX_PLAN]
+    if isinstance(report.get("notes"), list):
+        kept["notes"] = [str(n)[:MAX_NOTE] for n in report["notes"][-MAX_NOTES:]]
     ok = await store.report_machine_job(
-        job_id, machine_id=machine_id,
-        progress={k: report[k] for k in ("done", "total", "solved", "current", "tree_run")
-                  if k in report and (k != "tree_run" or _ID.match(str(report[k])))},
+        job_id, machine_id=machine_id, progress=kept,
         lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now))
     if not ok:
         raise HTTPException(409, "this job is not running on this machine")
     job = await store.get_machine_job(job_id)
-    return {"cancel_requested": bool(job and job["cancel_requested"])}
+    answer = {"cancel_requested": bool(job and job["cancel_requested"])}
+    if "waiting" in kept:
+        answer["continue_requested"] = bool(await store.get_setting(_go_key(job_id)))
+    return answer
+
+
+def _go_key(job_id: str) -> str:
+    """Where the owner's "continue" for a tree waiting after its plan is kept
+    (the settings KV, one entry per job: written by the console, read by the
+    laptop's progress — never lost to a progress report written over it)."""
+    return f"job-go:{job_id}"
 
 
 @router.post("/v1/machines/{machine_id}/jobs/{job_id}/complete")
@@ -476,7 +538,14 @@ async def queue_job(body: dict, request: Request) -> dict:
     if kind == "skill_eval":
         spec = _skill_eval_spec(raw, machine)
     elif kind == "tree_run":
+        recipe = raw.get("recipe") if isinstance(raw, dict) else None
+        if isinstance(raw, dict):
+            raw = {k: v for k, v in raw.items() if k != "recipe"}
         spec = _tree_run_spec(raw, machine)
+        if recipe is not None:
+            from axor_backend.routers.recipes_api import recipe_label
+
+            spec["recipe"] = await recipe_label(request, recipe, spec["nodes"], spec["task"])
     elif kind == "setup_health":
         spec = _setup_health_spec(raw, machine)
     else:
@@ -506,6 +575,22 @@ async def get_job(job_id: str, request: Request) -> dict:
     if job is None:
         raise HTTPException(404, "no such job")
     return _view(job)
+
+
+@router.post("/v1/machine-jobs/{job_id}/continue")
+async def continue_job(job_id: str, request: Request) -> dict:
+    """The owner's go for a tree waiting after its plan ("ask me after the
+    plan"): the laptop hears it on its next progress report. Stop is cancel."""
+    store = request.app.state.store
+    job = await store.get_machine_job(job_id)
+    if job is None:
+        raise HTTPException(404, "no such job")
+    if job["owner"] != await _owner(request):
+        raise HTTPException(403, "only the job's owner continues it")
+    if job["state"] != "running" or not job["progress"].get("waiting"):
+        raise HTTPException(409, "this job is not waiting for you")
+    await store.set_setting(_go_key(job_id), True)
+    return {"job_id": job_id, "continues": "now"}
 
 
 @router.post("/v1/machine-jobs/{job_id}/cancel")

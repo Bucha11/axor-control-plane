@@ -151,6 +151,14 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/machine-jobs"): "read",
     ("GET", "/v1/machine-jobs/{job_id}"): "read",
     ("POST", "/v1/machine-jobs/{job_id}/cancel"): "operate",
+    # ...and continuing a tree that waits for you after its plan
+    ("POST", "/v1/machine-jobs/{job_id}/continue"): "operate",
+    # tree recipes: listed and "auto"'s pick are reads; the workspace's own
+    # are saved and deleted by an operator
+    ("GET", "/v1/tree-recipes"): "read",
+    ("POST", "/v1/tree-recipes/pick"): "read",
+    ("POST", "/v1/tree-recipes"): "operate",
+    ("DELETE", "/v1/tree-recipes/{recipe_id}"): "operate",
     ("POST", "/v1/mcp/snapshots"): "ingest",
     ("GET", "/v1/mcp/servers"): "read",
     ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",

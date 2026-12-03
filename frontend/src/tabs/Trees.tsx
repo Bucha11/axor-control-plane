@@ -17,6 +17,7 @@ import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
+import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -43,6 +44,9 @@ export default function TreeView({ treeRun }: { treeRun: string }) {
     refetchInterval: live ? LIVE_MS : IDLE_MS,
   });
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: live ? LIVE_MS : IDLE_MS });
+  // the job that runs this tree on a laptop, when it was queued from the console:
+  // its recipe, a node taken over by its fallback, the plan it waits on
+  const job = (useMachineJobs().data?.jobs ?? []).find((j) => j.kind === "tree_run" && j.progress.tree_run === treeRun);
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const locked = ent.data?.locked_trees[treeRun];
   const folded = useApp((s) => s.planNoticesFolded);
@@ -105,6 +109,11 @@ export default function TreeView({ treeRun }: { treeRun: string }) {
             paused={self.desired?.state.paused === true} stopping={self.desired?.state.stopped === true} />
         )}
       </div>
+      {job && (
+        <div data-testid="tree-run-job" className="flex flex-col gap-1" style={{ marginBottom: 14 }}>
+          <TreeJobDetail job={job} />
+        </div>
+      )}
       {example && <ExampleIntro tree={t} onLight={light} />}
       {locked && (
         <div data-testid="tree-plan-lock" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7,
@@ -277,6 +286,11 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
                 </Tooltip>
               )}
               {r.reason && <span style={{ color: C.red }} title={r.reason}>{r.reason.slice(0, 60)}</span>}
+              {r.fallback && (
+                <span data-testid={`tree-run-fallback-${name}-${r.index}`} style={{ color: C.amber, overflowWrap: "anywhere" }}>
+                  {r.fallback}
+                </span>
+              )}
             </div>
           );
         })}
