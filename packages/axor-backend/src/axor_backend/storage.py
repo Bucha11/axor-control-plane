@@ -37,6 +37,8 @@ from sqlalchemy import (
 from sqlalchemy import false as sa_false
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -1713,7 +1715,16 @@ class Store:
                              jobs: list[str] | None = None,
                              repos: list[dict[str, Any]] | None = None,
                              platform: str | None = None,
-                             capabilities: list[str] | None = None) -> None:
+                             capabilities: list[str] | None = None) -> bool:
+        """One heartbeat, kept: False when the machine id is another owner's.
+
+        One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
+        heartbeats come from its worker and its sessions host at once, and an
+        UPDATE-then-INSERT let both find no row and both insert — the second a
+        UniqueViolation on machines_pkey, an HTTP 500 that took the laptop's
+        daemon down with it. The owner check rides on the same statement, so
+        no heartbeat can take over another person's machine between a read
+        and the write either."""
         org = current_org_id()
         values = dict(owner=owner, key_id=key_id, host=host[:120], repo_label=repo_label[:200],
                       agents=json.dumps(agents), last_seen=ts,
@@ -1722,11 +1733,14 @@ class Store:
                       platform=platform[:20] if platform else None,
                       capabilities=None if capabilities is None else json.dumps(capabilities))
         async with self.engine.begin() as conn:
-            done = await conn.execute(machines.update().where(
-                machines.c.org_id == org, machines.c.machine_id == machine_id).values(**values))
-            if not done.rowcount:
-                await conn.execute(machines.insert().values(
-                    org_id=org, machine_id=machine_id, **values))
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[machines.c.org_id, machines.c.machine_id],
+                set_={k: stmt.excluded[k] for k in values},
+                where=machines.c.owner == stmt.excluded.owner)
+            done = await conn.execute(stmt)
+        return bool(done.rowcount)
 
     @staticmethod
     def _machine(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row

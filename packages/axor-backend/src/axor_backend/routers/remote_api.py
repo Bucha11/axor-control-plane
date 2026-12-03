@@ -98,8 +98,11 @@ async def _own(request: Request, machine_id: str) -> tuple[str, str]:
     who = await _who(request)
     machine = await request.app.state.store.get_machine(machine_id)
     if machine is None or machine["owner"] != who[1]:
-        raise HTTPException(404, "no such machine for this account — start "
-                                 "`axor-wrap host` on it first")
+        # said on a phone that scans a laptop's code: most often the laptop
+        # was connected with a key from another workspace
+        raise HTTPException(404, "no such machine for this account in this workspace — "
+                                 "if the laptop was connected with a key from another "
+                                 "workspace, reconnect it here (Connect)")
     return who
 
 

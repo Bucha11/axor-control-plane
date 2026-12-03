@@ -309,7 +309,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await expect(page.getByTestId("host-unpaired")).toHaveCount(0);        // nothing offered to pair
   });
 
-  test("a Windows laptop that offers sessions is a host like any other; pairing it is said for PowerShell", async ({ page }) => {
+  test("a Windows laptop that offers sessions is a host like any other; pairing it is said with no command", async ({ page }) => {
     const host = (id: string, name: string) => ({ machine_id: id, host: name, online: true,
       last_seen: new Date().toISOString(), terminals: [], sealed: true, devices: [], sessions: [] });
     await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host("h-win", "WIN-DESK"), host("h-lin", "devbox")] } }));
@@ -321,11 +321,12 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       machine("h-win", "WIN-DESK", "windows"), machine("h-lin", "devbox", "linux")] } }));
     await page.goto("/#/sessions");
     const win = page.getByTestId("sessions-host-h-win");
-    await expect(win.getByTestId("host-unpaired")).toContainText("on the laptop, in PowerShell: axor-wrap host pair");
+    await expect(win.getByTestId("host-unpaired")).toContainText("on the laptop, open Sessions and press Pair a phone");
+    await expect(win.getByTestId("host-unpaired")).not.toContainText("axor-wrap");
     await expect(page.getByTestId("sessions-no-remote-h-win")).toHaveCount(0);
     const lin = page.getByTestId("sessions-host-h-lin").getByTestId("host-unpaired");
-    await expect(lin).toContainText("on the laptop: axor-wrap host pair");
-    await expect(lin).not.toContainText("PowerShell");
+    await expect(lin).toContainText("on the laptop, open Sessions and press Pair a phone");
+    await expect(lin).not.toContainText("axor-wrap");
   });
 
   test("on a paired Windows laptop: any terminal starts a session to type into, and its console window to open one in", async ({ page }) => {
