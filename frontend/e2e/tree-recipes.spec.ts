@@ -11,7 +11,7 @@ import { BACKEND, goHash } from "./helpers";
 const NOW = new Date().toISOString();
 const LAPTOP = { machine_id: "m-win", host: "ada-pc", repo_label: "", agents: ["claude-code", "codex"],
                  last_seen: NOW, online: true, yours: true, jobs: ["skill_eval", "tree_run"],
-                 platform: "windows", capabilities: ["remote_sessions", "tree_recipes"], repos: [] };
+                 platform: "windows", capabilities: ["remote_sessions"], repos: [] };
 
 function job(over: Record<string, unknown>) {
   return { job_id: "job-r1", machine_id: "m-win", created_by: "ada@acme.io", kind: "tree_run",
@@ -125,15 +125,6 @@ test("customize opens on the recipe's nodes; a changed tree is saved as a team r
     await expect(page.getByTestId(`tree-recipe-${id}`)).toHaveCount(0);
     await expect(page.getByTestId("tree-recipe-auto")).toHaveAttribute("aria-checked", "true");
   });
-
-test("a laptop with an older axor-wrap: no new folder or waiting offered, and the update said", async ({ page }) => {
-  const old = { ...LAPTOP, repo_label: "acme/api", capabilities: ["remote_sessions"] };
-  await stub(page, [old]);
-  await goHash(page, "govern?build=1");
-  await expect(page.getByTestId("tree-update-note")).toContainText("uv tool install --upgrade 'axor-wrap[plane]'");
-  await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["the folder axor-wrap was connected in"]);
-  await expect(page.getByTestId("tree-ask-after-plan")).toBeDisabled();
-});
 
 test("a run that waits after its plan is continued — or stopped — from the console, on its tree's page too",
   async ({ page }) => {

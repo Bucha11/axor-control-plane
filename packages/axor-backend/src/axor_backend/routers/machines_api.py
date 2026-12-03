@@ -41,13 +41,7 @@ laptop makes under its projects folder.
 A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
 give a node a fallback agent, and may wait for its owner after its plan
 (`pause_after`; the console's continue is `POST /v1/machine-jobs/{job}/continue`,
-which the laptop hears on its next progress report). A laptop that does not
-say `tree_recipes` among its capabilities (axor-wrap before 0.5.1) gets the
-tree without fallbacks — it would refuse the key — and is not handed a new
-folder or a wait it cannot do: the queuer is told to update it.
-
-A job's error reaches the console as the laptop said it, as one sentence: an
-older axor-wrap's "ValueError: …" loses the exception's name.
+which the laptop hears on its next progress report).
 """
 from __future__ import annotations
 
@@ -74,7 +68,7 @@ MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1)
-CAPABILITIES = ("remote_sessions", "tree_recipes")
+CAPABILITIES = ("remote_sessions",)
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
@@ -282,42 +276,6 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
                                      "with a plan")
         tree["pause_after"] = pause
     return tree
-
-
-def _for_laptop(tree: dict[str, Any], machine: dict[str, Any]) -> dict[str, Any]:
-    """The tree as the machine's axor-wrap takes it. One from before recipes
-    (it does not say `tree_recipes`) refuses a node's fallback: left out. A
-    new folder or a wait after the plan it cannot do: refused, with the update."""
-    if "tree_recipes" in (machine.get("capabilities") or []):
-        return tree
-    asks = [w for k, w in (("new_folder", "new folders"),
-                           ("pause_after", "waiting after the plan")) if k in tree]
-    if asks:
-        raise HTTPException(409, f"that laptop's axor-wrap is older than {' and '.join(asks)} "
-                                 f"— update it there: {UPDATE}")
-    nodes = {name: {k: v for k, v in node.items() if k not in ("fallback", "fallback_model")}
-             for name, node in tree["nodes"].items()}
-    return {**tree, "nodes": nodes}
-
-
-_EXCEPTION = re.compile(r"^(?:[A-Za-z_][\w.]*\.)?[A-Z]\w*(?:Error|Exception|Exit): ")
-
-
-def _in_words(error: str) -> str:
-    """A job's error as the console shows it: one plain sentence. axor-wrap
-    0.5.1 says it so; an older one sent "ValueError: …" (and the job that
-    named no folder on a laptop that has no default one said it so)."""
-    text = " ".join(str(error or "").split())
-    if not text:
-        return ""
-    if "names no repository" in text and "no default one" in text:
-        return ("The job named no folder, and this laptop has no default one — pick a folder "
-                "under Where (or New folder) and run it again")
-    stripped = _EXCEPTION.sub("", text)
-    if stripped != text:
-        return f"The job stopped on the laptop: {stripped} — run it again; if it stops the " \
-               f"same way, update axor-wrap there ({UPDATE})."
-    return text
 
 
 def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
@@ -537,7 +495,7 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
         progress = {**(job or {}).get("progress", {}), "result": _result(body["result"])}
     ok = await request.app.state.store.finish_machine_job(
         job_id, machine_id=machine_id, state=state, eval_id=eval_id,
-        error=_in_words(str(body.get("error") or "")), ts=_iso(_now()), progress=progress)
+        error=str(body.get("error") or ""), ts=_iso(_now()), progress=progress)
     if not ok:
         raise HTTPException(409, "this job is not running on this machine")
     return {"job_id": job_id, "state": state}
@@ -583,7 +541,7 @@ async def queue_job(body: dict, request: Request) -> dict:
         recipe = raw.get("recipe") if isinstance(raw, dict) else None
         if isinstance(raw, dict):
             raw = {k: v for k, v in raw.items() if k != "recipe"}
-        spec = _for_laptop(_tree_run_spec(raw, machine), machine)
+        spec = _tree_run_spec(raw, machine)
         if recipe is not None:
             from axor_backend.routers.recipes_api import recipe_label
 

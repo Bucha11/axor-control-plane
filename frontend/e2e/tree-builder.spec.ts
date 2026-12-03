@@ -14,7 +14,6 @@ const PRESET_YAML = readFileSync(new URL("tree-preset.yaml", FIXTURES), "utf8");
 
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code", "codex"],
                last_seen: new Date().toISOString(), online: true, yours: true, jobs: ["skill_eval", "tree_run"],
-               capabilities: ["remote_sessions", "tree_recipes"],
                repos: [{ path: "/home/ada/src/api", label: "acme/api", skills: [] },
                        { path: "/home/ada/src/web", label: "acme/web", skills: [] }] };
 const MACHINES = [

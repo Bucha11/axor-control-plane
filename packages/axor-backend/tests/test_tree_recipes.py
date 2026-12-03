@@ -1,6 +1,6 @@
 """Tree recipes: New tree run's short list, "auto", a workspace's own recipes,
 and the tree job they make — a fallback agent, a new folder, waiting for its
-owner after the plan, an older laptop told to update, errors in words."""
+owner after the plan."""
 from __future__ import annotations
 
 import httpx
@@ -17,12 +17,12 @@ NEW = ["skill_eval", "tree_run"]
 REPOS = [{"path": "/home/ada/src/api", "label": "acme/api", "skills": []}]
 
 
-async def _laptop(client: httpx.AsyncClient, key: dict, *, recipes: bool = True,  # noqa: F811
+async def _laptop(client: httpx.AsyncClient, key: dict, *,  # noqa: F811
                   repos: list | None = None) -> None:
     r = await client.post("/v1/machines/heartbeat", headers=key, json={
         "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code", "codex"],
         "jobs": NEW, "repos": REPOS if repos is None else repos, "platform": "windows",
-        "capabilities": ["remote_sessions", *(["tree_recipes"] if recipes else [])]})
+        "capabilities": ["remote_sessions"]})
     assert r.status_code == 200, r.text
 
 
@@ -217,24 +217,6 @@ async def test_the_laptop_hears_continue_after_the_plan_and_stop_is_cancel(
     assert answer == {"cancel_requested": False}
 
 
-async def test_an_older_laptop_gets_a_tree_it_understands_or_is_told_to_update(
-        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
-    """axor-wrap 0.5.0 refuses a node's unknown key: no fallback for it. A new
-    folder or a wait it cannot do: refused, with the one command that updates it."""
-    me, key = await _developer(client, priv, "ada")
-    await _laptop(client, key, recipes=False)
-    nodes = _recipe("claude-builds-codex-reviews")["nodes"]
-    r = await _queue(client, me, {"task": "t", "nodes": nodes, "recipe": "auto",
-                                  "repo": REPOS[0]["path"]})
-    assert r.status_code == 201, r.text
-    assert all("fallback" not in n for n in r.json()["spec"]["nodes"].values())
-    for extra, words in (({"new_folder": "app"}, "new folders"),
-                         ({"pause_after": "plan"}, "waiting after the plan")):
-        r = await _queue(client, me, {"task": "t", "nodes": nodes, **extra})
-        assert r.status_code == 409, r.text
-        assert words in r.json()["detail"] and "uv tool install --upgrade" in r.json()["detail"]
-
-
 @pytest.mark.parametrize("extra,why", [
     ({"new_folder": "../etc"}, "new_folder is a folder's name"),
     ({"new_folder": "a/b"}, "new_folder is a folder's name"),
@@ -254,42 +236,3 @@ async def test_a_recipe_job_the_laptop_could_not_run_is_refused(
     nodes = _recipe("plan-build-review")["nodes"]
     r = await _queue(client, me, {"task": "t", "nodes": nodes, **extra})
     assert r.status_code == 400 and why in r.json()["detail"], r.text
-
-
-async def test_a_failure_from_an_older_laptop_reaches_the_console_in_words(
-        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
-    """The job that failed for real: "ValueError: the job names no repository,
-    and this machine has no default one (`axor-wrap connect` was not run in one)"."""
-    me, key = await _developer(client, priv, "ada")
-    await _laptop(client, key, recipes=False, repos=[])
-    nodes = {"build": {"agent": "claude-code"}}
-    errors = {}
-    for raw in ("ValueError: the job names no repository, and this machine has no default "
-                "one (`axor-wrap connect` was not run in one)",
-                "KeyError: 'nodes'",
-                "Codex is not installed on this laptop — install it, then run the check again"):
-        job = (await _queue(client, me, {"task": "t", "nodes": nodes})).json()
-        base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
-        await client.post(f"{base}/claim", headers=key)
-        await client.post(f"{base}/complete", headers=key, json={"state": "failed", "error": raw})
-        errors[raw[:8]] = (await client.get(f"/v1/machine-jobs/{job['job_id']}",
-                                            headers=me)).json()["error"]
-    assert errors["ValueErr"] == ("The job named no folder, and this laptop has no default one "
-                                  "— pick a folder under Where (or New folder) and run it again")
-    assert errors["KeyError"].startswith("The job stopped on the laptop: 'nodes' — run it again")
-    assert errors["Codex is"].startswith("Codex is not installed")
-
-
-def test_what_a_recipe_queues_the_laptop_parses() -> None:
-    """Every built-in recipe, as the plane queues it, is a tree axor-wrap runs."""
-    import dataclasses
-
-    tree = pytest.importorskip("axor_wrap.agents.tree")
-    from axor_backend.routers.machines_api import _tree_run_spec
-
-    if "fallback" not in {f.name for f in dataclasses.fields(tree.NodeSpec)}:
-        pytest.skip("the axor-wrap installed here is older than fallbacks (0.5.1)")
-    for recipe in BUILTIN:
-        spec = _tree_run_spec({"task": "t", "nodes": recipe["nodes"]})
-        parsed = tree.parse_tree(spec)
-        assert all(n.fallback for n in parsed.nodes)

@@ -42,7 +42,6 @@ const DEVICES = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const OUT_LABEL: Record<Out, string> = { text: "the work", plan: "a plan", findings: "findings" };
 const AUTO = "auto";
 const NEW = "\u0000new";
-const UPDATE = "uv tool install --upgrade 'axor-wrap[plane]'";
 
 const row = (over: Partial<Row>): Row => ({
   name: "impl", agent: "claude-code", model: "", other: false, count: "1", access: "write", out: "text",
@@ -207,9 +206,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   };
 
   // where: one of the laptop's folders, or a new one it makes; with none known, a new one
-  const recipesOk = !!machine?.capabilities?.includes("tree_recipes");
   const repos = machine?.repos ?? [];
-  const where = recipesOk && (folder === NEW || (!folder && repos.length === 0)) ? NEW
+  const where = (folder === NEW || (!folder && repos.length === 0)) ? NEW
     : repos.find((r) => r.path === folder)?.path ?? repos[0]?.path ?? "";
   const planNode = effective.find((r) => r.out === "plan")?.name;
 
@@ -224,7 +222,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const queued = (): TreeRunSpec => ({
     ...spec, recipe: recipeId,
     ...(where === NEW ? { new_folder: folderName } : where ? { repo: where } : {}),
-    ...(askAfterPlan && planNode && recipesOk ? { pause_after: planNode } : {}),
+    ...(askAfterPlan && planNode ? { pause_after: planNode } : {}),
   });
   const queue = useMutation({
     mutationFn: () => api.queueTreeRun(machine!.machine_id, queued()),
@@ -304,8 +302,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           <select data-testid="tree-folder" aria-label="folder" value={where} style={{ ...input, width: "auto", maxWidth: "100%" }}
             onChange={(e) => setFolder(e.target.value)}>
             {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
-            {!repos.length && !recipesOk && <option value="">the folder axor-wrap was connected in</option>}
-            {recipesOk && <option value={NEW}>new folder…</option>}
+            <option value={NEW}>new folder…</option>
           </select>
           {where === NEW && (
             <input data-testid="tree-folder-name" value={folderName} placeholder="my-app" aria-label="new folder's name"
@@ -319,16 +316,10 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           )}
         </div>
       )}
-      {machine && !recipesOk && (
-        <div data-testid="tree-update-note" style={{ ...small, marginTop: 6, lineHeight: 1.6 }}>
-          {machine.host || "this laptop"}'s axor-wrap runs no new folders, fallbacks or waiting after the plan yet —
-          update it there: <span style={{ color: C.mut }}>{UPDATE}</span>
-        </div>
-      )}
 
       <label className="flex items-center gap-2" style={{ ...small, marginTop: 12, color: C.mut, cursor: "pointer" }}>
-        <input type="checkbox" data-testid="tree-ask-after-plan" checked={askAfterPlan && !!planNode && recipesOk}
-          disabled={!planNode || !recipesOk} onChange={(e) => setAskAfterPlan(e.target.checked)} />
+        <input type="checkbox" data-testid="tree-ask-after-plan" checked={askAfterPlan && !!planNode}
+          disabled={!planNode} onChange={(e) => setAskAfterPlan(e.target.checked)} />
         ask me after the plan — the run waits until you continue or stop it, here or on your phone
       </label>
       {!planNode && (
