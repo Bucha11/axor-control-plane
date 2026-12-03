@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.23 — 2026-12-04
 
 ### Added
 - **A laptop's accounts, chosen per session.** A laptop's Claude Code and Codex
