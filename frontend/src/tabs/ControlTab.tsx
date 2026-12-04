@@ -469,7 +469,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   for (const i of incidentsQ.data?.items ?? []) {
     // refusals count too: an attack the rules stopped is something to look at,
     // not "all agents healthy" (an operator's own pause / stop is not a refusal)
-    if (i.status !== "new") continue;
+    // (what observe mode would have refused is a record, not a look)
+    if (i.status !== "new" || i.kind === "would_refuse") continue;
     const had = lookOf.get(i.node_id);
     if (had) { had.more += 1; continue; }
     lookOf.set(i.node_id, { more: 0, label: lookLabel(i) });

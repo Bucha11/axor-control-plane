@@ -36,6 +36,9 @@ export interface IncidentItem {
   cause?: string; cause_words?: string; origin?: IncidentOrigin;
   target?: { path?: string; command?: string };
   compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
+  // a group of a session's same calls of a day: its first call's time and the
+  // tools in it (`ts` is the newest's); the Inbox adds where it happened
+  first_ts?: string | null; tools?: string[]; where?: string;
   case?: { observed_reality: unknown; agent_claim: unknown; index: number;
            fault_attribution: { fault_mode: string; tool_name: string; influence: string }[] };
 }
@@ -1218,10 +1221,16 @@ export interface InboxHeldMessage {
 }
 export interface InboxPairRequest { id: number; node_id: string; title?: string; by: string; ts: string }
 export interface InboxOperatorKey { operator_id: string; label: string; email?: string; created_ts: string }
+export interface InboxObserved {
+  node_id: string; where: string; day: string; count: number; ts: string | null;
+  first_ts: string | null; ids: string[];
+}
 export interface Inbox {
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
   incidents: { new: number; items: IncidentItem[] };
+  /** what observe mode would have refused: one line per session and day, not in `total` */
+  observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
   total: number;

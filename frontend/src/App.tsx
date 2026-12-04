@@ -293,7 +293,7 @@ export default function App() {
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox />}
       {key === "chaos" && <ChaosTests />}
-      {key === "evidence" && <Evidence agent={route.query.agent} />}
+      {key === "evidence" && <Evidence agent={route.query.agent} kind={route.query.kind} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
         ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />
