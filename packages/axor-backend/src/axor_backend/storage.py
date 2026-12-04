@@ -443,6 +443,8 @@ tree_runs = Table(
 # What an operator decided about an item of the Incidents feed (incidents.py):
 # looked at, kept as a test, made a rule of, not a problem. Keyed by the item's
 # id, which names what it is about (a run's case, a step, a day's refusals).
+# `ts` is the newest call the item held when the status was set — the agent's
+# clock, not the plane's — so a call after it makes a group new again.
 incident_status = Table(
     "incident_status", metadata,
     Column("org_id", String(64), primary_key=True),
@@ -2090,13 +2092,15 @@ class Store:
             )).first()
         return row is not None
 
-    async def incident_statuses(self) -> dict[str, str]:
+    async def incident_statuses(self) -> dict[str, tuple[str, str]]:
+        """Each item's status and the time of the newest call it covered when
+        it was set (``ts``): a call after that makes the item new again."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
-                select(incident_status.c.item_id, incident_status.c.status)
+                select(incident_status.c.item_id, incident_status.c.status, incident_status.c.ts)
                 .where(incident_status.c.org_id == current_org_id())
             )).all()
-        return {r.item_id: r.status for r in rows}
+        return {r.item_id: (r.status, r.ts) for r in rows}
 
     async def set_incident_status(self, item_id: str, status: str, ts: str) -> None:
         async with self.engine.begin() as conn:

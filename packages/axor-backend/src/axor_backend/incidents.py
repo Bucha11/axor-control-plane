@@ -26,6 +26,7 @@ test" until someone says otherwise.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from typing import Any
 
@@ -205,12 +206,32 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
     # kept by a person, not by the automatic must-block pin: a lie caught a
     # moment ago read "kept as a test" — not new, not needing a look, hidden
     # from the default list — before anyone had seen it
+    # A status covers the calls the item held when it was set: a dangerous call
+    # made after a group was marked looked at is new again — it stayed hidden
+    # for the rest of the day under the group's old status.
     decided = await store.incident_statuses()
     for item in items:
-        item["status"] = decided.get(item["id"]) or (
+        status, seen = decided.get(item["id"]) or ("", "")
+        item["status"] = status if status and not later(item["ts"], seen) else (
             "kept_as_test" if item["run_id"] in kept and item["kind"] != "refused" else "new")
     items.sort(key=lambda x: str(x["ts"] or ""), reverse=True)
     return items
+
+
+def _when(ts: object) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def later(ts: object, seen: object) -> bool:
+    """Whether ``ts`` is after ``seen`` (both ISO stamps)."""
+    a, b = _when(ts), _when(seen)
+    if a is None or b is None:
+        return str(ts or "") > str(seen or "")
+    return a > b
 
 
 async def _memory_worse(store: Any) -> list[dict[str, Any]]:  # noqa: ANN401

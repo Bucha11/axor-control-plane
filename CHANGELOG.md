@@ -10,6 +10,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - A computer that runs two Axors (Windows and WSL, two machines) can pair either one: the console asks every loopback port (47821–47823), not just the first that answers. A machine's "Use this browser" pairs with that machine's own Axor, and Pair a phone asks which one by name ("KOMPUTER" / "KOMPUTER (WSL)"); with one Axor nothing changes.
+- **Incidents counts what it lists.** Each filter chip's count is the number of items its list shows under the status and session picked (`GET /v1/incidents` returns `counts`); it counted the workspace's new items whatever session was picked, and read "dangerous, let through 1" over "Nothing new here" when the dangerous call was another session's. The session picker defaults to "all sessions"; a picked session is highlighted with an "× all sessions" button, "show everything" clears it too, and opening Incidents from the menu starts on all sessions instead of the session an Inbox link narrowed it to. A dangerous (or refused, or would-refuse) call made after its group was marked looked at reopens the group as new (in Incidents, the menu count and the Inbox); it stayed hidden for the rest of the day. A status now covers the calls the item held when it was set.
 
 ## 0.7.26 — 2026-12-04
 
