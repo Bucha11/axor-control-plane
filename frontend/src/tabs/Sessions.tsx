@@ -28,7 +28,8 @@ import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  answers, asksPerson, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+  answers, asksPerson, type SentCommand, type PendingText, PENDING_WINDOW_MS, dropPending, forgetRemoteKey,
+  loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -98,6 +99,27 @@ function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[
   const seen = new Set(prev.map((e) => e.id));
   const add = incoming.filter((e) => !seen.has(e.id) && (seen.add(e.id), true));
   return add.length ? [...prev, ...add] : prev;
+}
+
+/** Whether a transcript's text is the message typed: trimmed, and the
+ *  laptop cuts a long one (axor_wrap.remote.transcript MAX_TEXT) with "…". */
+function sameText(said: string, typed: string): boolean {
+  const a = said.trim();
+  return a === typed || (a.length >= 4000 && a.endsWith("…") && typed.startsWith(a.slice(0, -1)));
+}
+
+/** Which pending message each of the person's transcript events is: the
+ *  first unmatched one with its text, sent within the window. */
+function matchPending(pending: PendingText[], events: RemoteEvent[], now: number): Map<string, string> {
+  const out = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const p of pending) {
+    if (now - p.at > PENDING_WINDOW_MS) continue;
+    const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
+      && sameText(x.text, p.text) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+    if (e) { taken.add(e.id); out.set(p.key, e.id); }
+  }
+  return out;
 }
 
 function errText(e: unknown): string {
@@ -942,10 +964,25 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
 
   const sessionId = session?.id;
+  // messages typed here that the transcript does not have yet (remoteStore.ts)
+  const pending = useRemote((s) => (sessionId ? s.pending[`${machineId}/${sessionId}`] : undefined));
+  const [now, setNow] = useState(() => Date.now());
+  const matched = useMemo(() => matchPending(pending ?? [], events, now), [pending, events, now]);
+  const shown = (pending ?? []).filter((p) => !matched.has(p.key));
+  // the transcript has them: the real bubble replaces the pending one
+  useEffect(() => {
+    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()]);
+  }, [matched, machineId, sessionId]);
+  // one still waiting is said unseen once the window passes
+  const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [waiting]);
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
@@ -978,15 +1015,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events, screen, mode]);
+  }, [events, screen, mode, shown.length]);
 
-  const submit = async () => {
+  // shown at once as the person's bubble; the laptop's result is said on it
+  const submit = () => {
     const t = text.trim();
-    if (!t || !sessionId || !canDrive || sending) return;
-    setSending(true);
-    const ok = await send(machineId, { type: "text", session: sessionId, text: t, submit: true });
-    setSending(false);
-    if (ok) { setText(""); stick.current = true; }
+    if (!t || !sessionId || !canDrive) return;
+    setText("");
+    stick.current = true;
+    setNow(Date.now());
+    void sendText(machineId, sessionId, t,
+      events.filter((e) => e.role === "user" && sameText(e.text, t)).map((e) => e.id));
   };
 
   if (access.kind === "unpaired") {
@@ -1064,13 +1103,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 <Loader2 size={13} className="animate-spin" /> loading…
               </span>
             )}
-            {state !== "loading" && events.length === 0 && (
+            {state !== "loading" && events.length === 0 && shown.length === 0 && (
               <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 6 }}>
               {events.map((e) => <EventRow key={e.id} e={e} />)}
+              {sessionId && shown.map((p) => (
+                <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
+                  working={session.status === "working"}
+                  retry={() => { setNow(Date.now()); void sendText(machineId, sessionId, p.text, p.before, p.key); }}
+                  dismiss={() => dropPending(machineId, sessionId, [p.key])} />
+              ))}
             </div>
           </>
         ) : (
@@ -1122,17 +1167,46 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void submit();
+                submit();
               }
             }}
             style={{ ...field, resize: "vertical", flex: 1, opacity: canDrive ? 1 : 0.5 }} />
-          <button data-testid="session-send" onClick={() => void submit()}
-            disabled={!canDrive || sending || !text.trim()}
+          <button data-testid="session-send" onClick={submit}
+            disabled={!canDrive || !text.trim()}
             style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
               opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
-            {sending ? <Loader2 size={13} className="animate-spin" /> : null} Send
+            Send
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** A message typed here, before the transcript has it: the person's bubble,
+ *  with a quiet line saying how far it got. */
+function PendingRow({ p, expired, working, retry, dismiss }: {
+  p: PendingText; expired: boolean; working: boolean; retry: () => void; dismiss: () => void;
+}) {
+  const failed = p.state === "failed";
+  const note = failed ? `not sent: ${errText(new Error(p.error))}`
+    : expired ? "not seen in the chat yet"
+    : p.state === "sending" ? "sending…"
+    : working ? "sent · the agent reads it at its next turn" : "sent";
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+    fontSize: 11, textDecoration: "underline" } as const;
+  return (
+    <div data-testid="event-pending" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+      <div data-testid="event-pending-text" style={{
+        maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
+        background: "rgba(127,168,204,0.10)", color: C.text, opacity: failed ? 1 : 0.8,
+        border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(127,168,204,0.35)"}`,
+        borderRadius: "10px 10px 2px 10px", padding: "7px 10px",
+      }}>{p.text}</div>
+      <div className="flex items-center" style={{ gap: 8, fontFamily: MONO, fontSize: 11, maxWidth: "85%" }}>
+        <span data-testid="event-pending-state" style={{ color: failed ? C.red : C.dim }}>{note}</span>
+        {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
+        {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
       </div>
     </div>
   );

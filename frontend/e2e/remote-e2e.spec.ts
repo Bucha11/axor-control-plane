@@ -746,6 +746,90 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
   });
 
+  test("a message sent shows at once, is said sent on the laptop's result, and the transcript's own replaces it", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "on it")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["on it"]);
+    const texts = async (from: number) => {
+      const out = [];
+      for (const b of plane.sent.slice(from)) {
+        const c = await opened(b as never);
+        if (c.type === "text") out.push(c);
+      }
+      return out;
+    };
+
+    // the agent is mid-turn: Claude Code writes the message to its transcript
+    // only when it takes it — the bubble shows at once all the same
+    const before = plane.sent.length;
+    await page.getByTestId("session-input").fill("  also run the tests  ");
+    await page.getByTestId("session-send").click();
+    const bubble = page.getByTestId("event-pending");
+    await expect(bubble.getByTestId("event-pending-text")).toHaveText("also run the tests");
+    await expect(bubble.getByTestId("event-pending-state")).toHaveText("sending…");
+    await expect(page.getByTestId("session-input")).toHaveValue("");
+    await expect.poll(async () => (await texts(before)).length).toBe(1);
+    const [cmd] = await texts(before);
+    expect(cmd).toMatchObject({ session: "s1", text: "also run the tests", submit: true });
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: cmd.id }));
+    await expect(bubble.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-pending-390.png` });
+
+    // keys typed with the key row make no bubble
+    await page.getByRole("button", { name: "Enter", exact: true }).click();
+    await expect.poll(async () => (await Promise.all(plane.sent.slice(before).map((b) => opened(b as never))))
+      .some((c) => c.type === "keys")).toBe(true);
+    await expect(page.getByTestId("event-pending")).toHaveCount(1);
+
+    // closing the chat and opening it again keeps it
+    const reopened = plane.sent.length;
+    await page.getByTestId("sessions-back").click();
+    await page.getByTestId("session-row-s1").click();
+    await expect(page.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
+    const asked = await history(plane, reopened);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [], cursor: "100:aaaa", id: asked!.id }));
+
+    // the turn ends, the transcript has it: one bubble, the real one
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "200:bbbb", events: [
+      { id: "u1", role: "user", text: "also run the tests", tool: "", is_error: false, ts: new Date().toISOString() }] }));
+    await expect(page.getByTestId("event-user")).toHaveText(["also run the tests"]);
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    await expect(page.getByText("also run the tests")).toHaveCount(1);
+
+    // the same words again: the earlier event is not taken for them
+    const again = plane.sent.length;
+    await page.getByTestId("session-input").fill("also run the tests");
+    await page.getByTestId("session-send").click();
+    await expect(page.getByTestId("event-pending-state")).toHaveText("sending…");
+    await expect(page.getByTestId("event-user")).toHaveCount(1);
+
+    // refused on the laptop: said on the bubble (no toast), and sent again with retry
+    await expect.poll(async () => (await texts(again)).length).toBe(1);
+    const [cmd2] = await texts(again);
+    plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: cmd2.id,
+      error: "the agent no longer runs in that terminal — nothing was typed" }));
+    await expect(page.getByTestId("event-pending-state"))
+      .toHaveText("not sent: the agent no longer runs in that terminal — nothing was typed");
+    await expect(page.getByTestId("sessions-toast")).toHaveCount(0);
+    const retried = plane.sent.length;
+    await page.getByTestId("event-pending-retry").click();
+    await expect(page.getByTestId("event-pending-state")).toHaveText("sending…");
+    await expect.poll(async () => (await texts(retried)).length).toBe(1);
+    const [cmd3] = await texts(retried);
+    expect(cmd3).toMatchObject({ text: "also run the tests" });
+    plane.feed.push(await sealed({ type: "result", ref: 3, ok: true, error: null, id: cmd3.id }));
+    await expect(page.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
+    await expect(page.getByTestId("event-pending")).toHaveCount(1);
+  });
+
   test("forgetting the machine's key takes its cached chats with it", async ({ page }) => {
     await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
       terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], id: "d-someone-else" }], sessions: [] });
