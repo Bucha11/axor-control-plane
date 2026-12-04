@@ -78,8 +78,9 @@ MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
-# (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1)
-CAPABILITIES = ("remote_sessions",)
+# (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
+# a tree's attempts each in a git worktree of its own (tree_worktrees)
+CAPABILITIES = ("remote_sessions", "tree_worktrees")
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",

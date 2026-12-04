@@ -21,6 +21,7 @@ import { C, MONO, btn } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
+import LaunchRules from "./LaunchRules";
 import { MachinePicker, useMachinePick } from "./MachinePicker";
 import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
@@ -388,6 +389,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         </button>
         {queue.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>}
       </div>
+      <LaunchRules testId="tree-rules" tree={{ worktrees: !!machine?.capabilities?.includes("tree_worktrees") }} />
 
       {customize && rows && (
         <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>

@@ -294,7 +294,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       "& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
     await expect(page.getByTestId("sessions-empty")).not.toContainText("axor-wrap host");
     await page.goto("/#/sessions/new");
-    await expect(page.getByTestId("new-session-setup-cmd")).toBeVisible();
+    await expect(page.getByTestId("new-session-connect")).toBeVisible();
   });
 
   test("a Windows laptop is said as it is: no sessions from the phone there yet", async ({ page }) => {

@@ -1013,7 +1013,8 @@ export interface Machine {
   repos?: MachineRepo[];
   /** its system: "windows", "linux", "darwin"; null: it never said */
   platform?: string | null;
-  /** what it offers beyond jobs ("remote_sessions"); null: it never said (sessions, then) */
+  /** what it offers beyond jobs ("remote_sessions", "tree_worktrees": a tree's attempts each in
+   *  a worktree of its own); null: it never said (sessions, then) */
   capabilities?: string[] | null;
   /** its agent accounts, as its heartbeat says them (yours only) */
   accounts?: MachineAccount[];

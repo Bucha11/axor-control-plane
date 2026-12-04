@@ -41,6 +41,8 @@ import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn } from "../theme";
+import { MachineCommand } from "../components/MachineCommand";
+import LaunchRules from "../components/LaunchRules";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1329,12 +1331,7 @@ function NewSession({ hosts, send, access }: {
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
       <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
       {online.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          {hosts.length
-            ? "No machine online — your laptop is asleep or off."
-            : <>No machines yet.<div style={{ marginTop: 8 }}><LaptopElsewhere testId="new-session-elsewhere" />
-              <SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
-        </div>
+        <NoMachineOnline hosts={hosts} />
       ) : (
         <>
           <label style={row}>
@@ -1447,6 +1444,7 @@ function NewSession({ hosts, send, access }: {
             </button>
             <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
+          <LaunchRules testId="new-session-rules" />
           {refused && (
             <div data-testid="new-session-refused" role="alert"
               style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
@@ -1459,6 +1457,81 @@ function NewSession({ hosts, send, access }: {
             </div>
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/** "12 min ago", "3 h ago": when a machine was last heard from. */
+function seenAgo(ts: string): string {
+  const t = new Date(ts).getTime();
+  if (Number.isNaN(t)) return "a while ago";
+  const m = Math.round((Date.now() - t) / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** What starts Axor on a machine again, by its system (axor_wrap/service.py):
+ *  the service `axor-wrap connect` installed, else the daemon by hand. */
+export function startCommand(platform?: string | null): { cmd: string; where: string } {
+  if (platform === "windows") return { cmd: "schtasks /Run /TN axor-wrap", where: "in PowerShell" };
+  if (platform === "linux") return { cmd: "systemctl --user start axor-wrap", where: "in a terminal" };
+  if (platform === "darwin") {
+    return { cmd: "launchctl kickstart gui/$(id -u)/net.useaxor.axor-wrap", where: "in Terminal" };
+  }
+  return { cmd: "axor-wrap daemon", where: "in a terminal" };
+}
+
+/** No machine online: never a dead end. A machine seen before — when, and
+ *  what starts Axor on it; none ever — connect a laptop or pair a phone. A
+ *  laptop that runs trees and is on is the other way out. */
+function NoMachineOnline({ hosts }: { hosts: RemoteHost[] }) {
+  const mine = useMyMachines();
+  // asleep or off: a machine that is on but hosts no sessions is said as that
+  const seen = [...hosts.map((h) => ({ id: h.machine_id, host: h.host, last: h.last_seen })),
+    ...mine.filter((m) => !m.online).map((m) => ({ id: m.machine_id, host: m.host, last: m.last_seen }))]
+    .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  const last = seen[0];
+  const onNoSessions = mine.find((m) => m.online);
+  const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
+  const start = startCommand(platform);
+  const trees = mine.some((m) => m.online && m.jobs?.includes("tree_run"));
+  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  return (
+    <div data-testid="new-session-offline" style={{ ...text, display: "flex", flexDirection: "column", gap: 10 }}>
+      {last ? (
+        <>
+          <div data-testid="new-session-last-seen" style={{ color: C.text }}>
+            {last.host || last.id} was last seen {seenAgo(last.last)} — wake it, or start Axor on it
+            <span style={{ color: C.dim }}> {start.where}:</span>
+          </div>
+          <MachineCommand cmd={start.cmd} testId="new-session-start-cmd" connectHint={false} />
+          {start.cmd !== "axor-wrap daemon" && (
+            <div style={{ fontSize: 10.5, color: C.dim }}>no background service there (WSL without systemd)? run axor-wrap daemon</div>
+          )}
+        </>
+      ) : onNoSessions ? (
+        <div data-testid="new-session-no-remote">{onNoSessions.host || onNoSessions.machine_id} is on — {noRemoteWords(onNoSessions)}</div>
+      ) : (
+        <>
+          <LaptopElsewhere testId="new-session-elsewhere" />
+          <div>No laptop connected yet — sessions run on your laptop.</div>
+          <div className="flex gap-2 flex-wrap">
+            <button data-testid="new-session-connect" onClick={() => navigate("connect", { for: "coding" })}
+              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Connect a laptop</button>
+            <button data-testid="new-session-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+              style={btn({ padding: "8px 14px" })}><Smartphone size={13} /> Pair a phone</button>
+          </div>
+        </>
+      )}
+      {trees && (
+        <button data-testid="new-session-tree" onClick={() => navigate("govern", { build: 1 })}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
+            fontFamily: MONO, fontSize: 12, color: C.steel }}>
+          or start a tree run — a laptop that runs them is on →
+        </button>
       )}
     </div>
   );

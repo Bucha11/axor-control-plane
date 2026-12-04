@@ -693,3 +693,10 @@ async def test_a_machine_says_its_system_and_whether_it_offers_sessions(
     assert r.status_code == 200, r.text
     (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
     assert machine["platform"] is None and machine["capabilities"] == ["remote_sessions"]
+    # a tree's attempts each in a worktree: what New tree run says of the laptop
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code"],
+        "platform": "linux", "capabilities": ["tree_worktrees", "remote_sessions"]})
+    assert r.status_code == 200, r.text
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["capabilities"] == ["remote_sessions", "tree_worktrees"]
