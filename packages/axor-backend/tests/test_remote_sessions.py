@@ -41,7 +41,7 @@ async def _laptop(client: httpx.AsyncClient, key: dict) -> None:  # noqa: F811
             {"id": "u1", "role": "user", "text": "fix the test"},
             {"id": "a1", "role": "assistant", "text": "Done.", "secret": "dropped"}]},
     ])
-    assert r.status_code == 200 and r.json() == {"accepted": 2}, r.text
+    assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
 
 
 async def test_the_phone_sees_what_the_laptop_reports_and_types_into_it(
@@ -201,6 +201,18 @@ async def test_input_typed_long_ago_is_dropped_not_delivered_late() -> None:
     clock.now += COMMAND_TTL + 1
     stale = await hub.inbox(who, "m", 0, 0)       # all stale: nothing, cursor past them
     assert (stale["commands"], stale["next"]) == ([], seq)
+
+
+async def test_every_answer_to_the_laptop_names_this_planes_boot(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A restart forgets every laptop's sessions; a new boot id tells the laptop
+    to resend its whole picture."""
+    _, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    up = (await _up(client, key, [{"type": "sessions", "sessions": [], "terminals": []}])).json()
+    inbox = (await client.get("/v1/remote/hosts/m-laptop/inbox?wait=0", headers=key)).json()
+    assert up["boot"] and up["boot"] == inbox["boot"]
+    assert RemoteHub().boot != RemoteHub().boot
 
 
 async def test_a_laptop_ahead_of_a_restarted_plane_resyncs() -> None:
