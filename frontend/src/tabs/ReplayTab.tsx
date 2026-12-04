@@ -18,6 +18,7 @@ import { C, MONO, btn } from "../theme";
 import TaintGraph from "./TaintGraph";
 import { localTime } from "../time";
 import CutResult from "../components/CutResult";
+import ToolAnswer from "../components/ToolAnswer";
 import Coach from "../components/Coach";
 import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
@@ -766,7 +767,7 @@ function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goT
         </div>
       )}
       {typeof cur.payload.preview === "string" && cur.payload.preview && (
-        <div style={{ ...box, fontSize: 11 }}>{cur.payload.preview}</div>
+        <ToolAnswer key={cur.seq} text={cur.payload.preview} of={cur.payload.preview_of} />
       )}
       {cur.kind === "tool_call" && argsText(cur) && (
         <div data-testid="replay-args" style={box}>{argsText(cur)}</div>
