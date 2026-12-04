@@ -28,7 +28,7 @@ import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+  answers, asksPerson, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -45,7 +45,8 @@ import { C, MONO, btn } from "../theme";
 
 export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   working: { label: "working", color: C.steel },
-  waiting: { label: "waits for you", color: C.amber },
+  done: { label: "done", color: C.mut },
+  asks: { label: "waits for you", color: C.amber },
   permission: { label: "asks for permission", color: C.red },
   ended: { label: "ended", color: C.dim },
   unknown: { label: "unknown", color: C.dim },
@@ -55,7 +56,7 @@ export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude
 
 /** Sessions that need the owner come first, then live ones, then the rest. */
 function statusRank(s: RemoteStatus): number {
-  return s === "waiting" || s === "permission" ? 0 : s === "working" ? 1 : s === "unknown" ? 2 : 3;
+  return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
 }
 
 function sortSessions(list: RemoteSession[]): RemoteSession[] {
@@ -70,6 +71,25 @@ function basename(p: string): string {
 
 export function sessionTitle(s: RemoteSession): string {
   return s.title || basename(s.cwd) || s.session_id;
+}
+
+/** "started 14:02 · active 3m ago": when, for two sessions in one folder. */
+function sessionWhen(s: RemoteSession): string {
+  const parts: string[] = [];
+  const started = s.started ? new Date(s.started) : null;
+  if (started && !isNaN(started.getTime())) {
+    const time = started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    const today = started.toDateString() === new Date().toDateString();
+    parts.push(`started ${today ? "" : started.toLocaleDateString([], { month: "short", day: "numeric" }) + " "}${time}`);
+  }
+  const updated = s.updated ? new Date(s.updated).getTime() : NaN;
+  if (!isNaN(updated)) {
+    const sec = Math.max(0, (Date.now() - updated) / 1000);
+    const ago = sec < 60 ? "just now" : sec < 3600 ? `${Math.floor(sec / 60)}m ago`
+      : sec < 86400 ? `${Math.floor(sec / 3600)}h ago` : `${Math.floor(sec / 86400)}d ago`;
+    parts.push(`${s.status === "ended" ? "ended" : "active"} ${ago}`);
+  }
+  return parts.join(" · ");
 }
 
 /** Append events not seen yet (by id), keeping arrival order. */
@@ -567,7 +587,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const paneHeight = "calc(100vh - 150px)";
 
   return (
-    <div data-testid="sessions" style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+    <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
       {narrow ? (
         right ? (
           // a phone: the open session takes the whole screen, like an app —
@@ -584,7 +604,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         ) : list
       ) : (
         <div style={{ display: "flex", gap: 16, height: paneHeight, minHeight: 480 }}>
-          <div style={{ width: 360, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>{list}</div>
+          <div className="axor-scroll" style={{ width: 340, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>
+            {list}
+          </div>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
             border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel2, padding: 12 }}>
             {right ?? (
@@ -625,7 +647,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
-  const [profile, setProfile] = useState<string | null>(null);
+  const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
   const noRemote = useNoRemote(hosts);
@@ -633,13 +655,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const mine = useMyMachines();
   // the laptop this browser runs on, when it is one: its Axor answers here
   const { local, where } = useLaptopHere(!phone);
-  const profiles = useMemo(() => {
-    const seen = new Map<string, string | null>();
-    for (const h of hosts ?? []) for (const s of h.sessions) {
-      if (s.profile && !seen.has(s.profile)) seen.set(s.profile, s.profile_color);
+  // the accounts the listed sessions run under: a filter only when there are two or more
+  const seen = new Map<string, Account>();
+  for (const h of hosts ?? []) {
+    const machine = mine.find((m) => m.machine_id === h.machine_id);
+    for (const s of h.sessions) {
+      const a = sessionAccount(machine, s);
+      if (a && !seen.has(a.id)) seen.set(a.id, a);
     }
-    return [...seen.entries()];
-  }, [hosts]);
+  }
+  const accounts = [...seen.values()];
+  const account = accounts.some((a) => a.id === accountPick) ? accountPick : null;
 
   return (
     <div data-testid="sessions-list">
@@ -671,17 +697,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           no connection to the plane, reconnecting…
         </div>
       )}
-      {profiles.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="profile filter">
-          <button onClick={() => setProfile(null)} aria-pressed={profile === null} style={chip(profile === null)}>
+      {accounts.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="account filter">
+          <button onClick={() => setAccountPick(null)} aria-pressed={account === null} style={chip(account === null)}>
             All
           </button>
-          {profiles.map(([name, color]) => (
-            <button key={name} onClick={() => setProfile(name)} aria-pressed={profile === name}
-              style={chip(profile === name, color ?? C.steel)}>
+          {accounts.map((a) => (
+            <button key={a.id} onClick={() => setAccountPick(a.id)} aria-pressed={account === a.id}
+              style={chip(account === a.id, a.color)}>
               <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
-                background: color ?? C.mut }} />
-              {name}
+                background: a.color }} />
+              {a.label}
             </button>
           ))}
         </div>
@@ -715,7 +741,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {(hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
-        const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
+        const shown = sortSessions(h.sessions.filter((s) => account === null
+          || sessionAccount(machine, s)?.id === account));
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
@@ -764,7 +791,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
               <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "no sessions of this profile" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
+                {h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
@@ -847,7 +874,7 @@ export function AccountBadge({ account }: { account: Pick<Account, "label" | "co
 
 export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
-  const loud = status === "waiting" || status === "permission";
+  const loud = asksPerson(status);
   return (
     <span data-testid="session-status" style={{
       fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
@@ -871,6 +898,12 @@ function SessionRow({ s, offline, active, onOpen, account }: {
         <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
         <StatusBadge status={s.status} />
+      </div>
+      <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
+        <span data-testid="session-topic" style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic}</span>
+        <span data-testid="session-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+          whiteSpace: "nowrap", flexShrink: 0 }}>{sessionWhen(s)}</span>
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
         <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[s.agent] ?? s.agent}</span>
@@ -906,7 +939,6 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 }) {
   const [mode, setMode] = useState<"chat" | "terminal">("chat");
   const phone = useOnPhone();
-  const windows = useWindowsMachines().has(machineId);
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
   const [text, setText] = useState("");
@@ -917,14 +949,14 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
-  const canWatch = !!session && controllable && known && (access.kind === "plain" || access.kind === "paired");
+  const ended = session?.status === "ended";
+  const canWatch = !!session && !ended && controllable && known && (access.kind === "plain" || access.kind === "paired");
   const rightsOk = access.kind === "plain" || (access.kind === "paired" && access.rights === "control");
   const canDrive = canWatch && rightsOk;
   const readOnlyWhy = !session ? null
+    : ended ? "this session has ended — start a new one with New session"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? (windows ? "read only: it was started in a terminal opened before Axor was set up — "
-        + "start it again in a new one to type into it from here"
-      : "read only: the session runs in a terminal that is not supported")
+    : !controllable ? "read only: it runs in a terminal Axor cannot type into — start it again in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
 
@@ -1014,7 +1046,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
       {/* body */}
       <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
-        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" ? "auto" : "hidden",
+        className="axor-scroll"
+        // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
+        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
           paddingRight: 2 }}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
@@ -1054,7 +1088,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             {screen != null && (
               <pre style={{ fontFamily: MONO, fontSize: narrow ? 11 : 12, lineHeight: 1.35, color: C.text,
                 background: "#0c0f12", border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
-                margin: 0, whiteSpace: "pre", width: "max-content", minWidth: "100%" }}>{screen}</pre>
+                margin: 0, ...(narrow ? { whiteSpace: "pre", width: "max-content", minWidth: "100%" }
+                  : { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }) }}>{screen}</pre>
             )}
           </>
         )}

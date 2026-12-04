@@ -20,7 +20,7 @@ pytest.importorskip("jwt")
 
 SESSION = {"id": "claude-code:s1", "agent": "claude-code", "session_id": "s1",
            "cwd": "/home/ada/api", "title": "api", "profile": "Работа",
-           "profile_color": "#f59e0b", "status": "waiting", "last_tool": "Bash",
+           "profile_color": "#f59e0b", "status": "asks", "last_tool": "Bash",
            "terminal": "wezterm", "controllable": True, "updated": "2026-11-29T10:00:00Z"}
 READ_ONLY = {**SESSION, "id": "claude-code:s2", "session_id": "s2", "controllable": False,
              "terminal": ""}
@@ -169,6 +169,31 @@ async def test_frames_are_checked_before_they_reach_a_phone(
     (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
     (s,) = host["sessions"]
     assert (s["status"], s["profile_color"], s["agent"]) == ("unknown", None, "claude-code")
+
+
+async def test_a_turn_that_ended_and_a_question_keep_their_statuses(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    statuses = ("working", "done", "asks", "permission", "ended")
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [
+        {**SESSION, "id": f"claude-code:{st}", "session_id": st, "status": st}
+        for st in statuses]}])).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    assert {s["session_id"]: s["status"] for s in host["sessions"]} == {st: st for st in statuses}
+
+
+async def test_a_sessions_topic_and_start_pass_through_bounded(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [
+        {**SESSION, "topic": "WSS-5372 " + "x" * 500, "started": "2026-12-04T09:00:00Z"}]}])
+            ).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    (s,) = host["sessions"]
+    assert s["topic"].startswith("WSS-5372 ") and len(s["topic"]) <= 120
+    assert s["started"] == "2026-12-04T09:00:00Z"
 
 
 async def test_a_machine_that_only_heartbeats_shows_as_offline(

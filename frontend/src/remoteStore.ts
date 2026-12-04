@@ -15,7 +15,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "./api";
-import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession } from "./api";
+import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession, RemoteStatus } from "./api";
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
@@ -394,17 +394,23 @@ const synced = new Set<string>();
 
 // ── what waits for the person ───────────────────────────────────────────────
 
+/** Whether the agent asks its person something: a question or a permission. */
+export function asksPerson(status: RemoteStatus): boolean {
+  return status === "asks" || status === "permission";
+}
+
 export interface WaitingSession { machineId: string; host: string; session: RemoteSession }
 
-/** Sessions on the person's machines that wait for them: a permission dialog
- *  first, then the ones that stopped and wait for an answer. Sessions of a
- *  machine this browser cannot read (unpaired, revoked) are not known here. */
+/** Sessions on the person's machines that ask them something: a permission
+ *  dialog first, then a question (a session that only finished its turn is
+ *  not one). Sessions of a machine this browser cannot read (unpaired,
+ *  revoked) are not known here. */
 export function waitingSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>): WaitingSession[] {
   const out: WaitingSession[] = [];
   for (const h of hosts ?? []) {
     if (revoked[h.machine_id]) continue;
     for (const s of h.sessions) {
-      if (s.status === "permission" || s.status === "waiting") {
+      if (asksPerson(s.status)) {
         out.push({ machineId: h.machine_id, host: h.host || h.machine_id, session: s });
       }
     }

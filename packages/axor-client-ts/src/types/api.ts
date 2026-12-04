@@ -1093,7 +1093,8 @@ export interface MachineJob {
 
 // ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
 export type RemoteAgent = "claude-code" | "codex";
-export type RemoteStatus = "working" | "waiting" | "permission" | "ended" | "unknown";
+/** done: the turn ended and nothing was asked; asks / permission: the agent asks its person. */
+export type RemoteStatus = "working" | "done" | "asks" | "permission" | "ended" | "unknown";
 
 export interface RemoteSession {
   id: string;                    // agent + ":" + the agent's session_id
@@ -1111,6 +1112,9 @@ export interface RemoteSession {
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
   controllable: boolean;
+  /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
+  topic?: string;
+  started?: string;
   updated: string;
 }
 

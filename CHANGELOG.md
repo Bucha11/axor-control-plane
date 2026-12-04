@@ -5,6 +5,15 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- Sessions tells a session that finished its turn from one that asks you something. A finished (or just started) session shows a quiet grey "done" badge and no longer counts in the Sessions tab badge or the Inbox; only a session that asks — a question, a plan to approve, an MCP input (`asks`, amber "waits for you") or a permission (`permission`) — does, and only those push. The plane accepts the statuses `done` and `asks` (and no longer `waiting`); needs `axor-wrap` 0.5.9. There is no push for "a session finished" yet.
+- The Sessions list filters by account (All + each account the listed sessions run under, in its colour) instead of the profiles' leftover "All · default" chips; with one account there is no filter.
+- A session row has a second line that tells two sessions in one folder apart: its topic (the pane's title Claude Code sets, else its summary or first prompt — `topic` from `axor-wrap` 0.5.9, passed by the plane up to 120 characters) and "started 09:05 · active 3m ago" (`started`, also passed through).
+- A session that cannot be typed into says why truthfully: an ended one "this session has ended — start a new one with New session" (it said its terminal was opened before Axor was set up), any other "read only: it runs in a terminal Axor cannot type into — start it again in a new one".
+- On a desktop the session view takes the page's width (up to 1800px, not 1200), the Terminal view wraps long lines instead of scrolling sideways, and the session's chat, screen and list scroll with a thin dark scrollbar instead of the system's white one. A phone keeps the screen's columns, scrolled inside its box.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed

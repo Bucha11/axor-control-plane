@@ -41,7 +41,7 @@ async function opened(body: { from: string; n: number; nonce: string; ct: string
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
-const session = (id: string, status = "waiting") => ({ id, agent: "claude-code", cwd: `/home/me/${id}`, title: id,
+const session = (id: string, status = "asks") => ({ id, agent: "claude-code", cwd: `/home/me/${id}`, title: id,
   status, profile: "personal", profile_color: "#7FA8CC", controllable: true, last_tool: "", terminal: "tmux",
   updated: new Date().toISOString() });
 const listed = [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }];
@@ -353,8 +353,8 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
       sessions: [{ ...session("plain-claude"), controllable: false, terminal: "" }] }));
     await page.getByTestId("session-row-plain-claude").click();
-    await expect(page.getByTestId("session-readonly")).toContainText(
-      "start it again in a new one to type into it from here");
+    await expect(page.getByTestId("session-readonly")).toHaveText(
+      "read only: it runs in a terminal Axor cannot type into — start it again in a new one");
     await expect(page.getByTestId("session-readonly")).not.toContainText("axor-wrap");
     await page.goto("/#/sessions/new");
     // its console window is the one terminal there: nothing to choose
@@ -537,6 +537,70 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(page.getByTestId("session-view").getByTestId("session-account")).toHaveText("ROGII");
   });
 
+  test("a session that finished its turn is quietly done; one that asks waits for you and counts; accounts filter the list", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: ACCOUNTS, account_settings: { accounts: { "claude-code:.claude-work": { name: "ROGII", color: "#f59e0b" } } } }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\api", 1000), status: "done", account: "claude-code:.claude-work" },
+      { ...at("C:\\home-app", 2000), status: "asks", account: "claude-code:.claude" },
+      { ...at("C:\\old", 3000), status: "ended", controllable: false, terminal: "", account: "claude-code:.claude" }] }));
+    const done = page.getByTestId("session-row-api").getByTestId("session-status");
+    await expect(done).toHaveText("done");
+    await expect(done).toHaveCSS("font-weight", "400");                 // quiet: not the amber fill
+    await expect(page.getByTestId("session-row-home-app").getByTestId("session-status")).toHaveText("waits for you");
+    await expect(page.getByTestId("bar-badge-sessions")).toHaveText("1");  // the one that asks, not the done one
+    // the sessions' accounts filter the list; the profiles' leftover "default" is gone
+    await expect(page.getByRole("group", { name: "profile filter" })).toHaveCount(0);
+    const filter = page.getByRole("group", { name: "account filter" });
+    await expect(filter.getByRole("button")).toHaveText(["All", "ROGII", "personal"]);
+    await filter.getByRole("button", { name: "ROGII" }).click();
+    await expect(page.getByTestId("session-row-api")).toBeVisible();
+    await expect(page.getByTestId("session-row-home-app")).toHaveCount(0);
+    await filter.getByRole("button", { name: "All" }).click();
+    await expect(page.getByTestId("session-row-home-app")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/sessions-done-asks.png`, fullPage: true });
+    // an ended session says it ended, not that its terminal is to blame
+    await page.getByTestId("session-row-old").click();
+    await expect(page.getByTestId("session-readonly")).toHaveText(
+      "this session has ended — start a new one with New session");
+  });
+
+  test("two sessions in one folder tell apart by their topic and when they started", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    const started = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\wdc-lite", 60_000), id: "claude-code:a", topic: "WSS-5372", started: started(9, 5) },
+      { ...at("C:\\work\\wdc-lite", 180_000), id: "claude-code:b", topic: "Массовые отклики на вакансии",
+        started: started(11, 40) }] }));
+    const a = page.getByTestId("session-row-claude-code:a"), b = page.getByTestId("session-row-claude-code:b");
+    await expect(a).toContainText("wdc-lite");
+    await expect(b).toContainText("wdc-lite");
+    await expect(a.getByTestId("session-topic")).toHaveText("WSS-5372");
+    await expect(b.getByTestId("session-topic")).toHaveText("Массовые отклики на вакансии");
+    await expect(a.getByTestId("session-when")).toHaveText("started 09:05 · active 1m ago");
+    await expect(b.getByTestId("session-when")).toHaveText("started 11:40 · active 3m ago");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  test("one account: no filter over the list", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      at("C:\\work\\api", 1000), at("C:\\home-app", 2000, "work")] }));
+    await expect(page.getByTestId("session-row-api")).toBeVisible();
+    await expect(page.getByRole("group", { name: "account filter" })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: "profile filter" })).toHaveCount(0);
+  });
+
   test("Settings → machines: name the accounts, pick the default, give a folder (and so its subfolders) to work", async ({ page }) => {
     const plane = await mockPlane(page, host);
     const put: unknown[] = [];
@@ -575,6 +639,51 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await card.getByTestId("machine-accounts-save").click();
     await expect.poll(() => put.length).toBe(2);
     expect(put[1]).toMatchObject({ defaults: { "claude-code": "claude-code:.claude-work" }, folders: [] });
+  });
+});
+
+test.describe("remote sessions: the terminal view uses the room it has", () => {
+  const host = { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+    terminals: ["tmux"], sealed: true, devices: listed, sessions: [] };
+  // a typical Claude Code screen: a 160-column rule and a long line
+  const SCREEN = "─".repeat(160) + "\n> fix the failing test in packages/axor-backend/tests/test_remote_sessions.py "
+    + "and run the whole suite again, then tell me what changed and why it broke in the first place\n";
+
+  async function openTerminal(page: Page) {
+    const plane = await mockPlane(page, host);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    plane.feed.push(await sealed({ type: "screen", session: "s1", text: SCREEN }));
+    const box = page.getByTestId("session-screen");
+    await expect(box.locator("pre")).toContainText("fix the failing test");
+    return box;
+  }
+
+  test.describe("on a desktop", () => {
+    test.use({ viewport: { width: 1440, height: 900 } });
+    test("long lines wrap: no sideways scrolling, a thin dark scrollbar", async ({ page }) => {
+      const box = await openTerminal(page);
+      const fits = await box.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+      expect(fits.scroll).toBeLessThanOrEqual(fits.client);
+      await expect(box).toHaveCSS("overflow-x", "hidden");
+      await expect(box).toHaveCSS("scrollbar-width", "thin");
+      await expect(page.getByTestId("session-chat").or(box)).toHaveClass(/axor-scroll/);
+      // the view takes the room the page has: it reaches the page's right edge
+      const view = (await page.getByTestId("session-view").boundingBox())!;
+      expect(view.x + view.width).toBeGreaterThan(1440 - 60);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-desktop.png` });
+    });
+  });
+
+  test.describe("on a phone", () => {
+    test.use({ viewport: { width: 390, height: 844 } });
+    test("the screen keeps its columns and scrolls inside its box, the page does not", async ({ page }) => {
+      const box = await openTerminal(page);
+      await expect(box.locator("pre")).toHaveCSS("white-space", "pre");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
   });
 });
 

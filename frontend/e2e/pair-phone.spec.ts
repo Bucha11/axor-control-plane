@@ -258,7 +258,7 @@ test.describe("pair a phone from the laptop's console", () => {
     const n = Date.now() * 1000;
     const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
     const inner = { type: "sessions", terminals: ["tmux"], sessions: [{ id: "claude-code:s1", agent: "claude-code",
-      cwd: "/home/ada/api", title: "fix the tests", status: "waiting", profile: "personal", profile_color: "#7FA8CC",
+      cwd: "/home/ada/api", title: "fix the tests", status: "asks", profile: "personal", profile_color: "#7FA8CC",
       controllable: true, last_tool: "", terminal: "tmux", updated: new Date().toISOString() }] };
     const ct = await subtle.encrypt({ name: "AES-GCM", iv: nonce, tagLength: 128,
       additionalData: new TextEncoder().encode(`axor-remote-v1|h2d|h-lap|${deviceId}|${n}`) },

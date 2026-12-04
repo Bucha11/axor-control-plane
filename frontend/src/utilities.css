@@ -188,3 +188,9 @@ html, body { margin: 0; background: #12161A; }  /* C.bg: no white beyond the app
   .ask-actions { flex-direction: row-reverse; }
   .ask-actions > button { flex: 1 1 0; min-height: 44px; justify-content: center; font-size: 13px !important; }
 }
+/* a thin dark scrollbar, the theme's, not the system's white one (C.line on C.panel2) */
+.axor-scroll { scrollbar-width: thin; scrollbar-color: #262E37 transparent; }
+.axor-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.axor-scroll::-webkit-scrollbar-track { background: transparent; }
+.axor-scroll::-webkit-scrollbar-thumb { background: #262E37; border-radius: 4px; }
+.axor-scroll::-webkit-scrollbar-thumb:hover { background: #4C5760; }

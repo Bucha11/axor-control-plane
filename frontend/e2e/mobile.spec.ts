@@ -214,7 +214,7 @@ test.describe("on a phone", () => {
       updated: new Date().toISOString() });
     await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{ machine_id: "m-laptop", host: "laptop",
       online: true, last_seen: new Date().toISOString(), terminals: ["tmux"],
-      sessions: [sess("waits", "waiting"), sess("asks", "permission"), sess("works", "working")] }] } }));
+      sessions: [sess("waits", "asks"), sess("asks", "permission"), sess("works", "working"), sess("idle", "done")] }] } }));
     await page.route("**/v1/remote/feed*", async (r) => {
       await new Promise((ok) => setTimeout(ok, 2000));
       return r.fulfill({ json: { items: [], next: 1 } }).catch(() => undefined);

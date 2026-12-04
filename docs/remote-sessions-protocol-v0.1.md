@@ -67,7 +67,7 @@
  "profile": "Работа" | null,          // null = профиль не опознан
  "profile_color": "#f59e0b" | null,
  "account": "claude-code:.claude-work" | null,  // аккаунт машины (heartbeat `accounts`), null — ни один
- "status": "working" | "waiting" | "permission" | "ended" | "unknown",
+ "status": "working" | "done" | "asks" | "permission" | "ended" | "unknown",
  "last_tool": "Bash" | "",
  "terminal": "pty" | "tmux" | "wezterm" | "kitty" | "iterm2" | "",  // канал ввода
  "controllable": true,                // есть канал ввода
