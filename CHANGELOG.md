@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- A tool's answer on a Replay step (and in a run's live view) is no longer cut at 120 characters with no way to read the rest. The step shows its first lines; "show all" opens the whole answer the laptop sent in a box that scrolls and wraps (no sideways scroll on a phone), JSON pretty-printed. An answer longer than what was sent says so: "the first 16 KB of 40 KB — the rest stayed on the laptop" (`preview_of`). Needs `axor-wrap` with the 16 KB answers; older ones still send 120 characters.
+
 ## 0.7.26 — 2026-12-04
 
 ### Changed
