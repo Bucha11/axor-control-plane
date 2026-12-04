@@ -44,6 +44,27 @@ async def _laptop(client: httpx.AsyncClient, key: dict) -> None:  # noqa: F811
     assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
 
 
+async def test_a_read_only_session_says_why_in_true_words(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """An ended session is read-only because it ended — not because of where
+    it was started."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    ended = {**READ_ONLY, "id": "claude-code:s3", "session_id": "s3", "status": "ended"}
+    assert (await _up(client, key, [{"type": "sessions",
+                                     "sessions": [READ_ONLY, ended]}])).status_code == 200
+
+    async def why(session: str) -> str:
+        r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                              json={"type": "text", "session": session, "text": "hi"})
+        assert r.status_code == 409
+        return r.json()["detail"]
+
+    assert "has ended" in await why("claude-code:s3")
+    live = await why("claude-code:s2")
+    assert "cannot type into" in live and "before Axor was set up" not in live
+
+
 async def test_the_phone_sees_what_the_laptop_reports_and_types_into_it(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     me, key = await _developer(client, priv, "ada")
