@@ -1184,7 +1184,34 @@ export type RemoteSealedOnlyCommand =
    *  answers what came after it (or the newest events, with reset) */
   | { type: "history"; session: string; after?: string }
   /** lower a paired device's rights ("none": remove it); the laptop never raises them */
-  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
+  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean }
+  /** the session's changes (view rights): answered with a `changes` frame */
+  | { type: "changes"; session: string }
+  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
+  | { type: "commit"; session: string; message: string; paths?: string[] }
+  /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
+  | { type: "pr"; session: string; title?: string; body?: string };
+
+/** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
+export interface RemoteChangedFile {
+  path: string; old_path?: string;
+  status: "added" | "modified" | "deleted" | "renamed" | "untracked";
+  added: number; removed: number; binary: boolean; diff: string; cut?: boolean;
+}
+
+/** the answer to `changes`: `repo` false says why in `message`; `base` is what the
+ *  diff is against (the default branch's merge base, or "HEAD": the work not committed) */
+export interface RemoteChangesFrame {
+  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+  repo?: boolean; message?: string; branch?: string; base?: string;
+  files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
+}
+
+/** the answer to `commit` / `pr`: `text` is the sentence (done or refused) */
+export interface RemoteActFrame {
+  type: "act"; act: "commit" | "pr"; session: string; id?: string; ok: boolean; text: string;
+  sha?: string; url?: string; branch?: string;
+}
 
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
@@ -1205,6 +1232,8 @@ export type RemoteFrame =
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
+  | RemoteChangesFrame
+  | RemoteActFrame
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 

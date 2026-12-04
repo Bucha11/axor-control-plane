@@ -49,6 +49,8 @@ AGENTS = ("claude-code", "codex")
 # done: a turn ended, nothing asked; asks / permission: the agent asks its person
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")
+# what a laptop reports doing for a paired device, in an `audit` frame
+AUDITED_ACTS = ("commit", "pr")
 
 
 def _pairings(request: Request) -> Pairings:
@@ -236,6 +238,15 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
                           "allow_spawn": bool(d.get("allow_spawn")),
                           "kind": _str(d.get("kind"), 20) or "browser"})
         return {"type": "devices", "devices": clean, "sealed": bool(raw.get("sealed"))}
+    if kind == "audit":
+        # an act a paired device asked of the laptop (a commit, a pull request):
+        # its name and outcome, for the audit log — the content stays sealed
+        device = raw.get("device")
+        if raw.get("act") not in AUDITED_ACTS or not isinstance(raw.get("ok"), bool) \
+                or not isinstance(device, str) or not _DEVICE.match(device):
+            raise HTTPException(400, f"an audit frame is {{act: {' | '.join(AUDITED_ACTS)}, "
+                                     "ok: bool, device}")
+        return {"type": "audit", "act": raw["act"], "ok": raw["ok"], "device": device}
     if kind == "result":
         ref = raw.get("ref")
         if not isinstance(ref, int):
@@ -243,7 +254,7 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         return {"type": "result", "ref": ref, "ok": bool(raw.get("ok")),
                 "error": _str(raw.get("error"), 500) or None}
     raise HTTPException(400, "frame type is one of sessions, chat, screen, result, "
-                             "sealed, devices")
+                             "sealed, devices, audit")
 
 
 @router.post("/hosts/{machine_id}/up")
@@ -254,6 +265,8 @@ async def up(machine_id: str, request: Request) -> dict:
     if not isinstance(frames, list) or len(frames) > MAX_FRAMES:
         raise HTTPException(400, f"`frames` is a list of at most {MAX_FRAMES}")
     checked = [_frame(f) for f in frames]
+    acts = [f for f in checked if f["type"] == "audit"]
+    checked = [f for f in checked if f["type"] != "audit"]
     store = request.app.state.store
     machine = await store.get_machine(machine_id) or {}
     # Whether it encrypts is the machine's word, kept with its record: a
@@ -270,8 +283,15 @@ async def up(machine_id: str, request: Request) -> dict:
     if now != was:
         await store.set_machine_sealed(machine_id, now)
     hub = _hub(request)
-    return {"accepted": hub.up(who, machine_id, checked, host=str(machine.get("host") or "")),
-            "boot": hub.boot}
+    accepted = hub.up(who, machine_id, checked, host=str(machine.get("host") or ""))
+    if acts:
+        from axor_backend import audit
+
+        for act in acts:
+            # written by the laptop's key: who asked is the sealed send's own row
+            await audit.record(store, request, f"remote_{act['act']}", machine_id,
+                               device=act["device"], ok=act["ok"])
+    return {"accepted": accepted + len(acts), "boot": hub.boot}
 
 
 @router.get("/hosts/{machine_id}/inbox")

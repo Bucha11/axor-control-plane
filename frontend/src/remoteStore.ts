@@ -22,7 +22,7 @@ import * as remoteCrypto from "./remoteCrypto";
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
-const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result"]);
+const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -144,7 +144,8 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     const { seq } = await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id }));
     return { seq, id };
   }
-  if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights") return false;   // sealed-only
+  if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
+    || cmd.type === "commit" || cmd.type === "pr") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }
@@ -284,6 +285,12 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
       if (viaSeal && !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
       // a typed message's result is said on its bubble, not in a toast
       if (settleText(machineId, frame)) break;
+      for (const f of frameListeners) f(machineId, frame);
+      break;
+    case "changes":
+    case "act":
+      // the answer to a sealed command sent from here, by its id; nothing else
+      if (!viaSeal || !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
       for (const f of frameListeners) f(machineId, frame);
       break;
     case "chat":

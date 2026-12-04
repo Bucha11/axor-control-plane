@@ -386,6 +386,39 @@ async def test_a_sealed_machine_takes_only_sealed_commands_from_its_devices(
                                    "seq": got["next"]}
 
 
+async def test_a_laptops_act_for_a_device_is_logged_by_name_and_outcome_only(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A commit or a pull request a paired device asked for: the laptop says
+    which and whether it went through; the plane logs that and relays nothing."""
+    from axor_backend import audit
+
+    logged: list[tuple] = []
+
+    async def record(store: object, request: object, action: str, target: str = "",
+                     **detail: object) -> None:
+        logged.append((action, target, detail))
+
+    monkeypatch.setattr(audit, "record", record)
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    await _up(client, key, [{"type": "devices", "sealed": True,
+                             "devices": [{"id": DEV, "rights": "control"}]}])
+    start = (await client.get("/v1/remote/feed?after=0", headers=me)).json()["next"]
+    r = await _up(client, key, [{"type": "audit", "act": "commit", "ok": True, "device": DEV,
+                                 "message": "never kept"},
+                                {"type": "audit", "act": "pr", "ok": False, "device": DEV}])
+    assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
+    assert logged == [("remote_commit", "m-laptop", {"device": DEV, "ok": True}),
+                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False})]
+    feed = (await client.get(f"/v1/remote/feed?after={start}", headers=me)).json()
+    assert feed["items"] == []                       # nothing of it reaches a phone
+    for bad in ({"type": "audit", "act": "push --force", "ok": True, "device": DEV},
+                {"type": "audit", "act": "commit", "ok": "yes", "device": DEV},
+                {"type": "audit", "act": "commit", "ok": True, "device": "me"}):
+        assert (await _up(client, key, [bad])).status_code == 400
+
+
 # ── what the relay holds: bounded in bytes, not only in count ────────────────
 async def test_a_body_past_the_relay_budget_is_refused_before_it_is_held(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811

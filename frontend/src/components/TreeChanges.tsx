@@ -14,11 +14,11 @@ const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.
 const head: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.steel, letterSpacing: "0.06em" };
 const box: React.CSSProperties = { border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", minWidth: 0 };
 
-const lineColor = (l: string) =>
+export const lineColor = (l: string) =>
   l.startsWith("+") && !l.startsWith("+++") ? C.green : l.startsWith("-") && !l.startsWith("---") ? C.red
     : l.startsWith("@@") ? C.steel : C.mut;
 
-function Counts({ added, removed }: { added: number; removed: number }) {
+export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
     <span style={{ fontFamily: MONO, whiteSpace: "nowrap" }}>
       <span style={{ color: C.green }}>+{added}</span> <span style={{ color: C.red }}>−{removed}</span>

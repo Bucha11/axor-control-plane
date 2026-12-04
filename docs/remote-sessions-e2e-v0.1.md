@@ -142,8 +142,8 @@ POST /v1/local/self-pair {device_id, device_pub, label}
 
 | Право | Что разрешено устройству |
 |---|---|
-| `view` (по умолчанию) | `sync`, `history`, `screen` (смотреть) |
-| `control` | плюс `text`, `keys` |
+| `view` (по умолчанию) | `sync`, `history`, `screen`, `changes` (смотреть) |
+| `control` | плюс `text`, `keys`, `commit`, `pr` |
 | `allow_spawn` (флаг) | плюс `spawn` |
 
 Спаривание даёт устройству всё сразу: `control` и `allow_spawn`.
@@ -163,9 +163,20 @@ paired devices) запечатанной командой `rights`; ноутбу
  "nonce": "<b64url 12 байт>", "ct": "<b64url шифротекст+тег>"}
 {"type": "devices", "sealed": true, "devices": [{"id": "d-…", "label": "iPhone", "rights": "view",
                                  "allow_spawn": false}]}           // открытый, метаданные
+{"type": "audit", "act": "commit" | "pr", "ok": true,
+ "device": "<device_id>"}                         // открытый: для журнала аудита плейна
 ```
 Внутри `sealed` — JSON одного кадра протокола v0.1 (`sessions`, `chat`,
-`screen`, `result`). Для каждого устройства ноутбук шифрует свою копию.
+`screen`, `result`) или новых: `changes` (ответ на `changes`: `{session, id,
+ok, error?, repo, message?, branch, base, files: [{path, old_path?, status,
+added, removed, binary, diff, cut?}], truncated, note}`; `repo: false` — папка
+не git-репозиторий, причина в `message`; `diff` всех файлов вместе — до 300 КБ,
+что не влезло, `cut: true` и `note`) и `act` (ответ на `commit`/`pr`: `{act,
+session, id, ok, text, sha?, url?, branch?}`). Коммит и PR ещё попадают строкой
+(`chat`, роль `tool`) в чат сессии на каждом спаренном устройстве, а плейну
+ноутбук шлёт открытый `audit` — что сделано и получилось ли, без сообщения,
+путей и URL; плейн пишет его в журнал (`remote_commit`, `remote_pr`) и никому
+не передаёт. Для каждого устройства ноутбук шифрует свою копию.
 `result` на команду с `id` несёт тот же `id` внутри шифра; `ref` (= `seq`
 открытого конверта) плейн может переписать, поэтому телефон сопоставляет
 ответы только по `id`.
@@ -198,6 +209,14 @@ Push-уведомления ноутбук шифрует тем же ключо
 {"type": "rights", "device": "<id>", "rights": "view" | "control" | "none",
  "allow_spawn": false}                             // понизить права устройства ("none": убрать его);
                                                    // команда, которая повышает, отклоняется
+{"type": "changes", "session": "<id>"}             // изменения в папке сессии: ветка против
+                                                   // merge-base с веткой по умолчанию (origin/HEAD,
+                                                   // иначе main/master), на ней самой — против HEAD
+{"type": "commit", "session": "<id>", "message": "…",
+ "paths": ["src/a.ts"]}                            // git add -A (путей или всего), commit
+{"type": "pr", "session": "<id>", "title": "…", "body": "…"}
+                                                   // git push -u (никогда не force; не с ветки по
+                                                   // умолчанию), gh pr create; в ответе URL
 ```
 
 ### Плейн

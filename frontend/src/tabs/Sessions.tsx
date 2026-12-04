@@ -36,6 +36,7 @@ import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
+import SessionChanges from "../components/SessionChanges";
 import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
@@ -961,7 +962,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
   error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
 }) {
-  const [mode, setMode] = useState<"chat" | "terminal">("chat");
+  // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes">("chat");
+  const [side, setSide] = useState(false);
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
@@ -998,6 +1001,11 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     : !controllable ? "read only: it runs in a terminal Axor cannot type into — start it again in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
+
+  // a session's changes come sealed from the laptop: a paired device with view
+  // rights reads them, one with control commits and opens a pull request
+  const canChanges = access.kind === "paired" && known;
+  const changesHere = canChanges && (narrow ? mode === "changes" : side);
 
   // the screen is streamed only while the terminal view is open
   const watching = mode === "terminal" && canWatch && !!sessionId;
@@ -1059,8 +1067,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     );
   }
 
-  return (
-    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+  const view = (
+    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}>
       {/* header */}
       <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
         <div className="flex items-center gap-2 flex-wrap">
@@ -1071,6 +1079,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
             <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
               style={chip(mode === "terminal")}>Terminal</button>
+            {canChanges && (
+              <button data-testid="session-changes-tab" aria-pressed={changesHere} style={chip(changesHere)}
+                onClick={() => (narrow ? setMode("changes") : setSide(!side))}>Changes</button>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
@@ -1085,6 +1097,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         </div>
       </div>
 
+      {narrow && changesHere ? (
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      ) : (<>
       {/* body */}
       <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
@@ -1181,8 +1197,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </button>
         </div>
       </div>
+      </>)}
     </div>
   );
+  return changesHere && !narrow ? (
+    <div style={{ display: "flex", gap: 12, flex: 1, minHeight: 0 }}>
+      {view}
+      <aside style={{ width: "45%", minWidth: 0, display: "flex", flexDirection: "column",
+        borderLeft: `1px solid ${C.line}`, paddingLeft: 12 }}>
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      </aside>
+    </div>
+  ) : view;
 }
 
 /** A message typed here, before the transcript has it: the person's bubble,
