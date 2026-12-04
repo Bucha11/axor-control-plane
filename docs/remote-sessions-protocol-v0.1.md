@@ -60,6 +60,7 @@
  "session_id": "3f2a…",
  "cwd": "/Users/me/src/api",
  "title": "api",                      // basename cwd
+ "home_folder": false,                // cwd — домашняя папка (или корень диска): New session её не предлагает
  "profile": "Работа" | null,          // null = профиль не опознан
  "profile_color": "#f59e0b" | null,
  "account": "claude-code:.claude-work" | null,  // аккаунт машины (heartbeat `accounts`), null — ни один
