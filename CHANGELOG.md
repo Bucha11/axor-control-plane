@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.25 — 2026-12-04
 
 ### Fixed
 - The relay names its process in every answer to a laptop (`boot` in `up` and `inbox`), so `axor-wrap host` 0.5.6 sees a restarted plane and resends its devices, sessions and chats — after a deploy the phone showed no sessions until something changed on the laptop.
