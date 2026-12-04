@@ -117,10 +117,11 @@ test("customize sets runs after by chips — any other node — refuses a circle
     await page.getByTestId("tree-run").click();
     await expect.poll(() => queued.length).toBe(1);
     const nodes = queued[0].spec.nodes as Record<string, { after?: string[] }>;
-    expect(Object.keys(nodes)).toEqual(["plan", "node4", "build", "review"]);
+    // each after what it waits for (parse_tree's rule), otherwise as listed
+    expect(Object.keys(nodes)).toEqual(["plan", "review", "node4", "build"]);
+    expect(nodes.review.after).toBeUndefined();          // the node before it: the default
     expect(nodes.node4.after).toEqual([]);
     expect(nodes.build.after).toEqual(["plan", "node4"]);
-    expect(nodes.review.after).toEqual(["plan"]);
     await fits(page);
   });
 
