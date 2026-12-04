@@ -36,8 +36,10 @@ test.describe("control", () => {
     await goHash(page, "control");
     // the suite shares one backend, and other specs leave the example fleet on
     // it (a flagged resource, a drifting agent) — the heading is not this test's
-    await expect(page.getByRole("heading", { name: /All agents healthy\.|needs? attention\.|Nothing needs you/ })).toBeVisible();
+    await expect(page.getByTestId("needs-you").or(page.getByTestId("agents-calm"))).toBeVisible();
     await page.getByTestId(`agent-row-${node}`).click();
+    // the plumbing is under details, folded
+    await page.getByTestId("panel-details").click();
     await expect(page.getByText("desired", { exact: false }).first()).toBeVisible();
     await expect(page.getByText("reported", { exact: false }).first()).toBeVisible();
     await expect(page.getByText("budget cap")).toBeVisible();
@@ -82,6 +84,7 @@ test.describe("control", () => {
     await page.getByTestId(`agent-row-${node}`).click();
 
     // Set an initial cap of 5 (the first cap is confirmed: it cannot be raised).
+    await page.getByTestId("panel-budget").click();
     await page.getByPlaceholder("set / lower").fill("5");
     await page.getByRole("button", { name: /apply/ }).click();
     await answerAsk(page);
@@ -93,7 +96,7 @@ test.describe("control", () => {
     await expect(page.getByText(/can only lower the cap/)).toBeVisible();
   });
 
-  test("the example fleet tells one time, and its chips say why they overlap (QA-039)", async ({ page, request }) => {
+  test("the example fleet tells one time, and its chips offer only what they count", async ({ page, request }) => {
     // the example fleet, then the canned tree on top of it — as a visitor
     // clicking both ways in does. The canned tree kept its fixture's date
     // ("Mon, Jul 6") in the feed while its run said "now".
@@ -105,16 +108,12 @@ test.describe("control", () => {
     await expect(rows.first()).toBeVisible();
     await expect(rows.first()).toContainText(/\d\d:\d\d:\d\d/);
     await expect(rows.first()).not.toContainText(/\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b/);
-    // "needs you" is on top of a state: the chips say so whenever it counts
-    // one. It counts the workspace's own agents once there are any (other
-    // tests' nodes share this plane), the example only before that.
-    const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });
-    await expect(needs).toBeVisible();
-    if (/needs you\s*0$/.test((await needs.textContent()) ?? "")) {
-      await expect(page.getByTestId("chips-overlap")).toHaveCount(0);
-    } else {
-      await expect(page.getByTestId("chips-overlap")).toContainText("counted in its state too");
-    }
+    // a state that counts nothing is not offered as a filter, and no
+    // sentence under the chips explains them
+    const chips = page.getByTestId("status-chips").getByRole("button");
+    await expect(chips.first()).toHaveText(/^all/);
+    for (const text of await chips.allInnerTexts()) expect(text).not.toMatch(/\s0$/);
+    await expect(page.getByText("counted in its state too")).toHaveCount(0);
   });
 
   test("a cap error goes once the value is fixed, and a number too big says so (QA-034)", async ({ page, request }) => {
@@ -123,6 +122,7 @@ test.describe("control", () => {
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "control");
     await page.getByTestId(`agent-row-${node}`).click();
+    await page.getByTestId("panel-budget").click();
     const input = page.getByPlaceholder("set / lower");
 
     await input.fill("-5");
@@ -168,6 +168,7 @@ test.describe("control", () => {
     expect(desired.stopped).toBe(false);
 
     // and a cap can be removed for the next session
+    await page.getByTestId("panel-budget").click();
     await page.getByPlaceholder("set / lower").fill("2");
     await page.getByRole("button", { name: /apply/ }).click();
     await answerAsk(page);
@@ -433,7 +434,7 @@ test.describe("cross-session reputation", () => {
     await expect(runs.getByText("1 call · fetch")).toBeVisible();
     await expect(runs.getByText("1 from outside")).toBeVisible();
     // the protocol jargon is folded away
-    await expect(page.getByText("details", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("panel-details")).toHaveAttribute("aria-expanded", "false");
 
     // a row opens the run's control screen; Replay is one step further
     await runs.getByText("open →").first().click();
@@ -560,7 +561,7 @@ test.describe("cross-session reputation", () => {
 
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "control");
-    await expect(page.getByTestId("fleet-totals")).toContainText("running now");
+    await expect(page.getByTestId("fleet-totals")).toContainText(/^last 24h: \d+ runs? · \d+ calls? · \d+ refused$/);
     await expect(page.getByTestId(`agent-row-${busy}`)).toBeVisible();
 
     // running: the busy agent, on what it is doing now

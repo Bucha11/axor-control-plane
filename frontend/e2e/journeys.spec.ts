@@ -241,6 +241,7 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   await expect(page.getByTestId("agent-row-codex-example-77b0e4d2")).toBeVisible();
   // the counters count rows: the tree is one, not one per agent in it
   // ...and an example's rows are said apart from the live agents (QA-344)
+  await page.getByTestId("totals-details").click();
   await expect(page.getByTestId("fleet-count")).toContainText(/\d+ examples?, not counted/);
   await expect.poll(async () => {
     const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/ }).innerText();
@@ -272,7 +273,7 @@ test("past the free plan a session is kept but locked, and says what unlocks it"
   // a team's list is by person: the locked developer says so on their own row
   const person = page.getByTestId(`developer-row-dev-lock-b-${tag}`);
   await expect(person.getByTestId("plan-lock").first()).toContainText("second developer");
-  await person.getByText("▸ show sessions").click();
+  await page.getByTestId(`developer-toggle-dev-lock-b-${tag}`).click();
   const row = page.getByTestId(`agent-row-${second}`);
   await expect(row.getByTestId("plan-lock")).toContainText("second developer");
   await row.click();
@@ -295,7 +296,7 @@ test("the paid-plan notice folds, and a locked session stays out of the activity
   await goHash(page, "govern");
   // the activity feed carries the open session's heartbeat run, never the locked one's
   await expect(page.getByTestId("fleet-activity")).not.toContainText(second);
-  await page.getByTestId(`developer-row-dev-fold-b-${tag}`).getByText("▸ show sessions").click();
+  await page.getByTestId(`developer-toggle-dev-fold-b-${tag}`).click();
   await page.getByTestId(`agent-row-${second}`).click();
   const card = page.getByTestId("plan-lock-card");
   await expect(card).toContainText("still protected");

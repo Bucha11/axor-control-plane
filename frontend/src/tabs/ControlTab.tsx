@@ -23,7 +23,7 @@ import Tooltip from "../components/Tooltip";
 import { isoDate, localTime, zoneOf } from "../time";
 import { FLEET_EXAMPLE, codingExampleOnly, fleetExampleOnly, isCodingSession } from "../components/CodingOnboarding";
 import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAction";
-import { NOT_A_TEST_BENCH, QUIET_MS, behindProxy, cannotCut, demoLeftAt, isDemoNode, isTestBench } from "../agentName";
+import { NOT_A_TEST_BENCH, QUIET_MS, agentLabel, behindProxy, cannotCut, demoLeftAt, isDemoNode, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import TreeBuilder from "../components/TreeBuilder";
@@ -489,14 +489,21 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   });
   // the topology draws every node that traced here — a skill's dry run too,
   // which is not an agent to operate (see `everyone` above)
+  // ...and no coding session: sessions do not delegate to each other, so on a
+  // map they were dozens of unrelated dots in one unreadable strip — the list
+  // draws a developer's sessions and their subagents as the tree they are
+  const codingIds = new Set(everyone.filter(isCodingNode).map((n) => n.node_id));
+  const notCoding = (id: string) => !codingIds.has(id) && !isCodingSession(id);
   const topoData = topo.data && {
     ...topo.data,
     nodes: topo.data.nodes.filter((n) => !n.node_id.startsWith("skill-try.") && !hiddenExample(n.node_id)
+      && notCoding(n.node_id)
       // a peer only the hidden example talked to goes with it
       && !(fleetHidden && n.kind === "peer" && topo.data!.edges.filter((e) => e.to === n.node_id)
         .every((e) => hiddenExample(e.from)))
       && !(nodes.data ?? []).some((x) => x.node_id === n.node_id && x.example_hidden)),
     edges: topo.data.edges.filter((e) => !e.from.startsWith("skill-try.") && !e.to.startsWith("skill-try.")
+      && notCoding(e.from) && notCoding(e.to)
       && !hiddenExample(e.from) && !hiddenExample(e.to)),
   };
   const [more, setMore] = useState(false);
@@ -507,6 +514,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   // refused for want of an operator key: made here, then sent (QA-501)
   const [keyless, setKeyless] = useState<{ nodeId: string; what: string; again: () => void } | null>(null);
   const [filter, setFilter] = useState<Status | "all">("all");
+  const [detailsOpen, setDetailsOpen] = useFold("totals", false);
   const fleetQ = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, refetchInterval: REFETCH_MS });
   // a tree's agents fold into one row: which node belongs to which tree run
   const treesQ = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: REFETCH_MS });
@@ -538,24 +546,20 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const laptops = useMachinePick("tree_run");
   const newTree = side !== "production" && (
     <button data-testid="agents-new-tree" onClick={() => navigate("govern", { build: 1 })}
-      style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "7px 14px" })}>
+      style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 8px", whiteSpace: "nowrap" })}>
       New tree run
     </button>
   );
   const builder = build && <div className="mt-3 mb-4"><TreeBuilder onClose={() => navigate("govern")} /></div>;
-  // a developer's coding sessions fold into one row: a day of Claude Code is
-  // many sessions, and the list is about people's agents, not every session
-  const [openDevs, setOpenDevs] = useState<Set<string>>(new Set());
   const fleetRows = new Map((fleetQ.data?.nodes ?? []).map((r) => [r.node_id, r]));
   const [budgetInput, setBudgetInput] = useState("");
   // one column (a phone, a tablet): the agent's panel sits above the list, and
   // a pick brings it into view — it opened off the screen, under the fleet
   const oneColumn = useMedia(ONE_COLUMN);
   const panelRef = useRef<HTMLElement | null>(null);
-  const [idOpen, setIdOpen] = useState(false);
+  const [sayOpen, setSayOpen] = useFold("panel-say", false);
   const examplesAsked = useApp((st) => st.examplesAsked);
   useEffect(() => {
-    setIdOpen(false);
     if (!sel || !oneColumn) return;
     const el = panelRef.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
@@ -725,6 +729,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   }
 
   const node = list.find((n) => n.node_id === sel) ?? null;
+  // only production agents are drawn on the map: with none, there is no map
+  const graphable = list.some((n) => !isCodingNode(n));
+  const view = graphable ? lens : "list";
   const unknownSel = sel != null && !node && !goneSel && !everyone.some((n) => n.node_id === sel)
     && topo.isSuccess && !(topoData?.nodes ?? []).some((n) => n.node_id === sel);
   const benchOk = isTestBench(node, testBench);
@@ -739,6 +746,11 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
     ? reported.updated_ts : null;
   const paused = desired?.state.paused === true;
   const stopped = desired?.state.stopped === true;
+  // what this person may do here: operate it (pause, stop, cap — never an
+  // example: QA-344), and say something to their own session
+  const operable = !!node && mayOperate && !node.example
+    && !(isCodingNode(node) && !mine(node.profile?.developer) && !canAdmin);
+  const sayable = !!node && isCodingNode(node) && mine(node.profile?.developer) && !stopped;
 
   const send = (state: Record<string, unknown>) => {
     if (!node) return;
@@ -824,7 +836,14 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   // over the workspace's own agents: an example needing a look is not one of
   // theirs (QA-344)
   const ownUnits = ownKeys.map((k) => unitStatuses.get(k)!);
-  const needYou = ownUnits.filter((st) => st.includes("needs_you")).length;
+  // the sessions that need you, the one with the newest incident first: the
+  // row on top names it and opens it
+  const lookOrder = [...lookOf.keys()];
+  const rank = (id: string) => (lookOrder.includes(id) ? lookOrder.indexOf(id) : lookOrder.length);
+  const needsNodes = list.filter((n) => !n.example && statuses.get(n.node_id)!.includes("needs_you"))
+    .sort((a, b) => rank(a.node_id) - rank(b.node_id));
+  // "running" counts what the list counts: a running tree is one
+  const runningNow = Math.max(fleetQ.data?.totals.active ?? 0, ownUnits.filter((st) => st.includes("running")).length);
   // "healthy" said of a fleet whose agent was just stopped read as all clear
   const heldStopped = ownUnits.filter((st) => st.includes("stopped")).length;
   const heldPaused = ownUnits.filter((st) => st.includes("paused")).length;
@@ -868,57 +887,93 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           or the address is mistyped — the agents there are listed below.
         </div>
       )}
-      <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>
-        {needYou === 0 && (heldStopped + heldPaused) > 0
-          ? <>Nothing needs you — {[heldStopped ? `${heldStopped} stopped` : "", heldPaused ? `${heldPaused} paused` : ""]
-              .filter(Boolean).join(", ")} by an operator.</>
-          : needYou === 0 ? <>All agents healthy.</>
-          : needYou === 1 ? <>One agent needs attention.</>
-          : <>{needYou} agents need attention.</>}
-      </h1>
-      <TeamBrake />
-      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} />
-      {/* "running now" counts what the list counts: a running tree is one */}
-      {fleetQ.data && <FleetTotals totals={{ ...fleetQ.data.totals,
-        active: Math.max(fleetQ.data.totals.active, units.filter((st) => st.includes("running")).length) }} />}
-      <div className="flex items-center gap-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 20 }}>
-        <span data-testid="fleet-count">
-          {/* only examples here: they are said as what they are, not "0 agents · live" */}
-          {ownKeys.length > 0 && <>
-          {devCount > 0 && <>{devCount} developer{devCount === 1 ? "" : "s"}{looseCount > 0 ? " · " : ""}</>}
-          {(looseCount > 0 || devCount === 0) && <>{looseCount} agent{looseCount === 1 ? "" : "s"}</>}
-          {treeCount > 0 && <> · {treeCount} tree{treeCount === 1 ? "" : "s"}</>} · live
-          </>}
-          {exampleUnits.size > 0 && <span data-testid="fleet-count-examples">
-            {ownKeys.length > 0 ? " · " : ""}{exampleUnits.size} example{exampleUnits.size === 1 ? "" : "s"}, not counted as your agents
-            {ownCount > 0 && fleetHasHideable && <>{" "}<button data-testid="examples-hide" onClick={() => hideFleet(true)}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>
-              hide the example ×</button></>}
-          </span>}
-          {otherSide > 0 && (
-            <> · <button data-testid="agents-show-other" onClick={() => setMenuAll(true)}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>
-              {otherSide} {side === "coding" ? "production" : "coding"} agent{otherSide === 1 ? "" : "s"} not shown
-            </button></>
-          )}
-        </span>
-        <span style={{ marginLeft: "auto", display: "flex", gap: 12, alignItems: "center" }}>
-          {newTree}
+      {/* the page's controls in one row: how to look, a new tree run, the brake */}
+      <div className="flex items-center gap-2 flex-wrap" data-testid="agents-header" style={{ marginBottom: 10 }}>
+        <h1 style={{ fontSize: 19, fontWeight: 650, margin: 0, flex: 1 }}>Agents</h1>
+        {graphable && <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {(["list", "graph"] as const).map((l) => (
-            <button key={l} onClick={() => setLens(l)}
-              style={{ background: "none", border: "none", cursor: "pointer",
-                       fontFamily: MONO, fontSize: 12,
+            <button key={l} onClick={() => setLens(l)} aria-pressed={lens === l}
+              style={{ background: "none", border: "none", cursor: "pointer", padding: "2px 0",
+                       fontFamily: MONO, fontSize: 11.5,
                        color: lens === l ? C.text : C.dim,
-                       borderBottom: lens === l ? `2px solid ${C.steel}` : "none",
-                       paddingBottom: 2 }}>
+                       borderBottom: lens === l ? `2px solid ${C.steel}` : "2px solid transparent" }}>
               {l}
             </button>
           ))}
-        </span>
+        </span>}
+        {newTree}
+        <HoldButton />
+      </div>
+      <BrakeOn />
+      {/* what needs the person, first and alone; otherwise a calm line */}
+      {needsNodes.length > 0 ? (
+        <button data-testid="needs-you" onClick={() => pick(needsNodes[0].node_id)}
+          title={lookOf.get(needsNodes[0].node_id)?.label}
+          style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
+                   background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
+                   fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 12, minWidth: 0 }}>
+          <Circle size={8} fill={C.amber} color={C.amber} style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <span style={{ color: C.amber }}>
+              {needsNodes.length === 1 ? "1 agent needs you" : `${needsNodes.length} agents need you`}
+            </span>
+            {" — "}{needsNodes[0].profile?.title ? `“${needsNodes[0].profile.title}”` : agentLabel(needsNodes[0].node_id)}
+            {needsNodes.length > 1 ? ` and ${needsNodes.length - 1} more` : ""}
+          </span>
+          <span style={{ color: C.steel, flexShrink: 0 }}>open →</span>
+        </button>
+      ) : (
+        <div data-testid="agents-calm" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginBottom: 12 }}>
+          {(heldStopped + heldPaused) > 0
+            ? <>nothing needs you — {[heldStopped ? `${heldStopped} stopped` : "", heldPaused ? `${heldPaused} paused` : ""]
+                .filter(Boolean).join(", ")} by an operator</>
+            : runningNow > 0 ? <><span style={{ color: C.green }}>{runningNow} running</span> · nothing needs you</>
+            : <>all agents idle · nothing needs you</>}
+        </div>
+      )}
+      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} />
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 16 }}>
+        <div className="flex items-center gap-3 flex-wrap">
+          {fleetQ.data && <FleetTotals totals={fleetQ.data.totals} />}
+          <FoldButton open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} testId="totals-details">
+            details
+          </FoldButton>
+        </div>
+        {detailsOpen && (
+          <div data-testid="totals-more" className="flex gap-3 flex-wrap" style={{ marginTop: 4, color: C.dim }}>
+            {fleetQ.data && <>
+              <span>{fleetQ.data.totals.tainted} answer{fleetQ.data.totals.tainted === 1 ? "" : "s"} from outside text</span>
+              {fleetQ.data.totals.lies > 0 ? (
+                <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0,
+                  cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.red }}>{fleetQ.data.totals.lies} made up →</button>
+              ) : <span>0 made up</span>}
+            </>}
+            <span data-testid="fleet-count">
+              {/* only examples here: they are said as what they are, not "0 agents · live" */}
+              {ownKeys.length > 0 && <>
+              {devCount > 0 && <>{devCount} developer{devCount === 1 ? "" : "s"}{looseCount > 0 ? " · " : ""}</>}
+              {(looseCount > 0 || devCount === 0) && <>{looseCount} agent{looseCount === 1 ? "" : "s"}</>}
+              {treeCount > 0 && <> · {treeCount} tree{treeCount === 1 ? "" : "s"}</>} · live
+              </>}
+              {exampleUnits.size > 0 && <span data-testid="fleet-count-examples">
+                {ownKeys.length > 0 ? " · " : ""}{exampleUnits.size} example{exampleUnits.size === 1 ? "" : "s"}, not counted as your agents
+                {ownCount > 0 && fleetHasHideable && <>{" "}<button data-testid="examples-hide" onClick={() => hideFleet(true)}
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                  hide the example ×</button></>}
+              </span>}
+              {otherSide > 0 && (
+                <> · <button data-testid="agents-show-other" onClick={() => setMenuAll(true)}
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                  {otherSide} {side === "coding" ? "production" : "coding"} agent{otherSide === 1 ? "" : "s"} not shown
+                </button></>
+              )}
+            </span>
+          </div>
+        )}
       </div>
 
       {builder}
-      {lens === "graph" && topoData && (
+      {view === "graph" && topoData && (
         <TopologyGraph
           payload={topoData}
           selected={sel}
@@ -927,7 +982,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           onSelect={(id) => { setSel(sel === id ? null : id); setMore(false); setCmdError(null); }}
         />
       )}
-      {lens === "graph" && topoData && sel &&
+      {view === "graph" && topoData && sel &&
         topoData.nodes.find((n) => n.node_id === sel)?.kind === "peer" && (
         <PeerCard node={topoData.nodes.find((n) => n.node_id === sel)!} />
       )}
@@ -940,7 +995,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
       <div data-tour="spawn" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
-                                      display: lens === "graph" ? "none" : "block" }}>
+                                      display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
             no agents {filter === "all" ? "" : `in “${STATUS_LABEL[filter as Status]}”`}
@@ -953,17 +1008,27 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           const done = new Set<string>();
           const devOf = devOfNode;
           // a session's row, and under it each subagent it started
-          const withSubs = (m: NodeInfo, first: boolean) => [
-            <FleetRowView key={m.node_id} n={m} row={fleetRows.get(m.node_id)} locked={lockedOf(m.node_id)}
-              look={lookOf.get(m.node_id)}
-              st={statuses.get(m.node_id)!} first={first} selected={sel === m.node_id}
-              onPick={() => pick(m.node_id)} />,
-            ...(subsOf.get(m.node_id) ?? []).map((x) => (
-              <SubagentRowView key={x.node_id} n={x} row={fleetRows.get(x.node_id)} locked={lockedOf(x.node_id)}
-                st={statuses.get(x.node_id)!} selected={sel === x.node_id}
-                onPick={() => pick(x.node_id)} />
-            )),
-          ];
+          // a session's row, and under it each subagent it started — folded
+          // under a "N subagents" line until opened
+          const withSubs = (m: NodeInfo, first: boolean) => {
+            const subs = subsOf.get(m.node_id) ?? [];
+            return [
+              <FleetRowView key={m.node_id} n={m} row={fleetRows.get(m.node_id)} locked={lockedOf(m.node_id)}
+                look={lookOf.get(m.node_id)}
+                st={statuses.get(m.node_id)!} first={first} selected={sel === m.node_id}
+                onPick={() => pick(m.node_id)} />,
+              ...(subs.length ? [
+                <SubagentFold key={`subs:${m.node_id}`} session={m.node_id} count={subs.length}
+                  holdsSel={subs.some((x) => x.node_id === sel)}>
+                  {subs.map((x) => (
+                    <SubagentRowView key={x.node_id} n={x} row={fleetRows.get(x.node_id)} locked={lockedOf(x.node_id)}
+                      st={statuses.get(x.node_id)!} selected={sel === x.node_id}
+                      onPick={() => pick(x.node_id)} />
+                  ))}
+                </SubagentFold>,
+              ] : []),
+            ];
+          };
           const byDev = new Map<string, NodeInfo[]>();
           for (const m of shown) {
             const d = devOf(m);
@@ -982,22 +1047,17 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
               if (done.has(`dev:${dev}`)) return;
               done.add(`dev:${dev}`);
               const sessions = byDev.get(dev)!;
-              const open = openDevs.has(dev) || sessions.some((m) => m.node_id === sel
+              const holdsSel = sessions.some((m) => m.node_id === sel
                 || (subsOf.get(m.node_id) ?? []).some((x) => x.node_id === sel));
               out.push(
-                <DeveloperRow key={`dev:${dev}`} developer={dev} first={out.length === 0} open={open}
+                <DeveloperRow key={`dev:${dev}`} developer={dev} first={out.length === 0} holdsSel={holdsSel}
                   locked={sessions.every((m) => lockedOf(m.node_id)) ? lockedOf(sessions[0].node_id) : undefined}
                   looks={sessions.flatMap((m) => {
                     const l = lookOf.get(m.node_id);
                     return l ? [{ ...l, node: m.node_id }] : [];
                   })}
                   sessions={sessions} rows={sessions.map((m) => fleetRows.get(m.node_id))}
-                  st={sessions.flatMap((m) => statuses.get(m.node_id)!)}
-                  onToggle={() => setOpenDevs((cur) => {
-                    const next = new Set(cur);
-                    if (next.has(dev)) next.delete(dev); else next.add(dev);
-                    return next;
-                  })}>
+                  st={sessions.flatMap((m) => statuses.get(m.node_id)!)}>
                   {sessions.flatMap((m) => withSubs(m, false))}
                 </DeveloperRow>,
               );
@@ -1077,7 +1137,6 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
                       onClick={() => navigate(`govern/tree/${encodeURIComponent(m.tree.tree_run)}`)}>
                       “{m.tree.task || m.tree.tree_run}” →
                     </span>
-                    {" "}· {node.node_id}
                   </span>
                 </span>
               );
@@ -1085,17 +1144,16 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, minWidth: 0 }}>
               {node.profile?.parent && (
                 <span data-testid="agent-panel-parent" style={{ display: "block", fontSize: 11, color: C.dim }}>
-                  a subagent of{" "}
-                  <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => pick(node.profile!.parent!)}>
-                    “{listed.get(node.profile.parent)?.profile?.title || node.profile.parent}” →
-                  </span>
+                  subagent of{" "}
+                  <button onClick={() => pick(node.profile!.parent!)} style={{ ...panelLink, textAlign: "left" }}>
+                    “{listed.get(node.profile.parent)?.profile?.title || agentLabel(node.profile.parent)}” →
+                  </button>
                 </span>
               )}
-              {node.profile?.title && <span style={{ fontFamily: "inherit", display: "block", fontSize: 13.5 }}>“{node.profile.title}”</span>}
-              {/* a long id is cut short on a phone: its title, or a tap, has it in full */}
-              <span className={`ellipsis-narrow${idOpen ? " ellipsis-open" : ""}`} title={node.node_id}
-                onClick={() => setIdOpen((v) => !v)} data-testid="agent-panel-id"
-                style={{ display: "block", color: node.profile?.title ? C.dim : C.text, fontSize: node.profile?.title ? 11 : 13 }}>{node.node_id}</span>
+              {/* the session in words — its raw id is under details */}
+              <span data-testid="agent-panel-name" style={{ display: "block", fontSize: 13.5, overflowWrap: "anywhere" }}>
+                {node.profile?.title ? `“${node.profile.title}”` : agentLabel(node.node_id)}
+              </span>
             </span>
             )}
             {node.example ? (
@@ -1114,16 +1172,16 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
                 applying {Object.entries(desired?.state ?? {}).map(([k, v]) => stateWords(k, v)).join(", ")}…
               </span>
             ) : stopped ? (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>stopped</span>
+              <span data-testid="agent-panel-state" style={badge(C.red)}>stopped</span>
             ) : paused ? (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>paused</span>
+              <span data-testid="agent-panel-state" style={badge(C.amber)}>paused</span>
             ) : fleetRows.get(node.node_id)?.active_run ? (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>running</span>
+              <span data-testid="agent-panel-state" style={badge(C.green)}>running</span>
             ) : (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>idle</span>
+              <span data-testid="agent-panel-state" style={badge(C.dim)}>idle</span>
             )}
           </div>
-          <div data-testid="agent-who" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, margin: "2px 0 12px" }}>
+          <div data-testid="agent-who" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, margin: "4px 0 12px" }}>
             {node.profile?.kind === "coding"
               ? <>{FAMILY_LABEL[node.profile.agent] ?? (node.profile.agent || "coding agent")} session
                   {node.profile.developer ? <> · developer <span style={{ color: C.text }}>{node.profile.developer}</span></> : null}</>
@@ -1150,107 +1208,17 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
 
           {!isCodingNode(node) && <HealthAndReputation node={node} />}
 
-          <RunsPanel nodeId={node.node_id} paused={paused} stopped={stopped}
-            disabled={command.isPending || !(!isCodingNode(node) || mine(node.profile?.developer) || canAdmin)}
-            hideControls={!mayOperate || !!node.example} send={send} />
-
-          <details className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
-            <summary style={{ cursor: "pointer", color: C.dim }}>
-              details{applying && !quietSince ? " · a command is on its way to the agent" : ""}
-            </summary>
-            commanded (desired){" "}
-            <span style={{ color: C.text }}>
-              v{desired?.version ?? 0} {JSON.stringify(desired?.state ?? {})}
-            </span>
-            <br />
-            applied (reported){" "}
-            <span style={{ color: applying ? C.amber : C.text }}>
-              v{reported?.applied_version ?? 0} · {reported?.level ?? "unknown"}
-              {reported?.budget_remaining != null
-                ? ` · budget ${reported.budget_remaining}`
-                : ""}
-            </span>
-          </details>
-
+          {/* the commands first, in one row: pause, stop, say something — the
+              rest under "more…"; on a phone a bar held at the bottom */}
           {!mayOperate ? (
             <div className="mb-3"><RoleNote need="operate" what="pause, cap or stop agents" testid="agent-viewer" /></div>
           ) : isCodingNode(node) && !mine(node.profile?.developer) && !canAdmin ? (
             <NotYours developer={node.profile?.developer ?? ""} nodeId={node.node_id} hasTeam={hasTeam} />
-          ) : <>
-          {/* an example takes no commands: none offered (QA-344) */}
-          {!node.example && <>
-          {/* Budget cap — a first-class control (spec §15). Decrease-only over
-              the plane: the adapter refuses any widening, so this can set an
-              initial cap or tighten it, never raise it past the current one. */}
-          <div className="cap-row flex items-center gap-2 mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-            <span className="cap-label">budget cap</span>
-            <span style={{ color: C.text }}>
-              {typeof desired?.state.budget_cap_calls === "number"
-                ? `${desired.state.budget_cap_calls.toLocaleString("en-US")} call${desired.state.budget_cap_calls === 1 ? "" : "s"}`
-                : "unlimited"}
-            </span>
-            {typeof desired?.state.budget_cap_calls === "number" && (
-              <Tooltip content="A running agent keeps the lower cap — it cannot be raised while it runs. Removing it here takes effect when the agent's process restarts.">
-                <button data-testid="cap-remove" disabled={command.isPending}
-                  onClick={() => send(budgetCapState(null))}
-                  style={{ background: "none", border: "none", color: C.steel, fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>
-                  remove
-                </button>
-              </Tooltip>
-            )}
-            {isCodingNode(node) && typeof desired?.state.budget_cap_calls === "number" && (
-              <span data-testid="budget-left" style={{ color: C.dim }}>
-                · {Math.max(0, (desired.state.budget_cap_calls as number) - (fleetRows.get(node.node_id)?.calls ?? 0))} left
-              </span>
-            )}
-            {/* a phone: the field and apply on a line of their own */}
-            <span className="cap-break" style={{ display: "none" }} />
-            <input
-              // text, not number: a number field turned 1.5 into 1 and 1e309
-              // into nothing without a word (QA-034, QA-084)
-              type="text"
-              inputMode="numeric"
-              maxLength={12}
-              value={budgetInput}
-              onChange={(e) => {
-                setBudgetInput(e.target.value);
-                // a fixed value takes the complaint away; a bad one says why
-                // apply is off
-                setCmdError(e.target.value === "" || capOf(e.target.value) != null ? null : CAP_RULE);
-              }}
-              placeholder={isCodingNode(node) ? "N more calls" : "set / lower"}
-              aria-label="budget"
-              className="cap-input"
-              disabled={stopped || command.isPending}
-              // wide enough for its placeholder, at 390 too, where fields are 16px (QA-091)
-              style={{ width: 132, flexShrink: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "4px 7px", outline: "none" }}
-            />
-            <Tooltip content="Cap how many tool calls this agent may still make. While it runs a cap can only be lowered (the agent refuses a raise); remove it and restart the agent to lift it.">
-              <button
-                onClick={async () => {
-                  const entered = capOf(budgetInput);
-                  if (entered == null) { setCmdError(CAP_RULE); return; }
-                  // a coding session: "N more calls" from where it is now
-                  const n = budgetCapTarget(entered, isCodingNode(node), fleetRows.get(node.node_id)?.calls ?? 0);
-                  const cur = currentBudgetCap(desired);
-                  if (cur != null && n > cur) { setCmdError(`can only lower the cap on a running agent — ${n} > current ${cur}. Remove it and restart the agent to start over.`); return; }
-                  if (cur == null && !await askConfirm(
-                    `Cap ${node.node_id} at ${n.toLocaleString("en-US")} tool call${n === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
-                  send(budgetCapState(n));
-                  setBudgetInput("");
-                }}
-                disabled={stopped || command.isPending || capOf(budgetInput) == null}
-                className="cap-apply"
-                style={btn({ color: (stopped || capOf(budgetInput) == null) ? C.dim : C.steel, borderColor: C.line, fontSize: 11, padding: "4px 10px" })}
-              >
-                <Gauge size={12} /> apply
-              </button>
-            </Tooltip>
-          </div>
-
-          {/* on a phone: a bar held at the bottom of the screen (utilities.css .cmd-bar) */}
-          <div className="cmd-bar" data-testid="command-bar">
-          <div className="cmd-main flex gap-2">
+          ) : null}
+          {(operable || sayable) && (
+          <div className="cmd-bar mb-3" data-testid="command-bar">
+          <div className="cmd-main flex gap-2 flex-wrap">
+            {operable && <>
             <Tooltip content={paused
               ? "Let the agent resume acting from where it paused."
               : "Hold the agent before its next turn — no work is lost; Resume continues it."}>
@@ -1269,25 +1237,34 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
                 {paused ? <Play size={13} /> : <Pause size={13} />} {paused ? "Resume" : "Pause"}
               </button>
             </Tooltip>
+            <Tooltip content="Stop this one agent for good — it finishes no further turns.">
+              <button
+                onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState()); }}
+                disabled={stopped || command.isPending}
+                style={btn({ color: stopped ? C.dim : C.mut, fontSize: 12, padding: "7px 14px" })}
+              >
+                <Square size={12} /> Stop
+              </button>
+            </Tooltip>
+            </>}
+            {sayable && (
+              <button data-testid="say-open" aria-expanded={sayOpen} onClick={() => setSayOpen(!sayOpen)}
+                aria-label="Say to agent" title="Say to agent"
+                style={btn({ background: C.bg, color: C.text, fontSize: 12, padding: "7px 14px", whiteSpace: "nowrap" })}>
+                Say…
+              </button>
+            )}
+            {operable && <>
             <button
               onClick={() => setMore(!more)}
               style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 12, cursor: "pointer" }}
             >
               more…
             </button>
+            </>}
           </div>
-
-          {more && (
+          {operable && more && (
             <div className="cmd-more flex gap-2 mt-2 flex-wrap">
-              <Tooltip content="Stop this one agent for good — it finishes no further turns.">
-                <button
-                  onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState()); }}
-                  disabled={stopped || command.isPending}
-                  style={btn({ color: stopped ? C.dim : C.mut, fontSize: 11, padding: "6px 10px" })}
-                >
-                  <Square size={12} /> Stop
-                </button>
-              </Tooltip>
               <Tooltip content="Stop this node AND every agent it spawned (its whole subtree) — the blast-radius kill switch.">
                 <button
                   onClick={async () => {
@@ -1355,33 +1332,119 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             </div>
           )}
           </div>
-          </>}
-
-          {isCodingNode(node) && mine(node.profile?.developer) && !stopped && (
-            <SayToAgent nodeId={node.node_id} />
           )}
-          {isCodingNode(node) && mine(node.profile?.developer) && (
-            <AgentMessages nodeId={node.node_id} />
+          {sayable && sayOpen && <SayToAgent nodeId={node.node_id} />}
+
+          <RunsPanel nodeId={node.node_id} paused={paused} stopped={stopped}
+            disabled={command.isPending || !(!isCodingNode(node) || mine(node.profile?.developer) || canAdmin)}
+            hideControls={!mayOperate || !!node.example} send={send} />
+
+          {/* the rest folded, each remembered on this device */}
+          {operable && (
+            <PanelSection id="budget" testId="panel-budget"
+              label={<>budget cap <span style={{ color: C.text }}>
+                {typeof desired?.state.budget_cap_calls === "number"
+                  ? `${desired.state.budget_cap_calls.toLocaleString("en-US")} call${desired.state.budget_cap_calls === 1 ? "" : "s"}`
+                  : "unlimited"}</span></>}>
+          <div className="cap-row flex items-center gap-2 mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+            {typeof desired?.state.budget_cap_calls === "number" && (
+              <Tooltip content="A running agent keeps the lower cap — it cannot be raised while it runs. Removing it here takes effect when the agent's process restarts.">
+                <button data-testid="cap-remove" disabled={command.isPending}
+                  onClick={() => send(budgetCapState(null))}
+                  style={{ background: "none", border: "none", color: C.steel, fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>
+                  remove
+                </button>
+              </Tooltip>
+            )}
+            {isCodingNode(node) && typeof desired?.state.budget_cap_calls === "number" && (
+              <span data-testid="budget-left" style={{ color: C.dim }}>
+                · {Math.max(0, (desired.state.budget_cap_calls as number) - (fleetRows.get(node.node_id)?.calls ?? 0))} left
+              </span>
+            )}
+            {/* a phone: the field and apply on a line of their own */}
+            <span className="cap-break" style={{ display: "none" }} />
+            <input
+              // text, not number: a number field turned 1.5 into 1 and 1e309
+              // into nothing without a word (QA-034, QA-084)
+              type="text"
+              inputMode="numeric"
+              maxLength={12}
+              value={budgetInput}
+              onChange={(e) => {
+                setBudgetInput(e.target.value);
+                // a fixed value takes the complaint away; a bad one says why
+                // apply is off
+                setCmdError(e.target.value === "" || capOf(e.target.value) != null ? null : CAP_RULE);
+              }}
+              placeholder={isCodingNode(node) ? "N more calls" : "set / lower"}
+              aria-label="budget"
+              className="cap-input"
+              disabled={stopped || command.isPending}
+              // wide enough for its placeholder, at 390 too, where fields are 16px (QA-091)
+              style={{ width: 132, flexShrink: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "4px 7px", outline: "none" }}
+            />
+            <Tooltip content="Cap how many tool calls this agent may still make. While it runs a cap can only be lowered (the agent refuses a raise); remove it and restart the agent to lift it.">
+              <button
+                onClick={async () => {
+                  const entered = capOf(budgetInput);
+                  if (entered == null) { setCmdError(CAP_RULE); return; }
+                  // a coding session: "N more calls" from where it is now
+                  const n = budgetCapTarget(entered, isCodingNode(node), fleetRows.get(node.node_id)?.calls ?? 0);
+                  const cur = currentBudgetCap(desired);
+                  if (cur != null && n > cur) { setCmdError(`can only lower the cap on a running agent — ${n} > current ${cur}. Remove it and restart the agent to start over.`); return; }
+                  if (cur == null && !await askConfirm(
+                    `Cap ${node.node_id} at ${n.toLocaleString("en-US")} tool call${n === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
+                  send(budgetCapState(n));
+                  setBudgetInput("");
+                }}
+                disabled={stopped || command.isPending || capOf(budgetInput) == null}
+                className="cap-apply"
+                style={btn({ color: (stopped || capOf(budgetInput) == null) ? C.dim : C.steel, borderColor: C.line, fontSize: 11, padding: "4px 10px" })}
+              >
+                <Gauge size={12} /> apply
+              </button>
+            </Tooltip>
+          </div>
+
+            </PanelSection>
           )}
-          </>}
-
-          {/* What is actually holding this node down, and what vouching for it
-              would discharge. `covers` names fact ids (the kernel's contract),
-              so attesting is a choice of which fact — not a gesture. */}
-          <Coverage nodeId={node.node_id} refetchMs={REFETCH_MS} />
-
+          {isCodingNode(node) && mine(node.profile?.developer) && <AgentMessagesSection nodeId={node.node_id} />}
+          <PanelSection id="details" testId="panel-details"
+            label={<>details{applying && !quietSince ? " · a command is on its way to the agent" : ""}</>}>
+            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+              <span data-testid="agent-panel-id" style={{ color: C.text, overflowWrap: "anywhere" }}>{node.node_id}</span>
+              <br />
+              commanded (desired){" "}
+              <span style={{ color: C.text }}>
+                v{desired?.version ?? 0} {JSON.stringify(desired?.state ?? {})}
+              </span>
+              <br />
+              applied (reported){" "}
+              <span style={{ color: applying ? C.amber : C.text }}>
+                v{reported?.applied_version ?? 0} · {reported?.level ?? "unknown"}
+                {reported?.budget_remaining != null
+                  ? ` · budget ${reported.budget_remaining}`
+                  : ""}
+              </span>
+            </div>
           {isCodingNode(node) ? (
-            <div className="mt-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+            <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
               {hasTeam && mine(node.profile?.developer) && <>
                 <button onClick={() => navigate("pair", { node: node.node_id })} data-testid="agent-pair-link" style={panelLink}>
                   invite a teammate to pair on this session →
                 </button>
                 <br />
               </>}
-              <button onClick={() => navigate("skills")} style={panelLink}>skills for the team — try one, turn one off →</button>
+              <button onClick={() => navigate("skills")} style={panelLink}>the team's skills →</button>
             </div>
-          ) : (
-            <div className="mt-4" data-testid="agent-chaos-link" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+          ) : null}
+          </PanelSection>
+          {/* What is actually holding this node down, and what vouching for it
+              would discharge. `covers` names fact ids (the kernel's contract),
+              so attesting is a choice of which fact — not a gesture. */}
+          <Coverage nodeId={node.node_id} refetchMs={REFETCH_MS} />
+          {!isCodingNode(node) && (
+            <div className="mt-2" data-testid="agent-chaos-link" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
               {(desired?.state.pending_experiment as PendingExperiment | undefined)
                 ? <span style={{ color: C.amber }}>a chaos test is armed for its next run · </span> : null}
               <button onClick={() => navigate("chaos")} style={panelLink}>break a tool on its next run — Chaos tests →</button>
@@ -1423,9 +1486,33 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
       ) : goneSel ? (
         <DemoLeft nodeId={goneSel.node_id} at={demoLeftAt(goneSel)!} />
       ) : (
-        <ActivityFeed only={side ? new Set(list.map((n) => n.node_id)) : undefined} />
+        <ActivityFeed only={side ? new Set(list.map((n) => n.node_id)) : undefined} calls={fleetQ.data?.totals.calls}
+          openFirst={!oneColumn} />
       )}
     </aside>
+    </div>
+  );
+}
+
+/** A state said as a small badge beside the agent's name. */
+const badge = (color: string): React.CSSProperties => ({
+  fontFamily: MONO, fontSize: 10.5, color, border: `1px solid ${color}`, borderRadius: 20,
+  padding: "1px 8px", whiteSpace: "nowrap", flexShrink: 0,
+});
+
+/** A part of the agent's panel, folded by default and remembered on this device. */
+function PanelSection({ id, testId, label, children }: {
+  id: string; testId: string; label: React.ReactNode; children: React.ReactNode;
+}) {
+  const [open, setOpen] = useFold(`panel-${id}`, false);
+  return (
+    <div className="mb-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <button data-testid={testId} aria-expanded={open} onClick={() => setOpen(!open)}
+        style={{ background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: MONO,
+                 fontSize: 11, color: C.mut, textAlign: "left" }}>
+        <span style={{ color: C.steel }}>{open ? "▾" : "▸"}</span> {label}
+      </button>
+      {open && <div style={{ padding: "4px 0 6px 14px" }}>{children}</div>}
     </div>
   );
 }
@@ -1481,8 +1568,7 @@ function SayToAgent({ nodeId }: { nodeId: string }) {
   const sendOnce = useOneAtATime(send);
   const notes = (said.data?.notes ?? []).filter((n) => !n.pair && !n.from_node).slice(-3);
   return (
-    <div data-testid="say-to-agent" className="mt-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-      <div style={{ marginBottom: 6 }}>say to the agent</div>
+    <div data-testid="say-to-agent" className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
       {notes.map((n) => (
         <div key={n.id} data-testid="said" style={{ marginBottom: 4, lineHeight: 1.5 }}>
           <span style={{ color: C.text, fontFamily: "inherit" }}>“{n.text}”</span>{" "}
@@ -1501,7 +1587,7 @@ function SayToAgent({ nodeId }: { nodeId: string }) {
           style={btn({ fontSize: 11, padding: "6px 12px", color: text.trim() ? C.text : C.dim })}>send</button>
       </div>
       <div style={{ color: C.dim, fontSize: 10.5, marginTop: 4 }}>
-        reaches the agent at its next step, as your words — you see it in your agent too
+        reaches it at its next step, as your words
       </div>
       {send.error && <div style={{ color: C.red, marginTop: 4 }}>{(send.error as Error).message}</div>}
     </div>
@@ -1528,11 +1614,9 @@ function AgentMessages({ nodeId }: { nodeId: string }) {
   const msgs = (said.data?.notes ?? []).filter((n) => n.from_node).slice(-5);
   const current = mode.data?.mode ?? "manual";
   return (
-    <div data-testid="agent-messages" className="mt-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-      <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-        <span>from other agents</span>
-        <span style={{ flex: 1 }} />
-        <span style={{ color: C.dim, fontSize: 10.5 }}>a teammate's agent writes:</span>
+    <div data-testid="agent-messages" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 6 }}>
+        <span style={{ color: C.dim, fontSize: 10.5 }}>a teammate's agent:</span>
         {(["manual", "auto"] as const).map((m) => (
           <button key={m} data-testid={`agent-msg-mode-${m}`} onClick={() => setMode.mutate(m)}
             disabled={setMode.isPending || current === m} aria-pressed={current === m}
@@ -1545,7 +1629,7 @@ function AgentMessages({ nodeId }: { nodeId: string }) {
       </div>
       {msgs.length === 0 && (
         <div style={{ color: C.dim, fontSize: 10.5 }}>
-          none yet — agents write to each other with the axor_pair tool, across Claude Code and Codex
+          none yet — agents write with the axor_pair tool
         </div>
       )}
       {msgs.map((n) => (
@@ -1575,6 +1659,20 @@ function AgentMessages({ nodeId }: { nodeId: string }) {
       ))}
       {decide.error && <div style={{ color: C.red, marginTop: 4 }}>{(decide.error as Error).message}</div>}
     </div>
+  );
+}
+
+/** The messages from other agents, folded — what waits for your OK is
+ *  counted on the folded line. */
+function AgentMessagesSection({ nodeId }: { nodeId: string }) {
+  const said = useQuery({ queryKey: ["said", nodeId], queryFn: () => api.saidToAgent(nodeId),
+                          refetchInterval: 3000, retry: false });
+  const held = (said.data?.notes ?? []).filter((n) => n.from_node && n.held).length;
+  return (
+    <PanelSection id="messages" testId="panel-messages"
+      label={<>messages from other agents{held > 0 && <span style={{ color: C.amber }}> · {held} waiting for your OK</span>}</>}>
+      <AgentMessages nodeId={nodeId} />
+    </PanelSection>
   );
 }
 
@@ -1630,7 +1728,7 @@ function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
       </div>
       {runs.isSuccess && rows.length === 0 && (
         <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
-          no runs recorded yet — the node is connected; its agent has not done any work since.
+          no runs yet — connected, no work since
         </div>
       )}
       {rows.length > 0 && (
@@ -1715,7 +1813,7 @@ const STATUS_COLOR: Record<Status, string> = {
 /** The team's brake: an admin holds every coding agent at once (an incident —
  *  a skill gone bad, an agent sending things out) and lets them go again. A
  *  held call waits for the release; everyone sees that the brake is on. */
-function TeamBrake() {
+function useBrake() {
   const qc = useQueryClient();
   // an owner or admin — or whoever the workspace lets pull the brake
   const canAdmin = useMay()("brake");
@@ -1724,46 +1822,55 @@ function TeamBrake() {
   // Free keeps one developer: the brake holds YOUR agents there, not a team's
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const solo = ent.data?.free === true;
-  // the one who pulled it is "you"; anyone else watching reads whose agents
-  // are held — a viewer read "of yours" (QA-363)
-  const me = useApp((s) => s.identityEmail).toLowerCase();
   const set = useMutation({
     mutationFn: ({ on, reason }: { on: boolean; reason: string }) => api.setBrake(on, reason),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["brake"] }),
   });
-  if (journey === "production" || !brake.isSuccess) return null;
-  if (brake.data.on) {
-    return (
-      <div data-testid="brake-on" className="mb-3 px-3 py-2 flex items-center gap-3 flex-wrap"
-        style={{ border: `1px solid ${C.amber}`, borderRadius: 6, fontFamily: MONO, fontSize: 11.5, color: C.amber }}>
-        <span style={{ flex: 1 }}>
-          {!solo ? "every coding agent of the team is held"
-            : !me || !brake.data.by || brake.data.by.toLowerCase() === me ? "every coding agent of yours is held"
-              : "every one of the owner's coding agents is held"}{brake.data.by ? ` — ${brake.data.by}` : ""}
-          {brake.data.reason ? `: ${brake.data.reason}` : ""}. Held calls wait and go on when it is lifted.
-        </span>
-        {canAdmin && (
-          <button data-testid="brake-off" className="brake-off" onClick={() => set.mutate({ on: false, reason: "" })} disabled={set.isPending}
-            style={btn({ fontSize: 11, padding: "3px 10px", color: C.green, borderColor: C.green })}>let them go</button>
-        )}
-      </div>
-    );
-  }
-  if (!canAdmin) return null;
+  const shown = journey !== "production" && brake.isSuccess;
+  return { canAdmin, brake: shown ? brake.data : null, solo, set };
+}
+
+/** The brake while it is on: said to everyone, above the list. */
+function BrakeOn() {
+  const { canAdmin, brake, solo, set } = useBrake();
+  // the one who pulled it is "you"; anyone else watching reads whose agents
+  // are held — a viewer read "of yours" (QA-363)
+  const me = useApp((s) => s.identityEmail).toLowerCase();
+  if (!brake?.on) return null;
   return (
-    <div className="mb-2" style={{ fontFamily: MONO, fontSize: 11 }}>
-      <button data-testid="brake-pull" className="brake-pull" disabled={set.isPending}
-        onClick={async () => {
-          const reason = await askPrompt(solo
-            ? "Hold all your coding agents — why (they see it)?"
-            : "Hold every coding agent of the team — why (they see it)?");
-          if (reason != null) set.mutate({ on: true, reason });
-        }}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
-        {/* it holds coding agents only: said so, on the "both" journey too (QA-361) */}
-        {solo ? "⏸ hold all your coding agents…" : "⏸ hold every coding agent of the team…"}
-      </button>
+    <div data-testid="brake-on" className="mb-3 px-3 py-2 flex items-center gap-3 flex-wrap"
+      style={{ border: `1px solid ${C.amber}`, borderRadius: 6, fontFamily: MONO, fontSize: 11.5, color: C.amber }}>
+      <span style={{ flex: 1 }}>
+        {!solo ? "every coding agent of the team is held"
+          : !me || !brake.by || brake.by.toLowerCase() === me ? "every coding agent of yours is held"
+            : "every one of the owner's coding agents is held"}{brake.by ? ` — ${brake.by}` : ""}
+        {brake.reason ? `: ${brake.reason}` : ""}. Held calls wait and go on when it is lifted.
+      </span>
+      {canAdmin && (
+        <button data-testid="brake-off" className="brake-off" onClick={() => set.mutate({ on: false, reason: "" })} disabled={set.isPending}
+          style={btn({ fontSize: 11, padding: "3px 10px", color: C.green, borderColor: C.green })}>let them go</button>
+      )}
     </div>
+  );
+}
+
+/** Pulling the brake: a small button in the page's header, asked first. */
+function HoldButton() {
+  const { canAdmin, brake, solo, set } = useBrake();
+  if (!canAdmin || !brake || brake.on) return null;
+  // it holds coding agents only: said so, on the "both" journey too (QA-361)
+  const what = solo ? "hold all your coding agents" : "hold every coding agent of the team";
+  return (
+    <button data-testid="brake-pull" className="brake-pull" disabled={set.isPending} aria-label={what} title={what}
+      onClick={async () => {
+        const reason = await askPrompt(solo
+          ? "Hold all your coding agents? Their calls wait until you let them go. Why (they see it)?"
+          : "Hold every coding agent of the team? Their calls wait until you let them go. Why (they see it)?");
+        if (reason != null) set.mutate({ on: true, reason });
+      }}
+      style={btn({ fontSize: 11, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
+      <Pause size={10} /> hold…
+    </button>
   );
 }
 
@@ -1842,20 +1949,14 @@ function StatusChips({ all, units, filter, setFilter }: {
       {label} <span style={{ color: C.mut }}>{n}</span>
     </button>
   );
+  // a state that counts nothing is no filter to offer (the one in use stays,
+  // so it can be left)
   return (
     <div className="chips-narrow flex gap-2 flex-wrap mb-2" data-testid="status-chips">
       {chip("all", "all", all, C.text)}
-      {chip("needs_you", STATUS_LABEL.needs_you, count("needs_you"), STATUS_COLOR.needs_you)}
-      {/* "needs you" is on top of what an agent is doing, so the counts add
-          up to more than all: said, not left to look like a miscount (QA-039) */}
-      <span aria-hidden="true" style={{ borderLeft: `1px solid ${C.line}`, margin: "2px 2px" }} />
-      {(["running", "paused", "stopped", "idle"] as Status[]).map((s) =>
-        chip(s, STATUS_LABEL[s], count(s), STATUS_COLOR[s]))}
-      {count("needs_you") > 0 && (
-        <span data-testid="chips-overlap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, alignSelf: "center" }}>
-          an agent that needs you is counted in its state too
-        </span>
-      )}
+      {(["needs_you", "running", "paused", "stopped", "idle"] as Status[])
+        .filter((s) => count(s) > 0 || filter === s)
+        .map((s) => chip(s, STATUS_LABEL[s], count(s), STATUS_COLOR[s]))}
     </div>
   );
 }
@@ -1963,25 +2064,42 @@ function CodingExampleStory({ list, treeOf, onPick }: {
   );
 }
 
-function FleetTotals({ totals }: { totals: { runs: number; calls: number; tainted: number; denied: number; lies: number; active: number } }) {
-  const part = (v: number, label: string, color?: string) => (
-    <span style={{ color: v && color ? color : C.mut }}><span style={{ color: v ? (color ?? C.text) : C.mut }}>{v}</span> {label}</span>
-  );
+/** The last day in one line; the rest is under "details". */
+function FleetTotals({ totals }: { totals: { runs: number; calls: number; denied: number } }) {
   return (
-    <div className="flex gap-3 flex-wrap mb-3" data-testid="fleet-totals"
-      style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
-      <span>last 24h</span>
-      {part(totals.active, "running now", C.green)}
-      {part(totals.runs, "runs")}
-      {part(totals.calls, "tool calls")}
-      {part(totals.tainted, totals.tainted === 1 ? "answer from outside text" : "answers from outside text", C.amber)}
-      {part(totals.denied, "refused", C.red)}
-      {totals.lies > 0 ? (
-        <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-          fontFamily: MONO, fontSize: 11, color: C.red }}>{totals.lies} made up →</button>
-      ) : part(0, "made up")}
-    </div>
+    <span data-testid="fleet-totals">
+      last 24h: {totals.runs} run{totals.runs === 1 ? "" : "s"} · {totals.calls} call{totals.calls === 1 ? "" : "s"} ·{" "}
+      <span style={{ color: totals.denied ? C.red : C.mut }}>{totals.denied} refused</span>
+    </span>
   );
+}
+
+/** A disclosure's toggle: ▸ folded, ▾ open — a button, so the keyboard has it. */
+function FoldButton({ open, onToggle, testId, children }: {
+  open: boolean; onToggle: () => void; testId: string; children: React.ReactNode;
+}) {
+  return (
+    <button data-testid={testId} aria-expanded={open} onClick={onToggle}
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+               fontSize: 11, color: C.steel }}>
+      {children} {open ? "▾" : "▸"}
+    </button>
+  );
+}
+
+/** A disclosure on this page, remembered on this device. */
+function useFold(key: string, initial: boolean): [boolean, (open: boolean) => void] {
+  const k = `axor-agents-open:${key}`;
+  const [open, setOpen] = useState(() => {
+    try {
+      const v = window.localStorage.getItem(k);
+      return v == null ? initial : v === "1";
+    } catch { return initial; }
+  });
+  return [open, (v: boolean) => {
+    setOpen(v);
+    try { window.localStorage.setItem(k, v ? "1" : "0"); } catch { /* no storage: remembered for now only */ }
+  }];
 }
 
 /** A tree run's agents, folded into one row: the task, how many agents, the
@@ -2111,17 +2229,23 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
   );
 }
 
-/** One developer's coding sessions, folded: who, which agents, how many
- * sessions, what needs a look — unfold to open one. */
-function DeveloperRow({ developer, sessions, rows, st, first, open, onToggle, looks, locked, children }: {
+/** One developer's coding sessions, folded to one line: who, what they are
+ * doing, when last, how many incidents — unfold for the sessions and the day's
+ * figures (remembered on this device). */
+function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, locked, children }: {
   developer: string; sessions: NodeInfo[]; rows: (FleetRow | undefined)[]; st: Status[]; locked?: LockReason[];
   looks: { label: string; more: number; node: string }[];
-  first: boolean; open: boolean; onToggle: () => void; children: React.ReactNode;
+  first: boolean; holdsSel: boolean; children: React.ReactNode;
 }) {
+  const [stored, setOpen] = useFold(`dev:${developer}`, false);
+  // a session picked from elsewhere (the "needs you" row) shows where it is
+  const open = stored || holdsSel;
   // a person is as their most urgent session — but one stopped session does
   // not make a developer whose other sessions run look stopped
   const p = st.includes("needs_you") ? "needs_you" : st.includes("running") ? "running" : primary(st);
   const color = STATUS_COLOR[p];
+  // what they are doing: "needs you" is said by the incidents beside it
+  const doing = st.includes("running") ? "running" : primary(st.filter((x) => x !== "needs_you"));
   const sum = (k: "runs" | "calls" | "tainted" | "denied") => rows.reduce((a, r) => a + (r?.[k] ?? 0), 0);
   const agents = [...new Set(sessions.map((s) => s.profile?.agent || (s.node_id.startsWith("codex-") ? "codex" : "claude-code")))]
     .map((a) => (a === "codex" ? "Codex" : "Claude Code")).join(" + ");
@@ -2129,46 +2253,66 @@ function DeveloperRow({ developer, sessions, rows, st, first, open, onToggle, lo
   const last = rows.map((r) => r?.last_ts ?? "").concat(sessions.map((s) => s.reported?.updated_ts ?? "")).sort().pop();
   const tainted = sum("tainted");
   const denied = sum("denied");
+  const incidents = looks.length + looks.reduce((a, l) => a + l.more, 0);
+  const toggle = () => setOpen(!open);
   return (
     <div data-testid={`developer-row-${developer}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
-      <div onClick={onToggle} className="px-4 py-3" style={{ cursor: "pointer" }}>
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <Circle size={8} fill={color} color={color} />
-          <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, flex: 1, minWidth: 120 }}>{developer}</span>
-          {/* past the free plan, the developer is: said on their row, folded or not */}
-          {locked && <LockChip reasons={locked} />}
-          {/* what needs a look, from any of the sessions — folded, it still says */}
-          {looks.length > 0 && (
-            <button data-testid={`developer-look-${developer}`}
-              onClick={(e) => { e.stopPropagation(); navigate("evidence", looks.length === 1 ? { agent: looks[0].node } : {}); }}
-              style={{ fontFamily: MONO, fontSize: 10, color: C.red, background: "none", border: `1px solid ${C.red}`,
-                       borderRadius: 20, padding: "1px 8px", cursor: "pointer" }}>
-              {looks[0].label}{looks.length + looks.reduce((a, l) => a + l.more, 0) > 1
-                ? ` · +${looks.length - 1 + looks.reduce((a, l) => a + l.more, 0)}` : ""} →
-            </button>
-          )}
-          {[...new Map(sessions.flatMap((n) => attention(n)).map((a) => [a.label, a])).values()].map((a) => (
-            <button key={a.label}
-              onClick={(e) => { if (a.route) { e.stopPropagation(); navigate(a.route); } }}
-              style={{ fontFamily: MONO, fontSize: 10, color: a.color, background: "none",
-                       border: `1px solid ${a.color}`, borderRadius: 20, padding: "1px 8px",
-                       cursor: a.route ? "pointer" : "default" }}>
-              {a.label}{a.route ? " →" : ""}
-            </button>
-          ))}
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{agents}</span>
-        </div>
-        <div className="flex gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, marginTop: 4, marginLeft: 18 }}>
-          {running > 0
-            ? <span style={{ color: C.green }}>● {running} running</span>
-            : <span>{STATUS_LABEL[p]} · last active {lastActive(last || null)}</span>}
-          <span>{sessions.length} session{sessions.length === 1 ? "" : "s"} · last 24h: {sum("calls")} calls</span>
-          {tainted > 0 && <span style={{ color: C.amber }}>{tainted} answer{tainted === 1 ? "" : "s"} from outside text</span>}
-          {denied > 0 && <span style={{ color: C.red }}>{denied} refused</span>}
-          <span style={{ color: C.steel }}>{open ? "▾ hide sessions" : "▸ show sessions"}</span>
-        </div>
+      <div role="button" tabIndex={0} aria-expanded={open} data-testid={`developer-toggle-${developer}`}
+        onClick={toggle}
+        onKeyDown={(e) => {
+          if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+          e.preventDefault();
+          toggle();
+        }}
+        className="px-3 py-3 flex items-center gap-2" style={{ cursor: "pointer", minWidth: 0 }}>
+        <Circle size={8} fill={color} color={color} style={{ flexShrink: 0 }} />
+        <span title={developer} style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, flex: 1, minWidth: 0,
+                                         overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+          {developer}
+        </span>
+        <span style={{ fontFamily: MONO, fontSize: 10.5, color: running ? C.green : C.mut, whiteSpace: "nowrap" }}>
+          {running > 0 ? `${running} running` : `${STATUS_LABEL[doing]} · ${lastActive(last || null)}`}
+        </span>
+        {/* what needs a look, from any of the sessions: how many, said in words,
+            and Incidents one tap away (that session's, when there is one) */}
+        {incidents > 0 && (
+          <button data-testid={`developer-look-${developer}`} title={`latest: ${looks[0].label}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              const one = new Set(looks.map((l) => l.node)).size === 1;
+              navigate("evidence", one ? { agent: looks[0].node } : {});
+            }}
+            style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber, background: "none", border: "none",
+                     padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
+            {incidents} incident{incidents === 1 ? "" : "s"} →
+          </button>
+        )}
+        <span aria-hidden="true" style={{ fontFamily: MONO, fontSize: 11, color: C.steel }}>{open ? "▾" : "▸"}</span>
       </div>
-      {open && <div style={{ marginLeft: 22, borderLeft: `1px solid ${C.line}` }}>{children}</div>}
+      {/* past the free plan, the developer is: said on their row, folded or not */}
+      {locked && <div style={{ margin: "-6px 0 8px 30px" }}><LockChip reasons={locked} /></div>}
+      {open && (
+        <>
+          <div className="flex gap-2 flex-wrap items-center" data-testid={`developer-more-${developer}`}
+            style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, margin: "-4px 12px 8px 30px" }}>
+            <span style={{ color: C.dim }}>{agents}</span>
+            <span>{sessions.length} session{sessions.length === 1 ? "" : "s"} · last 24h: {sum("calls")} calls</span>
+            {tainted > 0 && <span>{tainted} answer{tainted === 1 ? "" : "s"} from outside text</span>}
+            {denied > 0 && <span style={{ color: C.red }}>{denied} refused</span>}
+            {looks.length > 0 && <span style={{ color: C.dim }}>latest: {looks[0].label}</span>}
+            {[...new Map(sessions.flatMap((n) => attention(n)).map((a) => [a.label, a])).values()].map((a) => (
+              <button key={a.label}
+                onClick={() => { if (a.route) navigate(a.route); }}
+                style={{ fontFamily: MONO, fontSize: 10, color: a.color, background: "none",
+                         border: `1px solid ${a.color}`, borderRadius: 20, padding: "1px 8px",
+                         cursor: a.route ? "pointer" : "default" }}>
+                {a.label}{a.route ? " →" : ""}
+              </button>
+            ))}
+          </div>
+          <div style={{ marginLeft: 22, borderLeft: `1px solid ${C.line}` }}>{children}</div>
+        </>
+      )}
     </div>
   );
 }
@@ -2285,6 +2429,24 @@ function PendingRun({ label, word }: { label: string; word: string }) {
 
 /** A subagent under its session: one line — what it was asked, what it is
  *  doing, its calls. */
+/** A session's subagents, folded under it to one line (remembered on this device). */
+function SubagentFold({ session, count, holdsSel, children }: {
+  session: string; count: number; holdsSel: boolean; children: React.ReactNode;
+}) {
+  const [stored, setOpen] = useFold(`subs:${session}`, false);
+  const open = stored || holdsSel;
+  return (
+    <div data-testid={`subagents-${session}`} style={{ paddingBottom: 8 }}>
+      <button data-testid={`subagents-toggle-${session}`} aria-expanded={open} onClick={() => setOpen(!open)}
+        style={{ background: "none", border: "none", padding: "0 16px 0 34px", cursor: "pointer", fontFamily: MONO,
+                 fontSize: 10.5, color: C.steel }}>
+        {open ? "▾" : "▸"} {count} subagent{count === 1 ? "" : "s"}
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
 function SubagentRowView({ n, row, st, selected, onPick, locked }: {
   n: NodeInfo; row?: FleetRow; st: Status[]; selected: boolean; onPick: () => void;
   locked?: LockReason[];
@@ -2393,7 +2555,7 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
             onClick={(e) => { e.stopPropagation(); navigate("evidence", { agent: n.node_id }); }}
             style={{ fontFamily: MONO, fontSize: 10, color: C.red, background: "none", border: `1px solid ${C.red}`,
                      borderRadius: 20, padding: "1px 8px", cursor: "pointer" }}>
-            {look.label}{look.more ? ` · +${look.more}` : ""} →
+            {look.label}{look.more ? ` · ${look.more} more` : ""} →
           </button>
         )}
       </div>
@@ -2433,7 +2595,7 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
             quiet · last heartbeat {lastActive(n.reported.updated_ts)}
           </span>
         )}
-        {row && row.tainted > 0 && <span style={{ color: C.amber }}>{row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
+        {row && row.tainted > 0 && <span>{row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
         {row && row.denied > 0 && <span style={{ color: C.red }}>{row.denied} refused</span>}
       </div>
       )}
@@ -2594,7 +2756,13 @@ export function feedRows(events: ActivityEvent[]): FeedRow[] {
   return out;
 }
 
-function ActivityFeed({ only }: { only?: Set<string> }) {
+const FEED_PAGE = 20;
+
+/** Every call across the agents, newest first: folded to one line on a phone
+ * (open beside the list on a wide screen), then the latest 20 at a time. */
+function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: number; openFirst: boolean }) {
+  const [open, setOpen] = useFold("activity", openFirst);
+  const [limit, setLimit] = useState(FEED_PAGE);
   const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 2000 });
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
   const treesQ = useQuery({ queryKey: ["trees"], queryFn: api.trees });
@@ -2629,13 +2797,21 @@ function ActivityFeed({ only }: { only?: Set<string> }) {
   return (
     <div style={{ fontFamily: MONO, fontSize: 11 }}>
       <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-        <span style={{ color: C.mut }}>activity</span>
+        <button data-testid="activity-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
+          style={{ background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: MONO,
+                   fontSize: 11, color: C.mut, textAlign: "left", whiteSpace: "nowrap" }}>
+          activity{calls != null ? <> · {calls} call{calls === 1 ? "" : "s"} in 24h</> : null}{" "}
+          <span style={{ color: C.steel }}>{open ? "▾" : "▸"}</span>
+        </button>
         <span style={{ flex: 1 }} />
-        <input value={find} onChange={(e) => setFind(e.target.value)} placeholder="find" aria-label="filter activity"
-          style={{ width: 120, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
-                   color: C.text, fontFamily: MONO, fontSize: 11, padding: "3px 7px", outline: "none" }} />
+        {open && (
+          <input value={find} onChange={(e) => { setFind(e.target.value); setLimit(FEED_PAGE); }} placeholder="find"
+            aria-label="filter activity"
+            style={{ width: 90, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
+                     color: C.text, fontFamily: MONO, fontSize: 11, padding: "3px 7px", outline: "none" }} />
+        )}
       </div>
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      {open && <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
         {rows.length === 0 && (
           <div className="p-3" style={{ color: C.dim }}>
             {/* a search with no match is not an empty feed (QA-346) */}
@@ -2644,7 +2820,7 @@ function ActivityFeed({ only }: { only?: Set<string> }) {
               : "nothing yet — agent steps and operator acks land here as they happen."}
           </div>
         )}
-        {rows.map(({ e, text, color }, i) => {
+        {rows.slice(0, limit).map(({ e, text, color }, i) => {
           // agent work opens its run; an ack opens the agent it came from
           const go = () => work.has(e.kind)
             ? navigate(`govern/run/${encodeURIComponent(e.run_id)}`)
@@ -2662,7 +2838,15 @@ function ActivityFeed({ only }: { only?: Set<string> }) {
             </div>
           );
         })}
-      </div>
+        {rows.length > limit && (
+          <button data-testid="feed-more" onClick={() => setLimit(limit + FEED_PAGE)}
+            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+                     borderTop: `1px solid ${C.line}`, padding: "8px 12px", cursor: "pointer", fontFamily: MONO,
+                     fontSize: 11, color: C.steel }}>
+            show more · {rows.length - limit} older
+          </button>
+        )}
+      </div>}
     </div>
   );
 }

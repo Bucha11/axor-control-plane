@@ -121,11 +121,8 @@ html, body { margin: 0; background: #12161A; }  /* C.bg: no white beyond the app
   .ellipsis-narrow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; max-width: 100%; }
   .ellipsis-narrow.ellipsis-open { white-space: normal; overflow-wrap: anywhere; }
 
-  /* the team's brake: a button you can see and hit, not a line of grey text */
-  .brake-pull {
-    border: 1px solid #F2A33C !important; border-radius: 8px !important; color: #F2A33C !important;
-    padding: 0 14px !important; min-height: 44px; font-size: 12.5px !important; width: 100%;
-  }
+  /* the team's brake: a small button in the header a thumb still hits */
+  .brake-pull { min-height: 32px; }
   .brake-off { min-height: 44px; padding: 0 14px !important; }
 
   /* the state chips: big enough for a thumb */

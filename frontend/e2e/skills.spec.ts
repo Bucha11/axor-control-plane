@@ -725,6 +725,7 @@ test.describe("session controls for coding agents", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, `govern/${claude}`);
+    await page.getByTestId("say-open").click();
     const say = page.getByTestId("say-to-agent");
     await say.getByLabel("say to the agent").fill("use the existing token table, not a new one");
     await say.getByTestId("say-send").click();
@@ -756,6 +757,8 @@ test.describe("session controls for coding agents", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, `govern/${claude}`);
+    await expect(page.getByTestId("panel-messages")).toContainText("messages from other agents");
+    await page.getByTestId("panel-messages").click();
     const box = page.getByTestId("agent-messages");
     await expect(box.getByTestId("agent-message").last()).toContainText("I moved the rate limiter");
     await expect(box.getByTestId("agent-message-taint").last()).toContainText("carries web");
