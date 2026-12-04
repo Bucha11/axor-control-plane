@@ -436,6 +436,30 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     for (const b of plane.sent) expect(b.type).toBe("sealed");
   });
 
+  test("a session in the laptop's home folder is no folder to offer: the latest project folder is chosen", async ({ page }) => {
+    // a plain `claude` in a fresh terminal ran in C:\Users\Aleksandra: Claude Code asks
+    // "Is this a project you trust?" there every time, and nobody answers it from the phone
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\Users\\Aleksandra", 1000), home_folder: true },
+      at("C:\\projects\\unity-flow-app", 60_000)] }));
+
+    const options = page.getByTestId("new-session-folder");
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(0)).toContainText("unity-flow-app");
+    await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(options.nth(1)).toHaveText("new folder…");
+    await expect(page.getByTestId("new-session-folders")).not.toContainText("Aleksandra");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\projects\\unity-flow-app" });
+  });
+
   test("a new folder by a plain name, made by the laptop; a name it cannot make is said and not sent", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([

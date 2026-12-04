@@ -1101,6 +1101,8 @@ export interface RemoteSession {
   session_id: string;
   cwd: string;
   title: string;                 // basename of cwd
+  /** cwd is the machine's home folder (or a drive's root): no folder for New session */
+  home_folder?: boolean;
   profile: string | null;        // null: the profile was not recognised
   profile_color: string | null;
   /** the machine's account it runs under (Machine.accounts), null when none matched */

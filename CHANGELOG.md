@@ -5,6 +5,18 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- **New session never offers the laptop's home folder.** A session run in the
+  home folder (a plain `claude` in a fresh terminal) became the default
+  folder, and Claude Code started there asks "Is this a project you trust?"
+  every time, so a session from the phone never started. The laptop now says
+  of each session whether its folder is the home folder (`home_folder`,
+  axor-wrap 0.5.7), and New session leaves those out: the default is the
+  latest project folder. The laptop also refuses a spawn in the home folder
+  and records the picked folder as trusted, so the prompt does not appear.
+
 ## 0.7.24 — 2026-12-04
 
 ### Fixed
