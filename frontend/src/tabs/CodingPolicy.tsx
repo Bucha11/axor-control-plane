@@ -11,8 +11,7 @@ import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
-import { SIGNED_WORDS, signAfterSave, unsignedWords } from "../policySign";
-import * as opKey from "../opKey";
+import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 
 export default function CodingPolicy() {
   const qc = useQueryClient();
@@ -40,7 +39,7 @@ export default function CodingPolicy() {
       }
       return { signed: await signAfterSave(canEdit) };
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
   });
   // a double-click sent two saves, the second against the version the first
   // had just replaced (QA-464)
@@ -149,7 +148,7 @@ function useSaveMore() {
       await api.setCodingExceptions(more, d.version);
       return { signed: await signAfterSave(admin) };
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
   });
 }
 
@@ -318,10 +317,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
     mutationFn: api.signCodingPolicy,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
-  // whether this browser holds a key is known once it is read from IndexedDB
-  // (a fresh load of this page said "make an operator key" beside one)
-  const key = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
-  const armed = !!key.data && api.canSign();
+  const armed = api.canSign();
   const current = !!signed?.current;
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"

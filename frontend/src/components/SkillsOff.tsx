@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, TeamSkill } from "../api";
 import { C, MONO, btn } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
-import { signAfterSave, unsignedWords } from "../policySign";
+import { saved, signAfterSave, unsignedWords } from "../policySign";
 
 export function useSkillsOff() {
   const qc = useQueryClient();
@@ -25,7 +25,8 @@ export function useSkillsOff() {
       await api.setSkillTeam(name, on);
       return { signed: await signAfterSave(admin) };
     },
-    onSettled: () => {
+    onSettled: (_d, e) => {
+      if (!saved(e)) return;
       void qc.invalidateQueries({ queryKey: ["coding-skills"] });
       void qc.invalidateQueries({ queryKey: ["coding-rules"] });
     },

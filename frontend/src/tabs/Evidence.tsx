@@ -26,7 +26,7 @@ import { errorWords } from "../refusal";
 import { agentLabel } from "../agentName";
 import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
-import { SIGNED_WORDS, signAfterSave, unsignedWords } from "../policySign";
+import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 import { localTime } from "../time";
 
 
@@ -464,7 +464,7 @@ function AllowExactly({ item }: { item: IncidentItem }) {
       await api.addCodingException({ rule: item.cause!, [kind!]: value.trim(), note });
       return { signed: await signAfterSave(canAdmin) };
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
     onSuccess: () => {
       void api.setIncidentStatus(item.id, "not_a_problem").then(() => qc.invalidateQueries({ queryKey: ["incidents"] }));
     },

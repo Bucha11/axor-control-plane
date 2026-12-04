@@ -8,7 +8,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ## Unreleased
 
 ### Fixed
-- "save for the team" on Policy (and adding or removing an exception, a trusted source, or a team skill) signs the team's policy in the same press when this browser has an operator key, so laptops connected with operator keys apply it; without a key it says plainly that those laptops keep refusing until it is signed, and a signature refused after the save is shown as an error, not "saved". The sign button also sees a key already in this browser on a fresh load of Policy.
+- "save for the team" on Policy (and adding or removing an exception, a trusted source, or a team skill) signs the team's policy in the same press when this browser has an operator key, so laptops connected with operator keys apply it; without a key it says plainly that those laptops keep refusing until it is signed, and a signature refused after the save is shown as an error, not "saved".
 
 ## 0.7.24 — 2026-12-04
 

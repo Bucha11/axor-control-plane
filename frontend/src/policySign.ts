@@ -7,16 +7,23 @@ import { api } from "./api";
 import * as opKey from "./opKey";
 import { errorWords } from "./refusal";
 
+/** Saved, but the signature after it was refused: what was saved stands. */
+export class NotSigned extends Error {}
+
+/** Whether a save's mutation changed what the plane holds: it went through,
+ *  signed or not — a refused save (stale) changed nothing to read again. */
+export const saved = (e: unknown) => !e || e instanceof NotSigned;
+
 /** Sign the team's policy as it now stands, right after a save; whether it
  *  was signed. A signature refused after the save is said as such. */
 export async function signAfterSave(admin: boolean): Promise<boolean> {
-  // the key is read from IndexedDB once: a fresh load of the page has not yet
+  // canSign() is sync: it knows the key once it was read from IndexedDB
   await opKey.load();
   if (!admin || !api.canSign()) return false;
   try {
     await api.signCodingPolicy();
   } catch (e) {
-    throw new Error(`saved, but not signed — laptops with operator keys keep the last signed policy: ${errorWords((e as Error).message)}`);
+    throw new NotSigned(`saved, but not signed — laptops with operator keys keep the last signed policy: ${errorWords((e as Error).message)}`);
   }
   return true;
 }
