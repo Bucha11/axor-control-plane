@@ -9,7 +9,7 @@
 //   and says what moved.
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api, guestRetryAfter, noteGuestsClaimed, sessionSettled, tabSignedOut } from "../api";
+import { claimGuests, guestRetryAfter, sessionSettled, tabSignedOut } from "../api";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
@@ -84,8 +84,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
     const tokens = [...useApp.getState().guestTokens];
     if (!tokens.length) return;
     useApp.getState().clearGuests();
-    void Promise.all(tokens.map((t) => api.claimGuest(t).catch(() => null))).then((results) => {
-      void noteGuestsClaimed(tokens.filter((_, i) => results[i]?.claimed));
+    void claimGuests(tokens).then((results) => {
       const total: Record<string, number> = {};
       for (const r of results) {
         for (const [k, v] of Object.entries(r?.moved ?? {})) total[k] = (total[k] ?? 0) + v;
