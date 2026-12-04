@@ -5,6 +5,11 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- Signed in, the AXOR logo opens the app's home tab (Inbox — where the installed app starts), not the marketing page. And Home itself, for someone signed in whose agents (or proxy) are connected, hands over to Inbox instead of pitching "Connect your coding agents" with "Your agents are connected" in small print. Signed in with nothing connected, Home still shows the onboarding; signed out, the landing page is unchanged.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed
