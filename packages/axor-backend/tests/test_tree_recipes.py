@@ -179,7 +179,7 @@ async def test_a_recipe_goes_to_the_laptop_with_its_name_fallbacks_and_wait(
 
     # a changed tree says it was customized, and has no "why"
     changed = {**nodes, "build": {**nodes["build"], "model": "claude-opus-5-5"}}
-    spec = (await _queue(client, me, {"task": task, "nodes": changed,
+    spec = (await _queue(client, me, {"task": task, "nodes": changed, "new_folder": "auth-app",
                                       "recipe": "plan-build-review"})).json()["spec"]
     assert spec["recipe"] == {"id": "plan-build-review",
                               "name": "plan → build → review, customized"}
@@ -234,5 +234,23 @@ async def test_a_recipe_job_the_laptop_could_not_run_is_refused(
     me, key = await _developer(client, priv, "ada")
     await _laptop(client, key)
     nodes = _recipe("plan-build-review")["nodes"]
-    r = await _queue(client, me, {"task": "t", "nodes": nodes, **extra})
+    where = {} if {"new_folder", "repo"} & set(extra) else {"repo": REPOS[0]["path"]}
+    r = await _queue(client, me, {"task": "t", "nodes": nodes, **where, **extra})
     assert r.status_code == 400 and why in r.json()["detail"], r.text
+
+
+async def test_a_tree_that_names_no_folder_on_a_laptop_with_no_default_one_is_refused_in_words(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """The laptop set up from a home folder has no default: a tree naming
+    neither a folder nor a new one would only fail there ("names no
+    repository") — it is refused at the queue, in words."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    nodes = _recipe("plan-build-review")["nodes"]
+    for where in ({}, {"repo": ""}, {"repo": "."}, {"new_folder": ""}):
+        r = await _queue(client, me, {"task": "t", "nodes": nodes, **where})
+        assert r.status_code == 400, r.text
+        assert r.json()["detail"] == ("pick where the tree runs: one of the laptop's folders, "
+                                      "or a new folder — this laptop has no default one")
+    for where in ({"repo": REPOS[0]["path"]}, {"new_folder": "app"}):
+        assert (await _queue(client, me, {"task": "t", "nodes": nodes, **where})).status_code == 201

@@ -432,9 +432,10 @@ SKILL_KINDS = ["skill_check", "skill_try", "skill_share"]
 
 
 async def _daemon(client: httpx.AsyncClient, key: dict, repos: object = REPOS,  # noqa: F811
-                  jobs: list | None = None) -> None:
+                  jobs: list | None = None, default: str = "") -> None:
     r = await client.post("/v1/machines/heartbeat", headers=key, json={
         "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code", "codex"],
+        "repo": default,
         "jobs": ["skill_eval", "tree_run", "setup_health", *SKILL_KINDS] if jobs is None else jobs,
         "repos": repos})
     assert r.status_code == 200, r.text
@@ -583,7 +584,7 @@ async def test_a_tree_or_skill_eval_runs_in_the_repository_picked(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
         kind: str, spec: dict, repo: str) -> None:
     me, key = await _developer(client, priv, "ada")
-    await _daemon(client, key)
+    await _daemon(client, key, default="acme/api")
     r = await _queue_kind(client, me, kind, {**spec, "repo": repo})
     assert r.status_code == 201, r.text
     assert r.json()["spec"]["repo"] == repo

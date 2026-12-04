@@ -5,6 +5,31 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- **New tree run draws the recipe as its steps.** Under the recipe, its nodes
+  top to bottom as the laptop runs them: what runs first, what runs side by
+  side, which node each one runs after (and so gets what it handed on), and
+  which one compares several attempts and applies the best.
+- **Customize sets who runs after whom.** Each node's "runs after" chips list
+  every other node, not only the ones above it; a circle of waits is said in
+  words ("plan waits for review, review for build, build for plan — a
+  circle…") and not run, and the tree is queued in an order the laptop runs, whatever order
+  the rows are in. Picking a plan's questions to split also waits for that plan.
+- "Ask me after the plan" is shown only for a tree with a plan step (it names
+  the step), never as a checkbox that cannot be ticked.
+
+### Fixed
+- **A tree run never goes out naming no folder.** A folder of another laptop
+  picked before switching to one that reports none left Where empty, and the
+  run failed on the laptop with "names no repository". Where now falls back
+  to a new folder, and the plane refuses a tree that names neither a folder
+  nor a new one on a laptop with no default folder, in words.
+- A tree run's failure that carries an exception's name ("ValueError: …",
+  from an axor-wrap older than the console) reads in words, with what the
+  laptop printed under "details".
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed

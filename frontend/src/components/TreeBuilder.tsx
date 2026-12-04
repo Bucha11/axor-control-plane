@@ -2,11 +2,13 @@
 // `axor-wrap daemon` — as `axor-wrap tree run` would run an axor.tree.yaml.
 //
 // The form is short: the task, a recipe (a tree by name: built in, the
-// workspace's own, or "auto", which the plane picks for the task and says why),
-// where (one of the laptop's folders, or a new one it makes), "ask me after the
-// plan", Run. The node editor is under "customize": it opens on the recipe's
-// nodes, and a customized tree can be saved as a recipe for the workspace. The
-// job's spec is what parse_tree takes, and "copy as axor.tree.yaml" copies it.
+// workspace's own, or "auto", which the plane picks for the task and says why)
+// drawn as the steps it runs, where (one of the laptop's folders, or a new one
+// it makes), "ask me after the plan" (for a tree with a plan step), Run. The
+// node editor is under "customize": it opens on the recipe's nodes, each node
+// says which others it runs after, and a customized tree can be saved as a
+// recipe for the workspace. The job's spec is what parse_tree takes — its nodes
+// in an order the laptop can run — and "copy as axor.tree.yaml" copies it.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
@@ -20,6 +22,7 @@ import RoleNote from "./RoleNote";
 import { MachinePicker, useMachinePick } from "./MachinePicker";
 import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
+import TreeDiagram, { circle, runOrder } from "./TreeDiagram";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -54,11 +57,30 @@ export const PRESET: Row[] = [
   row({ name: "impl", model: "claude-opus-5-5", after: ["read"] }),
 ];
 
+/** The nodes ``name`` waits for, directly or through others. */
+function waitsFor(rows: Row[], name: string): Set<string> {
+  const seen = new Set<string>();
+  const stack = [...(rows.find((r) => r.name === name)?.after ?? [])];
+  while (stack.length) {
+    const a = stack.pop()!;
+    if (seen.has(a)) continue;
+    seen.add(a);
+    stack.push(...(rows.find((r) => r.name === a)?.after ?? []));
+  }
+  return seen;
+}
+
 /** What is wrong with the tree, in the words the plane would use — empty when it runs. */
 export function problems(task: string, rows: Row[]): string[] {
   const out: string[] = [];
   if (!task.trim()) out.push("say what the tree should do (the task)");
   if (task.length > 4000) out.push("the task is at most 4000 characters");
+  if (!rows.length) out.push("a tree has at least one node — add one");
+  const round = circle(rows);
+  if (round.length) {
+    const waits = round.slice(0, -1).map((n, k) => (k === 0 ? `${n} waits for ${round[1]}` : `${n} for ${round[k + 1]}`));
+    out.push(`${waits.join(", ")} — a circle, so none of them could start: take one “runs after” off`);
+  }
   const seen = new Set<string>();
   rows.forEach((r, i) => {
     const who = r.name || `node ${i + 1}`;
@@ -69,16 +91,18 @@ export function problems(task: string, rows: Row[]): string[] {
     if (!/^\d+$/.test(r.count) || Number(r.count) < 1 || Number(r.count) > MAX_COUNT) {
       out.push(`${who}: how many is 1 to ${MAX_COUNT}`);
     }
-    if (r.shard && !rows.slice(0, i).some((e) => e.name === r.shard && e.out === "plan")) {
-      out.push(`${who}: takes questions from a node before it that answers with a plan`);
+    if (r.shard && !(rows.some((e) => e.name === r.shard && e.out === "plan") && waitsFor(rows, r.name).has(r.shard))) {
+      out.push(`${who}: takes questions from a node it runs after that answers with a plan`);
     }
   });
   return out;
 }
 
-/** The job's spec: an axor.tree.yaml as data, defaults left out. */
+/** The job's spec: an axor.tree.yaml as data, defaults left out — its nodes
+ *  in an order the laptop runs (each after those it waits for). */
 export function toSpec(task: string, rows: Row[]): TreeRunSpec {
   const nodes: Record<string, TreeNodeSpec> = {};
+  rows = runOrder(rows) ?? rows;
   rows.forEach((r, i) => {
     const n: TreeNodeSpec = { agent: r.agent };
     if (r.model) n.model = r.model;
@@ -203,10 +227,11 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
     setCustomize(!customize);
   };
 
-  // where: one of the laptop's folders, or a new one it makes; with none known, a new one
+  // where: one of the laptop's folders, or a new one it makes; with none known
+  // (another laptop's folder picked before, too), a new one — never nothing
   const repos = machine?.repos ?? [];
-  const where = (folder === NEW || (!folder && repos.length === 0)) ? NEW
-    : repos.find((r) => r.path === folder)?.path ?? repos[0]?.path ?? "";
+  const where = folder === NEW || repos.length === 0 ? NEW
+    : repos.find((r) => r.path === folder)?.path ?? repos[0].path;
   const planNode = effective.find((r) => r.out === "plan")?.name;
 
   const folderWrong = where === NEW ? folderNameProblem(folderName) : null;
@@ -283,6 +308,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
             )}</> : ""}
         {customized && <span data-testid="tree-customized" style={{ color: C.amber }}> · customized</span>}
       </div>
+      <TreeDiagram rows={effective} />
       {families.size > 1 && (
         <div data-testid="tree-mixed" style={{ ...small, marginTop: 4 }}>
           Claude Code and Codex in one tree is the paid plan; one agent family per tree is free.
@@ -310,13 +336,13 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
-      <label className="flex items-center gap-2" style={{ ...small, marginTop: 12, color: C.mut, cursor: "pointer" }}>
-        <input type="checkbox" data-testid="tree-ask-after-plan" checked={askAfterPlan && !!planNode}
-          disabled={!planNode} onChange={(e) => setAskAfterPlan(e.target.checked)} />
-        ask me after the plan — the run waits until you continue or stop it, here or on your phone
-      </label>
-      {!planNode && (
-        <div data-testid="tree-ask-none" style={{ ...small, marginLeft: 22 }}>this recipe has no plan step</div>
+      {/* only a tree with a plan step has a plan to wait after */}
+      {planNode && (
+        <label className="flex items-center gap-2" style={{ ...small, marginTop: 12, color: C.mut, cursor: "pointer" }}>
+          <input type="checkbox" data-testid="tree-ask-after-plan" checked={askAfterPlan}
+            onChange={(e) => setAskAfterPlan(e.target.checked)} />
+          ask me after the plan ({planNode}) — the run waits until you continue or stop it, here or on your phone
+        </label>
       )}
 
       {wrong.length > 0 && (
@@ -391,9 +417,9 @@ function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) =
     const before = rs[i].name;
     const after = next[i].name;
     // a renamed node keeps the nodes that wait for it, or split its questions
-    // (only the nodes after it can point at it, and not while another holds the old name)
+    // (not while another holds the old name)
     if (over.name !== undefined && before !== after && !rs.some((r, k) => k !== i && r.name === before)) {
-      return next.map((r, k) => (k <= i ? r : {
+      return next.map((r, k) => (k === i ? r : {
         ...r, after: r.after.map((a) => (a === before ? after : a)), shard: r.shard === before ? after : r.shard }));
     }
     return next;
@@ -419,8 +445,8 @@ function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) =
       </div>
       <div className="flex flex-col gap-2">
         {rows.map((r, i) => {
-          const earlier = rows.slice(0, i);
-          const plans = earlier.filter((e) => e.out === "plan" && e.name);
+          const others = rows.filter((_, k) => k !== i && rows[k].name);
+          const plans = others.filter((e) => e.out === "plan");
           const models = MODELS[r.agent];
           const listed = !r.other && models.includes(r.model);
           const otherAgent: Agent = r.agent === "codex" ? "claude-code" : "codex";
@@ -486,24 +512,29 @@ function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) =
                   </select>
                 </Field>
               </div>
-              {i > 0 && (
+              {rows.length > 1 && (
                 <div className="flex flex-wrap gap-2" style={{ marginTop: 6 }}>
                   <Field label="takes" grow="2 1 180px">
                     <select data-testid={`tree-takes-${i}`} value={r.shard} style={input}
-                      onChange={(e) => set(i, { shard: e.target.value })}>
-                      <option value="">what the nodes before it found</option>
+                      onChange={(e) => {
+                        // splitting a plan's questions waits for that plan
+                        const shard = e.target.value;
+                        set(i, { shard, after: !shard || r.after.includes(shard) ? r.after
+                          : others.map((x) => x.name).filter((x) => x === shard || r.after.includes(x)) });
+                      }}>
+                      <option value="">what the nodes it runs after found</option>
                       {plans.map((p) => <option key={p.name} value={p.name}>{p.name}'s questions, one share per copy</option>)}
                     </select>
                   </Field>
                   <div style={{ flex: "2 1 180px", minWidth: 0 }}>
-                    <div style={small}>runs after</div>
+                    <div style={small}>runs after — and gets what they hand on</div>
                     <div className="flex flex-wrap gap-1" style={{ marginTop: 3 }}>
-                      {earlier.map((e) => {
+                      {others.map((e) => {
                         const on = r.after.includes(e.name);
                         return (
                           <button key={e.name} data-testid={`tree-after-${i}-${e.name}`} aria-pressed={on}
                             onClick={() => set(i, { after: on ? r.after.filter((a) => a !== e.name)
-                              : earlier.map((x) => x.name).filter((x) => x === e.name || r.after.includes(x)) })}
+                              : others.map((x) => x.name).filter((x) => x === e.name || r.after.includes(x)) })}
                             style={btn({ fontSize: 10.5, padding: "3px 8px", color: on ? C.text : C.dim,
                                          borderColor: on ? C.steel : C.line })}>
                             {e.name || "?"}
@@ -610,6 +641,28 @@ export function TreeJobDetail({ job }: { job: MachineJob }) {
   );
 }
 
+// an exception's name ("ValueError: …") or a traceback: never the words a person reads
+const RAW_ERROR = /^(Traceback \(most recent call last\)|[A-Z][A-Za-z0-9_.]*(Error|Exception)\b:?)/;
+
+/** A job's failure in words. The laptop says one plain sentence; an
+ *  exception's name comes only from an axor-wrap older than this console —
+ *  that is said instead, with what it printed under "details". */
+function JobError({ id, error }: { id: string; error: string }) {
+  const raw = RAW_ERROR.test(error.trim());
+  return (
+    <div data-testid={`tree-job-error-${id}`} style={{ color: C.dim, overflowWrap: "anywhere" }}>
+      {raw ? "The laptop stopped this run with an internal error — its axor-wrap is older than this "
+        + "console. Set the laptop up again from Connect, then run it again." : error}
+      {raw && (
+        <details>
+          <summary style={{ cursor: "pointer" }}>details</summary>
+          <span data-testid={`tree-job-error-detail-${id}`}>{error.trim().replace(RAW_ERROR, "").trim()}</span>
+        </details>
+      )}
+    </div>
+  );
+}
+
 /** The trees queued from here: waiting, running (and which tree it is), how it ended. */
 function TreeJobs() {
   const qc = useQueryClient();
@@ -638,7 +691,7 @@ function TreeJobs() {
             <span style={{ color, minWidth: 64 }}>{j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>{task}</span>
             {j.state === "queued" && <span>waiting for the machine to take it</span>}
-            {j.error && j.state !== "done" && <span data-testid={`tree-job-error-${j.job_id}`} style={{ color: C.dim }}>{j.error}</span>}
+            {j.error && j.state !== "done" && <JobError id={j.job_id} error={j.error} />}
             <span style={{ flex: 1 }} />
             {j.state === "queued" && !j.cancel_requested && (
               <button data-testid={`tree-job-cancel-${j.job_id}`} onClick={() => cancel.mutate(j.job_id)}

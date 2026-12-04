@@ -292,6 +292,11 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             raise HTTPException(400, "pause_after names a node of the tree that answers "
                                      "with a plan")
         tree["pause_after"] = pause
+    if "repo" not in tree and "new_folder" not in tree and not machine.get("repo_label"):
+        # a laptop set up outside a repository has no default folder: the run
+        # would fail there, so it is refused here, in words
+        raise HTTPException(400, "pick where the tree runs: one of the laptop's folders, or a "
+                                 "new folder — this laptop has no default one")
     return tree
 
 

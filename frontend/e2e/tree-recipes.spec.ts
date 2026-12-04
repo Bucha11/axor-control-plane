@@ -87,8 +87,7 @@ test("customize opens on the recipe's nodes; a changed tree is saved as a team r
     await goHash(page, "govern?build=1");
     await page.getByTestId("tree-recipe-best-of-3").click();
     await expect(page.getByTestId("tree-recipe-why")).toContainText("three Claude Code attempts");
-    await expect(page.getByTestId("tree-ask-none")).toHaveText("this recipe has no plan step");
-    await expect(page.getByTestId("tree-ask-after-plan")).toBeDisabled();
+    await expect(page.getByTestId("tree-ask-after-plan")).toHaveCount(0);
 
     await page.getByTestId("tree-customize-open").click();
     await expect(page.getByTestId("tree-name-0")).toHaveValue("attempt");
