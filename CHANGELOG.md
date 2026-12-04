@@ -16,6 +16,27 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 - **A job runs under the account its folder has.** Every job a laptop is offered carries the owner's account settings for that machine (`account_rules`: the default account per agent and the folders given to accounts, as they are when the laptop takes the job), and axor-wrap 0.5.10 starts the job's agents with the account they pick for the job's folder — the rule New session follows. A context health check of a repository under a folder given to the work account ran under the personal one. It is resolved on the laptop, which alone knows a new folder's path and its default repository's.
 - A session that cannot be typed into from the plane no longer always blames "a terminal opened before Axor was set up": an ended one says it has ended, any other that its terminal cannot be typed into.
+- **New tree run draws the recipe as its steps.** Under the recipe, its nodes
+  top to bottom as the laptop runs them: what runs first, what runs side by
+  side, which node each one runs after (and so gets what it handed on), and
+  which one compares several attempts and applies the best.
+- **Customize sets who runs after whom.** Each node's "runs after" chips list
+  every other node, not only the ones above it; a circle of waits is said in
+  words ("plan waits for review, review for build, build for plan — a
+  circle…") and not run, and the tree is queued in an order the laptop runs, whatever order
+  the rows are in. Picking a plan's questions to split also waits for that plan.
+- "Ask me after the plan" is shown only for a tree with a plan step (it names
+  the step), never as a checkbox that cannot be ticked.
+
+### Fixed
+- **A tree run never goes out naming no folder.** A folder of another laptop
+  picked before switching to one that reports none left Where empty, and the
+  run failed on the laptop with "names no repository". Where now falls back
+  to a new folder, and the plane refuses a tree that names neither a folder
+  nor a new one on a laptop with no default folder, in words.
+- A tree run's failure that reads as an exception or a traceback
+  ("ValueError: …") is shown as "The laptop stopped this run with an error",
+  with what the laptop printed under "details".
 
 ## 0.7.25 — 2026-12-04
 
