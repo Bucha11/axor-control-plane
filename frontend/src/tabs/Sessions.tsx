@@ -121,7 +121,7 @@ type Access =
 const NOT_PAIRED = "this browser is not paired with the machine — open this page on the laptop itself";
 // Windows: connecting the laptop put claude / codex behind the shim, so any
 // terminal will do (WezTerm too)
-const START_WINDOWS = "start claude (or codex) in a terminal on the laptop to type into it from here";
+const START_WINDOWS = "start one with New session, or run claude (or codex) on the laptop";
 // a phone has no terminal: the laptop's Sessions page pairs it
 const NOT_PAIRED_PHONE = "this device is not paired with the machine — on the laptop open Sessions → Pair a phone, then scan its code from here";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
@@ -256,6 +256,15 @@ function Unpaired({ machineId, testId, style }: { machineId: string; testId: str
       {problem && <div role="alert" style={{ color: C.red, marginTop: 4 }}>The laptop did not pair this browser: {problem}</div>}
     </div>
   );
+}
+
+/** Whether the phone's header offers "Scan the laptop's code": with no
+ *  machine yet, or one that no longer lists this device — never when every
+ *  machine is paired here, and not twice when an unpaired one shows its own. */
+function needsScan(hosts: RemoteHost[] | null, error: unknown, access: (h: RemoteHost) => Access): boolean {
+  if (hosts == null) return error != null;
+  const kinds = hosts.map((h) => access(h).kind);
+  return !kinds.includes("unpaired") && (kinds.length === 0 || kinds.includes("revoked"));
 }
 
 /** Forget the pair key: the person's call, never the plane's. */
@@ -568,7 +577,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </button>
         </div>
       </div>
-      {phone && !(hosts ?? []).some((h) => access(h).kind === "unpaired") && (
+      {phone && needsScan(hosts, error, access) && (
         <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
       )}
       {(where === "elsewhere" || where === "someone-else") && (

@@ -347,7 +347,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await page.goto("/#/sessions");
     // any terminal is the way, said where there is nothing yet
     await expect(page.getByTestId("host-no-sessions")).toContainText(
-      "start claude (or codex) in a terminal on the laptop to type into it from here");
+      "no sessions — start one with New session, or run claude (or codex) on the laptop");
     await expect(page.getByTestId("host-no-sessions")).not.toContainText("axor-wrap");
     // a session started without it is read only, and the way is said there too
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
