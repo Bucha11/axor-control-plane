@@ -18,6 +18,7 @@ import { C, MONO, btn } from "../theme";
 import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
 import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
+import TreeChanges from "../components/TreeChanges";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -114,6 +115,7 @@ export default function TreeView({ treeRun }: { treeRun: string }) {
           <TreeJobDetail job={job} />
         </div>
       )}
+      {job && <TreeChanges job={job} />}
       {example && <ExampleIntro tree={t} onLight={light} />}
       {locked && (
         <div data-testid="tree-plan-lock" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7,

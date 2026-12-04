@@ -34,11 +34,14 @@ AUTO = "auto"
 
 _REVIEW = ("Review the change just made for the task: bugs, missing pieces, risks. Change "
            "nothing; answer with what to fix, most important first.")
-_ATTEMPT = ("Work out a complete solution without changing any file: the changes you would "
-            "make, file by file, as exact code. Another agent compares the attempts and "
-            "applies the best one.")
-_KEEP = ("Compare the attempts above. Say in one line which is best and why, then apply "
-         "that one.")
+_ATTEMPT = ("Make the change in this worktree; the other attempts cannot see it. Another "
+            "agent compares the attempts and keeps one.")
+_KEEP = ("Compare the attempts above: each ran in a git worktree of its own, with its branch, "
+         "the files it changed, its diff (pull a long one with the axor_context tool) and, "
+         "when the recipe has a check, whether it passed. An attempt that FAILED its check is "
+         "never kept. Change no file. Say which attempt is best and why, then end your answer "
+         "with one last line exactly `KEEP: <number>` (the attempt's number, from 1) — nothing "
+         "after it. Without that line nothing is kept.")
 
 BUILTIN: list[dict[str, Any]] = [
     {"id": "quick", "name": "quick: one agent",
@@ -59,8 +62,9 @@ BUILTIN: list[dict[str, Any]] = [
                "review": {"agent": "codex", "access": "read", "prompt": _REVIEW,
                           "fallback": "claude-code"}}},
     {"id": "best-of-3", "name": "3 attempts, keep the best",
-     "about": "three Claude Code attempts side by side; the best one is applied",
-     "nodes": {"attempt": {"agent": "claude-code", "count": 3, "access": "read",
+     "about": ("three Claude Code attempts side by side, each in a worktree of its own; "
+               "the best one is kept"),
+     "nodes": {"attempt": {"agent": "claude-code", "count": 3, "access": "write",
                            "prompt": _ATTEMPT, "fallback": "codex"},
                "keep": {"agent": "claude-code", "prompt": _KEEP, "fallback": "codex"}}},
 ]
@@ -164,7 +168,9 @@ def _same(a: dict, b: dict) -> bool:
     from axor_backend.routers.machines_api import _tree_run_spec
 
     def norm(nodes: dict) -> dict:
-        return _tree_run_spec({"task": "t", "nodes": nodes})["nodes"]
+        # write is a node's access unless it says read: the builder leaves it out
+        return {name: {k: v for k, v in n.items() if (k, v) != ("access", "write")}
+                for name, n in _tree_run_spec({"task": "t", "nodes": nodes})["nodes"].items()}
 
     try:
         return list(norm(a).items()) == list(norm(b).items())

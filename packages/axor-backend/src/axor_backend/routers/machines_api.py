@@ -102,6 +102,7 @@ MAX_HEALTH_TRIALS = 10
 # a tree of agents (axor_wrap.agents.tree.parse_tree), as the UI may queue it
 MAX_NODES = 8
 MAX_COUNT = 8
+MAX_CHECK = 500
 _NODE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
 NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt",
@@ -212,11 +213,13 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
     Codex, never a program of the queuer's choosing), no timeouts. With a
     machine, it may name one of its repositories (`repo`) or a new folder
     (`new_folder`), which the worker takes off before parse_tree sees the
-    tree, and the plan node it waits after (`pause_after`)."""
+    tree, and the plan node it waits after (`pause_after`). Its `check` is the
+    owner's test command, run by the laptop in each side-by-side attempt's
+    worktree: one line, at most MAX_CHECK characters."""
     if not isinstance(spec, dict):
         raise HTTPException(400, "spec must be an object")
     extra = ("repo", "new_folder", "pause_after") if machine else ()
-    unknown = sorted(set(spec) - {"task", "nodes", *extra})
+    unknown = sorted(set(spec) - {"task", "nodes", "check", *extra})
     if unknown:
         raise HTTPException(400, f"a tree has a task and nodes, not {', '.join(unknown)}")
     task = _text(spec.get("task"), "task")
@@ -281,6 +284,14 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             out["fallback_model"] = node["fallback_model"]
         nodes[name] = out
     tree: dict[str, Any] = {"task": task, "nodes": nodes}
+    check = spec.get("check")
+    if check not in (None, ""):
+        if not isinstance(check, str) or len(check) > MAX_CHECK \
+                or any(ord(c) < 32 for c in check):
+            raise HTTPException(400, f"check is one command line, at most {MAX_CHECK} "
+                                     "characters")
+        if check.strip():
+            tree["check"] = check.strip()
     if machine is None:
         return tree
     folder = spec.get("new_folder")
@@ -461,7 +472,8 @@ def _skill_job_spec(kind: str, spec: Any, machine: dict[str, Any]) -> dict[str, 
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
     """What a finished skill job found, kept as the laptop sent it for the
     page to show: a check's report; a try's {node_id, returncode, answer,
-    report, check}; a share's {name, version, live_version, check}."""
+    report, check}; a share's {name, version, live_version, check}; a tree's
+    {branch, base, head, stat, diff, attempts, notes}."""
     if not isinstance(value, dict):
         raise HTTPException(400, "result must be an object")
     if len(json.dumps(value)) > MAX_RESULT:
@@ -686,7 +698,18 @@ async def list_jobs(request: Request, limit: int = 50) -> dict:
     store = request.app.state.store
     await store.expire_machine_jobs(_iso(_now()))
     jobs = await store.list_machine_jobs(limit=max(1, min(limit, 200)))
-    return {"jobs": [_view(j) for j in jobs]}
+    return {"jobs": [_listed(j) for j in jobs]}
+
+
+def _listed(job: dict[str, Any]) -> dict[str, Any]:
+    """A job as the list shows it: a tree's diff (up to 200 KB) is left to
+    GET /v1/machine-jobs/{id}, so the list polled while a job runs stays small."""
+    view = _view(job)
+    result = view.get("progress", {}).get("result")
+    if job.get("kind") == "tree_run" and isinstance(result, dict) and "diff" in result:
+        view["progress"] = {**view["progress"],
+                            "result": {k: v for k, v in result.items() if k != "diff"}}
+    return view
 
 
 @router.get("/v1/machine-jobs/{job_id}")

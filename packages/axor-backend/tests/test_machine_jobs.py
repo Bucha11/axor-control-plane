@@ -319,6 +319,69 @@ async def test_a_tree_the_worker_cannot_run_is_refused(
     assert r.status_code == 400 and why in r.json()["detail"], r.text
 
 
+BEST_OF_3 = {"task": "t", "nodes": {
+    "attempt": {"agent": "claude-code", "count": 3, "access": "write"},
+    "keep": {"agent": "claude-code"}}}
+
+
+async def test_a_tree_takes_a_check_its_attempts_must_pass(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": "  pnpm test -- --run "})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"]["check"] == "pnpm test -- --run"
+    # none, or only spaces: no check at all
+    for none in ("", "   "):
+        r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": none})
+        assert r.status_code == 201 and "check" not in r.json()["spec"], r.text
+
+
+@pytest.mark.parametrize("check", ["pnpm test\nrm -rf ~", "pnpm test\r", "a\tb", "x" * 501,
+                                   7, ["pnpm", "test"]])
+async def test_a_check_that_is_not_one_short_line_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        check: object) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": check})
+    assert r.status_code == 400 and "check is one command line" in r.json()["detail"], r.text
+
+
+TREE_RESULT = {
+    "branch": "axor/tree-abc12345", "base": "a" * 40, "head": "b" * 40,
+    "stat": [{"path": "src/auth.ts", "added": 12, "removed": 3}],
+    "diff": "diff --git a/src/auth.ts b/src/auth.ts\n+limit()\n",
+    "attempts": [{"node": "attempt", "run": n, "branch": f"axor/tree-abc12345-attempt-{n}",
+                  "stat_total": {"files": 1, "added": 12, "removed": 3},
+                  "check": {"ok": n != 2, "tail": "1 failed" if n == 2 else "ok"},
+                  "chosen": n == 1} for n in (1, 2, 3)],
+    "notes": ["keep kept attempt 1: axor/tree-abc12345-attempt-1 merged"]}
+
+
+async def test_a_finished_tree_keeps_its_changes_for_the_page(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    job = (await _queue_tree(client, me, spec={**BEST_OF_3, "check": "pnpm test"})).json()
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+    await client.post(f"{base}/progress", headers=key, json={"progress": {
+        "done": 2, "total": 4, "tree_run": "tree-abc12345"}})
+    done = await client.post(f"{base}/complete", headers=key,
+                             json={"state": "done", "error": "", "result": TREE_RESULT})
+    assert done.status_code == 200, done.text
+
+    seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
+    assert seen["state"] == "done" and seen["spec"]["check"] == "pnpm test"
+    assert seen["progress"]["tree_run"] == "tree-abc12345"
+    assert seen["progress"]["result"] == TREE_RESULT
+    # the list, polled while jobs run, leaves the diff to the job's own page
+    (listed,) = (await client.get("/v1/machine-jobs", headers=me)).json()["jobs"]
+    assert "diff" not in listed["progress"]["result"]
+    assert listed["progress"]["result"]["attempts"] == TREE_RESULT["attempts"]
+
+
 async def test_an_unknown_kind_is_refused(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     me, key = await _developer(client, priv, "ada")

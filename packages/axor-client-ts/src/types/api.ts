@@ -1062,6 +1062,8 @@ export interface TreeRunSpec {
   new_folder?: string;
   /** the plan node after which the tree waits for continue or stop */
   pause_after?: string;
+  /** the owner's test command, run in each side-by-side attempt's worktree: one that fails is never kept */
+  check?: string;
   /** queued: a recipe's id, or "auto"; as the plane keeps it: its name (and why auto picked it) */
   recipe?: string | { id: string; name: string; why?: string };
 }
@@ -1086,11 +1088,29 @@ export type SkillJobResult = Partial<SkillReport> & {
   name?: string; version?: number | string; live_version?: number | string | null;
 };
 
+/** a side-by-side write run of a tree, in a git worktree and on a branch of its own */
+export interface TreeAttempt {
+  node: string; run: number; branch: string;
+  stat_total: { files: number; added: number; removed: number };
+  /** the tree's check in its worktree: passed or not, and the last of its output; null: no check */
+  check: { ok: boolean; tail: string } | null;
+  /** the attempt merged into the tree's branch */
+  chosen: boolean;
+}
+/** what a finished tree changed, as axor-wrap sends it: its branch from base to head,
+ *  the files, the diff (left out of the job list: GET the job for it), its attempts */
+export interface TreeJobResult {
+  branch: string; base: string; head: string;
+  stat: { path: string; added: number; removed: number }[];
+  diff?: string; attempts: TreeAttempt[]; notes: string[];
+}
+
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
   progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
+              /** a skill job's SkillJobResult; a tree's TreeJobResult */
               result?: SkillJobResult;
               /** a tree waiting for continue or stop after this node, and the plan it made */
               waiting?: string; plan?: string;

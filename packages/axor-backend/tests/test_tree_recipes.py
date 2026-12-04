@@ -35,6 +35,17 @@ def _recipe(rid: str) -> dict:
     return next(r for r in BUILTIN if r["id"] == rid)
 
 
+def test_best_of_3_writes_each_attempt_and_its_keeper_names_one() -> None:
+    """Each attempt changes files in a worktree of its own; the keeper changes
+    none and names the attempt to merge on its last line (axor-wrap's keep_choice)."""
+    nodes = _recipe("best-of-3")["nodes"]
+    assert nodes["attempt"]["access"] == "write" and nodes["attempt"]["count"] == 3
+    assert "worktree" in nodes["attempt"]["prompt"]
+    keep = nodes["keep"]["prompt"]
+    assert keep.endswith("Without that line nothing is kept.")
+    assert "`KEEP: <number>`" in keep and "FAILED its check is never kept" in keep
+
+
 # ── the list, and saving one ─────────────────────────────────────────────────
 
 async def test_the_built_in_recipes_are_listed_and_a_saved_one_beside_them(
@@ -183,6 +194,19 @@ async def test_a_recipe_goes_to_the_laptop_with_its_name_fallbacks_and_wait(
                                       "recipe": "plan-build-review"})).json()["spec"]
     assert spec["recipe"] == {"id": "plan-build-review",
                               "name": "plan → build → review, customized"}
+
+
+async def test_best_of_3_as_the_builder_queues_it_is_not_customized(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """The builder leaves a node's access out when it is write, the default."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    nodes = {k: {kk: vv for kk, vv in n.items() if (kk, vv) != ("access", "write")}
+             for k, n in _recipe("best-of-3")["nodes"].items()}
+    spec = (await _queue(client, me, {"task": "t", "nodes": nodes, "new_folder": "x",
+                                      "check": "pnpm test", "recipe": "best-of-3"})).json()["spec"]
+    assert spec["recipe"] == {"id": "best-of-3", "name": "3 attempts, keep the best"}
+    assert spec["check"] == "pnpm test"
 
 
 async def test_the_laptop_hears_continue_after_the_plan_and_stop_is_cancel(
