@@ -28,7 +28,7 @@ import Tooltip from "./components/Tooltip";
 import { codingExampleOnly, fleetExampleOnly } from "./components/CodingOnboarding";
 import Tour from "./components/Tour";
 import { usePendingSkills } from "./components/SkillsOff";
-import Home from "./tabs/Home";
+import Home, { HOME_TAB } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Experiment from "./tabs/Experiment";
 import ControlTab from "./tabs/ControlTab";
@@ -254,7 +254,7 @@ export default function App() {
       <div className="app-header-left">
         <button
           className="app-logo"
-          onClick={() => navigate("home")}
+          onClick={() => navigate(signedInAs ? HOME_TAB : "home")}
           style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
         >
           <Brand suffixClass="hide-narrow hide-medium" />
@@ -293,7 +293,7 @@ export default function App() {
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox />}
       {key === "chaos" && <ChaosTests />}
-      {key === "evidence" && <Evidence agent={route.query.agent} />}
+      {key === "evidence" && <Evidence agent={route.query.agent} kind={route.query.kind} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
         ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />
@@ -551,6 +551,8 @@ function Sidebar({ active, view }: { active: string; view: string }) {
   const hasTeam = useHasTeam();
   const menu = useMenu();
   const incidentCount = useIncidentCount();
+  // signed in, the logo leads to the app's home tab, not the marketing Home
+  const signedIn = useApp((s) => s.identityEmail !== "");
   const item = (on: boolean, indent: boolean): React.CSSProperties => ({
     display: "block", width: "100%", textAlign: "left", cursor: "pointer",
     background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
@@ -565,7 +567,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
       height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
       overflowY: "auto",
     }}>
-      <button onClick={() => navigate("home")} style={{
+      <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
         background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
         fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text,
       }}>

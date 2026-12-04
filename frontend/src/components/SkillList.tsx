@@ -1,6 +1,9 @@
-// Skills, in one list: each skill with where it is — on your laptop (in a
-// repository its `axor-wrap daemon` reported), on for the team or shared and
-// waiting, turned off for the team — and the buttons that apply to it. Check
+// Skills, where an agent finds them: first the laptop's own — each account's
+// skills folder (~/.claude/skills, a second account's, Codex's), which every
+// repository's sessions get — then the picked repository's .claude/skills,
+// then the team's that are on neither. Each skill says where it is — on for
+// the team or shared and waiting, turned off for the team — with the buttons
+// that apply to it; turning one off goes by its name, wherever it is. Check
 // and Try it are jobs the laptop runs (skill_check, skill_try); Turn on for the
 // team from the laptop is two steps the page takes in one: the laptop shares
 // it (skill_share), then the page turns that upload on — unless its check
@@ -26,10 +29,13 @@ const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.
 const link: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel,
 };
+const heading: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 };
+const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 };
 const action = (color: string = C.text): React.CSSProperties =>
   btn({ fontSize: 11, padding: "4px 10px", color, borderColor: color === C.text ? C.line : color });
 
-interface Row { name: string; laptop: boolean; team?: TeamSkill; off?: { ts: string; by: string } }
+// laptop: in the picked repository; homes: the accounts whose own skills folder has it
+interface Row { name: string; laptop: boolean; homes: string[]; team?: TeamSkill; off?: { ts: string; by: string } }
 
 const newer = (t?: TeamSkill) => !!t?.live && t.live.version !== t.latest.version;
 // waiting for someone's decision: shared and never turned on, or a newer upload
@@ -88,12 +94,23 @@ export default function SkillList() {
   }, [mineJobs, thenOn, team]);
 
   const rows = new Map<string, Row>();
-  const row = (name: string) => rows.get(name) ?? rows.set(name, { name, laptop: false }).get(name)!;
+  const row = (name: string) => rows.get(name) ?? rows.set(name, { name, laptop: false, homes: [] }).get(name)!;
+  // the machine's accounts, each by the name its owner gave it, and the skills in its own folder
+  const homes = (machine?.accounts ?? []).map((a) => ({
+    id: a.id, skills: a.skills ?? [],
+    label: `${AGENT_LABEL[a.agent as CodingAgent] ?? a.agent} · ${machine?.account_settings?.accounts?.[a.id]?.name || a.name}`,
+  }));
+  for (const h of homes) for (const s of h.skills) row(s).homes.push(h.label);
   if (machine && repo) for (const s of repo.skills) row(s).laptop = true;
   for (const t of shared) row(t.name).team = t;
   for (const o of offList) row(o.skill).off = o;
-  const list = [...rows.values()].sort((a, b) =>
-    Number(waiting(b)) - Number(waiting(a)) || Number(b.laptop) - Number(a.laptop) || a.name.localeCompare(b.name));
+  const order = (list: Row[]) => list.sort((a, b) =>
+    Number(waiting(b)) - Number(waiting(a)) || a.name.localeCompare(b.name));
+  const all = [...rows.values()];
+  // each skill once: under the first account that has it, else in the repository, else the team's
+  const ofHome = (label: string) => order(all.filter((r) => r.homes[0] === label));
+  const inRepo = order(all.filter((r) => !r.homes.length && r.laptop));
+  const teams = order(all.filter((r) => !r.homes.length && !r.laptop));
   const where = repo ? repo.label || repo.path.split("/").pop() || repo.path : "";
 
   const turnOn = (r: Row) => {
@@ -107,51 +124,94 @@ export default function SkillList() {
     }
   };
 
+  const rowOf = (r: Row, i: number) => (
+    <SkillRow key={r.name} r={r} first={i === 0} where={where} may={may}
+      attempts={attempts[r.name] ?? 0} runs={(kind) => !!machine?.jobs?.includes(kind)}
+      jobs={mineJobs.filter((j) => (j.spec as unknown as SkillJobSpec).repo === repo?.path
+        && (j.spec as unknown as SkillJobSpec).skill === r.name)}
+      busy={queue.isPending || set.isPending || team.isPending}
+      confirm={confirm === r.name} sharing={mineJobs.some((j) => thenOn.includes(j.job_id)
+        && (j.spec as unknown as SkillJobSpec).skill === r.name)}
+      onJob={(kind) => queueOnce({ kind, skill: r.name })}
+      onOn={() => turnOn(r)}
+      onSure={() => team.mutate({ name: r.name, on: true }, { onSuccess: () => setConfirm(null) })}
+      onCancel={() => setConfirm(null)}
+      onOff={(off) => set.mutate({ name: r.name, off })} />
+  );
+  const field: React.CSSProperties = { background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+    fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", maxWidth: "100%", minWidth: 0 };
+  const repos = pick.repos;
+  const host = machine ? machine.host || "this laptop" : "";
+
   return (
     <section data-testid="skill-list" className="mb-8">
       {!may && <div className="mb-3"><RoleNote need="operate" testid="skills-viewer"
         what="turn a skill on or off for the team, or run one on a laptop" /></div>}
       {may && (guest || mine.length === 0
         ? <div className="mb-4"><SetupOnLaptop for="coding" testId="setup-on-laptop-coding" /></div>
-        : <div className="mb-3">
-            <MachineLine pick={pick} testid="skills" what="skills">
-              {agents.length > 1 && <>
-                · try with{" "}
-                <select data-testid="skills-agent" aria-label="agent" value={agent}
-                  onChange={(e) => setPicked(e.target.value as CodingAgent)}
-                  style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-                           fontFamily: MONO, fontSize: 11.5, padding: "5px 8px" }}>
-                  {agents.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
-                </select>
-              </>}
-            </MachineLine>
-            {machine && !repo && (
-              <div data-testid="skills-no-repo" style={small}>
-                {machine.host || "this laptop"} has reported no repository yet
-              </div>
-            )}
-          </div>)}
-      {machine && repo && repo.skills.length === 0 && (
-        <div data-testid="skills-none-here" className="mb-3" style={{ ...small, fontSize: 11.5, color: C.mut }}>
-          no skills in {where} yet
+        : <div className="mb-3"><MachineLine pick={pick} testid="skills" what="skills" noRepo /></div>)}
+
+      {machine && homes.length > 0 && (
+        <div data-testid="skills-home" className="mb-5">
+          <div style={heading}>ON {host.toUpperCase()} · IN EVERY REPOSITORY</div>
+          <div style={{ ...small, fontSize: 11, color: C.mut, marginBottom: 8 }}>
+            each account&apos;s own skills folder — its agent gets them wherever it works
+          </div>
+          <div style={panel}>
+            {homes.map((h, k) => {
+              const list = ofHome(h.label);
+              return (
+                <div key={h.id} data-testid={`skills-account-${h.id}`} style={{ borderTop: k ? `1px solid ${C.line}` : "none" }}>
+                  <div className="px-3 pt-2 flex items-baseline gap-2 flex-wrap" style={{ fontSize: 12.5, color: C.text, fontWeight: 600 }}>
+                    {h.label}
+                    {h.skills.length === 0 && <span style={{ ...small, fontWeight: 400 }}>no skills of its own</span>}
+                  </div>
+                  {list.map(rowOf)}
+                  {list.length === 0 && h.skills.length > 0 && (
+                    <div className="px-3 pb-2" style={small}>{h.skills.join(", ")} — listed above</div>
+                  )}
+                  {h.skills.length === 0 && <div className="pb-2" />}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
-      {list.length > 0 && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-          {list.map((r, i) => (
-            <SkillRow key={r.name} r={r} first={i === 0} where={where} may={may}
-              attempts={attempts[r.name] ?? 0} runs={(kind) => !!machine?.jobs?.includes(kind)}
-              jobs={mineJobs.filter((j) => (j.spec as unknown as SkillJobSpec).repo === repo?.path
-                && (j.spec as unknown as SkillJobSpec).skill === r.name)}
-              busy={queue.isPending || set.isPending || team.isPending}
-              confirm={confirm === r.name} sharing={mineJobs.some((j) => thenOn.includes(j.job_id)
-                && (j.spec as unknown as SkillJobSpec).skill === r.name)}
-              onJob={(kind) => queueOnce({ kind, skill: r.name })}
-              onOn={() => turnOn(r)}
-              onSure={() => team.mutate({ name: r.name, on: true }, { onSuccess: () => setConfirm(null) })}
-              onCancel={() => setConfirm(null)}
-              onOff={(off) => set.mutate({ name: r.name, off })} />
-          ))}
+
+      {machine && (
+        <div data-testid="skills-project" className="mb-5">
+          <div className="flex items-center gap-2 flex-wrap" style={{ ...heading, marginBottom: 8 }}>
+            IN A REPOSITORY
+            {repos.length > 1 ? (
+              <select data-testid="skills-repo" aria-label="repository" value={repo?.path ?? ""} style={{ ...field, letterSpacing: 0 }}
+                onChange={(e) => pick.pickRepo(e.target.value)}>
+                {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
+              </select>
+            ) : repo && <span style={{ color: C.mut, letterSpacing: 0 }}>{where}</span>}
+            {repo && agents.length > 1 && <span className="flex items-center gap-2" style={{ letterSpacing: 0 }}>
+              · try with
+              <select data-testid="skills-agent" aria-label="agent" value={agent}
+                onChange={(e) => setPicked(e.target.value as CodingAgent)} style={field}>
+                {agents.map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+              </select>
+            </span>}
+          </div>
+          {!repo && (
+            <div data-testid="skills-no-repo" style={small}>{host} has reported no repository yet</div>
+          )}
+          {repo && repo.skills.length === 0 && (
+            <div data-testid="skills-none-here" style={{ ...small, fontSize: 11.5, color: C.mut }}>
+              no skills in {where} yet
+            </div>
+          )}
+          {inRepo.length > 0 && <div style={panel}>{inRepo.map(rowOf)}</div>}
+        </div>
+      )}
+
+      {teams.length > 0 && (
+        <div data-testid="skills-team">
+          {machine && <div style={heading}>THE TEAM&apos;S</div>}
+          <div style={panel}>{teams.map(rowOf)}</div>
         </div>
       )}
       {(queue.error || error) && (
@@ -179,6 +239,8 @@ function SkillRow({ r, first, where, may, attempts, runs, jobs, busy, confirm, s
   const live = !!t?.live;
   const danger = t?.latest.check?.summary.danger ?? 0;
   const states: { text: string; color: string }[] = [
+    // listed under its first account: the others that have it too
+    ...r.homes.slice(1).map((h) => ({ text: `also in ${h}`, color: C.mut })),
     ...(r.laptop ? [{ text: `on your laptop (${where})`, color: C.mut }] : []),
     ...(t?.example ? [{ text: "example · share your own to turn one on", color: C.amber }]
       : t && !r.off ? [live ? { text: `on for the team${newer(t) ? " · a newer upload waits" : ""}`, color: C.green }

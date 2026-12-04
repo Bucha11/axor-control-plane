@@ -36,6 +36,9 @@ export interface IncidentItem {
   cause?: string; cause_words?: string; origin?: IncidentOrigin;
   target?: { path?: string; command?: string };
   compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
+  // a group of a session's same calls of a day: its first call's time and the
+  // tools in it (`ts` is the newest's); the Inbox adds where it happened
+  first_ts?: string | null; tools?: string[]; where?: string;
   case?: { observed_reality: unknown; agent_claim: unknown; index: number;
            fault_attribution: { fault_mode: string; tool_name: string; influence: string }[] };
 }
@@ -287,6 +290,8 @@ export interface NodeInfo {
    * (a governed production agent, or one from before profiles) */
   profile?: {
     kind: "coding" | "agent" | "tree"; agent: string; developer: string; title?: string;
+    // a coding session's repository: an opaque id, and its name in words ("flowvr/unity-flow-app")
+    repo?: string; repo_label?: string;
     // a subagent (Claude Code's Agent tool): the session that started it
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
@@ -1021,6 +1026,9 @@ export interface MachineAccount {
   id: string; agent: "claude-code" | "codex"; name: string;
   /** the agent's own folder (~/.claude, ~/.codex): a session of it needs no override */
   standard: boolean;
+  /** the skills in the account's own skills folder ($CLAUDE_CONFIG_DIR/skills, $CODEX_HOME/skills):
+   *  every repository's sessions of that account get them */
+  skills?: string[];
 }
 export interface MachineAccountSettings {
   accounts?: Record<string, { name?: string; color?: string }>;
@@ -1093,7 +1101,8 @@ export interface MachineJob {
 
 // ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
 export type RemoteAgent = "claude-code" | "codex";
-export type RemoteStatus = "working" | "waiting" | "permission" | "ended" | "unknown";
+/** done: the turn ended and nothing was asked; asks / permission: the agent asks its person. */
+export type RemoteStatus = "working" | "done" | "asks" | "permission" | "ended" | "unknown";
 
 export interface RemoteSession {
   id: string;                    // agent + ":" + the agent's session_id
@@ -1111,6 +1120,9 @@ export interface RemoteSession {
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
   controllable: boolean;
+  /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
+  topic?: string;
+  started?: string;
   updated: string;
 }
 
@@ -1209,10 +1221,16 @@ export interface InboxHeldMessage {
 }
 export interface InboxPairRequest { id: number; node_id: string; title?: string; by: string; ts: string }
 export interface InboxOperatorKey { operator_id: string; label: string; email?: string; created_ts: string }
+export interface InboxObserved {
+  node_id: string; where: string; day: string; count: number; ts: string | null;
+  first_ts: string | null; ids: string[];
+}
 export interface Inbox {
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
   incidents: { new: number; items: IncidentItem[] };
+  /** what observe mode would have refused: one line per session and day, not in `total` */
+  observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
   total: number;

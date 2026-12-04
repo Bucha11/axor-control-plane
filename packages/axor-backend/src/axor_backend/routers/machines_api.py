@@ -40,9 +40,14 @@ laptop makes under its projects folder.
 
 A heartbeat also lists the machine's agent accounts (axor_wrap.remote.accounts:
 each Claude Code config folder, each Codex home — an id, the agent, a suggested
-name; never a path, key or email). Its owner names and colours them, picks the
+name and the names of the skills in its own skills folder; never a path, key or
+email). Its owner names and colours them, picks the
 default per agent and gives folders to the others in the console
 (`PUT /v1/machine-accounts/{machine}`, operate): what New session preselects.
+Every job the machine is offered carries the defaults and folders
+(`account_rules`), and its agents run under the account they pick for the
+folder the job runs in — the rule New session follows, applied on the laptop,
+which alone knows a new folder's path.
 
 A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
 give a node a fallback agent, and may wait for its owner after its plan
@@ -292,6 +297,11 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             raise HTTPException(400, "pause_after names a node of the tree that answers "
                                      "with a plan")
         tree["pause_after"] = pause
+    if "repo" not in tree and "new_folder" not in tree and not machine.get("repo_label"):
+        # a laptop set up outside a repository has no default folder: the run
+        # would fail there, so it is refused here, in words
+        raise HTTPException(400, "pick where the tree runs: one of the laptop's folders, or a "
+                                 "new folder — this laptop has no default one")
     return tree
 
 
@@ -327,9 +337,13 @@ def _accounts(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - hear
                 or a["id"] in {x["id"] for x in out}:
             continue
         name = a.get("name") if isinstance(a.get("name"), str) else ""
+        # the skills in the account's own skills folder, by name
+        skills = a.get("skills") if isinstance(a.get("skills"), list) else []
         out.append({"id": a["id"], "agent": a["agent"],
                     "name": name.strip()[:MAX_ACCOUNT_NAME] or a["id"].split(":", 1)[1],
-                    "standard": a.get("standard") is True})
+                    "standard": a.get("standard") is True,
+                    "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
+                                      if isinstance(s, str) and _SKILL.match(s)})})
     return out
 
 
@@ -511,7 +525,18 @@ async def machine_jobs(machine_id: str, request: Request) -> dict:
         machine_id=machine_id, owner=owner, state="queued")
     # only the kinds it runs: an older worker would take a tree for a skill eval
     kinds = machine.get("jobs") or ["skill_eval"]
-    return {"jobs": [_view(j) for j in reversed(jobs) if j["kind"] in kinds]}   # oldest first
+    # which account a job's agents run under is its folder's, as the owner set
+    # it now: the laptop picks it, as it alone knows a new folder's path
+    rules = _account_rules(machine)
+    return {"jobs": [{**_view(j), "account_rules": rules}
+                     for j in reversed(jobs) if j["kind"] in kinds]}   # oldest first
+
+
+def _account_rules(machine: dict[str, Any]) -> dict[str, Any]:
+    """The default account per agent and the folders given to accounts, as
+    the owner set them for the machine: what picks a job's account."""
+    settings = machine.get("account_settings") or {}
+    return {"defaults": settings.get("defaults") or {}, "folders": settings.get("folders") or []}
 
 
 @router.post("/v1/machines/{machine_id}/jobs/{job_id}/claim")

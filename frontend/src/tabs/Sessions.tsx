@@ -28,7 +28,8 @@ import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+  answers, asksPerson, type SentCommand, type PendingText, PENDING_WINDOW_MS, dropPending, forgetRemoteKey,
+  loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -45,7 +46,8 @@ import { C, MONO, btn } from "../theme";
 
 export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   working: { label: "working", color: C.steel },
-  waiting: { label: "waits for you", color: C.amber },
+  done: { label: "done", color: C.mut },
+  asks: { label: "waits for you", color: C.amber },
   permission: { label: "asks for permission", color: C.red },
   ended: { label: "ended", color: C.dim },
   unknown: { label: "unknown", color: C.dim },
@@ -55,7 +57,7 @@ export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude
 
 /** Sessions that need the owner come first, then live ones, then the rest. */
 function statusRank(s: RemoteStatus): number {
-  return s === "waiting" || s === "permission" ? 0 : s === "working" ? 1 : s === "unknown" ? 2 : 3;
+  return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
 }
 
 function sortSessions(list: RemoteSession[]): RemoteSession[] {
@@ -72,12 +74,52 @@ export function sessionTitle(s: RemoteSession): string {
   return s.title || basename(s.cwd) || s.session_id;
 }
 
+/** "started 14:02 · active 3m ago": when, for two sessions in one folder. */
+function sessionWhen(s: RemoteSession): string {
+  const parts: string[] = [];
+  const started = s.started ? new Date(s.started) : null;
+  if (started && !isNaN(started.getTime())) {
+    const time = started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    const today = started.toDateString() === new Date().toDateString();
+    parts.push(`started ${today ? "" : started.toLocaleDateString([], { month: "short", day: "numeric" }) + " "}${time}`);
+  }
+  const updated = s.updated ? new Date(s.updated).getTime() : NaN;
+  if (!isNaN(updated)) {
+    const sec = Math.max(0, (Date.now() - updated) / 1000);
+    const ago = sec < 60 ? "just now" : sec < 3600 ? `${Math.floor(sec / 60)}m ago`
+      : sec < 86400 ? `${Math.floor(sec / 3600)}h ago` : `${Math.floor(sec / 86400)}d ago`;
+    parts.push(`${s.status === "ended" ? "ended" : "active"} ${ago}`);
+  }
+  return parts.join(" · ");
+}
+
 /** Append events not seen yet (by id), keeping arrival order. */
 function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[] {
   if (!incoming.length) return prev;
   const seen = new Set(prev.map((e) => e.id));
   const add = incoming.filter((e) => !seen.has(e.id) && (seen.add(e.id), true));
   return add.length ? [...prev, ...add] : prev;
+}
+
+/** Whether a transcript's text is the message typed: trimmed, and the
+ *  laptop cuts a long one (axor_wrap.remote.transcript MAX_TEXT) with "…". */
+function sameText(said: string, typed: string): boolean {
+  const a = said.trim();
+  return a === typed || (a.length >= 4000 && a.endsWith("…") && typed.startsWith(a.slice(0, -1)));
+}
+
+/** Which pending message each of the person's transcript events is: the
+ *  first unmatched one with its text, sent within the window. */
+function matchPending(pending: PendingText[], events: RemoteEvent[], now: number): Map<string, string> {
+  const out = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const p of pending) {
+    if (now - p.at > PENDING_WINDOW_MS) continue;
+    const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
+      && sameText(x.text, p.text) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+    if (e) { taken.add(e.id); out.set(p.key, e.id); }
+  }
+  return out;
 }
 
 function errText(e: unknown): string {
@@ -567,7 +609,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const paneHeight = "calc(100vh - 150px)";
 
   return (
-    <div data-testid="sessions" style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+    <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
       {narrow ? (
         right ? (
           // a phone: the open session takes the whole screen, like an app —
@@ -584,7 +626,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         ) : list
       ) : (
         <div style={{ display: "flex", gap: 16, height: paneHeight, minHeight: 480 }}>
-          <div style={{ width: 360, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>{list}</div>
+          <div className="axor-scroll" style={{ width: 340, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>
+            {list}
+          </div>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
             border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel2, padding: 12 }}>
             {right ?? (
@@ -625,7 +669,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
-  const [profile, setProfile] = useState<string | null>(null);
+  const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
   const noRemote = useNoRemote(hosts);
@@ -633,13 +677,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const mine = useMyMachines();
   // the laptop this browser runs on, when it is one: its Axor answers here
   const { local, where } = useLaptopHere(!phone);
-  const profiles = useMemo(() => {
-    const seen = new Map<string, string | null>();
-    for (const h of hosts ?? []) for (const s of h.sessions) {
-      if (s.profile && !seen.has(s.profile)) seen.set(s.profile, s.profile_color);
+  // the accounts the listed sessions run under: a filter only when there are two or more
+  const seen = new Map<string, Account>();
+  for (const h of hosts ?? []) {
+    const machine = mine.find((m) => m.machine_id === h.machine_id);
+    for (const s of h.sessions) {
+      const a = sessionAccount(machine, s);
+      if (a && !seen.has(a.id)) seen.set(a.id, a);
     }
-    return [...seen.entries()];
-  }, [hosts]);
+  }
+  const accounts = [...seen.values()];
+  const account = accounts.some((a) => a.id === accountPick) ? accountPick : null;
 
   return (
     <div data-testid="sessions-list">
@@ -671,17 +719,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           no connection to the plane, reconnecting…
         </div>
       )}
-      {profiles.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="profile filter">
-          <button onClick={() => setProfile(null)} aria-pressed={profile === null} style={chip(profile === null)}>
+      {accounts.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="account filter">
+          <button onClick={() => setAccountPick(null)} aria-pressed={account === null} style={chip(account === null)}>
             All
           </button>
-          {profiles.map(([name, color]) => (
-            <button key={name} onClick={() => setProfile(name)} aria-pressed={profile === name}
-              style={chip(profile === name, color ?? C.steel)}>
+          {accounts.map((a) => (
+            <button key={a.id} onClick={() => setAccountPick(a.id)} aria-pressed={account === a.id}
+              style={chip(account === a.id, a.color)}>
               <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
-                background: color ?? C.mut }} />
-              {name}
+                background: a.color }} />
+              {a.label}
             </button>
           ))}
         </div>
@@ -715,7 +763,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {(hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
-        const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
+        const shown = sortSessions(h.sessions.filter((s) => account === null
+          || sessionAccount(machine, s)?.id === account));
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
@@ -764,7 +813,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
               <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "no sessions of this profile" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
+                {h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
@@ -847,7 +896,7 @@ export function AccountBadge({ account }: { account: Pick<Account, "label" | "co
 
 export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
-  const loud = status === "waiting" || status === "permission";
+  const loud = asksPerson(status);
   return (
     <span data-testid="session-status" style={{
       fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
@@ -871,6 +920,12 @@ function SessionRow({ s, offline, active, onOpen, account }: {
         <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
         <StatusBadge status={s.status} />
+      </div>
+      <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
+        <span data-testid="session-topic" style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic}</span>
+        <span data-testid="session-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+          whiteSpace: "nowrap", flexShrink: 0 }}>{sessionWhen(s)}</span>
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
         <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[s.agent] ?? s.agent}</span>
@@ -906,25 +961,39 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 }) {
   const [mode, setMode] = useState<"chat" | "terminal">("chat");
   const phone = useOnPhone();
-  const windows = useWindowsMachines().has(machineId);
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
 
   const sessionId = session?.id;
+  // messages typed here that the transcript does not have yet (remoteStore.ts)
+  const pending = useRemote((s) => (sessionId ? s.pending[`${machineId}/${sessionId}`] : undefined));
+  const [now, setNow] = useState(() => Date.now());
+  const matched = useMemo(() => matchPending(pending ?? [], events, now), [pending, events, now]);
+  const shown = (pending ?? []).filter((p) => !matched.has(p.key));
+  // the transcript has them: the real bubble replaces the pending one
+  useEffect(() => {
+    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()]);
+  }, [matched, machineId, sessionId]);
+  // one still waiting is said unseen once the window passes
+  const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [waiting]);
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
-  const canWatch = !!session && controllable && known && (access.kind === "plain" || access.kind === "paired");
+  const ended = session?.status === "ended";
+  const canWatch = !!session && !ended && controllable && known && (access.kind === "plain" || access.kind === "paired");
   const rightsOk = access.kind === "plain" || (access.kind === "paired" && access.rights === "control");
   const canDrive = canWatch && rightsOk;
   const readOnlyWhy = !session ? null
+    : ended ? "this session has ended — start a new one with New session"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? (windows ? "read only: it was started in a terminal opened before Axor was set up — "
-        + "start it again in a new one to type into it from here"
-      : "read only: the session runs in a terminal that is not supported")
+    : !controllable ? "read only: it runs in a terminal Axor cannot type into — start it again in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
 
@@ -946,15 +1015,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events, screen, mode]);
+  }, [events, screen, mode, shown.length]);
 
-  const submit = async () => {
+  // shown at once as the person's bubble; the laptop's result is said on it
+  const submit = () => {
     const t = text.trim();
-    if (!t || !sessionId || !canDrive || sending) return;
-    setSending(true);
-    const ok = await send(machineId, { type: "text", session: sessionId, text: t, submit: true });
-    setSending(false);
-    if (ok) { setText(""); stick.current = true; }
+    if (!t || !sessionId || !canDrive) return;
+    setText("");
+    stick.current = true;
+    setNow(Date.now());
+    void sendText(machineId, sessionId, t,
+      events.filter((e) => e.role === "user" && sameText(e.text, t)).map((e) => e.id));
   };
 
   if (access.kind === "unpaired") {
@@ -1014,7 +1085,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
       {/* body */}
       <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
-        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" ? "auto" : "hidden",
+        className="axor-scroll"
+        // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
+        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
           paddingRight: 2 }}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
@@ -1030,13 +1103,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 <Loader2 size={13} className="animate-spin" /> loading…
               </span>
             )}
-            {state !== "loading" && events.length === 0 && (
+            {state !== "loading" && events.length === 0 && shown.length === 0 && (
               <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 6 }}>
               {events.map((e) => <EventRow key={e.id} e={e} />)}
+              {sessionId && shown.map((p) => (
+                <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
+                  working={session.status === "working"}
+                  retry={() => { setNow(Date.now()); void sendText(machineId, sessionId, p.text, p.before, p.key); }}
+                  dismiss={() => dropPending(machineId, sessionId, [p.key])} />
+              ))}
             </div>
           </>
         ) : (
@@ -1054,7 +1133,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             {screen != null && (
               <pre style={{ fontFamily: MONO, fontSize: narrow ? 11 : 12, lineHeight: 1.35, color: C.text,
                 background: "#0c0f12", border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
-                margin: 0, whiteSpace: "pre", width: "max-content", minWidth: "100%" }}>{screen}</pre>
+                margin: 0, ...(narrow ? { whiteSpace: "pre", width: "max-content", minWidth: "100%" }
+                  : { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }) }}>{screen}</pre>
             )}
           </>
         )}
@@ -1087,17 +1167,46 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void submit();
+                submit();
               }
             }}
             style={{ ...field, resize: "vertical", flex: 1, opacity: canDrive ? 1 : 0.5 }} />
-          <button data-testid="session-send" onClick={() => void submit()}
-            disabled={!canDrive || sending || !text.trim()}
+          <button data-testid="session-send" onClick={submit}
+            disabled={!canDrive || !text.trim()}
             style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
               opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
-            {sending ? <Loader2 size={13} className="animate-spin" /> : null} Send
+            Send
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** A message typed here, before the transcript has it: the person's bubble,
+ *  with a quiet line saying how far it got. */
+function PendingRow({ p, expired, working, retry, dismiss }: {
+  p: PendingText; expired: boolean; working: boolean; retry: () => void; dismiss: () => void;
+}) {
+  const failed = p.state === "failed";
+  const note = failed ? `not sent: ${errText(new Error(p.error))}`
+    : expired ? "not seen in the chat yet"
+    : p.state === "sending" ? "sending…"
+    : working ? "sent · the agent reads it at its next turn" : "sent";
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
+    fontSize: 11, textDecoration: "underline" } as const;
+  return (
+    <div data-testid="event-pending" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+      <div data-testid="event-pending-text" style={{
+        maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
+        background: "rgba(127,168,204,0.10)", color: C.text, opacity: failed ? 1 : 0.8,
+        border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(127,168,204,0.35)"}`,
+        borderRadius: "10px 10px 2px 10px", padding: "7px 10px",
+      }}>{p.text}</div>
+      <div className="flex items-center" style={{ gap: 8, fontFamily: MONO, fontSize: 11, maxWidth: "85%" }}>
+        <span data-testid="event-pending-state" style={{ color: failed ? C.red : C.dim }}>{note}</span>
+        {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
+        {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
       </div>
     </div>
   );

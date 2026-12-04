@@ -15,7 +15,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "./api";
-import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession } from "./api";
+import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession, RemoteStatus } from "./api";
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
@@ -44,11 +44,13 @@ interface RemoteState {
   /** bumped on the feed's first answer and on each reset: sealed machines are
    *  asked for a fresh `sync` each time */
   syncEpoch: number;
+  /** messages typed here, per "<machine>/<session>", until the transcript has them */
+  pending: Record<string, PendingText[]>;
 }
 
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
-  syncEpoch: 0,
+  syncEpoch: 0, pending: {},
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -147,6 +149,91 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   return { seq };
 }
 
+// ── messages typed here, shown before the transcript has them ───────────────
+// The chat shows what the agent's transcript says, and Claude Code writes a
+// typed message there only once it takes it — mid-turn, at the turn's end. So
+// a message sent is shown at once as the person's bubble, until the
+// transcript's own event with its text arrives (Sessions.tsx matches them).
+// Kept in memory, per session, for the app's life: closing and reopening the
+// chat keeps them; a reload does not, and needs not — the laptop's result is
+// matched by ids held in memory too, and what reached the laptop shows from
+// the transcript anyway.
+
+/** How long a sent message waits for the transcript before it is said unseen. */
+export const PENDING_WINDOW_MS = 30 * 60 * 1000;
+
+export interface PendingText {
+  key: string;
+  text: string;
+  /** when it was (last) sent, ms */
+  at: number;
+  state: "sending" | "sent" | "failed";
+  error?: string;
+  sent?: SentCommand;
+  /** ids of the person's events with this text already in the chat when it was sent */
+  before: string[];
+}
+
+const chatKey = (machineId: string, session: string) => `${machineId}/${session}`;
+
+function patchPending(k: string, key: string, patch: Partial<PendingText>): void {
+  useRemote.setState((st) => {
+    const list = st.pending[k];
+    if (!list?.some((p) => p.key === key)) return {};
+    return { pending: { ...st.pending, [k]: list.map((p) => (p.key === key ? { ...p, ...patch } : p)) } };
+  });
+}
+
+/** Types a message into the session and shows it as pending; `retry` sends a
+ *  failed one again. Never throws: a refusal is said on the bubble. */
+export async function sendText(machineId: string, session: string, text: string, before: string[],
+  retry?: string): Promise<void> {
+  const k = chatKey(machineId, session);
+  const key = retry ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  if (retry) {
+    patchPending(k, key, { state: "sending", error: undefined, sent: undefined, at: Date.now() });
+  } else {
+    const p: PendingText = { key, text, at: Date.now(), state: "sending", before };
+    useRemote.setState((st) => ({ pending: { ...st.pending, [k]: [...(st.pending[k] ?? []), p] } }));
+  }
+  try {
+    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true });
+    // the laptop's result comes through the feed, after the relay took it
+    patchPending(k, key, sent ? { sent } : { state: "failed", error: "not sent" });
+  } catch (e) {
+    patchPending(k, key, { state: "failed", error: (e as Error | null)?.message || "the request failed" });
+  }
+}
+
+/** Drops pending messages: dismissed, or matched by the transcript — the
+ *  events they matched (`taken`) are never matched by those left. */
+export function dropPending(machineId: string, session: string, keys: string[], taken: string[] = []): void {
+  const k = chatKey(machineId, session);
+  useRemote.setState((st) => {
+    const list = st.pending[k];
+    if (!list) return {};
+    const left = list.filter((p) => !keys.includes(p.key))
+      .map((p) => (taken.length ? { ...p, before: [...p.before, ...taken] } : p));
+    if (left.length === list.length) return {};
+    const pending = { ...st.pending };
+    if (left.length) pending[k] = left; else delete pending[k];
+    return { pending };
+  });
+}
+
+/** A result that answers a typed message: settles its bubble. */
+function settleText(machineId: string, frame: Extract<RemoteFrame, { type: "result" }>): boolean {
+  for (const [k, list] of Object.entries(useRemote.getState().pending)) {
+    if (!k.startsWith(`${machineId}/`)) continue;
+    const p = list.find((x) => x.state === "sending" && x.sent && answers(frame, x.sent));
+    if (p) {
+      patchPending(k, p.key, frame.ok ? { state: "sent" } : { state: "failed", error: frame.error || "error on the machine" });
+      return true;
+    }
+  }
+  return false;
+}
+
 /** After pairing: read this browser's device again, and the machine's key. */
 export async function refreshRemoteKeys(machineId?: string): Promise<void> {
   const d = remoteCrypto.supported() ? await remoteCrypto.loadDevice() : null;
@@ -170,7 +257,7 @@ export async function forgetRemoteKey(machineId: string): Promise<void> {
 /** Sign-out: no device, no keys (remoteCrypto.forgetAll), nothing shown. */
 export function resetRemote(): void {
   pendingIds.clear();
-  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {} });
+  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {} });
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
@@ -195,6 +282,8 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
     case "result":
       // a sealed result answers a sealed command sent from here, by its id
       if (viaSeal && !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
+      // a typed message's result is said on its bubble, not in a toast
+      if (settleText(machineId, frame)) break;
       for (const f of frameListeners) f(machineId, frame);
       break;
     case "chat":
@@ -394,17 +483,23 @@ const synced = new Set<string>();
 
 // ── what waits for the person ───────────────────────────────────────────────
 
+/** Whether the agent asks its person something: a question or a permission. */
+export function asksPerson(status: RemoteStatus): boolean {
+  return status === "asks" || status === "permission";
+}
+
 export interface WaitingSession { machineId: string; host: string; session: RemoteSession }
 
-/** Sessions on the person's machines that wait for them: a permission dialog
- *  first, then the ones that stopped and wait for an answer. Sessions of a
- *  machine this browser cannot read (unpaired, revoked) are not known here. */
+/** Sessions on the person's machines that ask them something: a permission
+ *  dialog first, then a question (a session that only finished its turn is
+ *  not one). Sessions of a machine this browser cannot read (unpaired,
+ *  revoked) are not known here. */
 export function waitingSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>): WaitingSession[] {
   const out: WaitingSession[] = [];
   for (const h of hosts ?? []) {
     if (revoked[h.machine_id]) continue;
     for (const s of h.sessions) {
-      if (s.status === "permission" || s.status === "waiting") {
+      if (asksPerson(s.status)) {
         out.push({ machineId: h.machine_id, host: h.host || h.machine_id, session: s });
       }
     }

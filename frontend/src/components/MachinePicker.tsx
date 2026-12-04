@@ -98,14 +98,17 @@ export function MachinePicker({ pick, testid }: {
 /** The same choice in one line — "<what> on <laptop> · <repository>" — shown
  * only where there is a choice: more than one laptop ready, or repository.
  * A laptop of yours that cannot take the job is said, with why. */
-export function MachineLine({ pick, testid, what, children, always = false }: {
+export function MachineLine({ pick, testid, what, children, always = false, noRepo = false }: {
   pick: ReturnType<typeof useMachinePick>;
   testid: string;
   what: string;
   children?: React.ReactNode;     // more choices on the same line (an agent)
   always?: boolean;               // said with no choice too: where a job will run
+  noRepo?: boolean;               // the repository is picked elsewhere on the page
 }) {
-  const { kind, mine, machine, repos, repo } = pick;
+  const { kind, mine, machine } = pick;
+  const repos = noRepo ? [] : pick.repos;
+  const repo = noRepo ? undefined : pick.repo;
   const ready = mine.filter((m) => workerState(m, kind) === "ready");
   if (!machine) {
     return (

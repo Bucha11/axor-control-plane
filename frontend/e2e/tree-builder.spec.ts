@@ -118,7 +118,7 @@ test("what would not run is said, row by row, and Run waits for it", async ({ pa
   // the planner answers with the work now: the readers have no questions to split
   await page.getByTestId("tree-out-0").selectOption("text");
   await expect(page.getByTestId("tree-problems")).toContainText(
-    "read: takes questions from a node before it that answers with a plan");
+    "read: takes questions from a node it runs after that answers with a plan");
   await page.getByTestId("tree-out-0").selectOption("plan");
 
   // a renamed planner keeps its readers

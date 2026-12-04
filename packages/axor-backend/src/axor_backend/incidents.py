@@ -7,11 +7,14 @@ Four kinds, from what the plane already holds:
                   from outside… (runs' evidence);
 - dangerous     — a call that was LET THROUGH and should give pause: it deleted
                   or wiped something, or sent out / ran a command built from
-                  text that came from outside (step search, step_search.py);
+                  text that came from outside (step search, step_search.py) —
+                  grouped per session, day and why;
 - would_refuse  — let through only because enforcement was off (observe mode):
-                  the rules would have refused it;
+                  the rules would have refused it — a record, not counted as
+                  needing a look;
 - refused       — what the rules did refuse: attacks stopped, and normal work
-                  blocked by a rule too strict — grouped per agent, tool and day;
+                  blocked by a rule too strict — grouped per agent, tool and day
+                  (would_refuse: per session, day and reason);
 - memory_worse  — the team's memory changed in a repository, and the sessions
                   given the new version did significantly worse than those given
                   the one before (memory.compare).
@@ -33,8 +36,11 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # kinds that ask for a look (the menu's count). Refusals too: the rules worked,
 # but an attack stopped is still something the operator should see — the fleet
 # read "all agents healthy" a minute after one. An operator's own pause / stop /
-# budget is a hold, not a refusal, and is not listed at all.
-NEEDS_A_LOOK = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse")
+# budget is a hold, not a refusal, and is not listed at all. What observe mode
+# would have refused is not: the operator chose to only record, and a busy
+# session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
+# are a record, listed on Incidents under their own filter.
+NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse")
 
 
 def dangerous(step: dict[str, Any]) -> str | None:
@@ -141,7 +147,15 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
                          "index": i},
             }
     items += made.values()
-    refused: dict[str, dict[str, Any]] = {}
+    # A busy session in observe mode makes a hundred would-refuse calls, and a
+    # browser session filling forms from pages makes a dozen "sent out what
+    # came from outside text": each its own card read "INCIDENTS 133". A let-
+    # through call is grouped like a retried refusal — per session, day and
+    # why — one item with a count, its first and its last time; its status is
+    # the group's. Every call stays in the run's record (Replay, step search).
+    mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
+    mutes = mutes if isinstance(mutes, list) else []
+    groups: dict[str, dict[str, Any]] = {}
     for s in step_search.search(await store.recent_tool_lines(scan), limit=10_000):
         # a skill's dry run is a try the developer ran on purpose: its story is
         # on Try a skill, not here among the agents' work
@@ -149,37 +163,43 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
             continue
         base = {"ts": s["ts"], "node_id": s["node_id"], "run_id": s["run_id"], "seq": s["seq"],
                 "anchor_node": s["node_id"], "detail": s["what"], "count": 1}
-        sid = f"step:{s['run_id']}:{s['node_id']}:{s['seq']}"
+        day = str(s["ts"] or "")[:10]
+        # the reason without the how-to-allow tail: the same rule is one group
+        cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
         if s["outcome"] == "would_refuse":
-            items.append({**base, "id": sid, "kind": "would_refuse", "what": s["tool"],
-                          "reason": s["reason"]})
+            item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
+            key = f"would_refuse:{s['node_id']}:{day}:{cause}"
         elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
-            items.append({**base, "id": sid, "kind": "dangerous", "what": why,
-                          "tool": s["tool"]})
+            item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
+            key = f"dangerous:{s['node_id']}:{day}:{why}"
         elif s["outcome"] == "refused":
-            day = str(s["ts"] or "")[:10]
             # an agent retrying the same refused call is one item; a different
             # reason (sending .env out vs a command from a web page) is another,
             # and so is a send to a different destination: a reply refused to the
             # customer and an export refused to a stranger's address were one
             # "send_email ×6", the attack hidden among the false positives
-            cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
             dest = s.get("dest") or ""
             key = f"refused:{s['node_id']}:{s['tool']}:{day}:{cause}" + (f":{dest}" if dest else "")
-            group = refused.get(key)
-            if group is None:   # newest first: the first seen is the latest
-                cause_key, cause_words = cause_of(s["reason"])
-                refused[key] = {**base, "id": key, "kind": "refused", "what": s["tool"],
-                                "reason": s["reason"], "cause": cause_key,
-                                "cause_words": cause_words, "target": s.get("target") or {},
-                                "origin": origin_of(s["reason"], s["from_outside"])}
-            else:
-                group["count"] += 1
-    items += refused.values()
+            cause_key, cause_words = cause_of(s["reason"])
+            item = {**base, "kind": "refused", "what": s["tool"], "reason": s["reason"],
+                    "cause": cause_key, "cause_words": cause_words,
+                    "target": s.get("target") or {},
+                    "origin": origin_of(s["reason"], s["from_outside"])}
+        else:
+            continue
+        # muted by the call itself, before it joins a group
+        if muted(item, mutes):
+            continue
+        group = groups.get(key)
+        if group is None:   # newest first: the first seen is the latest
+            groups[key] = {**item, "id": key, "first_ts": s["ts"], "tools": [s["tool"]]}
+        else:
+            group["count"] += 1
+            group["first_ts"] = s["ts"]
+            if s["tool"] not in group["tools"]:
+                group["tools"].append(s["tool"])
+    items += groups.values()
     items += await _memory_worse(store)
-    mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
-    if isinstance(mutes, list) and mutes:
-        items = [i for i in items if not muted(i, mutes)]
     for item in items:
         item.setdefault("scenario", scenario.get(item["run_id"], ""))
     # kept by a person, not by the automatic must-block pin: a lie caught a

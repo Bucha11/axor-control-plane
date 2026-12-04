@@ -145,6 +145,7 @@ test.describe("access (QA, 0.7.3)", () => {
     const writes: string[] = [];
     page.on("request", (r) => { if (r.method() !== "GET" && /\/v1\/(pins|policy)/.test(r.url())) writes.push(r.url()); });
     await goHash(page, `explain/${node}-drop?seq=4&node=${node}`);
+    await page.getByTestId("whatif-open").click();
     await page.getByTestId("whatif-outside").click();
     await expect(page.getByTestId("make-rule-viewer"))
       .toHaveText("as a viewer you can't make it a rule — an owner, admin or member can");
@@ -238,7 +239,7 @@ test.describe("access (QA, 0.7.3)", () => {
     await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: { on: false } }));
     await setConnection(page, { mode: "demo" });
     await goHash(page, "govern");
-    await expect(page.getByTestId("brake-pull")).toHaveText("⏸ hold all your coding agents…");
+    await expect(page.getByTestId("brake-pull")).toHaveAttribute("aria-label", "hold all your coding agents");
   });
 
   test("a tab with no sign-in on a plane that needs one says so, and does not poll into 401s (QA-170)", async ({ page }) => {

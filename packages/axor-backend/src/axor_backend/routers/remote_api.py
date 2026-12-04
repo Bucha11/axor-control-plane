@@ -46,7 +46,8 @@ MAX_DEVICES = 20
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
                   "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
 AGENTS = ("claude-code", "codex")
-STATUSES = ("working", "waiting", "permission", "ended", "unknown")
+# done: a turn ended, nothing asked; asks / permission: the agent asks its person
+STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")
 
 
@@ -169,6 +170,10 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
         "controllable": bool(raw.get("controllable")),
+        # what tells it from another session in the same folder: its pane's
+        # title or its first prompt (axor-wrap host), and when it started
+        "topic": _str(raw.get("topic"), 120),
+        "started": _str(raw.get("started"), 40),
         "updated": _str(raw.get("updated"), 40),
     }
 
@@ -403,8 +408,12 @@ async def send(machine_id: str, request: Request) -> dict:
         if target is None:
             raise HTTPException(404, "no such session on this machine")
         if not target["controllable"]:
-            raise HTTPException(409, "this session is read-only from here: it was started "
-                                     "in a terminal opened before Axor was set up")
+            if target.get("status") == "ended":
+                raise HTTPException(409, "this session has ended — start a new one with "
+                                         "New session")
+            raise HTTPException(409, "this session is read-only from here: it runs in a "
+                                     "terminal Axor cannot type into — start it again in "
+                                     "a new one")
     seq = hub.send(who, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit

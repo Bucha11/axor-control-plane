@@ -1,7 +1,9 @@
 // Inbox — everything that waits for the person, on one screen (the phone's
 // first screen, docs/mobile-app-v0.2.md §8.1). Two sources:
 //   - GET /v1/inbox (docs/remote-sessions-protocol-v0.1.md, "Inbox"): held agent
-//     messages, pair requests, incidents that need a look, keys nobody vouched for;
+//     messages, pair requests, incidents that need a look (one card per group of
+//     a session's same calls), keys nobody vouched for — and, not counted, one
+//     quiet line per session and day for what observe mode would have refused;
 //   - the app's own remote-session state (remoteStore.ts): laptop sessions that
 //     wait for an answer or a permission. The plane cannot see those (E2E).
 // Polled every 15 s while the page is visible, and again on focus. A plane
@@ -12,7 +14,7 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api, ApiError } from "../api";
-import type { Inbox as InboxData, InboxHeldMessage, InboxPairRequest, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { useWaitingSessions, type WaitingSession } from "../remoteStore";
 import { navigate } from "../router";
@@ -94,6 +96,7 @@ export default function Inbox() {
   const pairs = d?.pair_requests ?? [];
   const incidents = d?.incidents ?? { new: 0, items: [] };
   const keys = d?.operator_keys ?? [];
+  const observed = d?.observed ?? [];
   const empty = !waiting.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length;
   const loading = inbox.isPending && !waiting.length;
 
@@ -162,6 +165,14 @@ export default function Inbox() {
             )}
           </div>
         </>
+      )}
+
+      {/* what observe mode would have refused: a record, one quiet line per
+          session and day, not counted — the operator chose to only record */}
+      {observed.length > 0 && (
+        <div className="flex flex-col" style={{ gap: 4, marginTop: 14 }} data-testid="inbox-observed">
+          {observed.map((o) => <ObservedLine key={`${o.node_id}/${o.day}`} o={o} />)}
+        </div>
       )}
 
       {keys.length > 0 && (
@@ -311,19 +322,67 @@ const KIND_WORDS: Record<string, string> = {
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {
+  const qc = useQueryClient();
+  const settle = useMutation({
+    // the card is the group: settling it settles every call in it
+    mutationFn: () => api.setIncidentStatus(i.id, "looked_at"),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["incidents"] });
+    },
+  });
   const title = i.kind === "made_up" ? incidentWhat(i.what) : i.what;
   return (
-    <button data-testid="inbox-incident"
-      // the Incidents tab narrows to this agent's: the incident is at the top of it
-      onClick={() => navigate("evidence", { agent: i.node_id })}
-      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-        borderLeft: `3px solid ${i.kind === "refused" ? C.steel : C.amber}` }}>
-      <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700, overflowWrap: "anywhere" }}>
-        {title}{i.count > 1 ? ` ×${i.count}` : ""}
+    <div style={{ ...card, borderLeft: `3px solid ${i.kind === "refused" ? C.steel : C.amber}` }}>
+      <div className="flex items-start" style={{ gap: 8 }}>
+        <button data-testid="inbox-incident"
+          // the Incidents tab narrows to this agent's: the incident is at the top of it
+          onClick={() => navigate("evidence", { agent: i.node_id })}
+          style={{ background: "none", border: "none", padding: 0, flex: 1, minWidth: 0, textAlign: "left",
+            cursor: "pointer" }}>
+          <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700, overflowWrap: "anywhere" }}>
+            {title}{i.count > 1 ? ` ×${i.count}` : ""}
+          </div>
+          <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+            {KIND_WORDS[i.kind] ?? i.kind} · {i.where || i.node_id}{i.ts ? ` · ${when(i.ts)}` : ""}
+          </div>
+        </button>
+        <button data-testid="inbox-incident-settle" disabled={settle.isPending} onClick={() => settle.mutate()}
+          style={{ ...btn({ padding: "3px 8px" }), whiteSpace: "nowrap" }}>looked at</button>
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
-        {KIND_WORDS[i.kind] ?? i.kind} · {i.node_id}{i.ts ? ` · ${when(i.ts)}` : ""}
-      </div>
-    </button>
+      {settle.isError && (
+        <div role="alert" style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6 }}>
+          {errorWords((settle.error as Error).message)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ObservedLine({ o }: { o: InboxObserved }) {
+  const qc = useQueryClient();
+  const settle = useMutation({
+    mutationFn: () => Promise.all(o.ids.map((id) => api.setIncidentStatus(id, "looked_at"))),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["incidents"] });
+    },
+  });
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div data-testid="inbox-observed-line" className="flex items-center flex-wrap"
+      style={{ gap: 6, fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
+      <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+        observe mode: {o.count} {o.count === 1 ? "call" : "calls"} would have been refused in {o.where}
+        {o.day && o.day !== today ? ` on ${new Date(`${o.day}T12:00:00`).toLocaleDateString()}` : ""}
+      </span>
+      <button data-testid="inbox-observed-review"
+        onClick={() => navigate("evidence", { agent: o.node_id, kind: "would_refuse" })}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+          fontFamily: MONO, fontSize: 11 }}>review →</button>
+      <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim,
+          fontFamily: MONO, fontSize: 11, textDecoration: "underline" }}>dismiss</button>
+    </div>
   );
 }

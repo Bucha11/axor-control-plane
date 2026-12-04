@@ -5,6 +5,53 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- A message sent from a session's chat shows at once as your bubble, marked "sending…", then "sent · the agent reads it at its next turn" (or "sent") once the laptop typed it; a refused one says why, with retry. The chat shows the agent's transcript, and Claude Code writes a message there only when it takes it — after the current turn — so a message sent mid-turn used to appear a minute later. When the transcript's own event with the same text arrives it replaces the bubble; one not seen within 30 minutes says "not seen in the chat yet". Keys from the key row make no bubble.
+- Sessions tells a session that finished its turn from one that asks you something. A finished (or just started) session shows a quiet grey "done" badge and no longer counts in the Sessions tab badge or the Inbox; only a session that asks — a question, a plan to approve, an MCP input (`asks`, amber "waits for you") or a permission (`permission`) — does, and only those push. The plane accepts the statuses `done` and `asks` (and no longer `waiting`); needs `axor-wrap` 0.5.9. There is no push for "a session finished" yet.
+- The Sessions list filters by account (All + each account the listed sessions run under, in its colour) instead of the profiles' leftover "All · default" chips; with one account there is no filter.
+- A session row has a second line that tells two sessions in one folder apart: its topic (the pane's title Claude Code sets, else its summary or first prompt — `topic` from `axor-wrap` 0.5.9, passed by the plane up to 120 characters) and "started 09:05 · active 3m ago" (`started`, also passed through).
+- A session that cannot be typed into says why truthfully: an ended one "this session has ended — start a new one with New session" (it said its terminal was opened before Axor was set up), any other "read only: it runs in a terminal Axor cannot type into — start it again in a new one".
+- On a desktop the session view takes the page's width (up to 1800px, not 1200), the Terminal view wraps long lines instead of scrolling sideways, and the session's chat, screen and list scroll with a thin dark scrollbar instead of the system's white one. A phone keeps the screen's columns, scrolled inside its box.
+
+### Fixed
+
+- **A job runs under the account its folder has.** Every job a laptop is offered carries the owner's account settings for that machine (`account_rules`: the default account per agent and the folders given to accounts, as they are when the laptop takes the job), and axor-wrap 0.5.10 starts the job's agents with the account they pick for the job's folder — the rule New session follows. A context health check of a repository under a folder given to the work account ran under the personal one. It is resolved on the laptop, which alone knows a new folder's path and its default repository's.
+- A session that cannot be typed into from the plane no longer always blames "a terminal opened before Axor was set up": an ended one says it has ended, any other that its terminal cannot be typed into.
+- **New tree run draws the recipe as its steps.** Under the recipe, its nodes
+  top to bottom as the laptop runs them: what runs first, what runs side by
+  side, which node each one runs after (and so gets what it handed on), and
+  which one compares several attempts and applies the best.
+- **Customize sets who runs after whom.** Each node's "runs after" chips list
+  every other node, not only the ones above it; a circle of waits is said in
+  words ("plan waits for review, review for build, build for plan — a
+  circle…") and not run, and the tree is queued in an order the laptop runs, whatever order
+  the rows are in. Picking a plan's questions to split also waits for that plan.
+- "Ask me after the plan" is shown only for a tree with a plan step (it names
+  the step), never as a checkbox that cannot be ticked.
+
+- **A tree run never goes out naming no folder.** A folder of another laptop
+  picked before switching to one that reports none left Where empty, and the
+  run failed on the laptop with "names no repository". Where now falls back
+  to a new folder, and the plane refuses a tree that names neither a folder
+  nor a new one on a laptop with no default folder, in words.
+- A tree run's failure that reads as an exception or a traceback
+  ("ValueError: …") is shown as "The laptop stopped this run with an error",
+  with what the laptop printed under "details".
+- **Agents is calm on a phone: what needs you first, the rest folded.** An agent that needs you is one row at the top ("1 agent needs you — “fix the login redirect” · open →") that opens the session; otherwise one quiet line ("all agents idle · nothing needs you", "2 running"). The state chips show only states that count something, without the sentence under them. The last day is one line ("last 24h: 49 runs · 594 calls · 12 refused"); answers from outside text, made up and the agents not shown are under "details", and outside-text answers are no longer amber. "Hold every coding agent" is a small "hold…" button in the header beside list / graph and New tree run, and asks first; the amber line shows only while the brake is on. A developer is one line (who, what they are doing, when last, "133 incidents →" opening Incidents); a tap shows the sessions and the day's figures. The activity feed is folded on a phone ("activity · 594 calls in 24h ▸"), shows the latest 20 with "show more", and has its find box inside. Every fold is remembered on the device and works from the keyboard.
+- **An agent's panel leads with the session and its commands.** The header names the session in words (its first request, or "subagent of “…”" for a subagent) with its state as a badge — the raw id is under "details". Pause, Stop and "Say…" are one row; Cascade stop, Replan and Inject stay under "more…". Budget cap, messages from other agents (with how many wait for your OK) and details (ids, commanded / applied, coverage, links) are folded and remembered on the device; the hints are one short line each.
+- **Coding sessions are a list, not a map.** The graph drew every coding session as an unconnected dot in one unreadable strip; sessions do not delegate to each other, so the map now shows production agents only, and the list / graph toggle is offered only when there is one. In the list a developer's sessions fold under them and a session's subagents fold under it ("▸ 2 subagents"). A session row says "· 132 more" instead of "+132", and its answers from outside text are no longer amber.
+- **Replay reads as a list of steps.** The run is named by what its session was asked first, with its folder, agent and machine and when ("“fix the failing login job in CI” — in flowvr/unity-flow-app · Claude Code on KOMPUTER · …"); the raw session and run ids are under "details". The strip of tiles with clipped labels, its colour legend and the slider are gone: each step is a row — its number, the tool in words ("GitLab Rogii · get job" for `mcp__claude_ai_GitLab_Rogii__get_job`, "Bash · dotnet test …", "Edit · LoginController.cs"), and a mark in words (let through, outside text, used outside text, refused). A row opens its step in place. Chips show only the steps from outside text or refused, and only when there are some. "Would other rules have changed this run?" is folded under the steps, with plainer choices ("Allow no shell commands at all", "Refuse Bash when what it is given came from outside text").
+- **Skills lists the laptop's own skills first.** Each account's skills folder (`~/.claude/skills`, a second account's `$CLAUDE_CONFIG_DIR/skills`, `~/.codex/skills`) is listed by account under "On KOMPUTER · in every repository", before the repository's own `.claude/skills`; the repository picker sits with those and changes only them. The team's skills that are on neither come last. Turning one off still goes by its name, so it holds wherever it lives (axor-wrap 0.5.12 also refuses another account's and a plugin's skill folder, and Windows paths). The heartbeat's accounts carry `skills` (axor-wrap 0.5.12), kept as plain names.
+- Signed in, the AXOR logo opens the app's home tab (Inbox — where the installed app starts), not the marketing page. And Home itself, for someone signed in whose agents (or proxy) are connected, hands over to Inbox instead of pitching "Connect your coding agents" with "Your agents are connected" in small print. Signed in with nothing connected, Home still shows the onboarding; signed out, the landing page is unchanged.
+- **The Inbox lists what needs you, grouped.** With the team in observe mode, one busy browser session read "INCIDENTS 133" on the phone: a card for every call the rules would have refused, and one for every send of what a page said, each titled with the raw node id. Now:
+  - What observe mode would have refused is a record, not an incident. It is not counted (Inbox badge, Incidents menu, the agents' "needs a look"). It is listed on Incidents under "observe mode — would have been refused", grouped by session, day and reason, with a count and the first and last time. In the Inbox it is one quiet line per session and day ("observe mode: 128 calls would have been refused in unity-flow-app"), with review and dismiss links. Phones are no longer pushed for it. Webhooks that subscribed to it still get it.
+  - A dangerous call let through is grouped like a refusal: the same kind in one session on one day is one card with a count ("sent out what came from outside text ×12"). Its status covers the whole group, so "looked at" on the Inbox card or a status on Incidents settles every call in it. A muted call leaves its group instead of hiding it.
+  - Inbox cards say where it happened: the session's folder, else its title, else the node id. The Inbox badge counts groups.
+  - Every call stays in the run's record (Replay, step search). Only what is shown and counted changed. Statuses set earlier on single dangerous or would-refuse calls no longer apply, because those items are now groups with new ids.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed

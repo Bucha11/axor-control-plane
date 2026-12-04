@@ -1,7 +1,7 @@
 // Home — the funnel entry (spec section 3): a tab per kind of agent, each with
 // its way in, an example to explore and a recording. The same page once
 // something is connected, with a line back to it.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { api } from "../api";
@@ -9,6 +9,7 @@ import { C, MONO } from "../theme";
 import { navigate, useRoute } from "../router";
 import { isConnected, useApp } from "../store";
 import { useStartTour } from "../components/Tour";
+import { useWorkStarted } from "../workStarted";
 import { DemoStage } from "../demo/DemoLanding";
 import { CodingStage } from "../demo/CodingStage";
 import Tabs from "../components/Tabs";
@@ -223,9 +224,28 @@ function bigCta(color: string, filled: boolean): React.CSSProperties {
 
 /** One Home for everyone: the two ways in. Once something is connected — an
  * example, a proxy, an agent — a line on top leads back to it; the old Home
- * for the connected (a "pick a depth" ladder in internal words) is gone. */
+ * for the connected (a "pick a depth" ladder in internal words) is gone.
+ * Signed in, with the workspace's own agents connected, there is nothing left
+ * to pitch: the page hands over to the app's home tab. */
 export default function Home() {
-  return <FirstVisit />;
+  const done = useAgentsConnected();
+  useEffect(() => {
+    if (done) window.location.replace(`#/${HOME_TAB}`);
+  }, [done]);
+  return done ? null : <FirstVisit />;
+}
+
+/** The tab the app opens on (the installed app's start_url, the bottom bar's
+ * first): where the logo leads someone signed in. */
+export const HOME_TAB = "inbox";
+
+/** Signed in, and the workspace's own agents (or proxy) are connected — not
+ * just the example. */
+function useAgentsConnected(): boolean {
+  const signedIn = useApp((s) => s.identityEmail !== "");
+  const { mode } = useApp((s) => s.connection);
+  const started = useWorkStarted();
+  return signedIn && (mode === "adapter" || mode === "proxy" || started);
 }
 
 function BackToIt() {
