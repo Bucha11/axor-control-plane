@@ -262,8 +262,9 @@ async def up(machine_id: str, request: Request) -> dict:
     now = True if True in says else (False if was is None and (says or clear) else was)
     if now != was:
         await store.set_machine_sealed(machine_id, now)
-    return {"accepted": _hub(request).up(who, machine_id, checked,
-                                         host=str(machine.get("host") or ""))}
+    hub = _hub(request)
+    return {"accepted": hub.up(who, machine_id, checked, host=str(machine.get("host") or "")),
+            "boot": hub.boot}
 
 
 @router.get("/hosts/{machine_id}/inbox")
