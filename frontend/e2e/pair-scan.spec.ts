@@ -154,11 +154,20 @@ test.describe("scan the laptop's code from inside the console", () => {
     await expect(page).toHaveURL(/#\/sessions$/);
     expect(await pairKeyStored(page)).toBe(true);
     await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
-    await expect(page.getByTestId("sessions-scan")).toHaveText("Scan the laptop's code");
+    await expect(page.getByTestId("host-no-sessions")).toBeVisible();
+    // its only machine is paired now: nothing left to scan
+    await expect(page.getByTestId("sessions-scan")).toHaveCount(0);
 
     expect(await streams(page)).toEqual(["ended"]);
     expect(p.pairs).toHaveLength(1);
     expect(p.seen.filter((s) => s.includes(CODE) || s.includes(v.host_pub))).toEqual([]);
+  });
+
+  test("with no machine yet, the header offers the scan", async ({ page }) => {
+    await plane(page);
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
+    await page.goto("/#/sessions");
+    await expect(page.getByTestId("sessions-scan")).toHaveText("Scan the laptop's code");
   });
 
   test("the phone's own Pair a phone page offers the scanner too", async ({ page }) => {

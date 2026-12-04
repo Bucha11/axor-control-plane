@@ -5,6 +5,11 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- On a phone, Sessions shows "Scan the laptop's code" only when there is something to pair: no machine yet, or one that no longer lists this device (an unpaired machine keeps its own button on its row) — no longer under the header when every machine is already paired. A Windows laptop with no sessions now says "start one with New session, or run claude (or codex) on the laptop".
+
 ## 0.7.24 — 2026-12-04
 
 ### Fixed
