@@ -403,8 +403,12 @@ async def send(machine_id: str, request: Request) -> dict:
         if target is None:
             raise HTTPException(404, "no such session on this machine")
         if not target["controllable"]:
-            raise HTTPException(409, "this session is read-only from here: it was started "
-                                     "in a terminal opened before Axor was set up")
+            if target.get("status") == "ended":
+                raise HTTPException(409, "this session has ended — start a new one with "
+                                         "New session")
+            raise HTTPException(409, "this session is read-only from here: it runs in a "
+                                     "terminal Axor cannot type into — start it again in "
+                                     "a new one")
     seq = hub.send(who, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit

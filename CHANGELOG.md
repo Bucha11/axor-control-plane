@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+- **A job runs under the account its folder has.** Every job a laptop is offered carries the owner's account settings for that machine (`account_rules`: the default account per agent and the folders given to accounts, as they are when the laptop takes the job), and axor-wrap 0.5.10 starts the job's agents with the account they pick for the job's folder — the rule New session follows. A context health check of a repository under a folder given to the work account ran under the personal one. It is resolved on the laptop, which alone knows a new folder's path and its default repository's.
+- A session that cannot be typed into from the plane no longer always blames "a terminal opened before Axor was set up": an ended one says it has ended, any other that its terminal cannot be typed into.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed
