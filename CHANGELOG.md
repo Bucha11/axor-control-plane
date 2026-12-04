@@ -5,6 +5,24 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- **A session's chat is kept on the phone.** A sealed session's chat and its
+  cursor are kept in this device's IndexedDB with its keys (the last 1000
+  events of the 20 sessions opened most recently; gone on sign-out and when
+  the machine's key is forgotten). Opening it again shows it at once, with no
+  "loading…", even on a cold start, and `history` asks only for what came
+  after the cursor (`after`, axor-wrap 0.5.8); a `reset` answer replaces it.
+  Chat frames that come before the answer are shown after it, in order.
+
+### Fixed
+- **The history was asked before the feed listened.** Opening the app on a
+  chat sent `history` at once; an answer that reached the plane before the
+  feed's first request was skipped (the feed starts at "now") and the chat
+  showed "loading…" until the transcript changed. It is asked once the feed
+  is up.
+
 ## 0.7.24 — 2026-12-04
 
 ### Fixed
