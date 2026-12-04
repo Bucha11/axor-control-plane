@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A tree run shows what it changed.** Its page has a Changes block — the branch the laptop worked on (`axor/tree-<id>`, never your own checkout), each file with lines added and removed, and the diff folded to its first lines ("show all" opens it, long lines wrap, a long diff scrolls inside) — and, for side-by-side attempts, an Attempts block: each attempt's branch, files and +/−, whether its tests passed or failed (their last lines folded) and which one was kept; the laptop's notes are listed under the changes. The job list leaves the diff out; `GET /v1/machine-jobs/{id}` has it. Needs `axor-wrap` with tree worktrees.
+- **Tests to pick the best.** New tree run asks for an optional test command (`pnpm test`) when the tree has a node run side by side that changes files; the laptop runs it in each attempt's worktree, and an attempt whose tests fail is never kept. A tree's spec takes a top-level `check`: one line, at most 500 characters. It is in "copy as axor.tree.yaml" too.
+- **"3 attempts, keep the best" lets each attempt change files**, each in a git worktree of its own that the others cannot see; the keep node changes none and ends its answer with `KEEP: <n>`, and the laptop merges that attempt's branch.
+
 ## 0.7.26 — 2026-12-04
 
 ### Changed
