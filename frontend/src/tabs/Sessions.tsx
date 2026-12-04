@@ -22,7 +22,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } fr
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
-  RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
+  RemoteDevice, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
@@ -347,6 +347,16 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   hostsRef.current = hosts;
   // "<machine>/<session>" while a sealed machine's answer to `history` is awaited
   const historyWait = useRef<string | null>(null);
+  // the id of that `history` command, once sent: its answer names it; chat
+  // frames of the session that come before it are held, then applied after it
+  const historyId = useRef<string | null>(null);
+  const heldChat = useRef<Extract<RemoteFrame, { type: "chat" }>[]>([]);
+  // the open sealed session's cursor ("<machine>/<session>" it belongs to):
+  // what its cached chat reaches, for the next `history` to ask what came after
+  const chatCursor = useRef<{ key: string; cursor: string | null }>({ key: "", cursor: null });
+  // ...and as state, set with the events it goes with: what is cached is the two at once
+  const [cursor, setCursor] = useState<string | null>(null);
+  const feedUp = useRemote((s) => s.syncEpoch > 0);
 
   const isNew = machine === "new" && !session;
   const isPairPhone = machine === "pair-phone" && !session;
@@ -378,6 +388,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   // a different session (or none) starts from nothing
   useEffect(() => {
     setEvents([]); setScreen(null); setDetailSession(null); setDetailState("idle"); setDetailError(null);
+    setCursor(null); chatCursor.current = { key: "", cursor: null };
   }, [machine, session]);
   // whether the open session's machine encrypts: undefined until the host list
   // says (with no list at all, the plaintext path as before)
@@ -386,36 +397,87 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     : !!hosts.find((h) => h.machine_id === machine)?.sealed;
   const openKeyed = machine ? keyed[machine] : undefined;
   const openRevoked = machine ? !!revoked[machine] : false;
+  // a chat frame of the open session: a reset replaces, others add; the cursor
+  // is the last frame's (one sealed earlier may be behind: asked again, merged)
+  const applyChat = useCallback((key: string, frame: Extract<RemoteFrame, { type: "chat" }>) => {
+    setEvents((prev) => (frame.reset ? mergeEvents([], frame.events) : mergeEvents(prev, frame.events)));
+    if (chatCursor.current.key === key && frame.cursor !== undefined) {
+      chatCursor.current.cursor = frame.cursor;
+      setCursor(frame.cursor);
+    }
+  }, []);
+  const flushHeld = useCallback(() => {
+    const held = heldChat.current;
+    heldChat.current = [];
+    for (const f of held) applyChat(chatCursor.current.key, f);
+  }, [applyChat]);
   // (re)load the history: on open, and on a feed reset or a retry
   useEffect(() => {
     if (!machine || !session || openSealed === undefined) return;
     if (openSealed) {
-      // a sealed machine: ask it (the plane has nothing); the answer arrives
-      // in the feed as a `chat` frame with reset
+      // a sealed machine: show the chat cached here at once, then ask it (the
+      // plane has nothing) for what came after the cache's cursor; the answer
+      // arrives in the feed as a `chat` frame naming the command
       if (!openKeyed || openRevoked) { setDetailState("idle"); return; }
       const want = `${machine}/${session}`;
+      if (chatCursor.current.key !== want) chatCursor.current = { key: want, cursor: null };
+      // from here until the answer, the session's chat frames are held: what
+      // shows is the cache, then the answer, then they — with no gap between
       historyWait.current = want;
-      setDetailState("loading");
-      setDetailError(null);
+      historyId.current = null;
+      heldChat.current = [];
       let live = true;
-      void send(machine, { type: "history", session }, true).then((ok) => {
-        if (live && !ok && historyWait.current === want) {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      void (async () => {
+        const cached = await remoteCrypto.loadChat<RemoteEvent, RemoteSession>(machine, session);
+        if (!live) return;
+        if (cached?.events.length) {
+          setEvents((prev) => mergeEvents(cached.events, prev));
+          if (!chatCursor.current.cursor) {
+            chatCursor.current.cursor = cached.cursor;
+            setCursor(cached.cursor);
+          }
+          // shown before the machine lists its sessions again (a cold start)
+          setDetailSession((d) => d ?? cached.session);
+          setDetailState("ready");
+        } else if (!chatCursor.current.cursor) {
+          setDetailState("loading");
+        }
+        setDetailError(null);
+        // asked once the feed is up: an answer posted before its first
+        // request would be skipped (the feed starts at "now")
+        if (!feedUp) return;
+        const after = chatCursor.current.cursor;
+        const sent = await send(machine, { type: "history", session, ...(after ? { after } : {}) }, true);
+        if (!live || historyWait.current !== want) return;
+        if (!sent) {
           historyWait.current = null;
+          flushHeld();
+          if (after) return;      // the cached chat stays
           setDetailError(new Error("could not ask the machine for the history"));
           setDetailState("error");
+          return;
         }
-      });
-      const t = setTimeout(() => {
-        if (!live || historyWait.current !== want) return;
-        historyWait.current = null;
-        const h = hostsRef.current?.find((x) => x.machine_id === machine);
-        const s = h?.sessions.find((x) => x.id === session);
-        // a session of an unrecognised profile has no chat to send
-        if (s && !s.profile) { setDetailState("ready"); return; }
-        setDetailError(new Error(h && !h.online ? "the machine is offline" : "the machine sent no history"));
-        setDetailState("error");
-      }, HISTORY_WAIT_MS);
-      return () => { live = false; clearTimeout(t); if (historyWait.current === want) historyWait.current = null; };
+        historyId.current = sent.id ?? null;
+        t = setTimeout(() => {
+          if (!live || historyWait.current !== want) return;
+          historyWait.current = null;
+          flushHeld();
+          if (after) return;      // the cached chat stays
+          const h = hostsRef.current?.find((x) => x.machine_id === machine);
+          const s = h?.sessions.find((x) => x.id === session);
+          // a session of an unrecognised profile has no chat to send
+          if (s && !s.profile) { setDetailState("ready"); return; }
+          setDetailError(new Error(h && !h.online ? "the machine is offline" : "the machine sent no history"));
+          setDetailState("error");
+        }, HISTORY_WAIT_MS);
+      })();
+      return () => {
+        live = false;
+        if (t) clearTimeout(t);
+        // held frames are dropped: the next `history` asks after the cursor they did not move
+        if (historyWait.current === want) { historyWait.current = null; heldChat.current = []; }
+      };
     }
     let live = true;
     setDetailState("loading");
@@ -431,7 +493,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       })
       .catch((e) => { if (live) { setDetailError(e); setDetailState("error"); } });
     return () => { live = false; };
-  }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, send]);
+  }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, feedUp, send, flushHeld]);
 
   // ── live updates for the open session, from the app's feed ────────────────
   useEffect(() => onRemoteFrame((machineId, frame) => {
@@ -439,11 +501,19 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     switch (frame.type) {
       case "chat":
         if (open && open.machine === machineId && open.session === frame.session) {
-          setEvents((prev) => (frame.reset ? mergeEvents([], frame.events) : mergeEvents(prev, frame.events)));
-          if (historyWait.current === `${machineId}/${frame.session}`) {
+          const key = `${machineId}/${frame.session}`;
+          if (historyWait.current === key) {
+            if (!historyId.current || frame.id !== historyId.current) {
+              heldChat.current.push(frame);       // after the answer, in order
+              break;
+            }
             historyWait.current = null;
+            applyChat(key, frame);
+            flushHeld();
             setDetailState("ready");
             setDetailError(null);
+          } else {
+            applyChat(key, frame);
           }
         }
         break;
@@ -454,7 +524,18 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         if (!frame.ok) toast(`command #${frame.ref} failed: ${frame.error || "error on the machine"}`);
         break;
     }
-  }), [toast]);
+  }), [toast, applyChat, flushHeld]);
+  // the open sealed session's chat, kept on this device with its cursor
+  const openListed = openKey ? hosts?.find((h) => h.machine_id === openKey.machine)
+    ?.sessions.find((x) => x.id === openKey.session) : undefined;
+  useEffect(() => {
+    if (!machine || !session || !cursor || !events.length
+      || chatCursor.current.key !== `${machine}/${session}`) return;
+    const t = setTimeout(() => {
+      void remoteCrypto.saveChat(machine, session, { events, cursor, session: openListed ?? detailSession });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [machine, session, events, cursor, openListed, detailSession]);
   // we fell behind the relay's buffer: reread the open session
   useEffect(() => onRemoteReset(() => setReloadTick((t) => t + 1)), []);
 

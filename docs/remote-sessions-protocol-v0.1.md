@@ -49,7 +49,10 @@
 ```json
 {"type": "sessions", "sessions": [<session>, …],          // полный снимок
  "terminals": ["tmux", "ghostty"]}                         // где можно открыть новую сессию
-{"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false}
+{"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false,
+ "cursor": "<offset>:<отпечаток>" | null}                  // где чтение транскрипта остановилось:
+                                                           // байтовое смещение + хэш байт перед ним;
+                                                           // переживает перезапуск ноутбука
 {"type": "screen", "session": "<id>", "text": "<экран панели>"}
 {"type": "result", "ref": <seq команды>, "ok": true, "error": null}
 ```

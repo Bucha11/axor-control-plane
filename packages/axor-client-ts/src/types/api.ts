@@ -1148,7 +1148,9 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
-  | { type: "history"; session: string }
+  /** `after`: the cursor of the chat this device has cached; the machine
+   *  answers what came after it (or the newest events, with reset) */
+  | { type: "history"; session: string; after?: string }
   /** lower a paired device's rights ("none": remove it); the laptop never raises them */
   | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
 
@@ -1163,7 +1165,10 @@ export interface RemotePairing { status: RemotePairingStatus; machine_id: string
 
 export type RemoteFrame =
   | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
-  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
+  /** `cursor`: where the machine's read of the transcript stopped, opaque,
+   *  for the next `history` to ask what came after it; `id`: in the answer
+   *  to a sealed `history`, that command's id */
+  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean; cursor?: string | null; id?: string }
   | { type: "screen"; session: string; text: string }
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
