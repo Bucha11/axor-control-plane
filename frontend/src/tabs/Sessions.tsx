@@ -36,7 +36,7 @@ import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
-import { reprobeLocal, selfPairLocal } from "../localDaemon";
+import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, knownFolders, sessionAccount } from "../accounts";
@@ -258,15 +258,17 @@ function Unpaired({ machineId, testId, style }: { machineId: string; testId: str
   const { local } = useLaptopHere(!phone);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const here = !phone && local.kind === "here" && local.hello.machine_id === machineId;
+  // this machine's own Axor, on whichever port it answers (Windows and WSL each run one)
+  const mineHere = phone ? undefined : localFor(local, machineId);
+  const here = !!mineHere;
   const pair = async () => {
-    if (local.kind !== "here" || busy) return;
+    if (!mineHere || busy) return;
     setBusy(true);
     setProblem(null);
     try {
       if (!remoteCrypto.supported()) throw new Error("this browser cannot keep keys (no IndexedDB or WebCrypto)");
       const d = await remoteCrypto.ensureDevice();
-      const got = await selfPairLocal(local.base, {
+      const got = await selfPairLocal(mineHere.base, {
         device_id: d.id, device_pub: d.pub, label: defaultDeviceLabel().slice(0, PAIR_LABEL_MAX) });
       if (got.machine_id !== machineId) throw new Error("the laptop answered for another machine");
       await remoteCrypto.derivePairKey(got.host_pub, machineId);
@@ -676,7 +678,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const onWindows = useWindowsMachines();
   const mine = useMyMachines();
   // the laptop this browser runs on, when it is one: its Axor answers here
-  const { local, where } = useLaptopHere(!phone);
+  const { where, wrong } = useLaptopHere(!phone);
   // the accounts the listed sessions run under: a filter only when there are two or more
   const seen = new Map<string, Account>();
   for (const h of hosts ?? []) {
@@ -709,9 +711,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {phone && needsScan(hosts, error, access) && (
         <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
       )}
-      {(where === "elsewhere" || where === "someone-else") && (
+      {wrong && (
         <div style={{ marginBottom: 10 }}>
-          <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} />
+          <WrongLaptop where={wrong.where} host={wrong.host} />
         </div>
       )}
       {feedDown && (

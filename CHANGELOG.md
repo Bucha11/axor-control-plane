@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- A computer that runs two Axors (Windows and WSL, two machines) can pair either one: the console asks every loopback port (47821–47823), not just the first that answers. A machine's "Use this browser" pairs with that machine's own Axor, and Pair a phone asks which one by name ("KOMPUTER" / "KOMPUTER (WSL)"); with one Axor nothing changes.
+
 ## 0.7.26 — 2026-12-04
 
 ### Changed

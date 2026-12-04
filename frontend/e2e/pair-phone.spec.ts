@@ -284,3 +284,90 @@ test.describe("pair a phone from the laptop's console", () => {
     expect(asked).toBe(0);
   });
 });
+
+// One computer, two Axors: Windows on 47821 and WSL on 47822 (each its own
+// machine); the Windows browser reaches both over loopback.
+const WIN = { port: "47821", machine_id: "h-win", host: "KOMPUTER" };
+const WSL = { port: "47822", machine_id: "h-wsl", host: "KOMPUTER (WSL)" };
+
+interface TwoAxors { hits: string[]; hostPub: string }
+
+async function twoAxors(page: Page): Promise<TwoAxors> {
+  const subtle = globalThis.crypto.subtle;
+  const keys = await subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+  const hostPub = Buffer.from(new Uint8Array(await subtle.exportKey("raw", keys.publicKey))).toString("base64url");
+  const t: TwoAxors = { hits: [], hostPub };
+  const cors = { "Access-Control-Allow-Origin": ORIGIN, Vary: "Origin" };
+  await page.route(LOCAL, async (route: Route) => {
+    const req = route.request();
+    const url = new URL(req.url());
+    if (req.method() === "OPTIONS") {
+      return route.fulfill({ status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST",
+        "Access-Control-Allow-Headers": "Content-Type", "Access-Control-Allow-Private-Network": "true" } });
+    }
+    const ax = [WIN, WSL].find((a) => a.port === url.port);
+    if (!ax) return route.abort("connectionrefused");
+    const json = (body: unknown, status = 200) => route.fulfill({ status, headers: cors, json: body });
+    if (url.pathname === "/v1/local/hello") {
+      return json({ axor: "axor-wrap", version: "0.7.26", machine_id: ax.machine_id, host: ax.host,
+        plane: ORIGIN, devices: [] });
+    }
+    t.hits.push(`${req.method()} ${url.port} ${url.pathname}`);
+    if (url.pathname === "/v1/local/self-pair" && req.method() === "POST") {
+      const body = JSON.parse(req.postData() ?? "{}");
+      return json({ machine_id: ax.machine_id, host_pub: hostPub, device: { id: body.device_id, label: body.label,
+        rights: "control", allow_spawn: true, kind: "browser" } }, 201);
+    }
+    if (url.pathname === "/v1/local/pair" && req.method() === "POST") {
+      return json({ pairing: "tok-0123456789abcdef", link: LINK, machine_id: ax.machine_id, expires_in: 300 }, 201);
+    }
+    if (url.pathname === "/v1/local/pair/tok-0123456789abcdef") return json({ state: "waiting", expires_in: 280 });
+    return json({ error: "not found" }, 404);
+  });
+  return t;
+}
+
+test.describe("two Axors on one computer (Windows and WSL)", () => {
+  test("the WSL machine's row pairs this browser with the Axor on the WSL port", async ({ page }) => {
+    await plane(page, [host("h-win", "KOMPUTER"), host("h-wsl", "KOMPUTER (WSL)"), host("h-far", "devbox")],
+      [machine("h-win", true, "windows"), machine("h-wsl"), machine("h-far")]);
+    const t = await twoAxors(page);
+    await page.goto("/#/sessions");
+    // both are this computer; a machine on neither port is still "open this page on the laptop itself"
+    await expect(page.getByTestId("sessions-host-h-win").getByTestId("use-this-browser")).toBeVisible();
+    const far = page.getByTestId("sessions-host-h-far").getByTestId("host-unpaired");
+    await expect(far).toContainText("open this page on the laptop itself");
+    await expect(far.getByTestId("use-this-browser")).toHaveCount(0);
+
+    const wsl = page.getByTestId("sessions-host-h-wsl").getByTestId("host-unpaired");
+    await expect(wsl).toContainText("This browser is on this laptop but cannot see its sessions yet.");
+    await wsl.getByTestId("use-this-browser").click();
+    await expect.poll(() => t.hits).toEqual(["POST 47822 /v1/local/self-pair"]);
+    await expect(page.getByTestId("sessions-host-h-wsl").getByRole("alert")).toHaveCount(0);
+  });
+
+  test("Pair a phone asks which one, by name, and the code comes from the one picked", async ({ page }) => {
+    await plane(page, [host("h-win", "KOMPUTER"), host("h-wsl", "KOMPUTER (WSL)")],
+      [machine("h-win", true, "windows"), machine("h-wsl")]);
+    const t = await twoAxors(page);
+    await page.goto("/#/sessions/pair-phone");
+    const pick = page.getByTestId("pair-phone-pick");
+    await expect(pick.getByRole("button")).toHaveText(["KOMPUTER", "KOMPUTER (WSL)"]);
+    await expect(page.getByTestId("pair-phone-qr")).toHaveCount(0);
+    expect(t.hits).toEqual([]);                       // no code made before the person picks
+
+    await page.getByTestId("pair-phone-pick-h-wsl").click();
+    await expect(page.getByTestId("pair-phone-qr")).toBeVisible();
+    expect(t.hits.filter((h) => h.startsWith("POST"))).toEqual(["POST 47822 /v1/local/pair"]);
+    expect(t.hits.every((h) => h.includes(" 47822 "))).toBe(true);
+  });
+
+  test("with only one of them in this workspace, Pair a phone goes straight to its code", async ({ page }) => {
+    await plane(page, [host("h-wsl", "KOMPUTER (WSL)")], [machine("h-wsl")]);
+    const t = await twoAxors(page);
+    await page.goto("/#/sessions/pair-phone");
+    await expect(page.getByTestId("pair-phone-qr")).toBeVisible();
+    await expect(page.getByTestId("pair-phone-pick")).toHaveCount(0);
+    expect(t.hits.filter((h) => h.startsWith("POST"))).toEqual(["POST 47822 /v1/local/pair"]);
+  });
+});
