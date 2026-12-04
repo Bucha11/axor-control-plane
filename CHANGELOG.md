@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.24 — 2026-12-04
 
 ### Fixed
 - A duplicate tab of a guest refused while another tab's sign-in claims its work waits for that claim and says the work moved, instead of starting a new guest (QA-467).
