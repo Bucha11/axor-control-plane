@@ -11,6 +11,8 @@ import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
+import { SIGNED_WORDS, signAfterSave, unsignedWords } from "../policySign";
+import * as opKey from "../opKey";
 
 export default function CodingPolicy() {
   const qc = useQueryClient();
@@ -27,19 +29,18 @@ export default function CodingPolicy() {
   const save = useMutation({
     mutationFn: async () => {
       try {
-        return await api.setCodingRules([...allow], mode, {}, q.data?.version);
+        await api.setCodingRules([...allow], mode, {}, q.data?.version);
       } catch (e) {
         // refused as stale, but the team's policy now IS what this screen
         // sent — this tab's own save landed first: saved, not "nothing was
         // saved" (QA-464)
-        if (e instanceof ApiError && e.status === 409 && e.code === "stale") {
-          const now = await api.codingRules();
-          if (now.mode === mode && [...now.allow].sort().join() === [...allow].sort().join()) return now;
-        }
-        throw e;
+        if (!(e instanceof ApiError && e.status === 409 && e.code === "stale")) throw e;
+        const now = await api.codingRules();
+        if (!(now.mode === mode && [...now.allow].sort().join() === [...allow].sort().join())) throw e;
       }
+      return { signed: await signAfterSave(canEdit) };
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
   // a double-click sent two saves, the second against the version the first
   // had just replaced (QA-464)
@@ -122,7 +123,7 @@ export default function CodingPolicy() {
           <span style={{ color: C.dim }}>an owner or admin changes the team's policy</span>
         )}
         {d?.set && <span style={{ color: C.dim }}>the team's policy · by {d.by || "—"} · {localTime(d.ts)}</span>}
-        {save.isSuccess && <span style={{ color: C.green }}>saved — every sidecar picks it up within a minute</span>}
+        {save.isSuccess && <Saved signed={save.data.signed} admin={canEdit} />}
         {save.isError && <SaveError error={save.error} reset={save.reset} />}
       </div>
       {d && <Exceptions d={d} canEdit={canGrant} />}
@@ -142,15 +143,29 @@ const sub: React.CSSProperties = { fontSize: 13, color: C.mut, lineHeight: 1.6, 
  *  team's rules and mode as SAVED (not this screen's unsaved toggles). */
 function useSaveMore() {
   const qc = useQueryClient();
+  const admin = useCanAdmin();
   return useMutation({
-    mutationFn: ({ d, more }: { d: CodingRules; more: { exceptions?: CodingException[]; trusted_sources?: string[] } }) =>
-      api.setCodingExceptions(more, d.version),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
+    mutationFn: async ({ d, more }: { d: CodingRules; more: { exceptions?: CodingException[]; trusted_sources?: string[] } }) => {
+      await api.setCodingExceptions(more, d.version);
+      return { signed: await signAfterSave(admin) };
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
+}
+
+/** A save's outcome for the laptops: signed (applied), or not (refused on
+ *  every laptop connected with operator keys until it is). */
+function Saved({ signed, admin }: { signed: boolean; admin: boolean }) {
+  return (
+    <span data-testid="policy-saved" style={{ color: signed ? C.green : C.amber }}>
+      {signed ? SIGNED_WORDS : unsignedWords(admin)}
+    </span>
+  );
 }
 
 function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const save = useSaveMore();
+  const admin = useCanAdmin();
   const rules = (d.catalog ?? []).filter((r) => !r.fixed);
   const [rule, setRule] = useState(rules[0]?.id ?? "");
   const [kind, setKind] = useState<"path" | "command">("path");
@@ -218,6 +233,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
           adding one saves the team's policy as shown above
         </div>
       )}
+      {save.isSuccess && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
       {save.isError && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );
@@ -225,6 +241,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
 
 function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const save = useSaveMore();
+  const admin = useCanAdmin();
   const [host, setHost] = useState("");
   const [ask, setAsk] = useState<string | null>(null);
   const clean = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
@@ -269,6 +286,7 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         </div>
       )}
       {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {save.isSuccess && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
       {save.isError && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );
@@ -300,7 +318,10 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
     mutationFn: api.signCodingPolicy,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
-  const armed = api.canSign();
+  // whether this browser holds a key is known once it is read from IndexedDB
+  // (a fresh load of this page said "make an operator key" beside one)
+  const key = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
+  const armed = !!key.data && api.canSign();
   const current = !!signed?.current;
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
