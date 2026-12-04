@@ -309,3 +309,64 @@ async def test_a_busy_observe_session_is_one_record_and_its_dangerous_calls_one_
     # nothing dropped: every call is still in the run's record
     found = (await client.get("/v1/runs/search", params={"agent": node})).json()["steps"]
     assert len([s for s in found if s["kind"] == "tool_call"]) == 143
+
+
+async def test_each_chip_counts_what_its_list_shows_under_the_status_and_session(
+        client: httpx.AsyncClient) -> None:
+    """The owner's phone read "dangerous, let through 1" over "Nothing new
+    here": the session picked was one without it, and the chips counted the
+    whole workspace's new items whatever the session and status picked."""
+    a, b = "claude-code-a-11111111", "claude-code-b-22222222"
+    for node, events in (
+            (a, [_line(a, 0, "tool_call", tool="Bash", args={"command": "x"},
+                       would_deny={"reason": "axor: outside text driving it"})]),
+            (b, [_line(b, 0, "tool_call", tool="send_application", args={"text": "hi"},
+                       carries=["web"]),
+                 _line(b, 1, "tool_call", tool="Bash", args={"command": "rm -rf build"})])):
+        r = await client.post(f"/v1/plane/{node}/telemetry",
+                              json={"run_id": f"{node}-r", "events": events})
+        assert r.status_code == 202, r.text
+    [wipe] = [i for i in (await _feed(client, kind="dangerous", agent=b))["items"]
+              if i["what"] == "deleted or wiped something"]
+    r = await client.put("/v1/incidents/status", json={"id": wipe["id"], "status": "looked_at"})
+    assert r.status_code == 200
+    for status in ("new", ""):
+        for agent in ("", a, b):
+            q = {"status": status, "agent": agent}
+            counts = (await _feed(client, **q))["counts"]
+            for kind in ("dangerous", "would_refuse", "made_up,dangerous,refused,memory_worse"):
+                listed = (await _feed(client, kind=kind, **q))["items"]
+                assert sum(counts[k] for k in kind.split(",")) == len(listed), (q, kind)
+    # the screenshot's state: session a picked, status new — dangerous counts 0
+    assert (await _feed(client, status="new", agent=a))["counts"]["dangerous"] == 0
+    assert (await _feed(client, status="new", agent=b))["counts"]["dangerous"] == 1
+    assert (await _feed(client, status="", agent=b))["counts"]["dangerous"] == 2
+
+
+async def test_a_dangerous_call_after_its_group_was_closed_is_new_again(
+        client: httpx.AsyncClient) -> None:
+    """A group marked looked at hid every later call of the same session, day
+    and why for the rest of the day: the next wipe never showed."""
+    node = "claude-code-c-33333333"
+
+    async def wipe(seq: int, minute: int) -> None:
+        r = await client.post(f"/v1/plane/{node}/telemetry", json={
+            "run_id": f"{node}-r", "events": [
+                _line(node, seq, "tool_call", tool="Bash", args={"command": f"rm -rf d{seq}"})
+                | {"ts": _ts(minute)}]})
+        assert r.status_code == 202, r.text
+
+    await wipe(0, 0)
+    [group] = (await _feed(client, kind="dangerous", status="new"))["items"]
+    r = await client.put("/v1/incidents/status", json={"id": group["id"], "status": "looked_at"})
+    assert r.status_code == 200
+    assert (await _feed(client, kind="dangerous", status="new"))["items"] == []
+    assert (await client.get("/v1/inbox")).json()["incidents"]["new"] == 0
+
+    await wipe(1, 5)   # the same session, day and why, later
+    [again] = (await _feed(client, kind="dangerous", status="new"))["items"]
+    assert again["id"] == group["id"] and again["count"] == 2 and "d1" in again["detail"]
+    feed = await _feed(client, status="new")
+    assert feed["new"]["dangerous"] == 1 and feed["counts"]["dangerous"] == 1
+    inbox = (await client.get("/v1/inbox")).json()
+    assert inbox["incidents"]["new"] == 1 == feed["needs_a_look"]

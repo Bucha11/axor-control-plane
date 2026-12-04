@@ -1181,7 +1181,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     incidents: (q: { kind?: string; status?: string; agent?: string; since?: string; examples?: "1" } = {}) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
       return af(`/v1/incidents?${qs}`).then((r) => j<{
-        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number }>(r));
+        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number;
+        // each kind's count under the status and agent asked for, before the kind filter
+        counts: Record<IncidentKind, number> }>(r));
     },
     // "not a problem — don't flag this again" (detail may hold * as a wildcard)
     muteIncident: (m: { kind: IncidentKind; what: string; detail: string; on?: boolean }) =>

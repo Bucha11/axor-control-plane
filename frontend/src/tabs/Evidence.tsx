@@ -165,6 +165,13 @@ export default function Evidence({ agent: agentParam, kind: kindParam }: { agent
     queryFn: () => api.incidents({ kind, status, agent, examples }),
   });
   const all = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }) });
+  // each chip counts what its list holds under the status and session picked:
+  // the workspace-wide new count read "dangerous 1" over another session's
+  // empty list
+  const counted = useQuery({
+    queryKey: ["incidents", "counts", status, agent, examples],
+    queryFn: () => api.incidents({ status, agent, examples }),
+  });
   const agents = [...new Set((all.data?.items ?? []).map((i) => i.node_id))].sort();
   // who and what: a coding session reads as its developer and its first request
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
@@ -231,24 +238,33 @@ export default function Evidence({ agent: agentParam, kind: kindParam }: { agent
             <div className="flex gap-1.5 flex-wrap">
               {KIND_CHIPS.map(([k, label]) => (
                 <button key={label} onClick={() => setKind(k)} style={chip(kind === k)}>
-                  {label}{k && all.data ? ` ${k.split(",").reduce((n, x) => n + (all.data.new[x as IncidentKind] ?? 0), 0) || ""}` : ""}
+                  {label}{k && counted.data?.counts
+                    ? ` ${k.split(",").reduce((n, x) => n + (counted.data.counts[x as IncidentKind] ?? 0), 0) || ""}` : ""}
                 </button>
               ))}
             </div>
             <div className="flex gap-1.5 flex-wrap items-center">
               <button onClick={() => setStatus("new")} style={chip(status === "new")}>new</button>
               <button onClick={() => setStatus("")} style={chip(status === "")}>any status</button>
+              {/* one session picked (an Inbox link narrows to it) reads as a
+                  filter that is on, with a way back to all of them */}
               <select aria-label="agent" className="incident-agent" value={agent} onChange={(e) => setAgent(e.target.value)}
-                style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
+                style={{ background: agent ? "rgba(127,168,204,0.12)" : C.panel2,
+                         border: `1px solid ${agent ? C.steel : C.line}`, borderRadius: 5, color: agent ? C.steel : C.text,
                          fontFamily: MONO, fontSize: 11, padding: "3px 6px", marginLeft: 6, maxWidth: 220 }}>
-                <option value="">any agent</option>
+                <option value="">all sessions</option>
                 {agents.map((a) => <option key={a} value={a}>{labelOf(a)}</option>)}
                 {/* asked for by link but not one of them: shown as asked, not
-                    as "any agent" over an empty list (QA-383) */}
+                    as "all sessions" over an empty list (QA-383) */}
                 {agent && !agents.includes(agent) && (
                   <option value={agent}>{labelOf(agent)} — no incidents</option>
                 )}
               </select>
+              {agent && (
+                <button data-testid="incident-agent-clear" onClick={() => setAgent("")} style={chip(false)}>
+                  × all sessions
+                </button>
+              )}
             </div>
           </div>
           {feed.isPending ? (
@@ -258,7 +274,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam }: { agent
           ) : items.length === 0 ? (
             <div data-testid="incidents-none" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, padding: "10px 0" }}>
               {status === "new" ? "Nothing new here — " : "Nothing here — "}
-              <button onClick={() => { setStatus(""); setKind(""); }} style={inlineLink}>show everything</button>
+              <button onClick={() => { setStatus(""); setKind(""); setAgent(""); }} style={inlineLink}>show everything</button>
             </div>
           ) : (
             <div className="flex flex-col gap-2" data-testid="evidence-list">

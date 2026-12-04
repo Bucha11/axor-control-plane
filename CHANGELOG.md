@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Incidents counts what it lists.** Each filter chip's count is the number of items its list shows under the status and session picked (`GET /v1/incidents` returns `counts`); it counted the workspace's new items whatever session was picked, and read "dangerous, let through 1" over "Nothing new here" when the dangerous call was another session's. The session picker defaults to "all sessions"; a picked session is highlighted with an "× all sessions" button, "show everything" clears it too, and opening Incidents from the menu starts on all sessions instead of the session an Inbox link narrowed it to. A dangerous (or refused, or would-refuse) call made after its group was marked looked at reopens the group as new (in Incidents, the menu count and the Inbox); it stayed hidden for the rest of the day. A status now covers the calls the item held when it was set.
+
 ## 0.7.26 — 2026-12-04
 
 ### Changed
