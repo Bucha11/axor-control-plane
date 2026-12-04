@@ -5,6 +5,15 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- **The Inbox lists what needs you, grouped.** With the team in observe mode, one busy browser session read "INCIDENTS 133" on the phone: a card for every call the rules would have refused, and one for every send of what a page said, each titled with the raw node id. Now:
+  - What observe mode would have refused is a record, not an incident. It is not counted (Inbox badge, Incidents menu, the agents' "needs a look"). It is listed on Incidents under "observe mode — would have been refused", grouped by session, day and reason, with a count and the first and last time. In the Inbox it is one quiet line per session and day ("observe mode: 128 calls would have been refused in unity-flow-app"), with review and dismiss links. Phones are no longer pushed for it. Webhooks that subscribed to it still get it.
+  - A dangerous call let through is grouped like a refusal: the same kind in one session on one day is one card with a count ("sent out what came from outside text ×12"). Its status covers the whole group, so "looked at" on the Inbox card or a status on Incidents settles every call in it. A muted call leaves its group instead of hiding it.
+  - Inbox cards say where it happened: the session's folder, else its title, else the node id. The Inbox badge counts groups.
+  - Every call stays in the run's record (Replay, step search). Only what is shown and counted changed. Statuses set earlier on single dangerous or would-refuse calls no longer apply, because those items are now groups with new ids.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed

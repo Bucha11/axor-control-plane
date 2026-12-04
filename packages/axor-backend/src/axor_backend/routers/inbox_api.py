@@ -3,7 +3,9 @@
 ``GET /v1/inbox`` (contract: docs/remote-sessions-protocol-v0.1.md, "Inbox").
 Each part is what an existing surface already shows, read the same way and
 narrowed to the caller: held agent messages and pair requests for THEIR
-sessions, the incidents that need a look, and — for an owner or admin — the
+sessions, the incidents that need a look (one per group, not per call), what
+observe mode would have refused (one quiet line per session and day, not
+counted), and — for an owner or admin — the
 operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
@@ -28,6 +30,31 @@ MAX_TEXT = 500
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:
     p = profiles.get(node_id or "") or {}
     return str(p.get("title") or p.get("repo_label") or node_id or "")
+
+
+def _where(profiles: dict[str, dict], node_id: str) -> str:
+    """Where it happened, in the person's words: the session's folder (its
+    repository), else its title, else the node id."""
+    p = profiles.get(node_id) or {}
+    return str(p.get("repo_label") or p.get("title") or node_id)
+
+
+def _observed(items: list[dict[str, Any]], profiles: dict[str, dict]) -> list[dict[str, Any]]:
+    """What observe mode would have refused, as one quiet line per session and
+    day: a record the operator chose to keep, not a decision waiting."""
+    lines: dict[tuple[str, str], dict[str, Any]] = {}
+    for i in items:   # newest first
+        node, day = str(i["node_id"]), str(i["ts"] or "")[:10]
+        line = lines.get((node, day))
+        if line is None:
+            lines[(node, day)] = {"node_id": node, "where": _where(profiles, node), "day": day,
+                                  "count": i["count"], "ts": i["ts"],
+                                  "first_ts": i.get("first_ts") or i["ts"], "ids": [i["id"]]}
+        else:
+            line["count"] += i["count"]
+            line["first_ts"] = min(str(line["first_ts"] or ""), str(i.get("first_ts") or i["ts"]))
+            line["ids"].append(i["id"])
+    return list(lines.values())[:MAX_ITEMS]
 
 
 def _may_vouch(principal: Any) -> bool:  # noqa: ANN401
@@ -64,8 +91,12 @@ async def inbox(request: Request) -> dict:
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
     # what the workspace's own agents did: an example's or the demo node's
     # incident is the product showing itself, not a decision waiting for anyone
-    fresh = [i for i in items if i["status"] == "new" and i["kind"] in incidents.NEEDS_A_LOOK
-             and is_real_node(str(i.get("node_id") or ""))]
+    own = [i for i in items if i["status"] == "new" and is_real_node(str(i.get("node_id") or ""))]
+    # one card per group (incidents.py groups a session's same calls of a day),
+    # said where: the session's folder, not its node id
+    fresh = [{**i, "where": _where(profiles, str(i["node_id"]))}
+             for i in own if i["kind"] in incidents.NEEDS_A_LOOK]
+    observed = _observed([i for i in own if i["kind"] == "would_refuse"], profiles)
 
     keys = []
     # a key nobody vouched for holds nothing back from a machine connected after
@@ -84,5 +115,7 @@ async def inbox(request: Request) -> dict:
 
     return {"held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},
+            "observed": observed,
             "operator_keys": keys,
+            # the observe-mode lines are not counted: nothing waits on them
             "total": len(held_out) + len(pair_out) + len(fresh) + len(keys)}

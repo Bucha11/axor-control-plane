@@ -155,7 +155,9 @@ Long-poll. Ответ:
                     "from_node": "…", "from_title": "…", "text": "…", "ts": "…",
                     "taint": ["web"]}],
  "pair_requests": [{"id": "…", "node_id": "…", "by": "bob@acme.io", "ts": "…"}],
- "incidents": {"new": 3, "items": [<incident как в GET /v1/incidents>, … ≤ 5]},
+ "incidents": {"new": 3, "items": [<incident как в GET /v1/incidents, + "where">, … ≤ 5]},
+ "observed": [{"node_id": "…", "where": "unity-flow-app", "day": "2026-12-04",
+               "count": 128, "ts": "…", "first_ts": "…", "ids": ["would_refuse:…"]}],
  "operator_keys": [{"operator_id": "…", "label": "iPhone", "created_ts": "…"}],
  "total": 7}
 ```
@@ -163,6 +165,13 @@ Long-poll. Ответ:
   отклонить» (`POST /v1/coding/say/{node}/held/{id}` `{send: bool}`).
 - `pair_requests` — просьбы о pair на твои сессии
   (`POST /v1/pair/requests/{id}`, как в вебе).
+- `incidents` — группы, не отдельные вызовы: одинаковые вызовы одной сессии
+  за день — одна карточка с `count`, `first_ts`; статус ставится группе
+  (`PUT /v1/incidents/status` с её `id`). `where` — папка сессии
+  (repo_label), иначе её заголовок, иначе node id. `would_refuse` (observe
+  mode) сюда не входит.
+- `observed` — что observe mode отказал бы: одна тихая строка на сессию и
+  день; в `total` не входит. «Посмотрено» — статус `looked_at` каждому `ids`.
 - `operator_keys` — ключи без поручительства; только для owner/admin.
 - Сессии с ноутбука («ждёт вас», «ждёт разрешения») в Inbox добавляет
   клиент из своего состояния remote-сессий: плейн их не видит (E2E).

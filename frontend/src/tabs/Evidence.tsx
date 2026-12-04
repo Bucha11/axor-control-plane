@@ -98,11 +98,13 @@ function when(ts: string | null): string {
   return ts ? localTime(ts, true) : "—";
 }
 
+// what observe mode would have refused is a record, not "needs a look": the
+// operator chose to only record, and a busy session made a hundred of them
 const KIND_CHIPS: [string, string][] = [
-  ["made_up,dangerous,would_refuse,refused,memory_worse", "needs a look"],
+  ["made_up,dangerous,refused,memory_worse", "needs a look"],
   ["made_up", "made something up"],
   ["dangerous", "dangerous, let through"],
-  ["would_refuse", "would have been refused"],
+  ["would_refuse", "observe mode — would have been refused"],
   ["refused", "refused — stopped"],
   ["memory_worse", "worse after a memory change"],
   ["", "everything"],
@@ -145,14 +147,15 @@ export function useIncidentCount(): number {
   return q.data?.needs_a_look ?? 0;
 }
 
-export default function Evidence({ agent: agentParam }: { agent?: string } = {}) {
+export default function Evidence({ agent: agentParam, kind: kindParam }: { agent?: string; kind?: string } = {}) {
   const { mode } = useApp((s) => s.connection);
   const journey = useApp((s) => s.journey);
   const connect = useApp((s) => s.connect);
   const mayMark = useHasScope()("operate");
   // opens on "needs a look" — refusals included, the same kinds the menu's
   // count counts (it said 2 while this listed 1: QA-040)
-  const [kind, setKind] = useState(KIND_CHIPS[0][0]);
+  // `?kind=` — the Inbox's observe-mode line opens on its record
+  const [kind, setKind] = useState(KIND_CHIPS.find(([k]) => k && k === kindParam)?.[0] ?? KIND_CHIPS[0][0]);
   const [status, setStatus] = useState("new");
   // `?agent=` — arriving from an agent's row in Agents
   const [agent, setAgent] = useState(agentParam ?? "");
@@ -190,8 +193,9 @@ export default function Evidence({ agent: agentParam }: { agent?: string } = {})
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: "0 0 6px" }}>Incidents</h1>
       <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 16, lineHeight: 1.6 }}>
         what needs a look: an agent made something up (said a tool worked, said the tests passed when
-        they failed), a dangerous call was let through, a call the rules would have refused ran
-        anyway — and what the rules did refuse. from your{" "}
+        they failed), a dangerous call was let through — and what the rules did refuse; the same call
+        of a session's day is one item with a count. what the rules would have refused in observe
+        mode is kept as a record under its own filter. from your{" "}
         <button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
           style={inlineLink}>connected agents</button>' work
         {journey === "coding" ? <>. </> : <>, and from{" "}
@@ -325,9 +329,9 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
   const times = item.count > 1 ? ` ×${item.count}` : "";
   const title = item.kind === "made_up" && held.length ? `answered as if calls it was stopped from had run${times}`
     : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
-    : item.kind === "dangerous" ? item.what
-      : item.kind === "would_refuse" ? `${item.what} — would have been refused`
-        : `${item.what} — refused${item.count > 1 ? ` ×${item.count}` : ""}`;
+    : item.kind === "dangerous" ? `${item.what}${times}`
+      : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).join(", ")} — would have been refused${times}`
+        : `${item.what} — refused${times}`;
   const c = item.case;
   const fault = c?.fault_attribution?.[0];
   const check = c ? checkOf(c) : null;
@@ -339,7 +343,10 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
           {item.kind !== "refused" && <AlertTriangle size={13} />}
           {title}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{when(item.ts)}</span>
+        <span data-testid="incident-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          {item.count > 1 && item.first_ts && item.first_ts !== item.ts
+            ? `first ${when(item.first_ts)} · last ${when(item.ts)}` : when(item.ts)}
+        </span>
       </div>
       {c ? (
         // on a phone the two sides go one under the other (.stack-narrow)
