@@ -287,6 +287,8 @@ export interface NodeInfo {
    * (a governed production agent, or one from before profiles) */
   profile?: {
     kind: "coding" | "agent" | "tree"; agent: string; developer: string; title?: string;
+    // a coding session's repository: an opaque id, and its name in words ("flowvr/unity-flow-app")
+    repo?: string; repo_label?: string;
     // a subagent (Claude Code's Agent tool): the session that started it
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
@@ -1021,6 +1023,9 @@ export interface MachineAccount {
   id: string; agent: "claude-code" | "codex"; name: string;
   /** the agent's own folder (~/.claude, ~/.codex): a session of it needs no override */
   standard: boolean;
+  /** the skills in the account's own skills folder ($CLAUDE_CONFIG_DIR/skills, $CODEX_HOME/skills):
+   *  every repository's sessions of that account get them */
+  skills?: string[];
 }
 export interface MachineAccountSettings {
   accounts?: Record<string, { name?: string; color?: string }>;

@@ -40,7 +40,8 @@ laptop makes under its projects folder.
 
 A heartbeat also lists the machine's agent accounts (axor_wrap.remote.accounts:
 each Claude Code config folder, each Codex home — an id, the agent, a suggested
-name; never a path, key or email). Its owner names and colours them, picks the
+name and the names of the skills in its own skills folder; never a path, key or
+email). Its owner names and colours them, picks the
 default per agent and gives folders to the others in the console
 (`PUT /v1/machine-accounts/{machine}`, operate): what New session preselects.
 Every job the machine is offered carries the defaults and folders
@@ -336,9 +337,13 @@ def _accounts(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - hear
                 or a["id"] in {x["id"] for x in out}:
             continue
         name = a.get("name") if isinstance(a.get("name"), str) else ""
+        # the skills in the account's own skills folder, by name
+        skills = a.get("skills") if isinstance(a.get("skills"), list) else []
         out.append({"id": a["id"], "agent": a["agent"],
                     "name": name.strip()[:MAX_ACCOUNT_NAME] or a["id"].split(":", 1)[1],
-                    "standard": a.get("standard") is True})
+                    "standard": a.get("standard") is True,
+                    "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
+                                      if isinstance(s, str) and _SKILL.match(s)})})
     return out
 
 
