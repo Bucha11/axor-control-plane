@@ -16,10 +16,12 @@ test("two sessions of one developer are one row, unfolded on a click", async ({ 
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   const row = page.getByTestId(`developer-row-${dev}`);
+  // folded to one line: the sessions and the day's figures are a tap away
+  await expect(row).not.toContainText("2 sessions");
+  await expect(page.getByTestId(`agent-row-${nodes[0]}`)).toHaveCount(0);
+  await page.getByTestId(`developer-toggle-${dev}`).click();
   await expect(row).toContainText("2 sessions");
   await expect(row).toContainText("Claude Code");
-  await expect(page.getByTestId(`agent-row-${nodes[0]}`)).toHaveCount(0);
-  await row.getByText("▸ show sessions").click();
   for (const n of nodes) await expect(page.getByTestId(`agent-row-${n}`)).toBeVisible();
 });
 
@@ -32,7 +34,7 @@ test("a session reads as what it was asked first", async ({ page, request }) => 
   expect(r.ok()).toBeTruthy();
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
-  await page.getByTestId(`developer-row-dev-title-${node}`).getByText("▸ show sessions").click();
+  await page.getByTestId(`developer-toggle-dev-title-${node}`).click();
   await expect(page.getByTestId(`agent-row-${node}`)).toContainText("add a 10% discount over $100");
 });
 
@@ -58,14 +60,17 @@ test("a subagent is a branch under its session, and its panel leads back to it",
   await goHash(page, "govern");
   // one session, not two: the subagent is counted with the session
   const row = page.getByTestId(`developer-row-${dev}`);
+  await page.getByTestId(`developer-toggle-${dev}`).click();
   await expect(row).toContainText("1 session");
-  await row.getByText("▸ show sessions").click();
   await expect(page.getByTestId(`agent-row-${sub}`)).toHaveCount(0);
+  // folded under its session until opened
+  await expect(page.getByTestId(`subagent-row-${sub}`)).toHaveCount(0);
+  await page.getByTestId(`subagents-toggle-${parent}`).click();
   const branch = page.getByTestId(`subagent-row-${sub}`);
   await expect(branch).toContainText("Explore: find every login handler");
   await expect(branch).toContainText("subagent");
   await branch.click();
-  await expect(page.getByTestId("agent-panel-parent")).toContainText("a subagent of “add login rate limiting”");
+  await expect(page.getByTestId("agent-panel-parent")).toContainText("subagent of “add login rate limiting”");
   await page.getByTestId("agent-panel-parent").getByText(/add login rate limiting/).click();
-  await expect(page.getByTestId("agent-panel")).toContainText(parent);
+  await expect(page.getByTestId("agent-panel-name")).toHaveText("“add login rate limiting”");
 });

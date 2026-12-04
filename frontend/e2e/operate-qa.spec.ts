@@ -187,6 +187,7 @@ test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ 
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "control");
   await page.getByTestId(`agent-row-${node}`).click();
+  await page.getByTestId("panel-budget").click();
   const input = page.getByPlaceholder("set / lower");
   const apply = page.getByRole("button", { name: /apply/ });
   for (const bad of ["1.5", "12345678901234567890123", "1e309", "abc"]) {
@@ -373,6 +374,7 @@ test.describe("operating screens say what is going on (QA-090, QA-091)", () => {
     await seedNode(request, node);
     await setConnection(page, { mode: "adapter" });
     await goHash(page, `govern/${node}`);
+    await page.getByTestId("panel-budget").click();
     const cap = page.getByPlaceholder("set / lower");
     await expect(cap).toBeVisible();
     const fits = await cap.evaluate((el: HTMLInputElement) => {
