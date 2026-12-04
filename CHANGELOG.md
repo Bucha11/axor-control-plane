@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Added
+
+- **A session's Changes.** A remote session has a Changes view — beside the chat on a desktop, a tab next to Chat and Terminal on a phone: the files its folder's git has changed (the branch against where it left the default branch; on the default branch, the work not committed yet; new files count as added), each with lines added and removed and its diff folded until opened (coloured, long lines wrap, no sideways scroll at 390px), a "Viewed" box per file kept on this device for that file's content (a file that changes again is unviewed), and refresh. A device with control rights gets a commit message (the session's topic to start with) and Commit, then Open PR, with the result or the pull request's link shown; a view-only device reads the changes only. All of it goes end-to-end encrypted to the laptop and back (`changes`, `commit`, `pr`); a commit or a PR also shows as a line in the session's chat. The plane takes the laptop's `audit` frame and writes `remote_commit` / `remote_pr` with the device and whether it went through — never the message or the URL. Needs `axor-wrap` with session changes.
+
 ### Fixed
 
 - **"Needs you" says one thing everywhere.** Agents' header, its state chips and the Inbox count the workspace's own agents; with only the example there, the chips still count it but say so ("example needs you 1", "all examples 3") and the header reads "no agents of yours yet · nothing needs you" — it no longer counts the example's running agent as "1 running", nor shows "needs you 1" beside "nothing needs you".
