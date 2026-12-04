@@ -11,9 +11,11 @@ from test_machine_jobs import _developer
 pytest.importorskip("jwt")
 
 ACCOUNTS = [
-    {"id": "claude-code:.claude", "agent": "claude-code", "name": "personal", "standard": True},
+    {"id": "claude-code:.claude", "agent": "claude-code", "name": "personal", "standard": True,
+     "skills": ["test-first", "review"]},
     {"id": "claude-code:.claude-work", "agent": "claude-code", "name": "work",
-     "standard": False, "dir": "C:\\Users\\ada\\.claude-work", "email": "ada@rogii.com"},
+     "standard": False, "dir": "C:\\Users\\ada\\.claude-work", "email": "ada@rogii.com",
+     "skills": ["jira-triage", "../etc", "a b", 7]},
     {"id": "codex:.codex", "agent": "codex", "name": "personal", "standard": True},
     {"id": "bash:.bashrc", "agent": "bash", "name": "x"},
     {"id": "codex:a b", "agent": "codex"},
@@ -37,10 +39,15 @@ async def test_the_heartbeat_says_the_accounts_and_the_owner_sets_them(
     me, key = await _developer(client, priv, "ada")
     await _beat(client, key)
     m = await _mine(client, me)
-    # plain ones only, and nothing beyond id, agent, name: no folder, no email
-    assert m["accounts"] == ACCOUNTS[:1] + [
+    # plain ones only, and nothing beyond id, agent, name and its own skills
+    # (plain names): no folder, no email
+    assert m["accounts"] == [
+        {"id": "claude-code:.claude", "agent": "claude-code", "name": "personal",
+         "standard": True, "skills": ["review", "test-first"]},
         {"id": "claude-code:.claude-work", "agent": "claude-code", "name": "work",
-         "standard": False}] + ACCOUNTS[2:3]
+         "standard": False, "skills": ["jira-triage"]},
+        {"id": "codex:.codex", "agent": "codex", "name": "personal", "standard": True,
+         "skills": []}]
     assert m["account_settings"] == {}
 
     settings = {"accounts": {"claude-code:.claude-work": {"name": "ROGII", "color": "#f59e0b"}},

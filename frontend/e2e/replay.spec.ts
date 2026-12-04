@@ -1,5 +1,5 @@
 // Replay — a run, step by step (ReplayTab.tsx). Deep-linked to the seeded
-// adapter-fidelity run ex_block: each step is a box named by its tool, the
+// adapter-fidelity run ex_block: each step is a row named by its tool, the
 // selected step reads as one sentence (refused — and why), "what if" decides
 // the same recorded steps again under other rules and names the first step
 // that would have gone differently, and a run can be kept as a test.
@@ -26,6 +26,7 @@ test.describe("replay", () => {
 
   test("what if: the same steps decided again find the first step that changes", async ({ page }) => {
     await goHash(page, `replay/${SEEDED.block}`);
+    await page.getByTestId("whatif-open").click();
     await page.getByTestId("whatif-noexec").click();
     await expect(page.getByTestId("whatif-answer")).toContainText(/It would have gone differently at step \d+/);
     await expect(page.getByTestId("whatif-answer")).toContainText("shown faded");
@@ -35,7 +36,7 @@ test.describe("replay", () => {
     await goHash(page, `replay/${SEEDED.block}`);
     // email_read's answer is the value v_mail.
     await page.getByTitle(/^\d+\. email_read answered/).first().click();
-    await page.getByRole("button", { name: /details/ }).click();
+    await page.getByTestId("replay-step").getByRole("button", { name: /details/ }).click();
     await expect(page.getByText("v_mail", { exact: false }).first()).toBeVisible();
   });
 
@@ -111,6 +112,7 @@ test.describe("replay", () => {
     }
     await goHash(page, `explain/${own.drop}?seq=4&node=${node}`);
     await expect(page.getByTestId("replay-args")).toContainText("DROP TABLE");
+    await page.getByTestId("whatif-open").click();
     await page.getByTestId("whatif-outside").click();
     await expect(page.getByTestId("whatif-answer")).toContainText("step 5 (bash): refused");
     await expect(page.getByTestId("whatif-answer")).toContainText("steps 1–4 go as before");
@@ -135,6 +137,7 @@ test.describe("replay", () => {
     const pinsBefore = await pinned();
     await goHash(page, "explain/ex_prod_drop?seq=4&node=support-agent-prod");
     await expect(page.getByTestId("replay-args")).toContainText("DROP TABLE");
+    await page.getByTestId("whatif-open").click();
     await page.getByTestId("whatif-outside").click();
     const rule = page.getByTestId("make-rule");
     await expect(rule.getByTestId("make-rule-example")).toContainText("This is the example: nothing here goes into your Policy");

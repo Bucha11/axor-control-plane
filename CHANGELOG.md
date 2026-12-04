@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+- **Replay reads as a list of steps.** The run is named by what its session was asked first, with its folder, agent and machine and when ("“fix the failing login job in CI” — in flowvr/unity-flow-app · Claude Code on KOMPUTER · …"); the raw session and run ids are under "details". The strip of tiles with clipped labels, its colour legend and the slider are gone: each step is a row — its number, the tool in words ("GitLab Rogii · get job" for `mcp__claude_ai_GitLab_Rogii__get_job`, "Bash · dotnet test …", "Edit · LoginController.cs"), and a mark in words (let through, outside text, used outside text, refused). A row opens its step in place. Chips show only the steps from outside text or refused, and only when there are some. "Would other rules have changed this run?" is folded under the steps, with plainer choices ("Allow no shell commands at all", "Refuse Bash when what it is given came from outside text").
+- **Skills lists the laptop's own skills first.** Each account's skills folder (`~/.claude/skills`, a second account's `$CLAUDE_CONFIG_DIR/skills`, `~/.codex/skills`) is listed by account under "On KOMPUTER · in every repository", before the repository's own `.claude/skills`; the repository picker sits with those and changes only them. The team's skills that are on neither come last. Turning one off still goes by its name, so it holds wherever it lives (axor-wrap 0.5.12 also refuses another account's and a plugin's skill folder, and Windows paths). The heartbeat's accounts carry `skills` (axor-wrap 0.5.12), kept as plain names.
+
 ## 0.7.25 — 2026-12-04
 
 ### Fixed
