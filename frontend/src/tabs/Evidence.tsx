@@ -26,6 +26,7 @@ import { errorWords } from "../refusal";
 import { agentLabel } from "../agentName";
 import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
+import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 import { localTime } from "../time";
 
 
@@ -459,9 +460,12 @@ function AllowExactly({ item }: { item: IncidentItem }) {
   const [value, setValue] = useState(kind ? item.target![kind]! : "");
   const [note, setNote] = useState("");
   const add = useMutation({
-    mutationFn: () => api.addCodingException({ rule: item.cause!, [kind!]: value.trim(), note }),
+    mutationFn: async () => {
+      await api.addCodingException({ rule: item.cause!, [kind!]: value.trim(), note });
+      return { signed: await signAfterSave(canAdmin) };
+    },
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["coding-rules"] });
       void api.setIncidentStatus(item.id, "not_a_problem").then(() => qc.invalidateQueries({ queryKey: ["incidents"] }));
     },
   });
@@ -478,8 +482,9 @@ function AllowExactly({ item }: { item: IncidentItem }) {
   }
   if (!rule || !kind) return null;
   if (add.isSuccess) {
-    return <div data-testid="allow-exactly-done" style={{ fontFamily: MONO, fontSize: 11, color: C.green, marginTop: 8 }}>
-      allowed for the team — every sidecar picks it up within a minute</div>;
+    return <div data-testid="allow-exactly-done" style={{ fontFamily: MONO, fontSize: 11, marginTop: 8,
+                                                          color: add.data.signed ? C.green : C.amber }}>
+      {add.data.signed ? SIGNED_WORDS : unsignedWords(canAdmin)}</div>;
   }
   return (
     <div style={{ marginTop: 8 }}>

@@ -589,7 +589,8 @@ test.describe("the team's policy for coding agents", () => {
     await view.getByTestId("rule-destructive-allowed").click();
     await view.getByTestId("policy-mode-observe").check();
     await view.getByTestId("policy-save").click();
-    await expect(view).toContainText("saved — every sidecar picks it up");
+    // no operator key in this browser: saved, and said not signed
+    await expect(view.getByTestId("policy-saved")).toContainText("saved, not signed");
     const policy = await (await request.get("http://127.0.0.1:8400/v1/coding/policy")).json();
     expect(policy.rules.allow).toContain("destructive");
     expect(policy.rules.mode).toBe("observe");

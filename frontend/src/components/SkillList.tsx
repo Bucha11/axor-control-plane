@@ -39,7 +39,7 @@ export default function SkillList() {
   const qc = useQueryClient();
   const pick = useMachinePick("skill_check", "required");
   const { machine, repo, mine, guest } = pick;
-  const { list: offList, attempts, shared, set, team, error } = useSkillsOff();
+  const { list: offList, attempts, shared, set, team, error, unsigned } = useSkillsOff();
   const may = useHasScope()("operate");
   const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
     .filter((a) => !machine?.agents.length || machine.agents.includes(a));
@@ -158,6 +158,9 @@ export default function SkillList() {
         <div data-testid="skills-error" style={{ ...small, color: C.red, marginTop: 6 }}>
           {((queue.error ?? error) as Error).message}
         </div>
+      )}
+      {unsigned && !error && (
+        <div data-testid="skills-unsigned" style={{ ...small, color: C.amber, marginTop: 6 }}>{unsigned}</div>
       )}
       {may && <OffByName />}
     </section>

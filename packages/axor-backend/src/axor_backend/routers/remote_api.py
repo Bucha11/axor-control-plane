@@ -157,6 +157,8 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "session_id": _str(raw.get("session_id"), 128),
         "cwd": _str(raw.get("cwd"), 1000),
         "title": _str(raw.get("title"), 200),
+        # its folder is the machine's home: New session does not offer it
+        "home_folder": bool(raw.get("home_folder")),
         "profile": _str(raw.get("profile"), 80) or None,
         "profile_color": color if isinstance(color, str) and
         re.fullmatch(r"#[0-9a-fA-F]{3,8}", color) else None,

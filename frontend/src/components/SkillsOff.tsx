@@ -7,7 +7,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, TeamSkill } from "../api";
 import { C, MONO, btn } from "../theme";
-import { useHasScope } from "../team";
+import { useCanAdmin, useHasScope } from "../team";
+import { saved, signAfterSave, unsignedWords } from "../policySign";
 
 export function useSkillsOff() {
   const qc = useQueryClient();
@@ -16,13 +17,24 @@ export function useSkillsOff() {
     mutationFn: ({ name, off }: { name: string; off: boolean }) => api.setSkillOff(name, off),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-skills"] }),
   });
+  // which skills are on for the team is part of the signed policy: signed in
+  // the same press when this browser can
+  const admin = useCanAdmin();
   const team = useMutation({
-    mutationFn: ({ name, on }: { name: string; on: boolean }) => api.setSkillTeam(name, on),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-skills"] }),
+    mutationFn: async ({ name, on }: { name: string; on: boolean }) => {
+      await api.setSkillTeam(name, on);
+      return { signed: await signAfterSave(admin) };
+    },
+    onSettled: (_d, e) => {
+      if (!saved(e)) return;
+      void qc.invalidateQueries({ queryKey: ["coding-skills"] });
+      void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+    },
   });
+  const unsigned = team.data && !team.data.signed ? unsignedWords(admin) : null;
   const off = new Set((q.data?.off ?? []).map((s) => s.skill));
   return { off, attempts: q.data?.attempts ?? {}, list: q.data?.off ?? [], set,
-           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], team };
+           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], team, unsigned };
 }
 
 // the plane's rule for a skill's name (coding_api._NAME): checked here before
@@ -41,7 +53,7 @@ export function usePendingSkills(): number {
 
 /** On a skill a team member shared: on for the team, or a newer upload. */
 export function TeamSwitch({ name }: { name: string }) {
-  const { shared, team, off, set } = useSkillsOff();
+  const { shared, team, off, set, unsigned } = useSkillsOff();
   const [sure, setSure] = useState(false);
   // a viewer decides no skill: the panel says who can (QA-213)
   const mayDecide = useHasScope()("operate");
@@ -70,6 +82,8 @@ export function TeamSwitch({ name }: { name: string }) {
       <span data-testid={`team-is-on-${name}`} style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>
         on for the team ·{" "}
         <button onClick={() => team.mutate({ name, on: false })} style={link}>take off the team</button>
+        {unsigned && <span style={{ color: C.amber }}> · {unsigned}</span>}
+        {team.error && <span style={{ color: C.red }}> · {(team.error as Error).message}</span>}
       </span>
     );
   }

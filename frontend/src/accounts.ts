@@ -27,7 +27,10 @@ export function knownFolders(sessions: RemoteSession[], repos: MachineRepo[]): K
     const k = folderKey(path);
     if (path && !out.has(k)) out.set(k, { path, label: named.get(k) || basename(path) });
   };
-  for (const s of [...sessions].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))) add(s.cwd);
+  // the home folder is no project: Claude Code asks there every time, and the laptop refuses it
+  for (const s of [...sessions].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""))) {
+    if (!s.home_folder) add(s.cwd);
+  }
   for (const r of repos) add(r.path);
   return [...out.values()];
 }

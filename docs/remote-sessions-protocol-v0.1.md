@@ -49,7 +49,10 @@
 ```json
 {"type": "sessions", "sessions": [<session>, …],          // полный снимок
  "terminals": ["tmux", "ghostty"]}                         // где можно открыть новую сессию
-{"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false}
+{"type": "chat", "session": "<id>", "events": [<event>, …], "reset": false,
+ "cursor": "<offset>:<отпечаток>" | null}                  // где чтение транскрипта остановилось:
+                                                           // байтовое смещение + хэш байт перед ним;
+                                                           // переживает перезапуск ноутбука
 {"type": "screen", "session": "<id>", "text": "<экран панели>"}
 {"type": "result", "ref": <seq команды>, "ok": true, "error": null}
 ```
@@ -60,6 +63,7 @@
  "session_id": "3f2a…",
  "cwd": "/Users/me/src/api",
  "title": "api",                      // basename cwd
+ "home_folder": false,                // cwd — домашняя папка (или корень диска): New session её не предлагает
  "profile": "Работа" | null,          // null = профиль не опознан
  "profile_color": "#f59e0b" | null,
  "account": "claude-code:.claude-work" | null,  // аккаунт машины (heartbeat `accounts`), null — ни один

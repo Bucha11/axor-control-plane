@@ -347,7 +347,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await page.goto("/#/sessions");
     // any terminal is the way, said where there is nothing yet
     await expect(page.getByTestId("host-no-sessions")).toContainText(
-      "start claude (or codex) in a terminal on the laptop to type into it from here");
+      "no sessions — start one with New session, or run claude (or codex) on the laptop");
     await expect(page.getByTestId("host-no-sessions")).not.toContainText("axor-wrap");
     // a session started without it is read only, and the way is said there too
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
@@ -434,6 +434,30 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(spawn).toMatchObject({ cwd: "C:\\projects\\unity-flow-app", profile: null, terminal: null });
     expect(spawn.new_folder).toBeUndefined();
     for (const b of plane.sent) expect(b.type).toBe("sealed");
+  });
+
+  test("a session in the laptop's home folder is no folder to offer: the latest project folder is chosen", async ({ page }) => {
+    // a plain `claude` in a fresh terminal ran in C:\Users\Aleksandra: Claude Code asks
+    // "Is this a project you trust?" there every time, and nobody answers it from the phone
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\Users\\Aleksandra", 1000), home_folder: true },
+      at("C:\\projects\\unity-flow-app", 60_000)] }));
+
+    const options = page.getByTestId("new-session-folder");
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(0)).toContainText("unity-flow-app");
+    await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(options.nth(1)).toHaveText("new folder…");
+    await expect(page.getByTestId("new-session-folders")).not.toContainText("Aleksandra");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\projects\\unity-flow-app" });
   });
 
   test("a new folder by a plain name, made by the laptop; a name it cannot make is said and not sent", async ({ page }) => {
@@ -551,5 +575,84 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await card.getByTestId("machine-accounts-save").click();
     await expect.poll(() => put.length).toBe(2);
     expect(put[1]).toMatchObject({ defaults: { "claude-code": "claude-code:.claude-work" }, folders: [] });
+  });
+});
+
+test.describe("remote sessions: a chat kept on the phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+  const said = (id: string, text: string) => ({ id, role: "assistant", text, tool: "", is_error: false, ts: "" });
+  const cachedChat = (page: Page) => page.evaluate((slot) => new Promise<unknown>((done) => {
+    const req = indexedDB.open("axor-remote", 1);
+    req.onsuccess = () => {
+      const g = req.result.transaction("keys").objectStore("keys").get(slot);
+      g.onsuccess = () => { req.result.close(); done(g.result ?? null); };
+    };
+  }), `chat:${M}|s1`);
+  const history = async (plane: Plane, from: number) => {
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(from)) if ((await opened(b as never)).type === "history") return true;
+      return false;
+    }).toBe(true);
+    for (const b of plane.sent.slice(from)) {
+      const c = await opened(b as never);
+      if (c.type === "history") return c;
+    }
+  };
+
+  test("reopened, it shows at once and asks only for what came after its cursor", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+
+    // the first open: nothing cached, the newest events come with a cursor
+    const first = await history(plane, 0);
+    expect(first).toMatchObject({ type: "history", session: "s1" });
+    expect(first.after).toBeUndefined();
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "one"), said("e2", "two")],
+      reset: true, cursor: "100:aaaa", id: first.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two"]);
+    await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "100:aaaa", deviceId: DEV });
+
+    // the app opened again (cold, as an iPhone PWA does) straight on the chat:
+    // the cached chat shows with no spinner, before the laptop says anything
+    const sentBefore = plane.sent.length;
+    await page.goto("/offline.html");
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two"]);
+    await expect(page.getByText("loading…")).toHaveCount(0);
+    const again = await history(plane, sentBefore);
+    expect(again).toMatchObject({ type: "history", session: "s1", after: "100:aaaa" });
+    await expect(page.getByText("loading…")).toHaveCount(0);
+
+    // a live frame before the answer is shown after it, in order
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e4", "four")], cursor: "400:dddd" }));
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e3", "three")],
+      reset: false, cursor: "300:cccc", id: again.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two", "three", "four"]);
+    await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "400:dddd" });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
+  });
+
+  test("forgetting the machine's key takes its cached chats with it", async ({ page }) => {
+    await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+      terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], id: "d-someone-else" }], sessions: [] });
+    await storeKeys(page);
+    await page.evaluate(({ slot, dev }) => new Promise<void>((done) => {
+      const req = indexedDB.open("axor-remote", 1);
+      req.onsuccess = () => {
+        const t = req.result.transaction("keys", "readwrite");
+        t.objectStore("keys").put({ deviceId: dev, events: [], cursor: "1:x", session: null }, slot);
+        t.oncomplete = () => { req.result.close(); done(); };
+      };
+    }), { slot: `chat:${M}|s1`, dev: DEV });
+    await page.goto("/#/sessions");
+    expect(await cachedChat(page)).not.toBeNull();
+    await page.getByTestId("forget-key").click();
+    await expect(page.getByTestId("host-unpaired")).toBeVisible();
+    await expect.poll(() => cachedChat(page)).toBeNull();
   });
 });

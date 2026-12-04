@@ -9,6 +9,32 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 - The relay names its process in every answer to a laptop (`boot` in `up` and `inbox`), so `axor-wrap host` 0.5.6 sees a restarted plane and resends its devices, sessions and chats — after a deploy the phone showed no sessions until something changed on the laptop.
+- On a phone, Sessions shows "Scan the laptop's code" only when there is something to pair: no machine yet, or one that no longer lists this device (an unpaired machine keeps its own button on its row) — no longer under the header when every machine is already paired. A Windows laptop with no sessions now says "start one with New session, or run claude (or codex) on the laptop".
+- **New session never offers the laptop's home folder.** A session run in the
+  home folder (a plain `claude` in a fresh terminal) became the default
+  folder, and Claude Code started there asks "Is this a project you trust?"
+  every time, so a session from the phone never started. The laptop now says
+  of each session whether its folder is the home folder (`home_folder`,
+  axor-wrap 0.5.7), and New session leaves those out: the default is the
+  latest project folder. The laptop also refuses a spawn in the home folder
+  and records the picked folder as trusted, so the prompt does not appear.
+- "save for the team" on Policy (and adding or removing an exception, a trusted source, or a team skill) signs the team's policy in the same press when this browser has an operator key, so laptops connected with operator keys apply it; without a key it says plainly that those laptops keep refusing until it is signed, and a signature refused after the save is shown as an error, not "saved".
+
+### Changed
+- **A session's chat is kept on the phone.** A sealed session's chat and its
+  cursor are kept in this device's IndexedDB with its keys (the last 1000
+  events of the 20 sessions opened most recently; gone on sign-out and when
+  the machine's key is forgotten). Opening it again shows it at once, with no
+  "loading…", even on a cold start, and `history` asks only for what came
+  after the cursor (`after`, axor-wrap 0.5.8); a `reset` answer replaces it.
+  Chat frames that come before the answer are shown after it, in order.
+
+### Fixed
+- **The history was asked before the feed listened.** Opening the app on a
+  chat sent `history` at once; an answer that reached the plane before the
+  feed's first request was skipped (the feed starts at "now") and the chat
+  showed "loading…" until the transcript changed. It is asked once the feed
+  is up.
 
 ## 0.7.24 — 2026-12-04
 
