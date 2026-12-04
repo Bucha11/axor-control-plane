@@ -644,15 +644,13 @@ export function TreeJobDetail({ job }: { job: MachineJob }) {
 // an exception's name ("ValueError: …") or a traceback: never the words a person reads
 const RAW_ERROR = /^(Traceback \(most recent call last\)|[A-Z][A-Za-z0-9_.]*(Error|Exception)\b:?)/;
 
-/** A job's failure in words. The laptop says one plain sentence; an
- *  exception's name comes only from an axor-wrap older than this console —
- *  that is said instead, with what it printed under "details". */
+/** A job's failure in words: failure text that reads as an exception or a
+ *  traceback is said plainly, with what the laptop printed under "details". */
 function JobError({ id, error }: { id: string; error: string }) {
   const raw = RAW_ERROR.test(error.trim());
   return (
     <div data-testid={`tree-job-error-${id}`} style={{ color: C.dim, overflowWrap: "anywhere" }}>
-      {raw ? "The laptop stopped this run with an internal error — its axor-wrap is older than this "
-        + "console. Set the laptop up again from Connect, then run it again." : error}
+      {raw ? "The laptop stopped this run with an error" : error}
       {raw && (
         <details>
           <summary style={{ cursor: "pointer" }}>details</summary>

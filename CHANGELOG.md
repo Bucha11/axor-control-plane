@@ -26,9 +26,9 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   run failed on the laptop with "names no repository". Where now falls back
   to a new folder, and the plane refuses a tree that names neither a folder
   nor a new one on a laptop with no default folder, in words.
-- A tree run's failure that carries an exception's name ("ValueError: …",
-  from an axor-wrap older than the console) reads in words, with what the
-  laptop printed under "details".
+- A tree run's failure that reads as an exception or a traceback
+  ("ValueError: …") is shown as "The laptop stopped this run with an error",
+  with what the laptop printed under "details".
 
 ## 0.7.25 — 2026-12-04
 

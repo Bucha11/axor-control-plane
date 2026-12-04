@@ -135,8 +135,7 @@ test("a failed run reads in words, the laptop's raw error under details", async 
     created_ts: NOW, updated_ts: NOW }]);
   await goHash(page, "govern?build=1");
   const error = page.getByTestId("tree-job-error-job-f1");
-  await expect(error).toContainText("The laptop stopped this run with an internal error");
-  await expect(error).toContainText("Set the laptop up again from Connect");
+  await expect(error).toContainText("The laptop stopped this run with an error");
   await expect(error).not.toContainText("ValueError");
   await error.getByText("details").click();
   await expect(page.getByTestId("tree-job-error-detail-job-f1")).toHaveText(
