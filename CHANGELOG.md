@@ -18,6 +18,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   axor-wrap 0.5.7), and New session leaves those out: the default is the
   latest project folder. The laptop also refuses a spawn in the home folder
   and records the picked folder as trusted, so the prompt does not appear.
+- "save for the team" on Policy (and adding or removing an exception, a trusted source, or a team skill) signs the team's policy in the same press when this browser has an operator key, so laptops connected with operator keys apply it; without a key it says plainly that those laptops keep refusing until it is signed, and a signature refused after the save is shown as an error, not "saved".
 
 ## 0.7.24 — 2026-12-04
 
