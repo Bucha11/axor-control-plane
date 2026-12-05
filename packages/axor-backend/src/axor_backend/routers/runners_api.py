@@ -128,7 +128,7 @@ async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep)
 
 
 @router.get("")
-async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
+async def list_runners(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
     permissions.require_admin(principal)
     await note_person(store, principal)
     cutoff = (datetime.now(UTC) - timedelta(seconds=ONLINE_SECONDS)).isoformat()
@@ -136,6 +136,9 @@ async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
     held = await _dict(store, RESPONDERS)
     seal_keys = await _dict(store, SEAL_KEYS)
     secrets = await _vault(store).held(VAULT_TOOL)
+    from axor_backend.routers.github_api import github_repo, hooks_by_machine
+
+    github = await hooks_by_machine(request, store)
 
     def said(machine_id: str) -> dict:
         """Which secrets a runner has: when set and by whom, and whether it
@@ -155,7 +158,12 @@ async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
                        "online": m["last_seen"] >= cutoff,
                        "responders": held.get(m["machine_id"]) or [],
                        "seal_key": seal_keys.get(m["machine_id"]),
-                       "secrets": said(m["machine_id"])}
+                       "secrets": said(m["machine_id"]),
+                       # the repositories it reports that have a GitHub remote —
+                       # what "Connect a repository" offers — and those connected
+                       "repos": [{"path": r["path"], "repo": github_repo(r["label"])}
+                                 for r in m.get("repos") or [] if github_repo(r["label"])],
+                       "github": github.get(m["machine_id"], [])}
                       for m in machines if m["key_id"] == k["key_id"]]}
         for k in sorted(await store.list_api_keys(created_by=team_owner()),
                         key=lambda k: k["created_ts"])
@@ -299,6 +307,9 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     for machine_id in dropped:
         for name in SECRET_NAMES:
             await vault.remove(VAULT_TOOL, _endpoint(machine_id, name))
+    # and its GitHub repositories' connections (routers/github_api)
+    if dropped:
+        await store.remove_github_hooks(machine_ids=dropped)
     keys = await _dict(store, SEAL_KEYS)
     if any(m in keys for m in dropped):
         await store.set_setting(SEAL_KEYS, {m: k for m, k in keys.items() if m not in dropped})

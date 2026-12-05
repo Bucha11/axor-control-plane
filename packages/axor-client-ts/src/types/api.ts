@@ -1044,9 +1044,22 @@ export interface Runner {
               seal_key?: string | null;
               /** its secrets by name: when set and by whom; stale: sealed to a key it no longer has.
                *  Never the value. */
-              secrets?: Record<string, RunnerSecret> }[];
+              secrets?: Record<string, RunnerSecret>;
+              /** the repositories it reports that have a GitHub remote: what "Connect a repository" offers */
+              repos?: { path: string; repo: string }[];
+              /** the GitHub repositories connected to it (runner plan B1) — never their secret */
+              github?: GitHubHook[] }[];
 }
 export interface RunnerSecret { ts: string | null; by: string | null; stale: boolean }
+/** A GitHub repository connected to a team runner: GitHub signs each delivery to its URL. */
+export interface GitHubHook {
+  hook_id: string; repo: string; path: string;
+  /** where GitHub sends deliveries; `url` is absolute when the plane knows its public address */
+  url_path: string; url: string | null;
+  by: string; created_ts: string; rotated_ts: string | null;
+  /** the last signed delivery, and its event */
+  last_ts: string | null; last_event: string | null;
+}
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 export interface MachineAccount {

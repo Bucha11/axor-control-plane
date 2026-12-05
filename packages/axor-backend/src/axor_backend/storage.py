@@ -726,6 +726,34 @@ machine_jobs = Table(
     Column("updated_ts", String(40), nullable=False),
 )
 
+# A GitHub repository connected to a team runner (0049): GitHub signs each
+# delivery to POST /v1/hooks/github/{hook_id} with the hook's secret. The hook id
+# is global, like a share token, because that route has no principal: the row
+# carries the org. The secret is the HMAC key GitHub signs with, so the plane
+# must hold it (as it holds its push key); it is shown once and never listed.
+github_hooks = Table(
+    "github_hooks", metadata,
+    Column("hook_id", String(64), primary_key=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("machine_id", String(64), nullable=False),
+    Column("repo", String(200), nullable=False),         # owner/name, lower case
+    Column("path", String(400), nullable=False),         # where the runner has it
+    Column("secret", String(128), nullable=False),
+    Column("created_by", String(255), nullable=False, server_default=""),
+    Column("created_ts", String(40), nullable=False),
+    Column("rotated_ts", String(40), nullable=True),
+    Column("last_ts", String(40), nullable=True),        # the last signed delivery
+    Column("last_event", String(64), nullable=True),
+)
+
+# Each signed delivery's id, once: a replayed one is refused (0049).
+github_deliveries = Table(
+    "github_deliveries", metadata,
+    Column("hook_id", String(64), primary_key=True),
+    Column("delivery_id", String(64), primary_key=True),
+    Column("ts", String(40), nullable=False, index=True),
+)
+
 # MCP tool pinning (0041): a server's tool list as one proxy saw it, per
 # (workspace, endpoint, hash) — one decision covers every node that sees the
 # same listing — and, per node and server, which snapshot that node approved
@@ -2016,6 +2044,89 @@ class Store:
                                                               updated_ts=ts))
                 await conn.execute(machines.delete().where(
                     machines.c.org_id == org, machines.c.machine_id.in_(ids)))
+        return ids
+
+    # ── GitHub repositories connected to team runners (routers/github_api) ────
+
+    @staticmethod
+    def _hook(row: Any) -> dict[str, Any]:  # noqa: ANN401 - a row
+        return {"hook_id": row.hook_id, "org_id": row.org_id, "machine_id": row.machine_id,
+                "repo": row.repo, "path": row.path, "secret": row.secret,
+                "created_by": row.created_by, "created_ts": row.created_ts,
+                "rotated_ts": row.rotated_ts, "last_ts": row.last_ts,
+                "last_event": row.last_event}
+
+    async def add_github_hook(self, hook_id: str, *, machine_id: str, repo: str, path: str,
+                              secret: str, created_by: str, ts: str) -> bool:
+        """Connect ``repo`` to a runner: False when this workspace has it
+        connected already (one runner per repository)."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            held = (await conn.execute(select(github_hooks.c.hook_id).where(
+                github_hooks.c.org_id == org, github_hooks.c.repo == repo))).first()
+            if held is not None:
+                return False
+            await conn.execute(github_hooks.insert().values(
+                hook_id=hook_id, org_id=org, machine_id=machine_id, repo=repo, path=path,
+                secret=secret, created_by=created_by[:255], created_ts=ts))
+        return True
+
+    async def github_hooks_of(self, machine_id: str | None = None) -> list[dict[str, Any]]:
+        q = select(github_hooks).where(github_hooks.c.org_id == current_org_id())
+        if machine_id is not None:
+            q = q.where(github_hooks.c.machine_id == machine_id)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(q.order_by(github_hooks.c.created_ts))).all()
+        return [self._hook(r) for r in rows]
+
+    async def get_github_hook(self, hook_id: str) -> dict[str, Any] | None:
+        """One hook by id, across tenants — deliberately unscoped, as a share
+        link is: the delivery route has no principal; the row carries the org
+        and the route adopts it. The signature, not the id, is the credential."""
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(github_hooks).where(
+                github_hooks.c.hook_id == hook_id))).first()
+        return None if row is None else self._hook(row)
+
+    async def rotate_github_hook(self, hook_id: str, secret: str, ts: str) -> bool:
+        async with self.engine.begin() as conn:
+            done = await conn.execute(github_hooks.update().where(
+                github_hooks.c.org_id == current_org_id(), github_hooks.c.hook_id == hook_id,
+            ).values(secret=secret, rotated_ts=ts))
+        return bool(done.rowcount)
+
+    async def note_github_delivery(self, hook_id: str, delivery_id: str, event: str,
+                                   ts: str, keep_after: str) -> bool:
+        """A signed delivery, once: False when its id was seen (a replay).
+        Ids older than ``keep_after`` are forgotten — the route refuses an
+        event older than that by its own timestamps."""
+        async with self.engine.begin() as conn:
+            await conn.execute(github_deliveries.delete().where(
+                github_deliveries.c.hook_id == hook_id, github_deliveries.c.ts < keep_after))
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(github_deliveries.insert().values(
+                        hook_id=hook_id, delivery_id=delivery_id, ts=ts))
+            except IntegrityError:
+                return False
+            await conn.execute(github_hooks.update().where(
+                github_hooks.c.hook_id == hook_id).values(last_ts=ts, last_event=event[:64]))
+        return True
+
+    async def remove_github_hooks(self, *, hook_id: str | None = None,
+                                  machine_ids: Sequence[str] = ()) -> list[str]:
+        """Disconnect one hook, or every hook of these machines. The ids removed."""
+        org = current_org_id()
+        cond = github_hooks.c.hook_id == hook_id if hook_id is not None \
+            else github_hooks.c.machine_id.in_(list(machine_ids))
+        async with self.engine.begin() as conn:
+            ids = [r.hook_id for r in (await conn.execute(select(github_hooks.c.hook_id).where(
+                github_hooks.c.org_id == org, cond))).all()]
+            if ids:
+                await conn.execute(github_deliveries.delete().where(
+                    github_deliveries.c.hook_id.in_(ids)))
+                await conn.execute(github_hooks.delete().where(
+                    github_hooks.c.org_id == org, github_hooks.c.hook_id.in_(ids)))
         return ids
 
     async def expire_machine_jobs(self, now_ts: str) -> int:
