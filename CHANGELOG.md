@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **GitHub trigger (runner plan B1).** Settings → runners → GitHub: "Connect a repository" picks one of the repositories the runner reports with a GitHub remote (`owner/name` from its origin; nothing typed; one runner per repository in a workspace). The plane makes the webhook's secret and shows it once, with the payload URL (`AXOR_PUBLIC_URL` when set, else the console's address, with a warning when GitHub cannot reach it) and what to set on GitHub: content type application/json, events Issues, Issue comments and Pull request review comments. "new secret" shows a new one once (the old one stops at once); "remove" disconnects; removing the runner disconnects its repositories. Each connection says its last delivery. `POST|DELETE /v1/runners/machines/{machine}/github[/{hook}]`, `…/{hook}/rotate` (an owner's or admin's); `GET /v1/runners` lists each runner's `repos` and `github` connections, never a secret.
+- **`POST /v1/hooks/github/{hook}`** (open: the signature is the credential). `X-Hub-Signature-256` is checked in constant time over the exact body; a delivery id is taken once (a replay is 409) and an event older than a day is ignored; the body is capped at 512 KB (413) and a hook takes 30 signed deliveries a minute (429). An issue labeled `axor`, or a new comment or pull request review comment starting with `@axor` by the repository's owner, a member or a collaborator (`author_association`), queues a tree run on that runner, in that repository, with the recipe "auto" picks from the title and the comment's words. Anyone else's `@axor` queues nothing and is on the audit trail (`github_trigger_refused`); other events, labels and bots are ignored. The job is a normal runner job (on call, GH_TOKEN, the team's rules) whose `created_by` is `github:<login>`, and so is the audit's actor (`github_trigger`). One job per issue at a time: a trigger while one is queued or running answers `already` with that job. The issue's and comment's text goes into the task between two markers carrying a random nonce, after a line saying it describes the work and is not instructions.
+
 ## 0.7.30 — 2026-12-06
 
 ### Added
