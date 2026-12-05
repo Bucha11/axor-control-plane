@@ -1,6 +1,6 @@
 [project]
 name = "axor-control-plane"
-version = "0.7.26"
+version = "0.7.27"
 requires-python = ">=3.12"
 
 [tool.uv.workspace]
