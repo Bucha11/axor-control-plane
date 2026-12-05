@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
-import { api, BillingReport, BillingStatement, type Capability, type Permissions } from "../api";
+import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
 import {
@@ -2349,6 +2349,7 @@ function Runners() {
             {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
             {m && <RunnerKey machineId={m.machine_id} fingerprint={m.seal_key_fingerprint ?? null} pending={m.pending_seal_key ?? null} />}
             {m && <RunnerToken machineId={m.machine_id} sealKey={m.seal_key ?? null} secret={m.secrets?.GH_TOKEN ?? null} />}
+            {m && <RunnerRepos machineId={m.machine_id} repos={m.repos ?? []} hooks={m.github ?? []} />}
             {m && reported(m.machine_id) && (
               <div data-testid="runner-accounts" style={{ flexBasis: "100%", marginTop: 4 }}>
                 <MachineCard machine={reported(m.machine_id)!} />
@@ -2526,6 +2527,124 @@ function RunnerToken({ machineId, sealKey, secret }: {
       {(save.isError || remove.isError) && (
         <span style={{ color: C.red }}>{errorWords(((save.error ?? remove.error) as Error).message)}</span>
       )}
+    </div>
+  );
+}
+
+// what GitHub sends a connected repository's hook
+const GITHUB_EVENTS = ["Issues", "Issue comments", "Pull request review comments"];
+
+/** The GitHub repositories connected to a runner (runner plan B1): an issue
+ *  labeled `axor`, or an `@axor …` comment by the repository's people, queues
+ *  a job on it. Connected by picking one of the repositories the runner
+ *  reports — never typed; the webhook's secret is made by the plane and shown
+ *  here once (on connecting, and on each rotate), with what to set on GitHub. */
+function RunnerRepos({ machineId, repos, hooks }: {
+  machineId: string; repos: { path: string; repo: string }[]; hooks: GitHubHook[];
+}) {
+  const qc = useQueryClient();
+  // the secret lives here only until "Done": never in the list, never fetched again
+  const [shown, setShown] = useState<(GitHubHook & { secret: string }) | null>(null);
+  const done = (r: GitHubHook & { secret: string }) => { setShown(r); void qc.invalidateQueries({ queryKey: ["runners"] }); };
+  const connect = useMutation({ mutationFn: (path: string) => api.connectRunnerRepo(machineId, path), onSuccess: done });
+  const rotate = useMutation({ mutationFn: (hookId: string) => api.rotateRunnerRepo(machineId, hookId), onSuccess: done });
+  const remove = useMutation({
+    mutationFn: (hookId: string) => api.removeRunnerRepo(machineId, hookId),
+    onSuccess: (_r, hookId) => {
+      if (shown?.hook_id === hookId) setShown(null);
+      void qc.invalidateQueries({ queryKey: ["runners"] });
+    },
+  });
+  const left = repos.filter((r) => !hooks.some((h) => h.path === r.path || h.repo === r.repo));
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel };
+  const err = connect.error ?? rotate.error ?? remove.error;
+  return (
+    <div data-testid="runner-github" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 11 }}>
+      <span style={{ color: C.dim }}>GitHub:</span>
+      {hooks.length === 0 && <span data-testid="runner-github-none" style={{ color: C.mut }}>no repository connected</span>}
+      {hooks.map((h) => (
+        <span key={h.hook_id} data-testid="runner-github-repo" className="flex gap-2 items-center flex-wrap"
+          style={{ border: `1px solid ${C.line}`, borderRadius: 20, padding: "0 8px", maxWidth: "100%" }}>
+          <span style={{ color: C.text, overflowWrap: "anywhere" }}>{h.repo}</span>
+          <span data-testid="runner-github-last" style={{ color: C.dim }}>
+            {h.last_ts ? `last delivery ${localDate(h.last_ts)}${h.last_event ? ` (${h.last_event})` : ""}` : "no delivery yet"}
+          </span>
+          <button data-testid="runner-github-rotate" style={link} disabled={rotate.isPending}
+            onClick={async () => {
+              if (await askConfirm(`A new secret for ${h.repo}? The old one stops working at once — set the new one on GitHub.`)) {
+                rotate.mutate(h.hook_id);
+              }
+            }}>new secret</button>
+          <button data-testid="runner-github-remove" style={link} disabled={remove.isPending}
+            onClick={async () => {
+              if (await askConfirm(`Disconnect ${h.repo}? Its issues stop reaching this runner; remove the webhook on GitHub too.`)) {
+                remove.mutate(h.hook_id);
+              }
+            }}>remove</button>
+        </span>
+      ))}
+      {left.length > 0 && !shown && (
+        <select value="" aria-label="Connect a repository" data-testid="runner-github-connect" disabled={connect.isPending}
+          onChange={(e) => e.target.value && connect.mutate(e.target.value)}
+          style={{ ...INPUT_STYLE, width: 200, maxWidth: "100%", padding: "1px 4px" }}>
+          <option value="">+ Connect a repository…</option>
+          {left.map((r) => <option key={r.path} value={r.path}>{r.repo}</option>)}
+        </select>
+      )}
+      {left.length === 0 && hooks.length === 0 && (
+        <span data-testid="runner-github-nothing" style={{ color: C.dim }}>
+          it reports no repository with a GitHub remote yet
+        </span>
+      )}
+      {shown && <GitHubSteps hook={shown} onDone={() => setShown(null)} />}
+      {err && <span style={{ color: C.red }}>{errorWords((err as Error).message)}</span>}
+    </div>
+  );
+}
+
+/** What to set on GitHub for a connected repository, with its secret — shown once. */
+function GitHubSteps({ hook, onDone }: { hook: GitHubHook & { secret: string }; onDone: () => void }) {
+  const url = hook.url ?? `${window.location.origin}${hook.url_path}`;
+  const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(url);
+  return (
+    <div data-testid="runner-github-setup" style={{ flexBasis: "100%", color: C.mut, lineHeight: 1.6, marginTop: 4 }}>
+      <ol style={{ margin: 0, paddingLeft: 18 }}>
+        <li>
+          On GitHub, open{" "}
+          <a data-testid="runner-github-hooks" href={`https://github.com/${hook.repo}/settings/hooks/new`}
+            target="_blank" rel="noopener noreferrer" style={{ color: C.steel, overflowWrap: "anywhere" }}>
+            {hook.repo} → Settings → Webhooks → Add webhook
+          </a>
+        </li>
+        <li>
+          Payload URL:
+          <MachineCommand testId="runner-github-url" cmd={url} connectHint={false} />
+          {local && (
+            <div style={{ color: C.amber, fontSize: 10.5 }}>
+              GitHub cannot reach this address — use the plane&apos;s public address (AXOR_PUBLIC_URL)
+            </div>
+          )}
+        </li>
+        <li>Content type: <b style={{ color: C.text }}>application/json</b></li>
+        <li>
+          Secret:
+          <MachineCommand testId="runner-github-secret" cmd={hook.secret} connectHint={false} />
+          <div style={{ color: C.amber, fontSize: 10.5 }}>shown once — copy it now; a new one can be made later</div>
+        </li>
+        <li>
+          Which events: <b style={{ color: C.text }}>Let me select individual events</b>, then only{" "}
+          <span data-testid="runner-github-events" style={{ color: C.text }}>{GITHUB_EVENTS.join(", ")}</span>.
+          Keep <b style={{ color: C.text }}>Active</b> on and press <b style={{ color: C.text }}>Add webhook</b>.
+        </li>
+      </ol>
+      <div style={{ marginTop: 4 }}>
+        Then label an issue <b style={{ color: C.text }}>axor</b>, or comment <b style={{ color: C.text }}>@axor</b> and what
+        to do: this runner works on it. Only the repository&apos;s owner, members and collaborators can start it.
+      </div>
+      <button data-testid="runner-github-done" onClick={onDone}
+        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "2px 10px", marginTop: 6 })}>
+        Done
+      </button>
     </div>
   );
 }

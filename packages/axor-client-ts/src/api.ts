@@ -15,7 +15,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccountSettings, Runner, RunnerSecret, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccountSettings, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk
 } from "./types/index.ts";
@@ -603,6 +603,18 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     removeRunnerSecret: (machineId: string, name: string) =>
       af(`/v1/runners/machines/${encodeURIComponent(machineId)}/secrets/${encodeURIComponent(name)}`,
          { method: "DELETE" }).then((r) => j<{ machine_id: string; name: string; removed: boolean }>(r)),
+    // a GitHub repository the runner reports, connected to it: the webhook's secret is in
+    // the answer — the only time it is shown (rotate shows a new one, once)
+    connectRunnerRepo: (machineId: string, path: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }),
+      }).then((r) => j<GitHubHook & { secret: string }>(r)),
+    rotateRunnerRepo: (machineId: string, hookId: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}/rotate`,
+         { method: "POST" }).then((r) => j<GitHubHook & { secret: string }>(r)),
+    removeRunnerRepo: (machineId: string, hookId: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}`,
+         { method: "DELETE" }).then((r) => j<{ hook_id: string; removed: boolean }>(r)),
     // a new runner's key, shown once: it goes into the install command
     addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
     // `github_token`: what the admin still does at GitHub — the plane only deleted its sealed copy

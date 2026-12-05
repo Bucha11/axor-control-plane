@@ -172,6 +172,12 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("DELETE", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
     # ...and an admin's word on a new key a runner reported (accept / reject)
     ("POST", "/v1/runners/machines/{machine_id}/seal-key/{decision}"): "operate",
+    # a GitHub repository connected to a runner (routers/github_api): an admin's;
+    # GitHub's deliveries are open — each is verified by its HMAC signature
+    ("POST", "/v1/runners/machines/{machine_id}/github"): "operate",
+    ("POST", "/v1/runners/machines/{machine_id}/github/{hook_id}/rotate"): "operate",
+    ("DELETE", "/v1/runners/machines/{machine_id}/github/{hook_id}"): "operate",
+    ("POST", "/v1/hooks/github/{hook_id}"): "OPEN",
     # tree recipes: listed and "auto"'s pick are reads; the workspace's own
     # are saved and deleted by an operator
     ("GET", "/v1/tree-recipes"): "read",

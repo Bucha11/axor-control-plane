@@ -301,6 +301,9 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/v1/auth/guest"),
     # sign-up funnel steps (funnel.py): anonymous, whitelisted, rate-limited
     ("POST", "/v1/funnel"),
+    # GitHub's deliveries to a connected repository's hook (routers/github_api):
+    # GitHub has no credential of ours — each is verified by its HMAC signature
+    ("POST", "/v1/hooks/github/"),
     ("GET", "/v1/share/"),
     ("HEAD", "/v1/healthz"),
     ("HEAD", "/v1/share/"),

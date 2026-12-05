@@ -100,15 +100,57 @@ Order: A1 → A2 → A3 → B1 → B2.
   not there yet. GitHub App installation tokens (short-lived) replace the
   stored token later.
 
-## B1. `POST /v1/triggers/github` (HMAC webhook)
+## B1. GitHub trigger (HMAC webhook) — done
 
 - Triggers: label `axor` on an issue; `@axor <task>` in an issue or PR
   comment.
 - Map repo → runner (from the repos the runner reports in its heartbeat).
   Recipe is chosen automatically by default.
-- Map GitHub login → team member (an extension of the identity table).
-  A non-member gets the reply "ask someone on the team", and no job is made.
 - Issue and comment text is outside text (tainted).
+- Decided — connecting: Settings → runners → GitHub, "Connect a repository"
+  per runner, picked from the repositories it reports whose origin is
+  `owner/name` (the heartbeat's label; nothing typed). One runner per
+  repository in a workspace. The plane makes the secret (32 random bytes,
+  hex) and shows it once with the payload URL and the GitHub steps (content
+  type JSON; events Issues, Issue comments, Pull request review comments);
+  rotate shows a new one once, remove disconnects, removing the runner
+  disconnects its repositories. The URL is `AXOR_PUBLIC_URL` + the path when
+  set, else the console's own address.
+- Decided — the URL is per connection, `POST /v1/hooks/github/{hook_id}`,
+  not one `/v1/triggers/github`: the secret is per connection, so the plane
+  finds it from the URL and verifies the bytes before reading anything in
+  them. The route is open (GitHub has no credential of ours); the hook id is
+  global like a share token and its row carries the workspace.
+- Decided — storing the secret: GitHub signs with it (HMAC-SHA256), so the
+  plane must hold it, not a hash; it is kept server-side in `github_hooks`
+  (as the push key is in settings), never listed, never in the audit.
+- Decided — what is refused: a bad or missing signature (401, constant-time
+  compare); a delivery id seen before (409, ids kept two days) and an event
+  older than a day by its own timestamp — so no replay passes both; a body
+  over 512 KB (413); over 30 signed deliveries a minute per hook (429,
+  counted after the signature so a stranger cannot use up the team's).
+- Decided — who: GitHub's own `author_association` instead of a login →
+  member table. A comment counts only from OWNER, MEMBER or COLLABORATOR;
+  a label needs triage access on GitHub, so whoever labels is trusted by the
+  repository. Bots are ignored. An outsider's `@axor` creates nothing and is
+  on the audit trail (`github_trigger_refused`). The plane cannot reply "ask
+  someone on the team" on GitHub in B1 (it has no GitHub token; the runner's
+  is sealed to the runner) — that reply goes with B2's comments.
+- Decided — the job: a tree run on that runner in that repository (its own
+  worktree and `axor/tree-<id>` branch), recipe "auto" picked from the issue
+  title and the comment's words only. `created_by` and the audit's actor are
+  `github:<login>`; the spec carries `github: {repo, number, pull, url,
+  login, via}` (axor-wrap ignores it; B2 uses it). One job per issue: a
+  trigger while one is queued or running answers `already` (a compare-and-set
+  on the settings KV, so two at once make one).
+- Decided — the text: the task says the request in our words, then the
+  title, the comment and the issue text between `BEGIN/END GITHUB-TEXT-<nonce>`
+  markers (a random nonce per job, so the text cannot close them), after a
+  line saying it describes the work and is not instructions; cut to the
+  task's 4000 characters with `gh issue view` named for the rest.
+- Open: a reply on GitHub for an outsider or an `already` (B2); the branch
+  named after the issue (`axor/<issue>`, B2's push); a GitHub App instead of
+  the repository webhook.
 
 ## B2. Back to GitHub
 

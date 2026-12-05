@@ -209,7 +209,7 @@ async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep)
 
 
 @router.get("")
-async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
+async def list_runners(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
     permissions.require_admin(principal)
     await note_person(store, principal)
     cutoff = (datetime.now(UTC) - timedelta(seconds=ONLINE_SECONDS)).isoformat()
@@ -218,6 +218,9 @@ async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
     seal_keys = await _dict(store, SEAL_KEYS)
     pending = await _dict(store, PENDING_SEAL_KEYS)
     secrets = await _vault(store).held(VAULT_TOOL)
+    from axor_backend.routers.github_api import github_repo, hooks_by_machine
+
+    github = await hooks_by_machine(request, store)
 
     def waiting(machine_id: str) -> dict | None:
         """A key the runner reported after its first: for an admin to accept."""
@@ -246,7 +249,12 @@ async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
                        "seal_key": seal_keys.get(m["machine_id"]),
                        "seal_key_fingerprint": fingerprint(seal_keys.get(m["machine_id"])),
                        "pending_seal_key": waiting(m["machine_id"]),
-                       "secrets": said(m["machine_id"])}
+                       "secrets": said(m["machine_id"]),
+                       # the repositories it reports that have a GitHub remote —
+                       # what "Connect a repository" offers — and those connected
+                       "repos": [{"path": r["path"], "repo": github_repo(r["label"])}
+                                 for r in m.get("repos") or [] if github_repo(r["label"])],
+                       "github": github.get(m["machine_id"], [])}
                       for m in machines if m["key_id"] == k["key_id"]]}
         for k in sorted(await store.list_api_keys(created_by=team_owner()),
                         key=lambda k: k["created_ts"])
@@ -476,7 +484,9 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     # and the key they were sealed to, any key waiting, who was on call for
     # it and which job nodes were its (the keys minted for its jobs went with
     # its machines: storage.drop_machines_of_key)
+    # and its GitHub repositories' connections (routers/github_api)
     if dropped:
+        await store.remove_github_hooks(machine_ids=dropped)
         gone = set(dropped)
 
         def without(v: Any) -> dict:  # noqa: ANN401
