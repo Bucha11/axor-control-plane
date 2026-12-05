@@ -1153,6 +1153,20 @@ export interface RemoteSession {
   topic?: string;
   started?: string;
   updated: string;
+  /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
+  prompt?: string;
+}
+
+/** One choice of a dialog: `key` is what the laptop types for it; `text`: it
+ *  leads to typing (what to do instead, an answer of one's own); `checked`: a
+ *  question of many choices, ticked or not; `more`: its description */
+export interface RemotePromptOption { key: string; label: string; more?: string; text?: boolean; checked?: boolean }
+
+/** What a session's pane asks its person now (axor-wrap host: a permission menu,
+ *  a question, a plan to approve), read off its screen and said as the hooks saw it */
+export interface RemotePrompt {
+  session: string; id: string; kind: "permission" | "question" | "plan";
+  title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
 }
 
 export interface RemoteEvent {
@@ -1205,7 +1219,10 @@ export type RemoteSealedOnlyCommand =
   /** control rights: `git switch -c name` */
   | { type: "branch"; session: string; name: string }
   /** control rights: `git pull --rebase` (a conflict is undone and said) */
-  | { type: "pull"; session: string };
+  | { type: "pull"; session: string }
+  /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
+   *  (an option that leads to typing); refused when the pane shows another dialog */
+  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string };
 
 /** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
 export interface RemoteChangedFile {
@@ -1260,6 +1277,8 @@ export type RemoteFrame =
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
   | RemoteChangesFrame
   | RemoteActFrame
+  | ({ type: "prompt" } & RemotePrompt)
+  | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
