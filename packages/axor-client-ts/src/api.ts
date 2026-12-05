@@ -15,7 +15,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccountSettings, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccountSettings, Runner, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk
 } from "./types/index.ts";
@@ -587,6 +587,13 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // out to be a guest's — the page may ask before the token is there (QA-042)
     machines: () => guestHasNone({ machines: [] as Machine[] },
       () => af("/v1/machines").then((r) => j<{ machines: Machine[] }>(r))),
+    // the team's runners (Settings → runners): an owner's or admin's
+    runners: () => af("/v1/runners").then((r) => j<{ runners: Runner[] }>(r)),
+    // a new runner's key, shown once: it goes into the install command
+    addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
+    removeRunner: (keyId: string) =>
+      af(`/v1/runners/${encodeURIComponent(keyId)}`, { method: "DELETE" })
+        .then((r) => j<{ revoked: string; machines: string[] }>(r)),
     // your machine's accounts: names, colours, the default, folders (Settings → machines)
     setMachineAccounts: (machineId: string, settings: MachineAccountSettings) =>
       af(`/v1/machine-accounts/${encodeURIComponent(machineId)}`, {
@@ -1334,7 +1341,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/auth/status").then((r) =>
         j<{ auth_enabled: boolean; authenticated: boolean; scopes: string[];
             guest_sessions?: boolean; guest?: boolean; operator?: boolean;
-            accounts?: boolean }>(r),
+            accounts?: boolean; runner?: boolean }>(r),
       ),
     listKeys: () =>
       af("/v1/keys").then((r) =>

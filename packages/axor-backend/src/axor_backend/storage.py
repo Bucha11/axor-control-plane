@@ -1998,6 +1998,26 @@ class Store:
                 machine_jobs.c.org_id == org, machine_jobs.c.job_id == job_id))).first()
         return None if row is None else str(row.state)
 
+    async def drop_machines_of_key(self, key_id: str, ts: str) -> list[str]:
+        """The machines that report with ``key_id`` taken off the plane — the
+        key was revoked: their queued jobs cancelled, a running one asked to
+        stop. The machine ids dropped."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            ids = [r.machine_id for r in (await conn.execute(select(machines.c.machine_id).where(
+                machines.c.org_id == org, machines.c.key_id == key_id))).all()]
+            if ids:
+                await conn.execute(machine_jobs.update().where(
+                    machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
+                    machine_jobs.c.state == "queued").values(state="cancelled", updated_ts=ts))
+                await conn.execute(machine_jobs.update().where(
+                    machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
+                    machine_jobs.c.state == "running").values(cancel_requested=True,
+                                                              updated_ts=ts))
+                await conn.execute(machines.delete().where(
+                    machines.c.org_id == org, machines.c.machine_id.in_(ids)))
+        return ids
+
     async def expire_machine_jobs(self, now_ts: str) -> int:
         """Running jobs whose lease lapsed — the machine went away — are lost."""
         async with self.engine.begin() as conn:

@@ -37,7 +37,7 @@ async def _workers(store: StoreDep) -> list[dict]:
     with, named by that key's email."""
     from datetime import timedelta
 
-    from axor_backend.routers.machines_api import ONLINE_SECONDS
+    from axor_backend.routers.machines_api import ONLINE_SECONDS, is_team
 
     cutoff = (datetime.now(UTC) - timedelta(seconds=ONLINE_SECONDS)).isoformat()
     out = []
@@ -46,7 +46,8 @@ async def _workers(store: StoreDep) -> list[dict]:
         label = str((key or {}).get("label") or "")
         email = label.split(" · ", 1)[0] if (key or {}).get("created_by") and "@" in label else ""
         out.append({"machine_id": m["machine_id"], "host": m["host"],
-                    "repo_label": m["repo_label"], "email": email or m["owner"],
+                    "repo_label": m["repo_label"],
+                    "email": email or ("the team's runner" if is_team(m["owner"]) else m["owner"]),
                     "online": m["last_seen"] >= cutoff})
     return out
 

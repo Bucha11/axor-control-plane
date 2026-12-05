@@ -31,6 +31,8 @@ CAPABILITIES: dict[str, tuple[str, bool]] = {
     "skills": ("turn a skill off for the team, or share one with it", True),
     "memory": ("decide what goes into the team's memory", True),
     "production": ("pause, stop and steer production agents", True),
+    # a team runner (routers/runners_api) is the team's machine, not a person's
+    "runners": ("queue work on the team's runners", True),
 }
 
 

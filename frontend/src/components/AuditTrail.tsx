@@ -39,6 +39,8 @@ const WORDS: Record<string, string> = {
   agent_family: "kept on the free plan", key_mint: "minted the key", key_revoke: "revoked the key",
   key_change: "changed what this key may do:",
   permission_granted: "let", permission_withdrawn: "no longer lets",
+  runner_added: "added a team runner, key", runner_removed: "removed the team runner with key",
+  runner_job: "queued work on the team runner",
   audit_retention: "set how long the audit trail is kept:",
   member_added: "added to the workspace", member_role: "changed the role of", member_removed: "removed from the workspace",
   invite_sent: "invited", invite_withdrawn: "withdrew the invitation",

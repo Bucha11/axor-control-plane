@@ -153,7 +153,19 @@ async def auth_status(request: Request, config: ConfigDep) -> dict:
         # people have accounts here (an identity service): they sign in with
         # them, and the operator token is for the API, not for a browser
         "accounts": bool(config.identity_jwks or config.identity_jwks_url),
+        # a team runner's key (routers/runners_api): `axor-wrap connect` then
+        # offers no phone to pair — the machine is the team's, not a person's
+        "runner": await _is_runner_key(request, principal),
     }
+
+
+async def _is_runner_key(request: Request, principal: Principal | None) -> bool:
+    from axor_backend.routers.machines_api import is_team
+
+    if principal is None or principal.kind != "key":
+        return False
+    key = await request.app.state.store.get_api_key(principal.key_id)
+    return is_team(str((key or {}).get("created_by") or ""))
 
 
 @router.post("/auth/guest", status_code=201)
