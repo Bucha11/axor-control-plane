@@ -193,8 +193,8 @@ async def test_observe_mode_does_not_buzz_the_phone() -> None:
     pushed: list[str] = []
 
     class Push:
-        async def to_workspace(self, msg: dict, debounce: str = "") -> None:
-            pushed.append(msg["kind"])
+        async def to_workspace(self, msg: object, debounce: str = "") -> None:
+            pushed.append(debounce.split(":")[0])
 
     n = Notifier()
     n.push = Push()

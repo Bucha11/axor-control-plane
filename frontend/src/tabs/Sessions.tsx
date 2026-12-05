@@ -407,6 +407,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
   const isNew = machine === "new" && !session;
   const isPairPhone = machine === "pair-phone" && !session;
+  // #/sessions/<machine>: that machine — where "went quiet" lands
+  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -604,6 +606,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
+  ) : machineOnly ? (
+    <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
@@ -778,6 +782,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               <span style={{ width: 7, height: 7, borderRadius: 7, background: h.online ? C.green : C.dim }} />
               <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
               {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+              {h.online && backLately(machine) && (
+                <span data-testid="host-back" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>back</span>
+              )}
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
                   style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· encrypted</span>
@@ -845,6 +852,13 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       ))}
     </div>
   );
+}
+
+/** It came back from going quiet in the last quarter of an hour: said once,
+ *  quietly, on its row (the "went quiet" was a push; this is not). */
+function backLately(m: Machine | undefined): boolean {
+  const t = m?.back_ts ? Date.parse(m.back_ts) : NaN;
+  return !Number.isNaN(t) && Date.now() - t < 15 * 60_000;
 }
 
 /** Your machines as their heartbeats say them (system, what they offer). */
@@ -1514,11 +1528,12 @@ export function startCommand(platform?: string | null): { cmd: string; where: st
 /** No machine online: never a dead end. A machine seen before — when, and
  *  what starts Axor on it; none ever — connect a laptop or pair a phone. A
  *  laptop that runs trees and is on is the other way out. */
-function NoMachineOnline({ hosts }: { hosts: RemoteHost[] }) {
+function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }) {
   const mine = useMyMachines();
   // asleep or off: a machine that is on but hosts no sessions is said as that
   const seen = [...hosts.map((h) => ({ id: h.machine_id, host: h.host, last: h.last_seen })),
     ...mine.filter((m) => !m.online).map((m) => ({ id: m.machine_id, host: m.host, last: m.last_seen }))]
+    .filter((x) => !only || x.id === only)
     .sort((a, b) => String(b.last).localeCompare(String(a.last)));
   const last = seen[0];
   const onNoSessions = mine.find((m) => m.online);
@@ -1560,6 +1575,33 @@ function NoMachineOnline({ hosts }: { hosts: RemoteHost[] }) {
           or start a tree run — a laptop that runs them is on →
         </button>
       )}
+    </div>
+  );
+}
+
+/** One machine (#/sessions/<machine>, where a "went quiet" push lands): gone
+ *  quiet — when it was last seen and what wakes it; back — its sessions. */
+function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHost[] }) {
+  const m = useMyMachines().find((x) => x.machine_id === machineId);
+  const h = hosts.find((x) => x.machine_id === machineId);
+  const name = h?.host || m?.host || machineId;
+  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  if (!m && !h) {
+    return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
+  }
+  if (h?.online || m?.online) {
+    const n = h?.sessions.length ?? 0;
+    return (
+      <div data-testid="machine-back" style={text}>
+        <div style={{ color: C.text, fontWeight: 700, marginBottom: 6 }}>{name} is {m?.back_ts ? "back" : "on"}</div>
+        {n ? `${n} session${n === 1 ? "" : "s"} there — pick one on the left` : "no sessions there now"}
+      </div>
+    );
+  }
+  return (
+    <div data-testid="machine-quiet" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{name} went quiet</div>
+      <NoMachineOnline hosts={hosts} only={machineId} />
     </div>
   );
 }

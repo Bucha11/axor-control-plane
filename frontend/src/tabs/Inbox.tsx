@@ -10,7 +10,7 @@
 // without the route (404) still shows the laptop sessions.
 //
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api, ApiError } from "../api";
@@ -79,7 +79,16 @@ function Count({ n, color = C.amber }: { n: number; color?: string }) {
   );
 }
 
-export default function Inbox() {
+/** The card a push opened (`?item=held:<id>` / `pair:<id>`): marked, and
+ *  brought into view once it is there. */
+function useFocus(on: boolean): React.RefObject<HTMLDivElement> {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (on) ref.current?.scrollIntoView({ block: "center" }); }, [on]);
+  return ref;
+}
+const focusRing: React.CSSProperties = { borderColor: C.steel, boxShadow: `0 0 0 1px ${C.steel}` };
+
+export default function Inbox({ item }: { item?: string } = {}) {
   const qc = useQueryClient();
   const inbox = useInbox();
   const waiting = useWaitingSessions();
@@ -97,6 +106,9 @@ export default function Inbox() {
   const incidents = d?.incidents ?? { new: 0, items: [] };
   const keys = d?.operator_keys ?? [];
   const observed = d?.observed ?? [];
+  // a push's request already answered (here or elsewhere): said, not a blank
+  const itemGone = !!item && inbox.isSuccess
+    && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
   const empty = !waiting.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length;
   const loading = inbox.isPending && !waiting.length;
 
@@ -111,6 +123,11 @@ export default function Inbox() {
       </div>
       {/* "Включить уведомления", where push can work and is not on yet */}
       <PushPrompt />
+      {itemGone && (
+        <div data-testid="inbox-item-gone" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 14 }}>
+          that request is not waiting any more — it was answered or it expired
+        </div>
+      )}
 
       {inbox.isError && !inbox.missing && (
         <div role="alert" className="flex items-center gap-2 flex-wrap" data-testid="inbox-error"
@@ -139,7 +156,7 @@ export default function Inbox() {
         <>
           <div style={section}>AGENTS' MESSAGES <Count n={held.length} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-held">
-            {held.map((m) => <HeldRow key={m.id} m={m} />)}
+            {held.map((m) => <HeldRow key={m.id} m={m} focused={item === `held:${m.id}`} />)}
           </div>
         </>
       )}
@@ -148,7 +165,7 @@ export default function Inbox() {
         <>
           <div style={section}>PAIR REQUESTS <Count n={pairs.length} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-pairs">
-            {pairs.map((r) => <PairRow key={r.id} r={r} />)}
+            {pairs.map((r) => <PairRow key={r.id} r={r} focused={item === `pair:${r.id}`} />)}
           </div>
         </>
       )}
@@ -243,14 +260,16 @@ function WaitingRow({ w }: { w: WaitingSession }) {
   );
 }
 
-function HeldRow({ m }: { m: InboxHeldMessage }) {
+function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
   const qc = useQueryClient();
+  const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (send: boolean) => api.decideAgentMessage(m.node_id, m.id, send),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["inbox"] }),
   });
   return (
-    <div data-testid="inbox-held-row" style={card}>
+    <div ref={ref} data-testid="inbox-held-row" data-focused={focused || undefined}
+      style={{ ...card, ...(focused ? focusRing : {}) }}>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6, overflowWrap: "anywhere" }}>
         <span style={{ color: C.text }}>{m.from_title || m.from_node || "agent"}</span>
         {" → "}
@@ -284,8 +303,9 @@ function HeldRow({ m }: { m: InboxHeldMessage }) {
   );
 }
 
-function PairRow({ r }: { r: InboxPairRequest }) {
+function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
   const qc = useQueryClient();
+  const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (accept: boolean) => api.decidePairRequest(r.id, accept),
     onSuccess: (out) => {
@@ -296,7 +316,8 @@ function PairRow({ r }: { r: InboxPairRequest }) {
     },
   });
   return (
-    <div data-testid="inbox-pair-row" style={card}>
+    <div ref={ref} data-testid="inbox-pair-row" data-focused={focused || undefined}
+      style={{ ...card, ...(focused ? focusRing : {}) }}>
       <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, overflowWrap: "anywhere" }}>
         {r.by} <span style={{ color: C.mut }}>asks to pair on</span> {r.title || r.node_id}
         <span style={{ color: C.dim }}> · {when(r.ts)}</span>

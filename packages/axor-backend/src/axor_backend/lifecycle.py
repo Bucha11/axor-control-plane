@@ -36,6 +36,12 @@ RETENTION_SWEEP_SECONDS = 6 * 3600
 # things it does are notices with a deadline: the 1-day expiry notice has to
 # land on the day it names.
 LICENSE_SWEEP_SECONDS = 3600
+# A machine is quiet after three missed heartbeats (axor-wrap beats every
+# 15-20 s), looked for twice a minute. Older silences are not pushed: a plane
+# that was down while a laptop slept has nothing timely left to say about it.
+QUIET_SECONDS = 90
+QUIET_SWEEP_SECONDS = 30
+QUIET_MAX_AGE_SECONDS = 1800
 
 
 @contextlib.asynccontextmanager
@@ -58,6 +64,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # deployment that keeps its history forever still has a disk. The window
         # itself is still opt-in — `prune_once` checks it.
         asyncio.create_task(retention_loop(app.state)),
+        asyncio.create_task(quiet_machines_loop(app.state)),
     ]
     try:
         # The node_stale trigger is edge-detected by a background sweep (spec
@@ -325,6 +332,58 @@ async def license_sweep_once(state: Any) -> None:  # noqa: ANN401
                 await warn_over_ceiling(state, org)
     finally:
         set_current_org(PUBLIC_ORG)
+
+
+# ── a machine that went quiet ────────────────────────────────────────────────
+
+async def quiet_machines_loop(state: Any) -> None:  # noqa: ANN401
+    while True:
+        await asyncio.sleep(QUIET_SWEEP_SECONDS)
+        try:
+            await quiet_machines_once(state)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - the loop must survive a bad cycle
+            log.exception("quiet machine sweep failed")
+
+
+async def quiet_machines_once(state: Any, at: datetime | None = None) -> int:  # noqa: ANN401
+    """Push each machine's owner once when it stops sending heartbeats while
+    agents ran there — its sessions (as its last heartbeat counted them) and
+    the jobs it held a live lease on then. Its next heartbeat clears the mark
+    (machines_api.heartbeat); a machine that ran nothing goes quiet unsaid.
+    Returns how many machines were said to have gone quiet."""
+    from axor_backend import push_text
+
+    at = at or datetime.now(UTC)
+    said = 0
+    try:
+        for org in await state.store.list_orgs():
+            set_current_org(org)
+            try:
+                machines = [m for m in await state.store.list_machines() if not m["quiet_ts"]]
+                leases = await state.store.running_job_leases() if machines else {}
+                for m in machines:
+                    try:
+                        seen = datetime.fromisoformat(m["last_seen"])
+                    except ValueError:
+                        continue
+                    silent = (at - seen).total_seconds()
+                    if not QUIET_SECONDS <= silent <= QUIET_MAX_AGE_SECONDS:
+                        continue
+                    jobs = sum(1 for t in leases.get(m["machine_id"], []) if t >= m["last_seen"])
+                    running = (m["running"] or 0) + jobs
+                    if not running or not await state.store.mark_machine_quiet(
+                            m["machine_id"], at.isoformat(), m["last_seen"]):
+                        continue
+                    await state.push.to_owner(m["owner"], push_text.machine_quiet(
+                        m["host"], m["machine_id"], running))
+                    said += 1
+            except Exception:  # noqa: BLE001 - one tenant's failure skips no other
+                log.exception("quiet machine sweep failed for one tenant")
+    finally:
+        set_current_org(PUBLIC_ORG)
+    return said
 
 
 # ── EE scheduled corpus CI ────────────────────────────────────────────────────

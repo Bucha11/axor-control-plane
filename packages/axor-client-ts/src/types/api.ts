@@ -1020,6 +1020,12 @@ export interface Machine {
   accounts?: MachineAccount[];
   /** what you set for them in Settings → machines (yours only) */
   account_settings?: MachineAccountSettings;
+  /** sessions running there at its last heartbeat; null: it never said */
+  running?: number | null;
+  /** when its owner was pushed that it went quiet; null once it sent a heartbeat again */
+  quiet_ts?: string | null;
+  /** when it came back after going quiet */
+  back_ts?: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */

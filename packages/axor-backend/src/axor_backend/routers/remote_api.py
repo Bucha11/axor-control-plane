@@ -26,6 +26,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
+from axor_backend import push_text
 from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
 from axor_backend.routers.machines_api import _ACCOUNT, _owner, new_folder_name
 from axor_backend.tenancy import current_org_id
@@ -506,8 +507,7 @@ async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
 
 
 # ── push from the laptop (docs/push-v0.1.md) ─────────────────────────────────
-NOTIFY_KINDS = {"session_waiting": "A session waits for you",
-                "session_permission": "A session asks for permission"}
+NOTIFY_KINDS = push_text.SESSION_WORDS
 
 
 @router.post("/hosts/{machine_id}/notify", status_code=202)
@@ -534,8 +534,7 @@ async def notify(machine_id: str, body: dict, request: Request) -> dict:
     machine = await request.app.state.store.get_machine(machine_id)
     push = request.app.state.push
     sent = await push.to_remote_device(who[1], device, {
-        "kind": kind, "title": NOTIFY_KINDS[kind],
-        "body": f"machine {(machine or {}).get('host') or machine_id}"[:80],
-        "url": "/#/sessions", "tag": tag or kind,
+        **push_text.session_notice(kind, str((machine or {}).get("host") or ""), machine_id),
+        "tag": tag or kind,
         "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}})
     return {"devices": sent}

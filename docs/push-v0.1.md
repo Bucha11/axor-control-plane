@@ -54,10 +54,22 @@ worker в браузере. Плейн и push-сервис (Google, Apple, Mozi
 ## Что приходит в service worker (`event.data.json()`)
 
 ```json
-{"v": 1, "kind": "session_permission", "title": "Сессия ждёт разрешения",
- "body": "машина ann-mbp", "url": "/#/sessions", "tag": "s:ab12…",
+{"v": 1, "kind": "session_permission", "title": "ann-mbp",
+ "body": "a session asks for permission", "url": "/#/sessions/h-…", "tag": "s:ab12…",
  "sealed": {"machine_id": "h-…", "to": "d-…", "n": 1732…, "nonce": "…", "ct": "…"}}
 ```
+- Текст всех push собирает `axor_backend/push_text.py` (по функции на kind):
+  `title` + `body` читаются одной фразой фактов — агент · папка: что случилось
+  (`"Claude · shop-api"` / `"said “All tests pass.”, but pytest -q failed"`,
+  `"Codex · web"` / ``"wanted `curl … | sh` — refused"``); цитата команды или
+  слов агента — одна строка до ~80 символов (команда режется посередине).
+  `url` ведёт на карточку: инцидент `/#/evidence?incident=<id>&agent=<node>`,
+  запрос `/#/inbox?item=pair:<id>` | `held:<id>`, машина `/#/sessions/<machine>`.
+- `kind: "machine_quiet"` (тема `sessions`, все устройства владельца машины):
+  машина, на которой шли сессии или задачи, перестала слать heartbeat (90 с,
+  ~3 пропуска): `"<host> went quiet"` / `"2 agents stopped"`, один раз за
+  пропажу. Сессии считает heartbeat ноутбука (`"sessions": <n>`), задачи —
+  план по живой аренде. Вернулась — без push, в приложении «back».
 - Без `sealed`: показать `title` / `body`, по клику открыть `url`.
 - С `sealed`: открыть его ключом пары машины `machine_id` (направление
   `h2p`, не `h2d` кадров ленты: кадр ленты не откроется как push), внутри `{"title", "body", "url", "tag"}`; если

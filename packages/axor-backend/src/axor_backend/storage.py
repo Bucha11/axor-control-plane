@@ -650,6 +650,12 @@ machines = Table(
     # names, colours, default and folders for them, a JSON object (0046)
     Column("accounts", Text, nullable=True),
     Column("account_settings", Text, nullable=True),
+    # the sessions its heartbeat says are running: null until it says; when
+    # the plane told its owner it went quiet (cleared by its next heartbeat),
+    # and when it came back after that (0047)
+    Column("running", Integer, nullable=True),
+    Column("quiet_ts", String(40), nullable=True),
+    Column("back_ts", String(40), nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1722,7 +1728,8 @@ class Store:
                              repos: list[dict[str, Any]] | None = None,
                              platform: str | None = None,
                              capabilities: list[str] | None = None,
-                             accounts: list[dict[str, Any]] | None = None) -> bool:
+                             accounts: list[dict[str, Any]] | None = None,
+                             running: int | None = None) -> bool:
         """One heartbeat, kept: False when the machine id is another owner's.
 
         One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
@@ -1739,7 +1746,11 @@ class Store:
                       repos=None if repos is None else json.dumps(repos),
                       platform=platform[:20] if platform else None,
                       capabilities=None if capabilities is None else json.dumps(capabilities),
-                      accounts=None if accounts is None else json.dumps(accounts))
+                      accounts=None if accounts is None else json.dumps(accounts),
+                      # a heartbeat that does not count its sessions (the
+                      # worker's) leaves the count the host's gave; any
+                      # heartbeat ends a quiet spell
+                      quiet_ts=None, **({} if running is None else {"running": running}))
         async with self.engine.begin() as conn:
             upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
             stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
@@ -1759,7 +1770,36 @@ class Store:
                 "repos": json.loads(r.repos or "[]"), "platform": r.platform,
                 "capabilities": None if r.capabilities is None else json.loads(r.capabilities),
                 "accounts": json.loads(r.accounts or "[]"),
-                "account_settings": json.loads(r.account_settings or "{}")}
+                "account_settings": json.loads(r.account_settings or "{}"),
+                "running": r.running, "quiet_ts": r.quiet_ts, "back_ts": r.back_ts}
+
+    async def mark_machine_quiet(self, machine_id: str, ts: str, last_seen: str) -> bool:
+        """Claim this silence: False when it was claimed already, or the
+        machine spoke again since ``last_seen`` was read."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(), machines.c.machine_id == machine_id,
+                machines.c.quiet_ts.is_(None), machines.c.last_seen == last_seen,
+            ).values(quiet_ts=ts))
+        return bool(done.rowcount)
+
+    async def mark_machine_back(self, machine_id: str, ts: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(back_ts=ts))
+
+    async def running_job_leases(self) -> dict[str, list[str]]:
+        """Each machine's running jobs, as the time each one's lease runs to."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(machine_jobs.c.machine_id,
+                                              machine_jobs.c.lease_until).where(
+                machine_jobs.c.org_id == current_org_id(),
+                machine_jobs.c.state == "running"))).all()
+        out: dict[str, list[str]] = {}
+        for r in rows:
+            out.setdefault(r.machine_id, []).append(str(r.lease_until or ""))
+        return out
 
     async def set_machine_account_settings(self, machine_id: str,
                                            value: dict[str, Any]) -> None:
@@ -3562,13 +3602,14 @@ class Store:
         """Every tenant with data this process sweeps over.
 
         The union of the tables the background loops touch: runs (retention),
-        reported_state (the stale monitor), settings (the scheduler). Always
+        reported_state (the stale monitor), settings (the scheduler), machines
+        (the quiet-machine sweep). Always
         includes the public tenant, so a single-tenant deployment sweeps exactly
         as it did before multi-tenancy existed."""
         async with self.engine.connect() as conn:
             found: set[str] = {PUBLIC_ORG}
             for column in (runs.c.org_id, reported_state.c.org_id,
-                           settings.c.org_id):
+                           settings.c.org_id, machines.c.org_id):
                 rows = (await conn.execute(select(column).distinct())).all()
                 found |= {r[0] for r in rows}
         return sorted(found)

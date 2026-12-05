@@ -38,6 +38,11 @@ skills: checked against the report, so no path comes from the browser. A
 tree may instead ask for a new folder by its name (`new_folder`), which the
 laptop makes under its projects folder.
 
+A heartbeat may say how many sessions run there (`sessions`). A machine that
+ran sessions or jobs and stops sending heartbeats is pushed to its owner once
+("<host> went quiet — 2 agents stopped", lifecycle.quiet_machines_once); its
+next heartbeat clears that, and the console says it is back.
+
 A heartbeat also lists the machine's agent accounts (axor_wrap.remote.accounts:
 each Claude Code config folder, each Codex home — an id, the agent, a suggested
 name and the names of the skills in its own skills folder; never a path, key or
@@ -508,16 +513,24 @@ async def heartbeat(body: dict, request: Request) -> dict:
     caps = body.get("capabilities")
     caps = [c for c in CAPABILITIES if c in caps] if isinstance(caps, list) else None
     accounts = _accounts(body.get("accounts"))
+    # how many of its sessions are running: what "went quiet — 2 agents
+    # stopped" counts (lifecycle.quiet_machines_once)
+    running = body.get("sessions")
+    running = min(running, 1000) if isinstance(running, int) and not isinstance(running, bool) \
+        and running >= 0 else None
     p = getattr(request.state, "principal", None)
     now = _now()
     kept = await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
         host=str(body.get("host") or "")[:120], repo_label=str(body.get("repo") or "")[:200],
         agents=agents, ts=_iso(now), jobs=jobs, repos=repos, platform=platform,
-        capabilities=caps, accounts=accounts)
+        capabilities=caps, accounts=accounts, running=running)
     if not kept:
         # another owner's heartbeat registered it between the check above and now
         raise HTTPException(409, "this machine id is registered to someone else")
+    if held is not None and held["quiet_ts"]:
+        # back after its owner was told it went quiet: said in the app, not pushed
+        await store.mark_machine_back(machine_id, _iso(now))
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}

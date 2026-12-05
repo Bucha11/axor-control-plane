@@ -147,7 +147,9 @@ export function useIncidentCount(): number {
   return q.data?.needs_a_look ?? 0;
 }
 
-export default function Evidence({ agent: agentParam, kind: kindParam }: { agent?: string; kind?: string } = {}) {
+export default function Evidence({ agent: agentParam, kind: kindParam, incident: incidentParam }: {
+  agent?: string; kind?: string; incident?: string;
+} = {}) {
   const { mode } = useApp((s) => s.connection);
   const journey = useApp((s) => s.journey);
   const connect = useApp((s) => s.connect);
@@ -181,8 +183,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam }: { agent
     return [pr.developer, pr.title ? `“${pr.title}”` : ""].filter(Boolean).join(" · ");
   };
   const [cause, setCause] = useState("");
+  // `?incident=` — a push opens its own card, whatever its status, on top
+  const focus = incidentParam ? all.data?.items.find((i) => i.id === incidentParam) : undefined;
   const listed = feed.data?.items ?? [];
-  const items = cause ? listed.filter((i) => i.kind !== "refused" || i.cause === cause) : listed;
+  const items = (cause ? listed.filter((i) => i.kind !== "refused" || i.cause === cause) : listed)
+    .filter((i) => i.id !== focus?.id);
   const developerOf = (id: string) => (nodesQ.data ?? []).find((n) => n.node_id === id)?.profile?.developer || id;
   // a coding session (or a tree run) is a developer's; anything else is a production agent
   // (a node that never said what it is counts by the side of the menu in use)
@@ -209,6 +214,19 @@ export default function Evidence({ agent: agentParam, kind: kindParam }: { agent
           <button onClick={() => navigate("chaos")} data-testid="incidents-from-tests" style={inlineLink}>
             chaos tests</button>. </>}
       </div>
+
+      {incidentParam && all.isSuccess && (
+        <div data-testid="incident-focus" style={{ marginBottom: 18 }}>
+          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
+            FROM YOUR NOTIFICATION
+          </div>
+          {focus ? <Item item={focus} who={labelOf(focus.node_id)} /> : (
+            <div data-testid="incident-focus-gone" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+              that incident is not listed any more — a newer one of the same kind may have taken its place below
+            </div>
+          )}
+        </div>
+      )}
 
       {nothingAtAll ? (
         <div data-testid="evidence-empty"

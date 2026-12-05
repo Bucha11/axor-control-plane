@@ -291,12 +291,12 @@ export default function App() {
         : key} journey={menu.journey} />
       <AuthReturn />
       {key === "home" && <Home />}
-      {key === "inbox" && <Inbox />}
+      {key === "inbox" && <Inbox item={route.query.item} />}
       {key === "chaos" && <ChaosTests />}
       {/* keyed by its link: opened again from the menu it starts on all
           sessions, not on the one an Inbox link narrowed it to */}
-      {key === "evidence" && <Evidence key={`${route.query.agent ?? ""}|${route.query.kind ?? ""}`}
-        agent={route.query.agent} kind={route.query.kind} />}
+      {key === "evidence" && <Evidence key={`${route.query.agent ?? ""}|${route.query.kind ?? ""}|${route.query.incident ?? ""}`}
+        agent={route.query.agent} kind={route.query.kind} incident={route.query.incident} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
         ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />

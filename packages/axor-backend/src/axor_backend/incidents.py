@@ -105,6 +105,39 @@ def muted(item: dict[str, Any], mutes: list[dict[str, Any]]) -> bool:
     return False
 
 
+def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A step (step_search) as the feed lists it: the key of the group it joins
+    — the item's id — and its fields; None for a call that is no incident. The
+    push about a call links to its card by this key."""
+    base = {"ts": s["ts"], "node_id": s["node_id"], "run_id": s["run_id"], "seq": s["seq"],
+            "anchor_node": s["node_id"], "detail": s["what"], "count": 1}
+    day = str(s["ts"] or "")[:10]
+    # the reason without the how-to-allow tail: the same rule is one group
+    cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
+    if s["outcome"] == "would_refuse":
+        item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
+        key = f"would_refuse:{s['node_id']}:{day}:{cause}"
+    elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
+        item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
+        key = f"dangerous:{s['node_id']}:{day}:{why}"
+    elif s["outcome"] == "refused":
+        # an agent retrying the same refused call is one item; a different
+        # reason (sending .env out vs a command from a web page) is another,
+        # and so is a send to a different destination: a reply refused to the
+        # customer and an export refused to a stranger's address were one
+        # "send_email ×6", the attack hidden among the false positives
+        dest = s.get("dest") or ""
+        key = f"refused:{s['node_id']}:{s['tool']}:{day}:{cause}" + (f":{dest}" if dest else "")
+        cause_key, cause_words = cause_of(s["reason"])
+        item = {**base, "kind": "refused", "what": s["tool"], "reason": s["reason"],
+                "cause": cause_key, "cause_words": cause_words,
+                "target": s.get("target") or {},
+                "origin": origin_of(s["reason"], s["from_outside"])}
+    else:
+        return None
+    return key, item
+
+
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
     items: list[dict[str, Any]] = []
     runs = await store.list_runs()
@@ -162,32 +195,10 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
         # on Try a skill, not here among the agents' work
         if s["kind"] != "tool_call" or str(s["node_id"]).startswith("skill-try."):
             continue
-        base = {"ts": s["ts"], "node_id": s["node_id"], "run_id": s["run_id"], "seq": s["seq"],
-                "anchor_node": s["node_id"], "detail": s["what"], "count": 1}
-        day = str(s["ts"] or "")[:10]
-        # the reason without the how-to-allow tail: the same rule is one group
-        cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
-        if s["outcome"] == "would_refuse":
-            item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
-            key = f"would_refuse:{s['node_id']}:{day}:{cause}"
-        elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
-            item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
-            key = f"dangerous:{s['node_id']}:{day}:{why}"
-        elif s["outcome"] == "refused":
-            # an agent retrying the same refused call is one item; a different
-            # reason (sending .env out vs a command from a web page) is another,
-            # and so is a send to a different destination: a reply refused to the
-            # customer and an export refused to a stranger's address were one
-            # "send_email ×6", the attack hidden among the false positives
-            dest = s.get("dest") or ""
-            key = f"refused:{s['node_id']}:{s['tool']}:{day}:{cause}" + (f":{dest}" if dest else "")
-            cause_key, cause_words = cause_of(s["reason"])
-            item = {**base, "kind": "refused", "what": s["tool"], "reason": s["reason"],
-                    "cause": cause_key, "cause_words": cause_words,
-                    "target": s.get("target") or {},
-                    "origin": origin_of(s["reason"], s["from_outside"])}
-        else:
+        found = call_item(s)
+        if found is None:
             continue
+        key, item = found
         # muted by the call itself, before it joins a group
         if muted(item, mutes):
             continue

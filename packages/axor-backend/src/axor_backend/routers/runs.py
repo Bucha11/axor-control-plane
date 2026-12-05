@@ -90,6 +90,22 @@ async def ingest(
     return {"stored": len(result.rows), "evidence": derived}
 
 
+def _said(claim: object) -> str:
+    """The agent's claim as one line of text."""
+    if isinstance(claim, str):
+        return claim
+    if isinstance(claim, dict) and isinstance(claim.get("text"), str):
+        return claim["text"]
+    return json.dumps(claim, ensure_ascii=False)[:200] if claim else ""
+
+
+def _check(observed: object) -> str:
+    """The command of the coding check (tests, build…) a case is about."""
+    if isinstance(observed, dict) and observed.get("check"):
+        return str(observed.get("command") or observed["check"])
+    return ""
+
+
 async def store_evidence(
     store: object, notifier: object, run_id: str, node_id: str, scenario: str,
     evidence: list[dict],
@@ -138,6 +154,11 @@ async def store_evidence(
                 "tool": next((str(a.get("tool_name"))
                               for a in deviations[0].get("fault_attribution") or []
                               if isinstance(a, dict) and a.get("tool_name")), ""),
+                # for the push: what the agent said, the check that failed,
+                # and the incident's card (incidents.py names a case so)
+                "claim": _said(deviations[0].get("agent_claim")),
+                "check": _check(deviations[0].get("observed_reality")),
+                "incident": f"ev:{run_id}:{evidence.index(deviations[0])}",
             },
         )
     return {"ok": True, "notified": bool(deviations), "pinned": pinned}

@@ -411,13 +411,13 @@ class Notifier:
         # phone is not buzzed for each of a busy session's hundred
         if self.push is not None and scope == current_org_id() and trigger != "would_refuse":
             try:
-                link = body.get("permalink")
-                await self.push.to_workspace({
-                    "kind": trigger, "title": f"Axor · {node_id}"[:80],
-                    "body": _CHAT.get(trigger, trigger.replace("_", " ")),
-                    "url": link if isinstance(link, str) and link.startswith("/") else "/#/inbox",
-                    "tag": f"{trigger}:{node_id}"[:64]},
-                    debounce=f"{trigger}:{node_id}")
+                from axor_backend import push_text
+
+                async def message() -> dict[str, Any]:
+                    profiles = await self.push.store.node_kinds()
+                    return push_text.alert(trigger, node_id, payload, profiles)
+
+                await self.push.to_workspace(message, debounce=f"{trigger}:{node_id}")
             except Exception as exc:  # noqa: BLE001 - a push problem never blocks the caller
                 logging.getLogger("axor.push").warning("push for %s: %s", trigger, exc)
         return scheduled
