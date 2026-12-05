@@ -38,7 +38,7 @@ function settingsOf(m: Machine): Required<MachineAccountSettings> {
   return { accounts: s.accounts ?? {}, defaults: s.defaults ?? {}, folders: s.folders ?? [] };
 }
 
-function MachineCard({ machine }: { machine: Machine }) {
+export function MachineCard({ machine }: { machine: Machine }) {
   const qc = useQueryClient();
   const saved = useMemo(() => settingsOf(machine), [machine]);
   const [draft, setDraft] = useState(saved);

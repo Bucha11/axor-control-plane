@@ -543,6 +543,12 @@ async def heartbeat(body: dict, request: Request) -> dict:
         # A machine id is one person's: another's key must not take it over
         # and, with it, the jobs queued for it.
         raise HTTPException(409, "this machine id is registered to someone else")
+    p = getattr(request.state, "principal", None)
+    if held is not None and is_team(owner) and p is not None and p.kind != "master" \
+            and held["key_id"] != p.key_id:
+        # every runner's key is the team's: one runner never reports as another
+        # (nor swaps the key that runner's secrets are sealed to)
+        raise HTTPException(409, "this machine id is registered to another runner")
     agents = [a for a in body.get("agents") or [] if a in AGENTS]
     jobs = body.get("jobs")
     jobs = [k for k in jobs if k in KINDS] if isinstance(jobs, list) else None
@@ -558,7 +564,6 @@ async def heartbeat(body: dict, request: Request) -> dict:
     running = body.get("sessions")
     running = min(running, 1000) if isinstance(running, int) and not isinstance(running, bool) \
         and running >= 0 else None
-    p = getattr(request.state, "principal", None)
     now = _now()
     kept = await store.upsert_machine(
         machine_id, owner=owner, key_id=getattr(p, "key_id", "") or "",
@@ -571,6 +576,11 @@ async def heartbeat(body: dict, request: Request) -> dict:
     if held is not None and held["quiet_ts"]:
         # back after its owner was told it went quiet: said in the app, not pushed
         await store.mark_machine_back(machine_id, _iso(now))
+    if is_team(owner):
+        # the key a team runner's secrets are sealed to (routers/runners_api)
+        from axor_backend.routers.runners_api import note_seal_key
+
+        await note_seal_key(store, machine_id, body.get("seal_key"))
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}
@@ -580,6 +590,12 @@ async def _own_machine(request: Request, machine_id: str) -> tuple[dict[str, Any
     owner = await _owner(request)
     machine = await request.app.state.store.get_machine(machine_id)
     if machine is None or machine["owner"] != owner:
+        raise HTTPException(404, "no such machine for this key — send a heartbeat first")
+    p = getattr(request.state, "principal", None)
+    if is_team(owner) and p is not None and p.kind != "master" \
+            and p.key_id != machine["key_id"]:
+        # every runner's key is the team's: one runner never takes another's jobs
+        # (nor the secrets issued with them)
         raise HTTPException(404, "no such machine for this key — send a heartbeat first")
     return machine, owner
 
@@ -594,7 +610,9 @@ async def machine_jobs(machine_id: str, request: Request) -> dict:
     # which account a job's agents run under is its folder's, as the owner set
     # it now: the laptop picks it, as it alone knows a new folder's path
     rules = _account_rules(machine)
-    return {"jobs": [{**_view(j), "account_rules": rules}
+    # a team runner's job runs in a clean environment (axor-wrap: axor_wrap.issued)
+    runner = {"runner": True} if is_team(owner) else {}
+    return {"jobs": [{**_view(j), "account_rules": rules, **runner}
                      for j in reversed(jobs) if j["kind"] in kinds]}   # oldest first
 
 
@@ -607,7 +625,10 @@ def _account_rules(machine: dict[str, Any]) -> dict[str, Any]:
 
 @router.post("/v1/machines/{machine_id}/jobs/{job_id}/claim")
 async def claim(machine_id: str, job_id: str, request: Request) -> dict:
-    _, owner = await _own_machine(request, machine_id)
+    """The job, now this machine's. A team runner's comes with its secrets,
+    still sealed to the runner (routers/runners_api.issue_secrets): issued as
+    the job starts, to the runner that took it, and to nobody else."""
+    machine, owner = await _own_machine(request, machine_id)
     store = request.app.state.store
     now = _now()
     ok = await store.claim_machine_job(
@@ -615,7 +636,13 @@ async def claim(machine_id: str, job_id: str, request: Request) -> dict:
         lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now))
     if not ok:
         raise HTTPException(409, "this job is not waiting for this machine")
-    return _view(await store.get_machine_job(job_id))
+    job = _view(await store.get_machine_job(job_id))
+    if is_team(owner):
+        from axor_backend.routers.runners_api import issue_secrets
+
+        return {**job, "runner": True,
+                "secrets": await issue_secrets(store, request, machine, job_id)}
+    return job
 
 
 @router.post("/v1/machines/{machine_id}/jobs/{job_id}/progress")
@@ -703,10 +730,15 @@ async def list_machines(request: Request) -> dict:
 
 @router.put("/v1/machine-accounts/{machine_id}")
 async def set_account_settings(machine_id: str, body: dict, request: Request) -> dict:
-    """The owner's names, colours, default and folders for a machine's accounts."""
+    """The owner's names, colours, default and folders for a machine's accounts
+    — a team runner's are its admins' (which Claude account its jobs use)."""
+    from axor_backend import permissions
+
     store = request.app.state.store
     machine = await store.get_machine(_plain_id(machine_id, "machine_id"))
-    if machine is None or machine["owner"] != await _owner(request):
+    if machine is not None and is_team(machine["owner"]):
+        permissions.require_admin(getattr(request.state, "principal", None))
+    elif machine is None or machine["owner"] != await _owner(request):
         raise HTTPException(404, "no such machine of yours")
     value = account_settings(body, machine)
     await store.set_machine_account_settings(machine_id, value)

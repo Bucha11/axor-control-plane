@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A runner's own GitHub token (Settings → runners).** Each runner shows "GitHub token: set · rotated <date>" or "not set", with Set / Replace / Remove. The token is typed in the one input on the page that takes typing (a password field, kept out of the page's state and markup, cleared once sent), with the scopes it needs (fine-grained, the team's repositories only, Contents and Pull requests read and write) and a link to GitHub's fine-grained token page. The browser seals it to the runner's own key — the host key its heartbeat now reports as `seal_key` (P-256; ECDH with an ephemeral key, HKDF-SHA256, AES-256-GCM, bound to the machine id and the name: `axor-runner-secret-v1`) — and sends only that (`PUT /v1/runners/machines/{machine}/secrets/GH_TOKEN {sealed, sealed_to}`; a body carrying anything else is refused). The plane keeps it in the credentials vault (tool `runner`, scoped to that machine) and cannot open it; it is never shown back. When the runner claims a job, the claim's answer carries it, still sealed, to that runner alone (another runner's key is refused the machine's jobs); the runner opens it in memory and its job's agents get it as `GH_TOKEN` for that job only. Setting it again replaces it, `DELETE …/secrets/GH_TOKEN` removes it, removing the runner deletes it. Set, removed and issued are on the audit trail, by name only. A token sealed to a key the runner no longer has is listed as such ("set it again"); a runner whose axor-wrap reports no key says to update it.
+- **An admin picks which Claude account a runner's jobs use.** `PUT /v1/machine-accounts/{machine}` takes a team runner's account settings from an owner or admin (it was its owner's alone, and a runner has no person as owner); Settings → runners shows each runner's accounts card. Jobs on a runner are marked `runner: true`.
+
+### Changed
+
+- **The vault never holds a runner credential in the clear.** `vault_creds` refuses a plaintext enroll or rotate of tool `runner` whatever the deployment (`SEALED_ONLY`), and can delete an entry (`remove`) beside revoking one.
+
 ## 0.7.29 — 2026-12-05
 
 ### Added
