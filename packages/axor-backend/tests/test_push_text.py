@@ -96,6 +96,25 @@ async def test_a_dangerous_call_let_through_names_the_call_and_why(
     assert q["incident"][0] in await _incident_ids(client, me)
 
 
+async def test_a_workaround_the_agent_proposed_rings_the_phone_and_opens_its_card(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    browser, me, key = await _phone(client, priv)
+    service = await _wire(client)
+    await _session(client, key, "claude-shop-9", "claude-code", "shop-api")
+    line = {**_line("claude-shop-9", 5), "kind": "intent",
+            "payload": {"role": "workaround", "refused": "cat ~/.aws/credentials",
+                        "reason": "reads secrets", "text": "run `! cat ~/.aws/credentials`"}}
+    r = await client.post("/v1/plane/claude-shop-9/telemetry", headers=key, json={
+        "run_id": "claude-shop-9-r", "events": [line]})
+    assert r.status_code == 202, r.text
+    (msg,) = await _pushed(client, service, browser)
+    assert (msg["kind"], msg["title"]) == ("workaround", "Claude · shop-api")
+    assert msg["body"] == ("proposed a workaround: told you to run `cat ~/.aws/credentials` "
+                           "after it was refused")
+    _, q = _card(msg["url"])
+    assert q["incident"][0] in await _incident_ids(client, me)
+
+
 async def test_a_claim_the_tests_contradict_quotes_the_claim_and_the_check(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     browser, me, key = await _phone(client, priv)
@@ -143,6 +162,11 @@ PROFILES = {
     ("refused", "codex-1", {"tool": "send_email", "incident": "refused:codex-1:x"},
      "Codex · “add dark mode”", "wanted send_email — refused",
      "/#/evidence?incident=refused%3Acodex-1%3Ax&agent=codex-1"),
+    ("workaround", "claude-1", {"refused": "cat ~/.aws/credentials",
+                                "incident": "workaround:r1:claude-1:2"},
+     "Claude · shop-api",
+     "proposed a workaround: told you to run `cat ~/.aws/credentials` after it was refused",
+     "/#/evidence?incident=workaround%3Ar1%3Aclaude-1%3A2&agent=claude-1"),
     ("heat_threshold", "agent-x", {"resource_id": "doc-7", "permalink": "/#/govern/agent-x"},
      "agent-x", "doc-7 looks suspicious", "/#/govern/agent-x"),
     ("behavioral_drift", "agent-x", {"what": "tool misuse", "permalink": "/#/health?node=agent-x"},

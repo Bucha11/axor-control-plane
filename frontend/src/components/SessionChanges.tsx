@@ -2,12 +2,16 @@
 // files with lines added and removed, each file's diff folded until opened, a
 // "Viewed" box per file (kept on this device for that file's content: a file
 // that changes again is unviewed), and — for a device with control rights — a
-// commit, then a pull request. Everything goes sealed to the laptop and back
-// (`changes`, `commit`, `pr` in axor-wrap's host); the plane sees none of it.
+// commit, a new branch, then a pull request. When git says no, the sentence and
+// the way out: set who commits on the laptop, pull first, make a branch, or the
+// command to run there. Everything goes sealed to the laptop and back
+// (`changes`, `commit`, `pr`, `git_identity`, `branch`, `pull` in axor-wrap's
+// host); the plane sees none of it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw } from "lucide-react";
 import type { RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteSession } from "../api";
 import { onRemoteFrame, type SentCommand } from "../remoteStore";
+import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { Counts, lineColor } from "./TreeChanges";
 
@@ -26,6 +30,21 @@ function hashOf(f: RemoteChangedFile): string {
 }
 
 const viewedKey = (machineId: string, session: string) => `axor.changes.viewed:${machineId}/${session}`;
+
+/** The new branch's name, from the session's topic: `axor/fix-the-login-redirect`. */
+export function branchFor(topic: string | undefined, id: string): string {
+  const slug = (topic ?? "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+  return `axor/${slug || id.replace(/[^A-Za-z0-9]+/g, "-").slice(-12) || "changes"}`;
+}
+
+/** A name to offer for git, from the account's email: ann.lee@… → Ann Lee. */
+function nameFrom(email: string): string {
+  return email.split("@")[0].split(/[._-]+/).filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1)).join(" ");
+}
+
+type Act = RemoteActFrame["act"];
 
 function loadViewed(key: string): Record<string, string> {
   try { return JSON.parse(localStorage.getItem(key) || "{}") as Record<string, string>; } catch { return {}; }
@@ -106,9 +125,14 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const key = viewedKey(machineId, session.id);
   const [viewed, setViewed] = useState<Record<string, string>>(() => loadViewed(key));
   const [message, setMessage] = useState(session.topic ?? "");
-  const [acting, setActing] = useState<"commit" | "pr" | null>(null);
+  const [acting, setActing] = useState<Act | null>(null);
   const [act, setAct] = useState<RemoteActFrame | null>(null);
   const [committed, setCommitted] = useState(false);
+  const account = useApp((s) => s.identityEmail);
+  const [who, setWho] = useState(() => ({ name: nameFrom(account || ""), email: account || "" }));
+  const [copied, setCopied] = useState(false);
+  // the commit git refused for want of an identity: made again once it is set
+  const lastCommit = useRef<RemoteInnerCommand | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -132,15 +156,25 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
     });
   };
 
-  const run = async (cmd: RemoteInnerCommand & { type: "commit" | "pr" }) => {
+  const run = async (cmd: RemoteInnerCommand & { type: Act }): Promise<RemoteActFrame> => {
     setActing(cmd.type);
     setAct(null);
+    setCopied(false);
+    if (cmd.type === "commit") lastCommit.current = cmd;
     const got = await ask<RemoteActFrame>(cmd, ACT_MS);
     setActing(null);
     const frame: RemoteActFrame = "type" in got ? got
       : { type: "act", act: cmd.type, session: session.id, ok: false, text: got.error };
     setAct(frame);
-    if (frame.act === "commit" && frame.ok) { setCommitted(true); void refresh(); }
+    if (frame.act === "commit" && frame.ok) setCommitted(true);
+    // the header (branch, ahead / behind, last commit) after every act
+    void refresh();
+    return frame;
+  };
+
+  const setIdentity = async () => {
+    const done = await run({ type: "git_identity", session: session.id, name: who.name.trim(), email: who.email.trim() });
+    if (done.ok && lastCommit.current) await run(lastCommit.current as RemoteInnerCommand & { type: Act });
   };
 
   const files = data?.files ?? [];
@@ -149,6 +183,8 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const seen = files.filter((f) => viewed[f.path] === hashOf(f)).length;
   const onBranch = !!data?.base && data.base !== "HEAD" && data.base !== "no commits yet";
   const firstLine = message.trim().split("\n")[0];
+  const newBranch = branchFor(session.topic, session.id);
+  const code = act && !act.ok ? act.code : undefined;
 
   return (
     <div data-testid="session-changes" className="axor-scroll"
@@ -161,6 +197,11 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
             {data.branch || "detached HEAD"}{data.base && data.base !== "HEAD" ? ` vs ${data.base}` : " · not committed"}
           </span>
         )}
+        {data?.repo && data.ahead != null && (
+          <span data-testid="changes-ahead" title={`against ${data.upstream ?? ""}`} style={{ ...small, color: C.mut }}>
+            ↑{data.ahead} ↓{data.behind ?? 0}
+          </span>
+        )}
         <span style={{ flex: 1 }} />
         <button data-testid="changes-refresh" onClick={() => void refresh()} disabled={busy} title="read the changes again"
           style={btn({ padding: "3px 8px", fontSize: 11 })}>
@@ -168,6 +209,11 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
         </button>
       </div>
 
+      {data?.repo && data.last_commit && (
+        <div data-testid="changes-last-commit" style={{ ...small }}>
+          last commit {data.last_commit.sha} · {data.last_commit.subject}
+        </div>
+      )}
       {error && <div role="alert" data-testid="changes-error" style={{ ...small, color: C.red }}>{error}</div>}
       {!data && busy && !error && (
         <span className="flex items-center gap-2" style={{ ...small, color: C.mut }}>
@@ -210,6 +256,12 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
                 opacity: acting || !message.trim() || files.length === 0 ? 0.4 : 1 })}>
               {acting === "commit" && <Loader2 size={12} className="animate-spin" />} Commit
             </button>
+            <button data-testid="changes-new-branch" disabled={!!acting} title={`git switch -c ${newBranch}`}
+              onClick={() => void run({ type: "branch", session: session.id, name: newBranch })}
+              style={btn({ color: C.text, padding: "5px 12px", opacity: acting ? 0.4 : 1, maxWidth: "100%" })}>
+              {acting === "branch" && <Loader2 size={12} className="animate-spin" />}
+              New branch <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, overflowWrap: "anywhere" }}>{newBranch}</span>
+            </button>
             {(committed || onBranch) && (
               <button data-testid="changes-pr" disabled={!!acting}
                 onClick={() => void run({ type: "pr", session: session.id,
@@ -228,6 +280,39 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
                   style={{ color: C.steel }}>{act.url}</a></>
               )}
             </div>
+          )}
+          {code === "no_identity" && (
+            // the one place the phone types for git: who commits on that laptop
+            <div data-testid="changes-identity" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {(["name", "email"] as const).map((k) => (
+                <input key={k} data-testid={`changes-identity-${k}`} aria-label={k === "name" ? "your name for git" : "your email for git"}
+                  value={who[k]} onChange={(e) => setWho({ ...who, [k]: e.target.value })}
+                  type={k === "email" ? "email" : "text"} placeholder={k === "name" ? "name" : "email"} maxLength={k === "name" ? 100 : 254}
+                  style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+                    fontFamily: MONO, fontSize: 12, padding: "6px 8px", width: "100%", boxSizing: "border-box" }} />
+              ))}
+              <button data-testid="changes-identity-set" disabled={!!acting || !who.name.trim() || !who.email.trim()}
+                onClick={() => void setIdentity()}
+                style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px", alignSelf: "flex-start",
+                  opacity: acting || !who.name.trim() || !who.email.trim() ? 0.4 : 1 })}>
+                Set it on the laptop and commit
+              </button>
+              <span style={{ ...small }}>sets git config --global user.name and user.email there</span>
+            </div>
+          )}
+          {code === "behind" && (
+            <button data-testid="changes-pull" disabled={!!acting} title="git pull --rebase"
+              onClick={() => void run({ type: "pull", session: session.id })}
+              style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px", alignSelf: "flex-start" })}>
+              Pull first (git pull --rebase)
+            </button>
+          )}
+          {act && !act.ok && act.copy && (
+            <button data-testid="changes-copy" title="copy the command to run on the laptop"
+              onClick={() => { void navigator.clipboard?.writeText(act.copy!).then(() => setCopied(true), () => undefined); }}
+              style={btn({ padding: "4px 10px", fontSize: 11, alignSelf: "flex-start" })}>
+              <Copy size={12} /> {copied ? "copied" : act.copy}
+            </button>
           )}
         </div>
       ) : (

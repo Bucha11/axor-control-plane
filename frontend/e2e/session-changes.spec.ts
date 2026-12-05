@@ -105,8 +105,9 @@ async function waitFor(plane: Plane, type: string, from = 0) {
   return (await sentOf(plane, type, from))[0];
 }
 
-/** The session open on its Changes tab, answered with `files`. */
-async function openChanges(page: Page, plane: Plane, files: unknown[]) {
+/** The session open on its Changes tab, answered with `files` (and `head`: the
+ *  answer's other fields — the branch, its header). */
+async function openChanges(page: Page, plane: Plane, files: unknown[], head: Record<string, unknown> = {}) {
   await page.goto(`/#/sessions`);
   await waitFor(plane, "sync");
   plane.feed.push(await sealed({ type: "sessions", sessions: [S1], terminals: ["tmux"] }));
@@ -116,7 +117,14 @@ async function openChanges(page: Page, plane: Plane, files: unknown[]) {
   const ask = await waitFor(plane, "changes", from);
   expect(ask).toMatchObject({ type: "changes", session: "s1" });
   plane.feed.push(await sealed({ type: "changes", session: "s1", id: ask.id, ok: true, repo: true,
-    branch: "fix-login", base: "main", files, truncated: false, note: "" }));
+    branch: "fix-login", base: "main", files, truncated: false, note: "", ...head }));
+}
+
+/** Answer the next `changes` the panel asks after `from`. */
+async function answerChanges(plane: Plane, from: number, head: Record<string, unknown>) {
+  const ask = await waitFor(plane, "changes", from);
+  plane.feed.push(await sealed({ type: "changes", session: "s1", id: ask.id, ok: true, repo: true,
+    branch: "fix-login", base: "main", files: FILES, truncated: false, note: "", ...head }));
 }
 
 const fits = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth);
@@ -198,6 +206,105 @@ test.describe("a session's changes on a phone", () => {
     for (const b of plane.sent) expect(b.type).toBe("sealed");
   });
 
+  test("git doesn't know who you are: set it from the phone, and the commit goes through", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openChanges(page, plane, FILES);
+    await expect(page.getByTestId("changes-identity")).toHaveCount(0);
+
+    let from = plane.sent.length;
+    await page.getByTestId("changes-commit").click();
+    const commit = await waitFor(plane, "commit", from);
+    plane.feed.push(await sealed({ type: "act", act: "commit", session: "s1", id: commit.id, ok: false,
+      code: "no_identity", text: "Git doesn't know who you are on this laptop — set it?" }));
+    await expect(page.getByTestId("changes-act")).toHaveText("Git doesn't know who you are on this laptop — set it?");
+    await expect(page.getByTestId("changes-identity")).toBeVisible();
+    await page.getByTestId("changes-identity-name").fill("Ann Lee");
+    await page.getByTestId("changes-identity-email").fill("ann@example.com");
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+    if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/changes-identity-390.png` });
+
+    from = plane.sent.length;
+    await page.getByTestId("changes-identity-set").click();
+    const identity = await waitFor(plane, "git_identity", from);
+    expect(identity).toMatchObject({ type: "git_identity", session: "s1", name: "Ann Lee", email: "ann@example.com" });
+    from = plane.sent.length;
+    plane.feed.push(await sealed({ type: "act", act: "git_identity", session: "s1", id: identity.id, ok: true,
+      text: "Git now knows you as Ann Lee <ann@example.com> on this laptop" }));
+    // then the same commit again, by itself
+    const again = await waitFor(plane, "commit", from);
+    expect(again).toMatchObject({ type: "commit", session: "s1", message: "Fix the login redirect" });
+    expect(again.id).not.toBe(commit.id);
+    plane.feed.push(await sealed({ type: "act", act: "commit", session: "s1", id: again.id, ok: true,
+      sha: "1a2b3c4", branch: "fix-login", text: "Committed 1a2b3c4 on fix-login: Fix the login redirect" }));
+    await expect(page.getByTestId("changes-act")).toHaveText("Committed 1a2b3c4 on fix-login: Fix the login redirect");
+    await expect(page.getByTestId("changes-identity")).toHaveCount(0);
+  });
+
+  test("on the default branch: New branch from the topic, then Open PR", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openChanges(page, plane, FILES, { branch: "main", base: "HEAD" });
+    await expect(page.getByTestId("changes-branch")).toHaveText("main · not committed");
+    await expect(page.getByTestId("changes-pr")).toHaveCount(0);
+    await expect(page.getByTestId("changes-new-branch")).toContainText("axor/fix-the-login-redirect");
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+
+    let from = plane.sent.length;
+    await page.getByTestId("changes-new-branch").click();
+    const branch = await waitFor(plane, "branch", from);
+    expect(branch).toMatchObject({ type: "branch", session: "s1", name: "axor/fix-the-login-redirect" });
+    from = plane.sent.length;
+    plane.feed.push(await sealed({ type: "act", act: "branch", session: "s1", id: branch.id, ok: true,
+      branch: "axor/fix-the-login-redirect", text: "Switched to a new branch axor/fix-the-login-redirect" }));
+    await expect(page.getByTestId("changes-act")).toHaveText("Switched to a new branch axor/fix-the-login-redirect");
+    await answerChanges(plane, from, { branch: "axor/fix-the-login-redirect", base: "main" });
+    await expect(page.getByTestId("changes-branch")).toHaveText("axor/fix-the-login-redirect vs main");
+    await expect(page.getByTestId("changes-pr")).toBeEnabled();
+
+    // the remote has newer commits: pull first; gh not signed in: the command to copy
+    from = plane.sent.length;
+    await page.getByTestId("changes-pr").click();
+    const pr = await waitFor(plane, "pr", from);
+    plane.feed.push(await sealed({ type: "act", act: "pr", session: "s1", id: pr.id, ok: false, code: "behind",
+      text: "the remote has newer commits — pull first?" }));
+    from = plane.sent.length;
+    await page.getByTestId("changes-pull").click();
+    const pull = await waitFor(plane, "pull", from);
+    expect(pull).toMatchObject({ type: "pull", session: "s1" });
+    plane.feed.push(await sealed({ type: "act", act: "pull", session: "s1", id: pull.id, ok: true,
+      text: "Pulled the remote's commits into axor/fix-the-login-redirect" }));
+    await expect(page.getByTestId("changes-pull")).toHaveCount(0);
+    from = plane.sent.length;
+    await page.getByTestId("changes-pr").click();
+    const pr2 = await waitFor(plane, "pr", from);
+    plane.feed.push(await sealed({ type: "act", act: "pr", session: "s1", id: pr2.id, ok: false, code: "gh_auth",
+      copy: "gh auth login", text: "gh isn't signed in on this laptop: run `gh auth login` there" }));
+    await expect(page.getByTestId("changes-copy")).toHaveText("gh auth login");
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+  });
+
+  test("the header — ahead, behind, last commit — is read again after a commit", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openChanges(page, plane, FILES, { ahead: 0, behind: 2, upstream: "origin/fix-login",
+      last_commit: { sha: "aaa1111", subject: "first" } });
+    await expect(page.getByTestId("changes-ahead")).toHaveText("↑0 ↓2");
+    await expect(page.getByTestId("changes-last-commit")).toHaveText("last commit aaa1111 · first");
+
+    let from = plane.sent.length;
+    await page.getByTestId("changes-commit").click();
+    const commit = await waitFor(plane, "commit", from);
+    from = plane.sent.length;
+    plane.feed.push(await sealed({ type: "act", act: "commit", session: "s1", id: commit.id, ok: true,
+      sha: "bbb2222", branch: "fix-login", text: "Committed bbb2222 on fix-login: Fix the login redirect" }));
+    await answerChanges(plane, from, { ahead: 1, behind: 2, upstream: "origin/fix-login", files: [],
+      last_commit: { sha: "bbb2222", subject: "Fix the login redirect" } });
+    await expect(page.getByTestId("changes-ahead")).toHaveText("↑1 ↓2");
+    await expect(page.getByTestId("changes-last-commit")).toHaveText("last commit bbb2222 · Fix the login redirect");
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+  });
+
   test("a view-only device reads the changes but is offered no commit or PR", async ({ page }) => {
     const plane = await mockPlane(page, "view");
     await storeKeys(page);
@@ -207,6 +314,7 @@ test.describe("a session's changes on a phone", () => {
     await expect(page.getByTestId("changes-commit")).toHaveCount(0);
     await expect(page.getByTestId("changes-pr")).toHaveCount(0);
     await expect(page.getByTestId("changes-message")).toHaveCount(0);
+    await expect(page.getByTestId("changes-new-branch")).toHaveCount(0);
   });
 
   test("a folder that is not a repository says so", async ({ page }) => {

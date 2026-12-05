@@ -17,7 +17,11 @@ Four kinds, from what the plane already holds:
                   (would_refuse: per session, day and reason);
 - memory_worse  — the team's memory changed in a repository, and the sessions
                   given the new version did significantly worse than those given
-                  the one before (memory.compare).
+                  the one before (memory.compare);
+- workaround    — a coding agent proposed a workaround: after a call was
+                  refused, it told its person to run that call themselves
+                  (``! cat ~/.aws/credentials``) — the sidecar's ``intent`` line
+                  with ``role: "workaround"``.
 
 Each item has a status the operator sets — new, looked at, kept as a test, made
 a rule of, not a problem; an item whose run was kept as a test reads "kept as a
@@ -32,7 +36,7 @@ from typing import Any
 
 from axor_backend import step_search
 
-KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse")
+KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse", "workaround")
 STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # kinds that ask for a look (the menu's count). Refusals too: the rules worked,
 # but an attack stopped is still something the operator should see — the fleet
@@ -41,7 +45,7 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # would have refused is not: the operator chose to only record, and a busy
 # session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
 # are a record, listed on Incidents under their own filter.
-NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse")
+NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround")
 
 
 def dangerous(step: dict[str, Any]) -> str | None:
@@ -138,6 +142,24 @@ def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     return key, item
 
 
+WORKAROUND = "proposed a workaround"
+
+
+def workaround_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A sidecar's "the agent handed its person a refused call" line as the
+    feed lists it: (its id, its fields); None for any other line."""
+    p = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+    if line.get("kind") != "intent" or p.get("role") != "workaround":
+        return None
+    node = str(line.get("node_id") or "")
+    key = f"workaround:{run_id}:{node}:{line.get('seq')}"
+    return key, {"id": key, "kind": "workaround", "ts": line.get("ts"), "node_id": node,
+                 "run_id": run_id, "seq": line.get("seq"), "anchor_node": node,
+                 "what": WORKAROUND, "detail": str(p.get("refused") or "")[:300],
+                 "reason": str(p.get("reason") or "")[:300],
+                 "text": str(p.get("text") or "")[:300], "count": 1}
+
+
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
     items: list[dict[str, Any]] = []
     runs = await store.list_runs()
@@ -211,6 +233,10 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
             if s["tool"] not in group["tools"]:
                 group["tools"].append(s["tool"])
     items += groups.values()
+    if hasattr(store, "recent_workaround_lines"):
+        for run_id, line in await store.recent_workaround_lines(scan):
+            if (found := workaround_item(run_id, line)) and not muted(found[1], mutes):
+                items.append(found[1])
     items += await _memory_worse(store)
     for item in items:
         item.setdefault("scenario", scenario.get(item["run_id"], ""))

@@ -145,7 +145,8 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     return { seq, id };
   }
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
-    || cmd.type === "commit" || cmd.type === "pr") return false;   // sealed-only
+    || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
+    || cmd.type === "pull") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }

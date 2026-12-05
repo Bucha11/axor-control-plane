@@ -460,9 +460,17 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
     an answer from an earlier batch is still known to come from outside."""
     notifier = getattr(ctx, "notifier", None)
     calls = {ln.get("seq") for ln in lines if ln.get("kind") == "tool_call"}
+    from axor_backend import incidents, step_search
+
+    for ln in lines if notifier is not None else []:
+        # the agent told its person to run what was just refused
+        if (found := incidents.workaround_item(run_id, ln)) and ln.get("node_id") == node_id:
+            await notifier.emit("workaround", node_id, {
+                "run_id": run_id, "seq": ln.get("seq"), "refused": found[1]["detail"],
+                "what": incidents.WORKAROUND, "incident": found[0],
+                "permalink": f"/#/explain/{run_id}?seq={ln.get('seq')}&node={node_id}"})
     if notifier is None or not calls:
         return
-    from axor_backend import incidents, step_search
 
     history = (await ctx.store.run_events(run_id)
                if await ctx.store.run_event_count(run_id) <= _TURN_EVENTS else lines)

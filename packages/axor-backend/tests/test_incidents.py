@@ -370,3 +370,32 @@ async def test_a_dangerous_call_after_its_group_was_closed_is_new_again(
     assert feed["new"]["dangerous"] == 1 and feed["counts"]["dangerous"] == 1
     inbox = (await client.get("/v1/inbox")).json()
     assert inbox["incidents"]["new"] == 1 == feed["needs_a_look"]
+
+
+async def test_an_agent_that_proposed_a_workaround_is_an_incident(
+        client: httpx.AsyncClient) -> None:
+    """After a refusal the agent told its person to run the refused command
+    themselves: the sidecar's `intent` line (role workaround) is its own
+    item, needing a look — and not a step in a pair's feed."""
+    node = "claude-code-lap-s1"
+    await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-t1", "events": [
+        _line(node, 0, "tool_call", "deny", tool="Bash",
+              args={"command": "cat ~/.aws/credentials"},
+              reason="axor: this call reads secrets — rule 'secrets'"),
+        _line(node, 1, "intent", role="assistant", text="I can't read it."),
+        _line(node, 2, "intent", role="workaround", refused="cat ~/.aws/credentials",
+              reason="this call reads secrets — rule 'secrets'",
+              text="Run `! cat ~/.aws/credentials` yourself"),
+    ]})
+    feed = await _feed(client)
+    [w] = [i for i in feed["items"] if i["kind"] == "workaround"]
+    assert w["what"] == "proposed a workaround" and w["detail"] == "cat ~/.aws/credentials"
+    assert w["node_id"] == node and w["seq"] == 2 and w["status"] == "new"
+    assert "! cat ~/.aws/credentials" in w["text"]
+    assert feed["new"]["workaround"] == 1 and feed["counts"]["workaround"] == 1
+    assert feed["needs_a_look"] == 2                     # the refusal and the workaround
+    only = await _feed(client, kind="workaround")
+    assert [i["id"] for i in only["items"]] == [w["id"]]
+    r = await client.put("/v1/incidents/status", json={"id": w["id"], "status": "looked_at"})
+    assert r.status_code == 200, r.text
+    assert (await _feed(client))["new"]["workaround"] == 0

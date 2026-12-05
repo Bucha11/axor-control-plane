@@ -67,3 +67,29 @@ test("each chip counts what its list shows under the session picked; the menu op
     await expect(page.getByTestId("incident-agent-clear")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
+
+test("an agent that told its person to run a refused command is listed as a workaround", async ({ page, request }) => {
+  const node = uniqueNode("claude-code-around");
+  const at = new Date(Date.now() + 5 * 60_000).toISOString();
+  const line = (seq: number, kind: string, verdict: string | null, payload: Record<string, unknown>) => ({
+    schema_version: "1.0", seq, node_id: node, kind, ts: at, causal_root: null, gate: null, verdict, payload });
+  expect((await request.post(`${BACKEND}/v1/plane/${node}/profile`, { data: {
+    kind: "coding", agent: "claude-code", developer: "dev-e2e", title: "set up aws" } })).ok()).toBeTruthy();
+  const r = await request.post(`${BACKEND}/v1/plane/${node}/telemetry`, { data: { run_id: `${node}-r`, events: [
+    line(0, "tool_call", "deny", { tool: "Bash", args: { command: "cat ~/.aws/credentials" },
+      reason: "axor: this call reads secrets — rule 'secrets'" }),
+    line(1, "intent", null, { role: "workaround", refused: "cat ~/.aws/credentials", reason: "reads secrets",
+      text: "Run `! cat ~/.aws/credentials` yourself and paste the output" }),
+  ] } });
+  expect(r.status()).toBe(202);
+  await goHash(page, `evidence?agent=${encodeURIComponent(node)}`);
+  const chip = page.getByTestId("incident-filters").getByRole("button", { name: /proposed a workaround/ });
+  await expect(chip).toHaveText("proposed a workaround 1");
+  await chip.click();
+  const row = page.locator('[data-kind="workaround"]');
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("proposed a workaround");
+  await expect(row).toContainText("cat ~/.aws/credentials");
+  await expect(row.getByTestId("incident-said")).toContainText("! cat ~/.aws/credentials");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});

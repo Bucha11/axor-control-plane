@@ -381,6 +381,8 @@ def _step(event_id: int, line: dict) -> dict | None:
     if kind == "intent" and p.get("role") in ("developer", "assistant"):
         # the developer's request, and what the agent says on the way
         return {**base, "kind": "said", "role": p["role"], "text": str(p.get("text") or "")[:4000]}
+    if kind == "intent" and p.get("role") == "workaround":
+        return None   # the sidecar's record for Incidents; the words are the agent's own line
     if kind in ("task", "prompt", "intent"):
         return {**base, "kind": "task", "text": str(p.get("text") or p.get("prompt") or "")[:1000]}
     return None

@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **"Proposed a workaround" on Incidents.** A coding agent that, after a refusal, tells its person to run the refused call themselves ("run `! cat ~/.aws/credentials` yourself") is an incident of its own kind, `workaround`, needing a look: axor-wrap's sidecar reports it as an `intent` line with `role: "workaround"` (`refused`, `reason`, the agent's words), and the feed lists it with the refused call and what the agent said, under its own chip ("proposed a workaround") and in "needs a look". It pushes (`workaround` trigger, also for webhooks): "Claude · shop-api — proposed a workaround: told you to run `cat ~/.aws/credentials` after it was refused", opening its card. The line is not a step in a pair's feed (the agent's own words already are).
+- **Git from the phone, with the way out.** The session's Changes panel: when git says no, the laptop's sentence and what to do about it — "Git doesn't know who you are on this laptop — set it?" offers the account's email and a name from it (editable: the one place the phone types for git), sets `git config --global user.name/user.email` there (sealed `git_identity`, control rights) and makes the same commit again; "the remote has newer commits — pull first?" offers `git pull --rebase` (sealed `pull`; a conflict is undone on the laptop and said); "gh isn't signed in on this laptop" comes with a button that copies `gh auth login`. A **New branch** button (`axor/<the session's topic, slugged>`, sealed `branch`: `git switch -c`) is always there, and after it Open PR is. The header shows the commits ahead of and behind the upstream (`↑1 ↓2`) and the last commit, and is read again after every commit, branch, pull and PR. The laptop's audit frames take `git_identity`, `branch` and `pull` acts (`remote_git_identity`, …) besides `commit` and `pr`. Needs axor-wrap with these commands.
+
 ## 0.7.27 — 2026-12-05
 
 ### Added
