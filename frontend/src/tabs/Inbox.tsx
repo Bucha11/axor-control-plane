@@ -14,7 +14,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api, ApiError } from "../api";
-import type { Inbox as InboxData, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { useWaitingSessions, type WaitingSession } from "../remoteStore";
 import { navigate } from "../router";
@@ -101,6 +101,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
     return () => document.removeEventListener("visibilitychange", on);
   }, [qc]);
 
+  const asks = d?.asks ?? [];
   const held = d?.held_messages ?? [];
   const pairs = d?.pair_requests ?? [];
   const incidents = d?.incidents ?? { new: 0, items: [] };
@@ -109,7 +110,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
-  const empty = !waiting.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length;
+  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length;
   const loading = inbox.isPending && !waiting.length;
 
   return (
@@ -148,6 +149,15 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={section}>SESSIONS WAITING FOR YOU <Count n={waiting.length} color={C.red} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-sessions">
             {waiting.map((w) => <WaitingRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
+          </div>
+        </>
+      )}
+
+      {asks.length > 0 && (
+        <>
+          <div style={section}>REFUSED — ALLOW ONCE? <Count n={asks.length} color={C.red} /></div>
+          <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-asks">
+            {asks.map((a) => <AskRow key={a.id} a={a} />)}
           </div>
         </>
       )}
@@ -255,6 +265,26 @@ function WaitingRow({ w }: { w: WaitingSession }) {
         <span>{AGENT_LABEL[s.agent] ?? s.agent}</span>
         <ProfileChip s={s} />
         {s.last_tool && <span style={{ color: C.dim }}>· {s.last_tool}</span>}
+      </div>
+    </button>
+  );
+}
+
+function AskRow({ a }: { a: InboxAsk }) {
+  return (
+    <button data-testid={`inbox-ask-${a.id}`} onClick={() => navigate(`ask/${a.id}`)}
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer",
+        borderLeft: `3px solid ${C.red}` }}>
+      <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, overflowWrap: "anywhere",
+        overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+        {a.detail}
+      </div>
+      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5, fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <span>{AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")}</span>
+        <span style={{ color: C.dim }}>·</span>
+        <span style={{ overflowWrap: "anywhere" }}>{a.title || a.node_id}</span>
+        {a.sources.length > 0 && <span style={{ color: C.amber }}>· from {a.sources.join(", ")}</span>}
+        <span style={{ color: C.dim }}>· {when(a.ts)}</span>
       </div>
     </button>
   );

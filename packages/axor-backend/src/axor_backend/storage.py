@@ -587,6 +587,32 @@ pair_notes = Table(
     Column("told", Boolean, nullable=False, default=False),
     # an operator's signature over the note (migration 0036), JSON
     Column("signed", Text, nullable=True),
+    # the developer's "allow once" for a refused call (migration 0047), JSON
+    # {payload, operator?, sig?}: the sidecar takes it as an operator signed it
+    Column("allow", Text, nullable=True),
+)
+
+# A call a rule refused that the sidecar asked the session's developer to allow
+# once (routers/asks_api, migration 0047): the call as the sidecar names it
+# (canonical tool, the hash of its arguments, the command or path), the rule,
+# where its values came from — and the answer: asked → allowed | refused |
+# paused | told.
+coding_asks = Table(
+    "coding_asks", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("node_id", String(128), nullable=False, index=True),
+    Column("ts", String(40), nullable=False),
+    Column("tool", String(64), nullable=False),
+    Column("args_hash", String(64), nullable=False),
+    Column("detail", Text, nullable=False),
+    Column("rule", String(64), nullable=False),
+    Column("rule_what", String(255), nullable=False, server_default=""),
+    Column("sources", Text, nullable=False, server_default="[]"),
+    Column("status", String(16), nullable=False, server_default="asked"),
+    Column("answered_ts", String(40), nullable=True),
+    Column("answered_by", String(255), nullable=True),
+    Column("expires_ts", String(40), nullable=True),
 )
 
 # A skill shared for the team: the latest upload, and the version turned on
@@ -1387,13 +1413,14 @@ class Store:
     async def add_pair_note(self, token: str, node_id: str, by: str, text: str,
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
-                            signed: dict | None = None) -> int:
+                            signed: dict | None = None, allow: dict | None = None) -> int:
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
                 text=text, ts=ts, outside=outside, from_node=from_node,
                 taint=json.dumps(list(taint or [])), held=held,
-                signed=json.dumps(signed) if signed else None))
+                signed=json.dumps(signed) if signed else None,
+                allow=json.dumps(allow) if allow else None))
         return int(res.inserted_primary_key[0])
 
     @staticmethod
@@ -1420,6 +1447,59 @@ class Store:
             res = await conn.execute(update(pair_notes).where(
                 pair_notes.c.org_id == current_org_id(), pair_notes.c.id == note_id,
                 pair_notes.c.held.is_(True)).values(**values))
+        return bool(res.rowcount)
+
+    @staticmethod
+    def _ask_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
+        return {"id": r.id, "node_id": r.node_id, "ts": r.ts, "tool": r.tool,
+                "args_hash": r.args_hash, "detail": r.detail, "rule": r.rule,
+                "rule_what": r.rule_what, "sources": json.loads(r.sources or "[]"),
+                "status": r.status, "answered_ts": r.answered_ts,
+                "answered_by": r.answered_by, "expires_ts": r.expires_ts}
+
+    async def add_ask(self, node_id: str, ts: str, tool: str, args_hash: str, detail: str,
+                      rule: str, rule_what: str, sources: list[str]) -> tuple[int, bool]:
+        """``(id, new)``: one ask per call while it waits — the same call
+        refused again is the ask already open."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            open_ = (await conn.execute(select(coding_asks.c.id).where(
+                coding_asks.c.org_id == org, coding_asks.c.node_id == node_id,
+                coding_asks.c.args_hash == args_hash,
+                coding_asks.c.status == "asked"))).first()
+            if open_ is not None:
+                return int(open_.id), False
+            res = await conn.execute(insert(coding_asks).values(
+                org_id=org, node_id=node_id, ts=ts, tool=tool, args_hash=args_hash,
+                detail=detail, rule=rule, rule_what=rule_what, sources=json.dumps(sources)))
+        return int(res.inserted_primary_key[0]), True
+
+    async def ask(self, ask_id: int) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            r = (await conn.execute(select(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id))).first()
+        return self._ask_row(r) if r else None
+
+    async def open_asks(self, since_ts: str, limit: int = 100,
+                        not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
+        """Asks waiting for an answer, newest first (the Inbox)."""
+        query = select(coding_asks).where(
+            coding_asks.c.org_id == current_org_id(), coding_asks.c.status == "asked",
+            coding_asks.c.ts > since_ts)
+        if not_to:
+            query = query.where(coding_asks.c.node_id.not_in(list(not_to)))
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query.order_by(coding_asks.c.id.desc()).limit(limit))).all()
+        return [self._ask_row(r) for r in rows]
+
+    async def answer_ask(self, ask_id: int, status: str, by: str, ts: str,
+                         expires_ts: str | None = None) -> bool:
+        """The answer, once: False when it was answered already."""
+        async with self.engine.begin() as conn:
+            res = await conn.execute(update(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id,
+                coding_asks.c.status == "asked").values(
+                    status=status, answered_by=by[:255], answered_ts=ts, expires_ts=expires_ts))
         return bool(res.rowcount)
 
     async def held_notes(self, limit: int = 100,
@@ -1486,6 +1566,7 @@ class Store:
         return [{"id": r.id, "by": r.by, "text": r.text, "ts": r.ts,
                  "outside": bool(r.outside),
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
+                 **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
                      "pair": bool(r.token)} if r.from_node else {})} for r in rows]
 

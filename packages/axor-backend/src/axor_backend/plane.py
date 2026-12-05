@@ -479,7 +479,10 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
         elif step["outcome"] == "refused":
             await notifier.emit("refused", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
-                "what": step["what"], "reason": step["reason"], "permalink": link, **card})
+                "what": step["what"], "reason": step["reason"], "permalink": link, **card,
+                # its developer was asked to allow it once: their phone got
+                # the ask's push (routers/asks_api), not this one as well
+                **({"asked": True} if step.get("asked") else {})})
         elif step["outcome"] == "let_through" and (why := incidents.dangerous(step)):
             await notifier.emit("dangerous_let_through", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
