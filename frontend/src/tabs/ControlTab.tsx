@@ -1879,7 +1879,7 @@ function useBrake() {
   const canAdmin = useMay()("brake");
   const journey = useApp((s) => s.journey);
   const brake = useQuery({ queryKey: ["brake"], queryFn: api.brake, refetchInterval: 10000, retry: false });
-  // Free keeps one developer: the brake holds YOUR agents there, not a team's
+  // Free: the brake's words say "your agents" (a small team at most), not "the team's"
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const solo = ent.data?.free === true;
   const set = useMutation({
@@ -2173,7 +2173,7 @@ function useFold(key: string, initial: boolean): [boolean, (open: boolean) => vo
 /** A tree run's agents, folded into one row: the task, how many agents, the
  * status — and the tree's own screen one click away. Unfold to operate one. */
 const LOCK_LABEL: Record<LockReason, string> = {
-  developer: "second developer",
+  developer: "fourth developer",
   agent_family: "second agent family",
   seat_cap: "past the seat limit",
   governed_node: "second governed node",
@@ -2215,7 +2215,7 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
     ? `Past your workspace's seat limit${ent.data?.seat_cap ? ` (${ent.data.seat_cap})` : ""} — the first developers to run agents this month hold the seats.`
     : reasons.includes("agent_family")
     ? "A second agent family — the free plan keeps one (Claude Code or Codex)."
-    : "A second developer — the free plan keeps one.";
+    : "A fourth developer — the free plan keeps three.";
   return (
     <div data-testid="plan-lock-card" className={folded ? "px-4 py-2" : "p-4"} style={{ background: C.panel,
       border: `1px solid ${folded ? C.line : C.amber}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5,

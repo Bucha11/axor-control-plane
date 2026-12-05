@@ -56,7 +56,7 @@ export default function TeamMemory() {
     onSuccess: (r) => { setPick(r.repo); void qc.invalidateQueries({ queryKey: ["memory"] }); },
   });
   const repos = q.data?.repos ?? [];
-  // the free plan is one developer: this is their memory; a team shares it on Coding
+  // the free plan is up to 3 developers: this is their memory; a bigger team shares it on Coding
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const solo = ent.data?.free === true;
   const freshDays = q.data?.fresh_days ?? 30;
@@ -66,8 +66,8 @@ export default function TeamMemory() {
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>{solo ? "Your memory" : "Team memory"}</h1>
       <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 22 }}>
         {solo
-          ? <>What your agents learned in each repo, given to your agents at the start of their next session.
-              With a team on the Coding plan, every developer's agents share it.{" "}
+          ? <>What your agents learned in each repo, given to your agents at the start of their next session —
+              up to 3 developers on the free plan; past that, every developer's agents share it on the Coding plan.{" "}
               <button onClick={() => navigate("pricing?for=coding")} style={{ background: "none", border: "none",
                 padding: 0, cursor: "pointer", color: C.steel, fontSize: 13 }}>plans →</button></>
           : "What your agents learned in each repo, given to every agent next session."}

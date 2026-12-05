@@ -145,7 +145,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           </>
         ) : then ? (
           <>
-            <span style={{ color: C.green }}>free: 1 developer, 1 agent family and 1 production agent</span>.
+            <span style={{ color: C.green }}>free: up to 3 developers, 1 agent family and 1 production agent</span>.
             {/* from the rate card, as the Pricing cards are: Team includes no
                 developers, each is a Business seat on top (QA-012) */}
             <br />Team Workspace, ${CARD.team.base} / month: {CARD.team.nodes} production agents — each
@@ -153,9 +153,9 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           </>
         ) : (
           <>
-            <span style={{ color: C.green }}>free for 1 developer and 1 agent</span> — Claude Code or
+            <span style={{ color: C.green }}>free for up to 3 developers and 1 agent</span> — Claude Code or
             Codex, with hooks, agent trees and pause / stop / cap. Any number of repositories and sessions.
-            <br />both agents together (one writes, the other reviews) or a second developer: $25 per
+            <br />both agents together (one writes, the other reviews) or a fourth developer: $25 per
             developer per month.{" "}
           </>
         )}

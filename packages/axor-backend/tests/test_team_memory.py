@@ -201,19 +201,23 @@ async def test_example_memory(client: httpx.AsyncClient) -> None:
     assert "Run migrations with --dry-run first" in repo["preview"]
 
 
-async def test_on_the_free_plan_the_one_developer_gets_their_memory(
+async def test_on_the_free_plan_three_developers_get_their_memory(
         client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Free is one developer: their agents get what their sessions verified.
-    A second developer's session is locked by the plan and gets nothing —
-    sharing memory across a team is the Coding plan."""
+    """Free is up to three developers: their agents get what their sessions
+    verified. A fourth developer's session is locked by the plan and gets
+    nothing — sharing memory past that is the Coding plan."""
     monkeypatch.undo()          # the real plan check: this workspace has no license
     for n in (1, 2, 3):          # three of her sessions: confirmed by her own agents
         await _session(client, f"ada-{n}", "dev-ada")
         await _check(client, f"ada-{n}", f"a{n}", "uv run pytest -q", True)
     mine = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "ada-1"})).json()
     assert "uv run pytest -q" in mine["text"] and "plan_required" not in mine
-    await _session(client, "bob-1", "dev-bob")            # a second developer: locked
-    theirs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "bob-1"})).json()
+    await _session(client, "bob-1", "dev-bob")            # a second developer: free
+    bobs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "bob-1"})).json()
+    assert "uv run pytest -q" in bobs["text"] and "plan_required" not in bobs
+    await _session(client, "cy-1", "dev-cy")              # a third: free
+    await _session(client, "dee-1", "dev-dee")            # a fourth developer: locked
+    theirs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "dee-1"})).json()
     assert theirs["text"] == "" and theirs["plan_required"] == "coding"
     body = (await client.get("/v1/memory")).json()
     repo = next(r for r in body["repos"] if r["repo"] == REPO)

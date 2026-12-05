@@ -132,6 +132,8 @@ def create_app(
 
     app.state.push = Push(app.state.store, subject=config.push_contact)
     app.state.notifier.push = app.state.push
+    # what the plan lets the notifier do (runners_api.named_allowed)
+    app.state.notifier.app_state = app.state
 
     # ConfigInvalid before the catch-all: a malformed kernel config is a
     # typo in an operator's JSON, and 500 'internal' hides which field.

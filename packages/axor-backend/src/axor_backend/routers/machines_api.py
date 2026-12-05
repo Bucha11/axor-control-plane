@@ -64,8 +64,13 @@ the team, not for a person: its owner is the team (`team_owner()`), so no
 person's own-machine check ever matches it. People take turns on it instead:
 whoever the workspace lets "queue work on the team's runners"
 (permissions.py, `runners`) queues, continues and cancels its jobs, and each
-job keeps who queued it (`created_by`). It runs one job at a time, as every
-worker does.
+job keeps who queued it (`created_by`). It runs one job at a time (a second
+claim while one runs is refused), and its job's agents get a key of their own
+(`job_key`, runners_api.mint_job_key) instead of the runner's.
+
+Who sees which job (`GET /v1/machine-jobs`): a person their own machines' and,
+where they may use the runners, the runners'; a key only its own machine's;
+the operator every one.
 """
 from __future__ import annotations
 
@@ -580,7 +585,7 @@ async def heartbeat(body: dict, request: Request) -> dict:
         # the key a team runner's secrets are sealed to (routers/runners_api)
         from axor_backend.routers.runners_api import note_seal_key
 
-        await note_seal_key(store, machine_id, body.get("seal_key"))
+        await note_seal_key(store, request, machine_id, body.get("seal_key"))
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS}
@@ -627,20 +632,27 @@ def _account_rules(machine: dict[str, Any]) -> dict[str, Any]:
 async def claim(machine_id: str, job_id: str, request: Request) -> dict:
     """The job, now this machine's. A team runner's comes with its secrets,
     still sealed to the runner (routers/runners_api.issue_secrets): issued as
-    the job starts, to the runner that took it, and to nobody else."""
+    the job starts, to the runner that took it, and to nobody else — and with
+    a key of its own (`job_key`, runners_api.mint_job_key): ingest only, for
+    that job alone, revoked as it ends. Its agents report with that, never
+    with the runner's key. A runner takes one job at a time."""
     machine, owner = await _own_machine(request, machine_id)
     store = request.app.state.store
     now = _now()
     ok = await store.claim_machine_job(
         job_id, machine_id=machine_id, owner=owner,
-        lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now))
+        lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now),
+        exclusive=is_team(owner))
     if not ok:
-        raise HTTPException(409, "this job is not waiting for this machine")
+        raise HTTPException(409, "this job is not waiting for this machine"
+                            + (" (or another of its jobs is still running)"
+                               if is_team(owner) else ""))
     job = _view(await store.get_machine_job(job_id))
     if is_team(owner):
-        from axor_backend.routers.runners_api import issue_secrets
+        from axor_backend.routers.runners_api import issue_secrets, mint_job_key
 
         return {**job, "runner": True,
+                "job_key": await mint_job_key(store, request, machine, job_id),
                 "secrets": await issue_secrets(store, request, machine, job_id)}
     return job
 
@@ -796,11 +808,30 @@ async def queue_job(body: dict, request: Request) -> dict:
     return _view(await store.get_machine_job(job_id))
 
 
+async def _visible(request: Request) -> dict[str, list[str]] | None:
+    """Whose jobs this caller sees, as list_machine_jobs narrows them: None —
+    all (the operator, an open plane). A person: their own machines' jobs, and
+    the team runners' where they may use the runners (owners and admins may).
+    A key: only the jobs of the machine that reports with it."""
+    p = getattr(request.state, "principal", None)
+    if p is None or p.kind == "master":
+        return None
+    if p.kind == "user":
+        owners = [p.user_id] if p.user_id else []
+        if await may_use_runners(request) or p.role in ("owner", "admin"):
+            owners.append(team_owner())
+        return {"owner_in": owners, "machine_in": []}
+    mine = [m["machine_id"] for m in await request.app.state.store.list_machines()
+            if m["key_id"] and m["key_id"] == p.key_id]
+    return {"owner_in": [], "machine_in": mine}
+
+
 @router.get("/v1/machine-jobs")
 async def list_jobs(request: Request, limit: int = 50) -> dict:
     store = request.app.state.store
     await store.expire_machine_jobs(_iso(_now()))
-    jobs = await store.list_machine_jobs(limit=max(1, min(limit, 200)))
+    jobs = await store.list_machine_jobs(limit=max(1, min(limit, 200)),
+                                         **(await _visible(request) or {}))
     return {"jobs": [_listed(j) for j in jobs]}
 
 
@@ -820,7 +851,9 @@ async def get_job(job_id: str, request: Request) -> dict:
     store = request.app.state.store
     await store.expire_machine_jobs(_iso(_now()))
     job = await store.get_machine_job(job_id)
-    if job is None:
+    seen = await _visible(request)
+    if job is None or (seen is not None and job["owner"] not in seen["owner_in"]
+                       and job["machine_id"] not in seen["machine_in"]):
         raise HTTPException(404, "no such job")
     return _view(job)
 

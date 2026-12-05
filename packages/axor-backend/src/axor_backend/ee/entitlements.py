@@ -1,6 +1,6 @@
 """What a workspace's plan lets the plane show and operate for coding agents.
 
-The free rung covers one developer and one agent family. Coding sessions past
+The free rung covers up to three developers and one agent family. Coding sessions past
 that are still stored — upgrading shows them with their history — but they are
 *locked*: the Agents list names the reason, and an operator command to one is
 refused with 402 ``plan_required``. A tree run that mixes agent families (one
@@ -10,7 +10,7 @@ A production agent past the free rung's one governed node is kept and shown,
 its activity included, but takes no command (``locked_nodes``): the first to
 report is the one operated.
 
-Who is "the" developer and which family is "the" family: the first to report,
+Who are "the" developers and which family is "the" family: the first to report,
 in the order the plane first saw them — unless the workspace picked its family
 (``PUT /v1/license/agent-family``), which then wins. The example sessions the demo seeds are
 never counted — they exist to show the product, not to use up the free plan.
@@ -26,7 +26,8 @@ from axor_backend.ee.license import FREE_AGENT_FAMILIES, FREE_DEVELOPERS, FREE_G
 
 EXAMPLE_DEVELOPER_PREFIX = "dev-example-"
 REASONS = {
-    "developer": "a second developer in this workspace — each needs a seat",
+    "developer": "a fourth developer in this workspace — the free plan covers three; "
+                 "past that each needs a seat",
     "agent_family": "a second agent family — mixing Claude Code and Codex is on the paid plan",
     "seat_cap": "past the workspace's seat limit this month",
     "governed_node": "a second governed node — the free plan operates one",

@@ -427,7 +427,8 @@ class Notifier:
                 from axor_backend.routers.runners_api import push_responders, runner_of
 
                 store = getattr(self.push, "store", None)
-                runner = await runner_of(store, node_id) if store is not None else None
+                runner = await runner_of(store, node_id, getattr(self, "app_state", None)) \
+                    if store is not None else None
                 if runner is not None:
                     # a team runner's job: its on-call, not the whole workspace
                     await push_responders(None, self.push, runner, await message())

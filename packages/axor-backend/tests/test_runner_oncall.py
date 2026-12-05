@@ -211,3 +211,34 @@ async def test_only_an_admin_picks_the_responders(c: httpx.AsyncClient, who) -> 
     r = await c.put("/v1/runners/machines/m-runner/responders",
                     headers=who("lead@acme.io", "admin"), json={"people": ["not-an-email"]})
     assert r.status_code == 400
+
+
+async def test_on_the_free_plan_one_runner_on_call_to_its_admins(
+        c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
+    """Community: one runner, and its admins answer its asks. A second runner,
+    or picking who is on call, is the Coding plan — refused with 402; clearing
+    the list back to the admins is not. A paid rung has no runner limit."""
+    app = c.app  # type: ignore[attr-defined]
+    del app.state.licenses[ORG]
+    admin = who("lead@acme.io", "admin")
+    key, _ = await _running_job(c, who)
+    r = await c.post("/v1/runners", headers=admin)
+    assert r.status_code == 402
+    assert r.json()["detail"]["error"] == "plan_required"
+    assert "Coding plan" in r.json()["detail"]["detail"]
+    assert len((await c.get("/v1/runners", headers=admin)).json()["runners"]) == 1
+
+    r = await c.put("/v1/runners/machines/m-runner/responders", headers=admin,
+                    json={"people": ["ann@acme.io"]})
+    assert r.status_code == 402 and "Coding plan" in r.json()["detail"]["detail"]
+    r = await c.put("/v1/runners/machines/m-runner/responders", headers=admin,
+                    json={"people": []})
+    assert r.status_code == 200 and r.json()["responders"] == []
+
+    app.state.licenses[ORG] = License(ORG, "coding", 1, "2999-01-01")
+    for _ in range(2):
+        assert (await c.post("/v1/runners", headers=admin)).status_code == 201
+    assert len((await c.get("/v1/runners", headers=admin)).json()["runners"]) == 3
+    r = await c.put("/v1/runners/machines/m-runner/responders", headers=admin,
+                    json={"people": ["ann@acme.io"]})
+    assert r.status_code == 200 and r.json()["responders"] == ["ann@acme.io"]

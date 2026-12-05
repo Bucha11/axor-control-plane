@@ -5,6 +5,26 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **The free plan covers up to 3 developers** (was 1). A 4th developer's sessions are kept and protected but locked until the workspace pays, as the 2nd's were before; the invite and role-change paywall appears at the 4th developer.
+- **Community includes 1 team runner, on call to the workspace's admins.** Adding a second runner (`POST /v1/runners`) or naming on-call people (`PUT /v1/runners/machines/{id}/responders`) answers 402 `plan_required` on the free plan; Settings → runners shows both controls disabled with a "Coding plan" hint. A list named on a paid plan is kept and applies again after upgrading.
+- **Paid plans include any number of team runners**, not billed per runner, with who is on call picked per runner. The Pricing page, calculator, site and monetization doc list runners per plan.
+- `POST /v1/coding/notes/{node}/ask` answers with `ask_id` as well.
+
+### Security
+
+- **A runner's asks are answered only by its on-call.** API keys — including every member's own laptop key, which carries `operate` — no longer list, read or answer a team runner's allow-once asks; only a responder or the operator's master token can.
+- **A runner's job gets a key of its own** (`job_key` in the claim answer): ingest only, limited to that job's nodes and tree, revoked when the job ends, fails, is cancelled or lost, or the runner is removed. It cannot claim jobs, send heartbeats, take the runner's sealed secrets, or read or report on jobs. (axor-wrap gives it to the job's agents in place of the runner's key.)
+- **A runner's sealing key is pinned at its first heartbeat.** A different key reported later waits in Settings → runners — "this runner reports a new key <fingerprint> — accept / reject", owners and admins only — and the GitHub token stays sealed to the old key until then. The runner row shows its key's fingerprint, the same `axor-wrap` prints on the runner. Both events are on the audit trail. New: `POST /v1/runners/machines/{machine}/seal-key/accept|reject`.
+- **Machine jobs are shown only to whom they concern.** A person sees their own machines' jobs and, if they may use the runners, the runners'; a key sees only its own machine's; the operator sees all.
+- **Removing a runner says to revoke its GitHub token at GitHub as well** — in the confirm, the answer and the page; the plane deletes only its sealed copy.
+- A team runner takes one job at a time: a second claim while a job runs is refused.
+- Revoking `team:<org>` keys takes their runners off the plane as removing them does; removing a runner also clears its on-call list and its job links.
+- Someone removed from the workspace or made a viewer is taken off every runner's call and cannot be put back on; an admin made a member is no longer on call as an admin. Responders must be current members who can answer (checked with the login service where configured). Runner settings are written with compare-and-set, so concurrent changes are not lost.
+
 ## 0.7.30 — 2026-12-06
 
 ### Added

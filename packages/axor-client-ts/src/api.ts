@@ -605,9 +605,15 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
          { method: "DELETE" }).then((r) => j<{ machine_id: string; name: string; removed: boolean }>(r)),
     // a new runner's key, shown once: it goes into the install command
     addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
+    // `github_token`: what the admin still does at GitHub — the plane only deleted its sealed copy
     removeRunner: (keyId: string) =>
       af(`/v1/runners/${encodeURIComponent(keyId)}`, { method: "DELETE" })
-        .then((r) => j<{ revoked: string; machines: string[] }>(r)),
+        .then((r) => j<{ revoked: string; machines: string[]; github_token?: string }>(r)),
+    // a new key a runner reported: accepted (its secrets are sealed to it from now) or rejected
+    decideRunnerSealKey: (machineId: string, decision: "accept" | "reject", key: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/seal-key/${decision}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }),
+      }).then((r) => j<{ machine_id: string; seal_key: string | null; seal_key_fingerprint: string | null }>(r)),
     // your machine's accounts: names, colours, the default, folders (Settings → machines)
     setMachineAccounts: (machineId: string, settings: MachineAccountSettings) =>
       af(`/v1/machine-accounts/${encodeURIComponent(machineId)}`, {

@@ -155,7 +155,7 @@ export async function asFree(page: Page, ent: Record<string, unknown> = {}): Pro
   await on("**/v1/license/entitlements", async (route) => {
     const real = await (await route.fetch()).json();
     await route.fulfill({ json: {
-      ...real, tier: "community", free: true, developers: 1, agent_families: 1, governed_nodes: 1,
+      ...real, tier: "community", free: true, developers: 3, agent_families: 1, governed_nodes: 1,
       seat_cap: undefined, seats_used: undefined, ...ent } });
   });
   await on("**/v1/license/billing", async (route) => {

@@ -170,6 +170,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # ...and a runner's GitHub token, sealed to it in the admin's browser
     ("PUT", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
     ("DELETE", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
+    # ...and an admin's word on a new key a runner reported (accept / reject)
+    ("POST", "/v1/runners/machines/{machine_id}/seal-key/{decision}"): "operate",
     # tree recipes: listed and "auto"'s pick are reads; the workspace's own
     # are saved and deleted by an operator
     ("GET", "/v1/tree-recipes"): "read",

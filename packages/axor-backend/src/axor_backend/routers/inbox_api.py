@@ -95,7 +95,7 @@ async def inbox(request: Request) -> dict:
     from axor_backend.routers.runners_api import note_person, on_call, runner_nodes
 
     await note_person(store, principal)
-    runners = await runner_nodes(store)
+    runners = await runner_nodes(store, request.app.state)
     others = {node for node, p in profiles.items() if node not in runners
               and not _mine(principal, p)}
     others |= {node for node, link in runners.items() if not on_call(principal, link)}

@@ -1042,6 +1042,10 @@ export interface Runner {
               responders: string[];
               /** the public key its secrets are sealed to (P-256, base64url); null: it reported none */
               seal_key?: string | null;
+              /** that key as people compare it with what the runner prints: "3f2a 9c01 …" */
+              seal_key_fingerprint?: string | null;
+              /** a different key the runner reported later: not used until an admin accepts it */
+              pending_seal_key?: { key: string; fingerprint: string; ts: string | null } | null;
               /** its secrets by name: when set and by whom; stale: sealed to a key it no longer has.
                *  Never the value. */
               secrets?: Record<string, RunnerSecret> }[];

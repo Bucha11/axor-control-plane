@@ -31,6 +31,7 @@ from sqlalchemy import (
     delete,
     func,
     insert,
+    or_,
     select,
     update,
 )
@@ -1934,12 +1935,19 @@ class Store:
         return None if row is None else self._job(row)
 
     async def list_machine_jobs(self, *, machine_id: str | None = None, owner: str | None = None,
-                                state: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+                                state: str | None = None, limit: int = 50,
+                                owner_in: list[str] | None = None,
+                                machine_in: list[str] | None = None) -> list[dict[str, Any]]:
+        """Newest first; ``owner_in`` / ``machine_in`` narrow to jobs of those
+        owners or machines (either matching), for who may see which."""
         q = select(machine_jobs).where(machine_jobs.c.org_id == current_org_id())
         if machine_id is not None:
             q = q.where(machine_jobs.c.machine_id == machine_id)
         if owner is not None:
             q = q.where(machine_jobs.c.owner == owner)
+        if owner_in is not None or machine_in is not None:
+            q = q.where(or_(machine_jobs.c.owner.in_(owner_in or []),
+                            machine_jobs.c.machine_id.in_(machine_in or [])))
         if state is not None:
             q = q.where(machine_jobs.c.state == state)
         async with self.engine.connect() as conn:
@@ -1948,16 +1956,43 @@ class Store:
         return [self._job(r) for r in rows]
 
     async def claim_machine_job(self, job_id: str, *, machine_id: str, owner: str,
-                                lease_until: str, ts: str) -> bool:
-        """Take a queued job for this machine — once: two claims, one winner."""
-        async with self.engine.begin() as conn:
-            done = await conn.execute(machine_jobs.update().where(
-                machine_jobs.c.org_id == current_org_id(), machine_jobs.c.job_id == job_id,
+                                lease_until: str, ts: str, exclusive: bool = False) -> bool:
+        """Take a queued job for this machine — once: two claims, one winner.
+        ``exclusive`` (a team runner): not while another of its jobs runs."""
+        org = current_org_id()
+        cond = [machine_jobs.c.org_id == org, machine_jobs.c.job_id == job_id,
                 machine_jobs.c.machine_id == machine_id, machine_jobs.c.owner == owner,
                 machine_jobs.c.state == "queued",
-                machine_jobs.c.cancel_requested == sa_false(),
-            ).values(state="running", lease_until=lease_until, updated_ts=ts))
+                machine_jobs.c.cancel_requested == sa_false()]
+        if exclusive:
+            other = machine_jobs.alias("other_job")
+            cond.append(~select(other.c.job_id).where(
+                other.c.org_id == org, other.c.machine_id == machine_id,
+                other.c.state == "running").exists())
+        async with self.engine.begin() as conn:
+            if exclusive and conn.dialect.name == "postgresql":
+                # two claims for one runner at once: the second waits, then sees
+                # the first running (SQLite has a single writer already)
+                await conn.execute(sa_text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                                   {"k": f"claim:{org}:{machine_id}"})
+            done = await conn.execute(machine_jobs.update().where(*cond).values(
+                state="running", lease_until=lease_until, updated_ts=ts))
         return bool(done.rowcount)
+
+    @staticmethod
+    async def _drop_job_keys(conn: Any, org: str, job_ids: list[str]) -> None:  # noqa: ANN401
+        """The keys minted for these runner jobs (auth.JOB_KEY_PREFIX), revoked:
+        a job that ended, was cancelled or lost, or whose runner went."""
+        from axor_backend.auth import JOB_KEY_PREFIX
+
+        if job_ids:
+            await conn.execute(delete(api_keys).where(
+                api_keys.c.org_id == org,
+                api_keys.c.created_by.in_([f"{JOB_KEY_PREFIX}{j}" for j in job_ids])))
+
+    async def drop_job_keys(self, job_ids: list[str]) -> None:
+        async with self.engine.begin() as conn:
+            await self._drop_job_keys(conn, current_org_id(), job_ids)
 
     async def report_machine_job(self, job_id: str, *, machine_id: str, progress: dict,
                                  lease_until: str, ts: str) -> bool:
@@ -1981,6 +2016,8 @@ class Store:
                 machine_jobs.c.org_id == current_org_id(), machine_jobs.c.job_id == job_id,
                 machine_jobs.c.machine_id == machine_id, machine_jobs.c.state == "running",
             ).values(**values))
+            if done.rowcount:
+                await self._drop_job_keys(conn, current_org_id(), [job_id])
         return bool(done.rowcount)
 
     async def cancel_machine_job(self, job_id: str, ts: str) -> str | None:
@@ -1996,6 +2033,8 @@ class Store:
                 machine_jobs.c.state == "running").values(cancel_requested=True, updated_ts=ts))
             row = (await conn.execute(select(machine_jobs.c.state).where(
                 machine_jobs.c.org_id == org, machine_jobs.c.job_id == job_id))).first()
+            # its agents stop being able to report the moment it is cancelled
+            await self._drop_job_keys(conn, org, [job_id])
         return None if row is None else str(row.state)
 
     async def drop_machines_of_key(self, key_id: str, ts: str) -> list[str]:
@@ -2014,18 +2053,31 @@ class Store:
                     machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
                     machine_jobs.c.state == "running").values(cancel_requested=True,
                                                               updated_ts=ts))
+                # every key minted for a job of theirs goes with them
+                await self._drop_job_keys(conn, org, [r.job_id for r in (await conn.execute(
+                    select(machine_jobs.c.job_id).where(
+                        machine_jobs.c.org_id == org,
+                        machine_jobs.c.machine_id.in_(ids)))).all()])
                 await conn.execute(machines.delete().where(
                     machines.c.org_id == org, machines.c.machine_id.in_(ids)))
         return ids
 
     async def expire_machine_jobs(self, now_ts: str) -> int:
-        """Running jobs whose lease lapsed — the machine went away — are lost."""
+        """Running jobs whose lease lapsed — the machine went away — are lost
+        (and the keys minted for them revoked)."""
+        org = current_org_id()
+        lapsed = [machine_jobs.c.org_id == org, machine_jobs.c.state == "running",
+                  machine_jobs.c.lease_until < now_ts]
         async with self.engine.begin() as conn:
+            ids = [r.job_id for r in (await conn.execute(
+                select(machine_jobs.c.job_id).where(*lapsed))).all()]
+            if not ids:
+                return 0
             done = await conn.execute(machine_jobs.update().where(
-                machine_jobs.c.org_id == current_org_id(), machine_jobs.c.state == "running",
-                machine_jobs.c.lease_until < now_ts,
+                *lapsed, machine_jobs.c.job_id.in_(ids),
             ).values(state="lost", lease_until=None, updated_ts=now_ts,
                      error="the machine stopped reporting before the job finished"))
+            await self._drop_job_keys(conn, org, ids)
         return int(done.rowcount or 0)
 
     async def list_skill_evals(self, limit: int = 50) -> list[dict[str, Any]]:
@@ -3067,7 +3119,7 @@ class Store:
 
     async def coding_profiles(self) -> list[dict[str, str]]:
         """Every coding session this workspace has seen, first to report first
-        — the order the free plan's one developer and one agent family are
+        — the order the free plan's three developers and one agent family are
         taken in."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(select(node_profiles).where(

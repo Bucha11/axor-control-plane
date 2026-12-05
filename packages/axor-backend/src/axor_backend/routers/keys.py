@@ -374,11 +374,19 @@ async def revoke_keys_of(user_id: str, request: Request, store: StoreDep) -> dic
     if not allowed:
         # an operate key — a member's own, say — never revokes anyone's access
         raise HTTPException(403, "an admin of this workspace takes a teammate's keys away")
+    from axor_backend.routers.machines_api import is_team
+    from axor_backend.routers.runners_api import runner_gone
+
     revoked = []
     for k in await store.list_api_keys(created_by=user_id):
         if await store.delete_api_key(k["key_id"], created_by=user_id):
-            await _audit(store, "revoke", request, key_id=k["key_id"], personal=True,
-                         reason="teammate removed or made a viewer")
+            if is_team(user_id):
+                # the team's runners' keys: what Settings → runners → remove does
+                await _audit(store, "revoke", request, key_id=k["key_id"], runner=True)
+                await runner_gone(store, request, k["key_id"])
+            else:
+                await _audit(store, "revoke", request, key_id=k["key_id"], personal=True,
+                             reason="teammate removed or made a viewer")
             revoked.append(k["key_id"])
     return {"revoked": revoked}
 
