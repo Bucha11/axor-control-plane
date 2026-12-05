@@ -77,7 +77,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await fits(page, viewport.width);
 
       await pick.selectOption("/srv/work/api");
-      expect(posted).toEqual([JSON.stringify({ path: "/srv/work/api" })]);
+      await expect.poll(() => posted).toEqual([JSON.stringify({ path: "/srv/work/api" })]);
       const steps = page.getByTestId("runner-github-setup");
       await expect(steps).toBeVisible();
       await expect(page.getByTestId("runner-github-url")).toHaveText(hook.url!);
