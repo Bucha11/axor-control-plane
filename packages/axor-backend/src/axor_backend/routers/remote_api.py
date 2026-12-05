@@ -51,7 +51,7 @@ AGENTS = ("claude-code", "codex")
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")
 # what a laptop reports doing for a paired device, in an `audit` frame
-AUDITED_ACTS = ("commit", "pr")
+AUDITED_ACTS = ("commit", "pr", "git_identity", "branch", "pull")
 
 
 def _pairings(request: Request) -> Pairings:

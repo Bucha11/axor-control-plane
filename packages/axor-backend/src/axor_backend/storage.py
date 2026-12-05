@@ -2311,6 +2311,24 @@ class Store:
         return [(r.run_id, r.line if isinstance(r.line, dict) else json.loads(r.line))
                 for r in rows]
 
+    async def recent_workaround_lines(self, scan: int) -> list[tuple[str, dict[str, Any]]]:
+        """The newest ``scan`` lines a coding agent's sidecar wrote when the
+        agent handed its person a call just refused (an ``intent`` line,
+        ``role: "workaround"``), newest first — for Incidents."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(
+                select(events.c.run_id, events.c.line)
+                .where(events.c.org_id == current_org_id(), events.c.kind == "intent")
+                .order_by(events.c.id.desc())
+                .limit(scan)
+            )).all()
+        out = []
+        for r in rows:
+            line = r.line if isinstance(r.line, dict) else json.loads(r.line)
+            if (line.get("payload") or {}).get("role") == "workaround":
+                out.append((r.run_id, line))
+        return out
+
     async def run_events_after(
         self, run_id: str, after_id: int = 0,
     ) -> list[tuple[int, str]]:

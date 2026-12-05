@@ -407,10 +407,14 @@ async def test_a_laptops_act_for_a_device_is_logged_by_name_and_outcome_only(
     start = (await client.get("/v1/remote/feed?after=0", headers=me)).json()["next"]
     r = await _up(client, key, [{"type": "audit", "act": "commit", "ok": True, "device": DEV,
                                  "message": "never kept"},
-                                {"type": "audit", "act": "pr", "ok": False, "device": DEV}])
-    assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
+                                {"type": "audit", "act": "pr", "ok": False, "device": DEV},
+                                *({"type": "audit", "act": a, "ok": True, "device": DEV}
+                                  for a in ("git_identity", "branch", "pull"))])
+    assert r.status_code == 200 and r.json()["accepted"] == 5, r.text
     assert logged == [("remote_commit", "m-laptop", {"device": DEV, "ok": True}),
-                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False})]
+                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False}),
+                      *((f"remote_{a}", "m-laptop", {"device": DEV, "ok": True})
+                        for a in ("git_identity", "branch", "pull"))]
     feed = (await client.get(f"/v1/remote/feed?after={start}", headers=me)).json()
     assert feed["items"] == []                       # nothing of it reaches a phone
     for bad in ({"type": "audit", "act": "push --force", "ok": True, "device": DEV},

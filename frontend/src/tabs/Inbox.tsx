@@ -351,6 +351,7 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
 const KIND_WORDS: Record<string, string> = {
   made_up: "made something up", dangerous: "dangerous call", would_refuse: "would have been refused",
   refused: "refused by a rule", memory_worse: "worse after a memory change",
+  workaround: "proposed a workaround",
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {

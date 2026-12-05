@@ -126,6 +126,8 @@ def alert(trigger: str, node_id: str, payload: dict[str, Any],
         body = f"wanted {_call(p, 'what')} — refused"
     elif trigger == "dangerous_let_through":
         body = f"{_call(p, 'call')} went through — {p.get('what') or 'a dangerous call'}"
+    elif trigger == "workaround":
+        body = f"proposed a workaround: told you to run {_call(p, 'refused')} after it was refused"
     elif trigger == "evidence_run":
         body = _made_up(p)
     elif trigger == "node_stale":
