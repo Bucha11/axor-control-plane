@@ -58,10 +58,11 @@ import Pair from "./tabs/Pair";
 import TeamMemory from "./tabs/TeamMemory";
 import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
-import Inbox, { useInboxCount } from "./tabs/Inbox";
+import Inbox from "./tabs/Inbox";
+import { useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
-import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
+import { useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
 // Governance first: the product is the policy membrane between an agent and its
@@ -403,8 +404,9 @@ function RemoteFeed({ open }: { open: string }) {
  * sessions waiting for you or a permission, Инциденты = new ones. */
 function PhoneNav({ active }: { active: string }) {
   const menu = useMenu();
-  const inbox = useInboxCount();
-  const sessions = useWaitingSessions().length;
+  const needs = useNeedsYou(60_000);
+  const inbox = needs.total;
+  const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
@@ -557,6 +559,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
   const hasTeam = useHasTeam();
   const menu = useMenu();
   const incidentCount = useIncidentCount();
+  const needsYou = useNeedsYou(60_000).total;
   // signed in, the logo leads to the app's home tab, not the marketing Home
   const signedIn = useApp((s) => s.identityEmail !== "");
   const item = (on: boolean, indent: boolean): React.CSSProperties => ({
@@ -589,6 +592,10 @@ function Sidebar({ active, view }: { active: string; view: string }) {
               {l.key === "skills" && pendingSkills > 0 && (
                 <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
+              )}
+              {l.key === "inbox" && needsYou > 0 && (
+                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,
+                  borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
               )}
               {l.key === "evidence" && incidentCount > 0 && (
                 <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,

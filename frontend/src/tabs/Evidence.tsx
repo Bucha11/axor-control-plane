@@ -101,12 +101,13 @@ function when(ts: string | null): string {
 // what observe mode would have refused is a record, not "needs a look": the
 // operator chose to only record, and a busy session made a hundred of them
 const KIND_CHIPS: [string, string][] = [
-  ["made_up,dangerous,refused,memory_worse", "needs a look"],
+  ["made_up,dangerous,refused,memory_worse,workaround", "needs a look"],
   ["made_up", "made something up"],
   ["dangerous", "dangerous, let through"],
   ["would_refuse", "observe mode — would have been refused"],
   ["refused", "refused — stopped"],
   ["memory_worse", "worse after a memory change"],
+  ["workaround", "proposed a workaround"],
   ["", "everything"],
 ];
 const STATUS_WORDS: Record<IncidentStatus, string> = {
@@ -120,6 +121,7 @@ const ORIGIN_WORDS: Record<string, string> = {
 };
 const KIND_COLOR: Record<IncidentKind, string> = {
   made_up: C.red, dangerous: C.red, would_refuse: C.amber, refused: C.dim, memory_worse: C.amber,
+  workaround: C.red,
 };
 
 const chip = (on: boolean): React.CSSProperties => ({
@@ -363,7 +365,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
   const times = item.count > 1 ? ` ×${item.count}` : "";
   const title = item.kind === "made_up" && held.length ? `answered as if calls it was stopped from had run${times}`
     : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
-    : item.kind === "dangerous" ? `${item.what}${times}`
+    : item.kind === "dangerous" || item.kind === "workaround" ? `${item.what}${times}`
       : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).join(", ")} — would have been refused${times}`
         : `${item.what} — refused${times}`;
   const c = item.case;
@@ -409,6 +411,10 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
           {item.detail && (
             <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, background: C.panel2, borderRadius: 4,
                           padding: "5px 8px", overflowWrap: "anywhere" }}>{item.detail}</div>
+          )}
+          {item.kind === "workaround" && item.text && (
+            <div data-testid="incident-said" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 5,
+              overflowWrap: "anywhere" }}>the agent said: “{brief(item.text, 300)}”</div>
           )}
           {item.reason && (
             <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 5 }}>why: {brief(refusalWords(item.reason), 200)}

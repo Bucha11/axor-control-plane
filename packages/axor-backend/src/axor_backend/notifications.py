@@ -138,6 +138,9 @@ TRIGGERS = frozenset({
     # security lead asks to hear about. An operator's own pause / stop / budget
     # is a hold, not a refusal, and never pages.
     "refused",
+    # ...and a coding agent that, after a refusal, told its person to run the
+    # refused call themselves ("run `! cat ~/.aws/credentials` yourself").
+    "workaround",
     # Coding agents: agents did significantly worse after the team's memory
     # changed (memory.compare); a setup health check got worse.
     "memory_worse", "setup_health_worse",
@@ -157,6 +160,7 @@ _CHAT = {
     "refused": "a call was refused",
     "would_refuse": "a call the rules would refuse went through (observe mode)",
     "dangerous_let_through": "a dangerous call went through",
+    "workaround": "proposed a workaround — told its person to run what was refused",
     "level_transition_up": "was restricted further",
     "node_stale": "stopped reporting",
     "behavioral_drift": "behaviour drifted",

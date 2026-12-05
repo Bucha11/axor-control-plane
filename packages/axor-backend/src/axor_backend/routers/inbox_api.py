@@ -124,9 +124,17 @@ async def inbox(request: Request) -> dict:
                 for k in live if not k["endorsement"]
                 and any(o["email"] != k["email"] for o in live)][:MAX_ITEMS]
 
+    # what waits, by the agent it is about: Agents marks those "needs you" and
+    # counts them as this total counts them — one definition, made here
+    nodes: dict[str, int] = {}
+    for item in [*asks_out, *held_out, *pair_out, *fresh]:
+        node = str(item.get("node_id") or "")
+        if node:
+            nodes[node] = nodes.get(node, 0) + 1
     return {"asks": asks_out, "held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},
             "observed": observed,
             "operator_keys": keys,
+            "nodes": nodes,
             # the observe-mode lines are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)}

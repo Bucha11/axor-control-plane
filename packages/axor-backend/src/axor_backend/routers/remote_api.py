@@ -27,7 +27,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 
 from axor_backend import push_text
-from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
+from axor_backend.remote import BODY_BYTES, PAIRING_TTL, PairCodes, Pairings, RemoteHub
 from axor_backend.routers.machines_api import _ACCOUNT, _owner, new_folder_name
 from axor_backend.tenancy import current_org_id
 
@@ -51,7 +51,7 @@ AGENTS = ("claude-code", "codex")
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")
 # what a laptop reports doing for a paired device, in an `audit` frame
-AUDITED_ACTS = ("commit", "pr")
+AUDITED_ACTS = ("commit", "pr", "git_identity", "branch", "pull")
 
 
 def _pairings(request: Request) -> Pairings:
@@ -59,6 +59,13 @@ def _pairings(request: Request) -> Pairings:
     if p is None:
         p = request.app.state.remote_pairings = Pairings()
     return p
+
+
+def _codes(request: Request) -> PairCodes:
+    c = getattr(request.app.state, "remote_pair_codes", None)
+    if c is None:
+        c = request.app.state.remote_pair_codes = PairCodes()
+    return c
 
 
 def _sealed(raw: dict, side: str) -> dict[str, Any]:
@@ -468,6 +475,41 @@ async def pair(machine_id: str, body: dict, request: Request) -> dict:
     except ValueError as exc:
         raise HTTPException(429, str(exc)) from exc
     return {"pairing_id": pid}
+
+
+_LOOKUP = re.compile(r"^[0-9a-f]{32}$")
+MAX_BOX = 1000
+
+
+@router.post("/hosts/{machine_id}/pair-code", status_code=201)
+async def put_pair_code(machine_id: str, body: dict, request: Request) -> dict:
+    """The laptop's own page leaves a code's box (§3.2): `{lookup, box}`."""
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind not in ("user", "master"):
+        raise HTTPException(403, "a person shows a pairing code, not an API key")
+    who = await _own(request, machine_id)
+    lookup, box = body.get("lookup"), body.get("box")
+    if not isinstance(lookup, str) or not _LOOKUP.match(lookup):
+        raise HTTPException(400, "lookup is 32 hex")
+    if not isinstance(box, str) or not 0 < len(box) <= MAX_BOX or not _B64.match(box):
+        raise HTTPException(400, f"box is base64url, at most {MAX_BOX} characters")
+    try:
+        _codes(request).put(who, machine_id, lookup, box)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"expires_in": int(PAIRING_TTL)}
+
+
+@router.get("/pair-codes/{lookup}")
+async def get_pair_code(lookup: str, request: Request) -> dict:
+    """The phone finds a typed code's box: only its owner's, and the same 404
+    for "not yours", "expired" and "no such"."""
+    if not _LOOKUP.match(lookup):
+        raise HTTPException(404, "no such code")
+    found = _codes(request).get(await _who(request), lookup)
+    if found is None:
+        raise HTTPException(404, "no such code — check it, or make a new one on the laptop")
+    return found
 
 
 @router.get("/pairings/{pairing_id}")

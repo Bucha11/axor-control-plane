@@ -615,6 +615,15 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/pair`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => j<{ pairing_id: string }>(r)),
+    // a code to type (docs/remote-sessions-e2e-v0.1.md §3.2): the laptop's page
+    // leaves the box, the phone finds it by the lookup its typed code derives
+    remotePairCodePut: (machineId: string, body: { lookup: string; box: string }) =>
+      af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/pair-code`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<{ expires_in: number }>(r)),
+    remotePairCode: (lookup: string) =>
+      af(`/v1/remote/pair-codes/${encodeURIComponent(lookup)}`)
+        .then((r) => j<{ machine_id: string; box: string; expires_in: number }>(r)),
     // long-poll: waits up to `wait` seconds (≤ 25) for the status to change
     remotePairing: (pairingId: string, wait: number, signal?: AbortSignal) =>
       af(`/v1/remote/pairings/${encodeURIComponent(pairingId)}?wait=${Math.min(25, Math.max(0, wait))}`, { signal })

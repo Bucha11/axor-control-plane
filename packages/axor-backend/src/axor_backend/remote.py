@@ -404,6 +404,42 @@ class Pairings:
         return True
 
 
+class PairCodes:
+    """Codes to type, for a phone without a camera (docs/remote-sessions-e2e-v0.1.md
+    §3.2): a lookup id and a box only the code opens, for PAIRING_TTL seconds.
+    The code itself never comes here."""
+
+    MAX_PER_OWNER = 5
+
+    def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401
+        self._items: dict[str, dict[str, Any]] = {}
+        self._clock = clock
+
+    def _expire(self) -> None:
+        now = self._clock()
+        for k in [k for k, c in self._items.items() if now - c["at"] > PAIRING_TTL]:
+            del self._items[k]
+
+    def put(self, who: Owner, machine_id: str, lookup: str, box: str) -> None:
+        self._expire()
+        if lookup in self._items and self._items[lookup]["who"] != who:
+            raise ValueError("that code is taken — make a new one")
+        mine = sorted((c["at"], k) for k, c in self._items.items() if c["who"] == who)
+        # the oldest goes: a page that made a new code no longer shows it
+        for _, k in mine[: max(0, len(mine) - self.MAX_PER_OWNER + 1)]:
+            del self._items[k]
+        self._items[lookup] = {"who": who, "machine_id": machine_id, "box": box,
+                               "at": self._clock()}
+
+    def get(self, who: Owner, lookup: str) -> dict[str, Any] | None:
+        self._expire()
+        c = self._items.get(lookup)
+        if c is None or c["who"] != who:
+            return None
+        return {"machine_id": c["machine_id"], "box": c["box"],
+                "expires_in": max(0, int(PAIRING_TTL - (self._clock() - c["at"])))}
+
+
 async def _until(ev: asyncio.Event, wait: float) -> None:
     if wait <= 0:
         return

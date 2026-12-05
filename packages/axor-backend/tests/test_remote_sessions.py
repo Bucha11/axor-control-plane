@@ -407,10 +407,14 @@ async def test_a_laptops_act_for_a_device_is_logged_by_name_and_outcome_only(
     start = (await client.get("/v1/remote/feed?after=0", headers=me)).json()["next"]
     r = await _up(client, key, [{"type": "audit", "act": "commit", "ok": True, "device": DEV,
                                  "message": "never kept"},
-                                {"type": "audit", "act": "pr", "ok": False, "device": DEV}])
-    assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
+                                {"type": "audit", "act": "pr", "ok": False, "device": DEV},
+                                *({"type": "audit", "act": a, "ok": True, "device": DEV}
+                                  for a in ("git_identity", "branch", "pull"))])
+    assert r.status_code == 200 and r.json()["accepted"] == 5, r.text
     assert logged == [("remote_commit", "m-laptop", {"device": DEV, "ok": True}),
-                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False})]
+                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False}),
+                      *((f"remote_{a}", "m-laptop", {"device": DEV, "ok": True})
+                        for a in ("git_identity", "branch", "pull"))]
     feed = (await client.get(f"/v1/remote/feed?after={start}", headers=me)).json()
     assert feed["items"] == []                       # nothing of it reaches a phone
     for bad in ({"type": "audit", "act": "push --force", "ok": True, "device": DEV},
@@ -563,6 +567,52 @@ async def test_only_the_laptop_decides_a_pairing_not_a_person(
                               headers=me, json={"status": "approved"})).status_code == 403
     assert (await client.get(f"/v1/remote/pairings/{pid}", headers=me)).json()["status"] \
         == "pending"
+
+
+async def test_a_code_to_type_is_a_box_only_its_owner_finds(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """No camera: the laptop's page leaves {lookup, box}; the phone finds the
+    box by the lookup its typed code derives. Only the owner finds it; the
+    plane never sees the code."""
+    me, key = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    await _machine(client, key)
+    lookup, box = "0123456789abcdef" * 2, "Ym94" * 20
+    r = await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                          json={"lookup": lookup, "box": box})
+    assert r.status_code == 201 and r.json()["expires_in"] == 300, r.text
+    found = (await client.get(f"/v1/remote/pair-codes/{lookup}", headers=me)).json()
+    assert (found["machine_id"], found["box"]) == ("m-laptop", box)
+    # someone else, a wrong lookup, a malformed one: the same 404
+    assert (await client.get(f"/v1/remote/pair-codes/{lookup}", headers=bob)).status_code == 404
+    assert (await client.get(f"/v1/remote/pair-codes/{'f' * 32}", headers=me)).status_code == 404
+    assert (await client.get("/v1/remote/pair-codes/nothex", headers=me)).status_code == 404
+    # only a person leaves one, for a machine of theirs, in the shape asked
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=key,
+                              json={"lookup": lookup, "box": box})).status_code == 403
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=bob,
+                              json={"lookup": lookup, "box": box})).status_code == 404
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                              json={"lookup": "x", "box": box})).status_code == 400
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                              json={"lookup": lookup, "box": "=" * 10})).status_code == 400
+
+
+def test_a_code_lives_five_minutes_and_a_person_holds_a_few() -> None:
+    from axor_backend.remote import PairCodes
+
+    now = [1000.0]
+    codes = PairCodes(clock=lambda: now[0])
+    ada = ("org", "ada")
+    for i in range(7):
+        codes.put(ada, "m", f"{i:032x}", "box")
+    # the oldest went: a page that made a newer code shows only that
+    assert codes.get(ada, f"{0:032x}") is None and codes.get(ada, f"{6:032x}") is not None
+    assert codes.get(("org", "bob"), f"{6:032x}") is None
+    with pytest.raises(ValueError):      # bob cannot take ada's lookup
+        codes.put(("org", "bob"), "m", f"{6:032x}", "box")
+    now[0] += 301
+    assert codes.get(ada, f"{6:032x}") is None
 
 
 # ── whether a machine encrypts: its own word, kept ───────────────────────────

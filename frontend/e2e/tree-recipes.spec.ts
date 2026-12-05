@@ -43,13 +43,14 @@ async function stub(page: Page, machines: unknown[] = [LAPTOP], jobs: unknown[] 
   return { queued, asked, state };
 }
 
-test("the simple form: auto picks a recipe for the task and says why; Run makes a new folder on a laptop that knows none",
+test("the simple form: auto picks a recipe for the task and says why; Run makes the new folder asked for on a laptop that knows none",
   async ({ page, request }) => {
     const { queued } = await stub(page);
     await goHash(page, "govern?build=1");
-    // the laptop set up from a home folder knows no repository: a new folder is the default
-    await expect(page.getByTestId("tree-folder")).toHaveValue(/new/);
-    await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["new folder…"]);
+    // the laptop set up from a home folder knows no repository: a new folder, asked for
+    await expect(page.getByTestId("tree-folder")).toHaveCount(0);
+    await expect(page.getByTestId("tree-folder-where")).toHaveCount(0);
+    await page.getByTestId("tree-new-folder").click();
     await expect(page.getByTestId("tree-folder-where")).toContainText("%USERPROFILE%\\projects");
     await expect(page.getByTestId("tree-recipe-auto")).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("tree-recipes").getByRole("radio")).toHaveText([

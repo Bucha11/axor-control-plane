@@ -193,6 +193,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
     ("POST", "/v1/remote/hosts/{machine_id}/pair"): "operate",
     ("GET", "/v1/remote/pairings/{pairing_id}"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/pair-code"): "operate",
+    ("GET", "/v1/remote/pair-codes/{lookup}"): "read",
     ("GET", "/v1/remote/hosts/{machine_id}/pairings"): "read|ingest",
     ("POST", "/v1/remote/hosts/{machine_id}/pairings/{pairing_id}/decision"): "ingest",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",

@@ -180,6 +180,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # pairing a device with a laptop: a person on the phone asks (operate, and
     # the handler refuses API keys), the laptop decides on its own key
     ("/v1/remote/hosts/", "/pair", "operate"),
+    # ...or the laptop's own page leaves a code to type (a person, like /pair)
+    ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
     ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
 )

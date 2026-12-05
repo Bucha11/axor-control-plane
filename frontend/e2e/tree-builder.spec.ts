@@ -69,8 +69,10 @@ test("customize: the preset fills the rows, Run queues that tree on your machine
   // said plainly, with no command to type
   await expect(page.getByTestId("tree-machine-m-older")).toContainText("can't run this");
   await expect(page.getByTestId("tree-machine-m-older")).not.toContainText("axor-wrap");
-  // the folder: one of those the laptop reported, or a new one
-  await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["acme/api", "acme/web", "new folder…"]);
+  // the folder: one of those the laptop reported, none until picked; a new one is its own button
+  await expect(page.getByTestId("tree-folder").locator("option")).toHaveText(["pick a folder…", "acme/api", "acme/web"]);
+  await expect(page.getByTestId("tree-folder")).toHaveValue("");
+  await expect(page.getByTestId("tree-new-folder")).toHaveText("or a new folder…");
   await page.getByTestId("tree-folder").selectOption({ label: "acme/web" });
 
   // no task yet: said, and nothing to run
@@ -100,6 +102,8 @@ test("what would not run is said, row by row, and Run waits for it", async ({ pa
   await page.getByTestId("tree-task").fill("Tidy the auth module");
   await page.getByTestId("tree-customize-open").click();
   await page.getByTestId("tree-preset").click();
+  await expect(page.getByTestId("tree-problems")).toContainText("pick where it runs");
+  await page.getByTestId("tree-folder").selectOption({ label: "acme/api" });
 
   await page.getByTestId("tree-count-1").fill("9");
   await expect(page.getByTestId("tree-problems")).toContainText("read: how many is 1 to 8");
@@ -181,16 +185,17 @@ test("Connect → coding leads to the builder on Agents, not to YAML", async ({ 
   await expect(page.getByTestId("tree-builder")).toBeVisible();
 });
 
-test("with no agents yet and a laptop connected, New tree run sits beside Connect your first agent", async ({ page }) => {
+test("with no agents yet and a laptop connected, New tree run sits beside Open Sessions — it is not \"No agents connected\"", async ({ page }) => {
   await stub(page);
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
   await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
   await goHash(page, "govern");
-  await expect(page.getByTestId("agents-connect")).toBeVisible();
+  await expect(page.getByTestId("agents-open-sessions")).toBeVisible();
+  await expect(page.getByTestId("agents-connect")).toHaveCount(0);
   await page.getByTestId("agents-new-tree").click();
   await expect(page).toHaveURL(/#\/govern\?build=1$/);
   await expect(page.getByTestId("tree-builder")).toBeVisible();
-  await expect(page.getByTestId("agents-connect")).toBeVisible();
+  await expect(page.getByTestId("agents-open-sessions")).toBeVisible();
 });
 
 test.describe("on a phone", () => {

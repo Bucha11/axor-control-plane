@@ -239,10 +239,14 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
         ts: new Date().toISOString(), node_id: n, run_id: `r${i}`, seq: 1, what: "send_email", detail: "",
         count: 1, status: "new" })),
       new: { made_up: 0, dangerous: 0, would_refuse: 0, refused: 2 }, needs_a_look: 2 } }));
+    // the Inbox counts the workspace's own (needsYou.ts): what the headline says
+    await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+      held_messages: [], pair_requests: [], incidents: { new: 1, items: [] }, observed: [], operator_keys: [],
+      nodes: { [own]: 1 }, total: 1 } }));
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "govern");
     await expect(page.getByTestId("agent-row-tree-orch")).toBeVisible();
-    await expect(page.getByTestId("needs-you")).toContainText("1 agent needs you");
+    await expect(page.getByTestId("needs-you")).toContainText("1 needs you");
     await expect(page.getByTestId("needs-you")).not.toContainText("2 agents");
     // the "needs you" chip counts what the row on top counts, and filters to it
     const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });

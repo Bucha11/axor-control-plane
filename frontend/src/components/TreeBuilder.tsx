@@ -194,7 +194,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const [recipeId, setRecipeId] = useState(AUTO);
   const [rows, setRows] = useState<Row[] | null>(null);    // null: the recipe's nodes, as they are
   const [customize, setCustomize] = useState(false);
-  const [folder, setFolder] = useState("");                // "": the first there is; NEW: a new one
+  const [folder, setFolder] = useState("");                // "": none picked yet; NEW: a new one
   const [folderName, setFolderName] = useState("");
   const [askAfterPlan, setAskAfterPlan] = useState(false);
   const [check, setCheck] = useState("");
@@ -232,14 +232,16 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
     setCustomize(!customize);
   };
 
-  // where: one of the laptop's folders, or a new one it makes; with none known
-  // (another laptop's folder picked before, too), a new one — never nothing
+  // where: one of the repositories the laptop reports, or a new folder it
+  // makes — picked, never assumed (another laptop's folder picked before is
+  // no pick here): a run never goes to a folder nobody chose
   const repos = machine?.repos ?? [];
-  const where = folder === NEW || repos.length === 0 ? NEW
-    : repos.find((r) => r.path === folder)?.path ?? repos[0].path;
+  const where: string | null = folder === NEW ? NEW : repos.find((r) => r.path === folder)?.path ?? null;
   const planNode = effective.find((r) => r.out === "plan")?.name;
 
-  const folderWrong = where === NEW ? folderNameProblem(folderName) : null;
+  const folderWrong = !machine ? null : where === null
+    ? "pick where it runs: one of the laptop's folders, or a new folder"
+    : where === NEW ? folderNameProblem(folderName) : null;
   const wrong = [...problems(task, effective), ...(folderWrong ? [folderWrong] : [])];
   // tests to pick the best: only a tree with side-by-side attempts that change files has them to pick from
   const attempts = effective.some((r) => r.access === "write" && Number(r.count) > 1);
@@ -326,11 +328,22 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       <MachinePicker pick={pick} testid="tree" />
       {machine && (
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 6 }}>
-          <select data-testid="tree-folder" aria-label="folder" value={where} style={{ ...input, width: "auto", maxWidth: "100%" }}
-            onChange={(e) => setFolder(e.target.value)}>
-            {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
-            <option value={NEW}>new folder…</option>
-          </select>
+          {repos.length > 0 && (
+            <select data-testid="tree-folder" aria-label="folder" value={where && where !== NEW ? where : ""}
+              style={{ ...input, width: "auto", maxWidth: "100%" }} onChange={(e) => setFolder(e.target.value)}>
+              <option value="" disabled>pick a folder…</option>
+              {repos.map((r) => <option key={r.path} value={r.path}>{r.label || r.path}</option>)}
+            </select>
+          )}
+          {repos.length === 0 && (
+            <span data-testid="tree-no-folders" style={small}>{machine.host || "the laptop"} reports no repositories yet</span>
+          )}
+          {/* a new folder is its own choice, never what an unpicked form falls back to */}
+          <button data-testid="tree-new-folder" aria-pressed={where === NEW} onClick={() => setFolder(NEW)}
+            style={btn({ fontSize: 11, padding: "4px 10px", borderStyle: "dashed",
+                         color: where === NEW ? C.text : C.mut, borderColor: where === NEW ? C.steel : C.line })}>
+            {repos.length ? "or a new folder…" : "new folder…"}
+          </button>
           {where === NEW && (
             <input data-testid="tree-folder-name" value={folderName} placeholder="my-app" aria-label="new folder's name"
               onChange={(e) => setFolderName(e.target.value)} style={{ ...input, width: 180 }} />

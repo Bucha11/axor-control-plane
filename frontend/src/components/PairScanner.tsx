@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, ScanLine, X } from "lucide-react";
 import { isIOS } from "../deviceLabel";
 import { isStandalone } from "../pwa";
+import { navigate } from "../router";
 import { C, MONO, btn } from "../theme";
 
 const NOT_OURS = "That is not an Axor pairing code. Scan the code on the laptop's Sessions → Pair a phone.";
@@ -148,6 +149,12 @@ export function PairScanButton({ testId = "pair-scan" }: { testId?: string }) {
       <button data-testid={testId} onClick={open}
         style={btn({ padding: "5px 12px", color: C.text, borderColor: C.steel })}>
         <ScanLine size={13} /> Scan the laptop&apos;s code
+      </button>
+      {/* no camera (or none allowed): the code the laptop shows under its QR */}
+      <button data-testid={`${testId}-type`} onClick={() => navigate("sessions/pair-code")}
+        style={{ background: "none", border: "none", padding: "0 0 0 10px", cursor: "pointer", color: C.steel,
+          fontFamily: MONO, fontSize: 11.5, textDecoration: "underline" }}>
+        Type a code instead
       </button>
       {stream && <Scanner stream={stream} onClose={close} onFound={found} />}
     </>

@@ -188,7 +188,8 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
       terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
     await storeKeys(page);
     await page.goto("/#/sessions/new");
-    // no folder known: a new one, by name
+    // no folder known: a new one, asked for, by name
+    await page.getByTestId("new-session-new-folder").click();
     await page.getByTestId("new-session-folder-name").fill("api");
     const before = plane.sent.length;
     await page.getByTestId("new-session-submit").click();
@@ -402,7 +403,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     return out;
   }
 
-  test("the laptop's folders by name, the latest first and chosen; one profile and one terminal ask nothing", async ({ page }) => {
+  test("the laptop's repositories first, then its sessions' folders; none chosen until picked; one profile and one terminal ask nothing", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
       { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] },
@@ -414,13 +415,15 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
       at("C:\\work\\old-tool", 86_400_000), at("C:\\projects\\unity-flow-app", 1000)] }));
 
     const options = page.getByTestId("new-session-folder");
-    await expect(options).toHaveCount(4);
-    await expect(options.nth(0)).toContainText("unity-flow-app");
-    await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
-    await expect(options.nth(0)).toHaveAttribute("title", "C:\\projects\\unity-flow-app");
-    await expect(options.nth(1)).toContainText("old-tool");
-    await expect(options.nth(2)).toContainText("axor-api");
-    await expect(options.nth(3)).toHaveText("new folder…");
+    await expect(options).toHaveCount(3);
+    await expect(options.nth(0)).toContainText("axor-api");
+    await expect(options.nth(1)).toContainText("unity-flow-app");
+    await expect(options.nth(1)).toHaveAttribute("title", "c:/projects/unity-flow-app/");
+    await expect(options.nth(2)).toContainText("old-tool");
+    for (const o of await options.all()) await expect(o).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByTestId("new-session-new-folder")).toHaveText("new folder…");
+    await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    await options.nth(1).click();
     // one account, the console window the only terminal: nothing asked
     await expect(page.getByTestId("new-session-accounts")).toHaveCount(0);
     await expect(page.getByTestId("new-session-terminal")).toHaveCount(0);
@@ -431,12 +434,12 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.getByTestId("new-session-submit").click();
     await expect.poll(async () => (await spawns(plane)).length).toBe(1);
     const [spawn] = await spawns(plane);
-    expect(spawn).toMatchObject({ cwd: "C:\\projects\\unity-flow-app", profile: null, terminal: null });
+    expect(spawn).toMatchObject({ cwd: "c:/projects/unity-flow-app/", profile: null, terminal: null });
     expect(spawn.new_folder).toBeUndefined();
     for (const b of plane.sent) expect(b.type).toBe("sealed");
   });
 
-  test("a session in the laptop's home folder is no folder to offer: the latest project folder is chosen", async ({ page }) => {
+  test("a session in the laptop's home folder is no folder to offer", async ({ page }) => {
     // a plain `claude` in a fresh terminal ran in C:\Users\Aleksandra: Claude Code asks
     // "Is this a project you trust?" there every time, and nobody answers it from the phone
     const plane = await mockPlane(page, host);
@@ -448,11 +451,11 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
       at("C:\\projects\\unity-flow-app", 60_000)] }));
 
     const options = page.getByTestId("new-session-folder");
-    await expect(options).toHaveCount(2);
+    await expect(options).toHaveCount(1);
     await expect(options.nth(0)).toContainText("unity-flow-app");
-    await expect(options.nth(0)).toHaveAttribute("aria-checked", "true");
-    await expect(options.nth(1)).toHaveText("new folder…");
+    await expect(options.nth(0)).toHaveAttribute("aria-checked", "false");
     await expect(page.getByTestId("new-session-folders")).not.toContainText("Aleksandra");
+    await options.nth(0).click();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     await page.getByTestId("new-session-submit").click();
@@ -466,7 +469,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
       { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] }]) }));
     await storeKeys(page);
     await page.goto("/#/sessions/new");
-    await page.getByTestId("new-session-folder").filter({ hasText: "new folder…" }).click();
+    await page.getByTestId("new-session-new-folder").click();
     const name = page.getByTestId("new-session-folder-name");
     await expect(page.getByTestId("new-session-folder-note")).toContainText("made in your projects folder on KOMPUTER");
     await expect(page.getByTestId("new-session-submit")).toBeDisabled();
@@ -493,6 +496,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
       at("C:\\work\\api", 1000), at("C:\\a", 2000)] }));
     await expect(page.getByTestId("new-session-terminal").locator("option"))
       .toHaveText(["the usual one", "WezTerm", "console window"]);
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\work\\api" }).click();
     const chips = page.getByTestId("new-session-account");
     // Codex's one account is no choice: only Claude Code's two
     await expect(chips).toHaveText(["personal", "work"]);

@@ -40,6 +40,10 @@ async function plane(page: Page): Promise<void> {
     ts: new Date(Date.now() - k * 1000).toISOString(), verdict: null,
     payload: { tool: "Bash", tool_call_id: `c${k}`, args: { command: `echo step-${k}` } } })) } }));
   await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: { on: false } }));
+  // the Inbox's count of the same: the 133 refusals are one group, one card
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], incidents: { new: 1, items: [] }, observed: [], operator_keys: [],
+    nodes: { [NEEDS]: 1 }, total: 1 } }));
 }
 
 test.describe("Agents on a 390px phone", () => {
@@ -49,7 +53,7 @@ test.describe("Agents on a 390px phone", () => {
     await plane(page);
     await goHash(page, "govern");
     const needs = page.getByTestId("needs-you");
-    await expect(needs).toContainText("1 agent needs you");
+    await expect(needs).toContainText("1 needs you");
     await expect(needs).toContainText("fix the login redirect");
     // first: above the chips, the figures and the developer card
     const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;

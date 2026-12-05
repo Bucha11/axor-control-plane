@@ -150,6 +150,19 @@ async def test_an_ask_pushes_once_and_waits_in_the_inbox(
     assert "ask_allow" in await _audit(client, priv)
 
 
+async def test_the_inbox_says_which_agent_each_waiting_thing_is_about(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """Agents' "needs you" is the Inbox's count, by agent: one definition."""
+    ada = _user(priv, "ada@acme.io")
+    await _ask(client, ada)
+    inbox = (await client.get("/v1/inbox", headers=ada)).json()
+    assert inbox["nodes"] == {NODE: 1}
+    assert sum(inbox["nodes"].values()) == inbox["total"] - len(inbox["operator_keys"])
+    # someone else's agent waits on them, not here
+    sam = (await client.get("/v1/inbox", headers=_user(priv, "sam@acme.io"))).json()
+    assert sam["nodes"] == {} and sam["total"] == 0
+
+
 async def test_a_bad_ask_is_refused(client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
     ada = _user(priv, "ada@acme.io")
     r = await client.post(f"/v1/coding/notes/{NODE}/ask", headers=ada,

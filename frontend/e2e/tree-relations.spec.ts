@@ -37,6 +37,7 @@ test("ask me after the plan is offered only for a recipe with a plan step, and t
   const { queued } = await stub(page);
   await goHash(page, "govern?build=1");
   await page.getByTestId("tree-task").fill("Add a login page");
+  await page.getByTestId("tree-folder").selectOption({ label: "flowvr/unity-flow-app" });
 
   await page.getByTestId("tree-recipe-best-of-3").click();
   // no plan to wait after: no checkbox at all, nor a line about it
@@ -90,6 +91,7 @@ test("customize sets runs after by chips — any other node — refuses a circle
     await page.getByTestId("tree-task").fill("Add a login page");
     await page.getByTestId("tree-recipe-plan-build-review").click();
     await page.getByTestId("tree-customize-open").click();
+    await page.getByTestId("tree-folder").selectOption({ label: "flowvr/unity-flow-app" });
 
     // the planner may run after the reviewer too: that is a circle, said and not run
     await page.getByTestId("tree-after-0-review").click();
@@ -143,14 +145,17 @@ test("a failed run reads in words, the laptop's raw error under details", async 
   await fits(page);
 });
 
-test("Run never goes out naming no folder: another laptop's folder picked before becomes a new folder", async ({ page }) => {
+test("Run never goes out naming no folder: another laptop's folder picked before is no pick here", async ({ page }) => {
   const bare = { ...LAPTOP, machine_id: "m-mac", host: "ada-mac", platform: "darwin", repos: [] };
   const { queued } = await stub(page, [LAPTOP, bare]);
   await goHash(page, "govern?build=1");
   await page.getByTestId("tree-task").fill("Add a login page");
   await page.getByTestId("tree-folder").selectOption({ label: "flowvr/unity-flow-app" });
   await page.getByTestId("tree-machine-m-mac").click();
-  await expect(page.getByTestId("tree-folder")).toHaveValue(/new/);
+  await expect(page.getByTestId("tree-no-folders")).toHaveText("ada-mac reports no repositories yet");
+  await expect(page.getByTestId("tree-problems")).toContainText("pick where it runs");
+  await expect(page.getByTestId("tree-run")).toBeDisabled();
+  await page.getByTestId("tree-new-folder").click();
   await expect(page.getByTestId("tree-problems")).toContainText("name the new folder");
   await expect(page.getByTestId("tree-run")).toBeDisabled();
   await page.getByTestId("tree-folder-name").fill("login-app");

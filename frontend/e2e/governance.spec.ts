@@ -29,7 +29,7 @@ test.describe.serial("governance on the example fleet", () => {
   test("the agent list does not call a flagged or drifting agent healthy", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await goHash(page, "govern");
-    await expect(page.getByTestId("needs-you")).toContainText(/agents? needs? you/);
+    await expect(page.getByTestId("needs-you")).toContainText(/\d+ needs? you/);
     // other specs share this backend and may leave a drifting node of their own
     await expect(page.getByRole("button", { name: /health · drifted/ }).first()).toBeVisible();
     await page.getByRole("button", { name: /reputation · 1 flagged/ }).first().click();

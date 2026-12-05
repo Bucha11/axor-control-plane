@@ -24,7 +24,7 @@ export interface RunSummary {
 }
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
-export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse";
+export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -39,6 +39,8 @@ export interface IncidentItem {
   // a group of a session's same calls of a day: its first call's time and the
   // tools in it (`ts` is the newest's); the Inbox adds where it happened
   first_ts?: string | null; tools?: string[]; where?: string;
+  // a workaround: what the agent told its person (`detail` is the refused call)
+  text?: string;
   case?: { observed_reality: unknown; agent_claim: unknown; index: number;
            fault_attribution: { fault_mode: string; tool_name: string; influence: string }[] };
 }
@@ -1151,6 +1153,20 @@ export interface RemoteSession {
   topic?: string;
   started?: string;
   updated: string;
+  /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
+  prompt?: string;
+}
+
+/** One choice of a dialog: `key` is what the laptop types for it; `text`: it
+ *  leads to typing (what to do instead, an answer of one's own); `checked`: a
+ *  question of many choices, ticked or not; `more`: its description */
+export interface RemotePromptOption { key: string; label: string; more?: string; text?: boolean; checked?: boolean }
+
+/** What a session's pane asks its person now (axor-wrap host: a permission menu,
+ *  a question, a plan to approve), read off its screen and said as the hooks saw it */
+export interface RemotePrompt {
+  session: string; id: string; kind: "permission" | "question" | "plan";
+  title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
 }
 
 export interface RemoteEvent {
@@ -1197,7 +1213,16 @@ export type RemoteSealedOnlyCommand =
   /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
   | { type: "commit"; session: string; message: string; paths?: string[] }
   /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
-  | { type: "pr"; session: string; title?: string; body?: string };
+  | { type: "pr"; session: string; title?: string; body?: string }
+  /** control rights: `git config --global user.name / user.email` on the laptop */
+  | { type: "git_identity"; session: string; name: string; email: string }
+  /** control rights: `git switch -c name` */
+  | { type: "branch"; session: string; name: string }
+  /** control rights: `git pull --rebase` (a conflict is undone and said) */
+  | { type: "pull"; session: string }
+  /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
+   *  (an option that leads to typing); refused when the pane shows another dialog */
+  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string };
 
 /** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
 export interface RemoteChangedFile {
@@ -1212,12 +1237,23 @@ export interface RemoteChangesFrame {
   type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
   repo?: boolean; message?: string; branch?: string; base?: string;
   files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
+  /** the header: commits ahead of / behind `upstream` (its upstream, else the default
+   *  branch it left; null with nothing to count against), and the last commit */
+  ahead?: number | null; behind?: number | null; upstream?: string | null;
+  last_commit?: { sha: string; subject: string } | null;
 }
 
-/** the answer to `commit` / `pr`: `text` is the sentence (done or refused) */
+/** why a git act was refused, for the way out the phone offers */
+export type RemoteGitCode = "no_identity" | "behind" | "conflict" | "dirty" | "gh_auth" | "no_gh"
+  | "detached" | "default_branch" | "nothing" | "exists";
+
+/** the answer to `commit` / `pr` / `git_identity` / `branch` / `pull`: `text` is the
+ *  sentence (done or refused); refused, `code` says which and `copy` is a command
+ *  to run on the laptop */
 export interface RemoteActFrame {
-  type: "act"; act: "commit" | "pr"; session: string; id?: string; ok: boolean; text: string;
-  sha?: string; url?: string; branch?: string;
+  type: "act"; act: "commit" | "pr" | "git_identity" | "branch" | "pull"; session: string;
+  id?: string; ok: boolean; text: string;
+  sha?: string; url?: string; branch?: string; code?: RemoteGitCode; copy?: string;
 }
 
 /** what goes inside a sealed `d2h` frame */
@@ -1241,6 +1277,8 @@ export type RemoteFrame =
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
   | RemoteChangesFrame
   | RemoteActFrame
+  | ({ type: "prompt" } & RemotePrompt)
+  | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
@@ -1305,6 +1343,9 @@ export interface Inbox {
   observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
+  /** what waits, by the agent it is about (asks, held messages, pair
+   *  requests, incidents): Agents' "needs you" is these */
+  nodes: Record<string, number>;
   total: number;
 }
 

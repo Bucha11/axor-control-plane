@@ -15,14 +15,14 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "./api";
-import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession, RemoteStatus } from "./api";
+import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemotePrompt, RemoteSession, RemoteStatus } from "./api";
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
-const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act"]);
+const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "prompt", "prompt_gone"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -46,11 +46,13 @@ interface RemoteState {
   syncEpoch: number;
   /** messages typed here, per "<machine>/<session>", until the transcript has them */
   pending: Record<string, PendingText[]>;
+  /** what each session's pane asks its person now, per "<machine>/<session>" (components/PromptCard.tsx) */
+  prompts: Record<string, RemotePrompt>;
 }
 
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
-  syncEpoch: 0, pending: {},
+  syncEpoch: 0, pending: {}, prompts: {},
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -145,7 +147,8 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     return { seq, id };
   }
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
-    || cmd.type === "commit" || cmd.type === "pr") return false;   // sealed-only
+    || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
+    || cmd.type === "pull" || cmd.type === "answer") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }
@@ -258,7 +261,7 @@ export async function forgetRemoteKey(machineId: string): Promise<void> {
 /** Sign-out: no device, no keys (remoteCrypto.forgetAll), nothing shown. */
 export function resetRemote(): void {
   pendingIds.clear();
-  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {} });
+  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {}, prompts: {} });
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
@@ -278,6 +281,21 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
         next[i] = { ...next[i], online: true, sessions: frame.sessions,
           terminals: frame.terminals ?? next[i].terminals, ...(viaSeal ? { sealed: true } : {}) };
         return { hosts: next };
+      });
+      dropGonePrompts(machineId, frame.sessions);
+      break;
+    case "prompt": {
+      const { type: _, ...prompt } = frame;
+      useRemote.setState((st) => ({ prompts: { ...st.prompts, [chatKey(machineId, prompt.session)]: prompt } }));
+      break;
+    }
+    case "prompt_gone":
+      useRemote.setState((st) => {
+        const k = chatKey(machineId, frame.session);
+        if (st.prompts[k]?.id !== frame.id) return {};
+        const prompts = { ...st.prompts };
+        delete prompts[k];
+        return { prompts };
       });
       break;
     case "result":
@@ -330,6 +348,25 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     const t = setTimeout(resolve, ms);
     signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
   });
+}
+
+/** The machine's session list names each session's open dialog: a card whose
+ *  `prompt_gone` was missed (a feed reset, a phone asleep) goes too. */
+function dropGonePrompts(machineId: string, sessions: RemoteSession[]): void {
+  useRemote.setState((st) => {
+    const prompts = { ...st.prompts };
+    let changed = false;
+    for (const [k, p] of Object.entries(st.prompts)) {
+      if (!k.startsWith(`${machineId}/`)) continue;
+      if (sessions.find((s) => s.id === p.session)?.prompt !== p.id) { delete prompts[k]; changed = true; }
+    }
+    return changed ? { prompts } : {};
+  });
+}
+
+/** What the session's pane asks its person now, if anything. */
+export function usePrompt(machineId: string, session: string | undefined): RemotePrompt | undefined {
+  return useRemote((s) => (session ? s.prompts[chatKey(machineId, session)] : undefined));
 }
 
 // ── the loop, mounted once ──────────────────────────────────────────────────
