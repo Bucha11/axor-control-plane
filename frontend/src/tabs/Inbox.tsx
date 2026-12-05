@@ -16,7 +16,7 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import { api, ApiError } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
-import { useWaitingSessions, type WaitingSession } from "../remoteStore";
+import { usePrompt, useWaitingSessions, type WaitingSession } from "../remoteStore";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
@@ -249,6 +249,9 @@ function openOperatorKeys() {
 
 function WaitingRow({ w }: { w: WaitingSession }) {
   const s = w.session;
+  // what it asks, when the laptop said (its card opens with the session)
+  const prompt = usePrompt(w.machineId, s.id);
+  const asks = prompt ? (prompt.kind === "question" ? prompt.detail : prompt.detail.split("\n")[0] || prompt.title) : "";
   return (
     <button data-testid={`inbox-session-${s.id}`}
       onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
@@ -266,6 +269,10 @@ function WaitingRow({ w }: { w: WaitingSession }) {
         <ProfileChip s={s} />
         {s.last_tool && <span style={{ color: C.dim }}>· {s.last_tool}</span>}
       </div>
+      {asks && (
+        <div data-testid="inbox-session-asks" style={{ marginTop: 5, fontFamily: MONO, fontSize: 11.5, color: C.text,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{asks}</div>
+      )}
     </button>
   );
 }

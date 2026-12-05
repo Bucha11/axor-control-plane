@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Permission questions as buttons in the chat.** When a laptop session waits on a dialog — Claude Code's "Do you want to proceed? 1. Yes / 2. Yes, and don't ask again … / 3. No, and tell Claude what to do differently", its AskUserQuestion choices, its plan approval, Codex's approval — the chat shows it as a card at the bottom (`components/PromptCard.tsx`): what it asks, the whole command it is about (wrapped, scrolls inside when long), and one button per option — "Yes" as the primary, "No" in red. An option that leads to typing opens a text field and sends its text with the choice. A tap goes sealed to the laptop (`answer {session, prompt_id, choice, text?}`, control rights), which types the option's key only while the pane still shows that very dialog; otherwise the card says "the question changed — look again". Once answered the card says the choice quietly ("answered: Yes") and goes when the laptop says the dialog is gone (`prompt_gone`, or a session list whose `prompt` no longer names it). A view-only device sees the card, disabled. The Inbox's "sessions waiting for you" rows say what the session asks (the command, or the question) and open the session with its card. The key row (1/2/3, Enter, Esc) stays under the chat as the fallback. Sealed machines only; the plane sees none of it (docs/remote-sessions-e2e-v0.1.md). Needs `axor-wrap` with permission buttons.
+
 ## 0.7.27 — 2026-12-05
 
 ### Added

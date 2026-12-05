@@ -37,6 +37,7 @@ import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
 import SessionChanges from "../components/SessionChanges";
+import PromptCard from "../components/PromptCard";
 import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
@@ -1173,6 +1174,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </>
         )}
       </div>
+
+      {/* what the pane asks now, as buttons */}
+      {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
 
       {/* input */}
       <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 8 }}>
