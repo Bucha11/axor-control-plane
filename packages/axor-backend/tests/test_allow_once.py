@@ -9,6 +9,7 @@ import pathlib
 import time
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import jwt
@@ -254,7 +255,7 @@ async def test_an_asked_refusal_rings_once_with_the_ask_not_also_as_refused(
         class Push:
             store = app.state.store             # the push text reads the session's profile
 
-            async def to_workspace(self, msg, *, debounce: str | None = None) -> int:
+            async def to_workspace(self, msg: Any, *, debounce: str | None = None) -> int:
                 pushed.append(await msg() if callable(msg) else msg)   # made once someone gets it
                 return 1
 
