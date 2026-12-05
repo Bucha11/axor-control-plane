@@ -587,13 +587,13 @@ pair_notes = Table(
     Column("told", Boolean, nullable=False, default=False),
     # an operator's signature over the note (migration 0036), JSON
     Column("signed", Text, nullable=True),
-    # the developer's "allow once" for a refused call (migration 0047), JSON
+    # the developer's "allow once" for a refused call (migration 0048), JSON
     # {payload, operator?, sig?}: the sidecar takes it as an operator signed it
     Column("allow", Text, nullable=True),
 )
 
 # A call a rule refused that the sidecar asked the session's developer to allow
-# once (routers/asks_api, migration 0047): the call as the sidecar names it
+# once (routers/asks_api, migration 0048): the call as the sidecar names it
 # (canonical tool, the hash of its arguments, the command or path), the rule,
 # where its values came from — and the answer: asked → allowed | refused |
 # paused | told.
