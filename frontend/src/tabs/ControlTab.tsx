@@ -843,14 +843,21 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const rank = (id: string) => (lookOrder.includes(id) ? lookOrder.indexOf(id) : lookOrder.length);
   const needsNodes = list.filter((n) => !n.example && statuses.get(n.node_id)!.includes("needs_you"))
     .sort((a, b) => rank(a.node_id) - rank(b.node_id));
-  // "running" counts what the list counts: a running tree is one
-  const runningNow = Math.max(fleetQ.data?.totals.active ?? 0, ownUnits.filter((st) => st.includes("running")).length);
+  // nothing of theirs yet, only the example: it is counted, and said as the example's
+  const exampleOnly = ownKeys.length === 0 && units.length > 0;
+  // "running" counts what the list counts: a running tree is one — and, like
+  // "needs you", only the workspace's own (the fleet's totals count the
+  // example until work starts)
+  const runningNow = exampleOnly ? 0
+    : Math.max(fleetQ.data?.totals.active ?? 0, ownUnits.filter((st) => st.includes("running")).length);
   // "healthy" said of a fleet whose agent was just stopped read as all clear
   const heldStopped = ownUnits.filter((st) => st.includes("stopped")).length;
   const heldPaused = ownUnits.filter((st) => st.includes("paused")).length;
   // the state chips count, and filter to, the workspace's own agents as the
-  // heading does; with nothing of theirs yet, the example is what they count
-  const chipUnits = ownKeys.length ? ownUnits : units;
+  // heading and the Inbox do; with nothing of theirs yet, the example is what
+  // they count — and they say so ("example needs you 1"), never a bare count
+  // beside "nothing needs you"
+  const chipUnits = exampleOnly ? units : ownUnits;
   const inFilter = (k: string) => filter === "all" || (unitStatuses.get(k)!.includes(filter)
     && (!ownKeys.length || !exampleUnits.has(k)));
   const shown = list.filter((n) => inFilter(unitOf(n.node_id)));
@@ -929,10 +936,11 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             ? <>nothing needs you — {[heldStopped ? `${heldStopped} stopped` : "", heldPaused ? `${heldPaused} paused` : ""]
                 .filter(Boolean).join(", ")} by an operator</>
             : runningNow > 0 ? <><span style={{ color: C.green }}>{runningNow} running</span> · nothing needs you</>
+            : exampleOnly ? <>no agents of yours yet · nothing needs you</>
             : <>all agents idle · nothing needs you</>}
         </div>
       )}
-      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} />
+      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} example={exampleOnly} />
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 16 }}>
         <div className="flex items-center gap-3 flex-wrap">
           {fleetQ.data && <FleetTotals totals={fleetQ.data.totals} />}
@@ -1936,9 +1944,11 @@ function ago(iso?: string | null): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function StatusChips({ all, units, filter, setFilter }: {
+function StatusChips({ all, units, filter, setFilter, example }: {
   all: number; units: Status[][];
   filter: Status | "all"; setFilter: (f: Status | "all") => void;
+  // only the example is counted: each chip says so
+  example: boolean;
 }) {
   const count = (s: Status) => units.filter((st) => st.includes(s)).length;
   const chip = (id: Status | "all", label: string, n: number, color: string) => (
@@ -1954,10 +1964,10 @@ function StatusChips({ all, units, filter, setFilter }: {
   // so it can be left)
   return (
     <div className="chips-narrow flex gap-2 flex-wrap mb-2" data-testid="status-chips">
-      {chip("all", "all", all, C.text)}
+      {chip("all", example ? "all examples" : "all", all, C.text)}
       {(["needs_you", "running", "paused", "stopped", "idle"] as Status[])
         .filter((s) => count(s) > 0 || filter === s)
-        .map((s) => chip(s, STATUS_LABEL[s], count(s), STATUS_COLOR[s]))}
+        .map((s) => chip(s, example ? `example ${STATUS_LABEL[s]}` : STATUS_LABEL[s], count(s), STATUS_COLOR[s]))}
     </div>
   );
 }

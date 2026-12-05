@@ -34,6 +34,7 @@ from typing import Any
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
+from axor_backend import push_text
 from axor_backend.deps import PrincipalDep, StoreDep
 from axor_backend.tenancy import PUBLIC_ORG, current_org_id, set_current_org
 
@@ -224,7 +225,8 @@ async def ask_to_pair(body: dict, request: Request, store: StoreDep,
     """A teammate asks to watch someone's session. The developer is told in
     their agent, and sees it on Pair sessions, where they let them in."""
     node_id = str(body.get("node_id", ""))
-    profile = (await store.node_kinds()).get(node_id)
+    kinds = await store.node_kinds()
+    profile = kinds.get(node_id)
     if not node_id or profile is None or profile.get("kind") != "coding":
         raise HTTPException(404, "no coding session by that id in this workspace")
     if not _person(principal):
@@ -233,10 +235,8 @@ async def ask_to_pair(body: dict, request: Request, store: StoreDep,
         raise HTTPException(400, "this is your own session — open a pair on it")
     rid = await store.add_pair_request(node_id, _who(principal), str(profile.get("developer")),
                                        _now().isoformat())
-    await _push_person(request, str(profile.get("developer") or ""), {
-        "kind": "pair_request", "title": "Someone asks to pair",
-        "body": f"{_who(principal)} → {profile.get('title') or node_id}"[:120],
-        "url": "/#/inbox", "tag": f"pair:{rid}"})
+    await _push_person(request, str(profile.get("developer") or ""), push_text.pair_request(
+        _who(principal), node_id, kinds, rid))
     from axor_backend.funnel import used
 
     await used(store, "ask_to_pair")
@@ -763,10 +763,7 @@ async def agent_send(node_id: str, body: dict, request: Request, store: StoreDep
     wake(request, node_id)
     if held:
         # who wrote to whom, never the text: it shows on a lock screen
-        await _push_person(request, receiver, {
-            "kind": "held_message", "title": "An agent wants to write to your agent",
-            "body": f"{title or node_id} → {(kinds.get(to) or {}).get('title') or to}"[:120],
-            "url": "/#/inbox", "tag": f"held:{note_id}"})
+        await _push_person(request, receiver, push_text.held_message(node_id, to, kinds, note_id))
     from axor_backend.funnel import used
 
     await used(store, "agent_message")

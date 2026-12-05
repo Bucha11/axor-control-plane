@@ -18,6 +18,7 @@ import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { isCodingSession } from "../components/CodingOnboarding";
 import CutResult, { CUT_NEEDS_REASON } from "../components/CutResult";
+import ToolAnswer from "../components/ToolAnswer";
 import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
 import Tooltip from "../components/Tooltip";
@@ -463,10 +464,7 @@ function Step({ e, first, runId, nodeId, refTool, tainted, appliedCuts, pendingC
         </div>
       ))}
       {e.kind === "tool_result" && typeof p.preview === "string" && p.preview && (
-        <div style={{ marginLeft: 64, marginTop: 4, color: C.text, background: C.panel2, borderRadius: 4,
-                      padding: "4px 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {p.preview}
-        </div>
+        <ToolAnswer text={p.preview} of={p.preview_of} style={{ marginLeft: 64, marginTop: 4, padding: "4px 8px" }} />
       )}
       {/* a coding agent (Claude Code, Codex) cannot take text back out of its
           own conversation: no cut to offer there — its next calls are what

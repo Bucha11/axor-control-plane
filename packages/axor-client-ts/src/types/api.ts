@@ -1013,12 +1013,19 @@ export interface Machine {
   repos?: MachineRepo[];
   /** its system: "windows", "linux", "darwin"; null: it never said */
   platform?: string | null;
-  /** what it offers beyond jobs ("remote_sessions"); null: it never said (sessions, then) */
+  /** what it offers beyond jobs ("remote_sessions", "tree_worktrees": a tree's attempts each in
+   *  a worktree of its own); null: it never said (sessions, then) */
   capabilities?: string[] | null;
   /** its agent accounts, as its heartbeat says them (yours only) */
   accounts?: MachineAccount[];
   /** what you set for them in Settings → machines (yours only) */
   account_settings?: MachineAccountSettings;
+  /** sessions running there at its last heartbeat; null: it never said */
+  running?: number | null;
+  /** when its owner was pushed that it went quiet; null once it sent a heartbeat again */
+  quiet_ts?: string | null;
+  /** when it came back after going quiet */
+  back_ts?: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
@@ -1062,6 +1069,8 @@ export interface TreeRunSpec {
   new_folder?: string;
   /** the plan node after which the tree waits for continue or stop */
   pause_after?: string;
+  /** the owner's test command, run in each side-by-side attempt's worktree: one that fails is never kept */
+  check?: string;
   /** queued: a recipe's id, or "auto"; as the plane keeps it: its name (and why auto picked it) */
   recipe?: string | { id: string; name: string; why?: string };
 }
@@ -1086,11 +1095,29 @@ export type SkillJobResult = Partial<SkillReport> & {
   name?: string; version?: number | string; live_version?: number | string | null;
 };
 
+/** a side-by-side write run of a tree, in a git worktree and on a branch of its own */
+export interface TreeAttempt {
+  node: string; run: number; branch: string;
+  stat_total: { files: number; added: number; removed: number };
+  /** the tree's check in its worktree: passed or not, and the last of its output; null: no check */
+  check: { ok: boolean; tail: string } | null;
+  /** the attempt merged into the tree's branch */
+  chosen: boolean;
+}
+/** what a finished tree changed, as axor-wrap sends it: its branch from base to head,
+ *  the files, the diff (left out of the job list: GET the job for it), its attempts */
+export interface TreeJobResult {
+  branch: string; base: string; head: string;
+  stat: { path: string; added: number; removed: number }[];
+  diff?: string; attempts: TreeAttempt[]; notes: string[];
+}
+
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
   progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
+              /** a skill job's SkillJobResult; a tree's TreeJobResult */
               result?: SkillJobResult;
               /** a tree waiting for continue or stop after this node, and the plan it made */
               waiting?: string; plan?: string;
@@ -1164,7 +1191,34 @@ export type RemoteSealedOnlyCommand =
    *  answers what came after it (or the newest events, with reset) */
   | { type: "history"; session: string; after?: string }
   /** lower a paired device's rights ("none": remove it); the laptop never raises them */
-  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
+  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean }
+  /** the session's changes (view rights): answered with a `changes` frame */
+  | { type: "changes"; session: string }
+  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
+  | { type: "commit"; session: string; message: string; paths?: string[] }
+  /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
+  | { type: "pr"; session: string; title?: string; body?: string };
+
+/** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
+export interface RemoteChangedFile {
+  path: string; old_path?: string;
+  status: "added" | "modified" | "deleted" | "renamed" | "untracked";
+  added: number; removed: number; binary: boolean; diff: string; cut?: boolean;
+}
+
+/** the answer to `changes`: `repo` false says why in `message`; `base` is what the
+ *  diff is against (the default branch's merge base, or "HEAD": the work not committed) */
+export interface RemoteChangesFrame {
+  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+  repo?: boolean; message?: string; branch?: string; base?: string;
+  files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
+}
+
+/** the answer to `commit` / `pr`: `text` is the sentence (done or refused) */
+export interface RemoteActFrame {
+  type: "act"; act: "commit" | "pr"; session: string; id?: string; ok: boolean; text: string;
+  sha?: string; url?: string; branch?: string;
+}
 
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
@@ -1185,6 +1239,8 @@ export type RemoteFrame =
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
+  | RemoteChangesFrame
+  | RemoteActFrame
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
@@ -1225,7 +1281,23 @@ export interface InboxObserved {
   node_id: string; where: string; day: string; count: number; ts: string | null;
   first_ts: string | null; ids: string[];
 }
+/** A call a rule refused that the sidecar asked its developer to allow once
+ *  (routers/asks_api). `args_hash` names the call as the sidecar does. */
+export interface InboxAsk {
+  id: number; node_id: string; title: string; agent: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; ts: string;
+}
+export type AskStatus = "asked" | "allowed" | "refused";
+export interface AllowAsk {
+  id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; status: AskStatus;
+  answered_ts: string | null; answered_by: string | null; expires_ts: string | null;
+  agent: string; title: string; where: string;
+  hold: { paused: boolean; desired_version: number; confirmed: boolean };
+}
 export interface Inbox {
+  /** refused calls waiting for an "allow once"; absent on an older plane */
+  asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
   incidents: { new: number; items: IncidentItem[] };

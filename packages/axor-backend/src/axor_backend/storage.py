@@ -443,6 +443,8 @@ tree_runs = Table(
 # What an operator decided about an item of the Incidents feed (incidents.py):
 # looked at, kept as a test, made a rule of, not a problem. Keyed by the item's
 # id, which names what it is about (a run's case, a step, a day's refusals).
+# `ts` is the newest call the item held when the status was set — the agent's
+# clock, not the plane's — so a call after it makes a group new again.
 incident_status = Table(
     "incident_status", metadata,
     Column("org_id", String(64), primary_key=True),
@@ -585,6 +587,32 @@ pair_notes = Table(
     Column("told", Boolean, nullable=False, default=False),
     # an operator's signature over the note (migration 0036), JSON
     Column("signed", Text, nullable=True),
+    # the developer's "allow once" for a refused call (migration 0048), JSON
+    # {payload, operator?, sig?}: the sidecar takes it as an operator signed it
+    Column("allow", Text, nullable=True),
+)
+
+# A call a rule refused that the sidecar asked the session's developer to allow
+# once (routers/asks_api, migration 0048): the call as the sidecar names it
+# (canonical tool, the hash of its arguments, the command or path), the rule,
+# where its values came from — and the answer: asked → allowed | refused |
+# paused | told.
+coding_asks = Table(
+    "coding_asks", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("node_id", String(128), nullable=False, index=True),
+    Column("ts", String(40), nullable=False),
+    Column("tool", String(64), nullable=False),
+    Column("args_hash", String(64), nullable=False),
+    Column("detail", Text, nullable=False),
+    Column("rule", String(64), nullable=False),
+    Column("rule_what", String(255), nullable=False, server_default=""),
+    Column("sources", Text, nullable=False, server_default="[]"),
+    Column("status", String(16), nullable=False, server_default="asked"),
+    Column("answered_ts", String(40), nullable=True),
+    Column("answered_by", String(255), nullable=True),
+    Column("expires_ts", String(40), nullable=True),
 )
 
 # A skill shared for the team: the latest upload, and the version turned on
@@ -648,6 +676,12 @@ machines = Table(
     # names, colours, default and folders for them, a JSON object (0046)
     Column("accounts", Text, nullable=True),
     Column("account_settings", Text, nullable=True),
+    # the sessions its heartbeat says are running: null until it says; when
+    # the plane told its owner it went quiet (cleared by its next heartbeat),
+    # and when it came back after that (0047)
+    Column("running", Integer, nullable=True),
+    Column("quiet_ts", String(40), nullable=True),
+    Column("back_ts", String(40), nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1379,13 +1413,14 @@ class Store:
     async def add_pair_note(self, token: str, node_id: str, by: str, text: str,
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
-                            signed: dict | None = None) -> int:
+                            signed: dict | None = None, allow: dict | None = None) -> int:
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
                 text=text, ts=ts, outside=outside, from_node=from_node,
                 taint=json.dumps(list(taint or [])), held=held,
-                signed=json.dumps(signed) if signed else None))
+                signed=json.dumps(signed) if signed else None,
+                allow=json.dumps(allow) if allow else None))
         return int(res.inserted_primary_key[0])
 
     @staticmethod
@@ -1412,6 +1447,59 @@ class Store:
             res = await conn.execute(update(pair_notes).where(
                 pair_notes.c.org_id == current_org_id(), pair_notes.c.id == note_id,
                 pair_notes.c.held.is_(True)).values(**values))
+        return bool(res.rowcount)
+
+    @staticmethod
+    def _ask_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
+        return {"id": r.id, "node_id": r.node_id, "ts": r.ts, "tool": r.tool,
+                "args_hash": r.args_hash, "detail": r.detail, "rule": r.rule,
+                "rule_what": r.rule_what, "sources": json.loads(r.sources or "[]"),
+                "status": r.status, "answered_ts": r.answered_ts,
+                "answered_by": r.answered_by, "expires_ts": r.expires_ts}
+
+    async def add_ask(self, node_id: str, ts: str, tool: str, args_hash: str, detail: str,
+                      rule: str, rule_what: str, sources: list[str]) -> tuple[int, bool]:
+        """``(id, new)``: one ask per call while it waits — the same call
+        refused again is the ask already open."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            open_ = (await conn.execute(select(coding_asks.c.id).where(
+                coding_asks.c.org_id == org, coding_asks.c.node_id == node_id,
+                coding_asks.c.args_hash == args_hash,
+                coding_asks.c.status == "asked"))).first()
+            if open_ is not None:
+                return int(open_.id), False
+            res = await conn.execute(insert(coding_asks).values(
+                org_id=org, node_id=node_id, ts=ts, tool=tool, args_hash=args_hash,
+                detail=detail, rule=rule, rule_what=rule_what, sources=json.dumps(sources)))
+        return int(res.inserted_primary_key[0]), True
+
+    async def ask(self, ask_id: int) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            r = (await conn.execute(select(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id))).first()
+        return self._ask_row(r) if r else None
+
+    async def open_asks(self, since_ts: str, limit: int = 100,
+                        not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
+        """Asks waiting for an answer, newest first (the Inbox)."""
+        query = select(coding_asks).where(
+            coding_asks.c.org_id == current_org_id(), coding_asks.c.status == "asked",
+            coding_asks.c.ts > since_ts)
+        if not_to:
+            query = query.where(coding_asks.c.node_id.not_in(list(not_to)))
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query.order_by(coding_asks.c.id.desc()).limit(limit))).all()
+        return [self._ask_row(r) for r in rows]
+
+    async def answer_ask(self, ask_id: int, status: str, by: str, ts: str,
+                         expires_ts: str | None = None) -> bool:
+        """The answer, once: False when it was answered already."""
+        async with self.engine.begin() as conn:
+            res = await conn.execute(update(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id,
+                coding_asks.c.status == "asked").values(
+                    status=status, answered_by=by[:255], answered_ts=ts, expires_ts=expires_ts))
         return bool(res.rowcount)
 
     async def held_notes(self, limit: int = 100,
@@ -1478,6 +1566,7 @@ class Store:
         return [{"id": r.id, "by": r.by, "text": r.text, "ts": r.ts,
                  "outside": bool(r.outside),
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
+                 **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
                      "pair": bool(r.token)} if r.from_node else {})} for r in rows]
 
@@ -1720,7 +1809,8 @@ class Store:
                              repos: list[dict[str, Any]] | None = None,
                              platform: str | None = None,
                              capabilities: list[str] | None = None,
-                             accounts: list[dict[str, Any]] | None = None) -> bool:
+                             accounts: list[dict[str, Any]] | None = None,
+                             running: int | None = None) -> bool:
         """One heartbeat, kept: False when the machine id is another owner's.
 
         One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
@@ -1737,7 +1827,11 @@ class Store:
                       repos=None if repos is None else json.dumps(repos),
                       platform=platform[:20] if platform else None,
                       capabilities=None if capabilities is None else json.dumps(capabilities),
-                      accounts=None if accounts is None else json.dumps(accounts))
+                      accounts=None if accounts is None else json.dumps(accounts),
+                      # a heartbeat that does not count its sessions (the
+                      # worker's) leaves the count the host's gave; any
+                      # heartbeat ends a quiet spell
+                      quiet_ts=None, **({} if running is None else {"running": running}))
         async with self.engine.begin() as conn:
             upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
             stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
@@ -1757,7 +1851,36 @@ class Store:
                 "repos": json.loads(r.repos or "[]"), "platform": r.platform,
                 "capabilities": None if r.capabilities is None else json.loads(r.capabilities),
                 "accounts": json.loads(r.accounts or "[]"),
-                "account_settings": json.loads(r.account_settings or "{}")}
+                "account_settings": json.loads(r.account_settings or "{}"),
+                "running": r.running, "quiet_ts": r.quiet_ts, "back_ts": r.back_ts}
+
+    async def mark_machine_quiet(self, machine_id: str, ts: str, last_seen: str) -> bool:
+        """Claim this silence: False when it was claimed already, or the
+        machine spoke again since ``last_seen`` was read."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(), machines.c.machine_id == machine_id,
+                machines.c.quiet_ts.is_(None), machines.c.last_seen == last_seen,
+            ).values(quiet_ts=ts))
+        return bool(done.rowcount)
+
+    async def mark_machine_back(self, machine_id: str, ts: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(back_ts=ts))
+
+    async def running_job_leases(self) -> dict[str, list[str]]:
+        """Each machine's running jobs, as the time each one's lease runs to."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(machine_jobs.c.machine_id,
+                                              machine_jobs.c.lease_until).where(
+                machine_jobs.c.org_id == current_org_id(),
+                machine_jobs.c.state == "running"))).all()
+        out: dict[str, list[str]] = {}
+        for r in rows:
+            out.setdefault(r.machine_id, []).append(str(r.lease_until or ""))
+        return out
 
     async def set_machine_account_settings(self, machine_id: str,
                                            value: dict[str, Any]) -> None:
@@ -2090,13 +2213,15 @@ class Store:
             )).first()
         return row is not None
 
-    async def incident_statuses(self) -> dict[str, str]:
+    async def incident_statuses(self) -> dict[str, tuple[str, str]]:
+        """Each item's status and the time of the newest call it covered when
+        it was set (``ts``): a call after that makes the item new again."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
-                select(incident_status.c.item_id, incident_status.c.status)
+                select(incident_status.c.item_id, incident_status.c.status, incident_status.c.ts)
                 .where(incident_status.c.org_id == current_org_id())
             )).all()
-        return {r.item_id: r.status for r in rows}
+        return {r.item_id: (r.status, r.ts) for r in rows}
 
     async def set_incident_status(self, item_id: str, status: str, ts: str) -> None:
         async with self.engine.begin() as conn:
@@ -3558,13 +3683,14 @@ class Store:
         """Every tenant with data this process sweeps over.
 
         The union of the tables the background loops touch: runs (retention),
-        reported_state (the stale monitor), settings (the scheduler). Always
+        reported_state (the stale monitor), settings (the scheduler), machines
+        (the quiet-machine sweep). Always
         includes the public tenant, so a single-tenant deployment sweeps exactly
         as it did before multi-tenancy existed."""
         async with self.engine.connect() as conn:
             found: set[str] = {PUBLIC_ORG}
             for column in (runs.c.org_id, reported_state.c.org_id,
-                           settings.c.org_id):
+                           settings.c.org_id, machines.c.org_id):
                 rows = (await conn.execute(select(column).distinct())).all()
                 found |= {r[0] for r in rows}
         return sorted(found)

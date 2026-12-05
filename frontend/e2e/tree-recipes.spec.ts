@@ -92,7 +92,7 @@ test("customize opens on the recipe's nodes; a changed tree is saved as a team r
     await page.getByTestId("tree-customize-open").click();
     await expect(page.getByTestId("tree-name-0")).toHaveValue("attempt");
     await expect(page.getByTestId("tree-count-0")).toHaveValue("3");
-    await expect(page.getByTestId("tree-access-0")).toHaveValue("read");
+    await expect(page.getByTestId("tree-access-0")).toHaveValue("write");
     await expect(page.getByTestId("tree-fallback-0")).toHaveValue("codex|");
     await expect(page.getByTestId("tree-name-1")).toHaveValue("keep");
     await expect(page.getByTestId("tree-customized")).toHaveCount(0);

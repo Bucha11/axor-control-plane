@@ -4,11 +4,13 @@
 // The form is short: the task, a recipe (a tree by name: built in, the
 // workspace's own, or "auto", which the plane picks for the task and says why)
 // drawn as the steps it runs, where (one of the laptop's folders, or a new one
-// it makes), "ask me after the plan" (for a tree with a plan step), Run. The
-// node editor is under "customize": it opens on the recipe's nodes, each node
-// says which others it runs after, and a customized tree can be saved as a
-// recipe for the workspace. The job's spec is what parse_tree takes — its nodes
-// in an order the laptop can run — and "copy as axor.tree.yaml" copies it.
+// it makes), tests to pick the best (for a tree with side-by-side attempts that
+// change files: one whose tests fail is never kept), "ask me after the plan"
+// (for a tree with a plan step), Run. The node editor is under "customize": it
+// opens on the recipe's nodes, each node says which others it runs after, and
+// a customized tree can be saved as a recipe for the workspace. The job's spec
+// is what parse_tree takes — its nodes in an order the laptop can run — and
+// "copy as axor.tree.yaml" copies it.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
@@ -19,6 +21,7 @@ import { C, MONO, btn } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
+import LaunchRules from "./LaunchRules";
 import { MachinePicker, useMachinePick } from "./MachinePicker";
 import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
@@ -147,7 +150,8 @@ const scalar = (v: string) => (/^[A-Za-z][A-Za-z0-9._/-]*$/.test(v) && !YAML_WOR
 
 /** The same tree as axor.tree.yaml, for `axor-wrap tree run`. */
 export function toYaml(spec: TreeRunSpec): string {
-  const lines = [`task: ${JSON.stringify(spec.task)}`, "nodes:"];
+  const lines = [`task: ${JSON.stringify(spec.task)}`,
+    ...(spec.check ? [`check: ${JSON.stringify(spec.check)}`] : []), "nodes:"];
   for (const [name, n] of Object.entries(spec.nodes)) {
     lines.push(`  ${name}:`);
     for (const [k, v] of Object.entries(n)) {
@@ -193,6 +197,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const [folder, setFolder] = useState("");                // "": the first there is; NEW: a new one
   const [folderName, setFolderName] = useState("");
   const [askAfterPlan, setAskAfterPlan] = useState(false);
+  const [check, setCheck] = useState("");
   const [saveName, setSaveName] = useState("");
   const [copied, setCopied] = useState(false);
   const pick = useMachinePick("tree_run");
@@ -236,7 +241,9 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
 
   const folderWrong = where === NEW ? folderNameProblem(folderName) : null;
   const wrong = [...problems(task, effective), ...(folderWrong ? [folderWrong] : [])];
-  const spec = toSpec(task, effective);
+  // tests to pick the best: only a tree with side-by-side attempts that change files has them to pick from
+  const attempts = effective.some((r) => r.access === "write" && Number(r.count) > 1);
+  const spec: TreeRunSpec = { ...toSpec(task, effective), ...(attempts && check.trim() ? { check: check.trim() } : {}) };
   const families = new Set(effective.map((r) => r.agent));
   const queued = (): TreeRunSpec => ({
     ...spec, recipe: recipeId,
@@ -336,6 +343,17 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         </div>
       )}
 
+      {attempts && (
+        <>
+          <div style={label}>tests to pick the best <span style={{ color: C.dim }}>(optional)</span></div>
+          <input data-testid="tree-check" value={check} placeholder="pnpm test" maxLength={500}
+            aria-label="tests to pick the best" onChange={(e) => setCheck(e.target.value)} style={input} />
+          <div data-testid="tree-check-why" style={{ ...small, marginTop: 4 }}>
+            run in each attempt's worktree: attempts whose tests fail are never kept
+          </div>
+        </>
+      )}
+
       {/* only a tree with a plan step has a plan to wait after */}
       {planNode && (
         <label className="flex items-center gap-2" style={{ ...small, marginTop: 12, color: C.mut, cursor: "pointer" }}>
@@ -371,6 +389,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         </button>
         {queue.isError && <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(queue.error as Error).message}</span>}
       </div>
+      <LaunchRules testId="tree-rules" tree={{ worktrees: !!machine?.capabilities?.includes("tree_worktrees") }} />
 
       {customize && rows && (
         <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>

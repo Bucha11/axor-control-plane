@@ -18,6 +18,7 @@ from fastapi import APIRouter
 from axor_backend import plane, wrap_api
 from axor_backend.routers import (
     analysis,
+    asks_api,
     audit_api,
     chaos_api,
     coding_api,
@@ -70,6 +71,7 @@ ALL_ROUTERS: tuple[APIRouter, ...] = (
     setup_health_api.router,
     coding_api.router,
     pair_api.router,
+    asks_api.router,
     memory_api.router,
     workspace_api.router,
     analysis.router,

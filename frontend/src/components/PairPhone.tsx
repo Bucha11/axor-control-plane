@@ -12,7 +12,7 @@ import { useQuery } from "@tanstack/react-query";
 import qrcode from "qrcode-generator";
 import { api } from "../api";
 import {
-  type LocalPairing, type LocalPairStatus, answerLocalPairing, laptopHere, localPairingStatus, reprobeLocal, startLocalPairing,
+  type LocalFound, type LocalPairing, type LocalPairStatus, answerLocalPairing, laptopHere, localPairingStatus, reprobeLocal, startLocalPairing,
   useLocalDaemon,
 } from "../localDaemon";
 import { loadRemoteHosts } from "../remoteStore";
@@ -28,7 +28,7 @@ export function useLaptopHere(enabled = true) {
   const local = useLocalDaemon(enabled && !guest);
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: enabled && !guest });
-  return { local, where: laptopHere(local, machines.data?.machines) };
+  return { local, ...laptopHere(local, machines.data?.machines) };
 }
 
 /** "This laptop is connected to another workspace — reconnect it here". */
@@ -56,11 +56,11 @@ export function WrongLaptop({ where, host, testId = "laptop-elsewhere" }: {
  *  browser runs on reports to another workspace, that — else nothing. */
 export function LaptopElsewhere({ testId }: { testId: string }) {
   const phone = useOnPhone();
-  const { local, where } = useLaptopHere(!phone);
-  if (where !== "elsewhere" && where !== "someone-else") return null;
+  const { wrong } = useLaptopHere(!phone);
+  if (!wrong) return null;
   return (
     <div style={{ marginBottom: 8 }}>
-      <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} testId={testId} />
+      <WrongLaptop where={wrong.where} host={wrong.host} testId={testId} />
     </div>
   );
 }
@@ -253,8 +253,12 @@ export default function PairPhone() {
   const phone = useOnPhone();
   // a fresh look: the laptop's Axor may have started since the page loaded
   useEffect(() => { if (!phone) void reprobeLocal(); }, [phone]);
-  const { local, where } = useLaptopHere(!phone);
-  const devices = local.kind === "here" ? local.hello.devices : [];
+  const { where, mine, wrong } = useLaptopHere(!phone);
+  // two Axors on this computer (Windows and WSL): the person picks which one the phone drives
+  const [pick, setPick] = useState<string | null>(null);
+  const chosen: LocalFound | undefined = mine.length === 1 ? mine[0]
+    : mine.find((f) => f.hello.machine_id === pick);
+  const devices = chosen?.hello.devices ?? [];
   return (
     <div data-testid="pair-phone" style={{ fontFamily: MONO, overflowY: "auto", maxWidth: 640 }}>
       <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Pair a phone</div>
@@ -284,11 +288,30 @@ export default function PairPhone() {
                 fontFamily: MONO, fontSize: 11.5, textDecoration: "underline" }}>Connect</button>.
           </div>
         </div>
-      ) : where === "elsewhere" || where === "someone-else" ? (
-        <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} />
-      ) : local.kind === "here" ? (
-        <PairFlow base={local.base} />
-      ) : null}
+      ) : wrong && !mine.length ? (
+        <WrongLaptop where={wrong.where} host={wrong.host} />
+      ) : (
+        <>
+          {mine.length > 1 && (
+            <div data-testid="pair-phone-pick" style={{ marginBottom: 14 }}>
+              <div style={{ fontSize: 12.5, color: C.text, marginBottom: 8 }}>
+                This computer runs Axor twice. Which one will your phone drive?
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                {mine.map((f) => (
+                  <button key={f.hello.machine_id} data-testid={`pair-phone-pick-${f.hello.machine_id}`}
+                    aria-pressed={chosen === f} onClick={() => setPick(f.hello.machine_id)}
+                    style={btn({ color: C.text, padding: "7px 14px",
+                                 border: `1px solid ${chosen === f ? C.steel : C.line}` })}>
+                    {f.hello.host}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {chosen && <PairFlow key={chosen.base} base={chosen.base} />}
+        </>
+      )}
       {devices.length > 0 && where === "yours" && (
         <div data-testid="pair-phone-devices" style={{ marginTop: 20, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
           <div style={{ fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>PAIRED WITH THIS LAPTOP</div>

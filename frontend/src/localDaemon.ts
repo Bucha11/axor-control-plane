@@ -8,9 +8,10 @@
 // plane serves the page, never the code.
 //
 // The daemon answers only this plane's origin, on the first free of a few
-// fixed ports — not secret, so nothing has to tell the page which one. A
-// computer that is not the laptop (or whose Axor is not running) answers on
-// none of them: "open this page on the laptop itself".
+// fixed ports — not secret, so nothing has to tell the page which one. One
+// computer may run two (Windows and WSL, each its own machine), so every port
+// is asked. A computer that is not the laptop (or whose Axor is not running)
+// answers on none of them: "open this page on the laptop itself".
 import { useEffect, useState } from "react";
 import type { RemoteDevice } from "./api";
 
@@ -26,10 +27,13 @@ export interface LocalHello {
   devices: RemoteDevice[];
 }
 
+export interface LocalFound { base: string; hello: LocalHello }
+
+/** "here": every Axor this computer runs, one per machine, in port order. */
 export type LocalDaemon =
   | { kind: "probing" }
   | { kind: "absent" }
-  | { kind: "here"; base: string; hello: LocalHello };
+  | { kind: "here"; found: LocalFound[] };
 
 export interface LocalPairing { pairing: string; link: string; machine_id: string; expires_in: number }
 export type LocalPairState = "waiting" | "confirm" | "paired" | "expired" | "ended";
@@ -52,18 +56,27 @@ async function call<T>(url: string, init: RequestInit = {}, ms = 10_000): Promis
   }
 }
 
-/** The first port the laptop's Axor answers on, with what it says of itself. */
+/** Every port the computer's Axor answers on (all asked at once), with what
+ *  each says of itself; one per machine, in port order. */
 export async function probeLocal(): Promise<LocalDaemon> {
-  for (const port of LOCAL_PORTS) {
+  const answers = await Promise.all(LOCAL_PORTS.map(async (port): Promise<LocalFound | null> => {
     const base = `http://127.0.0.1:${port}`;
     try {
       const hello = await call<LocalHello>(`${base}/v1/local/hello`, {}, PROBE_MS);
-      if (hello?.axor === "axor-wrap" && typeof hello.machine_id === "string") return { kind: "here", base, hello };
+      if (hello?.axor === "axor-wrap" && typeof hello.machine_id === "string") return { base, hello };
     } catch {
-      /* nothing there, or not for this plane: the next port */
+      /* nothing there, or not for this plane */
     }
-  }
-  return { kind: "absent" };
+    return null;
+  }));
+  const found: LocalFound[] = [];
+  for (const f of answers) if (f && !found.some((x) => x.hello.machine_id === f.hello.machine_id)) found.push(f);
+  return found.length ? { kind: "here", found } : { kind: "absent" };
+}
+
+/** The Axor on this computer that is this machine, if one is. */
+export function localFor(d: LocalDaemon, machineId: string): LocalFound | undefined {
+  return d.kind === "here" ? d.found.find((f) => f.hello.machine_id === machineId) : undefined;
 }
 
 // one look per page load, shared by every part of the page that asks
@@ -117,13 +130,28 @@ export function answerLocalPairing(base: string, token: string, yes: boolean): P
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ yes }) });
 }
 
+export interface LaptopHere {
+  where: "unknown" | "not-here" | "yours" | "elsewhere" | "someone-else";
+  /** the Axors here that report to this workspace as yours */
+  mine: LocalFound[];
+  /** the first that reports elsewhere ("elsewhere": another workspace;
+   *  "someone-else": this workspace, on another person's key) */
+  wrong?: { where: "elsewhere" | "someone-else"; host: string };
+}
+
 /** Whether the laptop this browser runs on reports to this workspace as
- *  yours ("elsewhere": another workspace; "someone-else": this workspace, on
- *  another person's key); "unknown" until both answers are in. */
+ *  yours: "yours" when any of its Axors does, else why not; "unknown" until
+ *  both answers are in. */
 export function laptopHere(d: LocalDaemon, machines: { machine_id: string; yours: boolean }[] | undefined):
-  "unknown" | "not-here" | "yours" | "elsewhere" | "someone-else" {
-  if (d.kind === "probing" || (d.kind === "here" && machines === undefined)) return "unknown";
-  if (d.kind === "absent") return "not-here";
-  const m = machines!.find((x) => x.machine_id === d.hello.machine_id);
-  return !m ? "elsewhere" : m.yours ? "yours" : "someone-else";
+  LaptopHere {
+  if (d.kind === "probing" || (d.kind === "here" && machines === undefined)) return { where: "unknown", mine: [] };
+  if (d.kind === "absent") return { where: "not-here", mine: [] };
+  const mine: LocalFound[] = [];
+  let wrong: LaptopHere["wrong"];
+  for (const f of d.found) {
+    const m = machines!.find((x) => x.machine_id === f.hello.machine_id);
+    if (m?.yours) mine.push(f);
+    else wrong ??= { where: m ? "someone-else" : "elsewhere", host: f.hello.host };
+  }
+  return { where: mine.length ? "yours" : wrong!.where, mine, wrong };
 }

@@ -1,0 +1,222 @@
+"""Allow once: a call a rule refused, asked of the session's developer.
+
+The sidecar refuses the call as before and asks here (``POST
+/v1/coding/notes/{node}/ask``, the notes channel, on its ingest key): the call
+as it names it — canonical tool, the hash of its canonical arguments, the
+command or path — the rule, and where its values came from. The developer gets
+a push and a card (``GET /v1/coding/asks/{id}``) and answers
+(``POST /v1/coding/asks/{id}/answer``):
+
+- ``allow`` — an ``allow_once`` statement for exactly that call in that
+  session, with a short expiry, signed in the browser with the operator's key
+  (as every widening is). It reaches the sidecar as a note; a sidecar with
+  operator keys takes it only signed, and lets the call through once.
+- ``refuse`` — a note to the agent with the developer's reason.
+- ``tell`` — a note with what they typed; the ask stays open.
+- ``pause`` — the browser pauses the session through the signed command door;
+  this records it, and the ask stays open.
+
+Every answer is audited. The hook cannot wait while a person thinks (the
+agents' hook timeout is about 30 s): the call is refused at once, and the
+agent repeats it once it is told it may.
+"""
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from axor_backend.deps import PrincipalDep, StoreDep
+from axor_backend.routers.pair_api import (
+    NOTE_MAX,
+    _hold_state,
+    _mine,
+    _push_person,
+    _signed_note,
+    _speaks_for,
+    _who,
+    not_yours,
+    wake,
+)
+
+router = APIRouter(tags=["asks"])
+
+ALLOW_MAX = timedelta(minutes=20)   # the browser asks for 15; a clock a little off passes
+_HASH = re.compile(r"^[0-9a-f]{64}$")
+_SOURCES_MAX = 8
+AGENT_WORDS = {"claude-code": "Claude Code", "codex": "Codex"}
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _short(command: str, n: int = 48) -> str:
+    """A command for a lock screen: its start and its end."""
+    command = " ".join(command.split())
+    return command if len(command) <= n else f"{command[:n - 18]} … {command[-14:]}"
+
+
+def push_words(ask: dict, profile: dict) -> str:
+    """One factual sentence: "Codex · web: wants `curl … | sh` — refused. Allow once?"."""
+    agent = AGENT_WORDS.get(str(profile.get("agent") or ""), str(profile.get("agent") or "Agent"))
+    where = ", ".join(ask["sources"]) or str(profile.get("repo_label") or profile.get("title")
+                                             or ask["node_id"])
+    return f"{agent} · {where}: wants `{_short(ask['detail'])}` — refused. Allow once?"
+
+
+@router.post("/v1/coding/notes/{node_id}/ask", status_code=201)
+async def ask_developer(node_id: str, body: dict, request: Request, store: StoreDep,
+                        principal: PrincipalDep) -> dict:
+    """The sidecar of ``node_id``: a rule refused this call; ask its developer."""
+    _speaks_for(principal, node_id)
+    tool, args_hash = str(body.get("tool") or ""), str(body.get("args_hash") or "")
+    detail, rule = str(body.get("detail") or ""), str(body.get("rule") or "")
+    if not tool or len(tool) > 64 or not _HASH.match(args_hash) or not detail \
+            or not rule or len(rule) > 64:
+        raise HTTPException(400, "an ask names tool, args_hash (sha256 hex), detail and rule")
+    sources = sorted({str(s)[:32] for s in body.get("sources") or [] if str(s).strip()}
+                     )[:_SOURCES_MAX]
+    ask_id, new = await store.add_ask(node_id, _now().isoformat(), tool, args_hash,
+                                      detail[:4000], rule, str(body.get("rule_what") or "")[:255],
+                                      sources)
+    if new:
+        ask = await store.ask(ask_id)
+        profile = (await store.node_kinds()).get(node_id) or {}
+        message = {"kind": "allow_ask", "title": "Axor", "body": push_words(ask, profile)[:200],
+                   "url": f"/#/ask/{ask_id}", "tag": f"ask:{ask_id}"}
+        developer = str(profile.get("developer") or "")
+        if "@" in developer:
+            await _push_person(request, developer, message)
+        else:
+            # a session that names nobody is the team's (pair_api._mine)
+            push = getattr(request.app.state, "push", None)
+            if push is not None:
+                try:
+                    await push.to_workspace(message)
+                except Exception:  # noqa: BLE001, S110 - a push problem never fails the ask
+                    pass
+        from axor_backend import audit
+
+        await audit.record(store, request, "ask_allow", node_id, who=f"agent:{node_id}",
+                           rule=rule, call=audit.first_words(detail), ask=ask_id)
+    return {"id": ask_id, "new": new}
+
+
+async def _ask_of(store: Any, ask_id: int, principal: Any) -> tuple[dict, dict]:  # noqa: ANN401
+    ask = await store.ask(ask_id)
+    if ask is None:
+        raise HTTPException(404, "no such ask in this workspace")
+    profile = (await store.node_kinds()).get(ask["node_id"]) or {}
+    if not _mine(principal, profile):
+        raise not_yours(profile)
+    return ask, profile
+
+
+@router.get("/v1/coding/asks/{ask_id}")
+async def get_ask(ask_id: int, store: StoreDep, principal: PrincipalDep) -> dict:
+    """The card: the whole call, the rule, where it came from, the session —
+    and whether it is paused (the Pause button sends the next command)."""
+    ask, profile = await _ask_of(store, ask_id, principal)
+    return {**ask, "agent": profile.get("agent") or "", "title": profile.get("title") or "",
+            "where": profile.get("repo_label") or profile.get("title") or ask["node_id"],
+            "hold": await _hold_state(store, ask["node_id"])}
+
+
+def _when(ts: Any) -> datetime | None:  # noqa: ANN401
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+async def _allow_statement(request: Request, store: Any, ask: dict,  # noqa: ANN401
+                           body: dict) -> dict:
+    """The browser's ``allow_once`` statement, checked to name exactly this
+    ask's call; its signature verified when this plane takes commands only
+    signed (the sidecar verifies it in any case, with its own keys)."""
+    from axor_backend import operators
+
+    st = body.get("allow")
+    payload = st.get("payload") if isinstance(st, dict) else None
+    expires = _when(payload.get("expires_ts")) if isinstance(payload, dict) else None
+    if not isinstance(payload, dict) or payload.get("kind") != "allow_once" \
+            or payload.get("node_id") != ask["node_id"] or payload.get("ask_id") != ask["id"] \
+            or payload.get("tool") != ask["tool"] or payload.get("args_hash") != ask["args_hash"] \
+            or payload.get("rule") != ask["rule"] or expires is None:
+        raise HTTPException(400, "allow is {payload: {kind: allow_once, node_id, ask_id, tool, "
+                                 "args_hash, rule, expires_ts, ts}, operator, sig} for this ask")
+    if not _now() < expires <= _now() + ALLOW_MAX:
+        raise HTTPException(400, f"an allow expires within {int(ALLOW_MAX.total_seconds() // 60)} "
+                                 "minutes from now")
+    operator, sig = st.get("operator"), st.get("sig")
+    if await operators.signing_required(request.app.state, store):
+        from axor_core.kernel.jcs import canonicalize
+
+        from axor_backend.signing import CommandRejected
+
+        try:
+            await operators.verify(request.app.state, store, operator, canonicalize(payload), sig)
+        except CommandRejected as exc:
+            raise HTTPException(403, f"the allow is not signed by an operator of this "
+                                     f"workspace: {exc}") from exc
+    if operator is None and sig is None:
+        return {"payload": payload}
+    if not isinstance(operator, str) or not isinstance(sig, str):
+        raise HTTPException(400, "operator and sig are strings")
+    return {"payload": payload, "operator": operator, "sig": sig}
+
+
+@router.post("/v1/coding/asks/{ask_id}/answer")
+async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
+                 principal: PrincipalDep) -> dict:
+    """``{"answer": "allow", "allow": {...}}`` | ``{"answer": "refuse" | "tell",
+    "text", "signed"?}`` | ``{"answer": "pause"}``."""
+    from axor_backend import audit
+
+    ask, profile = await _ask_of(store, ask_id, principal)
+    what = body.get("answer")
+    if what not in ("allow", "refuse", "tell", "pause"):
+        raise HTTPException(400, "answer is allow, refuse, tell or pause")
+    if ask["status"] != "asked":
+        raise HTTPException(409, {"code": "answered",
+                                  "detail": f"this ask was answered already: {ask['status']}"})
+    node = ask["node_id"]
+    by = _who(principal) or str(profile.get("developer") or "the developer")
+    now = _now().isoformat()
+    call = audit.first_words(ask["detail"])
+    if what == "pause":
+        # the pause itself went through the signed command door
+        await audit.record(store, request, "ask_paused", node, ask=ask_id, call=call)
+        return {"id": ask_id, "status": ask["status"]}
+    if what == "allow":
+        allow = await _allow_statement(request, store, ask, body)
+        if not await store.answer_ask(ask_id, "allowed", by, now,
+                                      expires_ts=allow["payload"]["expires_ts"]):
+            raise HTTPException(409, {"code": "answered",
+                                      "detail": "this ask was answered already"})
+        await store.add_pair_note("", node, by, f"allowed once: {ask['detail'][:1500]}", now,
+                                  allow=allow)
+        wake(request, node)
+        await audit.record(store, request, "allow_once", node, ask=ask_id, rule=ask["rule"],
+                           call=call, signed="sig" in allow,
+                           expires=allow["payload"]["expires_ts"],
+                           **({"operator": allow["operator"]} if "operator" in allow else {}))
+        return {"id": ask_id, "status": "allowed", "signed": "sig" in allow}
+    text = str(body.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, "a note has text")
+    if len(text) > NOTE_MAX:
+        raise HTTPException(413, f"a note is at most {NOTE_MAX} characters")
+    signed = _signed_note(body, node, text)
+    if what == "refuse" and not await store.answer_ask(ask_id, "refused", by, now):
+        raise HTTPException(409, {"code": "answered", "detail": "this ask was answered already"})
+    note_id = await store.add_pair_note("", node, by, text, now, signed=signed)
+    wake(request, node)
+    await audit.record(store, request, "ask_refused" if what == "refuse" else "ask_told", node,
+                       ask=ask_id, call=call, text=audit.first_words(text))
+    return {"id": ask_id, "status": "refused" if what == "refuse" else ask["status"],
+            "note": note_id}

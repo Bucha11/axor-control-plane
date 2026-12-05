@@ -470,6 +470,8 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
         if step["kind"] != "tool_call" or step["seq"] not in calls or step["node_id"] != node_id:
             continue
         link = f"/#/explain/{run_id}?seq={step['seq']}&node={node_id}"
+        # its card on Incidents, for the push (push_text)
+        card = {"incident": found[0]} if (found := incidents.call_item(step)) else {}
         if step["outcome"] == "would_refuse":
             await notifier.emit("would_refuse", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
@@ -477,11 +479,14 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
         elif step["outcome"] == "refused":
             await notifier.emit("refused", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
-                "what": step["what"], "reason": step["reason"], "permalink": link})
+                "what": step["what"], "reason": step["reason"], "permalink": link, **card,
+                # its developer was asked to allow it once: their phone got
+                # the ask's push (routers/asks_api), not this one as well
+                **({"asked": True} if step.get("asked") else {})})
         elif step["outcome"] == "let_through" and (why := incidents.dangerous(step)):
             await notifier.emit("dangerous_let_through", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
-                "what": why, "call": step["what"], "permalink": link})
+                "what": why, "call": step["what"], "permalink": link, **card})
 
 
 async def _note_agent_connected(ctx: Any, node_id: str) -> None:  # noqa: ANN401

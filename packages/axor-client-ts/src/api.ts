@@ -17,7 +17,7 @@ import type {
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccountSettings, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
-  PushRegisterRequest, PushUpdateRequest
+  PushRegisterRequest, PushUpdateRequest, AllowAsk
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -49,6 +49,10 @@ export interface ApiEnv {
   /** A local URL the platform can open for a downloaded blob. */
   blobUrl(blob: Blob): string;
 }
+
+/** How long an "allow once" from the phone holds: the agent repeats the call
+ *  when it is told, within minutes (the plane takes at most 20). */
+export const ALLOW_ONCE_MS = 15 * 60_000;
 
 export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
   const IDENTITY_BASE = env.identityBase;
@@ -617,6 +621,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         .then((r) => j<RemotePairing>(r)),
     machineJobs: () => guestHasNone({ jobs: [] as MachineJob[] },
       () => af("/v1/machine-jobs?limit=10").then((r) => j<{ jobs: MachineJob[] }>(r))),
+    machineJob: (jobId: string) =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}`).then((r) => j<MachineJob>(r)),
     queueSkillEval: (machineId: string, spec: SkillEvalSpec) =>
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -770,6 +776,45 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/coding/brake", {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ on, reason }),
       }).then((r) => j<{ on: boolean; by: string; ts: string; reason: string }>(r)),
+    // a call a rule refused, asked of its developer: the card, and the answers
+    allowAsk: (id: number) =>
+      af(`/v1/coding/asks/${id}`).then((r) => j<AllowAsk>(r)),
+    // exactly this call, in this session, once, for 15 minutes — signed with
+    // this browser's operator key (a widening; laptops with operator keys take
+    // it only signed). Unsigned when this browser has no key.
+    allowOnce: async (ask: AllowAsk) => {
+      const now = Date.now();
+      const payload = {
+        kind: "allow_once", node_id: ask.node_id, ask_id: ask.id, tool: ask.tool,
+        args_hash: ask.args_hash, rule: ask.rule,
+        expires_ts: new Date(now + ALLOW_ONCE_MS).toISOString(), ts: new Date(now).toISOString(),
+      };
+      const signed = await signer.signOwn(payload);
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "allow", allow: { payload, ...(signed ?? {}) } }),
+      });
+      return j<{ id: number; status: string; signed: boolean }>(r);
+    },
+    // refuse (closes the ask) or tell the agent something (it stays open): a
+    // note, signed like any other note from this browser
+    answerAsk: async (ask: AllowAsk, answer: "refuse" | "tell", text: string) => {
+      const signed = await signedStatement(signer, { kind: "note", node_id: ask.node_id, text, ts: new Date().toISOString() });
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer, text, ...(signed ? { signed } : {}) }),
+      });
+      return j<{ id: number; status: string; note?: number }>(r);
+    },
+    // the session paused through the signed command door, then recorded here
+    pauseForAsk: async (ask: AllowAsk) => {
+      await api.command(ask.node_id, ask.hold.desired_version + 1, { paused: true });
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "pause" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
     // what waits for the person: held agent messages, pair requests, incidents
     // that need a look, keys without a vouch — one request for the phone
     inbox: () => af("/v1/inbox").then((r) => j<Inbox>(r)),
@@ -1181,7 +1226,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     incidents: (q: { kind?: string; status?: string; agent?: string; since?: string; examples?: "1" } = {}) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
       return af(`/v1/incidents?${qs}`).then((r) => j<{
-        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number }>(r));
+        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number;
+        // each kind's count under the status and agent asked for, before the kind filter
+        counts: Record<IncidentKind, number> }>(r));
     },
     // "not a problem — don't flag this again" (detail may hold * as a wildcard)
     muteIncident: (m: { kind: IncidentKind; what: string; detail: string; on?: boolean }) =>

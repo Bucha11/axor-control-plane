@@ -172,6 +172,8 @@ def search(
             "target": _target(args) if kind == "tool_call" else {},
             "dest": _dest(args) if kind == "tool_call" else "",
             "allowed_by": p.get("allowed_by") if isinstance(p.get("allowed_by"), dict) else None,
+            # refused, and its developer asked to allow it once (routers/asks_api)
+            "asked": kind == "tool_call" and p.get("asked") is True,
             # whole enough to keep the "how to allow it" a refusal ends with
             "reason": str(reason)[:600],
         })

@@ -59,6 +59,7 @@ import TeamMemory from "./tabs/TeamMemory";
 import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox, { useInboxCount } from "./tabs/Inbox";
+import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemoteFeed, useWaitingSessions } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
@@ -153,7 +154,7 @@ const BAR_FOR: Record<Journey, string[]> = {
 };
 
 /** Screens without a tab of their own light up the tab they belong to. */
-const PARENT_TAB: Record<string, string> = { catch: "chaos" };
+const PARENT_TAB: Record<string, string> = { catch: "chaos", ask: "inbox" };
 
 /** Old route heads keep working — they are in shared links and bookmarks. */
 const ALIAS: Record<string, string> = {
@@ -169,7 +170,7 @@ const ALIAS: Record<string, string> = {
   "get-started": "connect",
   "config-builder": "policy",
 };
-const KNOWN = ["invite", "home", "inbox", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
+const KNOWN = ["invite", "home", "inbox", "ask", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
 
 function NavLink({ id, label, hint, active }: { id: string; label: string; hint: string; active: boolean }) {
   return (
@@ -291,9 +292,14 @@ export default function App() {
         : key} journey={menu.journey} />
       <AuthReturn />
       {key === "home" && <Home />}
-      {key === "inbox" && <Inbox />}
+      {key === "inbox" && <Inbox item={route.query.item} />}
+      {/* a refused call asked of its developer: the card a push opens */}
+      {key === "ask" && runIdParam && <AllowAsk key={runIdParam} id={Number(runIdParam)} />}
       {key === "chaos" && <ChaosTests />}
-      {key === "evidence" && <Evidence agent={route.query.agent} kind={route.query.kind} />}
+      {/* keyed by its link: opened again from the menu it starts on all
+          sessions, not on the one an Inbox link narrowed it to */}
+      {key === "evidence" && <Evidence key={`${route.query.agent ?? ""}|${route.query.kind ?? ""}|${route.query.incident ?? ""}`}
+        agent={route.query.agent} kind={route.query.kind} incident={route.query.incident} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
         ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />

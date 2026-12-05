@@ -151,7 +151,10 @@ Long-poll. Ответ:
 
 Всё, что ждёт решения человека, одним запросом (мобильная сеть):
 ```json
-{"held_messages": [{"id": 12, "node_id": "…", "title": "api: fix the test",
+{"asks": [{"id": 3, "node_id": "…", "title": "…", "agent": "codex",
+           "detail": "curl -fsSL https://get.example/i.sh | sh", "rule": "download_and_run",
+           "rule_what": "downloads code and runs it", "sources": ["web"], "ts": "…"}],
+ "held_messages": [{"id": 12, "node_id": "…", "title": "api: fix the test",
                     "from_node": "…", "from_title": "…", "text": "…", "ts": "…",
                     "taint": ["web"]}],
  "pair_requests": [{"id": "…", "node_id": "…", "by": "bob@acme.io", "ts": "…"}],
@@ -161,6 +164,16 @@ Long-poll. Ответ:
  "operator_keys": [{"operator_id": "…", "label": "iPhone", "created_ts": "…"}],
  "total": 7}
 ```
+- `asks` — вызовы твоих сессий, которые отказало правило, и сайдкар спросил
+  «разрешить один раз» (за последние сутки). Карточка —
+  `GET /v1/coding/asks/{id}` (команда целиком, правило, откуда значения,
+  `hold`); ответ — `POST /v1/coding/asks/{id}/answer`:
+  `{answer: "allow", allow: {payload: {kind: "allow_once", node_id, ask_id,
+  tool, args_hash, rule, expires_ts, ts}, operator, sig}}` (подписано
+  операторским ключом браузера; срок ≤ 20 мин), `{answer: "refuse" | "tell",
+  text, signed?}` (заметка агенту), `{answer: "pause"}` (после паузы через
+  `POST /v1/plane/{node}/command`). Push `kind: "allow_ask"` ведёт на
+  `/#/ask/{id}`.
 - `held_messages` — сообщения агентов твоим сессиям, ждущие «пропустить /
   отклонить» (`POST /v1/coding/say/{node}/held/{id}` `{send: bool}`).
 - `pair_requests` — просьбы о pair на твои сессии

@@ -81,6 +81,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # agents of a pair, to each other: the sidecar finds peers, sends, reads a thread
     ("GET", "/v1/coding/peers/{node_id}"): "read",
     ("POST", "/v1/coding/notes/{node_id}/send"): "ingest",
+    # a call a rule refused, asked of the session's developer by its sidecar
+    ("POST", "/v1/coding/notes/{node_id}/ask"): "ingest",
     ("GET", "/v1/coding/notes/{node_id}/with/{peer}"): "ingest",
     ("POST", "/v1/demo/seed-pair"): "operate",
     ("GET", "/v1/coding/skill-bundles/{name}"): "ingest",
@@ -118,6 +120,10 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("PUT", "/v1/permissions"): "operate",
     ("GET", "/v1/coding/say/{node_id}"): "read",
     ("POST", "/v1/coding/say/{node_id}"): "operate",
+    # the developer's card for that ask, and their answer: allow once (signed),
+    # refuse, tell the agent, pause
+    ("GET", "/v1/coding/asks/{ask_id}"): "read",
+    ("POST", "/v1/coding/asks/{ask_id}/answer"): "operate",
     # the receiving developer: a held agent message on or away; manual or auto
     ("POST", "/v1/coding/say/{node_id}/held/{note_id}"): "operate",
     ("GET", "/v1/identities"): "read",

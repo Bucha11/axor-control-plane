@@ -180,7 +180,8 @@ async def test_workspace_alerts_reach_devices_that_want_them_once(
     await _app(client).state.push.drain()
     assert [u for u, _, _ in service.got] == [f"{FCM}/a"]
     msg = a.open(service.got[0][1])
-    assert (msg["kind"], msg["title"]) == ("node_stale", "Axor · checkout-agent")
+    assert (msg["kind"], msg["title"], msg["body"]) == ("node_stale", "checkout-agent",
+                                                         "stopped reporting")
 
 
 async def test_a_sealed_session_notice_reaches_only_the_paired_browser(

@@ -36,11 +36,14 @@ import { isGuestToken, useApp } from "../store";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
-import { reprobeLocal, selfPairLocal } from "../localDaemon";
+import SessionChanges from "../components/SessionChanges";
+import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn } from "../theme";
+import { MachineCommand } from "../components/MachineCommand";
+import LaunchRules from "../components/LaunchRules";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -258,15 +261,17 @@ function Unpaired({ machineId, testId, style }: { machineId: string; testId: str
   const { local } = useLaptopHere(!phone);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const here = !phone && local.kind === "here" && local.hello.machine_id === machineId;
+  // this machine's own Axor, on whichever port it answers (Windows and WSL each run one)
+  const mineHere = phone ? undefined : localFor(local, machineId);
+  const here = !!mineHere;
   const pair = async () => {
-    if (local.kind !== "here" || busy) return;
+    if (!mineHere || busy) return;
     setBusy(true);
     setProblem(null);
     try {
       if (!remoteCrypto.supported()) throw new Error("this browser cannot keep keys (no IndexedDB or WebCrypto)");
       const d = await remoteCrypto.ensureDevice();
-      const got = await selfPairLocal(local.base, {
+      const got = await selfPairLocal(mineHere.base, {
         device_id: d.id, device_pub: d.pub, label: defaultDeviceLabel().slice(0, PAIR_LABEL_MAX) });
       if (got.machine_id !== machineId) throw new Error("the laptop answered for another machine");
       await remoteCrypto.derivePairKey(got.host_pub, machineId);
@@ -402,6 +407,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
   const isNew = machine === "new" && !session;
   const isPairPhone = machine === "pair-phone" && !session;
+  // #/sessions/<machine>: that machine — where "went quiet" lands
+  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -599,6 +606,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
+  ) : machineOnly ? (
+    <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
@@ -676,7 +685,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const onWindows = useWindowsMachines();
   const mine = useMyMachines();
   // the laptop this browser runs on, when it is one: its Axor answers here
-  const { local, where } = useLaptopHere(!phone);
+  const { where, wrong } = useLaptopHere(!phone);
   // the accounts the listed sessions run under: a filter only when there are two or more
   const seen = new Map<string, Account>();
   for (const h of hosts ?? []) {
@@ -709,9 +718,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {phone && needsScan(hosts, error, access) && (
         <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
       )}
-      {(where === "elsewhere" || where === "someone-else") && (
+      {wrong && (
         <div style={{ marginBottom: 10 }}>
-          <WrongLaptop where={where} host={local.kind === "here" ? local.hello.host : undefined} />
+          <WrongLaptop where={wrong.where} host={wrong.host} />
         </div>
       )}
       {feedDown && (
@@ -773,6 +782,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               <span style={{ width: 7, height: 7, borderRadius: 7, background: h.online ? C.green : C.dim }} />
               <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
               {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+              {h.online && backLately(machine) && (
+                <span data-testid="host-back" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>back</span>
+              )}
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
                   style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· encrypted</span>
@@ -840,6 +852,13 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       ))}
     </div>
   );
+}
+
+/** It came back from going quiet in the last quarter of an hour: said once,
+ *  quietly, on its row (the "went quiet" was a push; this is not). */
+function backLately(m: Machine | undefined): boolean {
+  const t = m?.back_ts ? Date.parse(m.back_ts) : NaN;
+  return !Number.isNaN(t) && Date.now() - t < 15 * 60_000;
 }
 
 /** Your machines as their heartbeats say them (system, what they offer). */
@@ -959,7 +978,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
   error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
 }) {
-  const [mode, setMode] = useState<"chat" | "terminal">("chat");
+  // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes">("chat");
+  const [side, setSide] = useState(false);
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
@@ -996,6 +1017,11 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     : !controllable ? "read only: it runs in a terminal Axor cannot type into — start it again in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
+
+  // a session's changes come sealed from the laptop: a paired device with view
+  // rights reads them, one with control commits and opens a pull request
+  const canChanges = access.kind === "paired" && known;
+  const changesHere = canChanges && (narrow ? mode === "changes" : side);
 
   // the screen is streamed only while the terminal view is open
   const watching = mode === "terminal" && canWatch && !!sessionId;
@@ -1057,8 +1083,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     );
   }
 
-  return (
-    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
+  const view = (
+    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}>
       {/* header */}
       <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
         <div className="flex items-center gap-2 flex-wrap">
@@ -1069,6 +1095,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
             <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
               style={chip(mode === "terminal")}>Terminal</button>
+            {canChanges && (
+              <button data-testid="session-changes-tab" aria-pressed={changesHere} style={chip(changesHere)}
+                onClick={() => (narrow ? setMode("changes") : setSide(!side))}>Changes</button>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
@@ -1083,6 +1113,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         </div>
       </div>
 
+      {narrow && changesHere ? (
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      ) : (<>
       {/* body */}
       <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
@@ -1179,8 +1213,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </button>
         </div>
       </div>
+      </>)}
     </div>
   );
+  return changesHere && !narrow ? (
+    <div style={{ display: "flex", gap: 12, flex: 1, minHeight: 0 }}>
+      {view}
+      <aside style={{ width: "45%", minWidth: 0, display: "flex", flexDirection: "column",
+        borderLeft: `1px solid ${C.line}`, paddingLeft: 12 }}>
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      </aside>
+    </div>
+  ) : view;
 }
 
 /** A message typed here, before the transcript has it: the person's bubble,
@@ -1327,12 +1372,7 @@ function NewSession({ hosts, send, access }: {
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
       <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
       {online.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          {hosts.length
-            ? "No machine online — your laptop is asleep or off."
-            : <>No machines yet.<div style={{ marginTop: 8 }}><LaptopElsewhere testId="new-session-elsewhere" />
-              <SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
-        </div>
+        <NoMachineOnline hosts={hosts} />
       ) : (
         <>
           <label style={row}>
@@ -1445,6 +1485,7 @@ function NewSession({ hosts, send, access }: {
             </button>
             <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
+          <LaunchRules testId="new-session-rules" />
           {refused && (
             <div data-testid="new-session-refused" role="alert"
               style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
@@ -1458,6 +1499,109 @@ function NewSession({ hosts, send, access }: {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** "12 min ago", "3 h ago": when a machine was last heard from. */
+function seenAgo(ts: string): string {
+  const t = new Date(ts).getTime();
+  if (Number.isNaN(t)) return "a while ago";
+  const m = Math.round((Date.now() - t) / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** What starts Axor on a machine again, by its system (axor_wrap/service.py):
+ *  the service `axor-wrap connect` installed, else the daemon by hand. */
+export function startCommand(platform?: string | null): { cmd: string; where: string } {
+  if (platform === "windows") return { cmd: "schtasks /Run /TN axor-wrap", where: "in PowerShell" };
+  if (platform === "linux") return { cmd: "systemctl --user start axor-wrap", where: "in a terminal" };
+  if (platform === "darwin") {
+    return { cmd: "launchctl kickstart gui/$(id -u)/net.useaxor.axor-wrap", where: "in Terminal" };
+  }
+  return { cmd: "axor-wrap daemon", where: "in a terminal" };
+}
+
+/** No machine online: never a dead end. A machine seen before — when, and
+ *  what starts Axor on it; none ever — connect a laptop or pair a phone. A
+ *  laptop that runs trees and is on is the other way out. */
+function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }) {
+  const mine = useMyMachines();
+  // asleep or off: a machine that is on but hosts no sessions is said as that
+  const seen = [...hosts.map((h) => ({ id: h.machine_id, host: h.host, last: h.last_seen })),
+    ...mine.filter((m) => !m.online).map((m) => ({ id: m.machine_id, host: m.host, last: m.last_seen }))]
+    .filter((x) => !only || x.id === only)
+    .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  const last = seen[0];
+  const onNoSessions = mine.find((m) => m.online);
+  const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
+  const start = startCommand(platform);
+  const trees = mine.some((m) => m.online && m.jobs?.includes("tree_run"));
+  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  return (
+    <div data-testid="new-session-offline" style={{ ...text, display: "flex", flexDirection: "column", gap: 10 }}>
+      {last ? (
+        <>
+          <div data-testid="new-session-last-seen" style={{ color: C.text }}>
+            {last.host || last.id} was last seen {seenAgo(last.last)} — wake it, or start Axor on it
+            <span style={{ color: C.dim }}> {start.where}:</span>
+          </div>
+          <MachineCommand cmd={start.cmd} testId="new-session-start-cmd" connectHint={false} />
+          {start.cmd !== "axor-wrap daemon" && (
+            <div style={{ fontSize: 10.5, color: C.dim }}>no background service there (WSL without systemd)? run axor-wrap daemon</div>
+          )}
+        </>
+      ) : onNoSessions ? (
+        <div data-testid="new-session-no-remote">{onNoSessions.host || onNoSessions.machine_id} is on — {noRemoteWords(onNoSessions)}</div>
+      ) : (
+        <>
+          <LaptopElsewhere testId="new-session-elsewhere" />
+          <div>No laptop connected yet — sessions run on your laptop.</div>
+          <div className="flex gap-2 flex-wrap">
+            <button data-testid="new-session-connect" onClick={() => navigate("connect", { for: "coding" })}
+              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Connect a laptop</button>
+            <button data-testid="new-session-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+              style={btn({ padding: "8px 14px" })}><Smartphone size={13} /> Pair a phone</button>
+          </div>
+        </>
+      )}
+      {trees && (
+        <button data-testid="new-session-tree" onClick={() => navigate("govern", { build: 1 })}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
+            fontFamily: MONO, fontSize: 12, color: C.steel }}>
+          or start a tree run — a laptop that runs them is on →
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** One machine (#/sessions/<machine>, where a "went quiet" push lands): gone
+ *  quiet — when it was last seen and what wakes it; back — its sessions. */
+function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHost[] }) {
+  const m = useMyMachines().find((x) => x.machine_id === machineId);
+  const h = hosts.find((x) => x.machine_id === machineId);
+  const name = h?.host || m?.host || machineId;
+  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  if (!m && !h) {
+    return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
+  }
+  if (h?.online || m?.online) {
+    const n = h?.sessions.length ?? 0;
+    return (
+      <div data-testid="machine-back" style={text}>
+        <div style={{ color: C.text, fontWeight: 700, marginBottom: 6 }}>{name} is {m?.back_ts ? "back" : "on"}</div>
+        {n ? `${n} session${n === 1 ? "" : "s"} there — pick one on the left` : "no sessions there now"}
+      </div>
+    );
+  }
+  return (
+    <div data-testid="machine-quiet" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{name} went quiet</div>
+      <NoMachineOnline hosts={hosts} only={machineId} />
     </div>
   );
 }

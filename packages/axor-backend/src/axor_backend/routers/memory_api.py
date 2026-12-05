@@ -87,7 +87,7 @@ async def _alert_if_worse(store: StoreDep, notifier: NotifierDep, repo: str) -> 
         "added": [a["text"] for a in change["added"]],
         "removed": [r["text"] for r in change["removed"]],
         "before": cmp["before"], "after": cmp["after"], "p": cmp["p"],
-        "permalink": "/#/memory"})
+        "permalink": "/#/memory", "incident": f"memory:{repo}:{change['version']}"})
     await store.mark_memory_change(change["id"], alerted=True)
 
 
