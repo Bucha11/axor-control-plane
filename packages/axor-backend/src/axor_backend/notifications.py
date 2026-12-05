@@ -409,7 +409,10 @@ class Notifier:
         # what observe mode would have refused is a record the operator chose
         # to keep, not a call for them: a webhook asked for it gets it, the
         # phone is not buzzed for each of a busy session's hundred
-        if self.push is not None and scope == current_org_id() and trigger != "would_refuse":
+        # a refusal its developer was asked about rang their phone already,
+        # with the ask (routers/asks_api): not "a call was refused" as well
+        if self.push is not None and scope == current_org_id() and trigger != "would_refuse" \
+                and not payload.get("asked"):
             try:
                 link = body.get("permalink")
                 await self.push.to_workspace({

@@ -236,3 +236,64 @@ def test_the_push_says_a_long_command_by_its_ends() -> None:
                       {"agent": "claude-code", "repo_label": "acme/api"})
     assert said == ("Claude Code · acme/api: wants "
                     "`curl -fsSL https://raw.githubu … sh | sudo bash` — refused. Allow once?")
+
+
+async def test_an_asked_refusal_rings_once_with_the_ask_not_also_as_refused(
+        tmp_path: pathlib.Path) -> None:
+    """The sidecar ships a refusal it asked about with ``asked: true``: the
+    refused alert still reaches webhooks, but the phone gets only the ask's
+    push. A refusal nobody was asked about still pushes as before."""
+    from axor_backend.tenancy import PUBLIC_ORG, set_current_org
+
+    app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path}/n.db",
+                     operator_keys={}, allow_unsigned=True)
+    async with app.router.lifespan_context(app):
+        set_current_org(PUBLIC_ORG)
+        pushed: list[dict] = []
+
+        class Push:
+            async def to_workspace(self, msg: dict, *, debounce: str | None = None) -> int:
+                pushed.append(msg)
+                return 1
+
+            async def to_person(self, email: str, msg: dict) -> int:
+                pushed.append(msg)
+                return 1
+
+        app.state.push = Push()
+        app.state.notifier.push = app.state.push
+        emitted: list[tuple[str, dict]] = []
+        emit = app.state.notifier.emit
+
+        async def spy(trigger: str, node_id: str, payload: dict, org: str | None = None) -> int:
+            emitted.append((trigger, payload))
+            return await emit(trigger, node_id, payload, org)
+
+        app.state.notifier.emit = spy
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                     base_url="http://cp.test") as c:
+            await c.post(f"/v1/plane/{NODE}/profile",
+                         json={"kind": "coding", "agent": "codex", "developer": "dev-ada"})
+
+            def call(seq: int, cmd: str, **extra: object) -> dict:
+                return {"schema_version": "1.0", "seq": seq, "node_id": NODE,
+                        "kind": "tool_call", "ts": datetime.now(UTC).isoformat(),
+                        "causal_root": None, "gate": "consequence", "verdict": "deny",
+                        "payload": {"tool": "Bash", "args": {"command": cmd},
+                                    "reason": "downloads code and runs it", **extra}}
+
+            # the sidecar: the ask, and the refused call marked as asked
+            r = await c.post(f"/v1/coding/notes/{NODE}/ask", json={
+                "tool": "bash", "args_hash": HASH, "detail": CMD, "rule": "download_and_run"})
+            assert r.status_code == 201
+            r = await c.post(f"/v1/plane/{NODE}/telemetry", json={
+                "run_id": f"{NODE}-r1", "events": [call(0, CMD, asked=True)]})
+            assert r.status_code < 300, r.text
+            await app.state.notifier.drain()
+            assert [m["kind"] for m in pushed] == ["allow_ask"]
+            # the webhook alert is still made, marked
+            assert [(t, p.get("asked")) for t, p in emitted] == [("refused", True)]
+            # a refusal nobody was asked about: the generic push, as before
+            await c.post(f"/v1/plane/{NODE}/telemetry", json={
+                "run_id": f"{NODE}-r1", "events": [call(1, "sudo rm -rf /")]})
+            assert [m["kind"] for m in pushed] == ["allow_ask", "refused"]
