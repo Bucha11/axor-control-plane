@@ -28,9 +28,28 @@ agent says its job (axor-wrap's AXOR_JOB: in its profile and in each ask);
 `link_node` checks the job runs on a team runner, on that runner's own key,
 and remembers the node, so its pushes go to every responder. The first answer
 wins (storage.answer_ask is one compare-and-set); the others see who answered.
+
+Secrets. A runner has a GitHub token of its own — a fine-grained one, for the
+team's repositories — and the plane never sees it:
+
+    PUT    /v1/runners/machines/{machine_id}/secrets/GH_TOKEN   {"sealed", "sealed_to"}
+    DELETE /v1/runners/machines/{machine_id}/secrets/GH_TOKEN
+
+The runner reports a public key in its heartbeat (`seal_key`: its host key,
+P-256, axor-wrap's ~/.axor/host/key.json); the admin's browser seals the token
+to it (axor-wrap's axor_wrap.issued: ECDH with an ephemeral key, HKDF-SHA256,
+AES-256-GCM, bound to the machine id and the name) and sends only that. It is
+kept in the credentials vault (vault_creds, tool `runner`, which holds no
+plaintext ever — SEALED_ONLY), scoped to that machine. When the runner claims
+a job, the claim's answer carries it (`secrets`), still sealed: the runner
+opens it in memory and its job's agents get it as GH_TOKEN for that job only.
+Setting it again replaces it; removing the runner deletes it. Listed as set,
+when and by whom — never the value, which the plane cannot read anyway.
 """
 from __future__ import annotations
 
+import base64
+import binascii
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -59,6 +78,41 @@ ADMINS = "workspace-admins"
 MAX_NODES = 500
 MAX_RESPONDERS = 50
 _JOB = re.compile(r"^job-[0-9a-f]{1,32}$")
+# a runner's secrets: by the variable its jobs get; kept in the vault as tool
+# `runner`, endpoint `<machine id>/<name>`; each runner machine's sealing key
+SECRET_NAMES = ("GH_TOKEN",)
+VAULT_TOOL = "runner"
+SEAL_KEYS = "runner-seal-keys"
+# a sealed value: ephemeral P-256 point (65) | nonce (12) | ciphertext and tag (16+)
+_SEALED_MIN, _SEALED_MAX = 65 + 12 + 16 + 1, 4096
+
+
+def _endpoint(machine_id: str, name: str) -> str:
+    return f"{machine_id}/{name}"
+
+
+def seal_key(value: Any) -> str | None:  # noqa: ANN401 - heartbeat JSON
+    """A heartbeat's `seal_key` when it is a P-256 public key (an uncompressed
+    point, base64url); None otherwise."""
+    if not isinstance(value, str) or not 80 <= len(value) <= 100:
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), raw)
+    except (ValueError, binascii.Error):
+        return None
+    return value if len(raw) == 65 else None
+
+
+async def note_seal_key(store: Any, machine_id: str, value: Any) -> None:  # noqa: ANN401
+    """Keep a team runner's sealing key as its heartbeat says it (written only
+    when it changed)."""
+    key = seal_key(value)
+    held = await _dict(store, SEAL_KEYS)
+    if key and held.get(machine_id) != key:
+        await store.set_setting(SEAL_KEYS, {**held, machine_id: key})
 
 
 @router.post("", status_code=201)
@@ -80,12 +134,28 @@ async def list_runners(store: StoreDep, principal: PrincipalDep) -> dict:
     cutoff = (datetime.now(UTC) - timedelta(seconds=ONLINE_SECONDS)).isoformat()
     machines = await store.list_machines()
     held = await _dict(store, RESPONDERS)
+    seal_keys = await _dict(store, SEAL_KEYS)
+    secrets = await _vault(store).held(VAULT_TOOL)
+
+    def said(machine_id: str) -> dict:
+        """Which secrets a runner has: when set and by whom, and whether it
+        was sealed to a key the runner no longer has — never the value."""
+        out = {}
+        for name in SECRET_NAMES:
+            e = secrets.get(_endpoint(machine_id, name))
+            if e and not e["revoked"]:
+                out[name] = {"ts": e.get("ts"), "by": e.get("by"),
+                             "stale": e.get("sealed_to") != seal_keys.get(machine_id)}
+        return out
+
     return {"runners": [
         {"key_id": k["key_id"], "created_ts": k["created_ts"],
          "machines": [{"machine_id": m["machine_id"], "host": m["host"],
                        "platform": m["platform"], "last_seen": m["last_seen"],
                        "online": m["last_seen"] >= cutoff,
-                       "responders": held.get(m["machine_id"]) or []}
+                       "responders": held.get(m["machine_id"]) or [],
+                       "seal_key": seal_keys.get(m["machine_id"]),
+                       "secrets": said(m["machine_id"])}
                       for m in machines if m["key_id"] == k["key_id"]]}
         for k in sorted(await store.list_api_keys(created_by=team_owner()),
                         key=lambda k: k["created_ts"])
@@ -115,6 +185,100 @@ async def set_responders(machine_id: str, body: dict, request: Request, store: S
     return {"machine_id": machine_id, "responders": chosen}
 
 
+async def _runner_machine(store: Any, machine_id: str) -> dict:  # noqa: ANN401
+    machine = await store.get_machine(machine_id)
+    if machine is None or not is_team(machine["owner"]):
+        raise HTTPException(404, "no runner machine with that id")
+    return machine
+
+
+def _secret_name(name: str) -> str:
+    if name not in SECRET_NAMES:
+        raise HTTPException(404, f"a runner's secrets are {', '.join(SECRET_NAMES)}")
+    return name
+
+
+def _vault(store: Any) -> Any:  # noqa: ANN401
+    from axor_backend.vault_creds import ToolCredentialVault
+
+    return ToolCredentialVault(store)
+
+
+@router.put("/machines/{machine_id}/secrets/{name}")
+async def set_secret(machine_id: str, name: str, body: dict, request: Request,
+                     store: StoreDep, principal: PrincipalDep) -> dict:
+    """Set or replace a runner's secret: ``{"sealed": <base64>, "sealed_to":
+    <the runner's seal_key it was sealed to>}``. Only ever sealed — a field
+    carrying the plain value is refused, so it is never sent here at all."""
+    from axor_backend.vault_creds import EnrollmentInvalid
+
+    permissions.require_admin(principal)
+    name = _secret_name(name)
+    machine = await _runner_machine(store, machine_id)
+    if set(body) - {"sealed", "sealed_to"}:
+        raise HTTPException(400, "only `sealed` and `sealed_to`: the plane never takes the value")
+    current = (await _dict(store, SEAL_KEYS)).get(machine_id)
+    if not current:
+        raise HTTPException(409, "this runner has not reported a key to seal to — update "
+                                 "axor-wrap on it and let it connect")
+    if body.get("sealed_to") != current:
+        raise HTTPException(409, "the runner's key changed — reload and set it again")
+    sealed = body.get("sealed")
+    try:
+        raw = base64.b64decode(sealed, validate=True) if isinstance(sealed, str) else b""
+    except (binascii.Error, ValueError):
+        raw = b""
+    if not _SEALED_MIN <= len(raw) <= _SEALED_MAX or raw[0] != 4:
+        raise HTTPException(400, "`sealed` is the value sealed to the runner's key, in base64")
+    vault = _vault(store)
+    replaced = _endpoint(machine_id, name) in await vault.held(VAULT_TOOL)
+    ts, by = now(), audit.actor(request)["who"]
+    try:
+        await vault.enroll(VAULT_TOOL, _endpoint(machine_id, name), "", [machine_id],
+                           sealed_secret=sealed, meta={"ts": ts, "by": by, "sealed_to": current})
+    except EnrollmentInvalid as exc:
+        raise HTTPException(400, exc.reason) from exc
+    await audit.record(store, request, "runner_secret_set", machine["host"] or machine_id,
+                       name=name, **({"replaced": True} if replaced else {}))
+    return {"machine_id": machine_id, "name": name, "ts": ts, "by": by, "stale": False}
+
+
+@router.delete("/machines/{machine_id}/secrets/{name}")
+async def remove_secret(machine_id: str, name: str, request: Request, store: StoreDep,
+                        principal: PrincipalDep) -> dict:
+    permissions.require_admin(principal)
+    name = _secret_name(name)
+    machine = await _runner_machine(store, machine_id)
+    if not await _vault(store).remove(VAULT_TOOL, _endpoint(machine_id, name)):
+        raise HTTPException(404, f"this runner has no {name}")
+    await audit.record(store, request, "runner_secret_removed", machine["host"] or machine_id,
+                       name=name)
+    return {"machine_id": machine_id, "name": name, "removed": True}
+
+
+async def issue_secrets(store: Any, request: Request, machine: dict, job_id: str) -> dict:  # noqa: ANN401
+    """What a runner's job is issued as it claims it: its secrets, still
+    sealed to it, by name. Scoped in the vault to that machine; a revoked one
+    is not issued. On the audit trail by name — never a value."""
+    from axor_backend.vault_creds import DispenseDenied
+
+    vault = _vault(store)
+    out: dict[str, str] = {}
+    for name in SECRET_NAMES:
+        try:
+            got = await vault.dispense(machine["machine_id"], VAULT_TOOL,
+                                       _endpoint(machine["machine_id"], name))
+        except DispenseDenied:
+            continue
+        if got.get("sealed_secret"):
+            out[name] = got["sealed_secret"]
+    if out:
+        await audit.record(store, request, "runner_secret_issued",
+                           machine["host"] or machine["machine_id"], job=job_id,
+                           names=sorted(out))
+    return out
+
+
 @router.delete("/{key_id}")
 async def remove_runner(key_id: str, request: Request, store: StoreDep,
                         principal: PrincipalDep) -> dict:
@@ -130,6 +294,14 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     machine taken off the plane, its queued jobs cancelled, a running one
     asked to stop. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
+    # its secrets go with it, and the key they were sealed to
+    vault = _vault(store)
+    for machine_id in dropped:
+        for name in SECRET_NAMES:
+            await vault.remove(VAULT_TOOL, _endpoint(machine_id, name))
+    keys = await _dict(store, SEAL_KEYS)
+    if any(m in keys for m in dropped):
+        await store.set_setting(SEAL_KEYS, {m: k for m, k in keys.items() if m not in dropped})
     await audit.record(store, request, "runner_removed", key_id, machines=dropped)
     return dropped
 

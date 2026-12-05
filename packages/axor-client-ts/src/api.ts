@@ -15,7 +15,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccountSettings, Runner, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccountSettings, Runner, RunnerSecret, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk
 } from "./types/index.ts";
@@ -594,6 +594,15 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/runners/machines/${encodeURIComponent(machineId)}/responders`, {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ people }),
       }).then((r) => j<{ machine_id: string; responders: string[] }>(r)),
+    // a runner's GitHub token: only ever sent sealed to the runner's key (runnerSeal.ts)
+    setRunnerSecret: (machineId: string, name: string, sealed: string, sealedTo: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/secrets/${encodeURIComponent(name)}`, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sealed, sealed_to: sealedTo }),
+      }).then((r) => j<RunnerSecret & { machine_id: string; name: string }>(r)),
+    removeRunnerSecret: (machineId: string, name: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/secrets/${encodeURIComponent(name)}`,
+         { method: "DELETE" }).then((r) => j<{ machine_id: string; name: string; removed: boolean }>(r)),
     // a new runner's key, shown once: it goes into the install command
     addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
     removeRunner: (keyId: string) =>

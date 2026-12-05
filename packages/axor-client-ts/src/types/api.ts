@@ -1039,8 +1039,14 @@ export interface Runner {
   key_id: string; created_ts: string;
   machines: { machine_id: string; host: string; platform: string | null; last_seen: string; online: boolean;
               /** who is on call for it; empty: the workspace's admins */
-              responders: string[] }[];
+              responders: string[];
+              /** the public key its secrets are sealed to (P-256, base64url); null: it reported none */
+              seal_key?: string | null;
+              /** its secrets by name: when set and by whom; stale: sealed to a key it no longer has.
+               *  Never the value. */
+              secrets?: Record<string, RunnerSecret> }[];
 }
+export interface RunnerSecret { ts: string | null; by: string | null; stale: boolean }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 export interface MachineAccount {

@@ -5,7 +5,7 @@
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
 import { PushSettings } from "../components/PushSettings";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
@@ -34,7 +34,8 @@ import { SetupSteps, WhereToPaste, setupCommand, setupSteps, shortened, useSetup
 import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
-import MachineAccounts from "../components/MachineAccounts";
+import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
+import { sealForRunner } from "../runnerSeal";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -2314,6 +2315,9 @@ function Runners() {
     },
   });
   const runners = q.data?.runners ?? [];
+  // a runner's accounts, as its heartbeat reported them: which one its jobs use is the admins' to set
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
+  const reported = (id: string) => (machines.data?.machines ?? []).find((x) => x.machine_id === id && (x.accounts?.length ?? 0) > 0);
   return (
     <div data-testid="runners" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
       <div style={{ marginBottom: 10 }}>
@@ -2337,6 +2341,12 @@ function Runners() {
             {m && <span style={{ color: C.dim }}>{m.online ? "on" : `last seen ${localDate(m.last_seen)}`}</span>}
             <span style={{ color: C.dim }}>added {localDate(r.created_ts)}</span>
             {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
+            {m && <RunnerToken machineId={m.machine_id} sealKey={m.seal_key ?? null} secret={m.secrets?.GH_TOKEN ?? null} />}
+            {m && reported(m.machine_id) && (
+              <div data-testid="runner-accounts" style={{ flexBasis: "100%", marginTop: 4 }}>
+                <MachineCard machine={reported(m.machine_id)!} />
+              </div>
+            )}
             <button data-testid="runner-remove" disabled={remove.isPending}
               onClick={async () => {
                 if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working and its queued jobs are cancelled.`)) {
@@ -2367,6 +2377,91 @@ function Runners() {
       )}
       {(add.isError || remove.isError) && (
         <div style={{ color: C.red }}>{errorWords(((add.error ?? remove.error) as Error).message)}</div>
+      )}
+    </div>
+  );
+}
+
+// what a runner's GitHub token needs: fine-grained, the team's repositories only
+const TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
+
+/** A runner's own GitHub token: set, replaced, removed — never shown. Typed
+ *  here (the one place on the page that takes typing), sealed in this browser
+ *  to the runner's key, and sent only sealed: the plane cannot open it. The
+ *  runner opens it for a job and its agents get it as GH_TOKEN. */
+function RunnerToken({ machineId, sealKey, secret }: {
+  machineId: string; sealKey: string | null; secret: { ts: string | null; stale: boolean } | null;
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  // what is typed stays in the field alone — never in state, never in the
+  // page's markup — and is cleared once sealed, whatever the answer
+  const field = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState(false);
+  const clear = () => { if (field.current) field.current.value = ""; setTyped(false); };
+  const save = useMutation({
+    mutationFn: async () => {
+      const value = field.current?.value.trim() ?? "";
+      clear();
+      const sealed = await sealForRunner(sealKey!, machineId, "GH_TOKEN", value);
+      return api.setRunnerSecret(machineId, "GH_TOKEN", sealed, sealKey!);
+    },
+    onSuccess: () => { setOpen(false); void qc.invalidateQueries({ queryKey: ["runners"] }); },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.removeRunnerSecret(machineId, "GH_TOKEN"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel };
+  return (
+    <div data-testid="runner-token" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 11 }}>
+      <span style={{ color: C.dim }}>GitHub token:</span>
+      {!sealKey ? (
+        <span data-testid="runner-token-state" style={{ color: C.mut }}>update axor-wrap on this runner to give it one</span>
+      ) : (
+        <>
+          <span data-testid="runner-token-state" style={{ color: secret?.stale ? C.amber : secret ? C.text : C.mut }}>
+            {!secret ? "not set" : secret.stale ? "sealed to a key this runner no longer has — set it again"
+              : `set${secret.ts ? ` · rotated ${localDate(secret.ts)}` : ""}`}
+          </span>
+          {!open && (
+            <button data-testid="runner-token-set" style={link} onClick={() => setOpen(true)}>{secret ? "Replace" : "Set"}</button>
+          )}
+          {secret && !open && (
+            <button data-testid="runner-token-remove" style={link} disabled={remove.isPending}
+              onClick={async () => {
+                if (await askConfirm("Remove this runner's GitHub token? Its next jobs run without one.")) remove.mutate();
+              }}>Remove</button>
+          )}
+        </>
+      )}
+      {open && sealKey && (
+        <form data-testid="runner-token-form" style={{ flexBasis: "100%", color: C.mut, lineHeight: 1.6 }}
+          onSubmit={(e) => { e.preventDefault(); if (typed) save.mutate(); }}>
+          <div>
+            A fine-grained token for the team&apos;s repositories only, with <b>Contents</b> and{" "}
+            <b>Pull requests</b> set to read and write.{" "}
+            <a data-testid="runner-token-github" href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer"
+              style={{ color: C.steel }}>Make one on GitHub</a>
+          </div>
+          <div className="flex gap-2 items-center flex-wrap" style={{ marginTop: 4 }}>
+            <input data-testid="runner-token-input" type="password" aria-label="GitHub token" autoComplete="off"
+              spellCheck={false} ref={field} onChange={(e) => setTyped(!!e.target.value.trim())} placeholder="github_pat_…"
+              style={{ ...INPUT_STYLE, width: 260, maxWidth: "100%" }} />
+            <button data-testid="runner-token-save" type="submit" disabled={!typed || save.isPending}
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "2px 10px" })}>
+              {save.isPending ? "…" : "Save"}
+            </button>
+            <button type="button" style={link} onClick={() => { clear(); setOpen(false); }}>cancel</button>
+          </div>
+          <div style={{ color: C.dim, fontSize: 10.5 }}>
+            sealed in this browser to the runner&apos;s key: the plane keeps only what it cannot read, and it is
+            never shown again. Its jobs get it as GH_TOKEN, for the job only.
+          </div>
+        </form>
+      )}
+      {(save.isError || remove.isError) && (
+        <span style={{ color: C.red }}>{errorWords(((save.error ?? remove.error) as Error).message)}</span>
       )}
     </div>
   );
