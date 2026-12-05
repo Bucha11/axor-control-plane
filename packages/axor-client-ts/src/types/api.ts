@@ -1275,7 +1275,23 @@ export interface InboxObserved {
   node_id: string; where: string; day: string; count: number; ts: string | null;
   first_ts: string | null; ids: string[];
 }
+/** A call a rule refused that the sidecar asked its developer to allow once
+ *  (routers/asks_api). `args_hash` names the call as the sidecar does. */
+export interface InboxAsk {
+  id: number; node_id: string; title: string; agent: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; ts: string;
+}
+export type AskStatus = "asked" | "allowed" | "refused";
+export interface AllowAsk {
+  id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; status: AskStatus;
+  answered_ts: string | null; answered_by: string | null; expires_ts: string | null;
+  agent: string; title: string; where: string;
+  hold: { paused: boolean; desired_version: number; confirmed: boolean };
+}
 export interface Inbox {
+  /** refused calls waiting for an "allow once"; absent on an older plane */
+  asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
   incidents: { new: number; items: IncidentItem[] };

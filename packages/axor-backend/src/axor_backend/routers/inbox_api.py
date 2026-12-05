@@ -2,7 +2,8 @@
 
 ``GET /v1/inbox`` (contract: docs/remote-sessions-protocol-v0.1.md, "Inbox").
 Each part is what an existing surface already shows, read the same way and
-narrowed to the caller: held agent messages and pair requests for THEIR
+narrowed to the caller: calls a rule refused that wait for an "allow once",
+held agent messages and pair requests for THEIR
 sessions, the incidents that need a look (one per group, not per call), what
 observe mode would have refused (one quiet line per session and day, not
 counted), and — for an owner or admin — the
@@ -11,7 +12,7 @@ here: they are end-to-end encrypted, and the phone adds them itself.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -25,6 +26,7 @@ router = APIRouter(tags=["inbox"])
 
 MAX_ITEMS = 50
 MAX_TEXT = 500
+ASK_KEEP = timedelta(hours=24)   # an ask older than this waits for nobody
 
 
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:
@@ -88,6 +90,15 @@ async def inbox(request: Request) -> dict:
                  "by": r["by"], "ts": r["ts"]}
                 for r in requests if r["status"] == "pending"][:MAX_ITEMS]
 
+    # calls a rule refused that a sidecar asked to allow once (routers/asks_api)
+    asks = await store.open_asks((datetime.now(UTC) - ASK_KEEP).isoformat(),
+                                 not_to=[node for node, p in profiles.items()
+                                         if not _mine(principal, p)])
+    asks_out = [{"id": a["id"], "node_id": a["node_id"], "title": _title(profiles, a["node_id"]),
+                 "agent": str((profiles.get(a["node_id"]) or {}).get("agent") or ""),
+                 "detail": a["detail"][:MAX_TEXT], "rule": a["rule"], "rule_what": a["rule_what"],
+                 "sources": a["sources"], "ts": a["ts"]} for a in asks[:MAX_ITEMS]]
+
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
     # what the workspace's own agents did: an example's or the demo node's
     # incident is the product showing itself, not a decision waiting for anyone
@@ -113,9 +124,9 @@ async def inbox(request: Request) -> dict:
                 for k in live if not k["endorsement"]
                 and any(o["email"] != k["email"] for o in live)][:MAX_ITEMS]
 
-    return {"held_messages": held_out, "pair_requests": pair_out,
+    return {"asks": asks_out, "held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},
             "observed": observed,
             "operator_keys": keys,
             # the observe-mode lines are not counted: nothing waits on them
-            "total": len(held_out) + len(pair_out) + len(fresh) + len(keys)}
+            "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)}

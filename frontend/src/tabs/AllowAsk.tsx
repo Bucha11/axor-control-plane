@@ -1,0 +1,187 @@
+// A call a rule refused, asked of its developer (routers/asks_api): the card a
+// push opens (#/ask/<id>). The whole call, the rule, where its values came from
+// — and the answers: Allow once (exactly this call, this session, once, for 15
+// minutes, signed with this browser's operator key), Refuse (a note with the
+// reason), Pause (the session, through the signed command door), Tell the
+// agent… (a note). The hook could not wait for this: the agent was refused at
+// once, and repeats the call when it is told it may.
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Loader2 } from "lucide-react";
+import { api } from "../api";
+import type { AllowAsk as Ask } from "../api";
+import * as opKey from "../opKey";
+import { errorWords } from "../refusal";
+import { navigate } from "../router";
+import { C, MONO, btn } from "../theme";
+import { AGENT_LABEL } from "./Sessions";
+
+const label: React.CSSProperties = {
+  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", margin: "16px 0 6px",
+};
+const big = (extra: React.CSSProperties = {}) => btn({ padding: "10px 16px", fontSize: 13, ...extra });
+
+const SOURCE_WORDS: Record<string, string> = {
+  web: "a web page the session read", mcp: "an MCP tool's answer", file: "a file from outside",
+  api: "an API's answer", child_agent: "another agent's output", memory: "the team's memory",
+  provider_tool: "a provider's tool", unknown_external: "text from outside",
+};
+
+/** Where the call's values came from, in words. */
+export function cameFrom(sources: string[]): string {
+  if (!sources.length) return "the agent's own instructions — nothing from outside is in it";
+  return "built from " + sources.map((s) => SOURCE_WORDS[s] ?? s).join(", ");
+}
+
+function shortCall(detail: string): string {
+  const d = detail.split(/\s+/).join(" ");
+  return d.length <= 60 ? d : `${d.slice(0, 44)} … ${d.slice(-12)}`;
+}
+
+function clock(ts: string | null): string {
+  if (!ts) return "";
+  const t = new Date(ts);
+  return Number.isNaN(t.getTime()) ? "" : t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+export default function AllowAsk({ id }: { id: number }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["ask", id], queryFn: () => api.allowAsk(id), retry: false });
+  // canSign() is sync: it knows the key once it was read from IndexedDB
+  const [canSign, setCanSign] = useState(false);
+  useEffect(() => { void opKey.load().then(() => setCanSign(api.canSign())); }, []);
+  const [open, setOpen] = useState<"" | "refuse" | "tell">("");
+  const [text, setText] = useState("");
+  const [said, setSaid] = useState("");
+  const done = (words: string) => {
+    setSaid(words);
+    setOpen("");
+    setText("");
+    void qc.invalidateQueries({ queryKey: ["ask", id] });
+    void qc.invalidateQueries({ queryKey: ["inbox"] });
+  };
+  const allow = useMutation({
+    mutationFn: (a: Ask) => api.allowOnce(a),
+    onMutate: () => setSaid(""),
+    onSuccess: (out) => done(out.signed
+      ? "allowed once, signed — the agent is told to repeat the call"
+      : "allowed once, not signed — laptops connected with operator keys ignore it"),
+  });
+  const answer = useMutation({
+    mutationFn: ({ a, kind, words }: { a: Ask; kind: "refuse" | "tell"; words: string }) =>
+      api.answerAsk(a, kind, words),
+    onMutate: () => setSaid(""),
+    onSuccess: (out) => done(out.status === "refused" ? "refused — the agent is told" : "sent to the agent"),
+  });
+  const pause = useMutation({
+    mutationFn: (a: Ask) => api.pauseForAsk(a),
+    onMutate: () => setSaid(""),
+    onSuccess: () => done("paused — the agent waits until you resume it"),
+  });
+  const busy = allow.isPending || answer.isPending || pause.isPending;
+  const err = (allow.error ?? answer.error ?? pause.error) as Error | null;
+
+  if (q.isPending) {
+    return (
+      <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+        <Loader2 size={13} className="animate-spin" /> loading…
+      </div>
+    );
+  }
+  if (q.isError) {
+    return (
+      <div role="alert" data-testid="ask-error" style={{ fontFamily: MONO, fontSize: 12, color: C.text }}>
+        could not load this ask: {errorWords((q.error as Error).message)}
+      </div>
+    );
+  }
+  const a = q.data;
+  const open_ = a.status === "asked";
+  const send = (kind: "refuse" | "tell") => {
+    const t = text.trim();
+    const words = kind === "refuse"
+      ? `The developer refused \`${shortCall(a.detail)}\`${t ? `: ${t}` : " — do not run it; carry on another way."}`
+      : t;
+    if (words) answer.mutate({ a, kind, words });
+  };
+
+  return (
+    <div data-testid="allow-ask" style={{ maxWidth: 720, margin: "0 auto" }}>
+      <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>
+        {open_ ? "Allow once?" : a.status === "allowed" ? "Allowed once" : "Refused"}
+      </h1>
+      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+        {AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")} · {a.where}
+        {a.ts ? ` · ${clock(a.ts)}` : ""}
+      </div>
+
+      <div style={label}>THE CALL</div>
+      <pre data-testid="ask-command" style={{
+        margin: 0, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px",
+        fontFamily: MONO, fontSize: 12.5, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+      }}>{a.detail}</pre>
+
+      <div style={label}>REFUSED BY</div>
+      <div data-testid="ask-rule" style={{ fontSize: 13, color: C.text, lineHeight: 1.5 }}>
+        it {a.rule_what || a.rule} <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>({a.rule})</span>
+      </div>
+
+      <div style={label}>WHERE IT CAME FROM</div>
+      <div data-testid="ask-source" style={{ fontSize: 13, color: a.sources.length ? C.amber : C.text, lineHeight: 1.5 }}>
+        {cameFrom(a.sources)}
+      </div>
+
+      {!open_ && (
+        <div data-testid="ask-answered" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginTop: 16 }}>
+          {a.status === "allowed"
+            ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
+            : "refused"}{a.answered_by ? ` by ${a.answered_by}` : ""}
+        </div>
+      )}
+
+      {open_ && (
+        <>
+          <div className="flex flex-wrap" style={{ gap: 8, marginTop: 20 }}>
+            <button data-testid="ask-allow" disabled={busy} onClick={() => allow.mutate(a)}
+              style={big({ color: C.text, borderColor: C.steel })}>Allow once</button>
+            <button data-testid="ask-refuse" disabled={busy} onClick={() => setOpen(open === "refuse" ? "" : "refuse")}
+              style={big()}>Refuse</button>
+            <button data-testid="ask-pause" disabled={busy || a.hold.paused} onClick={() => pause.mutate(a)}
+              style={big()}>{a.hold.paused ? "Paused" : "Pause"}</button>
+            <button data-testid="ask-tell" disabled={busy} onClick={() => setOpen(open === "tell" ? "" : "tell")}
+              style={big()}>Tell the agent…</button>
+          </div>
+          <div data-testid="ask-sign-note" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5, marginTop: 8 }}>
+            {canSign
+              ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
+              : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
+          </div>
+          {open && (
+            <div className="flex flex-col" style={{ gap: 8, marginTop: 12 }}>
+              <textarea data-testid="ask-text" value={text} onChange={(e) => setText(e.target.value)} rows={3}
+                placeholder={open === "refuse" ? "why (optional)" : "what the agent should know"}
+                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, color: C.text,
+                  fontSize: 13, padding: "8px 10px", width: "100%", boxSizing: "border-box" }} />
+              <button data-testid="ask-send" disabled={busy || (open === "tell" && !text.trim())}
+                onClick={() => send(open)} style={{ ...big({ color: C.text, borderColor: C.steel }), alignSelf: "flex-start" }}>
+                {open === "refuse" ? "Refuse" : "Send to the agent"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {said && (
+        <div role="status" data-testid="ask-said" style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginTop: 12 }}>
+          {said}
+        </div>
+      )}
+      {err && (
+        <div role="alert" style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, marginTop: 8 }}>
+          {errorWords(err.message)}
+        </div>
+      )}
+      <button onClick={() => navigate("inbox")} style={{ ...btn({ color: C.steel }), marginTop: 20 }}>← Inbox</button>
+    </div>
+  );
+}
