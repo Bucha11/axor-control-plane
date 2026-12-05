@@ -1,4 +1,5 @@
-// Where a job runs: one of your laptops, and — for a job that works in one —
+// Where a job runs: one of your laptops or the team's runners (when the
+// workspace lets you use them), and — for a job that works in one —
 // one of the repositories it reported. A laptop that is on and runs the job's
 // kind is offered; one asleep or off, or that cannot run the kind, is shown
 // with that said in plain words; with none, the setup block.
@@ -28,8 +29,9 @@ export function useMachinePick(kind: string, repoNeed: RepoNeed = "none") {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: !guest });
-  // your own machines that run jobs: a bare `axor-wrap host` (no repository, no jobs) does not
-  const mine = (machines.data?.machines ?? []).filter((m) => m.yours && (m.repo_label || m.jobs));
+  // your own machines that run jobs — and the team's runners you may use: a
+  // bare `axor-wrap host` (no repository, no jobs) does not
+  const mine = (machines.data?.machines ?? []).filter((m) => (m.yours || m.usable) && (m.repo_label || m.jobs));
   const ready = mine.filter((m) => workerState(m, kind) === "ready");
   const machine: Machine | undefined = ready.find((m) => m.machine_id === picked) ?? ready[0];
   const repos = repoNeed === "none" ? [] : machine?.repos ?? [];
@@ -37,6 +39,11 @@ export function useMachinePick(kind: string, repoNeed: RepoNeed = "none") {
   return { kind, guest, mine, machine, pick: setPicked, repoNeed, repos, repo, pickRepo: setPickedRepo,
            // all that is needed to queue: a machine, and its repository when the job takes one
            ready: !!machine && (repoNeed !== "required" || !!repo) };
+}
+
+/** A machine as the picker names it: a team runner says so. */
+function machineName(m: Machine): string {
+  return `${m.host || m.machine_id}${m.team ? " · team runner" : ""}`;
 }
 
 const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim };
@@ -71,7 +78,7 @@ export function MachinePicker({ pick, testid }: {
               border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 6, padding: "6px 10px",
               cursor: state === "ready" ? "pointer" : "default", fontFamily: MONO, fontSize: 11,
               color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
-            {state === "ready" ? "● " : "○ "}{m.host || m.machine_id}
+            {state === "ready" ? "● " : "○ "}{machineName(m)}
             {!m.repos?.length && m.repo_label ? ` · ${m.repo_label}` : ""}
             {state === "offline" && <span> — the laptop is asleep or off</span>}
             {state === "old" && <span> — can&apos;t run this</span>}
@@ -115,7 +122,7 @@ export function MachineLine({ pick, testid, what, children, always = false, noRe
       <div data-testid={`${testid}-not-ready`} className="flex flex-col gap-1" style={{ ...small, lineHeight: 1.6 }}>
         {mine.map((m) => (
           <div key={m.machine_id} style={{ overflowWrap: "anywhere" }}>
-            {m.host || m.machine_id} {workerState(m, kind) === "offline" ? "— the laptop is asleep or off"
+            {machineName(m)} {workerState(m, kind) === "offline" ? "— the laptop is asleep or off"
               : "can't run this"}
           </div>
         ))}
@@ -129,9 +136,9 @@ export function MachineLine({ pick, testid, what, children, always = false, noRe
       {ready.length > 1 ? (
         <select data-testid={`${testid}-machine`} aria-label="laptop" value={machine.machine_id} style={field}
           onChange={(e) => pick.pick(e.target.value)}>
-          {ready.map((m) => <option key={m.machine_id} value={m.machine_id}>{m.host || m.machine_id}</option>)}
+          {ready.map((m) => <option key={m.machine_id} value={m.machine_id}>{machineName(m)}</option>)}
         </select>
-      ) : <span style={{ color: C.mut }}>{machine.host || machine.machine_id}</span>}{" "}
+      ) : <span style={{ color: C.mut }}>{machineName(machine)}</span>}{" "}
       {repos.length > 1 ? (
         <>· <select data-testid={`${testid}-repo`} aria-label="repository" value={repo?.path ?? ""} style={field}
           onChange={(e) => pick.pickRepo(e.target.value)}>

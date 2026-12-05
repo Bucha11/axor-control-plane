@@ -129,7 +129,8 @@ async def test_skills_and_memory_can_be_taken_from_members(c: httpx.AsyncClient,
     # a viewer never — whatever is granted to members
     viewer = who("vera@team.dev", "viewer")
     assert (await c.get("/v1/permissions", headers=viewer)).json()["you"] == {
-        k: False for k in ("stop_others", "brake", "exceptions", "skills", "memory", "production")}
+        k: False for k in ("stop_others", "brake", "exceptions", "skills", "memory", "production",
+                           "runners")}
 
 
 async def test_bad_permissions_are_refused(c: httpx.AsyncClient, who) -> None:  # noqa: ANN001

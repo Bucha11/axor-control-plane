@@ -5,6 +5,22 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Team runners (Settings → runners).** A runner is a machine that belongs to the team, not to a person — a server or a spare computer. An owner or admin presses "Add a runner" and gets one install command for Linux, macOS or Windows with the runner's key in it (`POST /v1/runners`: a `read` + `ingest` key minted for the team, shown once). The machine that connects with it is the team's (its owner is `team:<workspace>`, taken from the key, never from the machine). The tab lists each runner, on or off, or "waiting for it to connect"; remove revokes its key, takes its machine off the plane and cancels its queued jobs (`DELETE /v1/runners/{key}`). Adding and removing are on the audit trail.
+- **"Queue work on the team's runners" in Who may.** Members may by default; an admin can take it from members and give it to named people (Business plan, like the rest of Who may). New tree run (and every other job's machine picker) offers a team runner — labelled "team runner" — to whoever may use it, beside their own laptops; anyone else is refused (403) and is not offered it. Whoever may use the runners can also continue and cancel a runner's jobs. Each job keeps who queued it, and queueing on a runner is on the audit trail ("queued work on the team runner"). A runner runs one job at a time. Personal laptops stay their owner's alone; no phone can pair with a runner (no person owns it).
+- `GET /v1/auth/status` says `runner: true` for a team runner's key; `GET /v1/machines` says `team` and `usable` per machine.
+- docs/runner-plan.md: the team runner plan (A1 → A2 → A3 → B1 → B2).
+- **On call for a runner.** Each runner has responders, picked in Settings → runners from the workspace's people (never typed; viewers are not offered); none picked means the workspace's admins (those the plane has seen signed in as an owner or admin). A call a rule refused in a runner's job — the agent names its job (axor-wrap's `AXOR_JOB`) in the ask and in its profile, and the plane checks the job runs on that runner and the runner's own key said so — is pushed to every responder (`allow_ask`), and so are that node's incident pushes instead of the whole workspace. Only responders see and answer it (the Inbox and the card; anyone else 403 `not_on_call`). The first answer wins (one compare-and-set); a later one is a 409 `{code: "answered", by}`, and that card says "already answered by <name>: allowed once until …" (the card refreshes itself while it waits). The card names the runner and who queued the job. The audit's answer carries `decided_by` (the responder), `asked_for` (who queued the job) and the job, beside the node. `PUT /v1/runners/machines/{machine}/responders`; `GET /v1/runners` lists each runner's responders and the admins.
+
+### Fixed
+
+- **Revoking a runner's key anywhere removes the runner.** `DELETE /v1/keys/{key}` on a runner's key does what Settings → runners → remove does (one code path): its machine taken off the plane, queued jobs cancelled, a running one asked to stop.
+- **No runners tab on an open plane.** A plane with no sign-in has no team to own a runner: Settings → runners shows only where sign-in is on.
+- **Pause is offered only while a session is live.** The Pause / Resume button in a session's header shows while it works, asks, waits for a permission or idles — not once it is done or ended.
+
 ## 0.7.28 — 2026-12-05
 
 ### Added

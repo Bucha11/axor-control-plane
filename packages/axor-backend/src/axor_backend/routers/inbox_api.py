@@ -90,10 +90,17 @@ async def inbox(request: Request) -> dict:
                  "by": r["by"], "ts": r["ts"]}
                 for r in requests if r["status"] == "pending"][:MAX_ITEMS]
 
-    # calls a rule refused that a sidecar asked to allow once (routers/asks_api)
+    # calls a rule refused that a sidecar asked to allow once (routers/asks_api);
+    # a team runner's job's, only to its on-call (routers/runners_api)
+    from axor_backend.routers.runners_api import note_person, on_call, runner_nodes
+
+    await note_person(store, principal)
+    runners = await runner_nodes(store)
+    others = {node for node, p in profiles.items() if node not in runners
+              and not _mine(principal, p)}
+    others |= {node for node, link in runners.items() if not on_call(principal, link)}
     asks = await store.open_asks((datetime.now(UTC) - ASK_KEEP).isoformat(),
-                                 not_to=[node for node, p in profiles.items()
-                                         if not _mine(principal, p)])
+                                 not_to=sorted(others))
     asks_out = [{"id": a["id"], "node_id": a["node_id"], "title": _title(profiles, a["node_id"]),
                  "agent": str((profiles.get(a["node_id"]) or {}).get("agent") or ""),
                  "detail": a["detail"][:MAX_TEXT], "rule": a["rule"], "rule_what": a["rule_what"],

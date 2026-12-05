@@ -40,6 +40,9 @@ export function PausedBadge() {
   );
 }
 
+// live: working, asking, waiting for a permission, or idle (no status said yet)
+const LIVE: RemoteSession["status"][] = ["working", "asks", "permission", "unknown"];
+
 export function SessionPauseButton({ session }: { session: RemoteSession }) {
   const qc = useQueryClient();
   const node = nodeOf(useNodes(), session);
@@ -60,6 +63,8 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
   });
   if (!node || node.example || !mayOperate || (!mine(node.profile?.developer) && !canAdmin)) return null;
   if (node.desired?.state.stopped === true) return null;
+  // only while the session is live: a done or ended one has nothing to hold
+  if (!LIVE.includes(session.status)) return null;
   return (
     <>
       <button data-testid="session-pause" disabled={command.isPending} onClick={() => command.mutate(node)}

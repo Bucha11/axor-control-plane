@@ -125,6 +125,16 @@ test.describe("pause from the session's own screen", () => {
     await expect(page.getByTestId("session-row-claude-code:s1").getByTestId("session-paused")).toHaveCount(0);
   });
 
+  for (const status of ["done", "ended"] as const) {
+    test(`a ${status} session has no Pause to offer`, async ({ page }) => {
+      await laptopPlane(page, { sessions: [session(status)] });
+      await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [node()] }));
+      await goHash(page, `sessions/m-lap/${encodeURIComponent("claude-code:s1")}`);
+      await expect(page.getByTestId("session-view")).toBeVisible();
+      await expect(page.getByTestId("session-pause")).toHaveCount(0);
+    });
+  }
+
   test("a session that reports no agent has no Pause to offer", async ({ page }) => {
     await laptopPlane(page, { sessions: [session("working")], nodes: [] });
     await goHash(page, `sessions/m-lap/${encodeURIComponent("claude-code:s1")}`);

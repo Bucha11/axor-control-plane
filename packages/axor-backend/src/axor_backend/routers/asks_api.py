@@ -16,6 +16,12 @@ a push and a card (``GET /v1/coding/asks/{id}``) and answers
 - ``pause`` — the browser pauses the session through the signed command door;
   this records it, and the ask stays open.
 
+An ask from a team runner's job (it names its ``job``) goes to the runner's
+responders instead (routers/runners_api): each gets the push, any of them
+answers, the first answer wins — a second is a 409 that says who answered —
+and the audit says who decided (``decided_by``) and for whom the job ran
+(``asked_for``).
+
 Every answer is audited. The hook cannot wait while a person thinks (the
 agents' hook timeout is about 30 s): the call is refused at once, and the
 agent repeats it once it is told it may.
@@ -79,6 +85,9 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
         raise HTTPException(400, "an ask names tool, args_hash (sha256 hex), detail and rule")
     sources = sorted({str(s)[:32] for s in body.get("sources") or [] if str(s).strip()}
                      )[:_SOURCES_MAX]
+    from axor_backend.routers import runners_api
+
+    runner = await runners_api.link_node(request, node_id, body.get("job"))
     ask_id, new = await store.add_ask(node_id, _now().isoformat(), tool, args_hash,
                                       detail[:4000], rule, str(body.get("rule_what") or "")[:255],
                                       sources)
@@ -88,7 +97,11 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
         message = {"kind": "allow_ask", "title": "Axor", "body": push_words(ask, profile)[:200],
                    "url": f"/#/ask/{ask_id}", "tag": f"ask:{ask_id}"}
         developer = str(profile.get("developer") or "")
-        if "@" in developer:
+        if runner is not None:
+            # a team runner's job: nobody sits at it — its on-call decides
+            await runners_api.push_responders(request, getattr(request.app.state, "push", None),
+                                              runner, message)
+        elif "@" in developer:
             await _push_person(request, developer, message)
         else:
             # a session that names nobody is the team's (pair_api._mine)
@@ -101,26 +114,47 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
         from axor_backend import audit
 
         await audit.record(store, request, "ask_allow", node_id, who=f"agent:{node_id}",
-                           rule=rule, call=audit.first_words(detail), ask=ask_id)
+                           rule=rule, call=audit.first_words(detail), ask=ask_id,
+                           **({"asked_for": runner["asked_for"], "job": runner["job"]}
+                              if runner else {}))
     return {"id": ask_id, "new": new}
 
 
-async def _ask_of(store: Any, ask_id: int, principal: Any) -> tuple[dict, dict]:  # noqa: ANN401
+async def _ask_of(store: Any, ask_id: int, principal: Any,  # noqa: ANN401
+                  ) -> tuple[dict, dict, dict | None]:
+    """The ask, its node's profile and — a team runner's job — its runner."""
+    from axor_backend.routers import runners_api
+
     ask = await store.ask(ask_id)
     if ask is None:
         raise HTTPException(404, "no such ask in this workspace")
     profile = (await store.node_kinds()).get(ask["node_id"]) or {}
-    if not _mine(principal, profile):
+    runner = await runners_api.runner_of(store, ask["node_id"])
+    if runner is not None:
+        if not runners_api.on_call(principal, runner):
+            raise HTTPException(403, {"code": "not_on_call",
+                                      "detail": f"this is {runner['host'] or 'a team runner'}'s "
+                                                f"job — its on-call answers it"})
+    elif not _mine(principal, profile):
         raise not_yours(profile)
-    return ask, profile
+    return ask, profile, runner
+
+
+def _answered(ask: dict) -> HTTPException:
+    """A second answer: who answered first, said."""
+    by = ask.get("answered_by") or "someone"
+    return HTTPException(409, {"code": "answered", "by": by,
+                               "detail": f"already answered by {by}: {ask['status']}"})
 
 
 @router.get("/v1/coding/asks/{ask_id}")
 async def get_ask(ask_id: int, store: StoreDep, principal: PrincipalDep) -> dict:
     """The card: the whole call, the rule, where it came from, the session —
     and whether it is paused (the Pause button sends the next command)."""
-    ask, profile = await _ask_of(store, ask_id, principal)
-    return {**ask, "agent": profile.get("agent") or "", "title": profile.get("title") or "",
+    ask, profile, runner = await _ask_of(store, ask_id, principal)
+    return {**ask, **({"runner": runner["host"], "asked_for": runner["asked_for"]}
+                      if runner else {}),
+            "agent": profile.get("agent") or "", "title": profile.get("title") or "",
             "where": profile.get("repo_label") or profile.get("title") or ask["node_id"],
             "hold": await _hold_state(store, ask["node_id"])}
 
@@ -177,17 +211,19 @@ async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
     "text", "signed"?}`` | ``{"answer": "pause"}``."""
     from axor_backend import audit
 
-    ask, profile = await _ask_of(store, ask_id, principal)
+    ask, profile, runner = await _ask_of(store, ask_id, principal)
     what = body.get("answer")
     if what not in ("allow", "refuse", "tell", "pause"):
         raise HTTPException(400, "answer is allow, refuse, tell or pause")
     if ask["status"] != "asked":
-        raise HTTPException(409, {"code": "answered",
-                                  "detail": f"this ask was answered already: {ask['status']}"})
+        raise _answered(ask)
     node = ask["node_id"]
     by = _who(principal) or str(profile.get("developer") or "the developer")
     now = _now().isoformat()
     call = audit.first_words(ask["detail"])
+    # a runner's job: who of its on-call decided, for whom the job ran
+    oncall = {"decided_by": by, "asked_for": runner["asked_for"], "job": runner["job"]} \
+        if runner else {}
     if what == "pause":
         # the pause itself went through the signed command door
         await audit.record(store, request, "ask_paused", node, ask=ask_id, call=call)
@@ -196,14 +232,13 @@ async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
         allow = await _allow_statement(request, store, ask, body)
         if not await store.answer_ask(ask_id, "allowed", by, now,
                                       expires_ts=allow["payload"]["expires_ts"]):
-            raise HTTPException(409, {"code": "answered",
-                                      "detail": "this ask was answered already"})
+            raise _answered(await store.ask(ask_id) or ask)
         await store.add_pair_note("", node, by, f"allowed once: {ask['detail'][:1500]}", now,
                                   allow=allow)
         wake(request, node)
         await audit.record(store, request, "allow_once", node, ask=ask_id, rule=ask["rule"],
                            call=call, signed="sig" in allow,
-                           expires=allow["payload"]["expires_ts"],
+                           expires=allow["payload"]["expires_ts"], **oncall,
                            **({"operator": allow["operator"]} if "operator" in allow else {}))
         return {"id": ask_id, "status": "allowed", "signed": "sig" in allow}
     text = str(body.get("text") or "").strip()
@@ -213,10 +248,10 @@ async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
         raise HTTPException(413, f"a note is at most {NOTE_MAX} characters")
     signed = _signed_note(body, node, text)
     if what == "refuse" and not await store.answer_ask(ask_id, "refused", by, now):
-        raise HTTPException(409, {"code": "answered", "detail": "this ask was answered already"})
+        raise _answered(await store.ask(ask_id) or ask)
     note_id = await store.add_pair_note("", node, by, text, now, signed=signed)
     wake(request, node)
     await audit.record(store, request, "ask_refused" if what == "refuse" else "ask_told", node,
-                       ask=ask_id, call=call, text=audit.first_words(text))
+                       ask=ask_id, call=call, text=audit.first_words(text), **oncall)
     return {"id": ask_id, "status": "refused" if what == "refuse" else ask["status"],
             "note": note_id}

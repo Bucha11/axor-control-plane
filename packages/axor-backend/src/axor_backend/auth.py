@@ -105,6 +105,9 @@ _READ_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/keys/mine", "ingest"),
     # Listing keys is credential enumeration: ids, scopes, labels, dates.
     ("/v1/keys", "admin"),
+    # The team's runners and their keys' ids: an owner's or admin's (checked by
+    # role in the handler, permissions.require_admin)
+    ("/v1/runners", "operate"),
     # Who did what to whose agent — and the export of it: an owner or admin
     # (checked by role in the handler, permissions.require_admin).
     ("/v1/audit", "operate"),
@@ -204,6 +207,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "ingest"),
     # queueing or cancelling a job on your own machine: an operator's act
     ("/v1/machine-jobs", "operate"),
+    # adding and removing the team's runners: an owner's or admin's (handler)
+    ("/v1/runners", "operate"),
     # naming your machine's accounts and giving them folders: console config
     ("/v1/machine-accounts", "operate"),
     # which recipe "auto" picks for a task: a read; saving or deleting one of

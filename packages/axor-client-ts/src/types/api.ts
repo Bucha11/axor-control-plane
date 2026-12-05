@@ -617,7 +617,8 @@ export interface SSOConfig {
   enforce?: boolean; default_role?: string; updated_by?: string; updated_ts?: string;
 }
 /** What a workspace lets people do to the team's agents, beyond their own. */
-export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "memory" | "production";
+export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "memory" | "production"
+  | "runners";
 export interface Permissions {
   capabilities: Record<Capability, { what: string; members: boolean; people: string[] }>;
   you: Record<Capability, boolean>;
@@ -1009,6 +1010,10 @@ export interface McpDrift extends Omit<McpServerRow, "changes" | "tools"> {
 export interface Machine {
   machine_id: string; host: string; repo_label: string; agents: string[];
   last_seen: string; online: boolean; yours: boolean;
+  /** a team runner (Settings → runners): the team's, not a person's */
+  team?: boolean;
+  /** whether you may queue work on it: yours, or a team runner the workspace lets you use */
+  usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
   /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
@@ -1028,6 +1033,13 @@ export interface Machine {
   quiet_ts?: string | null;
   /** when it came back after going quiet */
   back_ts?: string | null;
+}
+/** a team runner (Settings → runners): its key, and the machine that reports with it */
+export interface Runner {
+  key_id: string; created_ts: string;
+  machines: { machine_id: string; host: string; platform: string | null; last_seen: string; online: boolean;
+              /** who is on call for it; empty: the workspace's admins */
+              responders: string[] }[];
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
@@ -1332,6 +1344,8 @@ export interface AllowAsk {
   answered_ts: string | null; answered_by: string | null; expires_ts: string | null;
   agent: string; title: string; where: string;
   hold: { paused: boolean; desired_version: number; confirmed: boolean };
+  /** a team runner's job: the runner, and who queued the job */
+  runner?: string; asked_for?: string;
 }
 export interface Inbox {
   /** refused calls waiting for an "allow once"; absent on an older plane */

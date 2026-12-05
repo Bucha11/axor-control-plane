@@ -1330,6 +1330,12 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
                                      parent=parent, test_bench=test_bench)
+    if kind == "coding" and body.get("job"):
+        # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
+        # and its incidents go to the runner's on-call (routers/runners_api)
+        from axor_backend.routers.runners_api import link_node
+
+        await link_node(request, node_id, body.get("job"))
     # past the free plan, the session is kept but not shown or operated: the
     # answer says so, and the sidecar tells the developer in their own agent
     from axor_backend.ee.entitlements import (

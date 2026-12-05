@@ -58,6 +58,14 @@ A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
 give a node a fallback agent, and may wait for its owner after its plan
 (`pause_after`; the console's continue is `POST /v1/machine-jobs/{job}/continue`,
 which the laptop hears on its next progress report).
+
+A team runner (routers/runners_api) is a machine whose key an admin minted for
+the team, not for a person: its owner is the team (`team_owner()`), so no
+person's own-machine check ever matches it. People take turns on it instead:
+whoever the workspace lets "queue work on the team's runners"
+(permissions.py, `runners`) queues, continues and cancels its jobs, and each
+job keeps who queued it (`created_by`). It runs one job at a time, as every
+worker does.
 """
 from __future__ import annotations
 
@@ -142,6 +150,38 @@ def _now() -> datetime:
 
 def _iso(t: datetime) -> str:
     return t.isoformat()
+
+
+def team_owner() -> str:
+    """The owner of the workspace's team runners: the team, never a person."""
+    from axor_backend.tenancy import current_org_id
+
+    return f"team:{current_org_id()}"[:64]
+
+
+def is_team(owner: str) -> bool:
+    return owner.startswith("team:")
+
+
+async def may_use_runners(request: Request) -> bool:
+    """Whether this caller may queue work on a team runner: a person the
+    workspace lets (permissions `runners`), the operator, an open plane —
+    never an API key, which is a machine's, not someone taking a turn."""
+    from axor_backend import permissions
+
+    p = getattr(request.state, "principal", None)
+    if p is None or p.kind == "master":
+        return True
+    if p.kind != "user":
+        return False
+    return await permissions.may(request.app.state.store, p, "runners")
+
+
+async def _may_steer(request: Request, job: dict[str, Any]) -> bool:
+    """Its owner's — or, on a team runner, anyone who may use the runners."""
+    if is_team(job["owner"]):
+        return await may_use_runners(request)
+    return job["owner"] == await _owner(request)
 
 
 async def _owner(request: Request) -> str:
@@ -643,13 +683,20 @@ async def list_machines(request: Request) -> dict:
     owner = await _owner(request)
     cutoff = _iso(_now() - timedelta(seconds=ONLINE_SECONDS))
     machines = await request.app.state.store.list_machines()
-    # a machine's repository paths, its accounts and its folders are its owner's to see
+    runners = await may_use_runners(request)
+
+    def usable(m: dict[str, Any]) -> bool:
+        return runners if is_team(m["owner"]) else m["owner"] == owner
+
+    # a machine's repository paths, its accounts and its folders are for whoever
+    # may queue work on it: its owner's, a team runner's for those who may use it
     return {"machines": [
         {**{k: v for k, v in m.items() if k not in ("owner", "key_id")},
-         "repos": m["repos"] if m["owner"] == owner else [],
-         "accounts": m["accounts"] if m["owner"] == owner else [],
-         "account_settings": m["account_settings"] if m["owner"] == owner else {},
-         "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner}
+         "repos": m["repos"] if usable(m) else [],
+         "accounts": m["accounts"] if usable(m) else [],
+         "account_settings": m["account_settings"] if usable(m) else {},
+         "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
+         "team": is_team(m["owner"]), "usable": usable(m)}
         for m in machines
     ]}
 
@@ -674,7 +721,12 @@ async def queue_job(body: dict, request: Request) -> dict:
     machine = await store.get_machine(machine_id)
     if machine is None:
         raise HTTPException(404, "no such machine")
-    if machine["owner"] != owner:
+    if is_team(machine["owner"]):
+        if not await may_use_runners(request):
+            raise HTTPException(403, "you may not queue work on the team's runners — an admin "
+                                     "lets you in Settings → workspace → who may")
+        owner = machine["owner"]
+    elif machine["owner"] != owner:
         raise HTTPException(403, "a job runs only on your own machine: it starts a coding "
                                  "agent and a shell command there")
     kind = body.get("kind", "skill_eval")
@@ -704,6 +756,11 @@ async def queue_job(body: dict, request: Request) -> dict:
         job_id, machine_id=machine_id, owner=owner,
         created_by=getattr(p, "email", None) or "", kind=kind, spec=spec,
         ts=_iso(_now()))
+    if is_team(owner):
+        from axor_backend import audit
+
+        await audit.record(store, request, "runner_job", machine["host"] or machine_id,
+                           job=job_id, kind=kind)
     return _view(await store.get_machine_job(job_id))
 
 
@@ -744,7 +801,7 @@ async def continue_job(job_id: str, request: Request) -> dict:
     job = await store.get_machine_job(job_id)
     if job is None:
         raise HTTPException(404, "no such job")
-    if job["owner"] != await _owner(request):
+    if not await _may_steer(request, job):
         raise HTTPException(403, "only the job's owner continues it")
     if job["state"] != "running" or not job["progress"].get("waiting"):
         raise HTTPException(409, "this job is not waiting for you")
@@ -758,7 +815,7 @@ async def cancel(job_id: str, request: Request) -> dict:
     job = await store.get_machine_job(job_id)
     if job is None:
         raise HTTPException(404, "no such job")
-    if job["owner"] != await _owner(request):
+    if not await _may_steer(request, job):
         raise HTTPException(403, "only the job's owner cancels it")
     state = await store.cancel_machine_job(job_id, _iso(_now()))
     return {"job_id": job_id, "state": state, "stops": "now" if state == "cancelled"

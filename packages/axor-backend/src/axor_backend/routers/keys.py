@@ -153,7 +153,19 @@ async def auth_status(request: Request, config: ConfigDep) -> dict:
         # people have accounts here (an identity service): they sign in with
         # them, and the operator token is for the API, not for a browser
         "accounts": bool(config.identity_jwks or config.identity_jwks_url),
+        # a team runner's key (routers/runners_api): `axor-wrap connect` then
+        # offers no phone to pair — the machine is the team's, not a person's
+        "runner": await _is_runner_key(request, principal),
     }
+
+
+async def _is_runner_key(request: Request, principal: Principal | None) -> bool:
+    from axor_backend.routers.machines_api import is_team
+
+    if principal is None or principal.kind != "key":
+        return False
+    key = await request.app.state.store.get_api_key(principal.key_id)
+    return is_team(str((key or {}).get("created_by") or ""))
 
 
 @router.post("/auth/guest", status_code=201)
@@ -410,7 +422,14 @@ async def set_key_scopes(key_id: str, body: dict, request: Request, store: Store
 
 @router.delete("/keys/{key_id}")
 async def delete_key(key_id: str, request: Request, store: StoreDep) -> dict:
+    from axor_backend.routers.machines_api import is_team
+    from axor_backend.routers.runners_api import runner_gone
+
+    held = await store.get_api_key(key_id)
     if not await store.delete_api_key(key_id):
         raise HTTPException(404, "unknown key")
     await _audit(store, "revoke", request, key_id=key_id)
+    if is_team(str((held or {}).get("created_by") or "")):
+        # a team runner's key: what Settings → runners → remove does
+        await runner_gone(store, request, key_id)
     return {"revoked": key_id}

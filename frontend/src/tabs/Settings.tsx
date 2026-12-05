@@ -30,7 +30,8 @@ import { useStartTour } from "../components/Tour";
 import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
-import { SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "../components/SetupCommand";
+import { SetupSteps, WhereToPaste, setupCommand, setupSteps, shortened, useSetupOs } from "../components/SetupCommand";
+import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 import MachineAccounts from "../components/MachineAccounts";
@@ -1350,6 +1351,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const tabs: [SettingsTab, string][] = [
     ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"],
     ...(coding ? [["machines", "machines"]] as [SettingsTab, string][] : []),
+    // a runner is the team's: an open plane (no sign-in) has no team to own one
+    ...(coding && canAdmin && authStatus.data?.auth_enabled ? [["runners", "runners"]] as [SettingsTab, string][] : []),
     ["alerts", "alerts"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
@@ -1805,6 +1808,12 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </Section>
       )}
 
+      {active === "runners" && (
+        <Section title="TEAM RUNNERS · machines that belong to the team">
+          <Runners />
+        </Section>
+      )}
+
       {active === "learn" && (
         <Section title="LEARN">
           <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1844,8 +1853,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "alerts" | "security" | "audit" | "learn"
-  | "operator";
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "security" | "audit"
+  | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
@@ -2279,6 +2288,136 @@ function KeyRole({ keyId, scopes }: { keyId: string; scopes: string[] }) {
       {!role && <option value="custom" disabled>{scopes.join(",")}</option>}
       {KEY_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
     </select>
+  );
+}
+
+/** The team's runners: a server or a spare computer the team shares. An
+ *  admin adds one — one install command, its key in it — and removes it
+ *  (its key revoked, its machine gone). Who may queue work on them is the
+ *  workspace's "who may". */
+function Runners() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["runners"], queryFn: api.runners, refetchInterval: 10_000, retry: false });
+  const [secret, setSecret] = useState<string | null>(null);
+  const os = useSetupOs();
+  const add = useMutation({
+    mutationFn: api.addRunner,
+    onSuccess: (r) => { setSecret(r.secret); void qc.invalidateQueries({ queryKey: ["runners"] }); },
+  });
+  const addOnce = useOneAtATime(add);
+  const remove = useMutation({
+    mutationFn: api.removeRunner,
+    onSuccess: () => {
+      setSecret(null);
+      void qc.invalidateQueries({ queryKey: ["runners"] });
+      void qc.invalidateQueries({ queryKey: ["machines"] });
+    },
+  });
+  const runners = q.data?.runners ?? [];
+  return (
+    <div data-testid="runners" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ marginBottom: 10 }}>
+        A runner works for the team, not for one person: whoever may queue work on the team&apos;s runners
+        (workspace → who may) picks it when they start a tree. It does one job at a time.
+      </div>
+      {runners.length === 0 && !q.isLoading && (
+        <div data-testid="runners-none" style={{ color: C.dim, marginBottom: 8 }}>no runner yet</div>
+      )}
+      {runners.map((r) => {
+        const m = r.machines[0];
+        return (
+          <div key={r.key_id} data-testid="runner" className="flex gap-2 items-center flex-wrap"
+            style={{ padding: "5px 0", borderTop: `1px solid ${C.line}` }}>
+            <span aria-label={m?.online ? "on" : "off"} style={{ color: m?.online ? C.green : C.dim }}>
+              {m?.online ? "●" : "○"}
+            </span>
+            <span data-testid="runner-name" style={{ color: m ? C.text : C.dim, overflowWrap: "anywhere" }}>
+              {m ? m.host || m.machine_id : "waiting for it to connect"}
+            </span>
+            {m && <span style={{ color: C.dim }}>{m.online ? "on" : `last seen ${localDate(m.last_seen)}`}</span>}
+            <span style={{ color: C.dim }}>added {localDate(r.created_ts)}</span>
+            {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
+            <button data-testid="runner-remove" disabled={remove.isPending}
+              onClick={async () => {
+                if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working and its queued jobs are cancelled.`)) {
+                  remove.mutate(r.key_id);
+                }
+              }}
+              style={{ marginLeft: "auto", background: "none", border: "none", padding: 0, cursor: "pointer",
+                fontFamily: MONO, fontSize: 11, color: C.steel }}>remove</button>
+          </div>
+        );
+      })}
+      {secret ? (
+        <div data-testid="runner-install" style={{ marginTop: 10 }}>
+          <div style={{ marginBottom: 4 }}>on the runner, in a terminal:</div>
+          <WhereToPaste testId="runner-where" />
+          <MachineCommand testId="runner-cmd" cmd={setupCommand(secret, true, os)} connectHint={false}
+            shown={shortened(setupCommand(secret, true, os))} />
+          <div style={{ color: C.amber, fontSize: 10.5, margin: "4px 0 8px" }}>
+            shown once — its key is in it; the runner shows up above once it connects
+          </div>
+          <SetupSteps testId="runner-steps" cmd={setupSteps(secret, true)} />
+        </div>
+      ) : (
+        <button data-testid="runner-add" onClick={() => addOnce()} disabled={add.isPending}
+          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", marginTop: 8 })}>
+          {add.isPending ? "…" : "Add a runner"}
+        </button>
+      )}
+      {(add.isError || remove.isError) && (
+        <div style={{ color: C.red }}>{errorWords(((add.error ?? remove.error) as Error).message)}</div>
+      )}
+    </div>
+  );
+}
+
+/** Who is on call for a runner: what its jobs ask — a call a rule refused —
+ *  and their incidents go to each of them, and the first to answer decides.
+ *  Picked from the workspace's people; none named: its admins. */
+function OnCall({ machineId, responders, admins }: { machineId: string; responders: string[]; admins: string[] }) {
+  const qc = useQueryClient();
+  const email = useApp((s) => s.identityEmail);
+  const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled: !!email, retry: false });
+  const org = me.data?.active_org ?? "";
+  const members = useQuery({ queryKey: ["org-members", org], queryFn: () => api.orgMembers(org),
+                             enabled: !!org, retry: false });
+  const save = useMutation({
+    mutationFn: (people: string[]) => api.setRunnerResponders(machineId, people),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  // a viewer cannot answer: everyone else of the workspace can be on call
+  const left = (members.data?.members ?? []).filter((p) => p.role !== "viewer" && !responders.includes(p.email))
+    .map((p) => p.email);
+  return (
+    <div data-testid="runner-oncall" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 11 }}>
+      <span style={{ color: C.dim }}>on call:</span>
+      {responders.length === 0 && (
+        <span data-testid="runner-oncall-admins" style={{ color: C.mut, overflowWrap: "anywhere" }}>
+          the workspace&apos;s admins{admins.length ? ` (${admins.join(", ")})` : ""}
+        </span>
+      )}
+      {responders.map((p) => (
+        <span key={p} data-testid="runner-responder" style={{ color: C.steel, border: `1px solid ${C.line}`, borderRadius: 20,
+          padding: "0 7px", overflowWrap: "anywhere" }}>
+          {p}
+          <button aria-label={`take ${p} off call`} disabled={save.isPending}
+            onClick={() => save.mutate(responders.filter((x) => x !== p))}
+            style={{ background: "none", border: "none", padding: "0 0 0 5px", cursor: "pointer", color: C.dim, fontFamily: MONO }}>
+            ×
+          </button>
+        </span>
+      ))}
+      {left.length > 0 && (
+        <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending}
+          onChange={(e) => e.target.value && save.mutate([...responders, e.target.value])}
+          style={{ ...INPUT_STYLE, width: 160, maxWidth: "100%", padding: "1px 4px" }}>
+          <option value="">+ a person…</option>
+          {left.map((e) => <option key={e} value={e}>{e}</option>)}
+        </select>
+      )}
+      {save.isError && <span style={{ color: C.red }}>{errorWords((save.error as Error).message)}</span>}
+    </div>
   );
 }
 
