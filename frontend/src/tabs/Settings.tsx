@@ -1351,7 +1351,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const tabs: [SettingsTab, string][] = [
     ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"],
     ...(coding ? [["machines", "machines"]] as [SettingsTab, string][] : []),
-    ...(coding && canAdmin ? [["runners", "runners"]] as [SettingsTab, string][] : []),
+    // a runner is the team's: an open plane (no sign-in) has no team to own one
+    ...(coding && canAdmin && authStatus.data?.auth_enabled ? [["runners", "runners"]] as [SettingsTab, string][] : []),
     ["alerts", "alerts"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
@@ -2335,6 +2336,7 @@ function Runners() {
             </span>
             {m && <span style={{ color: C.dim }}>{m.online ? "on" : `last seen ${localDate(m.last_seen)}`}</span>}
             <span style={{ color: C.dim }}>added {localDate(r.created_ts)}</span>
+            {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
             <button data-testid="runner-remove" disabled={remove.isPending}
               onClick={async () => {
                 if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working and its queued jobs are cancelled.`)) {
@@ -2366,6 +2368,55 @@ function Runners() {
       {(add.isError || remove.isError) && (
         <div style={{ color: C.red }}>{errorWords(((add.error ?? remove.error) as Error).message)}</div>
       )}
+    </div>
+  );
+}
+
+/** Who is on call for a runner: what its jobs ask — a call a rule refused —
+ *  and their incidents go to each of them, and the first to answer decides.
+ *  Picked from the workspace's people; none named: its admins. */
+function OnCall({ machineId, responders, admins }: { machineId: string; responders: string[]; admins: string[] }) {
+  const qc = useQueryClient();
+  const email = useApp((s) => s.identityEmail);
+  const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled: !!email, retry: false });
+  const org = me.data?.active_org ?? "";
+  const members = useQuery({ queryKey: ["org-members", org], queryFn: () => api.orgMembers(org),
+                             enabled: !!org, retry: false });
+  const save = useMutation({
+    mutationFn: (people: string[]) => api.setRunnerResponders(machineId, people),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  // a viewer cannot answer: everyone else of the workspace can be on call
+  const left = (members.data?.members ?? []).filter((p) => p.role !== "viewer" && !responders.includes(p.email))
+    .map((p) => p.email);
+  return (
+    <div data-testid="runner-oncall" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 11 }}>
+      <span style={{ color: C.dim }}>on call:</span>
+      {responders.length === 0 && (
+        <span data-testid="runner-oncall-admins" style={{ color: C.mut, overflowWrap: "anywhere" }}>
+          the workspace&apos;s admins{admins.length ? ` (${admins.join(", ")})` : ""}
+        </span>
+      )}
+      {responders.map((p) => (
+        <span key={p} data-testid="runner-responder" style={{ color: C.steel, border: `1px solid ${C.line}`, borderRadius: 20,
+          padding: "0 7px", overflowWrap: "anywhere" }}>
+          {p}
+          <button aria-label={`take ${p} off call`} disabled={save.isPending}
+            onClick={() => save.mutate(responders.filter((x) => x !== p))}
+            style={{ background: "none", border: "none", padding: "0 0 0 5px", cursor: "pointer", color: C.dim, fontFamily: MONO }}>
+            ×
+          </button>
+        </span>
+      ))}
+      {left.length > 0 && (
+        <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending}
+          onChange={(e) => e.target.value && save.mutate([...responders, e.target.value])}
+          style={{ ...INPUT_STYLE, width: 160, maxWidth: "100%", padding: "1px 4px" }}>
+          <option value="">+ a person…</option>
+          {left.map((e) => <option key={e} value={e}>{e}</option>)}
+        </select>
+      )}
+      {save.isError && <span style={{ color: C.red }}>{errorWords((save.error as Error).message)}</span>}
     </div>
   );
 }

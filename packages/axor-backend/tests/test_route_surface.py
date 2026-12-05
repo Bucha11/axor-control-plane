@@ -166,6 +166,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/runners"): "operate",
     ("GET", "/v1/runners"): "operate",
     ("DELETE", "/v1/runners/{key_id}"): "operate",
+    ("PUT", "/v1/runners/machines/{machine_id}/responders"): "operate",
     # tree recipes: listed and "auto"'s pick are reads; the workspace's own
     # are saved and deleted by an operator
     ("GET", "/v1/tree-recipes"): "read",

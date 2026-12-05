@@ -1,9 +1,12 @@
 // The team's runners: Settings → runners lists them, "Add a runner" gives one
 // install command with its key, remove takes one away. New tree run offers a
 // runner — labelled "team runner" — to whoever may use it, and only then. On a
-// phone and on a desktop. The runners and machines are stubbed on the wire.
+// phone and on a desktop. An admin picks who is on call for a runner from the
+// workspace's people; on call, a card answered by someone else says so. The
+// runners, machines, people and asks are stubbed on the wire; the plane is a
+// signed-in one (an open plane has no team: no runners tab).
 import { expect, test, type Page } from "@playwright/test";
-import { goHash } from "./helpers";
+import { goHash, setConnection } from "./helpers";
 
 const NOW = new Date().toISOString();
 const RUNNER = { machine_id: "m-runner", host: "ci-box", repo_label: "acme/api", agents: ["claude-code"],
@@ -11,6 +14,26 @@ const RUNNER = { machine_id: "m-runner", host: "ci-box", repo_label: "acme/api",
                  jobs: ["tree_run"], platform: "linux", capabilities: [],
                  repos: [{ path: "/srv/acme/api", label: "acme/api", skills: [] }] };
 const LAPTOP = { ...RUNNER, machine_id: "m-ada", host: "ada-laptop", yours: true, team: false };
+
+/** A signed-in admin of a plane that needs a sign-in, with three teammates. */
+async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Promise<void> {
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript((email) => {
+    window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+      apiToken: "acc-1", refreshToken: "ref-1", identityEmail: email,
+      vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+  }, email);
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+    auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
+  await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+    user: { user_id: "u1", email }, active_org: "org_1", role,
+    memberships: [{ org_id: "org_1", role, name: "Acme", tier: "business" }] } }));
+  await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
+    { user_id: "u1", email: "lead@acme.io", role: "admin", since: NOW },
+    { user_id: "u2", email: "ann@acme.io", role: "member", since: NOW },
+    { user_id: "u3", email: "bob@acme.io", role: "member", since: NOW },
+    { user_id: "u4", email: "vic@acme.io", role: "viewer", since: NOW }] } }));
+}
 
 const fits = async (page: Page, width: number) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -23,18 +46,25 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
     test("Settings → runners lists the runners, adds one with its install command, removes one", async ({ page }) => {
       let runners = [
         { key_id: "ak_run1", created_ts: NOW,
-          machines: [{ machine_id: "m-runner", host: "ci-box", platform: "linux", last_seen: NOW, online: true }] },
+          machines: [{ machine_id: "m-runner", host: "ci-box", platform: "linux", last_seen: NOW, online: true,
+                       responders: [] as string[] }] },
       ];
       const removed: string[] = [];
+      await signedIn(page);
       await page.route("**/v1/runners", async (r) => {
         if (r.request().method() === "POST") {
           runners = [...runners, { key_id: "ak_run2", created_ts: NOW, machines: [] }];
           await r.fulfill({ status: 201, json: { key_id: "ak_run2", secret: "ak_run2.runner-secret-shown-once-xyz" } });
         } else {
-          await r.fulfill({ json: { runners } });
+          await r.fulfill({ json: { runners, admins: ["lead@acme.io"] } });
         }
       });
-      await page.route("**/v1/runners/*", async (r) => {
+      await page.route("**/v1/runners/machines/m-runner/responders", async (r) => {
+        const people = (r.request().postDataJSON() as { people: string[] }).people;
+        runners = runners.map((x) => ({ ...x, machines: x.machines.map((m) => ({ ...m, responders: people })) }));
+        await r.fulfill({ json: { machine_id: "m-runner", responders: people } });
+      });
+      await page.route("**/v1/runners/ak_*", async (r) => {
         const id = r.request().url().split("/").pop()!;
         removed.push(id);
         runners = runners.filter((x) => x.key_id !== id);
@@ -44,6 +74,19 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await expect(page.getByTestId("settings-tab-runners")).toHaveAttribute("aria-selected", "true");
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-name")).toHaveText("ci-box");
+
+      // on call: nobody named is the admins; people are picked, never typed
+      await expect(page.getByTestId("runner-oncall-admins")).toHaveText("the workspace's admins (lead@acme.io)");
+      const add = page.getByTestId("runner-oncall-add");
+      await expect(add.locator("option")).toHaveText(["+ a person…", "lead@acme.io", "ann@acme.io", "bob@acme.io"]);
+      await add.selectOption("ann@acme.io");
+      await expect(page.getByTestId("runner-responder")).toHaveText(["ann@acme.io×"]);
+      await page.getByTestId("runner-oncall-add").selectOption("bob@acme.io");
+      await expect(page.getByTestId("runner-responder")).toHaveText(["ann@acme.io×", "bob@acme.io×"]);
+      await expect(page.getByTestId("runner-oncall-admins")).toHaveCount(0);
+      await page.getByRole("button", { name: "take ann@acme.io off call" }).click();
+      await expect(page.getByTestId("runner-responder")).toHaveText(["bob@acme.io×"]);
+      await fits(page, viewport.width);
 
       await page.getByTestId("runner-add").click();
       await expect(page.getByTestId("runner-install")).toBeVisible();
@@ -56,6 +99,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await expect(cmd).toContainText("ak_run2.runner-s");
       await expect(page.getByTestId("runner")).toHaveCount(2);
       await expect(page.getByTestId("runner-name").nth(1)).toHaveText("waiting for it to connect");
+      await expect(page.getByTestId("runner-oncall")).toHaveCount(1);   // a runner not connected yet: none
       await fits(page, viewport.width);
 
       await page.getByTestId("runner-remove").first().click();
@@ -95,3 +139,40 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
     });
   });
 }
+
+test("an open plane (no sign-in) has no runners tab", async ({ page }) => {
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+    auth_enabled: false, authenticated: true, scopes: ["read", "ingest", "operate", "admin"], operator: true } }));
+  await goHash(page, "settings?tab=machines");
+  await expect(page.getByTestId("settings-tab-machines")).toBeVisible();
+  await expect(page.getByTestId("settings-tab-runners")).toHaveCount(0);
+});
+
+test.describe("on call, on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a runner's ask answered by another responder says who, and its buttons go", async ({ page }) => {
+    const ask = { id: 9, node_id: "codex-runner-1", ts: NOW, tool: "read", args_hash: "a".repeat(64),
+      detail: "cat ~/.aws/credentials", rule: "secrets", rule_what: "reads a secret", sources: [],
+      status: "asked", answered_ts: null, answered_by: null, expires_ts: null, agent: "codex",
+      title: "", where: "acme/api", hold: { paused: false, desired_version: 1, confirmed: true },
+      runner: "ci-box", asked_for: "dev@acme.io" };
+    let card: Record<string, unknown> = ask;
+    await signedIn(page, "bob@acme.io", "member");
+    await page.route("**/v1/coding/asks/9", (r) => r.fulfill({ json: card }));
+    await page.route("**/v1/coding/asks/9/answer", async (r) => {
+      // ann was quicker
+      card = { ...ask, status: "allowed", answered_by: "ann@acme.io", answered_ts: NOW,
+               expires_ts: new Date(Date.now() + 15 * 60_000).toISOString() };
+      await r.fulfill({ status: 409, json: { detail: { code: "answered", by: "ann@acme.io",
+        detail: "already answered by ann@acme.io: allowed" } } });
+    });
+    await goHash(page, "ask/9");
+    await expect(page.getByTestId("ask-runner")).toHaveText("team runner ci-box · a job for dev@acme.io");
+    await page.getByTestId("ask-allow").click();
+    await expect(page.getByTestId("ask-answered")).toContainText("already answered by ann@acme.io: allowed once until");
+    await expect(page.getByTestId("ask-allow")).toHaveCount(0);
+    await expect(page.getByTestId("ask-error")).toHaveCount(0);
+    await fits(page, 390);
+  });
+});

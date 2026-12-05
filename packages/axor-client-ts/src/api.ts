@@ -588,7 +588,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     machines: () => guestHasNone({ machines: [] as Machine[] },
       () => af("/v1/machines").then((r) => j<{ machines: Machine[] }>(r))),
     // the team's runners (Settings → runners): an owner's or admin's
-    runners: () => af("/v1/runners").then((r) => j<{ runners: Runner[] }>(r)),
+    // `admins`: who is on call for a runner that names nobody
+    runners: () => af("/v1/runners").then((r) => j<{ runners: Runner[]; admins: string[] }>(r)),
+    setRunnerResponders: (machineId: string, people: string[]) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/responders`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ people }),
+      }).then((r) => j<{ machine_id: string; responders: string[] }>(r)),
     // a new runner's key, shown once: it goes into the install command
     addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
     removeRunner: (keyId: string) =>

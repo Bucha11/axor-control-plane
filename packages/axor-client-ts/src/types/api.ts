@@ -1037,7 +1037,9 @@ export interface Machine {
 /** a team runner (Settings → runners): its key, and the machine that reports with it */
 export interface Runner {
   key_id: string; created_ts: string;
-  machines: { machine_id: string; host: string; platform: string | null; last_seen: string; online: boolean }[];
+  machines: { machine_id: string; host: string; platform: string | null; last_seen: string; online: boolean;
+              /** who is on call for it; empty: the workspace's admins */
+              responders: string[] }[];
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
@@ -1342,6 +1344,8 @@ export interface AllowAsk {
   answered_ts: string | null; answered_by: string | null; expires_ts: string | null;
   agent: string; title: string; where: string;
   hold: { paused: boolean; desired_version: number; confirmed: boolean };
+  /** a team runner's job: the runner, and who queued the job */
+  runner?: string; asked_for?: string;
 }
 export interface Inbox {
   /** refused calls waiting for an "allow once"; absent on an older plane */

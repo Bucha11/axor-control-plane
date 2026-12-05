@@ -179,3 +179,17 @@ async def test_removing_a_runner_revokes_its_key_and_drops_its_machine(
     # a personal key is not a runner's to remove
     mine = (await c.post("/v1/keys/mine", headers=dev)).json()
     assert (await c.delete(f"/v1/runners/{mine['key_id']}", headers=admin)).status_code == 404
+
+
+async def test_revoking_a_runner_key_anywhere_drops_its_machine(
+        c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
+    """The owner's key list revokes it the same way Settings → runners does."""
+    owner, dev = who("boss@acme.io", "owner"), who("dev@acme.io", "member")
+    added = await _runner(c, who("lead@acme.io", "admin"))
+    job = (await _queue(c, dev, "m-runner")).json()
+    assert (await c.delete(f"/v1/keys/{added['key_id']}", headers=owner)).status_code == 200
+    assert (await c.get("/v1/machines", headers=dev)).json()["machines"] == []
+    assert (await c.get(f"/v1/machine-jobs/{job['job_id']}", headers=dev)).json()["state"] \
+        == "cancelled"
+    trail = (await c.get("/v1/audit", headers=owner)).json()["items"]
+    assert any(i["action"] == "runner_removed" and i["target"] == added["key_id"] for i in trail)

@@ -8,11 +8,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
-import { api } from "../api";
+import { api, ApiError } from "../api";
 import type { AllowAsk as Ask } from "../api";
 import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
+import { useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { AGENT_LABEL } from "./Sessions";
 
@@ -46,7 +47,11 @@ function clock(ts: string | null): string {
 
 export default function AllowAsk({ id }: { id: number }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["ask", id], queryFn: () => api.allowAsk(id), retry: false });
+  // while it waits, polled: a team runner's ask has several people on call,
+  // and one of them may answer first
+  const q = useQuery({ queryKey: ["ask", id], queryFn: () => api.allowAsk(id), retry: false,
+                       refetchInterval: (query) => (query.state.data?.status === "asked" ? 5_000 : false) });
+  const myEmail = (useApp((s) => s.identityEmail) || "").toLowerCase();
   // canSign() is sync: it knows the key once it was read from IndexedDB
   const [canSign, setCanSign] = useState(false);
   useEffect(() => { void opKey.load().then(() => setCanSign(api.canSign())); }, []);
@@ -79,7 +84,11 @@ export default function AllowAsk({ id }: { id: number }) {
     onSuccess: () => done("paused — the agent waits until you resume it"),
   });
   const busy = allow.isPending || answer.isPending || pause.isPending;
-  const err = (allow.error ?? answer.error ?? pause.error) as Error | null;
+  const failed = (allow.error ?? answer.error ?? pause.error) as Error | null;
+  // someone else answered first: said as the card's state, not as an error
+  const late = failed instanceof ApiError && failed.status === 409;
+  useEffect(() => { if (late) void qc.invalidateQueries({ queryKey: ["ask", id] }); }, [late, qc, id]);
+  const err = late ? null : failed;
 
   if (q.isPending) {
     return (
@@ -97,6 +106,8 @@ export default function AllowAsk({ id }: { id: number }) {
   }
   const a = q.data;
   const open_ = a.status === "asked";
+  // answered by someone else while this card was open (a runner's on-call)
+  const other = !!myEmail && !!a.answered_by && a.answered_by.toLowerCase() !== myEmail;
   const send = (kind: "refuse" | "tell") => {
     const t = text.trim();
     const words = kind === "refuse"
@@ -113,6 +124,9 @@ export default function AllowAsk({ id }: { id: number }) {
       <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
         {AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")} · {a.where}
         {a.ts ? ` · ${clock(a.ts)}` : ""}
+        {a.runner && (
+          <div data-testid="ask-runner">team runner {a.runner}{a.asked_for ? ` · a job for ${a.asked_for}` : ""}</div>
+        )}
       </div>
 
       <div style={label}>THE CALL</div>
@@ -133,9 +147,10 @@ export default function AllowAsk({ id }: { id: number }) {
 
       {!open_ && (
         <div data-testid="ask-answered" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginTop: 16 }}>
+          {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
-            : "refused"}{a.answered_by ? ` by ${a.answered_by}` : ""}
+            : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
         </div>
       )}
 

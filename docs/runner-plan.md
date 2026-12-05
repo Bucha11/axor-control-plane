@@ -29,6 +29,14 @@ Order: A1 → A2 → A3 → B1 → B2.
 - Allow-once asks and needs-you prompts from runner jobs are pushed to all of
   them. The first answer wins.
 - The audit records who decided and who originally asked.
+- Decided: responders are a list per runner machine, kept on the plane and
+  picked in Settings → runners from the workspace's members; an empty list
+  means the workspace's admins. axor-wrap marks job runs (`AXOR_JOB`, the job
+  id) and the sidecar sends `job` with each ask and its session's profile; the
+  plane maps job → machine → team runner → responders. The first answer wins
+  (a compare-and-set); the others see "already answered by <name>". The audit
+  carries `decided_by`, `asked_for` (who queued the job) and the node. No
+  typing into runner sessions.
 
 ## A3. Runner secrets
 

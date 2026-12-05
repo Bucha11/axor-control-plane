@@ -422,7 +422,14 @@ async def set_key_scopes(key_id: str, body: dict, request: Request, store: Store
 
 @router.delete("/keys/{key_id}")
 async def delete_key(key_id: str, request: Request, store: StoreDep) -> dict:
+    from axor_backend.routers.machines_api import is_team
+    from axor_backend.routers.runners_api import runner_gone
+
+    held = await store.get_api_key(key_id)
     if not await store.delete_api_key(key_id):
         raise HTTPException(404, "unknown key")
     await _audit(store, "revoke", request, key_id=key_id)
+    if is_team(str((held or {}).get("created_by") or "")):
+        # a team runner's key: what Settings → runners → remove does
+        await runner_gone(store, request, key_id)
     return {"revoked": key_id}
