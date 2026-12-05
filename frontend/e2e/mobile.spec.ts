@@ -338,6 +338,9 @@ test("no agents yet: one thing to do, one example to look at", async ({ page }) 
   await page.route("**/v1/fleet**", (r) => r.fulfill({ json: { nodes: [], summary: {} } }));
   // tree runs are rows on Agents too (other specs share this plane)
   await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  // no laptop of yours either (other specs share this plane): "connected" is a live machine
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await expect(page.getByTestId("agents-connect")).toHaveText("Connect your first agent →");
@@ -422,6 +425,9 @@ test("an empty Agents page does not draw the examples' map until an example was 
   const topo = (ids: string[]) => ({ nodes: ids.map((id) => ({ node_id: id, kind: "self" })), edges: [] });
   let ids = ["tree-orch", "tree-research", "governed-356493"];
   await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: topo(ids) }));
+  // no laptop of yours either (other specs share this plane): "connected" is a live machine
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await expect(page.getByTestId("agents-connect")).toBeVisible();

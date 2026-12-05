@@ -5,6 +5,19 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Pair a phone without a camera: a code to type.** Under the laptop's QR (Sessions → Pair a phone) "No camera on the phone? Show a code to type" shows an 8-character code, `ABCD-EFGH` (no I, O, 0 or 1); on the phone every "Scan the laptop's code" has "Type a code instead" beside it, and the code typed (any case, with or without the dash) opens the same pairing as the QR — the same short code compared on both screens, confirmed on the laptop. The code never reaches the plane: the laptop's page derives from it (PBKDF2-SHA256, 200 000 rounds) a lookup id and a key, and leaves only the lookup and the QR's link sealed with that key (`POST /v1/remote/hosts/{machine}/pair-code`); the phone finds the box by the lookup its typed code derives (`GET /v1/remote/pair-codes/{lookup}`, its owner's only) and opens it. A code lives five minutes, at most five per person (docs/remote-sessions-e2e-v0.1.md §3.2). No axor-wrap change.
+- **Pause from the session's screen.** A laptop session's header has Pause / Resume — the same signed pause command Agents sends, to the agent node the session reports as — and a paused session says "paused" on its row in the list and in its header. A session that reports no agent has no button.
+
+### Fixed
+
+- **"Needs you" is one count, everywhere.** Agents' header and its "needs you" chip, the Inbox, Sessions and the menu's badges (the phone's Inbox badge, and now an Inbox count in the desktop sidebar) all say the same number: what `GET /v1/inbox` counts (asks to allow once, held messages, pair requests, incidents that need a look, keys to vouch for) plus the laptop sessions that ask you something or wait for a permission. `GET /v1/inbox` returns `nodes` — how many of those are about each agent — and an agent of yours is "needs you" exactly when it is there or its laptop session asks you (an example still by its own incidents). Before, Agents counted agents with any new incident or a flagged posture and knew nothing of the laptop's sessions, so with real data it said "nothing needs you" beside a session waiting for a permission. Sessions shows the same "N need you" line, which opens the Inbox.
+- **Agents no longer says "No agents connected yet" beside a live laptop.** With a machine of yours online or its sessions seen and no agent reported yet, it says the laptop is online, how many sessions it has, what needs you, and opens Sessions.
+- **New session and New tree run never pick a folder for you.** Where lists the repositories the laptop reports (label and path) first, then folders its sessions ran in; nothing is picked until you pick, and Start / Run wait for it ("pick where the agent works"). "New folder…" is a separate choice, never what an unpicked form falls back to — the form used to start in a new folder when the laptop reported none, or in the first one listed.
+
 ## 0.7.27 — 2026-12-05
 
 ### Added

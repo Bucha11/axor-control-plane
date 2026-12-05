@@ -20,6 +20,7 @@ import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
 import { PairScanButton } from "./PairScanner";
+import { ShowPairCode } from "./PairByCode";
 import { useOnPhone } from "./SetupOnLaptop";
 
 /** The laptop this browser runs on, and whether it reports here as yours. */
@@ -203,6 +204,7 @@ function PairFlow({ base }: { base: string }) {
         <div data-testid="pair-phone-browser" style={{ fontSize: 11, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
           Use Axor in the phone&apos;s browser, not as an installed app? The phone&apos;s camera app works too.
         </div>
+        {st.state === "waiting" && <ShowPairCode link={phase.link} />}
         <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 12, lineHeight: 1.6 }}>
           {st.state === "waiting" && (
             <span className="flex items-center gap-2" style={{ color: C.mut }}>

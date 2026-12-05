@@ -11,12 +11,13 @@
 //
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
-import { api, ApiError } from "../api";
+import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
-import { useWaitingSessions, type WaitingSession } from "../remoteStore";
+import type { WaitingSession } from "../remoteStore";
+import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
@@ -24,33 +25,7 @@ import { incidentWhat } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
 
-export const INBOX_POLL_MS = 15_000;
-
-/** The plane's half of the inbox. `missing`: the plane has no /v1/inbox yet. */
-export function useInbox(pollMs: number | false = INBOX_POLL_MS) {
-  const q = useQuery({
-    queryKey: ["inbox"],
-    queryFn: api.inbox,
-    // react-query pauses the interval while the page is hidden
-    // stop on 404 (a plane without /v1/inbox) and on 401/403 (signed out, or
-    // not allowed): polling those every minute only fills the plane's logs
-    refetchInterval: (query) => (query.state.error instanceof ApiError
-      && [401, 403, 404].includes(query.state.error.status) ? false : pollMs),
-    refetchOnWindowFocus: true,
-    retry: false,
-    staleTime: 5_000,
-  });
-  const missing = q.error instanceof ApiError && q.error.status === 404;
-  return { ...q, missing };
-}
-
-/** What the bottom bar's Inbox badge says: the plane's total + the sessions
- *  on the person's machines that wait for them. */
-export function useInboxCount(pollMs: number | false = 60_000): number {
-  const q = useInbox(pollMs);
-  const waiting = useWaitingSessions();
-  return (q.data?.total ?? 0) + waiting.length;
-}
+export { INBOX_POLL_MS, useInbox } from "../needsYou";
 
 const section: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", margin: "22px 0 8px",
@@ -91,7 +66,8 @@ const focusRing: React.CSSProperties = { borderColor: C.steel, boxShadow: `0 0 0
 export default function Inbox({ item }: { item?: string } = {}) {
   const qc = useQueryClient();
   const inbox = useInbox();
-  const waiting = useWaitingSessions();
+  const needs = useNeedsYou();
+  const waiting = needs.sessions;
   const d: InboxData | undefined = inbox.data;
 
   // on focus too: the phone came back from the lock screen or another app
@@ -117,6 +93,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
     <div data-testid="inbox" style={{ maxWidth: 720, margin: "0 auto" }}>
       <div className="flex items-center justify-between" style={{ gap: 8 }}>
         <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>Inbox</h1>
+        {needs.total > 0 && (
+          <span data-testid="needs-you-count" style={{ fontFamily: MONO, fontSize: 12, color: C.amber, flex: 1 }}>
+            {needWords(needs.total)}
+          </span>
+        )}
         {inbox.isFetching && <Loader2 size={13} className="animate-spin" color={C.dim} />}
       </div>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>

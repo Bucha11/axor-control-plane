@@ -40,10 +40,14 @@ import SessionChanges from "../components/SessionChanges";
 import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
-import { type Account, accountFor, accountsOf, knownFolders, sessionAccount } from "../accounts";
+import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn } from "../theme";
 import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
+import { TypePairCode } from "../components/PairByCode";
+import type { PairLink } from "../remoteCryptoCore";
+import { PausedBadge, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
+import { needWords, useNeedsYou } from "../needsYou";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -363,12 +367,21 @@ interface Toast { id: number; text: string }
 /** `machine` + `session` (from #/sessions/<machine>/<session>) open a session;
  *  `machine === "new"` with no session opens the new-session form;
  *  `machine === "pair-phone"` with no session shows the laptop's QR (Pair a phone);
- *  `machine === "pair"` with no session is the phone's side (the QR scanned). */
+ *  `machine === "pair"` with no session is the phone's side (the QR scanned);
+ *  `machine === "pair-code"`, the same with the laptop's code typed. */
 export default function Sessions({ machine, session, query }: {
   machine?: string; session?: string; query?: Record<string, string>;
 }) {
   if (machine === "pair" && !session) return <PairScreen query={query ?? {}} />;
+  if (machine === "pair-code" && !session) return <PairCodeRoute />;
   return <SessionsPage machine={machine} session={session} />;
+}
+
+/** #/sessions/pair-code: the laptop's code typed, then the same pairing as
+ *  from its QR — the link kept in this page, not put in the address. */
+function PairCodeRoute() {
+  const [link, setLink] = useState<PairLink | null>(null);
+  return link ? <PairScreen query={{ m: link.m, k: link.k, c: link.c }} /> : <TypePairCode onFound={setLink} />;
 }
 
 function SessionsPage({ machine, session }: { machine?: string; session?: string }) {
@@ -684,6 +697,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const noRemote = useNoRemote(hosts);
   const onWindows = useWindowsMachines();
   const mine = useMyMachines();
+  const nodes = useNodes();
+  const needs = useNeedsYou();
   // the laptop this browser runs on, when it is one: its Axor answers here
   const { where, wrong } = useLaptopHere(!phone);
   // the accounts the listed sessions run under: a filter only when there are two or more
@@ -715,6 +730,16 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </button>
         </div>
       </div>
+      {/* the count Agents, the Inbox and the menu's badge say (needsYou.ts) */}
+      {needs.total > 0 && (
+        <button data-testid="needs-you" onClick={() => navigate("inbox")}
+          className="flex items-center gap-2"
+          style={{ width: "100%", textAlign: "left", cursor: "pointer", background: C.panel, borderRadius: 8,
+            border: `1px solid ${C.amber}`, padding: "8px 11px", marginBottom: 10, fontFamily: MONO, fontSize: 12 }}>
+          <span data-testid="needs-you-count" style={{ color: C.amber, flex: 1 }}>{needWords(needs.total)}</span>
+          <span style={{ color: C.steel }}>Inbox →</span>
+        </button>
+      )}
       {phone && needsScan(hosts, error, access) && (
         <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
       )}
@@ -831,6 +856,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             <div className="flex flex-col" style={{ gap: 4 }}>
               {!blocked && shown.map((s) => (
                 <SessionRow key={s.id} s={s} offline={!h.online} account={sessionAccount(machine, s)}
+                  paused={isPaused(nodeOf(nodes, s))}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
               ))}
@@ -925,8 +951,8 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
   );
 }
 
-function SessionRow({ s, offline, active, onOpen, account }: {
-  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account;
+function SessionRow({ s, offline, active, onOpen, account, paused }: {
+  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
 }) {
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
@@ -938,6 +964,7 @@ function SessionRow({ s, offline, active, onOpen, account }: {
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
         <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
+        {paused && <PausedBadge />}
         <StatusBadge status={s.status} />
       </div>
       <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
@@ -984,6 +1011,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
+  const nodes = useNodes();
+  const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
 
@@ -1090,6 +1119,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <div className="flex items-center gap-2 flex-wrap">
           <span style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{sessionTitle(session)}</span>
           <StatusBadge status={session.status} />
+          {sessionPaused && <PausedBadge />}
+          <SessionPauseButton session={session} />
           <span style={{ flex: 1 }} />
           <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
             <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
@@ -1310,7 +1341,7 @@ function NewSession({ hosts, send, access }: {
   const [machineId, setMachineId] = useState("");
   const phone = useOnPhone();
   const [agent, setAgent] = useState<RemoteAgent>("claude-code");
-  const [folder, setFolder] = useState("");         // "": the latest one
+  const [folder, setFolder] = useState("");         // "": none picked yet — Start waits for one
   const [folderName, setFolderName] = useState("");
   const [accountPick, setAccountPick] = useState<string | null>(null);   // null: as the settings say
   const [prompt, setPrompt] = useState("");
@@ -1335,11 +1366,20 @@ function NewSession({ hosts, send, access }: {
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
   const machine = useMyMachines().find((m) => m.machine_id === chosen?.machine_id);
-  const folders = useMemo(() => knownFolders(chosen?.sessions ?? [], machine?.repos ?? []), [chosen, machine]);
-  // one of them, or a new one the machine makes; with none known, a new one
-  const where = (folder === NEW_FOLDER || (!folder && folders.length === 0)) ? NEW_FOLDER
-    : folders.find((f) => f.path === folder)?.path ?? folders[0]?.path ?? NEW_FOLDER;
-  const folderWrong = where === NEW_FOLDER ? folderNameProblem(folderName) : null;
+  // the repositories the machine reports first (its heartbeat's `repos`), then
+  // the folders its sessions ran in that are none of them
+  const folders = useMemo(() => {
+    const repos = machine?.repos ?? [];
+    const isRepo = new Set(repos.map((r) => folderKey(r.path)));
+    return [...knownFolders([], repos),
+            ...knownFolders(chosen?.sessions ?? [], repos).filter((f) => !isRepo.has(folderKey(f.path)))];
+  }, [chosen, machine]);
+  // one of them, or a new one the machine makes — picked, never assumed: a
+  // folder of another machine picked before is no pick here
+  const where: string | null = folder === NEW_FOLDER ? NEW_FOLDER
+    : folders.find((f) => f.path === folder)?.path ?? null;
+  const folderWrong = where === null ? "pick a folder"
+    : where === NEW_FOLDER ? folderNameProblem(folderName) : null;
   // the machine's accounts of this agent: the folder's (Settings → machines), else the default
   const accounts = accountsOf(machine, agent);
   const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where);
@@ -1351,7 +1391,7 @@ function NewSession({ hosts, send, access }: {
   const blocked = chosen ? spawnBlocked(access(chosen), phone) : null;
 
   const submit = async () => {
-    if (!chosen || folderWrong || busy || blocked) return;
+    if (!chosen || !where || folderWrong || busy || blocked) return;
     setBusy(true);
     const ok = await send(chosen.machine_id, {
       type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
@@ -1392,27 +1432,43 @@ function NewSession({ hosts, send, access }: {
             </div>
           </div>
           <div style={row}>
-            <span style={label}>FOLDER</span>
+            <span style={label}>WHERE</span>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
               style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 236, overflowY: "auto" }}>
-              {[...folders, { path: NEW_FOLDER, label: "new folder…" }].map((f) => {
+              {folders.map((f) => {
                 const on = f.path === where;
                 return (
                   <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
-                    data-testid="new-session-folder" title={f.path === NEW_FOLDER ? undefined : f.path}
+                    data-testid="new-session-folder" title={f.path}
                     style={{ ...chip(on), borderRadius: 6, padding: "6px 10px", textAlign: "left", minWidth: 0,
                       display: "flex", flexDirection: "column", gap: 1 }}>
                     <span style={{ fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                       {f.label}
                     </span>
-                    {f.path !== NEW_FOLDER && (
-                      <span style={{ fontSize: 10.5, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
-                        maxWidth: "100%" }}>{f.path}</span>
-                    )}
+                    <span style={{ fontSize: 10.5, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
+                      maxWidth: "100%" }}>{f.path}</span>
                   </button>
                 );
               })}
+              {folders.length === 0 && (
+                <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
+                  {chosen?.host || "this machine"} reports no repositories yet — they show here once an agent has
+                  worked in one there
+                </span>
+              )}
             </div>
+            {/* a new folder is its own choice, never what an unpicked form falls back to */}
+            <button role="radio" aria-checked={where === NEW_FOLDER} onClick={() => setFolder(NEW_FOLDER)}
+              data-testid="new-session-new-folder"
+              style={{ ...chip(where === NEW_FOLDER), borderRadius: 6, padding: "6px 10px", textAlign: "left",
+                borderStyle: "dashed", alignSelf: "flex-start" }}>
+              <Plus size={12} style={{ verticalAlign: -2 }} /> new folder…
+            </button>
+            {where === null && (
+              <span data-testid="new-session-folder-pick" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+                pick where the agent works
+              </span>
+            )}
             {where === NEW_FOLDER && (
               <>
                 <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="my-app"

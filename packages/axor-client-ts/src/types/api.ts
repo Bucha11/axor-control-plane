@@ -1305,6 +1305,9 @@ export interface Inbox {
   observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
+  /** what waits, by the agent it is about (asks, held messages, pair
+   *  requests, incidents): Agents' "needs you" is these */
+  nodes: Record<string, number>;
   total: number;
 }
 

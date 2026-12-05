@@ -15,7 +15,9 @@ import Coverage from "../components/Coverage";
 import TopologyGraph, { PeerCard } from "../components/TopologyGraph";
 import { navigate } from "../router";
 import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
-import { isAdapter, useApp } from "../store";
+import { isAdapter, isGuestToken, useApp } from "../store";
+import { needWords, sessionNode, useNeedsYou } from "../needsYou";
+import { useRemote } from "../remoteStore";
 import { C, MONO, btn } from "../theme";
 import Coach from "../components/Coach";
 import { incidentWhat, useExamplesAsked } from "./Evidence";
@@ -553,6 +555,22 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   );
   const builder = build && <div className="mt-3 mb-4"><TreeBuilder onClose={() => navigate("govern")} /></div>;
   const fleetRows = new Map((fleetQ.data?.nodes ?? []).map((r) => [r.node_id, r]));
+  // what needs the person: the Inbox's count, by agent (needsYou.ts) — and a
+  // laptop session that asks them something, on the agent it reports as
+  const needs = useNeedsYou();
+  const itemsOf = new Map(Object.entries(needs.byNode));
+  for (const w of needs.sessions) {
+    const id = sessionNode(everyone.map((n) => n.node_id), w.session);
+    if (id) itemsOf.set(id, (itemsOf.get(id) ?? 0) + 1);
+  }
+  // "connected": a machine of yours online, or a laptop session seen — then
+  // an empty list is not "No agents connected yet"
+  const guestHere = isGuestToken(useApp((st) => st.apiToken));
+  const machinesQ = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
+                               enabled: !guestHere });
+  const onlineMachines = (machinesQ.data?.machines ?? []).filter((m) => m.yours && m.online);
+  const remoteHosts = useRemote((st) => st.hosts) ?? [];
+  const sessionCount = remoteHosts.reduce((k, h) => k + h.sessions.filter((x) => x.status !== "ended").length, 0);
   const [budgetInput, setBudgetInput] = useState("");
   // one column (a phone, a tablet): the agent's panel sits above the list, and
   // a pick brings it into view — it opened off the screen, under the fleet
@@ -666,11 +684,32 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
                                          && !isDemoNode(n.node_id) && n.kind !== "peer");
   const mapShown = ownTraced.length > 0 || examplesAsked;
   if (list.length === 0 && looseTrees.length === 0) {
+    // a laptop of yours is on, or its sessions are seen: connected — not "No
+    // agents connected yet"; its agents show here once they report a step,
+    // and what waits is said as everywhere
+    const connected = onlineMachines.length > 0 || sessionCount > 0;
+    const names = onlineMachines.map((m) => m.host || m.machine_id);
     return (
-      <div style={{ maxWidth: 640, margin: "0 auto" }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>No agents connected yet</h1>
+      <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid={connected ? "agents-connected-empty" : undefined}>
+        <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>{connected ? "Agents" : "No agents connected yet"}</h1>
+        {needs.total > 0 && (
+          <button data-testid="needs-you" onClick={() => navigate("inbox")}
+            style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
+                     background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
+                     fontFamily: MONO, fontSize: 12, color: C.text, margin: "6px 0 12px" }}>
+            <Circle size={8} fill={C.amber} color={C.amber} style={{ flexShrink: 0 }} />
+            <span data-testid="needs-you-count" style={{ color: C.amber, flex: 1 }}>{needWords(needs.total)}</span>
+            <span style={{ color: C.steel }}>Inbox →</span>
+          </button>
+        )}
         <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
-          {mapShown && traced.length > 0
+          {connected ? <>
+            <span data-testid="agents-machines-online" style={{ color: C.green }}>
+              {names.length ? `${names.join(", ")} ${names.length === 1 ? "is" : "are"} online` : "your laptop is connected"}
+            </span>
+            {sessionCount > 0 && <> · {sessionCount} session{sessionCount === 1 ? "" : "s"}</>}
+            . Each agent session shows here with what it did once it reports its first step to the plane.
+          </> : mapShown && traced.length > 0
             ? <>none of yours reports to the plane yet — the map below is what {ownTraced.length ? "has traced here" : "the examples traced"}.</>
             : <>connect one of yours, or look at an example first.</>}
         </div>
@@ -678,11 +717,19 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
         {/* one thing to do, then one way to look around; the live examples are
             folded — four buttons of demos read as the product's own controls */}
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <button data-testid="agents-connect" onClick={() => navigate("connect")}
-            style={btn({ color: C.bg, background: C.steel, borderColor: C.steel, fontSize: 12, fontWeight: 700,
-                         padding: "8px 14px" })}>
-            Connect your first agent →
-          </button>
+          {connected ? (
+            <button data-testid="agents-open-sessions" onClick={() => navigate("sessions")}
+              style={btn({ color: C.bg, background: C.steel, borderColor: C.steel, fontSize: 12, fontWeight: 700,
+                           padding: "8px 14px" })}>
+              Open Sessions →
+            </button>
+          ) : (
+            <button data-testid="agents-connect" onClick={() => navigate("connect")}
+              style={btn({ color: C.bg, background: C.steel, borderColor: C.steel, fontSize: 12, fontWeight: 700,
+                           padding: "8px 14px" })}>
+              Connect your first agent →
+            </button>
+          )}
           {/* a tree runs on a laptop of yours: with none there is nothing to run it on */}
           {laptops.mine.length > 0 && newTree}
           {/* one example: three (a fleet, a live agent, a live tree) read as
@@ -765,7 +812,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   };
 
   const statuses = new Map(list.map((n) => [n.node_id,
-    statusesOf(n, fleetRows.get(n.node_id), lookOf.has(n.node_id))]));
+    statusesOf(n, fleetRows.get(n.node_id), lookOf.has(n.node_id), itemsOf.get(n.node_id) ?? 0)]));
   // Counters count what the list shows: a tree is one row, so it is one unit,
   // and its statuses are its agents' together (one agent needing you puts the
   // tree in "needs you"; one running makes it running, not idle).
@@ -843,6 +890,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const rank = (id: string) => (lookOrder.includes(id) ? lookOrder.indexOf(id) : lookOrder.length);
   const needsNodes = list.filter((n) => !n.example && statuses.get(n.node_id)!.includes("needs_you"))
     .sort((a, b) => rank(a.node_id) - rank(b.node_id));
+  // the items that wait on the agents listed: what the "needs you" chip counts
+  const listedItems = list.filter((n) => !n.example).reduce((k, n) => k + (itemsOf.get(n.node_id) ?? 0), 0);
   // nothing of theirs yet, only the example: it is counted, and said as the example's
   const exampleOnly = ownKeys.length === 0 && units.length > 0;
   // "running" counts what the list counts: a running tree is one — and, like
@@ -914,21 +963,22 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
       </div>
       <BrakeOn />
       {/* what needs the person, first and alone; otherwise a calm line */}
-      {needsNodes.length > 0 ? (
-        <button data-testid="needs-you" onClick={() => pick(needsNodes[0].node_id)}
-          title={lookOf.get(needsNodes[0].node_id)?.label}
+      {needs.total > 0 ? (
+        <button data-testid="needs-you" onClick={() => (needsNodes.length ? pick(needsNodes[0].node_id) : navigate("inbox"))}
+          title={needsNodes.length ? lookOf.get(needsNodes[0].node_id)?.label : undefined}
           style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
                    background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
                    fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 12, minWidth: 0 }}>
           <Circle size={8} fill={C.amber} color={C.amber} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-            <span style={{ color: C.amber }}>
-              {needsNodes.length === 1 ? "1 agent needs you" : `${needsNodes.length} agents need you`}
-            </span>
-            {" — "}{needsNodes[0].profile?.title ? `“${needsNodes[0].profile.title}”` : agentLabel(needsNodes[0].node_id)}
-            {needsNodes.length > 1 ? ` and ${needsNodes.length - 1} more` : ""}
+            {/* the number the Inbox, Sessions and the menu's badge say */}
+            <span data-testid="needs-you-count" style={{ color: C.amber }}>{needWords(needs.total)}</span>
+            {needsNodes.length > 0 && <>
+              {" — "}{needsNodes[0].profile?.title ? `“${needsNodes[0].profile.title}”` : agentLabel(needsNodes[0].node_id)}
+              {needsNodes.length > 1 ? ` and ${needsNodes.length - 1} more` : ""}
+            </>}
           </span>
-          <span style={{ color: C.steel, flexShrink: 0 }}>open →</span>
+          <span style={{ color: C.steel, flexShrink: 0 }}>{needsNodes.length ? "open →" : "Inbox →"}</span>
         </button>
       ) : (
         <div data-testid="agents-calm" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginBottom: 12 }}>
@@ -940,7 +990,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             : <>all agents idle · nothing needs you</>}
         </div>
       )}
-      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} example={exampleOnly} />
+      <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} example={exampleOnly}
+        needsCount={exampleOnly ? undefined : listedItems} />
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 16 }}>
         <div className="flex items-center gap-3 flex-wrap">
           {fleetQ.data && <FleetTotals totals={fleetQ.data.totals} />}
@@ -1897,12 +1948,15 @@ function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
   );
 }
 
-function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false): Status[] {
+function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0): Status[] {
   const out: Status[] = [];
   const stopped = n.desired?.state.stopped === true;
   const paused = n.desired?.state.paused === true;
   const posture = attention(n).filter((a) => a.label !== "paused" && a.label !== "stopped");
-  if (posture.length > 0 || (row?.lies ?? 0) > 0 || needsLook) out.push("needs_you");
+  // the workspace's own agent needs you when something about it waits in the
+  // Inbox (needsYou.ts) — the one definition; the product's example, which
+  // the Inbox leaves out, by its own incidents and posture
+  if (n.example ? posture.length > 0 || (row?.lies ?? 0) > 0 || needsLook : waiting > 0) out.push("needs_you");
   if (stopped) out.push("stopped");
   else if (paused) out.push("paused");
   if (row?.active_run && !stopped) out.push("running");
@@ -1944,13 +1998,16 @@ function ago(iso?: string | null): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-function StatusChips({ all, units, filter, setFilter, example }: {
+function StatusChips({ all, units, filter, setFilter, example, needsCount }: {
   all: number; units: Status[][];
   filter: Status | "all"; setFilter: (f: Status | "all") => void;
   // only the example is counted: each chip says so
   example: boolean;
+  // "needs you" counts what waits, as the Inbox does — not the agents
+  needsCount?: number;
 }) {
-  const count = (s: Status) => units.filter((st) => st.includes(s)).length;
+  const count = (s: Status) => s === "needs_you" && needsCount !== undefined ? needsCount
+    : units.filter((st) => st.includes(s)).length;
   const chip = (id: Status | "all", label: string, n: number, color: string) => (
     <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id}
       style={{ fontFamily: MONO, fontSize: 11.5, background: filter === id ? "rgba(127,168,204,0.10)" : "none",

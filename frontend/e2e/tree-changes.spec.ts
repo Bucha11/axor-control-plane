@@ -31,6 +31,7 @@ test("tests to pick the best are asked only for side-by-side attempts that chang
     });
     await goHash(page, "govern?build=1");
     await page.getByTestId("tree-task").fill("Make the search endpoint faster");
+    await page.getByTestId("tree-folder").selectOption({ label: "flowvr/unity-flow-app" });
 
     await page.getByTestId("tree-recipe-quick").click();
     await expect(page.getByTestId("tree-check")).toHaveCount(0);

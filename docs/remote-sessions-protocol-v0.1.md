@@ -162,6 +162,7 @@ Long-poll. Ответ:
  "observed": [{"node_id": "…", "where": "unity-flow-app", "day": "2026-12-04",
                "count": 128, "ts": "…", "first_ts": "…", "ids": ["would_refuse:…"]}],
  "operator_keys": [{"operator_id": "…", "label": "iPhone", "created_ts": "…"}],
+ "nodes": {"claude-code-KOMPUTER-e3c2e44f": 2},
  "total": 7}
 ```
 - `asks` — вызовы твоих сессий, которые отказало правило, и сайдкар спросил
@@ -186,5 +187,10 @@ Long-poll. Ответ:
 - `observed` — что observe mode отказал бы: одна тихая строка на сессию и
   день; в `total` не входит. «Посмотрено» — статус `looked_at` каждому `ids`.
 - `operator_keys` — ключи без поручительства; только для owner/admin.
+- `nodes` — сколько из `total` о каждом агенте (asks, held, pair,
+  incidents; ключи — ни о ком). Это и есть «needs you» в Agents: агент
+  «ждёт вас», если он здесь, и считается столькими же — одно определение.
 - Сессии с ноутбука («ждёт вас», «ждёт разрешения») в Inbox добавляет
   клиент из своего состояния remote-сессий: плейн их не видит (E2E).
+  Счёт «needs you» везде (Agents, Inbox, Sessions, значки меню) —
+  `total` плюс эти сессии (`frontend/src/needsYou.ts`).
