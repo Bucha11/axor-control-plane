@@ -7,7 +7,7 @@
 // machine then fetches the models the provider offers that key; they are picked
 // from that list. Sessions, trees and jobs on that machine may then use it.
 import { useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { api, type Machine, type MachineAccount, type ProviderPreset, type ProviderSlot } from "../api";
 import { askConfirm } from "./Ask";
@@ -223,6 +223,13 @@ function ChooseModels({ machine, account, preset, offered, onDone }: {
       offered.includes(defaults[slot] ?? "") ? defaults[slot]! : main])) as Record<ProviderSlot, string>;
   }, [preset, endpoint, account.models, offered]);
   const [models, setModels] = useState(initial);
+  // each model's price from the plane's catalog, said next to it ("price unknown" when it has none)
+  const catalog = useQuery({ queryKey: ["model-catalog"], queryFn: api.modelCatalog, staleTime: 600_000, retry: false });
+  const priceOf = (m: string) => {
+    if (!catalog.data) return "";
+    const p = catalog.data.providers.find((x) => x.id === account.provider?.id)?.models.find((x) => x.id === m.replace(/\[[^\]]*\]$/, ""))?.price;
+    return p ? ` · $${p.input} in / $${p.output} out per 1M` : " · price unknown";
+  };
   const save = useMutation({
     mutationFn: () => api.chooseProviderModels(machine.machine_id, account.id, models),
     onSuccess: () => { onDone(); void qc.invalidateQueries({ queryKey: ["machines"] }); },
@@ -239,7 +246,7 @@ function ChooseModels({ machine, account, preset, offered, onDone }: {
             <span style={{ color: C.dim, fontSize: 10.5 }}>{label}</span>
             <select data-testid={`provider-slot-${slot}`} value={models[slot]} style={input}
               onChange={(e) => setModels((m) => ({ ...m, [slot]: e.target.value }))}>
-              {offered.map((m) => <option key={m} value={m}>{m}</option>)}
+              {offered.map((m) => <option key={m} value={m}>{m}{priceOf(m)}</option>)}
             </select>
           </label>
         ))}
