@@ -11,14 +11,21 @@ import { Loader2, X } from "lucide-react";
 import { api, type Machine, type MachineAccountSettings, type RemoteAgent } from "../api";
 import { ACCOUNT_COLORS, accountsOf, defaultAccount, folderChoices, folderKey, knownFolders } from "../accounts";
 import { useRemote } from "../remoteStore";
+import ProviderAccounts from "./ProviderAccounts";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
 const AGENT_WORDS: Record<RemoteAgent, string> = { "claude-code": "CLAUDE CODE", codex: "CODEX" };
 
 export default function MachineAccounts() {
-  const q = useQuery({ queryKey: ["machines"], queryFn: api.machines });
-  const mine = (q.data?.machines ?? []).filter((m) => m.yours && (m.accounts?.length ?? 0) > 0);
+  const q = useQuery({
+    queryKey: ["machines"], queryFn: api.machines,
+    // a provider account waiting for the models its machine fetches: asked again until they come
+    refetchInterval: (query) => (query.state.data?.machines ?? []).some((m) =>
+      (m.accounts ?? []).some((a) => a.provider && a.state !== "ready" && !(a.available ?? []).length)) ? 3000 : false,
+  });
+  const mine = (q.data?.machines ?? []).filter((m) => m.yours && ((m.accounts?.length ?? 0) > 0
+    || (m.providers?.length ?? 0) > 0));
   if (q.isPending) {
     return <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}><Loader2 size={12} className="animate-spin" /></div>;
   }
@@ -155,6 +162,7 @@ export function MachineCard({ machine }: { machine: Machine }) {
           </div>
         );
       })}
+      <ProviderAccounts machine={machine} />
       <div className="flex items-center gap-2 flex-wrap">
         <button data-testid="machine-accounts-save" onClick={() => save.mutate()} disabled={!dirty || save.isPending}
           style={btn({ color: C.text, borderColor: C.steel, padding: "6px 14px", opacity: dirty ? 1 : 0.4 })}>

@@ -82,6 +82,30 @@ test("the simple form: auto picks a recipe for the task and says why; Run makes 
       .toEqual(["codex", "codex", "claude-code"]);
   });
 
+test("a node may fall back to a provider account of the laptop: Claude → DeepSeek", async ({ page }) => {
+  const deepseek = { id: "claude-code:provider-deepseek-a1b2c3", agent: "claude-code", name: "DeepSeek · deepseek-pro",
+    standard: false, state: "ready", models: { model: "deepseek-pro" },
+    provider: { id: "deepseek", name: "DeepSeek", region: "global", endpoint: "", base_url: "" } };
+  const { queued } = await stub(page, [{ ...LAPTOP, repos: [{ path: "C:\\work\\api", label: "api", skills: [] }],
+    accounts: [{ id: "claude-code:.claude", agent: "claude-code", name: "personal", standard: true }, deepseek,
+               { ...deepseek, id: "claude-code:provider-kimi-0a0a0a", name: "Kimi", state: "listing" }] }]);
+  await goHash(page, "govern?build=1");
+  await page.getByTestId("tree-recipe-best-of-3").click();
+  await page.getByTestId("tree-customize-open").click();
+  const fallback = page.getByTestId("tree-fallback-0");
+  // only an account ready to start sessions is offered
+  await expect(fallback.locator("option")).toContainText(["DeepSeek · deepseek-pro takes over"]);
+  await expect(fallback.locator("option", { hasText: "Kimi" })).toHaveCount(0);
+  await fallback.selectOption({ label: "DeepSeek · deepseek-pro takes over" });
+  await expect(page.getByTestId("tree-yaml")).toContainText(`fallback_account: "${deepseek.id}"`);
+  await page.getByTestId("tree-task").fill("Fix the flaky test");
+  await page.getByTestId("tree-folder").selectOption("C:\\work\\api");
+  await page.getByTestId("tree-run").click();
+  await expect.poll(() => queued.length).toBe(1);
+  const nodes = (queued[0] as { spec: { nodes: Record<string, Record<string, unknown>> } }).spec.nodes;
+  expect(Object.values(nodes)[0]).toMatchObject({ fallback: "claude-code", fallback_account: deepseek.id });
+});
+
 test("customize opens on the recipe's nodes; a changed tree is saved as a team recipe, listed, and deleted",
   async ({ page }) => {
     await stub(page);

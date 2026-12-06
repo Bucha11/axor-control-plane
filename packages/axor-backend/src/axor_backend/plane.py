@@ -1327,6 +1327,9 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
                                  "started this subagent")
     # a production agent's own word that no real user is behind it
     test_bench = kind == "agent" and body.get("test_bench") is True
+    # a coding session on another provider (DeepSeek, Kimi, …): which, and its model
+    backend = "".join(c for c in str(body.get("backend") or "") if c.isprintable())[:100] \
+        if kind == "coding" else ""
     job_of_key = getattr(principal, "job_id", None)
     if (kind == "coding" and body.get("job")) or job_of_key:
         # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
@@ -1342,7 +1345,7 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
             developer = runner_developer(runner["machine_id"])
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
-                                     parent=parent, test_bench=test_bench)
+                                     parent=parent, test_bench=test_bench, backend=backend)
     # past the free plan, the session is kept but not shown or operated: the
     # answer says so, and the sidecar tells the developer in their own agent
     from axor_backend.ee.entitlements import (

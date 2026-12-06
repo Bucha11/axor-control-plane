@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
 import { api, type MachineJob, type TreeNodeSpec, type TreeRecipe, type TreeRunSpec } from "../api";
+import { accountsOf } from "../accounts";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
@@ -37,6 +38,7 @@ export interface Row {
   shard: string;            // "": takes what came before; else the plan node whose questions it splits
   fallback: Agent | "";     // the other agent, when this one cannot work at all
   fallbackModel: string;
+  fallbackAccount: string;  // ...or Claude Code on a provider account of the machine (DeepSeek, Kimi, …)
   prompt: string;           // a recipe's words for the node, kept as they are
 }
 
@@ -49,7 +51,7 @@ const NEW = "\u0000new";
 
 const row = (over: Partial<Row>): Row => ({
   name: "impl", agent: "claude-code", model: "", other: false, count: "1", access: "write", out: "text",
-  after: [], shard: "", fallback: "", fallbackModel: "", prompt: "", ...over,
+  after: [], shard: "", fallback: "", fallbackModel: "", fallbackAccount: "", prompt: "", ...over,
 });
 
 /** planner → readers → implementer: the tree Connect used to show as YAML */
@@ -117,7 +119,10 @@ export function toSpec(task: string, rows: Row[]): TreeRunSpec {
     if (r.after.join("\n") !== usual.join("\n")) n.after = [...r.after];
     if (r.shard) n.shard = `${r.shard}.questions`;
     if (r.prompt) n.prompt = r.prompt;
-    if (r.fallback && r.fallback !== r.agent) {
+    if (r.fallbackAccount) {
+      n.fallback = "claude-code";
+      n.fallback_account = r.fallbackAccount;
+    } else if (r.fallback && r.fallback !== r.agent) {
       n.fallback = r.fallback;
       if (r.fallbackModel) n.fallback_model = r.fallbackModel;
     }
@@ -138,6 +143,7 @@ export function fromNodes(nodes: Record<string, TreeNodeSpec>): Row[] {
       after: n.after ? [...n.after] : i === 0 ? [] : [names[i - 1]],
       shard: n.shard ? n.shard.split(".")[0] : "", prompt: n.prompt ?? "",
       fallback: n.fallback ?? "", fallbackModel: n.fallback_model ?? "",
+      fallbackAccount: n.fallback_account ?? "",
     });
   });
 }
@@ -406,7 +412,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
 
       {customize && rows && (
         <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
-          <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs ?? []))} />
+          <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs ?? []))}
+            providers={accountsOf(machine, "claude-code").filter((a) => a.provider)} />
           <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 10 }}>
             <input data-testid="tree-save-name" value={saveName} placeholder="name it for your team" aria-label="recipe name"
               onChange={(e) => setSaveName(e.target.value)} style={{ ...input, width: 220 }} />
@@ -439,11 +446,16 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   );
 }
 
-const fallbackValue = (r: Row) => (r.fallback && r.fallback !== r.agent ? `${r.fallback}|${r.fallbackModel}` : "");
+const fallbackValue = (r: Row) => (r.fallbackAccount ? `account|${r.fallbackAccount}`
+  : r.fallback && r.fallback !== r.agent ? `${r.fallback}|${r.fallbackModel}` : "");
 
 /** The nodes, one row each: who, which model, how many, what it may do, what it answers with,
  *  what it takes, when it runs, and who takes over when its agent cannot work. */
-function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) => Row[]) => void }) {
+function NodeEditor({ rows, setRows, providers = [] }: {
+  rows: Row[]; setRows: (f: (rs: Row[]) => Row[]) => void;
+  /** the machine's provider accounts a node may fall back to ("Claude → Kimi") */
+  providers?: { id: string; label: string }[];
+}) {
   const set = (i: number, over: Partial<Row>) => setRows((rs) => {
     const next = rs.map((r, k) => (k === i ? { ...r, ...over } : r));
     const before = rs[i].name;
@@ -533,9 +545,16 @@ function NodeEditor({ rows, setRows }: { rows: Row[]; setRows: (f: (rs: Row[]) =
                   <select data-testid={`tree-fallback-${i}`} value={fallbackValue(r)} style={input}
                     onChange={(e) => {
                       const [agent, model] = e.target.value.split("|");
-                      set(i, { fallback: (agent || "") as Row["fallback"], fallbackModel: model ?? "" });
+                      if (agent === "account") {
+                        set(i, { fallback: "claude-code", fallbackModel: "", fallbackAccount: model });
+                        return;
+                      }
+                      set(i, { fallback: (agent || "") as Row["fallback"], fallbackModel: model ?? "", fallbackAccount: "" });
                     }}>
                     <option value="">it fails</option>
+                    {providers.map((a) => (
+                      <option key={a.id} value={`account|${a.id}`}>{a.label} takes over</option>
+                    ))}
                     {MODELS[otherAgent].map((m) => (
                       <option key={m} value={`${otherAgent}|${m}`}>
                         {AGENT_LABEL[otherAgent]} takes over{m ? ` · ${m}` : ""}

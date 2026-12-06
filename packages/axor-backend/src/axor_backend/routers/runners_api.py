@@ -484,11 +484,17 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     ended as cancelled at once (it cannot report any more), the open asks of
     its jobs' agents closed. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
-    # its secrets go with it, and the key they were sealed to
+    # its secrets go with it (its provider accounts' keys too), and the key
+    # they were sealed to
+    from axor_backend.routers import provider_accounts_api as prov
+
     vault = _vault(store)
+    held = await _dict(store, prov.ACCOUNTS)
     for machine_id in dropped:
         for name in SECRET_NAMES:
             await vault.remove(VAULT_TOOL, _endpoint(machine_id, name))
+        for account_id in list(held.get(machine_id) or {}):
+            await prov.drop(store, machine_id, account_id)
     # and the key they were sealed to, any key waiting, who was on call for
     # it and which job nodes were its (the keys minted for its jobs went with
     # its machines: storage.drop_machines_of_key)

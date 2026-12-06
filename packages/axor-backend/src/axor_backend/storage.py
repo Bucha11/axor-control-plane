@@ -425,6 +425,9 @@ node_profiles = Table(
     # plane may then break its tools on purpose. Unlike the kind, the last word
     # wins — the same node restarted for real users is a test bench no longer.
     Column("test_bench", Boolean, nullable=False, default=False, server_default=sa_false()),
+    # what Claude Code really talks to when it is another provider's
+    # ("DeepSeek · deepseek-flash", axor-wrap's sidecar); "" for Anthropic's
+    Column("backend", String(100), nullable=False, server_default=""),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -3147,7 +3150,7 @@ class Store:
     async def put_node_profile(self, node_id: str, kind: str, agent: str,
                                developer: str, ts: str, repo: str = "",
                                repo_label: str = "", parent: str = "",
-                               test_bench: bool = False) -> None:
+                               test_bench: bool = False, backend: str = "") -> None:
         """First word wins: a node is what it said it was when it first
         reported, so a later profile cannot move it out of the fleet count.
         The repository is the exception — it is not metered, and a session
@@ -3157,7 +3160,7 @@ class Store:
         for attempt in (1, 2):
             try:
                 await self._put_node_profile(node_id, kind, agent, developer, ts, repo, repo_label,
-                                             parent, test_bench)
+                                             parent, test_bench, backend)
                 return
             except IntegrityError:
                 if attempt == 2:
@@ -3165,7 +3168,7 @@ class Store:
 
     async def _put_node_profile(self, node_id: str, kind: str, agent: str, developer: str,
                                 ts: str, repo: str, repo_label: str, parent: str = "",
-                                test_bench: bool = False) -> None:
+                                test_bench: bool = False, backend: str = "") -> None:
         org = current_org_id()
         async with self.engine.begin() as conn:
             held = (await conn.execute(select(node_profiles.c.node_id, node_profiles.c.repo,
@@ -3177,14 +3180,17 @@ class Store:
                 await conn.execute(update(node_profiles).where(
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(kind=kind, agent=agent, developer=developer, first_ts=ts,
-                         repo=repo, repo_label=repo_label, parent=parent, test_bench=test_bench))
+                         repo=repo, repo_label=repo_label, parent=parent, test_bench=test_bench,
+                         backend=backend))
             elif held is None:
                 await conn.execute(node_profiles.insert().values(
                     org_id=org, node_id=node_id, kind=kind, agent=agent,
                     developer=developer, first_ts=ts, repo=repo, repo_label=repo_label,
-                    parent=parent, test_bench=test_bench))
+                    parent=parent, test_bench=test_bench, backend=backend))
             else:
                 late = {"repo": repo, "repo_label": repo_label} if repo and not held.repo else {}
+                if backend:
+                    late["backend"] = backend      # the session's own last word
                 await conn.execute(update(node_profiles).where(
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(test_bench=test_bench, **late))
@@ -3214,7 +3220,8 @@ class Store:
                             **({"developer_id": r.developer} if r.developer in bound else {}),
                             "repo": r.repo, "repo_label": r.repo_label, "title": r.title,
                             **({"parent": r.parent} if r.parent else {}),
-                            **({"test_bench": True} if r.test_bench else {})}
+                            **({"test_bench": True} if r.test_bench else {}),
+                            **({"backend": r.backend} if r.backend else {})}
                 for r in rows}
 
     async def set_node_title(self, node_id: str, title: str) -> bool:

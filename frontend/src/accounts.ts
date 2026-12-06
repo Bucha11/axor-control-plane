@@ -64,9 +64,10 @@ export interface Account extends MachineAccount { label: string; color: string }
 /** The machine's accounts (of one agent), with the names and colours set for them. */
 export function accountsOf(m: Machine | undefined, agent?: RemoteAgent): Account[] {
   const set = m?.account_settings?.accounts ?? {};
+  // a provider account waiting for its models is not one a session can start with yet
   return (m?.accounts ?? []).map((a, i) => ({
     ...a, label: set[a.id]?.name || a.name, color: set[a.id]?.color || ACCOUNT_COLORS[i % ACCOUNT_COLORS.length],
-  })).filter((a) => !agent || a.agent === agent);
+  })).filter((a) => (!agent || a.agent === agent) && (!a.provider || a.state === "ready"));
 }
 
 /** The account a new session of this agent starts with when no folder says otherwise. */

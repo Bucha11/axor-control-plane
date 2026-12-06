@@ -125,7 +125,7 @@ MAX_CHECK = 500
 _NODE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
 NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt",
-             "fallback", "fallback_model")
+             "fallback", "fallback_model", "fallback_account")
 OUTS = ("text", "plan", "findings")
 # a new folder's name, as axor_wrap.folders makes it on any system
 _FOLDER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$")
@@ -323,7 +323,17 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             out["shard"] = node["shard"]
         if "prompt" in node:
             out["prompt"] = _text(node["prompt"], f"node {name!r}'s prompt", required=False)
-        if node.get("fallback") not in (None, ""):
+        if node.get("fallback_account") not in (None, ""):
+            # Claude Code on another of the machine's accounts — a provider's
+            # (DeepSeek, Kimi, …): "Claude → Kimi"; the laptop checks it has it
+            if not isinstance(node["fallback_account"], str) \
+                    or not _ACCOUNT.match(node["fallback_account"]) \
+                    or not node["fallback_account"].startswith("claude-code:") \
+                    or node.get("fallback") not in (None, "", "claude-code"):
+                raise HTTPException(400, f"node {name!r}: a fallback account is one of the "
+                                         "machine's Claude Code accounts")
+            out["fallback"], out["fallback_account"] = "claude-code", node["fallback_account"]
+        elif node.get("fallback") not in (None, ""):
             if node["fallback"] not in AGENTS or node["fallback"] == out["agent"]:
                 raise HTTPException(400, f"node {name!r}: a fallback is the other agent")
             out["fallback"] = node["fallback"]
@@ -581,14 +591,16 @@ async def heartbeat(body: dict, request: Request) -> dict:
     if held is not None and held["quiet_ts"]:
         # back after its owner was told it went quiet: said in the app, not pushed
         await store.mark_machine_back(machine_id, _iso(now))
-    if is_team(owner):
-        # the key a team runner's secrets are sealed to (routers/runners_api)
-        from axor_backend.routers.runners_api import note_seal_key
+    # the key a machine's secrets are sealed to (a team runner's, a provider
+    # account's key: routers/runners_api, routers/provider_accounts_api), the
+    # providers its axor-wrap can start Claude Code on, and whether the
+    # provider accounts held for it changed (it fetches them again)
+    from axor_backend.routers.provider_accounts_api import note_heartbeat
 
-        await note_seal_key(store, request, machine_id, body.get("seal_key"))
+    rev = await note_heartbeat(store, request, machine_id, body, team=is_team(owner))
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
-            "lease_seconds": LEASE_SECONDS}
+            "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
 
 
 async def _own_machine(request: Request, machine_id: str) -> tuple[dict[str, Any], str]:
@@ -727,17 +739,29 @@ async def list_machines(request: Request) -> dict:
     def usable(m: dict[str, Any]) -> bool:
         return runners if is_team(m["owner"]) else m["owner"] == owner
 
+    from axor_backend.routers import provider_accounts_api as prov
+    from axor_backend.routers.runners_api import SEAL_KEYS
+
+    store = request.app.state.store
+    seal_keys = await prov._dict(store, SEAL_KEYS)  # noqa: SLF001
+    tables = await prov._dict(store, prov.PRESETS)  # noqa: SLF001
     # a machine's repository paths, its accounts and its folders are for whoever
-    # may queue work on it: its owner's, a team runner's for those who may use it
-    return {"machines": [
-        {**{k: v for k, v in m.items() if k not in ("owner", "key_id")},
-         "repos": m["repos"] if usable(m) else [],
-         "accounts": m["accounts"] if usable(m) else [],
-         "account_settings": m["account_settings"] if usable(m) else {},
-         "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
-         "team": is_team(m["owner"]), "usable": usable(m)}
-        for m in machines
-    ]}
+    # may queue work on it: its owner's, a team runner's for those who may use it;
+    # its provider accounts (never a key) and the providers it can add, too
+    out = []
+    for m in machines:
+        ok = usable(m)
+        out.append({
+            **{k: v for k, v in m.items() if k not in ("owner", "key_id")},
+            "repos": m["repos"] if ok else [],
+            "accounts": [*(m["accounts"] or []), *await prov.as_accounts(store, m["machine_id"])]
+            if ok else [],
+            "account_settings": m["account_settings"] if ok else {},
+            "providers": tables.get(m["machine_id"]) or [] if ok else [],
+            "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
+            "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
+            "team": is_team(m["owner"]), "usable": ok})
+    return {"machines": out}
 
 
 @router.put("/v1/machine-accounts/{machine_id}")
@@ -752,7 +776,12 @@ async def set_account_settings(machine_id: str, body: dict, request: Request) ->
         permissions.require_admin(getattr(request.state, "principal", None))
     elif machine is None or machine["owner"] != await _owner(request):
         raise HTTPException(404, "no such machine of yours")
-    value = account_settings(body, machine)
+    from axor_backend.routers.provider_accounts_api import as_accounts
+
+    # a provider account (DeepSeek, Kimi, …) is one of its Claude Code accounts too
+    known = {**machine, "accounts": [*(machine.get("accounts") or []),
+                                     *await as_accounts(store, machine_id)]}
+    value = account_settings(body, known)
     await store.set_machine_account_settings(machine_id, value)
     return value
 
@@ -786,6 +815,15 @@ async def queue_job(body: dict, request: Request) -> dict:
         if isinstance(raw, dict):
             raw = {k: v for k, v in raw.items() if k != "recipe"}
         spec = _tree_run_spec(raw, machine)
+        from axor_backend.routers.provider_accounts_api import as_accounts
+
+        known = {a["id"] for a in [*(machine.get("accounts") or []),
+                                   *await as_accounts(store, machine_id)]
+                 if a.get("state", "ready") == "ready"}
+        for name, n in spec["nodes"].items():
+            if n.get("fallback_account") and n["fallback_account"] not in known:
+                raise HTTPException(400, f"node {name!r}: its fallback account is not one of "
+                                         "this machine's")
         if recipe is not None:
             from axor_backend.routers.recipes_api import recipe_label
 
