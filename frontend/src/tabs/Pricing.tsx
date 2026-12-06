@@ -97,7 +97,8 @@ const TIERS: Tier[] = [
       { text: "runtime enforcement — gates, degradation, denials" },
       { text: "1 governed node operated — more connect and stay protected (demo nodes don't count)" },
       { text: "hosted: runs kept 7 days" },
-      { text: "1 developer, 1 agent — Claude Code or Codex, with hooks, trees and control" },
+      { text: "up to 3 developers, 1 agent — Claude Code or Codex, with hooks, trees and control" },
+      { text: "1 team runner — on call: the workspace's admins answer its asks" },
     ],
     kind: "free",
     note: "free forever — safety never checks a license, at any scale",
@@ -105,7 +106,7 @@ const TIERS: Tier[] = [
     on: {
       coding: {
         module: "Coding agents",
-        who: "one developer, one agent family",
+        who: "up to 3 developers, one agent family",
         features: [
           { text: "Claude Code or Codex — one agent family" },
           { text: "every tool call checked before it runs; the dangerous ones blocked" },
@@ -114,6 +115,7 @@ const TIERS: Tier[] = [
           { text: "findings checked against the files their agent opened" },
           { text: "every session on the Control Plane: pause, stop, cap" },
           { text: "pair on a session with your team — watch it live, send the agent a note" },
+          { text: "1 team runner for headless jobs — the workspace's admins are on call for its asks" },
           { text: "your own policy: which of the rules your agents are refused" },
           { text: "any number of repositories and sessions" },
         ],
@@ -132,6 +134,7 @@ const TIERS: Tier[] = [
       { text: "everything free, plus what you pay for:", plus: true },
       { text: "Claude Code and Codex together — one writes, the other reviews, in one tree" },
       { text: "the whole team in one workspace — every developer's sessions in one place" },
+      { text: "team runners included, any number — pick who is on call for each runner's asks" },
       { text: "team memory — what your agents verifiably learned in a repo, given to every agent at session start" },
       { text: "one policy for the whole team · stop anyone's session, cap its budget" },
       { text: "pair with people from outside the team — up to 3 guests per session, on their own free accounts" },
@@ -481,7 +484,7 @@ export default function Pricing() {
         {JOURNEYS.find((j) => j.id === journey)!.blurb}
         <br />
         {journey === "coding"
-          ? "Free: one developer and one agent family. A developer is counted once a month, however many sessions, agents or trees they ran."
+          ? "Free: up to 3 developers, one agent family and one team runner. A developer is counted once a month, however many sessions, agents or trees they ran."
           : journey === "production"
             ? "Community → Team Workspace → Security Workspace → Enterprise Platform. What grows with the rung is the governed fleet, not the feature matrix."
             : null}
@@ -812,7 +815,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
       ) : (<>
       <div className="mt-3" data-testid="calc-lines" style={{ fontSize: 11 }}>
         {best.lines.length === 0 ? (
-          <div>free — one developer with one agent family (Claude Code or Codex), one production agent</div>
+          <div>free — up to 3 developers with one agent family (Claude Code or Codex), one production agent</div>
         ) : best.lines.map((l, i) => (
           <div key={i} className="flex gap-3">
             <span style={{ flex: 1 }}>{l.text}</span>

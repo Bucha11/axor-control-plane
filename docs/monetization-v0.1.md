@@ -57,12 +57,19 @@ Two meters: production agents count as **governed nodes**, coding agents
 
 | Rung | Base | Included | Beyond | What it adds |
 |---|---|---|---|---|
-| **Community** | $0 | 1 developer, 1 node | — (a 2nd developer locks until paid) | all safety, local enforcement, one agent family |
-| **Coding** | $0 | — | $25 / developer, $75 / node past 1 | the team: seats, both agent families, trees, team policy, memory, skills, pairs; seat cap + bill forecast |
+| **Community** | $0 | up to 3 developers, 1 node, 1 team runner | — (a 4th developer locks until paid; a 2nd runner, or picking who is on call, is refused until paid) | all safety, local enforcement, one agent family; a runner's asks go to the workspace's admins |
+| **Coding** | $0 | team runners, any number | $25 / developer, $75 / node past 1 | the team: seats, both agent families, trees, team policy, memory, skills, pairs; runners with picked on-call responders; seat cap + bill forecast |
 | **Business** | $0 | — | $40 / developer, $75 / node past 1 | Coding + SSO (OIDC, SAML), SCIM, who may, full audit trail + export, retention, monthly report |
 | **Team** | $299 / mo | 10 nodes | $75 / node, $40 / developer | the production side: runtime control, attestations, scheduled regression CI + history; includes Business |
 | **Security** | $1,500 / mo | 50 nodes | $50 / node, $40 / developer | Team + incident → regression, policy comparison |
 | **Enterprise** | contracted (from ~$30k / yr) | negotiated | negotiated | Security + the compliance pack (a signed period document for a reviewer), legal hold, SLA and support, private benchmark registry |
+
+**Runners are not a meter.** A team runner (a machine the team shares for
+headless jobs) is never billed per unit: Community has one, on call to the
+workspace's admins; every paid rung includes any number, each with the
+responders the admins pick. The free rung's paid triggers are "serious use" —
+a fourth developer, a second runner, a second agent family, a second
+production agent — not the second person.
 
 **What Enterprise actually gates.** The air-gapped bundle ships on every
 rung — gating a deployment shape would be gating safety, and anyone can

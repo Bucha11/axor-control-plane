@@ -23,7 +23,7 @@ test.describe("three ways in", () => {
     }
     await expect(page.getByTestId("coding-after")).toContainText("that is the last command");
     // free tier, said before anything is installed
-    await expect(page.getByTestId("coding-free")).toContainText("free for 1 developer");
+    await expect(page.getByTestId("coding-free")).toContainText("free for up to 3 developers");
     // one agent by default — the free plan; adding the second says it is the paid one
     await expect(page.getByTestId("coding-both-note")).toHaveCount(0);
     await page.getByTestId("pick-codex").click();
@@ -265,17 +265,17 @@ test("past the free plan a session is kept but locked, and says what unlocks it"
       { data: { kind: "coding", agent: "claude-code", developer: dev } });
     expect(r.status()).toBe(200);
   }
-  // whoever reported first in this workspace keeps the free seat: the second is locked
-  // (the backend's rule, and its 402 to a command, are test_free_plan.py's)
+  // the first three to report keep the free seats: past them a developer is locked
+  // (stubbed here — the backend's rule, and its 402 to a command, are test_free_plan.py's)
   await asFree(page, { locked: { [second]: ["developer"] } });
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   // a team's list is by person: the locked developer says so on their own row
   const person = page.getByTestId(`developer-row-dev-lock-b-${tag}`);
-  await expect(person.getByTestId("plan-lock").first()).toContainText("second developer");
+  await expect(person.getByTestId("plan-lock").first()).toContainText("fourth developer");
   await page.getByTestId(`developer-toggle-dev-lock-b-${tag}`).click();
   const row = page.getByTestId(`agent-row-${second}`);
-  await expect(row.getByTestId("plan-lock")).toContainText("second developer");
+  await expect(row.getByTestId("plan-lock")).toContainText("fourth developer");
   await row.click();
   await expect(page.getByTestId("plan-lock-card")).toContainText("still protected");
   await page.getByTestId("plan-lock-pricing").click();
@@ -302,7 +302,7 @@ test("the paid-plan notice folds, and a locked session stays out of the activity
   await expect(card).toContainText("still protected");
   await page.getByTestId("plan-lock-fold").click();
   await expect(card).not.toContainText("still protected");
-  await expect(card).toContainText("paid plan · second developer");
+  await expect(card).toContainText("paid plan · fourth developer");
   // remembered (the e2e helper rewrites storage on every load, so read it there)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app")!).state.planNoticesFolded))
     .toBe(true);

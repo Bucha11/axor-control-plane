@@ -11,7 +11,7 @@ import {
 } from "@axor/client";
 import type { ApiEnv, ErrorWords, KernelEvent, PairControl, PairNote, PairStep, Signer, Transport } from "@axor/client";
 import * as opKey from "./opKey";
-import { IDENTITY_BASE, refresh } from "./identity";
+import { IDENTITY_BASE, refresh, switchOrg } from "./identity";
 import { useApp } from "./store";
 import { track } from "./funnel";
 import { scopeWords } from "./refusal";
@@ -392,6 +392,25 @@ rotations?.addEventListener("message", (e: MessageEvent<Rotation | Ask>) => {
 function oneTabAtATime<T>(run: () => Promise<T>, name = "axor-refresh"): Promise<T> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
   return locks ? (locks.request(name, run) as Promise<T>) : run();
+}
+
+/** Move this sign-in to another workspace the person is in. The refresh
+ *  token it was is spent, so a duplicated tab still holding it is told what it
+ *  became (the same channel as a rotation) and follows, instead of finding its
+ *  sign-in ended. */
+export function switchWorkspace(orgId: string): Promise<void> {
+  return oneTabAtATime(async () => {
+    const held = useApp.getState().refreshToken;
+    if (!held) throw new Error("sign in first");
+    const next = await switchOrg(held, orgId);
+    const fp = await fingerprint(held);
+    if (fp) {
+      const r = { from: fp, access: next.access_token, refresh: next.refresh_token, email: next.user.email };
+      remember(r);
+      rotations?.postMessage(r);
+    }
+    useApp.getState().setSession(next.access_token, next.refresh_token, next.user.email);
+  });
 }
 
 async function refreshSession(staleToken: string | null): Promise<boolean> {

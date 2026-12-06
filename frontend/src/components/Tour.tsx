@@ -70,7 +70,7 @@ export const TOURS: Record<TourSide, TourStep[]> = {
     },
     {
       route: "home?for=coding", target: sel("home-connect-coding"), title: "Now yours",
-      body: `One install, no code change: every session shows up here. Free for 1 developer and one kind of agent — Claude Code or Codex; a team, team memory and shared skills are on Coding. ${LEARN}`,
+      body: `One install, no code change: every session shows up here. Free for up to 3 developers and one kind of agent — Claude Code or Codex; a bigger team, both agents together and more runners are on Coding. ${LEARN}`,
       cta: { label: "Connect your coding agents →", route: "connect?for=coding" },
     },
   ],

@@ -258,9 +258,14 @@ async def test_replacing_rotates_and_removing_deletes(c: httpx.AsyncClient, who)
     trail = (await c.get("/v1/audit", headers=admin)).json()["items"]
     assert any(i["action"] == "runner_secret_set" and "replaced" in str(i) for i in trail), trail
 
-    # the runner's key changed (its key.json was made again): said as stale
-    await _beat(c, runner["Authorization"].split()[1], "m-runner",
-                _pub(ec.generate_private_key(ec.SECP256R1())))
+    # the runner's key changed (its key.json was made again): pending until an
+    # admin accepts it, then its token is said as stale
+    new_key = _pub(ec.generate_private_key(ec.SECP256R1()))
+    await _beat(c, runner["Authorization"].split()[1], "m-runner", new_key)
+    assert (await _machine(c, admin))["secrets"]["GH_TOKEN"]["stale"] is False
+    r = await c.post("/v1/runners/machines/m-runner/seal-key/accept", headers=admin,
+                     json={"key": new_key})
+    assert r.status_code == 200, r.text
     assert (await _machine(c, admin))["secrets"]["GH_TOKEN"]["stale"] is True
 
     r = await c.delete("/v1/runners/machines/m-runner/secrets/GH_TOKEN", headers=admin)
@@ -268,6 +273,10 @@ async def test_replacing_rotates_and_removing_deletes(c: httpx.AsyncClient, who)
     assert (await _machine(c, admin))["secrets"] == {}
     assert (await c.delete("/v1/runners/machines/m-runner/secrets/GH_TOKEN",
                            headers=admin)).status_code == 404
+    # one job at a time: the first one finishes before the next is taken
+    r = await c.post(f"/v1/machines/m-runner/jobs/{body['job_id']}/complete",
+                     headers=_bearer(runner), json={"state": "done"})
+    assert r.status_code == 200, r.text
     assert "secrets" in (body := (await _claim(c, dev, runner)).json()) and body["secrets"] == {}
 
 

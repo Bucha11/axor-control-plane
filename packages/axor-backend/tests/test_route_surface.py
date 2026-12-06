@@ -170,6 +170,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # ...and a runner's GitHub token, sealed to it in the admin's browser
     ("PUT", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
     ("DELETE", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
+    # ...and an admin's word on a new key a runner reported (accept / reject)
+    ("POST", "/v1/runners/machines/{machine_id}/seal-key/{decision}"): "operate",
     # a GitHub repository connected to a runner (routers/github_api): an admin's;
     # GitHub's deliveries are open — each is verified by its HMAC signature
     ("POST", "/v1/runners/machines/{machine_id}/github"): "operate",

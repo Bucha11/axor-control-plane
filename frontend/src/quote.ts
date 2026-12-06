@@ -16,7 +16,7 @@ interface Card {
 }
 
 export const CARD: Record<Rung, Card> = {
-  community: { base: 0, nodes: 1, perNode: 0, seats: 1, perSeat: 0 },
+  community: { base: 0, nodes: 1, perNode: 0, seats: 3, perSeat: 0 },
   coding: { base: 0, nodes: 1, perNode: 75, seats: 0, perSeat: 25 },
   business: { base: 0, nodes: 1, perNode: 75, seats: 0, perSeat: 40 },
   team: { base: 299, nodes: 10, perNode: 75, seats: 0, perSeat: 40 },
@@ -50,7 +50,7 @@ export function quote(rung: Rung, developers: number, nodes: number): Quote {
   const n = Math.max(0, Math.floor(nodes));
   if (rung === "community" && (d > c.seats || n > c.nodes)) {
     return { rung, ok: false, total: 0, lines: [],
-      why: d > c.seats ? "the free plan is one developer" : "the free plan governs one production agent" };
+      why: d > c.seats ? "the free plan is up to 3 developers" : "the free plan governs one production agent" };
   }
   const extraNodes = Math.max(0, n - c.nodes);
   const extraSeats = Math.max(0, d - c.seats);

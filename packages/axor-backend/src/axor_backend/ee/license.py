@@ -56,7 +56,8 @@ TIER_NODE_CEILING: dict[str, int] = {"community": 1, "coding": 1, "business": 1,
 
 # Developer seats each rung includes — the coding-agent meter (a developer is
 # someone whose coding agents reported in the month). Only the free rung
-# includes one.
+# includes any: up to three, so a small team can try the team features before
+# it pays.
 #
 # No paid rung includes seats, the production ones included. Seats are one
 # product and governed nodes are another: a rung says how many nodes it covers
@@ -64,21 +65,26 @@ TIER_NODE_CEILING: dict[str, int] = {"community": 1, "coding": 1, "business": 1,
 # same Business price. Team used to include five, which made it $99 dearer
 # than Business for any team of five and strictly better — so nobody would
 # ever have bought Business.
-TIER_DEVELOPER_SEATS: dict[str, int] = {"community": 1, "coding": 0, "business": 0, "team": 0,
+TIER_DEVELOPER_SEATS: dict[str, int] = {"community": 3, "coding": 0, "business": 0, "team": 0,
                                         "security": 0}
 
 # What the free rung LOCKS on the plane, beyond which a coding session is kept
-# but not shown or operated until the workspace pays: one developer and one
-# agent family (Claude Code or Codex — mixing them, say one writing and the
-# other reviewing, is the paid part). Paid rungs lock nothing: past their
-# included seats a developer is billed, not refused. Protection itself never
-# looks at this — the hooks deny locally whatever the plan.
-FREE_DEVELOPERS = 1
+# but not shown or operated until the workspace pays: up to three developers
+# and one agent family (Claude Code or Codex — mixing them, say one writing and
+# the other reviewing, is the paid part). The fourth developer is the paid
+# trigger: a team past three is in serious use. Paid rungs lock nothing: past
+# their included seats a developer is billed, not refused. Protection itself
+# never looks at this — the hooks deny locally whatever the plan.
+FREE_DEVELOPERS = 3
 FREE_AGENT_FAMILIES = 1
 # And one governed node — a production agent the plane operates. A second
 # connects and stays protected (its calls are checked wherever it runs); the
 # plane keeps its activity but takes no command for it until the workspace pays.
 FREE_GOVERNED_NODES = 1
+# And one team runner (routers/runners_api), on call to the workspace's admins:
+# adding a second, or picking who answers a runner's asks, is on the paid
+# rungs — where runners are included, any number of them, not billed per unit.
+FREE_RUNNERS = 1
 
 
 class LicenseError(Exception):

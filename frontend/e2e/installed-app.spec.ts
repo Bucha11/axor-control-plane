@@ -189,7 +189,7 @@ test("on a phone nothing scrolls under the status bar, and the bottom bar clears
   expect(Math.round(bar.height)).toBe(58 + 34);
 });
 
-test("on a phone the sign-in keeps the workspace id one tap away, and Settings' tabs stay one row", async ({ page }) => {
+test("on a phone the sign-in asks for no workspace id, and Settings' tabs stay one row", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
@@ -197,9 +197,9 @@ test("on a phone the sign-in keeps the workspace id one tap away, and Settings' 
   await goHash(page, "signin");
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
+  // which workspace is asked after the password, by name (workspace-picker.spec.ts)
   await expect(screen.getByLabel("organization id")).toHaveCount(0);
-  await screen.getByRole("button", { name: "sign in to a specific workspace" }).click();
-  await expect(screen.getByLabel("organization id")).toBeVisible();
+  await expect(screen.getByRole("button", { name: "sign in to a specific workspace" })).toHaveCount(0);
 
   await page.unroute("**/v1/auth/status");
   await goHash(page, "settings");

@@ -158,7 +158,7 @@ test.describe("settings", () => {
       body: JSON.stringify({
         plan: { tier: "community", licensed: false, organization: null, expires_at: null, base: "$0.00",
                 base_cents: 0, per_node_cents: 0, seat: "$0.00", seat_cents: 0, included_nodes: 1,
-                included_developers: 1, priced: true },
+                included_developers: 3, priced: true },
         current: null, history: [], forecast: null,
         if_paid: [{
           tier: "team", month: "2026-11", workspace_tier: "team", base: "$299.00", base_cents: 29900,

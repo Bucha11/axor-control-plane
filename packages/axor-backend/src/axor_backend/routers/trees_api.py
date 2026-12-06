@@ -42,7 +42,11 @@ async def put_tree(tree_run: str, body: dict, request: Request) -> None:
 
 @router.get("")
 async def list_trees(request: Request, limit: int = 50) -> dict:
-    trees = await request.app.state.store.list_tree_runs(max(1, min(limit, 200)))
+    from axor_backend.routers.runners_api import hidden_runner_trees
+
+    hidden = await hidden_runner_trees(request)
+    trees = [t for t in await request.app.state.store.list_tree_runs(max(1, min(limit, 200)))
+             if t["tree_run"] not in hidden]
     # the proxy's demo tree says what it is, beside the workspace's own
     return {"trees": [{**t, "demo": is_demo_tree(t["tree_run"])} for t in trees]}
 

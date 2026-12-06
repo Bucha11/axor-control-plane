@@ -298,6 +298,9 @@ export interface NodeInfo {
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
     test_bench?: boolean;
+    // a team runner's job's session: the runner's, for the job — `developer`
+    // then names no person (`runner:<machine>`)
+    runner?: { host: string; job: string | null; asked_for: string };
   } | null;
 }
 
@@ -1042,6 +1045,10 @@ export interface Runner {
               responders: string[];
               /** the public key its secrets are sealed to (P-256, base64url); null: it reported none */
               seal_key?: string | null;
+              /** that key as people compare it with what the runner prints: "3f2a 9c01 …" */
+              seal_key_fingerprint?: string | null;
+              /** a different key the runner reported later: not used until an admin accepts it */
+              pending_seal_key?: { key: string; fingerprint: string; ts: string | null } | null;
               /** its secrets by name: when set and by whom; stale: sealed to a key it no longer has.
                *  Never the value. */
               secrets?: Record<string, RunnerSecret>;
@@ -1355,6 +1362,8 @@ export interface InboxObserved {
 export interface InboxAsk {
   id: number; node_id: string; title: string; agent: string; detail: string;
   rule: string; rule_what: string; sources: string[]; ts: string;
+  /** a team runner's job: the runner's host, and who queued the job */
+  runner?: string; asked_for?: string;
 }
 export type AskStatus = "asked" | "allowed" | "refused";
 export interface AllowAsk {

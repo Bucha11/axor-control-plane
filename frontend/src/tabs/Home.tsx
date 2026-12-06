@@ -99,7 +99,7 @@ function FirstVisit() {
             </button>
           </div>
           <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 24 }}>
-            free for 1 developer and 1 agent · mixing agents or a team: $25 / developer / month ·{" "}
+            free for up to 3 developers and 1 agent · mixing agents or a bigger team: $25 / developer / month ·{" "}
             <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: MONO, fontSize: 11 }}>pricing →</button>
           </div>
         </>

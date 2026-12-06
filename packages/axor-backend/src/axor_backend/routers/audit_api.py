@@ -202,6 +202,13 @@ async def from_identity(body: dict, request: Request, store: StoreDep,
                        who=str(body.get("who") or "the login service")[:300],
                        as_role=role if role in ("owner", "admin", "member", "viewer") else None,
                        **detail)
+    # who is on call for the team's runners follows: an admin made a member is
+    # no longer one of its admins; someone removed or made a viewer is off call
+    if action in ("member_role", "scim_role", "member_removed", "scim_removed"):
+        from axor_backend.routers.runners_api import person_changed
+
+        await person_changed(store, str(body.get("target") or ""),
+                             None if action.endswith("_removed") else str(detail.get("to") or ""))
 
 
 # ── Enterprise: the compliance pack, and the hold that keeps it alive ───────

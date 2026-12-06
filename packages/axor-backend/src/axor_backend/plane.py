@@ -1327,15 +1327,22 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
                                  "started this subagent")
     # a production agent's own word that no real user is behind it
     test_bench = kind == "agent" and body.get("test_bench") is True
+    job_of_key = getattr(principal, "job_id", None)
+    if (kind == "coding" and body.get("job")) or job_of_key:
+        # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
+        # and its incidents go to the runner's on-call (routers/runners_api).
+        # On the job's own key every node it reports (a tree's too) is that
+        # job's, so the key speaks for it from now on and for no other's
+        from axor_backend.routers.runners_api import link_node, runner_developer
+
+        runner = await link_node(request, node_id, job_of_key or body.get("job"))
+        if runner is not None and kind in ("coding", "tree"):
+            # the runner's session, for the job: never the person a laptop's
+            # developer id (the same host or git identity) is bound to
+            developer = runner_developer(runner["machine_id"])
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
                                      parent=parent, test_bench=test_bench)
-    if kind == "coding" and body.get("job"):
-        # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
-        # and its incidents go to the runner's on-call (routers/runners_api)
-        from axor_backend.routers.runners_api import link_node
-
-        await link_node(request, node_id, body.get("job"))
     # past the free plan, the session is kept but not shown or operated: the
     # answer says so, and the sidecar tells the developer in their own agent
     from axor_backend.ee.entitlements import (
@@ -1566,9 +1573,21 @@ async def nodes(request: Request) -> list[dict]:
     # what each node said it is (coding session, production agent, tree run):
     # the menu shows coding agents and production agents apart
     profile_by_node = await ctx.store.node_kinds()
+    # a team runner's job's session reads as the runner's and the job's (who
+    # queued it), never as a person's own session (routers/runners_api)
+    from axor_backend.routers.runners_api import hidden_runner_nodes, runner_links
+
+    hidden = await hidden_runner_nodes(request, profile_by_node)
+    runs_for = await runner_links(ctx.store, ctx, profile_by_node)
+    for node_id, link in runs_for.items():
+        if profile_by_node.get(node_id):
+            profile_by_node[node_id] = {**profile_by_node[node_id], "runner": {
+                "host": link["host"], "job": link["job"], "asked_for": link["asked_for"]}}
     started = await work_started(ctx.store) is not None
     out = []
     for node_id in await ctx.store.list_nodes():
+        if node_id in hidden:
+            continue
         current = desired_by_node.get(node_id)
         out.append({
             "node_id": node_id,

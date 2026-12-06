@@ -259,13 +259,83 @@ async def test_membership_across_orgs_and_org_selection(
     ambiguous = await client.post("/v1/login",
                                  json={"email": "multi@acme.io", "password": PW})
     assert ambiguous.status_code == 400
+    detail = ambiguous.json()["detail"]
+    assert detail["code"] == "choose_workspace"
+    assert detail["workspaces"] == [
+        {"org_id": user_a["org"]["org_id"], "name": "OrgA", "role": "owner"},
+        {"org_id": org_b, "name": "OrgB", "role": "member"}]
+    # a wrong password never lists them: the same answer as any wrong password
+    wrong = await client.post("/v1/login",
+                              json={"email": "multi@acme.io", "password": "not the password"})
+    assert wrong.status_code == 401 and wrong.json() == {"detail": "invalid email or password"}
     # choosing OrgB yields the member role and OrgB's tier
     chosen = await client.post(
         "/v1/login",
         json={"email": "multi@acme.io", "password": PW, "org_id": org_b})
     assert chosen.status_code == 200
     assert chosen.json()["org"]["role"] == "member"
-    _ = user_a  # (OrgA session unused beyond establishing the first membership)
+    # an org the account is not in is refused, whatever the password
+    other = await client.post(
+        "/v1/login", json={"email": "multi@acme.io", "password": PW, "org_id": "org_nope"})
+    assert other.status_code == 403
+
+
+async def _in_two(client: httpx.AsyncClient) -> tuple[dict, str]:
+    """multi@ owns OrgA (its signup session is returned) and is a member of OrgB."""
+    user_a = await _signup(client, "multi@acme.io", org="OrgA")
+    owner_b = await _signup(client, "ownerb@beta.io", org="OrgB")
+    org_b = owner_b["org"]["org_id"]
+    add = await client.post(f"/v1/orgs/{org_b}/members",
+                            json={"email": "multi@acme.io", "role": "member"},
+                            headers={"Authorization": f"Bearer {owner_b['access_token']}"})
+    assert add.status_code == 201, add.text
+    return user_a, org_b
+
+
+async def test_switch_moves_the_sign_in_to_another_workspace(
+        client: httpx.AsyncClient, signing_key: SigningKey) -> None:
+    user_a, org_b = await _in_two(client)
+    r = await client.post("/v1/switch",
+                          json={"refresh_token": user_a["refresh_token"], "org_id": org_b})
+    assert r.status_code == 200, r.text
+    moved = r.json()
+    assert moved["org"] == {"org_id": org_b, "role": "member", "tier": "community"}
+    claims = verify_access_token(moved["access_token"], signing_key.jwks())
+    assert claims.org == org_b and claims.role == "member"
+    me = await client.get("/v1/me", headers={"Authorization": f"Bearer {moved['access_token']}"})
+    assert me.json()["active_org"] == org_b
+    # the session it came from ended: its refresh token and its access token
+    assert (await client.post("/v1/refresh",
+                              json={"refresh_token": user_a["refresh_token"]})).status_code == 401
+    old = await client.get("/v1/me", headers={"Authorization": f"Bearer {user_a['access_token']}"})
+    assert old.status_code == 401
+    # the new one refreshes, and switches back
+    back = await client.post("/v1/switch", json={"refresh_token": moved["refresh_token"],
+                                                 "org_id": user_a["org"]["org_id"]})
+    assert back.status_code == 200 and back.json()["org"]["role"] == "owner"
+
+
+async def test_switch_refuses_what_is_not_the_person_s(client: httpx.AsyncClient) -> None:
+    user_a, org_b = await _in_two(client)
+    stranger = await _signup(client, "x@gamma.io", org="Gamma")
+    tok = user_a["refresh_token"]
+    # a workspace they are not in, and the one they are already in
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": tok, "org_id": stranger["org"]["org_id"]})).status_code == 403
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": tok, "org_id": user_a["org"]["org_id"]})).status_code == 409
+    # a token that is not one, and one spent by a switch already
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": "nope", "org_id": org_b})).status_code == 401
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": tok, "org_id": org_b})).status_code == 200
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": tok, "org_id": org_b})).status_code == 401
+    # a signed-out session does not switch
+    s = await _signup(client, "solo@delta.io", org="Delta")
+    await client.post("/v1/logout", json={"refresh_token": s["refresh_token"]})
+    assert (await client.post("/v1/switch", json={
+        "refresh_token": s["refresh_token"], "org_id": org_b})).status_code == 401
 
 
 async def test_add_member_requires_admin_of_that_org(

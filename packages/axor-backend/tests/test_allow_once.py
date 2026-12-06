@@ -131,7 +131,7 @@ async def test_an_ask_pushes_once_and_waits_in_the_inbox(
     ask_id = await _ask(client, ada)
     again = await client.post(f"/v1/coding/notes/{NODE}/ask", headers=ada, json={
         "tool": "bash", "args_hash": HASH, "detail": CMD, "rule": "download_and_run"})
-    assert again.json() == {"id": ask_id, "new": False}
+    assert again.json() == {"id": ask_id, "ask_id": ask_id, "new": False}
     sent = client.app.state.push.sent  # type: ignore[attr-defined]
     assert sent == [("ada@acme.io", {
         "kind": "allow_ask", "title": "Axor",

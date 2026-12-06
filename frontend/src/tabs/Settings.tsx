@@ -9,15 +9,15 @@ import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
-import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
+import { api, BillingReport, BillingStatement, switchWorkspace, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
 import {
   IdentityError, emailAvailable, forgotPassword, here, login, oauthProviders,
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
+  type WorkspaceChoice,
 } from "../identity";
 import { navigate } from "../router";
-import { useNarrow } from "../useNarrow";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
@@ -114,6 +114,16 @@ export function EmailStatus({ text = "e-mail not confirmed — confirm it to inv
  *  whole of it in a 300px popover ran off the bottom of the screen. */
 function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
   const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe });
+  const qc = useQueryClient();
+  // the same sign-in, moved: no password again (identity /v1/switch)
+  const switchTo = useMutation({
+    mutationFn: (orgId: string) => switchWorkspace(orgId),
+    onSuccess: () => {
+      // everything on screen was the other workspace's: read it all again
+      void qc.resetQueries();
+      onDone?.();
+    },
+  });
   if (me.isPending) return null;
   if (me.isError) {
     return (
@@ -132,13 +142,24 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
         <span data-testid="workspace-id" title="a license is issued to this id: give it when you buy one"
           style={{ color: C.dim }}>({d.active_org})</span> · you are{" "}
         <span style={{ color: C.text }}>{d.role}</span>
-        {d.memberships.length > 1 && (
-          <span style={{ color: C.dim }}>
-            {" "}· also in {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => m.name).join(", ")}
-            {" "}(sign in with that workspace's id to switch)
-          </span>
-        )}
       </div>
+      {d.memberships.length > 1 && (
+        <div data-testid="workspace-switch" className="flex items-center gap-2 flex-wrap" style={{ color: C.dim }}>
+          <span>also in</span>
+          {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => (
+            <button key={m.org_id} type="button" disabled={switchTo.isPending}
+              onClick={() => switchTo.mutate(m.org_id)}
+              title={`switch to ${m.name} — you are ${m.role} there`}
+              style={btn({ color: C.steel, fontSize: 10.5, padding: "2px 8px", whiteSpace: "nowrap" })}>
+              switch to {m.name} <span style={{ color: C.dim }}>· {m.role}</span>
+            </button>
+          ))}
+          {switchTo.isPending && <Loader2 size={12} className="animate-spin" aria-label="switching" />}
+          {switchTo.isError && (
+            <span role="alert" style={{ color: C.red }}>{(switchTo.error as Error).message}</span>
+          )}
+        </div>
+      )}
       {compact ? (
         <button data-testid="manage-workspace"
           onClick={() => { navigate("settings", { tab: "workspace" }); onDone?.(); }}
@@ -811,8 +832,8 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const [role, setRole] = useState("member");
   const [made, setMade] = useState<{ link: string; mailed: boolean; email: string | null } | null>(null);
   const [copied, setCopied] = useState(false);
-  // the free plan is one developer: a second one is the moment to offer the
-  // paid plan, not a silent invite whose sessions then show up locked
+  // the free plan is up to three developers: a fourth is the moment to offer
+  // the paid plan, not a silent invite whose sessions then show up locked
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const developers = (members.data?.members ?? []).filter((m) => m.role !== "viewer").length
     + (invites.data?.invites ?? []).filter((i) => i.role !== "viewer").length;
@@ -910,7 +931,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       {promote && (
         <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
           <div style={{ color: C.text, marginBottom: 4 }}>
-            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a second developer — that is the Coding plan.
+            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a fourth developer — the free plan covers three; that is the Coding plan.
           </div>
           <div style={{ color: C.mut, marginBottom: 8 }}>
             $25 per developer per month — every developer's agents governed, shared skills and team memory.
@@ -971,7 +992,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           )}
           {offer && needsSeat && (
             <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
-              <div style={{ color: C.text, marginBottom: 4 }}>A second developer is on the Coding plan.</div>
+              <div style={{ color: C.text, marginBottom: 4 }}>A fourth developer is on the Coding plan — the free plan covers three.</div>
               <div style={{ color: C.mut, marginBottom: 8 }}>
                 $25 per developer per month — every developer's agents governed, shared skills and team memory.
               </div>
@@ -1041,12 +1062,13 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
-  const [orgId, setOrgId] = useState("");
-  const narrow = useNarrow();
-  const [withOrg, setWithOrg] = useState(false);
+  // the account is in several workspaces and the sign-in did not say which:
+  // the password checked out, and is held (in this component only) until one
+  // is chosen — then the same sign-in again, naming it
+  const [choices, setChoices] = useState<WorkspaceChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // an error is about what was sent: once a field changes it no longer applies
-  useEffect(() => setError(null), [email, password, orgName, orgId]);
+  useEffect(() => setError(null), [email, password, orgName]);
   const [busy, setBusy] = useState(false);
   const [canSignup, setCanSignup] = useState<boolean | null>(null);
   const [providers, setProviders] = useState<OAuthProvider[]>([]);
@@ -1095,7 +1117,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     );
   }
 
-  async function submit(v: { email: string; password: string; orgName: string; orgId: string }) {
+  async function submit(v: { email: string; password: string; orgName: string; orgId?: string }) {
     setBusy(true);
     setError(null);
     if (mode === "forgot") {
@@ -1116,15 +1138,44 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       setSession(session.access_token, session.refresh_token, session.user.email);
       if (mode === "signup") { track("signup_completed"); onSignedUp?.(); }
       setPassword("");
+      setChoices(null);
       // Queries that 401'd before sign-in stay failed otherwise.
       void qc.invalidateQueries();
       onDone?.();
     } catch (err) {
+      if (err instanceof IdentityError && err.code === "choose_workspace" && err.workspaces?.length) {
+        setChoices(err.workspaces);
+        return;
+      }
       setError(err instanceof IdentityError ? err.message : "login failed");
       if (err instanceof IdentityError && err.code === "sso_required") void checkSso(v.email);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (choices) {
+    return (
+      <div data-testid="workspace-picker" className="mb-3" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>CHOOSE A WORKSPACE</div>
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+          {email} is in {choices.length} workspaces — which one now? You can switch later from the account menu.
+        </div>
+        {choices.map((w) => (
+          <button key={w.org_id} type="button" disabled={busy}
+            onClick={() => void submit({ email, password, orgName: "", orgId: w.org_id })}
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "8px 14px" }),
+                     width: "100%", justifyContent: "space-between", display: "flex", opacity: busy ? 0.55 : 1 }}>
+            <span>{w.name}</span><span style={{ color: C.dim }}>{w.role}</span>
+          </button>
+        ))}
+        {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
+        <button type="button" onClick={() => { setChoices(null); setPassword(""); setError(null); }}
+          style={{ ...LINK, alignSelf: "center" }}>
+          back to log in
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -1141,8 +1192,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         const f = new FormData(e.currentTarget);
         const read = (k: string, held: string) => String(f.get(k) ?? "") || held;
         const v = { email: read("email", email).trim(), password: read("password", password),
-                    orgName: read("orgName", orgName), orgId: read("orgId", orgId) };
-        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName); setOrgId(v.orgId);
+                    orgName: read("orgName", orgName) };
+        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName);
         if (!v.email || (mode !== "forgot" && !v.password) || (mode === "signup" && !v.orgName)) {
           setError(mode === "signup" ? "fill in your e-mail, a password and the workspace's name"
             : mode === "forgot" ? "enter your e-mail" : "enter your e-mail and password");
@@ -1201,19 +1252,11 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       )}
       {mode === "forgot" ? (
         sent && <div data-testid="reset-sent" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>{sent}</div>
-      ) : mode === "signup" ? (
+      ) : mode === "signup" && (
+        // which workspace to sign in to is asked after the password, by name,
+        // and only of someone in several (identity's ``choose_workspace``)
         <input name="orgName" value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
-      ) : narrow && !withOrg ? (
-        // on a phone the placeholder did not fit: the field is one tap away
-        <button type="button" onClick={() => setWithOrg(true)}
-          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
-                   color: C.dim, fontFamily: MONO, fontSize: 10.5 }}>
-          sign in to a specific workspace
-        </button>
-      ) : (
-        <input name="orgId" value={orgId} placeholder="organization id (optional)"
-          onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
       )}
       {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
       {/* one thing to do here, and it looks like it: the rest are other ways
@@ -2025,7 +2068,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
           <span style={{ color: C.mut }}>
             {/* what holds on Free: a second node connects and stays protected, but
                 the plane does not operate it; demo nodes are not counted (QA-360) */}
-            {plan.tier === "community" ? " — $0: one developer and one agent family, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
+            {plan.tier === "community" ? " — $0: up to 3 developers and one agent family, one team runner, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
               : plan.tier === "coding" || plan.tier === "business" ? ` — ${plan.seat} per developer whose agents ran that month · production agents: 1 included, then $75 each`
                 : plan.priced ? ` — ${plan.base} a month · ${plan.included_developers} developers and ${plan.included_nodes} governed nodes included, then ${plan.seat} per developer`
                   : " — contracted"}
@@ -2306,15 +2349,21 @@ function Runners() {
     onSuccess: (r) => { setSecret(r.secret); void qc.invalidateQueries({ queryKey: ["runners"] }); },
   });
   const addOnce = useOneAtATime(add);
+  // removing deletes only the plane's sealed copy of its GitHub token: said after, too
+  const [removed, setRemoved] = useState<string | null>(null);
   const remove = useMutation({
     mutationFn: api.removeRunner,
-    onSuccess: () => {
+    onSuccess: (r) => {
       setSecret(null);
+      setRemoved(r.github_token ?? null);
       void qc.invalidateQueries({ queryKey: ["runners"] });
       void qc.invalidateQueries({ queryKey: ["machines"] });
     },
   });
   const runners = q.data?.runners ?? [];
+  // the free plan has one runner: a second is the Coding plan (the plane refuses it too)
+  const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
+  const atFreeLimit = ent.data?.free === true && runners.length >= 1;
   // a runner's accounts, as its heartbeat reported them: which one its jobs use is the admins' to set
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
   const reported = (id: string) => (machines.data?.machines ?? []).find((x) => x.machine_id === id && (x.accounts?.length ?? 0) > 0);
@@ -2341,6 +2390,7 @@ function Runners() {
             {m && <span style={{ color: C.dim }}>{m.online ? "on" : `last seen ${localDate(m.last_seen)}`}</span>}
             <span style={{ color: C.dim }}>added {localDate(r.created_ts)}</span>
             {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
+            {m && <RunnerKey machineId={m.machine_id} fingerprint={m.seal_key_fingerprint ?? null} pending={m.pending_seal_key ?? null} />}
             {m && <RunnerToken machineId={m.machine_id} sealKey={m.seal_key ?? null} secret={m.secrets?.GH_TOKEN ?? null} />}
             {m && <RunnerRepos machineId={m.machine_id} repos={m.repos ?? []} hooks={m.github ?? []} />}
             {m && reported(m.machine_id) && (
@@ -2350,7 +2400,10 @@ function Runners() {
             )}
             <button data-testid="runner-remove" disabled={remove.isPending}
               onClick={async () => {
-                if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working and its queued jobs are cancelled.`)) {
+                const token = m?.secrets?.GH_TOKEN
+                  ? " This deletes only the plane's sealed copy of its GitHub token: revoke the token itself at GitHub too."
+                  : "";
+                if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working, its queued jobs are cancelled and a running one is stopped.${token}`)) {
                   remove.mutate(r.key_id);
                 }
               }}
@@ -2371,14 +2424,67 @@ function Runners() {
           <SetupSteps testId="runner-steps" cmd={setupSteps(secret, true)} />
         </div>
       ) : (
-        <button data-testid="runner-add" onClick={() => addOnce()} disabled={add.isPending}
-          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", marginTop: 8 })}>
-          {add.isPending ? "…" : "Add a runner"}
-        </button>
+        <div className="flex gap-3 items-center flex-wrap" style={{ marginTop: 8 }}>
+          <button data-testid="runner-add" onClick={() => addOnce()} disabled={add.isPending || atFreeLimit}
+            style={btn({ color: atFreeLimit ? C.dim : C.steel, borderColor: atFreeLimit ? C.line : C.steel,
+              fontSize: 11, padding: "4px 12px" })}>
+            {add.isPending ? "…" : "Add a runner"}
+          </button>
+          {atFreeLimit && (
+            <button type="button" data-testid="runner-add-plan" onClick={() => navigate("pricing?for=coding")}
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
+                fontFamily: MONO, fontSize: 10.5 }}>
+              the free plan has 1 runner — more are on the Coding plan →
+            </button>
+          )}
+        </div>
+      )}
+      {removed && (
+        <div data-testid="runner-removed-token" style={{ color: C.amber, marginTop: 8 }}>
+          {removed}{" "}
+          <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer"
+            style={{ color: C.steel }}>your tokens on GitHub</a>
+        </div>
       )}
       {(add.isError || remove.isError) && (
         <div style={{ color: C.red }}>{errorWords(((add.error ?? remove.error) as Error).message)}</div>
       )}
+    </div>
+  );
+}
+
+/** The key a runner's secrets are sealed to, by its fingerprint — what
+ *  `axor-wrap` prints on the runner, for an admin to compare. A different key
+ *  the runner reports later is not used until an admin accepts it here: until
+ *  then its token stays sealed to the key it had. */
+function RunnerKey({ machineId, fingerprint, pending }: {
+  machineId: string; fingerprint: string | null;
+  pending: { key: string; fingerprint: string; ts: string | null } | null;
+}) {
+  const qc = useQueryClient();
+  const decide = useMutation({
+    mutationFn: (d: "accept" | "reject") => api.decideRunnerSealKey(machineId, d, pending!.key),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  if (!fingerprint && !pending) return null;
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel };
+  return (
+    <div data-testid="runner-key" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 11 }}>
+      <span style={{ color: C.dim }}>its key:</span>
+      <span data-testid="runner-key-fingerprint" style={{ color: C.text }}>{fingerprint ?? "none yet"}</span>
+      {pending && (
+        <span data-testid="runner-key-pending" className="flex gap-2 items-center flex-wrap" style={{ color: C.amber }}>
+          this runner reports a new key <b>{pending.fingerprint}</b>{pending.ts ? ` (${localDate(pending.ts)})` : ""} —
+          compare it with what the runner prints
+          <button data-testid="runner-key-accept" style={link} disabled={decide.isPending}
+            onClick={async () => {
+              if (await askConfirm(`Accept the key ${pending.fingerprint}? Its GitHub token stays sealed to the old key: set it again after.`)) decide.mutate("accept");
+            }}>accept</button>
+          <button data-testid="runner-key-reject" style={link} disabled={decide.isPending}
+            onClick={() => decide.mutate("reject")}>reject</button>
+        </span>
+      )}
+      {decide.isError && <span style={{ color: C.red }}>{errorWords((decide.error as Error).message)}</span>}
     </div>
   );
 }
@@ -2600,6 +2706,9 @@ function OnCall({ machineId, responders, admins }: { machineId: string; responde
     mutationFn: (people: string[]) => api.setRunnerResponders(machineId, people),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
   });
+  // on the free plan the admins are on call: picking people is the Coding plan
+  const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
+  const free = ent.data?.free === true;
   // a viewer cannot answer: everyone else of the workspace can be on call
   const left = (members.data?.members ?? []).filter((p) => p.role !== "viewer" && !responders.includes(p.email))
     .map((p) => p.email);
@@ -2623,12 +2732,20 @@ function OnCall({ machineId, responders, admins }: { machineId: string; responde
         </span>
       ))}
       {left.length > 0 && (
-        <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending}
+        <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending || free}
+          title={free ? "picking who is on call is on the Coding plan" : undefined}
           onChange={(e) => e.target.value && save.mutate([...responders, e.target.value])}
           style={{ ...INPUT_STYLE, width: 160, maxWidth: "100%", padding: "1px 4px" }}>
           <option value="">+ a person…</option>
           {left.map((e) => <option key={e} value={e}>{e}</option>)}
         </select>
+      )}
+      {free && (
+        <button type="button" data-testid="runner-oncall-plan" onClick={() => navigate("pricing?for=coding")}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
+            fontFamily: MONO, fontSize: 10.5 }}>
+          picking who is on call: Coding plan →
+        </button>
       )}
       {save.isError && <span style={{ color: C.red }}>{errorWords((save.error as Error).message)}</span>}
     </div>

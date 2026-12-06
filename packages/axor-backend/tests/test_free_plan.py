@@ -1,5 +1,5 @@
-"""The free plan on the plane: one developer and one agent family for coding
-agents. Past that a session is kept but locked — named in /entitlements and
+"""The free plan on the plane: up to three developers and one agent family for
+coding agents. Past that a session is kept but locked — named in /entitlements and
 refused an operator command (402) — and a tree mixing agent families likewise.
 A paid rung locks nothing. The demo's example sessions never count."""
 from __future__ import annotations
@@ -45,17 +45,23 @@ async def _pause(c: httpx.AsyncClient, node: str) -> httpx.Response:
                         json={"version": 1, "operator": "op", "state": {"paused": True}})
 
 
-async def test_free_plan_keeps_one_developer_and_one_agent_family(app_client) -> None:  # noqa: ANN001
+async def test_free_plan_keeps_three_developers_and_one_agent_family(app_client) -> None:  # noqa: ANN001
     _, c = app_client
     await _session(c, "claude-code-a1", "claude-code", "dev-ada")
     await _session(c, "claude-code-a2", "claude-code", "dev-ada")
     await _session(c, "codex-a3", "codex", "dev-ada")          # second family
-    await _session(c, "claude-code-b1", "claude-code", "dev-bob")  # second developer
+    await _session(c, "claude-code-b1", "claude-code", "dev-bob")  # second developer: free
+    await _session(c, "claude-code-c1", "claude-code", "dev-cy")   # third developer: free
+    await _session(c, "claude-code-d1", "claude-code", "dev-dee")  # fourth developer
 
     ent = (await c.get("/v1/license/entitlements")).json()
-    assert ent["free"] and ent["developers"] == 1 and ent["agent_families"] == 1
+    assert ent["free"] and ent["developers"] == 3 and ent["agent_families"] == 1
     assert ent["agent_family"] == "claude-code"
-    assert ent["locked"] == {"codex-a3": ["agent_family"], "claude-code-b1": ["developer"]}
+    assert ent["locked"] == {"codex-a3": ["agent_family"], "claude-code-d1": ["developer"]}
+    assert (await _pause(c, "claude-code-b1")).status_code == 202
+    assert (await _pause(c, "claude-code-c1")).status_code == 202
+    r = await _pause(c, "claude-code-d1")
+    assert r.status_code == 402 and "fourth developer" in r.json()["detail"]["detail"]
 
     assert (await _pause(c, "claude-code-a2")).status_code == 202
     r = await _pause(c, "codex-a3")
@@ -122,8 +128,10 @@ async def test_the_profile_answer_tells_a_locked_session_why(app_client) -> None
     protected on the machine, and not shown on the plane until the upgrade."""
     _, c = app_client
     assert (await _session(c, "claude-code-a1", "claude-code", "dev-ada")) == {"locked": []}
-    second = await _session(c, "claude-code-b1", "claude-code", "dev-bob")
-    assert second["locked"] == ["developer"] and "second developer" in second["detail"]
+    assert (await _session(c, "claude-code-b1", "claude-code", "dev-bob")) == {"locked": []}
+    assert (await _session(c, "claude-code-c1", "claude-code", "dev-cy")) == {"locked": []}
+    fourth = await _session(c, "claude-code-d1", "claude-code", "dev-dee")
+    assert fourth["locked"] == ["developer"] and "fourth developer" in fourth["detail"]
 
 
 async def test_a_session_is_named_by_its_first_request(app_client) -> None:  # noqa: ANN001
