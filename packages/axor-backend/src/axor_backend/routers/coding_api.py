@@ -267,10 +267,23 @@ def _exceptions(raw: object, known: set[str]) -> list[dict]:
         if not isinstance(e, dict) or e.get("rule") not in known or e.get("rule") in _FIXED:
             raise HTTPException(
                 400, "an exception names a rule from the catalog (not agent_config)")
-        kind = "path" if e.get("path") else "command" if e.get("command") else None
+        kind = ("path" if e.get("path") else "command" if e.get("command")
+                else "host" if e.get("host") else None)
         value = str(e.get(kind) or "").strip() if kind else ""
         if not kind or not value or value.strip("*/ ") == "":
-            raise HTTPException(400, "an exception is a path or a command — not everything (*)")
+            raise HTTPException(400, "an exception is a path, a command or a host — "
+                                     "not everything (*)")
+        if kind == "host":
+            # where a line sends a file: one host (or *.its subdomains) of the
+            # team's — sends out only, never a name anyone can register under
+            value = value.lower()
+            if e["rule"] != "sends_out":
+                raise HTTPException(400, "a host exception is for sends_out only")
+            ip = bool(re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", value))
+            if not ip and (not _HOST.match(value) or _anyones(value)) \
+                    or _matches(value, _CODE_HOSTS + _OPEN_HOSTS + _BLOG_HOSTS):
+                raise HTTPException(400, f"{value}: name one host of the team's "
+                                         "(stand.example.com, *.preview.example.com, 10.0.0.5)")
         if len(value) > MAX_EXCEPTION:
             raise HTTPException(400, f"an exception is at most {MAX_EXCEPTION} characters "
                                      f"(this one has {len(value)})")
@@ -386,7 +399,7 @@ async def set_exceptions(body: dict, request: Request, store: StoreDep,
 
 
 def _exception_words(e: dict) -> str:
-    return f"{e['rule']}: {e.get('path') or e.get('command')}"
+    return f"{e['rule']}: {e.get('path') or e.get('command') or e.get('host')}"
 
 
 async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str],  # noqa: ANN401
@@ -415,6 +428,90 @@ async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str
         await audit.record(store, request, "source_trusted", host)
     for host in sorted(was - set(sources)):
         await audit.record(store, request, "source_untrusted", host)
+
+
+# ── what agents keep running into (suggestions.py) ──────────────────────────
+
+async def suggestions_for(request: Request, store: Any) -> list[dict]:  # noqa: ANN401
+    """The allowlist entries to offer this caller — none unless they may
+    grant exceptions; a runner's job's refusals only to who reads its job."""
+    from axor_backend import permissions, suggestions
+    from axor_backend.routers.runners_api import hidden_runner_nodes
+
+    principal = getattr(request.state, "principal", None)
+    # a person who may, or the operator — never a key: every member's laptop
+    # key carries operate, and an agent must not widen its own policy
+    if principal is not None and principal.kind not in ("user", "master"):
+        return []
+    if not await permissions.may(store, principal, "exceptions"):
+        return []
+    hidden = await hidden_runner_nodes(request)
+    return await suggestions.suggestions(store, await _rules(store), hidden)
+
+
+def _person_or_operator(principal: Any) -> None:  # noqa: ANN401
+    if principal is not None and principal.kind not in ("user", "master"):
+        raise HTTPException(403, "a person decides this, not a key")
+
+
+def _card(s: dict) -> dict:
+    from axor_backend import suggestions
+
+    return {k: s[k] for k in ("id", "rule", "rule_what", "kind", "value", "count",
+                               "sessions", "last", "example")} | {"words": suggestions.words(s)}
+
+
+@router.get("/suggestions")
+async def list_suggestions(request: Request, store: StoreDep) -> dict:
+    return {"suggestions": [_card(s) for s in await suggestions_for(request, store)]}
+
+
+@router.post("/suggestions/{sid}/accept")
+async def accept_suggestion(sid: str, request: Request, store: StoreDep,
+                            principal: PrincipalDep) -> dict:
+    """Let it through for the team: an exception (a host, a path, a command)
+    or a trusted source, saved and audited as the policy screen saves one;
+    the open asks it covers are closed — the agent's next try goes through."""
+    from axor_backend import suggestions
+
+    _person_or_operator(principal)
+    await _permitted(store, principal, "exceptions")
+    found = next((s for s in await suggestions_for(request, store) if s["id"] == sid), None)
+    if found is None:
+        raise HTTPException(404, {"code": "gone", "detail": "nothing to suggest under that id — "
+                                  "already allowed, dismissed, or no longer repeating"})
+    held = await _rules(store)
+    now_ts = datetime.now(UTC).isoformat()
+    exceptions, sources = suggestions.apply(held, found, _by(principal), now_ts)
+    await _save_rules(store, held, principal, now_ts, allow=held["allow"], mode=held["mode"],
+                      exceptions=exceptions, trusted_sources=sources)
+    await _audit_rules(store, request, held, held["allow"], held["mode"], exceptions, sources)
+    for ask_id in found["asks"]:
+        await store.answer_ask(ask_id, "excepted", _by(principal) or "the operator", now_ts)
+    return {**await _rules(store), "accepted": _card(found)}
+
+
+@router.post("/suggestions/{sid}/dismiss")
+async def dismiss_suggestion(sid: str, request: Request, store: StoreDep,
+                             principal: PrincipalDep) -> dict:
+    """Not this one: it is not offered again."""
+    from axor_backend import audit, suggestions
+
+    _person_or_operator(principal)
+    await _permitted(store, principal, "exceptions")
+    found = next((s for s in await suggestions_for(request, store) if s["id"] == sid), None)
+    if found is None:
+        raise HTTPException(404, {"code": "gone", "detail": "nothing to suggest under that id"})
+
+    def put(v: Any) -> dict:  # noqa: ANN401
+        held = dict(v) if isinstance(v, dict) else {}
+        held[sid] = {"by": _by(principal), "ts": datetime.now(UTC).isoformat(),
+                     "what": f"{found['rule']}: {found['value']}"[:200]}
+        return dict(list(held.items())[-1000:])
+
+    await store.mutate_setting(suggestions.DISMISSED, put)
+    await audit.record(store, request, "suggestion_dismissed", f"{found['rule']}: {found['value']}")
+    return {"dismissed": sid}
 
 
 @router.get("/skills")
