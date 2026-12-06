@@ -14,7 +14,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { usePrompt, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
@@ -83,10 +83,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const incidents = d?.incidents ?? { new: 0, items: [] };
   const keys = d?.operator_keys ?? [];
   const observed = d?.observed ?? [];
+  const suggested = d?.suggestions ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
-  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length;
+  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length && !suggested.length;
   const loading = inbox.isPending && !waiting.length;
 
   return (
@@ -139,6 +140,15 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={section}>REFUSED — ALLOW ONCE? <Count n={asks.length} color={C.red} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-asks">
             {asks.map((a) => <AskRow key={a.id} a={a} />)}
+          </div>
+        </>
+      )}
+
+      {suggested.length > 0 && (
+        <>
+          <div style={section}>KEEPS GETTING REFUSED — ALLOW FOR THE TEAM? <Count n={suggested.length} /></div>
+          <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-suggestions">
+            {suggested.map((x) => <SuggestionRow key={x.id} x={x} />)}
           </div>
         </>
       )}
@@ -286,6 +296,52 @@ function AskRow({ a }: { a: InboxAsk }) {
         <span style={{ color: C.dim }}>· {when(a.ts)}</span>
       </div>
     </button>
+  );
+}
+
+const SUGGEST_WHAT: Record<InboxSuggestion["kind"], string> = {
+  host: "allow sending to", source: "trust pages from", path: "allow the path", command: "allow exactly",
+};
+
+/** What agents keep running into: one allowlist entry, granted for the team
+ *  (an exception or a trusted source, on the audit trail) or not offered again. */
+function SuggestionRow({ x }: { x: InboxSuggestion }) {
+  const qc = useQueryClient();
+  const decide = useMutation({
+    mutationFn: async (allow: boolean): Promise<unknown> =>
+      (allow ? api.acceptSuggestion(x.id) : api.dismissSuggestion(x.id)),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+    },
+  });
+  return (
+    <div data-testid={`inbox-suggestion-${x.id}`} style={{ ...card, borderLeft: `3px solid ${C.amber}` }}>
+      <div style={{ fontSize: 13, color: C.text, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+        {SUGGEST_WHAT[x.kind]} <code style={{ fontFamily: MONO }}>{x.value}</code>
+      </div>
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+        <span style={{ color: C.amber }}>refused {x.count}×</span> in {x.sessions} session{x.sessions === 1 ? "" : "s"}
+        {" · "}rule {x.rule}<span style={{ color: C.dim }}> · last {when(x.last)}</span>
+      </div>
+      {x.kind !== "command" && (
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 3, overflowWrap: "anywhere",
+          overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
+          e.g. {x.example}
+        </div>
+      )}
+      <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
+        <button data-testid="inbox-suggestion-allow" disabled={decide.isPending} onClick={() => decide.mutate(true)}
+          style={btn({ color: C.green })}>allow for the team</button>
+        <button data-testid="inbox-suggestion-dismiss" disabled={decide.isPending} onClick={() => decide.mutate(false)}
+          style={btn({ color: C.mut })}>don't offer again</button>
+      </div>
+      {decide.isError && (
+        <div role="alert" style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6 }}>
+          {errorWords((decide.error as Error).message)}
+        </div>
+      )}
+    </div>
   );
 }
 

@@ -613,6 +613,8 @@ coding_asks = Table(
     Column("rule", String(64), nullable=False),
     Column("rule_what", String(255), nullable=False, server_default=""),
     Column("sources", Text, nullable=False, server_default="[]"),
+    # an outside-text refusal: the hosts its session read pages from (0051)
+    Column("hosts", Text, nullable=False, server_default="[]"),
     Column("status", String(16), nullable=False, server_default="asked"),
     Column("answered_ts", String(40), nullable=True),
     Column("answered_by", String(255), nullable=True),
@@ -1486,11 +1488,13 @@ class Store:
         return {"id": r.id, "node_id": r.node_id, "ts": r.ts, "tool": r.tool,
                 "args_hash": r.args_hash, "detail": r.detail, "rule": r.rule,
                 "rule_what": r.rule_what, "sources": json.loads(r.sources or "[]"),
+                "hosts": json.loads(r.hosts or "[]"),
                 "status": r.status, "answered_ts": r.answered_ts,
                 "answered_by": r.answered_by, "expires_ts": r.expires_ts}
 
     async def add_ask(self, node_id: str, ts: str, tool: str, args_hash: str, detail: str,
-                      rule: str, rule_what: str, sources: list[str]) -> tuple[int, bool]:
+                      rule: str, rule_what: str, sources: list[str],
+                      hosts: Sequence[str] = ()) -> tuple[int, bool]:
         """``(id, new)``: one ask per call while it waits — the same call
         refused again is the ask already open."""
         org = current_org_id()
@@ -1503,8 +1507,18 @@ class Store:
                 return int(open_.id), False
             res = await conn.execute(insert(coding_asks).values(
                 org_id=org, node_id=node_id, ts=ts, tool=tool, args_hash=args_hash,
-                detail=detail, rule=rule, rule_what=rule_what, sources=json.dumps(sources)))
+                detail=detail, rule=rule, rule_what=rule_what, sources=json.dumps(sources),
+                hosts=json.dumps(list(hosts))))
         return int(res.inserted_primary_key[0]), True
+
+    async def asks_since(self, since_ts: str, limit: int = 5000) -> list[dict[str, Any]]:
+        """Every ask since then, answered or not, newest first — what repeats
+        (suggestions.py)."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.ts > since_ts)
+                .order_by(coding_asks.c.id.desc()).limit(limit))).all()
+        return [self._ask_row(r) for r in rows]
 
     async def ask(self, ask_id: int) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:

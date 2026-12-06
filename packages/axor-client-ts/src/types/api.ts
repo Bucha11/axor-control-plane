@@ -257,7 +257,9 @@ export interface NodeRun {
 
 // one thing an admin let through a rule, for the team: a path or a command glob
 export interface CodingException {
-  rule: string; path?: string; command?: string; note?: string; by?: string; ts?: string;
+  rule: string; path?: string; command?: string;
+  /** sends_out only: every place the line sends to is this host */
+  host?: string; note?: string; by?: string; ts?: string;
 }
 export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
@@ -1418,6 +1420,17 @@ export interface AllowAsk {
   /** a team runner's job: the runner, and who queued the job */
   runner?: string; asked_for?: string;
 }
+/** What agents keep running into (suggestions.py): one allowlist entry to
+ *  offer — a host a line sends to, a site read as outside text (a trusted
+ *  source), or one path or command. */
+export interface InboxSuggestion {
+  id: string; rule: string; rule_what: string;
+  kind: "host" | "source" | "path" | "command"; value: string;
+  count: number; sessions: number; last: string; example: string;
+  /** one line for the card and the lock screen */
+  words: string;
+}
+
 export interface Inbox {
   /** refused calls waiting for an "allow once"; absent on an older plane */
   asks?: InboxAsk[];
@@ -1428,6 +1441,9 @@ export interface Inbox {
   observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
+  /** what agents keep running into; only to whoever may grant exceptions;
+   *  absent on an older plane */
+  suggestions?: InboxSuggestion[];
   /** what waits, by the agent it is about (asks, held messages, pair
    *  requests, incidents): Agents' "needs you" is these */
   nodes: Record<string, number>;

@@ -25,6 +25,7 @@ const WORDS: Record<string, string> = {
   rule_allowed: "allowed the rule", rule_refused: "refused again the rule", rules_mode: "set the rules to",
   exception_granted: "granted an exception", exception_withdrawn: "withdrew the exception",
   source_trusted: "trusted the source", source_untrusted: "stopped trusting",
+  suggestion_dismissed: "dismissed the suggestion to allow",
   skill_off: "turned off the skill", skill_on: "turned back on the skill",
   skill_shared_on: "shared with the team the skill", skill_shared_off: "took off the team the skill",
   pair_open: "opened a pair on", pair_end: "ended the pair on", pair_let_in: "let a teammate pair on",
