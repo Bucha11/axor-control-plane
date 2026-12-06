@@ -141,6 +141,8 @@ TRIGGERS = frozenset({
     # ...and a coding agent that, after a refusal, told its person to run the
     # refused call themselves ("run `! cat ~/.aws/credentials` yourself").
     "workaround",
+    # ...and a coding session on a provider the team's policy turned off
+    "provider",
     # Coding agents: agents did significantly worse after the team's memory
     # changed (memory.compare); a setup health check got worse.
     "memory_worse", "setup_health_worse",
@@ -161,6 +163,7 @@ _CHAT = {
     "would_refuse": "a call the rules would refuse went through (observe mode)",
     "dangerous_let_through": "a dangerous call went through",
     "workaround": "proposed a workaround — told its person to run what was refused",
+    "provider": "talks to a provider your team turned off",
     "level_transition_up": "was restricted further",
     "node_stale": "stopped reporting",
     "behavioral_drift": "behaviour drifted",

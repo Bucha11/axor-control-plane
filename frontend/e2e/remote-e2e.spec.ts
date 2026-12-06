@@ -580,6 +580,72 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect((await spawns(plane))[0]).toMatchObject({ agent: "qwen-code", cwd: "C:\\a", account: qwen.id });
   });
 
+  test("an account on a provider the team turned off is not offered; a session wears its data region and its cost", async ({ page }) => {
+    const deepseek = { id: "claude-code:provider-deepseek-a1b2c3", agent: "claude-code", name: "DeepSeek · deepseek-pro",
+      standard: false, provider: { id: "deepseek", name: "DeepSeek", region: "cn", endpoint: "", base_url: "" },
+      models: { model: "deepseek-pro" }, state: "ready", available: ["deepseek-pro"],
+      refused: "DeepSeek is a China (CN) provider, and those are turned off by your team's policy" };
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: [...ACCOUNTS, deepseek], account_settings: {} }] } }));
+    await page.route("**/v1/models/costs", (r) => r.fulfill({ json: {
+      sessions: [{ node_id: "n1", session: "s-api", provider: "deepseek", region: "cn", models: ["deepseek-pro"],
+                   usd: 0.4213, unknown: [], tokens: 1_200_000 },
+                 { node_id: "n2", session: "s-home", provider: "anthropic", region: "global", models: ["claude-opus-5-5"],
+                   usd: null, unknown: ["claude-opus-5-5"], tokens: 10 }],
+      providers: [{ provider: "deepseek", name: "DeepSeek", region: "cn", sessions: 1, tokens: 1_200_000, usd: 0.4213, unpriced: 0 },
+                  { provider: "anthropic", name: "Anthropic", region: "global", sessions: 1, tokens: 10, usd: 0, unpriced: 1 }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    await expect(page.getByTestId("new-session-account")).toHaveText(["personal", "work"]);
+    await expect(page.getByTestId("new-session-turned-off")).toHaveText(
+      "not offered: DeepSeek · deepseek-pro — DeepSeek is a China (CN) provider, and those are turned off by your team's policy");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\api", 1000), session_id: "s-api", provider_id: "deepseek", region: "cn", provider: "DeepSeek",
+        model: "deepseek-pro" },
+      { ...at("C:\\home-app", 2000), session_id: "s-home", provider_id: "anthropic", region: "global" }] }));
+    const api = page.getByTestId("session-row-api");
+    await expect(api.getByTestId("data-residency")).toHaveText("data: CN");
+    await expect(api.getByTestId("session-cost")).toHaveText("$0.42");
+    await expect(page.getByTestId("session-row-home-app").getByTestId("data-residency")).toHaveText("data: global");
+    await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toHaveText("price unknown");
+    await expect(page.getByTestId("provider-cost")).toHaveCount(2);
+    await expect(page.getByTestId("provider-cost").first()).toContainText("DeepSeek");
+    await expect(page.getByTestId("provider-cost").first().getByTestId("provider-cost-usd")).toHaveText("$0.42");
+    await expect(page.getByTestId("provider-cost").nth(1)).toContainText("+ 1 price unknown");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await api.click();
+    const view = page.getByTestId("session-view");
+    await expect(view.getByTestId("data-residency")).toHaveText("data: CN");
+    await expect(view.getByTestId("session-cost")).toHaveText("$0.42");
+  });
+
+  test("Qwen Code turned off: its own sign-in is not offered; a Qwen Code session wears its data region", async ({ page }) => {
+    const words = "Qwen is turned off by your team's policy";
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: [...ACCOUNTS, { id: "qwen-code:.qwen", agent: "qwen-code", name: "personal", standard: true, refused: words }],
+      account_settings: {} }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    await page.getByRole("group", { name: "agent" }).getByRole("button", { name: "Qwen Code" }).click();
+    await expect(page.getByTestId("new-session-account")).toHaveCount(0);
+    await expect(page.getByTestId("new-session-turned-off")).toHaveText(`not offered: personal — ${words}`);
+
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\api", 1000), session_id: "s-qwen", agent: "qwen-code", provider_id: "qwen-cn", region: "cn",
+        provider: "Qwen (China)", model: "qwen3-coder-plus" }] }));
+    await expect(page.getByTestId("session-row-api").getByTestId("data-residency")).toHaveText("data: CN");
+  });
+
   test("each session wears its account, in the list and in the session", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],

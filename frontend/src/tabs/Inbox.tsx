@@ -426,6 +426,7 @@ const KIND_WORDS: Record<string, string> = {
   made_up: "made something up", dangerous: "dangerous call", would_refuse: "would have been refused",
   refused: "refused by a rule", memory_worse: "worse after a memory change",
   workaround: "proposed a workaround",
+  provider: "talked to a provider your team turned off",
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {

@@ -751,13 +751,28 @@ async def list_machines(request: Request) -> dict:
     # a machine's repository paths, its accounts and its folders are for whoever
     # may queue work on it: its owner's, a team runner's for those who may use it;
     # its provider accounts (never a key) and the providers it can add, too
+    from axor_backend.routers.coding_api import OWN_SIGN_IN, providers_off, refusal_words
+
+    off = await providers_off(store)
+
+    def marked(a: dict[str, Any]) -> dict[str, Any]:
+        # an account on a provider the team turned off: the console offers it
+        # nowhere a session starts, and says why
+        if a.get("agent") not in OWN_SIGN_IN:
+            return a
+        p = a.get("provider") if isinstance(a.get("provider"), dict) else None
+        why = refusal_words(off, p["id"], p.get("region") or "", p.get("name") or "") if p \
+            else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
+        return {**a, "refused": why} if why else a
+
     out = []
     for m in machines:
         ok = usable(m)
         out.append({
             **{k: v for k, v in m.items() if k not in ("owner", "key_id")},
             "repos": m["repos"] if ok else [],
-            "accounts": [*(m["accounts"] or []), *await prov.as_accounts(store, m["machine_id"])]
+            "accounts": [marked(a) for a in [*(m["accounts"] or []),
+                                             *await prov.as_accounts(store, m["machine_id"])]]
             if ok else [],
             "account_settings": m["account_settings"] if ok else {},
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
@@ -823,10 +838,16 @@ async def queue_job(body: dict, request: Request) -> dict:
         known = {a["id"] for a in [*(machine.get("accounts") or []),
                                    *await as_accounts(store, machine_id)]
                  if a.get("state", "ready") == "ready"}
+        from axor_backend.routers.provider_accounts_api import account_refusal
+
         for name, n in spec["nodes"].items():
             if n.get("fallback_account") and n["fallback_account"] not in known:
                 raise HTTPException(400, f"node {name!r}: its fallback account is not one of "
                                          "this machine's")
+            # a provider the team's policy turned off: the tree does not start
+            if n.get("fallback_account") and (why := await account_refusal(
+                    store, machine_id, n["fallback_account"], "claude-code")):
+                raise HTTPException(403, f"node {name!r}'s fallback: {why}")
         if recipe is not None:
             from axor_backend.routers.recipes_api import recipe_label
 

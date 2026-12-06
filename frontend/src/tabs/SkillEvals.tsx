@@ -417,6 +417,12 @@ function EvalView({ evalId }: { evalId: string }) {
       <Headline task={e.overall} />
 
       <div style={label}>WITH THE SKILL AND WITHOUT IT — ALL TASKS</div>
+      {e.price === "catalog" && e.pricing && (
+        <div data-testid="skill-eval-priced" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6, overflowWrap: "anywhere" }}>
+          cost = its tokens × {e.pricing.model}&apos;s price on {e.pricing.provider}
+          {e.pricing.checked ? `, as its pricing page said on ${e.pricing.checked}` : ""} (cache writes priced as input)
+        </div>
+      )}
       <ArmTable t={e.overall} unknown={e.price === "unknown"} />
       {e.per_task.length > 1 && e.per_task.map((t) => <TaskFold key={t.task} t={t} unknown={e.price === "unknown"} />)}
 
