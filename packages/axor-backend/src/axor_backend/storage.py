@@ -428,6 +428,14 @@ node_profiles = Table(
     # what Claude Code really talks to when it is another provider's
     # ("DeepSeek · deepseek-flash", axor-wrap's sidecar); "" for Anthropic's
     Column("backend", String(100), nullable=False, server_default=""),
+    # the provider Claude Code talks to (axor-wrap's preset id, "anthropic",
+    # "custom"), its region (cn / global / local; "" unknown) — the session's
+    # data-residency label — the agent's own session id and its token usage
+    # per model, as its transcript says: priced from the catalog when shown
+    Column("provider", String(40), nullable=False, server_default=""),
+    Column("region", String(10), nullable=False, server_default=""),
+    Column("session", String(128), nullable=False, server_default=""),
+    Column("usage", _JSON, nullable=True),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -2519,7 +2527,8 @@ class Store:
     async def recent_workaround_lines(self, scan: int) -> list[tuple[str, dict[str, Any]]]:
         """The newest ``scan`` lines a coding agent's sidecar wrote when the
         agent handed its person a call just refused (an ``intent`` line,
-        ``role: "workaround"``), newest first — for Incidents."""
+        ``role: "workaround"``) or found its session on a provider the team
+        turned off (``role: "provider"``), newest first — for Incidents."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
                 select(events.c.run_id, events.c.line)
@@ -2530,7 +2539,7 @@ class Store:
         out = []
         for r in rows:
             line = r.line if isinstance(r.line, dict) else json.loads(r.line)
-            if (line.get("payload") or {}).get("role") == "workaround":
+            if (line.get("payload") or {}).get("role") in ("workaround", "provider"):
                 out.append((r.run_id, line))
         return out
 
@@ -3150,7 +3159,8 @@ class Store:
     async def put_node_profile(self, node_id: str, kind: str, agent: str,
                                developer: str, ts: str, repo: str = "",
                                repo_label: str = "", parent: str = "",
-                               test_bench: bool = False, backend: str = "") -> None:
+                               test_bench: bool = False, backend: str = "",
+                               provider: str = "", region: str = "") -> None:
         """First word wins: a node is what it said it was when it first
         reported, so a later profile cannot move it out of the fleet count.
         The repository is the exception — it is not metered, and a session
@@ -3160,7 +3170,7 @@ class Store:
         for attempt in (1, 2):
             try:
                 await self._put_node_profile(node_id, kind, agent, developer, ts, repo, repo_label,
-                                             parent, test_bench, backend)
+                                             parent, test_bench, backend, provider, region)
                 return
             except IntegrityError:
                 if attempt == 2:
@@ -3168,8 +3178,10 @@ class Store:
 
     async def _put_node_profile(self, node_id: str, kind: str, agent: str, developer: str,
                                 ts: str, repo: str, repo_label: str, parent: str = "",
-                                test_bench: bool = False, backend: str = "") -> None:
+                                test_bench: bool = False, backend: str = "",
+                                provider: str = "", region: str = "") -> None:
         org = current_org_id()
+        where = {"provider": provider, "region": region} if provider else {}
         async with self.engine.begin() as conn:
             held = (await conn.execute(select(node_profiles.c.node_id, node_profiles.c.repo,
                                               node_profiles.c.kind).where(
@@ -3181,16 +3193,17 @@ class Store:
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(kind=kind, agent=agent, developer=developer, first_ts=ts,
                          repo=repo, repo_label=repo_label, parent=parent, test_bench=test_bench,
-                         backend=backend))
+                         backend=backend, **where))
             elif held is None:
                 await conn.execute(node_profiles.insert().values(
                     org_id=org, node_id=node_id, kind=kind, agent=agent,
                     developer=developer, first_ts=ts, repo=repo, repo_label=repo_label,
-                    parent=parent, test_bench=test_bench, backend=backend))
+                    parent=parent, test_bench=test_bench, backend=backend, **where))
             else:
                 late = {"repo": repo, "repo_label": repo_label} if repo and not held.repo else {}
                 if backend:
                     late["backend"] = backend      # the session's own last word
+                late.update(where)
                 await conn.execute(update(node_profiles).where(
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(test_bench=test_bench, **late))
@@ -3221,8 +3234,24 @@ class Store:
                             "repo": r.repo, "repo_label": r.repo_label, "title": r.title,
                             **({"parent": r.parent} if r.parent else {}),
                             **({"test_bench": True} if r.test_bench else {}),
-                            **({"backend": r.backend} if r.backend else {})}
+                            **({"backend": r.backend} if r.backend else {}),
+                            **({"provider": r.provider, "region": r.region} if r.provider else {}),
+                            **({"session": r.session} if r.session else {}),
+                            **({"usage": r.usage} if r.usage else {})}
                 for r in rows}
+
+    async def set_node_usage(self, node_id: str, session: str, provider: str, region: str,
+                             usage: dict[str, Any]) -> bool:
+        """A coding session's usage so far (its last word wins), and the
+        provider it talks to. False when the node said no profile yet."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            done = await conn.execute(update(node_profiles).where(
+                node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
+                node_profiles.c.kind == "coding",
+            ).values(usage=usage, **({"session": session} if session else {}),
+                     **({"provider": provider, "region": region} if provider else {})))
+        return bool(done.rowcount)
 
     async def set_node_title(self, node_id: str, title: str) -> bool:
         """Name a session once: the first request said in it. False when it

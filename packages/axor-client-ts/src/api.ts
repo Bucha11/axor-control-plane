@@ -17,7 +17,7 @@ import type {
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
-  PushRegisterRequest, PushUpdateRequest, AllowAsk
+  PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -546,6 +546,16 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/demo/seed-team-skill", { method: "POST" }).then((r) => j<{ name: string }>(r)),
     // the team's rules for coding agents (an admin's decision)
     codingRules: () => af("/v1/coding/rules").then((r) => j<CodingRules>(r)),
+    // which providers Claude Code may talk to: all, until an admin turns one off
+    codingProviders: () => af("/v1/coding/providers").then((r) => j<CodingProviders>(r)),
+    setCodingProviders: (off: string[], regions_off: string[], version?: number) =>
+      af("/v1/coding/providers", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ off, regions_off, ...(version !== undefined ? { version } : {}) }),
+      }).then((r) => j<CodingProviders>(r)),
+    // the model catalog (prices per 1M tokens) and what coding sessions cost
+    modelCatalog: () => af("/v1/models/catalog").then((r) => j<ModelCatalog>(r)),
+    modelCosts: () => af("/v1/models/costs").then((r) => j<ModelCosts>(r)),
     // `version`: the one the screen read — a save from an older one is refused
     // with what changed since (409 "stale", QA-212)
     setCodingRules: (allow: string[], mode: "enforce" | "observe",

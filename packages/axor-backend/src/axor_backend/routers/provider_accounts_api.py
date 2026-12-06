@@ -190,6 +190,23 @@ async def as_accounts(store: Any, machine_id: str) -> list[dict[str, Any]]:  # n
     return out
 
 
+async def account_refusal(store: Any, machine_id: str, account: str | None,  # noqa: ANN401
+                          agent: str) -> str | None:
+    """Why the team's policy refuses a session of this account (a provider
+    account's provider, else Claude Code's own: Anthropic); None when it
+    allows it, or the agent is not Claude Code."""
+    from axor_backend.routers.coding_api import provider_refusal
+
+    if agent != "claude-code":
+        return None
+    rec = (((await _dict(store, ACCOUNTS)).get(machine_id) or {}).get(account or "")
+           if account else None)
+    if rec is None:
+        return await provider_refusal(store, "anthropic", "global", "Anthropic")
+    return await provider_refusal(store, rec["provider"], rec.get("region") or "",
+                                  rec.get("provider_name") or rec["provider"])
+
+
 # ── the console's side ───────────────────────────────────────────────────────
 
 async def _settings_machine(request: Request, machine_id: str) -> dict[str, Any]:

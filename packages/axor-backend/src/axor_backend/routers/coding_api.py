@@ -74,7 +74,11 @@ async def policy(request: Request, store: StoreDep) -> dict:
             **({"rules": {k: rules[k] for k in ("allow", "mode", "exceptions", "trusted_sources")}}
                if rules["set"] else {}),
             # an admin's brake: every coding agent of the team held at once
-            **({"brake": brake} if (brake := await _brake(store)) else {})}
+            **({"brake": brake} if (brake := await _brake(store)) else {}),
+            # providers / regions turned off: nothing starts there, and a
+            # session found talking to one is an incident
+            **({"providers": off} if (off := await providers_off(store))["off"]
+               or off["regions_off"] else {})}
 
 
 # ── the team's rules for coding agents ───────────────────────────────────────
@@ -563,6 +567,112 @@ async def team_bundle(name: str, store: StoreDep) -> dict:
     return {"name": name, "version": shared["live"]["version"], "files": shared["live"]["files"]}
 
 
+# ── the team's providers ─────────────────────────────────────────────────────
+# Which providers Claude Code may talk to (axor-wrap's presets — DeepSeek,
+# Kimi, … — Anthropic's own and a custom address): every one, until an admin
+# turns one off, or a whole region (CN). Enforced where a session starts — the
+# console offers no account on it, the plane refuses the spawn or the job, the
+# laptop refuses to start it — and where it runs: a session found talking to
+# one (started by hand in a terminal) is an incident.
+
+PROVIDERS = "coding_providers"
+REGIONS = {"cn": "China (CN)", "global": "global", "local": "local"}
+_PROVIDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+# what is always there to turn off, whatever the machines reported
+_ALWAYS = [{"id": "anthropic", "name": "Anthropic", "region": "global"},
+           {"id": "custom", "name": "Custom (Anthropic-compatible)", "region": ""}]
+
+
+async def providers_off(store: Any) -> dict:  # noqa: ANN401
+    value = await store.get_setting(PROVIDERS)
+    value = value if isinstance(value, dict) else {}
+    return {"off": sorted(value.get("off") or []),
+            "regions_off": sorted(value.get("regions_off") or [])}
+
+
+async def known_providers(store: Any) -> list[dict]:  # noqa: ANN401
+    """Every provider some machine of the workspace can start Claude Code
+    on (its heartbeat's table), Anthropic's own and a custom address."""
+    from axor_backend.routers.provider_accounts_api import PRESETS, _dict
+
+    seen: dict[str, dict] = {p["id"]: dict(p) for p in _ALWAYS}
+    for table in (await _dict(store, PRESETS)).values():
+        for p in table or []:
+            if p.get("id") and p["id"] not in seen:
+                seen[p["id"]] = {"id": p["id"], "name": p.get("name") or p["id"],
+                                 "region": p.get("region") or ""}
+    return list(seen.values())
+
+
+def refusal_words(off: dict, provider: str, region: str, name: str = "") -> str | None:
+    """Why the team refuses ``provider``, in words; None when it allows it —
+    the same words axor-wrap says (axor_wrap.remote.providers.refusal)."""
+    name = name or ("Anthropic" if provider == "anthropic" else provider)
+    if provider in off["off"]:
+        return f"{name} is turned off by your team's policy"
+    if region and region in off["regions_off"]:
+        return (f"{name} is a {REGIONS.get(region, region)} provider, and those are turned "
+                "off by your team's policy")
+    return None
+
+
+async def provider_refusal(store: Any, provider: str, region: str,  # noqa: ANN401
+                           name: str = "") -> str | None:
+    return refusal_words(await providers_off(store), provider, region, name)
+
+
+@router.get("/providers")
+async def get_providers(store: StoreDep) -> dict:
+    value = await store.get_setting(PROVIDERS)
+    value = value if isinstance(value, dict) else {}
+    return {**await providers_off(store), "providers": await known_providers(store),
+            "regions": [{"id": k, "name": v} for k, v in REGIONS.items()],
+            "by": value.get("by", ""), "ts": value.get("ts", ""),
+            "version": int(value.get("version") or 0)}
+
+
+@router.put("/providers")
+async def set_providers(body: dict, request: Request, store: StoreDep,
+                        principal: PrincipalDep) -> dict:
+    """``{"off": [provider ids], "regions_off": [regions], "version"}`` — an
+    owner or admin: where every developer's agent may send its code."""
+    from axor_backend import audit, permissions
+
+    permissions.require_admin(principal)
+    off, regions = body.get("off"), body.get("regions_off")
+    if not isinstance(off, list) or len(off) > 100 \
+            or not all(isinstance(x, str) and _PROVIDER.match(x) for x in off):
+        raise HTTPException(400, "off is a list of provider ids (deepseek, kimi-cn, anthropic, …)")
+    if not isinstance(regions, list) or not all(x in REGIONS for x in regions):
+        raise HTTPException(400, f"regions_off is a list of regions, from {sorted(REGIONS)}")
+    held = await store.get_setting(PROVIDERS)
+    held = held if isinstance(held, dict) else {}
+    version = int(held.get("version") or 0)
+    seen = body.get("version")
+    if seen is not None and (not isinstance(seen, int) or isinstance(seen, bool)):
+        raise HTTPException(400, "version is the providers' version as read (an integer)")
+    if seen is not None and seen != version:
+        who = f" ({held.get('by')})" if held.get("by") else ""
+        raise HTTPException(409, {"code": "stale", "version": version,
+                                  "detail": f"someone changed the providers since you opened "
+                                            f"this{who} — reload to see it; nothing was saved"})
+    before = await providers_off(store)
+    now_off, now_regions = sorted(set(off)), sorted(set(regions))
+    await store.set_setting(PROVIDERS, {"off": now_off, "regions_off": now_regions,
+                                        "by": _by(principal),
+                                        "ts": datetime.now(UTC).isoformat(),
+                                        "version": version + 1})
+    for x in sorted(set(now_off) - set(before["off"])):
+        await audit.record(store, request, "provider_off", x)
+    for x in sorted(set(before["off"]) - set(now_off)):
+        await audit.record(store, request, "provider_on", x)
+    for x in sorted(set(now_regions) - set(before["regions_off"])):
+        await audit.record(store, request, "provider_region_off", x)
+    for x in sorted(set(before["regions_off"]) - set(now_regions)):
+        await audit.record(store, request, "provider_region_on", x)
+    return await get_providers(store)
+
+
 # ── the team's brake ─────────────────────────────────────────────────────────
 
 BRAKE = "coding_brake"
@@ -638,6 +748,9 @@ async def policy_document(store: Any, seq: int) -> dict:  # noqa: ANN401
         "skills_team": [{"name": t["name"], "version": t["live"]["version"],
                          "sha256": bundle_digest(t["live"].get("files") or [])}
                         for t in await store.team_skills() if t["live"]],
+        # one turned back on widens: sidecars with operator keys keep what a
+        # signed policy turned off until this is signed
+        "providers": await providers_off(store),
     }
 
 

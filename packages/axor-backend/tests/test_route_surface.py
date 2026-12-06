@@ -168,6 +168,13 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("DELETE", "/v1/machine-accounts/{machine_id}/providers/{account_id}"): "operate",
     ("GET", "/v1/machines/{machine_id}/provider-accounts"): "read|ingest",
     ("POST", "/v1/machines/{machine_id}/provider-accounts/{account_id}/models"): "ingest",
+    # the model catalog and what coding sessions cost: reads; the team's
+    # providers turned off: the admin's (handler); what a session spent: its sidecar's
+    ("GET", "/v1/models/catalog"): "read",
+    ("GET", "/v1/models/costs"): "read",
+    ("GET", "/v1/coding/providers"): "read",
+    ("PUT", "/v1/coding/providers"): "operate",
+    ("POST", "/v1/plane/{node_id}/usage"): "ingest",
     # the team's runners: added, listed and removed by an owner or admin (the
     # handler checks the role)
     ("POST", "/v1/runners"): "operate",
