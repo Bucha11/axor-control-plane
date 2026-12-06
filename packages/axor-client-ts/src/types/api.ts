@@ -24,7 +24,8 @@ export interface RunSummary {
 }
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
-export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround";
+export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround"
+  | "provider";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -302,6 +303,11 @@ export interface NodeInfo {
     test_bench?: boolean;
     // a coding session on another provider: "DeepSeek · deepseek-flash"
     backend?: string;
+    // the provider it talks to and its region (data residency), "" unknown
+    provider?: string;
+    region?: Region | "";
+    // what it spent so far: the catalog's price × its usage; usd null = price unknown
+    cost?: SpentCost;
     // a team runner's job's session: the runner's, for the job — `developer`
     // then names no person (`runner:<machine>`)
     runner?: { host: string; job: string | null; asked_for: string };
@@ -781,8 +787,11 @@ export interface SkillEval {
   eval_id: string;
   created_ts: string;
   example?: boolean;
-  /** "unknown": its agent ran on another provider than Anthropic — no price is shown */
-  price?: "unknown";
+  /** "unknown": its agent ran on another provider and the catalog has no price for it —
+   *  no cost is shown; "catalog": its costs are the catalog's price × its tokens */
+  price?: "unknown" | "catalog";
+  /** the provider and model it ran on; with price "catalog", where the price was read */
+  pricing?: { provider: string; model: string; checked?: string; source?: string };
   agent: string;
   model: string;
   skills: string[];
@@ -1085,7 +1094,9 @@ export interface ProviderPreset {
   id: string; name: string; region: "global" | "cn" | "local";
   auth: "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY";
   /** where its Anthropic-compatible API is (a plan or region each); none: a custom one's own address */
-  endpoints: { id: string; label: string; base_url: string; models?: Partial<Record<ProviderSlot, string>> }[];
+  endpoints: { id: string; label: string; base_url: string; models?: Partial<Record<ProviderSlot, string>>;
+    /** its OpenAI-compatible address: an account on it starts Qwen Code too */
+    openai_base_url?: string }[];
   /** default model per slot */
   models: Partial<Record<ProviderSlot, string>>;
   /** its model ids, when the provider lists none */
@@ -1099,8 +1110,11 @@ export interface ProviderPreset {
   lists_models: boolean;
 }
 export interface MachineAccount {
-  id: string; agent: "claude-code" | "codex"; name: string;
-  /** the agent's own folder (~/.claude, ~/.codex): a session of it needs no override */
+  id: string; agent: RemoteAgent; name: string;
+  /** a provider account: every agent it starts (Claude Code; Qwen Code too where its
+   *  endpoint speaks OpenAI's API) */
+  agents?: RemoteAgent[];
+  /** the agent's own folder (~/.claude, ~/.codex, ~/.qwen): a session of it needs no override */
   standard: boolean;
   /** the skills in the account's own skills folder ($CLAUDE_CONFIG_DIR/skills, $CODEX_HOME/skills):
    *  every repository's sessions of that account get them */
@@ -1115,11 +1129,13 @@ export interface MachineAccount {
   available?: string[];
   source?: "provider" | "preset" | "";
   error?: string;
+  /** the team's policy turned its provider off: why, in words — no session starts on it */
+  refused?: string;
 }
 export interface MachineAccountSettings {
   accounts?: Record<string, { name?: string; color?: string }>;
   /** per agent, the account a new session starts with when no folder says otherwise */
-  defaults?: Partial<Record<"claude-code" | "codex", string>>;
+  defaults?: Partial<Record<RemoteAgent, string>>;
   /** a folder (and its subfolders) that starts its sessions with that account */
   folders?: { path: string; account: string }[];
 }
@@ -1135,10 +1151,10 @@ export interface SkillEvalSpec {
 
 /** an axor.tree.yaml as data: what axor-wrap's parse_tree takes */
 export interface TreeNodeSpec {
-  agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
+  agent: RemoteAgent; model?: string; count?: number; access?: "read" | "write";
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
   /** the other agent, when this one cannot work at all (quota, rate limit, login, not installed) */
-  fallback?: "claude-code" | "codex"; fallback_model?: string;
+  fallback?: RemoteAgent; fallback_model?: string;
   /** ...or Claude Code on another of the machine's accounts — a provider's (DeepSeek, Kimi, …) */
   fallback_account?: string;
 }
@@ -1168,7 +1184,7 @@ export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: numbe
 
 /** a skill of one of the machine's repositories, as it reported them */
 export type SkillJobKind = "skill_check" | "skill_try" | "skill_share";
-export interface SkillJobSpec { repo: string; skill: string; agent?: "claude-code" | "codex" }
+export interface SkillJobSpec { repo: string; skill: string; agent?: RemoteAgent }
 /** what a finished skill job found, as axor-wrap sends it: a check's report;
  *  a try's run; a share's version */
 export type SkillJobResult = Partial<SkillReport> & {
@@ -1208,7 +1224,7 @@ export interface MachineJob {
 }
 
 // ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
-export type RemoteAgent = "claude-code" | "codex";
+export type RemoteAgent = "claude-code" | "codex" | "qwen-code";
 /** done: the turn ended and nothing was asked; asks / permission: the agent asks its person. */
 export type RemoteStatus = "working" | "done" | "asks" | "permission" | "ended" | "unknown";
 
@@ -1228,6 +1244,10 @@ export interface RemoteSession {
   provider?: string;
   /** the model its transcript names (or its environment asked for) */
   model?: string;
+  /** the provider it talks to ("deepseek", "anthropic", "custom") and that
+   *  provider's region — its data-residency label; "" unknown */
+  provider_id?: string;
+  region?: Region | "";
   status: RemoteStatus;
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
@@ -1494,4 +1514,31 @@ export interface PushPayload {
   /** a `sessions` push: sealed `h2p` with the pair key of `machine_id`;
    *  inside `{title, body, url, tag}` */
   sealed?: { machine_id: string; to: string; n: number; nonce: string; ct: string };
+}
+
+/** Where a provider keeps the data sent to it: China, anywhere, this machine. */
+export type Region = "cn" | "global" | "local";
+export interface SpentCost { usd: number | null; unknown: string[]; tokens: number }
+
+/** The team's providers (GET /v1/coding/providers): everything is allowed until an admin turns it off. */
+export interface CodingProviders {
+  off: string[];
+  regions_off: Region[];
+  providers: { id: string; name: string; region: Region | "" }[];
+  regions: { id: Region; name: string }[];
+  by: string; ts: string; version: number;
+}
+
+/** One model's price, USD per 1M tokens, as the vendor's page said it on `checked`. */
+export interface ModelPrice {
+  input: number; output: number; cache_read?: number; cache_write?: number;
+  context?: number; checked?: string; source?: string; note?: string; unverified?: string;
+}
+export interface ModelCatalog {
+  providers: { id: string; name: string; region: Region | ""; models: { id: string; price: ModelPrice | null }[] }[];
+  checked: string; unit: string; openrouter_checked: string | null;
+}
+export interface ModelCosts {
+  sessions: ({ node_id: string; session: string; provider: string; region: Region | ""; models: string[] } & SpentCost)[];
+  providers: { provider: string; name: string; region: Region | ""; sessions: number; tokens: number; usd: number; unpriced: number }[];
 }

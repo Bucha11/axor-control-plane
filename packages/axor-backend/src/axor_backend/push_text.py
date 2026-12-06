@@ -20,7 +20,7 @@ QUOTE_MAX = 80
 TITLE_MAX = 80
 BODY_MAX = 200
 # the agent family a session's `agent` names
-FAMILY = {"claude-code": "Claude", "codex": "Codex"}
+FAMILY = {"claude-code": "Claude", "codex": "Codex", "qwen-code": "Qwen"}
 
 
 def cut(text: object, limit: int = QUOTE_MAX, *, middle: bool = False) -> str:
@@ -128,6 +128,8 @@ def alert(trigger: str, node_id: str, payload: dict[str, Any],
         body = f"{_call(p, 'call')} went through — {p.get('what') or 'a dangerous call'}"
     elif trigger == "workaround":
         body = f"proposed a workaround: told you to run {_call(p, 'refused')} after it was refused"
+    elif trigger == "provider":
+        body = str(p.get("reason") or "talks to a provider your team turned off")
     elif trigger == "evidence_run":
         body = _made_up(p)
     elif trigger == "node_stale":

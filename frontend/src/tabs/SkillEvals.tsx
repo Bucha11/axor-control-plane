@@ -22,7 +22,7 @@ import { useScopes } from "../team";
 import RoleNote from "../components/RoleNote";
 import { MachineLine, useMachinePick } from "../components/MachinePicker";
 import SetupOnLaptop from "../components/SetupOnLaptop";
-import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
+import { AGENT_LABEL, EVAL_AGENTS, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
 
 const label: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -178,7 +178,7 @@ function HowToRun() {
   // the skills of the repository picked, as the laptop reported them
   const skills = repo?.skills ?? [];
   const skill = skills.includes(skillPicked) ? skillPicked : skills[0] ?? "";
-  const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
+  const agents = EVAL_AGENTS
     .filter((a) => !machine?.agents.length || machine.agents.includes(a));
   const agent = agents.includes(agentPicked) ? agentPicked : agents[0] ?? "claude-code";
   const listed = !otherModel && MODELS[agent].includes(model);
@@ -417,6 +417,12 @@ function EvalView({ evalId }: { evalId: string }) {
       <Headline task={e.overall} />
 
       <div style={label}>WITH THE SKILL AND WITHOUT IT — ALL TASKS</div>
+      {e.price === "catalog" && e.pricing && (
+        <div data-testid="skill-eval-priced" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6, overflowWrap: "anywhere" }}>
+          cost = its tokens × {e.pricing.model}&apos;s price on {e.pricing.provider}
+          {e.pricing.checked ? `, as its pricing page said on ${e.pricing.checked}` : ""} (cache writes priced as input)
+        </div>
+      )}
       <ArmTable t={e.overall} unknown={e.price === "unknown"} />
       {e.per_task.length > 1 && e.per_task.map((t) => <TaskFold key={t.task} t={t} unknown={e.price === "unknown"} />)}
 

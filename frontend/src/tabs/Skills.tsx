@@ -298,7 +298,7 @@ function CheckReport({ report }: { report: SkillReport }) {
 
 function parseTry(nodeId: string): { agent: string; skill: string } {
   const [, agent = "", skill = ""] = nodeId.split(".");
-  return { agent: agent === "codex" ? "Codex" : "Claude Code", skill };
+  return { agent: agent === "codex" ? "Codex" : agent === "qwen-code" ? "Qwen Code" : "Claude Code", skill };
 }
 
 /** "see an example dry run": seeded, then opened in the list. */

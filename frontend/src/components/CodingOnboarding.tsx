@@ -21,15 +21,16 @@ import { PLANE_URL, SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetup
 import SetupOnLaptop, { useOnPhone } from "./SetupOnLaptop";
 import { useCanAdmin } from "../team";
 
-type Agent = "claude-code" | "codex";
+type Agent = "claude-code" | "codex" | "qwen-code";
 const AGENTS: { id: Agent; label: string; note: string }[] = [
   { id: "claude-code", label: "Claude Code", note: "its hooks are added for you — nothing else to do" },
   { id: "codex", label: "Codex", note: "its hooks are added for you — the first time, type /hooks in Codex and approve them" },
+  { id: "qwen-code", label: "Qwen Code", note: "its hooks are added for you (~/.qwen/settings.json) — Axor's rules are checked by them; Qwen Code's own sandbox and approval modes are its own" },
 ];
 
 
 export function isCodingSession(nodeId: string): boolean {
-  return nodeId.startsWith("claude-code-") || nodeId.startsWith("codex-");
+  return nodeId.startsWith("claude-code-") || nodeId.startsWith("codex-") || nodeId.startsWith("qwen-code-");
 }
 
 /** The coding example (Home → Explore example coding agents) and nothing of a

@@ -15,7 +15,7 @@ import ProviderAccounts from "./ProviderAccounts";
 import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 
-const AGENT_WORDS: Record<RemoteAgent, string> = { "claude-code": "CLAUDE CODE", codex: "CODEX" };
+const AGENT_WORDS: Record<RemoteAgent, string> = { "claude-code": "CLAUDE CODE", codex: "CODEX", "qwen-code": "QWEN CODE" };
 
 export default function MachineAccounts() {
   const q = useQuery({
@@ -67,7 +67,7 @@ export function MachineCard({ machine }: { machine: Machine }) {
   // the card as it would be once saved: names, colours, defaults from the draft
   const shown: Machine = { ...machine, account_settings: draft };
 
-  const agents = (["claude-code", "codex"] as RemoteAgent[]).filter((a) => accountsOf(machine, a).length > 0);
+  const agents = (["claude-code", "codex", "qwen-code"] as RemoteAgent[]).filter((a) => accountsOf(machine, a).length > 0);
   const setAccount = (id: string, patch: { name?: string; color?: string }) =>
     setDraft((d) => ({ ...d, accounts: { ...d.accounts, [id]: { ...d.accounts[id], ...patch } } }));
   const setDefault = (agent: RemoteAgent, id: string) =>

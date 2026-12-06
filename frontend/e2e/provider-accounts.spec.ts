@@ -87,6 +87,10 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         accounts: [{ id: "claude-code:.claude", agent: "claude-code", name: "personal", standard: true }, ...accounts] });
       await signedIn(page);
       await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [machine()] } }));
+      // the plane's model catalog: each model's price beside it, "price unknown" when it has none
+      await page.route("**/v1/models/catalog", (r) => r.fulfill({ json: { checked: "2026-12-06", unit: "USD per 1M tokens",
+        openrouter_checked: null, providers: [{ id: "deepseek", name: "DeepSeek", region: "cn", models: [
+          { id: "deepseek-flash", price: { input: 0.27, output: 1.1 } }, { id: "deepseek-pro", price: null }] }] } }));
       await page.route(`**/v1/machine-accounts/${M}/providers`, async (r) => {
         const body = r.request().postData() ?? "";
         posted.push(body);
@@ -142,7 +146,8 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       accounts = [{ ...accounts[0], available: ["deepseek-flash", "deepseek-flash[1m]", "deepseek-pro"], source: "provider" }];
       const main = page.getByTestId("provider-slot-model");
       await expect(main).toBeVisible({ timeout: 10_000 });
-      await expect(main.locator("option")).toHaveText(["deepseek-flash", "deepseek-flash[1m]", "deepseek-pro"]);
+      await expect(main.locator("option")).toHaveText(["deepseek-flash · $0.27 in / $1.1 out per 1M",
+        "deepseek-flash[1m] · $0.27 in / $1.1 out per 1M", "deepseek-pro · price unknown"]);
       // the preset's defaults where the list has them
       await expect(main).toHaveValue("deepseek-flash[1m]");
       await expect(page.getByTestId("provider-slot-haiku")).toHaveValue("deepseek-flash");

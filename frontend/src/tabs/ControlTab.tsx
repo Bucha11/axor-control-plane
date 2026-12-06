@@ -19,6 +19,7 @@ import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
 import { C, MONO, btn } from "../theme";
+import { RegionBadge, costWords } from "../components/Residency";
 import Coach from "../components/Coach";
 import { incidentWhat, useExamplesAsked } from "./Evidence";
 import Tooltip from "../components/Tooltip";
@@ -1245,6 +1246,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             {node.profile?.kind === "coding"
               ? <>{FAMILY_LABEL[node.profile.agent] ?? (node.profile.agent || "coding agent")} session
                   {node.profile.backend ? <> on <span data-testid="agent-backend" style={{ color: C.text }}>{node.profile.backend}</span></> : null}
+                  {node.profile.provider ? <> <RegionBadge region={node.profile.region} /></> : null}
+                  {node.profile.cost ? <> · <span data-testid="agent-cost" style={{ color: node.profile.cost.usd === null ? C.amber : C.text }}>
+                    {costWords(node.profile.cost)}</span></> : null}
                   {node.profile.runner
                     ? <> · team runner <span style={{ color: C.text }}>{node.profile.runner.host}</span>
                         {node.profile.runner.asked_for ? <> · job for <span style={{ color: C.text }}>{node.profile.runner.asked_for}</span></> : null}</>
@@ -2193,9 +2197,10 @@ function LockChip({ reasons }: { reasons: LockReason[] }) {
   );
 }
 
-const FAMILY_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+const FAMILY_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
 const familyOf = (nodeId: string) =>
-  nodeId.startsWith("claude-code-") ? "claude-code" : nodeId.startsWith("codex-") ? "codex" : null;
+  nodeId.startsWith("claude-code-") ? "claude-code" : nodeId.startsWith("codex-") ? "codex"
+    : nodeId.startsWith("qwen-code-") ? "qwen-code" : null;
 
 /** The panel of a session past the free plan: why, what still holds, what
  * unlocks it — and, for a second agent family, keeping this one instead.
@@ -2319,8 +2324,8 @@ function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, l
   // what they are doing: "needs you" is said by the incidents beside it
   const doing = st.includes("running") ? "running" : primary(st.filter((x) => x !== "needs_you"));
   const sum = (k: "runs" | "calls" | "tainted" | "denied") => rows.reduce((a, r) => a + (r?.[k] ?? 0), 0);
-  const agents = [...new Set(sessions.map((s) => s.profile?.agent || (s.node_id.startsWith("codex-") ? "codex" : "claude-code")))]
-    .map((a) => (a === "codex" ? "Codex" : "Claude Code")).join(" + ");
+  const agents = [...new Set(sessions.map((s) => s.profile?.agent || familyOf(s.node_id) || "claude-code"))]
+    .map((a) => FAMILY_LABEL[a] ?? "Claude Code").join(" + ");
   const running = rows.filter((r) => r?.active_run).length;
   const last = rows.map((r) => r?.last_ts ?? "").concat(sessions.map((s) => s.reported?.updated_ts ?? "")).sort().pop();
   const tainted = sum("tainted");

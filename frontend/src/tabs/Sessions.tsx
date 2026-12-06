@@ -33,6 +33,7 @@ import {
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
+import { ProviderCosts, RegionBadge, costWords, useSessionCosts } from "../components/Residency";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
@@ -61,7 +62,13 @@ export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   unknown: { label: "unknown", color: C.dim },
 };
 
-export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
+export const AGENT_LABEL: Record<RemoteAgent, string> = {
+  "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
+};
+// what Axor holds a Qwen Code session to, and what it does not, in one line
+export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse hooks (same as Claude Code). " +
+  "Not covered: Qwen Code's own sandbox and approval modes; a session started in YOLO mode skips Qwen's prompts " +
+  "but not Axor's rules.";
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
@@ -884,6 +891,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </div>
         </div>
       ))}
+      <ProviderCosts />
     </div>
   );
 }
@@ -962,6 +970,7 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
 function SessionRow({ s, offline, active, onOpen, account, paused }: {
   s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
 }) {
+  const cost = useSessionCosts().get(s.session_id);
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
       style={{
@@ -983,6 +992,9 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
         <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(s)}</span>
+        {(s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined && <RegionBadge region={s.region} />}
+        {cost && <span data-testid="session-cost" style={{ fontFamily: MONO, fontSize: 11,
+          color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span>}
         {account && <AccountBadge account={account} />}
         {!(account && s.profile === IMPLICIT_PROFILE) && <ProfileChip s={s} />}
         {s.last_tool && (
@@ -1007,6 +1019,17 @@ const KEYS: { label: string; keys: RemoteKey[]; title: string }[] = [
   { label: "3", keys: ["3"], title: "3" },
   { label: "Ctrl‑C", keys: ["ctrl_c"], title: "Ctrl-C" },
 ];
+
+function SessionCost({ id }: { id: string }) {
+  const cost = useSessionCosts().get(id);
+  if (!cost) return null;
+  return (
+    <span data-testid="session-cost" title={`${cost.tokens.toLocaleString()} tokens`}
+      style={{ fontFamily: MONO, fontSize: 11, color: cost.usd === null ? C.amber : C.mut }}>
+      {costWords(cost)}
+    </span>
+  );
+}
 
 function SessionView({ machineId, host, session, events, screen, state, error, retry, send, narrow, access }: {
   machineId: string; host: RemoteHost | undefined; session: RemoteSession | null;
@@ -1142,6 +1165,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
           <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(session)}</span>
+          {(session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined && <RegionBadge region={session.region} />}
+          <SessionCost id={session.session_id} />
           {account && <AccountBadge account={account} />}
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
@@ -1392,8 +1417,10 @@ function NewSession({ hosts, send, access }: {
   const folderWrong = where === null ? "pick a folder"
     : where === NEW_FOLDER ? folderNameProblem(folderName) : null;
   // the machine's accounts of this agent: the folder's (Settings → machines), else the default
-  const accounts = accountsOf(machine, agent);
-  const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where);
+  // (never one on a provider the team's policy turned off: said below instead)
+  const accounts = accountsOf(machine, agent, true);
+  const turnedOff = accountsOf(machine, agent).filter((a) => a.refused);
+  const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where, true);
   const account = accounts.find((a) => a.id === accountPick) ?? ruled.account;
   // one terminal is no choice
   const terminals = chosen?.terminals ?? [];
@@ -1435,12 +1462,17 @@ function NewSession({ hosts, send, access }: {
           <div style={row}>
             <span style={label}>AGENT</span>
             <div className="flex gap-1.5" role="group" aria-label="agent">
-              {(["claude-code", "codex"] as RemoteAgent[]).map((a) => (
+              {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
                 <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
                   {AGENT_LABEL[a]}
                 </button>
               ))}
             </div>
+            {agent === "qwen-code" && (
+              <span data-testid="new-session-qwen-rules" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5 }}>
+                {QWEN_RULES}
+              </span>
+            )}
           </div>
           <div style={row}>
             <span style={label}>WHERE</span>
@@ -1517,6 +1549,12 @@ function NewSession({ hosts, send, access }: {
                   settings
                 </button>
               </span>
+            </div>
+          )}
+          {turnedOff.length > 0 && (
+            <div data-testid="new-session-turned-off" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+              lineHeight: 1.6, marginTop: -6, marginBottom: 12, overflowWrap: "anywhere" }}>
+              {turnedOff.map((a) => <div key={a.id}>not offered: {a.label} — {a.refused}</div>)}
             </div>
           )}
           {terminals.length > 1 && (

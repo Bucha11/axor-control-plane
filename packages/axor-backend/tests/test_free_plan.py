@@ -67,7 +67,7 @@ async def test_free_plan_keeps_three_developers_and_one_agent_family(app_client)
     r = await _pause(c, "codex-a3")
     assert r.status_code == 402
     assert r.json()["detail"]["error"] == "plan_required"
-    assert "mixing Claude Code and Codex" in r.json()["detail"]["detail"]
+    assert "mixing Claude Code, Codex and Qwen Code" in r.json()["detail"]["detail"]
 
 
 async def test_a_tree_mixing_agent_families_is_locked_on_the_free_plan(app_client) -> None:  # noqa: ANN001

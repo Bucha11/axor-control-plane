@@ -1,5 +1,6 @@
 // A machine's agent accounts (axor_wrap.remote.accounts: each Claude Code
-// config folder, each Codex home) and what its owner set for them in
+// config folder, each Codex home, each Qwen Code home; a provider account may
+// start more than one agent — `agents`) and what its owner set for them in
 // Settings → machines: names, colours, the default account per agent, and the
 // folders that start their sessions with another one. New session preselects
 // from these; the session list shows each session's account.
@@ -61,28 +62,31 @@ export const ACCOUNT_COLORS = ["#7fa8cc", "#f59e0b", "#a78bfa", "#34d399", "#f47
 
 export interface Account extends MachineAccount { label: string; color: string }
 
-/** The machine's accounts (of one agent), with the names and colours set for them. */
-export function accountsOf(m: Machine | undefined, agent?: RemoteAgent): Account[] {
+/** The machine's accounts (of one agent), with the names and colours set for them.
+ *  `startable`: only those a session may start with now — not one on a provider
+ *  the team's policy turned off (`refused`). */
+export function accountsOf(m: Machine | undefined, agent?: RemoteAgent, startable = false): Account[] {
   const set = m?.account_settings?.accounts ?? {};
   // a provider account waiting for its models is not one a session can start with yet
   return (m?.accounts ?? []).map((a, i) => ({
     ...a, label: set[a.id]?.name || a.name, color: set[a.id]?.color || ACCOUNT_COLORS[i % ACCOUNT_COLORS.length],
-  })).filter((a) => (!agent || a.agent === agent) && (!a.provider || a.state === "ready"));
+  })).filter((a) => (!agent || a.agent === agent || !!a.agents?.includes(agent))
+    && (!a.provider || a.state === "ready") && !(startable && a.refused));
 }
 
 /** The account a new session of this agent starts with when no folder says otherwise. */
-export function defaultAccount(m: Machine | undefined, agent: RemoteAgent): Account | undefined {
-  const list = accountsOf(m, agent);
+export function defaultAccount(m: Machine | undefined, agent: RemoteAgent, startable = false): Account | undefined {
+  const list = accountsOf(m, agent, startable);
   const chosen = m?.account_settings?.defaults?.[agent];
   return list.find((a) => a.id === chosen) ?? list.find((a) => a.standard) ?? list[0];
 }
 
 /** Which account a new session in `cwd` starts with, and why, in words:
  *  the closest folder given to an account, else the default. */
-export function accountFor(m: Machine | undefined, agent: RemoteAgent, cwd: string | null):
+export function accountFor(m: Machine | undefined, agent: RemoteAgent, cwd: string | null, startable = false):
   { account: Account | undefined; why: string } {
-  const list = accountsOf(m, agent);
-  const fallback = defaultAccount(m, agent);
+  const list = accountsOf(m, agent, startable);
+  const fallback = defaultAccount(m, agent, startable);
   const rule = (m?.account_settings?.folders ?? [])
     .filter((f) => cwd && under(cwd, f.path) && list.some((a) => a.id === f.account))
     .sort((a, b) => folderKey(b.path).length - folderKey(a.path).length)[0];
