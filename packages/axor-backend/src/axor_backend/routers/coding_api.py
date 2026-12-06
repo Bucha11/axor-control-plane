@@ -701,6 +701,12 @@ async def known_providers(store: Any) -> list[dict]:  # noqa: ANN401
     return list(seen.values())
 
 
+# the provider an agent's own sign-in talks to (no provider account): Claude
+# Code's is Anthropic; Qwen Code's is Qwen (axor-wrap's preset "qwen", global)
+OWN_SIGN_IN = {"claude-code": ("anthropic", "global", "Anthropic"),
+               "qwen-code": ("qwen", "global", "Qwen")}
+
+
 def refusal_words(off: dict, provider: str, region: str, name: str = "") -> str | None:
     """Why the team refuses ``provider``, in words; None when it allows it —
     the same words axor-wrap says (axor_wrap.remote.providers.refusal)."""

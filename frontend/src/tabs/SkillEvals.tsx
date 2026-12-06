@@ -22,7 +22,7 @@ import { useScopes } from "../team";
 import RoleNote from "../components/RoleNote";
 import { MachineLine, useMachinePick } from "../components/MachinePicker";
 import SetupOnLaptop from "../components/SetupOnLaptop";
-import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
+import { AGENT_LABEL, EVAL_AGENTS, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
 
 const label: React.CSSProperties = {
   fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -178,7 +178,7 @@ function HowToRun() {
   // the skills of the repository picked, as the laptop reported them
   const skills = repo?.skills ?? [];
   const skill = skills.includes(skillPicked) ? skillPicked : skills[0] ?? "";
-  const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
+  const agents = EVAL_AGENTS
     .filter((a) => !machine?.agents.length || machine.agents.includes(a));
   const agent = agents.includes(agentPicked) ? agentPicked : agents[0] ?? "claude-code";
   const listed = !otherModel && MODELS[agent].includes(model);

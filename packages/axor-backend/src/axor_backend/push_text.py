@@ -20,7 +20,7 @@ QUOTE_MAX = 80
 TITLE_MAX = 80
 BODY_MAX = 200
 # the agent family a session's `agent` names
-FAMILY = {"claude-code": "Claude", "codex": "Codex"}
+FAMILY = {"claude-code": "Claude", "codex": "Codex", "qwen-code": "Qwen"}
 
 
 def cut(text: object, limit: int = QUOTE_MAX, *, middle: bool = False) -> str:

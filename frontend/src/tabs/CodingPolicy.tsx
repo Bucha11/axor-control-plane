@@ -347,7 +347,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
   );
 }
 
-/** Where every developer's Claude Code may send its code: each provider its
+/** Where every developer's Claude Code and Qwen Code may send its code: each provider its
  *  machines can start (DeepSeek, Kimi, …), Anthropic's own and a custom
  *  address — all allowed until an admin turns one off, or a whole region. */
 function Providers({ canEdit }: { canEdit: boolean }) {
@@ -393,7 +393,7 @@ function Providers({ canEdit }: { canEdit: boolean }) {
     <div data-testid="policy-providers">
       <h2 style={head}>Providers</h2>
       <div style={sub}>
-        Where every developer's Claude Code may send its code. Everything is allowed until you turn it off:
+        Where every developer's Claude Code and Qwen Code may send its code (Qwen Code's own sign-in is Qwen). Everything is allowed until you turn it off:
         a provider turned off is not offered in New session or as a tree's fallback, a session or job on it
         does not start, and a session someone starts on it by hand becomes an incident.
       </div>

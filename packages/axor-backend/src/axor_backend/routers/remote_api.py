@@ -46,7 +46,7 @@ MAX_SEALED = 1_500_000           # base64 of a sealed frame: a screen, a long ch
 MAX_DEVICES = 20
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
                   "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
-AGENTS = ("claude-code", "codex")
+AGENTS = ("claude-code", "codex", "qwen-code")
 # done: a turn ended, nothing asked; asks / permission: the agent asks its person
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
 ROLES = ("user", "assistant", "tool", "tool_result")

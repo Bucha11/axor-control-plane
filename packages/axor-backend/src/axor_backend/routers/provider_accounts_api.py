@@ -99,9 +99,12 @@ def presets(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartb
                                                                           list) else []:
             url = _url(e.get("base_url")) if isinstance(e, dict) else None
             if url and isinstance(e.get("id"), str) and _PRESET_ID.match(e["id"]):
+                openai = _url(e.get("openai_base_url"))
                 endpoints.append({"id": e["id"], "label": str(e.get("label") or "")[:40],
                                   "base_url": url,
-                                  **({"models": _models(e["models"])} if e.get("models") else {})})
+                                  **({"models": _models(e["models"])} if e.get("models") else {}),
+                                  # its OpenAI-compatible address: Qwen Code starts on it too
+                                  **({"openai_base_url": openai} if openai else {})})
         if not endpoints and p["id"] != "custom":
             continue
         docs = p.get("docs") if isinstance(p.get("docs"), str) \
@@ -176,9 +179,16 @@ async def as_accounts(store: Any, machine_id: str) -> list[dict[str, Any]]:  # n
     """The machine's provider accounts as agent accounts (machines_api), for
     the console: what it is, its models and its state — never the key."""
     mine = (await _dict(store, ACCOUNTS)).get(machine_id) or {}
+    table = {p["id"]: p for p in await machine_presets(store, machine_id)} if mine else {}
     out = []
     for aid, rec in sorted(mine.items(), key=lambda kv: kv[1].get("ts") or ""):
-        out.append({"id": aid, "agent": "claude-code", "name": label(rec), "standard": False,
+        # an endpoint that also speaks OpenAI's API starts Qwen Code with the same key
+        endpoint = next((e for e in (table.get(rec["provider"]) or {}).get("endpoints") or []
+                         if e["id"] == rec.get("endpoint")), {})
+        agents = ["claude-code", "qwen-code"] if endpoint.get("openai_base_url") \
+            else ["claude-code"]
+        out.append({"id": aid, "agent": "claude-code", "agents": agents, "name": label(rec),
+                    "standard": False,
                     "skills": [],
                     "provider": {"id": rec["provider"], "name": rec["provider_name"],
                                  "region": rec.get("region") or "global",
@@ -193,16 +203,17 @@ async def as_accounts(store: Any, machine_id: str) -> list[dict[str, Any]]:  # n
 async def account_refusal(store: Any, machine_id: str, account: str | None,  # noqa: ANN401
                           agent: str) -> str | None:
     """Why the team's policy refuses a session of this account (a provider
-    account's provider, else Claude Code's own: Anthropic); None when it
-    allows it, or the agent is not Claude Code."""
-    from axor_backend.routers.coding_api import provider_refusal
+    account's provider, else the agent's own sign-in: Claude Code's is
+    Anthropic, Qwen Code's Qwen); None when it allows it, or the agent is
+    Codex (not a provider here)."""
+    from axor_backend.routers.coding_api import OWN_SIGN_IN, provider_refusal
 
-    if agent != "claude-code":
+    if agent not in OWN_SIGN_IN:
         return None
     rec = (((await _dict(store, ACCOUNTS)).get(machine_id) or {}).get(account or "")
            if account else None)
     if rec is None:
-        return await provider_refusal(store, "anthropic", "global", "Anthropic")
+        return await provider_refusal(store, *OWN_SIGN_IN[agent])
     return await provider_refusal(store, rec["provider"], rec.get("region") or "",
                                   rec.get("provider_name") or rec["provider"])
 

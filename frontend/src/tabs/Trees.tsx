@@ -207,7 +207,7 @@ function TreeControls({ treeRun, version, paused, stopping }: {
 }
 
 const OUT_LABEL: Record<string, string> = { plan: "writes a plan", findings: "reports findings", text: "does the work" };
-const FAMILY: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+const FAMILY: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
 
 /** The example tree, told as a story: the task, who did what, and the two
  * things the governance caught — each a link to its row below. */

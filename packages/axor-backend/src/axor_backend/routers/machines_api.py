@@ -89,7 +89,9 @@ ONLINE_SECONDS = 60
 # a running job's lease; the worker extends it every minute, mid-run included
 LEASE_SECONDS = 300
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-AGENTS = ("claude-code", "codex")
+AGENTS = ("claude-code", "codex", "qwen-code")
+# the agents axor-eval runs (skill evals, context health): not Qwen Code yet
+EVAL_AGENTS = ("claude-code", "codex")
 MAX_TRIALS = 50
 MAX_TASKS = 20
 MAX_SKILLS = 10
@@ -112,7 +114,7 @@ MAX_PATH = 400
 MAX_ACCOUNTS = 20
 MAX_ACCOUNT_NAME = 40
 MAX_ACCOUNT_FOLDERS = 100
-_ACCOUNT = re.compile(r"^(claude-code|codex):[A-Za-z0-9._-]{1,60}$")
+_ACCOUNT = re.compile(r"^(claude-code|codex|qwen-code):[A-Za-z0-9._-]{1,60}$")
 # a skill job's result, as stored with the job
 MAX_RESULT = 256_000
 _SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
@@ -233,8 +235,8 @@ def _skill_eval_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # n
     if not isinstance(trials, int) or isinstance(trials, bool) or not 1 <= trials <= MAX_TRIALS:
         raise HTTPException(400, f"trials must be 1 to {MAX_TRIALS}")
     agent = spec.get("agent", "claude-code")
-    if agent not in AGENTS:
-        raise HTTPException(400, f"agent must be one of {', '.join(AGENTS)}")
+    if agent not in EVAL_AGENTS:
+        raise HTTPException(400, f"agent must be one of {', '.join(EVAL_AGENTS)}")
     out: dict[str, Any] = {
         "skills": [_text(s, "a skill") for s in skills],
         "repo": (_repo(spec, machine, required=False) or {"path": "."})["path"],
@@ -450,7 +452,8 @@ def account_settings(body: Any, machine: dict[str, Any]) -> dict[str, Any]:  # n
     defaults: dict[str, str] = {}
     for agent, aid in (body.get("defaults") or {}).items() \
             if isinstance(body.get("defaults"), dict) else ():
-        if agent not in AGENTS or aid not in known or known[aid]["agent"] != agent:
+        if agent not in AGENTS or aid not in known \
+                or agent not in (known[aid].get("agents") or [known[aid]["agent"]]):
             raise HTTPException(400, "a default is one of that agent's accounts")
         defaults[agent] = aid
     folders: list[dict[str, str]] = []
@@ -481,10 +484,10 @@ def _repo(spec: dict, machine: dict[str, Any], *, required: bool = True) -> dict
     raise HTTPException(400, "repo must be one of the repositories that machine reported")
 
 
-def _agent(spec: dict) -> str:
+def _agent(spec: dict, agents: tuple[str, ...] = AGENTS) -> str:
     agent = spec.get("agent", "claude-code")
-    if agent not in AGENTS:
-        raise HTTPException(400, f"agent must be one of {', '.join(AGENTS)}")
+    if agent not in agents:
+        raise HTTPException(400, f"agent must be one of {', '.join(agents)}")
     return str(agent)
 
 
@@ -502,7 +505,7 @@ def _setup_health_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  #
     repositories (none: the one its worker runs in)."""
     spec = _keys(spec, {"agent", "trials", "repo"},
                  "a health check has an agent, trials and a repo")
-    agent = _agent(spec)
+    agent = _agent(spec, EVAL_AGENTS)
     trials = spec.get("trials", 3)
     if not isinstance(trials, int) or isinstance(trials, bool) \
             or not 1 <= trials <= MAX_HEALTH_TRIALS:
@@ -748,18 +751,18 @@ async def list_machines(request: Request) -> dict:
     # a machine's repository paths, its accounts and its folders are for whoever
     # may queue work on it: its owner's, a team runner's for those who may use it;
     # its provider accounts (never a key) and the providers it can add, too
-    from axor_backend.routers.coding_api import providers_off, refusal_words
+    from axor_backend.routers.coding_api import OWN_SIGN_IN, providers_off, refusal_words
 
     off = await providers_off(store)
 
     def marked(a: dict[str, Any]) -> dict[str, Any]:
         # an account on a provider the team turned off: the console offers it
         # nowhere a session starts, and says why
-        if a.get("agent") != "claude-code":
+        if a.get("agent") not in OWN_SIGN_IN:
             return a
         p = a.get("provider") if isinstance(a.get("provider"), dict) else None
         why = refusal_words(off, p["id"], p.get("region") or "", p.get("name") or "") if p \
-            else refusal_words(off, "anthropic", "global", "Anthropic")
+            else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
         return {**a, "refused": why} if why else a
 
     out = []

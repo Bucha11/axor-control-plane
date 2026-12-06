@@ -1,5 +1,6 @@
 // A machine's agent accounts (axor_wrap.remote.accounts: each Claude Code
-// config folder, each Codex home) and what its owner set for them in
+// config folder, each Codex home, each Qwen Code home; a provider account may
+// start more than one agent — `agents`) and what its owner set for them in
 // Settings → machines: names, colours, the default account per agent, and the
 // folders that start their sessions with another one. New session preselects
 // from these; the session list shows each session's account.
@@ -69,8 +70,8 @@ export function accountsOf(m: Machine | undefined, agent?: RemoteAgent, startabl
   // a provider account waiting for its models is not one a session can start with yet
   return (m?.accounts ?? []).map((a, i) => ({
     ...a, label: set[a.id]?.name || a.name, color: set[a.id]?.color || ACCOUNT_COLORS[i % ACCOUNT_COLORS.length],
-  })).filter((a) => (!agent || a.agent === agent) && (!a.provider || a.state === "ready")
-    && !(startable && a.refused));
+  })).filter((a) => (!agent || a.agent === agent || !!a.agents?.includes(agent))
+    && (!a.provider || a.state === "ready") && !(startable && a.refused));
 }
 
 /** The account a new session of this agent starts with when no folder says otherwise. */
