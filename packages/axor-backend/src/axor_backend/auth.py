@@ -161,6 +161,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # A node saying what it is (production agent / coding session / tree run):
     # out-dial, about itself, on its own credential — like telemetry.
     ("/v1/plane/", "/profile", "ingest"),
+    # ...and, a coding session, what it spent so far (priced from the catalog)
+    ("/v1/plane/", "/usage", "ingest"),
     # ...and, a coding session, what it was asked first: its title
     ("/v1/plane/", "/title", "ingest"),
     # ...and, a proxy, which of its tools' new addresses wait for a signature

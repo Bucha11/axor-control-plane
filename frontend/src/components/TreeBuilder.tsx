@@ -413,7 +413,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       {customize && rows && (
         <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
           <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs ?? []))}
-            providers={accountsOf(machine, "claude-code").filter((a) => a.provider)} />
+            providers={accountsOf(machine, "claude-code", true).filter((a) => a.provider)} />
           <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 10 }}>
             <input data-testid="tree-save-name" value={saveName} placeholder="name it for your team" aria-label="recipe name"
               onChange={(e) => setSaveName(e.target.value)} style={{ ...input, width: 220 }} />

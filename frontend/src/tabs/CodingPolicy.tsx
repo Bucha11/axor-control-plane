@@ -4,7 +4,8 @@
 // what the team refuses. Until an admin saves, each repository decides.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, CodingException, CodingRules } from "../api";
+import { api, ApiError, CodingException, CodingRules, type Region } from "../api";
+import { RegionBadge } from "../components/Residency";
 import { C, MONO, btn } from "../theme";
 import { errorWords } from "../refusal";
 import ReadFailed from "../components/ReadFailed";
@@ -125,6 +126,7 @@ export default function CodingPolicy() {
         {save.isSuccess && <Saved signed={save.data.signed} admin={canEdit} />}
         {save.isError && <SaveError error={save.error} reset={save.reset} />}
       </div>
+      <Providers canEdit={canEdit} />
       {d && <Exceptions d={d} canEdit={canGrant} />}
       {d && <TrustedSources d={d} canEdit={canGrant} />}
     </div>
@@ -300,7 +302,11 @@ function SaveError({ error, reset }: { error: unknown; reset: () => void }) {
     <span data-testid={stale ? "policy-stale" : undefined} style={{ color: stale ? C.amber : C.red }}>
       {errorWords((error as Error).message)}
       {stale && (
-        <button data-testid="policy-reload" onClick={() => { reset(); void qc.invalidateQueries({ queryKey: ["coding-rules"] }); }}
+        <button data-testid="policy-reload" onClick={() => {
+          reset();
+          void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+          void qc.invalidateQueries({ queryKey: ["coding-providers"] });
+        }}
           style={btn({ fontSize: 10.5, padding: "2px 8px", marginLeft: 8 })}>reload</button>
       )}
     </span>
@@ -337,6 +343,103 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
           : <span style={{ color: C.dim }}>make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
       )}
       {sign.error && <span style={{ color: C.red }}>{(sign.error as Error).message}</span>}
+    </div>
+  );
+}
+
+/** Where every developer's Claude Code may send its code: each provider its
+ *  machines can start (DeepSeek, Kimi, …), Anthropic's own and a custom
+ *  address — all allowed until an admin turns one off, or a whole region. */
+function Providers({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["coding-providers"], queryFn: api.codingProviders });
+  const [off, setOff] = useState<Set<string>>(new Set());
+  const [regions, setRegions] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (q.data) { setOff(new Set(q.data.off)); setRegions(new Set(q.data.regions_off)); }
+  }, [q.data]);
+  const save = useMutation({
+    mutationFn: async () => {
+      await api.setCodingProviders([...off].sort(), [...regions].sort(), q.data?.version);
+      return { signed: await signAfterSave(canEdit) };
+    },
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-providers"] }); },
+  });
+  const d = q.data;
+  const changed = !!d && ([...off].sort().join() !== [...d.off].sort().join()
+    || [...regions].sort().join() !== [...d.regions_off].sort().join());
+  const flip = (set: Set<string>, put: (s: Set<string>) => void, id: string) => {
+    const next = new Set(set);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    put(next);
+  };
+  const toggle = (id: string, isOff: boolean, onClick: () => void, label: string, disabled = false) => (
+    <div className="flex gap-1" role="radiogroup" aria-label={label}>
+      {(["allowed", "off"] as const).map((v) => {
+        const on = (v === "off") === isOff;
+        return (
+          <button key={v} role="radio" aria-checked={on} disabled={!canEdit || disabled}
+            data-testid={`${id}-${v}`} onClick={() => { if (!on) onClick(); }}
+            style={btn({ fontSize: 11, padding: "3px 10px",
+              color: on ? (v === "off" ? C.amber : C.green) : C.dim,
+              borderColor: on ? (v === "off" ? C.amber : C.green) : C.line })}>
+            {v === "off" ? "turned off" : v}
+          </button>
+        );
+      })}
+    </div>
+  );
+  return (
+    <div data-testid="policy-providers">
+      <h2 style={head}>Providers</h2>
+      <div style={sub}>
+        Where every developer's Claude Code may send its code. Everything is allowed until you turn it off:
+        a provider turned off is not offered in New session or as a tree's fallback, a session or job on it
+        does not start, and a session someone starts on it by hand becomes an incident.
+      </div>
+      {q.isError && !d && <ReadFailed what="the team's providers" error={q.error} retry={() => void q.refetch()} />}
+      {d && (
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          {d.regions.map((r, i) => (
+            <div key={r.id} data-testid={`provider-region-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
+              style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
+              <span style={{ flex: 1, minWidth: 200, fontSize: 13.5, color: C.text }}>
+                every <RegionBadge region={r.id as Region} testid="provider-region-badge" /> provider
+              </span>
+              {toggle(`region-${r.id}`, regions.has(r.id), () => flip(regions, setRegions, r.id), `${r.name} providers`)}
+            </div>
+          ))}
+          {d.providers.map((p) => {
+            const byRegion = !!p.region && regions.has(p.region);
+            return (
+              <div key={p.id} data-testid={`provider-${p.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
+                style={{ borderTop: `1px solid ${C.line}` }}>
+                <span className="flex items-center gap-2" style={{ flex: 1, minWidth: 200, fontSize: 13.5, color: C.text }}>
+                  {p.name} <RegionBadge region={p.region} testid="provider-badge" />
+                </span>
+                {byRegion
+                  ? <span style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>turned off with its region</span>
+                  : toggle(`provider-${p.id}`, off.has(p.id), () => flip(off, setOff, p.id), p.name)}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {d && (
+        <div className="mt-3 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+          {canEdit ? (
+            <button data-testid="providers-save" onClick={() => save.mutate()} disabled={!changed || save.isPending}
+              style={btn({ color: changed ? C.text : C.dim, borderColor: changed ? C.steel : C.line, fontSize: 12, padding: "6px 14px" })}>
+              {save.isPending ? "…" : "save for the team"}
+            </button>
+          ) : (
+            <span style={{ color: C.dim }}>an owner or admin changes which providers the team may use</span>
+          )}
+          {d.by && <span style={{ color: C.dim }}>by {d.by} · {localTime(d.ts)}</span>}
+          {save.isSuccess && !changed && <Saved signed={save.data.signed} admin={canEdit} />}
+          {save.isError && <SaveError error={save.error} reset={save.reset} />}
+        </div>
+      )}
     </div>
   );
 }

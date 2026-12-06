@@ -181,6 +181,10 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         # presets) and the model its transcript names
         "provider": _str(raw.get("provider"), 40),
         "model": _str(raw.get("model"), 128),
+        # the provider's id and its region: the session's data-residency label
+        "provider_id": raw["provider_id"] if isinstance(raw.get("provider_id"), str)
+        and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", raw["provider_id"]) else "",
+        "region": raw.get("region") if raw.get("region") in ("cn", "global", "local") else "",
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
         "controllable": bool(raw.get("controllable")),
@@ -435,6 +439,15 @@ async def send(machine_id: str, request: Request) -> dict:
         # nothing typed goes to it in the clear
         raise HTTPException(409, "the laptop has not reported yet — try again in a few "
                                  "seconds")
+    if command["type"] == "spawn":
+        from axor_backend.routers.provider_accounts_api import account_refusal
+
+        # a provider the team's policy turned off: refused here, in words
+        # (the laptop refuses it too — a sealed spawn is read only there)
+        why = await account_refusal(request.app.state.store, machine_id, command["account"],
+                                    command["agent"])
+        if why:
+            raise HTTPException(403, f"{why} — pick another account")
     if command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:
