@@ -106,7 +106,9 @@ _HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 # a team runner's secrets (routers/runners_api), sealed in the admin's browser
 # to the runner's own key. A plaintext enroll or rotate of one is refused, so
 # no route — this module's own included — can put a readable copy here.
-SEALED_ONLY = ("runner",)
+# A provider account's key (routers/provider_accounts_api) likewise, sealed to
+# the machine its sessions start on.
+SEALED_ONLY = ("runner", "provider")
 
 
 @dataclass(frozen=True)

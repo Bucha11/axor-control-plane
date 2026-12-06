@@ -1244,6 +1244,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           <div data-testid="agent-who" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, margin: "4px 0 12px" }}>
             {node.profile?.kind === "coding"
               ? <>{FAMILY_LABEL[node.profile.agent] ?? (node.profile.agent || "coding agent")} session
+                  {node.profile.backend ? <> on <span data-testid="agent-backend" style={{ color: C.text }}>{node.profile.backend}</span></> : null}
                   {node.profile.developer ? <> · developer <span style={{ color: C.text }}>{node.profile.developer}</span></> : null}</>
               : node.profile?.kind === "tree" ? <>an agent tree run</>
                 : <>production agent</>}

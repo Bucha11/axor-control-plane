@@ -319,6 +319,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
     ("/v1/plane/", "/policy"),         # ...and the tools and manifests its proxy runs with
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
+    ("/v1/machines/", "/provider-accounts"),  # its provider accounts, keys sealed to it
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )

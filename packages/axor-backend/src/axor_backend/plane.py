@@ -1327,9 +1327,12 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
                                  "started this subagent")
     # a production agent's own word that no real user is behind it
     test_bench = kind == "agent" and body.get("test_bench") is True
+    # a coding session on another provider (DeepSeek, Kimi, …): which, and its model
+    backend = "".join(c for c in str(body.get("backend") or "") if c.isprintable())[:100] \
+        if kind == "coding" else ""
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
-                                     parent=parent, test_bench=test_bench)
+                                     parent=parent, test_bench=test_bench, backend=backend)
     if kind == "coding" and body.get("job"):
         # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
         # and its incidents go to the runner's on-call (routers/runners_api)

@@ -302,11 +302,17 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     machine taken off the plane, its queued jobs cancelled, a running one
     asked to stop. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
-    # its secrets go with it, and the key they were sealed to
+    # its secrets go with it (its provider accounts' keys too), and the key
+    # they were sealed to
+    from axor_backend.routers import provider_accounts_api as prov
+
     vault = _vault(store)
+    held = await _dict(store, prov.ACCOUNTS)
     for machine_id in dropped:
         for name in SECRET_NAMES:
             await vault.remove(VAULT_TOOL, _endpoint(machine_id, name))
+        for account_id in list(held.get(machine_id) or {}):
+            await prov.drop(store, machine_id, account_id)
     # and its GitHub repositories' connections (routers/github_api)
     if dropped:
         await store.remove_github_hooks(machine_ids=dropped)

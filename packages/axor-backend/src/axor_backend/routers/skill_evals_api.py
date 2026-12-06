@@ -34,6 +34,10 @@ def _validated(body: dict) -> dict:
         raise HTTPException(400, "overall must be an object")
     doc = {k: body[k] for k in ("agent", "model", "skills", "arms", "per_skill", "overall",
                                 "per_task", "trials") if k in body}
+    # run on another provider than Anthropic: Claude Code's own cost figures are
+    # Anthropic's prices, so the laptop sent none — said, never guessed
+    if body.get("price") == "unknown":
+        doc["price"] = "unknown"
     doc["example"] = False   # only the plane's own example says it is one
     doc["trials"] = [
         {**t, "answer": str(t.get("answer", ""))[:_CUT],

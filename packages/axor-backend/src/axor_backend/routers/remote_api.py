@@ -177,6 +177,10 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "account": raw["account"] if isinstance(raw.get("account"), str)
         and _ACCOUNT.match(raw["account"]) else None,
         "status": raw.get("status") if raw.get("status") in STATUSES else "unknown",
+        # what it really talks to: another provider's name (axor-wrap's
+        # presets) and the model its transcript names
+        "provider": _str(raw.get("provider"), 40),
+        "model": _str(raw.get("model"), 128),
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
         "controllable": bool(raw.get("controllable")),

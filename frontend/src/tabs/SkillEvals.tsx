@@ -417,8 +417,8 @@ function EvalView({ evalId }: { evalId: string }) {
       <Headline task={e.overall} />
 
       <div style={label}>WITH THE SKILL AND WITHOUT IT — ALL TASKS</div>
-      <ArmTable t={e.overall} />
-      {e.per_task.length > 1 && e.per_task.map((t) => <TaskFold key={t.task} t={t} />)}
+      <ArmTable t={e.overall} unknown={e.price === "unknown"} />
+      {e.per_task.length > 1 && e.per_task.map((t) => <TaskFold key={t.task} t={t} unknown={e.price === "unknown"} />)}
 
       <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 14, lineHeight: 1.7 }}>
         solved = the task's "done when" command passed after the agent finished · tokens = what the
@@ -487,7 +487,8 @@ function Headline({ task }: { task: SkillEvalTask }) {
   );
 }
 
-function ArmTable({ t }: { t: SkillEvalTask }) {
+/** `unknown`: run on another provider than Anthropic — its price is not known here, never guessed. */
+function ArmTable({ t, unknown }: { t: SkillEvalTask; unknown?: boolean }) {
   const vs = Object.fromEntries(t.vs_none.map((c) => [c.arm, c]));
   const th: React.CSSProperties = { fontFamily: MONO, fontSize: 10, color: C.dim, fontWeight: 400, textAlign: "left", padding: "6px 8px", whiteSpace: "nowrap" };
   const td: React.CSSProperties = { fontFamily: MONO, fontSize: 11.5, color: C.mut, padding: "6px 8px", borderTop: `1px solid ${C.line}`, whiteSpace: "nowrap" };
@@ -511,7 +512,7 @@ function ArmTable({ t }: { t: SkillEvalTask }) {
                 <td style={td}>{c ? solvedText(c).replace(" solved", "") : "—"}</td>
                 <td style={td}>{n(a.mean_tokens)}</td>
                 <td style={td}>{c ? tokensText(c).replace(" tokens", "") : "—"}</td>
-                <td style={td}>{usd(a.mean_cost_usd)}</td>
+                <td style={td} data-testid="skill-eval-cost">{unknown ? "price unknown" : usd(a.mean_cost_usd)}</td>
                 <td style={{ ...td, color: C.text }}>{n(a.tokens_per_solved)}</td>
                 <td style={td}>{a.mean_turns}</td>
               </tr>
@@ -523,7 +524,7 @@ function ArmTable({ t }: { t: SkillEvalTask }) {
   );
 }
 
-function TaskFold({ t }: { t: SkillEvalTask }) {
+function TaskFold({ t, unknown }: { t: SkillEvalTask; unknown?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="mt-3">
@@ -531,7 +532,7 @@ function TaskFold({ t }: { t: SkillEvalTask }) {
         fontSize: 12, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "6px 0" }}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t.task}
       </button>
-      {open && <ArmTable t={t} />}
+      {open && <ArmTable t={t} unknown={unknown} />}
     </div>
   );
 }
