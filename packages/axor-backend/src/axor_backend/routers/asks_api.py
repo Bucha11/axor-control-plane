@@ -52,6 +52,7 @@ router = APIRouter(tags=["asks"])
 ALLOW_MAX = timedelta(minutes=20)   # the browser asks for 15; a clock a little off passes
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 _SOURCES_MAX = 8
+_HOSTNAME = re.compile(r"^[a-z0-9-]+(?:\.[a-z0-9-]+)+$")
 AGENT_WORDS = {"claude-code": "Claude Code", "codex": "Codex"}
 
 
@@ -90,9 +91,13 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
     # on a job's own key the ask is that job's, whatever the body says
     runner = await runners_api.link_node(request, node_id,
                                          getattr(principal, "job_id", None) or body.get("job"))
+    # an outside-text refusal: the hosts its session read pages from (suggestions.py)
+    hosts = sorted({str(h).strip().lower()[:253] for h in body.get("hosts") or []
+                    if _HOSTNAME.match(str(h).strip().lower())})[:5] \
+        if isinstance(body.get("hosts"), list) else []
     ask_id, new = await store.add_ask(node_id, _now().isoformat(), tool, args_hash,
                                       detail[:4000], rule, str(body.get("rule_what") or "")[:255],
-                                      sources)
+                                      sources, hosts)
     if new:
         ask = await store.ask(ask_id)
         profile = (await store.node_kinds()).get(node_id) or {}
@@ -119,8 +124,33 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
                            rule=rule, call=audit.first_words(detail), ask=ask_id,
                            **({"asked_for": runner["asked_for"], "job": runner["job"]}
                               if runner else {}))
+        await _offer_once(request, store, await store.ask(ask_id))
     # `ask_id`: the sidecar binds an allow-once to its own ask
     return {"id": ask_id, "ask_id": ask_id, "new": new}
+
+
+async def _offer_once(request: Request, store: Any, ask: dict | None) -> None:  # noqa: ANN401
+    """The refusal that makes a thing repeat (suggestions.AT): its offer to
+    allow it is pushed, once, to the workspace's admins — the Inbox keeps it."""
+    from axor_backend import suggestions
+    from axor_backend.routers.coding_api import _rules
+    from axor_backend.routers.runners_api import _admins
+
+    push = getattr(request.app.state, "push", None)
+    found = suggestions.what_of(ask or {})
+    if push is None or found is None:
+        return
+    try:
+        offered = await suggestions.suggestions(store, await _rules(store))
+        hit = next((s for s in offered if ask["id"] in s["asks"]), None)
+        if hit is None or hit["count"] != suggestions.AT:
+            return
+        message = {"kind": "suggestion", "title": "Axor", "url": "/#/inbox",
+                   "body": suggestions.words(hit)[:200], "tag": f"suggestion:{hit['id']}"}
+        for email in await _admins(store):
+            await push.to_person(email, message)
+    except Exception:  # noqa: BLE001, S110 - an offer never fails the ask
+        pass
 
 
 async def _ask_of(store: Any, ask_id: int, principal: Any,  # noqa: ANN401
