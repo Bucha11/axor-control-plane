@@ -24,13 +24,19 @@ function plainField(d: { msg?: string; loc?: string[] }): string {
   return msg.replace(/^Value error,\s*/i, "");
 }
 
+/** A workspace the person may sign in to, as identity lists it when the
+ *  sign-in did not say which (``choose_workspace``). */
+export interface WorkspaceChoice { org_id: string; name: string; role: string }
+
 export class IdentityError extends Error {
   constructor(
     readonly status: number,
     message: string,
     // a reason the service named (``sso_required``: the workspace signs in
-    // with single sign-on)
+    // with single sign-on; ``choose_workspace``: the account is in several)
     readonly code?: string,
+    // with ``choose_workspace``: the ones to choose from
+    readonly workspaces?: WorkspaceChoice[],
   ) {
     super(message);
   }
@@ -66,7 +72,8 @@ async function post<T>(path: string, body: unknown): Promise<T> {
             ? payload.detail.map((d: { msg?: string; loc?: string[] }) => plainField(d)).join("; ")
             : `login failed (${resp.status})`;
     throw new IdentityError(resp.status, detail,
-      typeof payload?.detail?.code === "string" ? payload.detail.code : undefined);
+      typeof payload?.detail?.code === "string" ? payload.detail.code : undefined,
+      Array.isArray(payload?.detail?.workspaces) ? payload.detail.workspaces : undefined);
   }
   return payload as T;
 }
@@ -75,6 +82,12 @@ export function login(email: string, password: string, orgId?: string): Promise<
   const body: Record<string, string> = { email, password };
   if (orgId) body.org_id = orgId;
   return post<Session>("/v1/login", body);
+}
+
+/** The same sign-in moved to another workspace the person is in — no
+ *  password again. The session the refresh token belonged to ends. */
+export function switchOrg(refreshToken: string, orgId: string): Promise<Session> {
+  return post<Session>("/v1/switch", { refresh_token: refreshToken, org_id: orgId });
 }
 
 export function signup(email: string, password: string, orgName: string): Promise<Session> {

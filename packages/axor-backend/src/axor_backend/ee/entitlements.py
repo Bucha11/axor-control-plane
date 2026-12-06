@@ -71,6 +71,10 @@ async def coding_entitlements(store: Any, tier: str) -> dict[str, Any]:  # noqa:
         dev, agent = row["developer"], row["agent"]
         if dev.startswith(EXAMPLE_DEVELOPER_PREFIX):
             continue
+        if dev.startswith("runner:"):
+            # a team runner's job: it takes no developer seat (runners are not
+            # billed); the free plan's limit is its runner count
+            continue
         reasons = []
         if dev not in allowed_devs:
             if not free or len(allowed_devs) < FREE_DEVELOPERS:

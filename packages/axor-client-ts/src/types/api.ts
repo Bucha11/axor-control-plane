@@ -298,6 +298,9 @@ export interface NodeInfo {
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
     test_bench?: boolean;
+    // a team runner's job's session: the runner's, for the job — `developer`
+    // then names no person (`runner:<machine>`)
+    runner?: { host: string; job: string | null; asked_for: string };
   } | null;
 }
 
@@ -1359,6 +1362,8 @@ export interface InboxObserved {
 export interface InboxAsk {
   id: number; node_id: string; title: string; agent: string; detail: string;
   rule: string; rule_what: string; sources: string[]; ts: string;
+  /** a team runner's job: the runner's host, and who queued the job */
+  runner?: string; asked_for?: string;
 }
 export type AskStatus = "asked" | "allowed" | "refused";
 export interface AllowAsk {

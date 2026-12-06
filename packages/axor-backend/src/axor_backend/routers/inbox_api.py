@@ -72,10 +72,18 @@ async def inbox(request: Request) -> dict:
     store = request.app.state.store
     principal = getattr(request.state, "principal", None)
     profiles = await store.node_kinds()
+    # a team runner's job's sessions: only to whoever is on call for that
+    # runner (routers/runners_api) — its asks, incidents, held messages and
+    # pair requests, and so the counts too
+    from axor_backend.routers.runners_api import note_person, off_call_of, runner_links
+
+    await note_person(store, principal)
+    links = await runner_links(store, request.app.state, profiles)
+    off_call = off_call_of(principal, links)
 
     # someone else's sessions left out in the query, before its limit
-    held = await store.held_notes(not_to=[node for node, p in profiles.items()
-                                          if not _mine(principal, p)])
+    held = await store.held_notes(not_to=sorted({node for node, p in profiles.items()
+                                                 if not _mine(principal, p)} | off_call))
     held_out = [{"id": n["id"], "node_id": n["node_id"], "title": _title(profiles, n["node_id"]),
                  "from_node": n["from_node"], "from_title": _title(profiles, n["from_node"]),
                  "text": n["text"][:MAX_TEXT], "ts": n["ts"], "taint": n["taint"]}
@@ -88,28 +96,31 @@ async def inbox(request: Request) -> dict:
         requests = await store.pair_requests_of(since=since)
     pair_out = [{"id": r["id"], "node_id": r["node_id"], "title": _title(profiles, r["node_id"]),
                  "by": r["by"], "ts": r["ts"]}
-                for r in requests if r["status"] == "pending"][:MAX_ITEMS]
+                for r in requests if r["status"] == "pending"
+                and r["node_id"] not in off_call][:MAX_ITEMS]
 
     # calls a rule refused that a sidecar asked to allow once (routers/asks_api);
     # a team runner's job's, only to its on-call (routers/runners_api)
-    from axor_backend.routers.runners_api import note_person, on_call, runner_nodes
-
-    await note_person(store, principal)
-    runners = await runner_nodes(store, request.app.state)
-    others = {node for node, p in profiles.items() if node not in runners
-              and not _mine(principal, p)}
-    others |= {node for node, link in runners.items() if not on_call(principal, link)}
+    others = {node for node, p in profiles.items() if not _mine(principal, p)} | off_call
     asks = await store.open_asks((datetime.now(UTC) - ASK_KEEP).isoformat(),
                                  not_to=sorted(others))
-    asks_out = [{"id": a["id"], "node_id": a["node_id"], "title": _title(profiles, a["node_id"]),
-                 "agent": str((profiles.get(a["node_id"]) or {}).get("agent") or ""),
-                 "detail": a["detail"][:MAX_TEXT], "rule": a["rule"], "rule_what": a["rule_what"],
-                 "sources": a["sources"], "ts": a["ts"]} for a in asks[:MAX_ITEMS]]
+    asks_out = []
+    for a in asks[:MAX_ITEMS]:
+        # the list card says the rule and, a runner's, the runner and for whom
+        runner = links.get(a["node_id"])
+        asks_out.append({
+            "id": a["id"], "node_id": a["node_id"], "title": _title(profiles, a["node_id"]),
+            "agent": str((profiles.get(a["node_id"]) or {}).get("agent") or ""),
+            "detail": a["detail"][:MAX_TEXT], "rule": a["rule"], "rule_what": a["rule_what"],
+            "sources": a["sources"], "ts": a["ts"],
+            **({"runner": runner["host"], "asked_for": runner["asked_for"]} if runner else {})})
 
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
     # what the workspace's own agents did: an example's or the demo node's
     # incident is the product showing itself, not a decision waiting for anyone
-    own = [i for i in items if i["status"] == "new" and is_real_node(str(i.get("node_id") or ""))]
+    # (and a runner's, only to its on-call)
+    own = [i for i in items if i["status"] == "new" and is_real_node(str(i.get("node_id") or ""))
+           and str(i.get("node_id") or "") not in off_call]
     # one card per group (incidents.py groups a session's same calls of a day),
     # said where: the session's folder, not its node id
     fresh = [{**i, "where": _where(profiles, str(i["node_id"]))}

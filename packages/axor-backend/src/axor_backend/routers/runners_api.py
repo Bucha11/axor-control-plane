@@ -100,6 +100,13 @@ ADMINS = "workspace-admins"
 MAX_NODES = 500
 MAX_RESPONDERS = 50
 _JOB = re.compile(r"^job-[0-9a-f]{1,32}$")
+# a runner job's session is the runner's, never a person's: its profile's
+# developer is this and the machine (`runner_developer`) — a ":" no developer
+# id a machine reports can hold (plane.post_profile), so no binding of a
+# laptop's id (storage.bind_developer) ever names a person for it
+RUNNER_DEV = "runner:"
+# who closed the asks of a removed runner's jobs (storage.close_asks_of)
+REMOVED_BY = "the runner's removal"
 # a runner's secrets: by the variable its jobs get; kept in the vault as tool
 # `runner`, endpoint `<machine id>/<name>`; each runner machine's sealing key
 SECRET_NAMES = ("GH_TOKEN",)
@@ -474,7 +481,8 @@ async def remove_runner(key_id: str, request: Request, store: StoreDep,
 async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  # noqa: ANN401
     """A runner's key was revoked — here or by DELETE /v1/keys/{key}: its
     machine taken off the plane, its queued jobs cancelled, a running one
-    asked to stop. The machine ids dropped."""
+    ended as cancelled at once (it cannot report any more), the open asks of
+    its jobs' agents closed. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
     # its secrets go with it, and the key they were sealed to
     vault = _vault(store)
@@ -488,6 +496,11 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     if dropped:
         await store.remove_github_hooks(machine_ids=dropped)
         gone = set(dropped)
+        # what its jobs' agents asked waits for nobody now: closed, so no
+        # responder allows a call on a runner that is no longer there
+        nodes = [n for n, link in (await _dict(store, NODES)).items()
+                 if isinstance(link, dict) and link.get("machine_id") in gone]
+        await store.close_asks_of(nodes, REMOVED_BY, now())
 
         def without(v: Any) -> dict:  # noqa: ANN401
             return {m: k for m, k in (v if isinstance(v, dict) else {}).items() if m not in gone}
@@ -616,7 +629,11 @@ async def runner_of(store: Any, node_id: str, state: Any = None) -> dict | None:
     ``state`` (the app's): whether its named responders count (`named_allowed`)."""
     link = (await _dict(store, NODES)).get(node_id)
     if not isinstance(link, dict):
-        return None
+        # a runner's session whose link went with its runner: still not anyone's
+        machine = _marked((await store.node_kinds()).get(node_id))
+        if machine is None:
+            return None
+        link = {"job": None, "machine_id": machine, "host": "", "asked_for": ""}
     return {**link, "responders": await responders(store, link["machine_id"],
                                                    named=named_allowed(state))}
 
@@ -627,6 +644,51 @@ async def runner_nodes(store: Any, state: Any = None) -> dict[str, dict]:  # noq
     admins = await _admins(store)
     return {node: {**link, "responders": held.get(link["machine_id"]) or admins}
             for node, link in (await _dict(store, NODES)).items() if isinstance(link, dict)}
+
+
+def runner_developer(machine_id: str) -> str:
+    """The developer a runner job's session is profiled as (`RUNNER_DEV`)."""
+    return f"{RUNNER_DEV}{machine_id}"[:64]
+
+
+def _marked(profile: Any) -> str | None:  # noqa: ANN401
+    """The runner machine a session's profile says it ran on, or None."""
+    dev = str((profile or {}).get("developer") or "") if isinstance(profile, dict) else ""
+    return dev[len(RUNNER_DEV):] if dev.startswith(RUNNER_DEV) else None
+
+
+async def runner_links(store: Any, state: Any = None,  # noqa: ANN401
+                       profiles: dict | None = None) -> dict[str, dict]:
+    """Every node a team runner's job ran, with who is on call for it: the
+    job links (`runner_nodes`) and — a link dropped with its runner, or past
+    MAX_NODES — every session profiled as a runner's (`runner_developer`):
+    on call for those are the machine's responders, else the admins."""
+    links = await runner_nodes(store, state)
+    if profiles is None:
+        profiles = await store.node_kinds()
+    marked = {n: m for n, p in profiles.items() if n not in links and (m := _marked(p))}
+    if marked:
+        held = await _dict(store, RESPONDERS) if named_allowed(state) else {}
+        admins = await _admins(store)
+        for node, machine in marked.items():
+            links[node] = {"job": None, "machine_id": machine, "host": "", "asked_for": "",
+                           "responders": held.get(machine) or admins}
+    return links
+
+
+async def not_on_call(store: Any, principal: Any, state: Any = None,  # noqa: ANN401
+                      profiles: dict | None = None) -> set[str]:
+    """The runner nodes this caller is not on call for: what the Inbox, the
+    Incidents feed and Agents leave out for them (a runner's refusals name
+    its job's commands and task)."""
+    if principal is None or getattr(principal, "kind", None) == auth_mod.MASTER:
+        return set()
+    return off_call_of(principal, await runner_links(store, state, profiles))
+
+
+def off_call_of(principal: Any, links: dict[str, dict]) -> set[str]:  # noqa: ANN401
+    """Of these runner links (`runner_links`), the nodes not this caller's."""
+    return {node for node, link in links.items() if not on_call(principal, link)}
 
 
 def on_call(principal: Any, link: dict) -> bool:  # noqa: ANN401

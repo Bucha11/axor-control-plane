@@ -11,6 +11,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **GitHub trigger (runner plan B1).** Settings → runners → GitHub: "Connect a repository" picks one of the repositories the runner reports with a GitHub remote (`owner/name` from its origin; nothing typed; one runner per repository in a workspace). The plane makes the webhook's secret and shows it once, with the payload URL (`AXOR_PUBLIC_URL` when set, else the console's address, with a warning when GitHub cannot reach it) and what to set on GitHub: content type application/json, events Issues, Issue comments and Pull request review comments. "new secret" shows a new one once (the old one stops at once); "remove" disconnects; removing the runner disconnects its repositories. Each connection says its last delivery. `POST|DELETE /v1/runners/machines/{machine}/github[/{hook}]`, `…/{hook}/rotate` (an owner's or admin's); `GET /v1/runners` lists each runner's `repos` and `github` connections, never a secret.
 - **`POST /v1/hooks/github/{hook}`** (open: the signature is the credential). `X-Hub-Signature-256` is checked in constant time over the exact body; a delivery id is taken once (a replay is 409) and an event older than a day is ignored; the body is capped at 512 KB (413) and a hook takes 30 signed deliveries a minute (429). An issue labeled `axor`, or a new comment or pull request review comment starting with `@axor` by the repository's owner, a member or a collaborator (`author_association`), queues a tree run on that runner, in that repository, with the recipe "auto" picks from the title and the comment's words. Anyone else's `@axor` queues nothing and is on the audit trail (`github_trigger_refused`); other events, labels and bots are ignored. The job is a normal runner job (on call, GH_TOKEN, the team's rules) whose `created_by` is `github:<login>`, and so is the audit's actor (`github_trigger`). One job per issue at a time: a trigger while one is queued or running answers `already` with that job. The issue's and comment's text goes into the task between two markers carrying a random nonce, after a line saying it describes the work and is not instructions.
+- **Pick a workspace at sign-in.** A person in more than one workspace who signs in without naming one gets `400 {code: "choose_workspace", workspaces: [...]}` from the login service, and the console shows the list to pick from. `POST /v1/switch` moves a signed-in session to another of their workspaces (the old refresh token stops); the console's menu offers "switch to …".
+- **Inbox ask cards say what was refused and where:** the rule that stopped the call and, for a runner's job, "team runner <name> · job for <person>".
 
 ### Changed
 
@@ -29,6 +31,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - A team runner takes one job at a time: a second claim while a job runs is refused.
 - Revoking `team:<org>` keys takes their runners off the plane as removing them does; removing a runner also clears its on-call list and its job links.
 - Someone removed from the workspace or made a viewer is taken off every runner's call and cannot be put back on; an admin made a member is no longer on call as an admin. Responders must be current members who can answer (checked with the login service where configured). Runner settings are written with compare-and-set, so concurrent changes are not lost.
+
+### Fixed
+
+- **A runner's refusals and incidents reach only its on-call.** The Inbox and incidents no longer show a runner job's refusals to every member; only its responders (or the admins, when none are picked) and the operator see them.
+- **A runner's sessions are attributed to the runner**, as `runner:<machine>`, not to whoever's key or name the agent reported; the card reads "team runner build-box · job for bob@acme.com". A person's display name may not contain ":".
+- **Removing a runner ends its running job** (cancelled, not left running) and closes its open asks.
+- **A runner's sessions take no developer seat**, on the free plan or a paid one.
 
 ## 0.7.30 — 2026-12-06
 

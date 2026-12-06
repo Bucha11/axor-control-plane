@@ -177,3 +177,19 @@ async def test_a_role_downgrade_is_the_role_used_at_once(c, app) -> None:  # noq
     claims = verify_access_token(fresh["access_token"], jwks)
     assert claims.role == "viewer" and claims.epoch == 2
     assert claims.session_id == verify_access_token(admin["access_token"], jwks).session_id
+
+
+async def test_switching_in_keeps_the_time_the_person_signed_in(c, app) -> None:  # noqa: ANN001
+    """Moving a sign-in to a workspace with a session limit counts from when the
+    person signed in, not from the switch — a switch is not a fresh sign-in."""
+    olga, _ = await _team(c, app)
+    org = olga["org"]["org_id"]
+    await c.put(f"/v1/orgs/{org}/sessions", headers=_h(olga), json={"hours": 8})
+    asked = (await c.post("/v1/login", json={"email": "petr@acme.dev", "password": PW})).json()
+    own_org = next(w["org_id"] for w in asked["detail"]["workspaces"] if w["org_id"] != org)
+    own = (await c.post("/v1/login", json={"email": "petr@acme.dev", "password": PW,
+                                           "org_id": own_org})).json()
+    assert own["org"]["org_id"] != org
+    await _signed_in_ago(app, 9)
+    r = await c.post("/v1/switch", json={"refresh_token": own["refresh_token"], "org_id": org})
+    assert r.status_code == 401 and "every 8 hours" in r.json()["detail"]

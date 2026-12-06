@@ -9,15 +9,15 @@ import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
-import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
+import { api, BillingReport, BillingStatement, switchWorkspace, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
 import {
   IdentityError, emailAvailable, forgotPassword, here, login, oauthProviders,
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
+  type WorkspaceChoice,
 } from "../identity";
 import { navigate } from "../router";
-import { useNarrow } from "../useNarrow";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
 import { C, MONO, btn } from "../theme";
@@ -114,6 +114,16 @@ export function EmailStatus({ text = "e-mail not confirmed — confirm it to inv
  *  whole of it in a 300px popover ran off the bottom of the screen. */
 function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
   const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe });
+  const qc = useQueryClient();
+  // the same sign-in, moved: no password again (identity /v1/switch)
+  const switchTo = useMutation({
+    mutationFn: (orgId: string) => switchWorkspace(orgId),
+    onSuccess: () => {
+      // everything on screen was the other workspace's: read it all again
+      void qc.resetQueries();
+      onDone?.();
+    },
+  });
   if (me.isPending) return null;
   if (me.isError) {
     return (
@@ -132,13 +142,24 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
         <span data-testid="workspace-id" title="a license is issued to this id: give it when you buy one"
           style={{ color: C.dim }}>({d.active_org})</span> · you are{" "}
         <span style={{ color: C.text }}>{d.role}</span>
-        {d.memberships.length > 1 && (
-          <span style={{ color: C.dim }}>
-            {" "}· also in {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => m.name).join(", ")}
-            {" "}(sign in with that workspace's id to switch)
-          </span>
-        )}
       </div>
+      {d.memberships.length > 1 && (
+        <div data-testid="workspace-switch" className="flex items-center gap-2 flex-wrap" style={{ color: C.dim }}>
+          <span>also in</span>
+          {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => (
+            <button key={m.org_id} type="button" disabled={switchTo.isPending}
+              onClick={() => switchTo.mutate(m.org_id)}
+              title={`switch to ${m.name} — you are ${m.role} there`}
+              style={btn({ color: C.steel, fontSize: 10.5, padding: "2px 8px", whiteSpace: "nowrap" })}>
+              switch to {m.name} <span style={{ color: C.dim }}>· {m.role}</span>
+            </button>
+          ))}
+          {switchTo.isPending && <Loader2 size={12} className="animate-spin" aria-label="switching" />}
+          {switchTo.isError && (
+            <span role="alert" style={{ color: C.red }}>{(switchTo.error as Error).message}</span>
+          )}
+        </div>
+      )}
       {compact ? (
         <button data-testid="manage-workspace"
           onClick={() => { navigate("settings", { tab: "workspace" }); onDone?.(); }}
@@ -1041,12 +1062,13 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
-  const [orgId, setOrgId] = useState("");
-  const narrow = useNarrow();
-  const [withOrg, setWithOrg] = useState(false);
+  // the account is in several workspaces and the sign-in did not say which:
+  // the password checked out, and is held (in this component only) until one
+  // is chosen — then the same sign-in again, naming it
+  const [choices, setChoices] = useState<WorkspaceChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // an error is about what was sent: once a field changes it no longer applies
-  useEffect(() => setError(null), [email, password, orgName, orgId]);
+  useEffect(() => setError(null), [email, password, orgName]);
   const [busy, setBusy] = useState(false);
   const [canSignup, setCanSignup] = useState<boolean | null>(null);
   const [providers, setProviders] = useState<OAuthProvider[]>([]);
@@ -1095,7 +1117,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     );
   }
 
-  async function submit(v: { email: string; password: string; orgName: string; orgId: string }) {
+  async function submit(v: { email: string; password: string; orgName: string; orgId?: string }) {
     setBusy(true);
     setError(null);
     if (mode === "forgot") {
@@ -1116,15 +1138,44 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       setSession(session.access_token, session.refresh_token, session.user.email);
       if (mode === "signup") { track("signup_completed"); onSignedUp?.(); }
       setPassword("");
+      setChoices(null);
       // Queries that 401'd before sign-in stay failed otherwise.
       void qc.invalidateQueries();
       onDone?.();
     } catch (err) {
+      if (err instanceof IdentityError && err.code === "choose_workspace" && err.workspaces?.length) {
+        setChoices(err.workspaces);
+        return;
+      }
       setError(err instanceof IdentityError ? err.message : "login failed");
       if (err instanceof IdentityError && err.code === "sso_required") void checkSso(v.email);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (choices) {
+    return (
+      <div data-testid="workspace-picker" className="mb-3" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>CHOOSE A WORKSPACE</div>
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+          {email} is in {choices.length} workspaces — which one now? You can switch later from the account menu.
+        </div>
+        {choices.map((w) => (
+          <button key={w.org_id} type="button" disabled={busy}
+            onClick={() => void submit({ email, password, orgName: "", orgId: w.org_id })}
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "8px 14px" }),
+                     width: "100%", justifyContent: "space-between", display: "flex", opacity: busy ? 0.55 : 1 }}>
+            <span>{w.name}</span><span style={{ color: C.dim }}>{w.role}</span>
+          </button>
+        ))}
+        {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
+        <button type="button" onClick={() => { setChoices(null); setPassword(""); setError(null); }}
+          style={{ ...LINK, alignSelf: "center" }}>
+          back to log in
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -1141,8 +1192,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         const f = new FormData(e.currentTarget);
         const read = (k: string, held: string) => String(f.get(k) ?? "") || held;
         const v = { email: read("email", email).trim(), password: read("password", password),
-                    orgName: read("orgName", orgName), orgId: read("orgId", orgId) };
-        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName); setOrgId(v.orgId);
+                    orgName: read("orgName", orgName) };
+        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName);
         if (!v.email || (mode !== "forgot" && !v.password) || (mode === "signup" && !v.orgName)) {
           setError(mode === "signup" ? "fill in your e-mail, a password and the workspace's name"
             : mode === "forgot" ? "enter your e-mail" : "enter your e-mail and password");
@@ -1201,19 +1252,11 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       )}
       {mode === "forgot" ? (
         sent && <div data-testid="reset-sent" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>{sent}</div>
-      ) : mode === "signup" ? (
+      ) : mode === "signup" && (
+        // which workspace to sign in to is asked after the password, by name,
+        // and only of someone in several (identity's ``choose_workspace``)
         <input name="orgName" value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
-      ) : narrow && !withOrg ? (
-        // on a phone the placeholder did not fit: the field is one tap away
-        <button type="button" onClick={() => setWithOrg(true)}
-          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
-                   color: C.dim, fontFamily: MONO, fontSize: 10.5 }}>
-          sign in to a specific workspace
-        </button>
-      ) : (
-        <input name="orgId" value={orgId} placeholder="organization id (optional)"
-          onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
       )}
       {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
       {/* one thing to do here, and it looks like it: the rest are other ways

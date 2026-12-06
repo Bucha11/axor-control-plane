@@ -1531,6 +1531,23 @@ class Store:
                     status=status, answered_by=by[:255], answered_ts=ts, expires_ts=expires_ts))
         return bool(res.rowcount)
 
+    async def close_asks_of(self, node_ids: Sequence[str], by: str, ts: str) -> list[int]:
+        """The open asks of these sessions closed as refused by ``by`` — their
+        runner went (routers/runners_api.runner_gone). The ids closed."""
+        if not node_ids:
+            return []
+        org = current_org_id()
+        open_ = [coding_asks.c.org_id == org, coding_asks.c.status == "asked",
+                 coding_asks.c.node_id.in_(list(node_ids))]
+        async with self.engine.begin() as conn:
+            ids = [int(r.id) for r in (await conn.execute(
+                select(coding_asks.c.id).where(*open_))).all()]
+            if ids:
+                await conn.execute(update(coding_asks).where(
+                    *open_, coding_asks.c.id.in_(ids)).values(
+                        status="refused", answered_by=by[:255], answered_ts=ts))
+        return ids
+
     async def held_notes(self, limit: int = 100,
                          not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
         """Agent messages waiting for their receiving developer's OK, oldest
@@ -2067,8 +2084,9 @@ class Store:
 
     async def drop_machines_of_key(self, key_id: str, ts: str) -> list[str]:
         """The machines that report with ``key_id`` taken off the plane — the
-        key was revoked: their queued jobs cancelled, a running one asked to
-        stop. The machine ids dropped."""
+        key was revoked: their queued jobs cancelled, and a running one too —
+        asked to stop, and ended now, since its machine can no longer report
+        (it said "running" until its lease lapsed). The machine ids dropped."""
         org = current_org_id()
         async with self.engine.begin() as conn:
             ids = [r.machine_id for r in (await conn.execute(select(machines.c.machine_id).where(
@@ -2079,8 +2097,9 @@ class Store:
                     machine_jobs.c.state == "queued").values(state="cancelled", updated_ts=ts))
                 await conn.execute(machine_jobs.update().where(
                     machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
-                    machine_jobs.c.state == "running").values(cancel_requested=True,
-                                                              updated_ts=ts))
+                    machine_jobs.c.state == "running").values(
+                        state="cancelled", cancel_requested=True, lease_until=None,
+                        updated_ts=ts, error="the runner was removed while the job ran"))
                 # every key minted for a job of theirs goes with them
                 await self._drop_job_keys(conn, org, [r.job_id for r in (await conn.execute(
                     select(machine_jobs.c.job_id).where(
@@ -3260,7 +3279,9 @@ class Store:
                        node_activity.c.day <= end_day,
                        node_profiles.c.kind == "coding",
                        node_profiles.c.developer != "",
-                       ~node_profiles.c.developer.startswith(EXAMPLE_DEVELOPER_PREFIX)))).all()
+                       ~node_profiles.c.developer.startswith(EXAMPLE_DEVELOPER_PREFIX),
+                       # a team runner's job sessions: runners are not billed
+                       ~node_profiles.c.developer.startswith("runner:")))).all()
         sessions: dict[str, set[str]] = {}
         agents: dict[str, set[str]] = {}
         # when each first counted in the range (the day, then the earliest of
