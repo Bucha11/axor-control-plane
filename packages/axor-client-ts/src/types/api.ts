@@ -300,6 +300,8 @@ export interface NodeInfo {
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
     test_bench?: boolean;
+    // a coding session on another provider: "DeepSeek · deepseek-flash"
+    backend?: string;
     // a team runner's job's session: the runner's, for the job — `developer`
     // then names no person (`runner:<machine>`)
     runner?: { host: string; job: string | null; asked_for: string };
@@ -779,6 +781,8 @@ export interface SkillEval {
   eval_id: string;
   created_ts: string;
   example?: boolean;
+  /** "unknown": its agent ran on another provider than Anthropic — no price is shown */
+  price?: "unknown";
   agent: string;
   model: string;
   skills: string[];
@@ -1032,6 +1036,10 @@ export interface Machine {
   accounts?: MachineAccount[];
   /** what you set for them in Settings → machines (yours only) */
   account_settings?: MachineAccountSettings;
+  /** the providers its axor-wrap can start Claude Code on (its preset table) */
+  providers?: ProviderPreset[];
+  /** the public key a secret for it is sealed to (P-256, base64url); null: it reported none */
+  seal_key?: string | null;
   /** sessions running there at its last heartbeat; null: it never said */
   running?: number | null;
   /** when its owner was pushed that it went quiet; null once it sent a heartbeat again */
@@ -1071,6 +1079,25 @@ export interface GitHubHook {
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
+/** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
+export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
+export interface ProviderPreset {
+  id: string; name: string; region: "global" | "cn" | "local";
+  auth: "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY";
+  /** where its Anthropic-compatible API is (a plan or region each); none: a custom one's own address */
+  endpoints: { id: string; label: string; base_url: string; models?: Partial<Record<ProviderSlot, string>> }[];
+  /** default model per slot */
+  models: Partial<Record<ProviderSlot, string>>;
+  /** its model ids, when the provider lists none */
+  known: string[];
+  docs: string;
+  /** false: no key (a local server) */
+  key: boolean;
+  /** its setup could not be read on the vendor's own page */
+  unverified: boolean;
+  /** the machine asks the provider for its models */
+  lists_models: boolean;
+}
 export interface MachineAccount {
   id: string; agent: "claude-code" | "codex"; name: string;
   /** the agent's own folder (~/.claude, ~/.codex): a session of it needs no override */
@@ -1078,6 +1105,16 @@ export interface MachineAccount {
   /** the skills in the account's own skills folder ($CLAUDE_CONFIG_DIR/skills, $CODEX_HOME/skills):
    *  every repository's sessions of that account get them */
   skills?: string[];
+  /** a provider account (held by the plane, its key sealed to the machine): which provider */
+  provider?: { id: string; name: string; region: string; endpoint: string; base_url: string };
+  /** the models its sessions start with, by slot */
+  models?: Partial<Record<ProviderSlot, string>>;
+  /** listing: waiting for the machine to fetch its models; ready: usable */
+  state?: "listing" | "ready";
+  /** the model ids the machine fetched (or the preset's), to pick from */
+  available?: string[];
+  source?: "provider" | "preset" | "";
+  error?: string;
 }
 export interface MachineAccountSettings {
   accounts?: Record<string, { name?: string; color?: string }>;
@@ -1102,6 +1139,8 @@ export interface TreeNodeSpec {
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
   /** the other agent, when this one cannot work at all (quota, rate limit, login, not installed) */
   fallback?: "claude-code" | "codex"; fallback_model?: string;
+  /** ...or Claude Code on another of the machine's accounts — a provider's (DeepSeek, Kimi, …) */
+  fallback_account?: string;
 }
 export interface TreeRunSpec {
   task: string; nodes: Record<string, TreeNodeSpec>;
@@ -1185,6 +1224,10 @@ export interface RemoteSession {
   profile_color: string | null;
   /** the machine's account it runs under (Machine.accounts), null when none matched */
   account?: string | null;
+  /** another provider it really talks to ("DeepSeek"), "" for Anthropic's own */
+  provider?: string;
+  /** the model its transcript names (or its environment asked for) */
+  model?: string;
   status: RemoteStatus;
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing

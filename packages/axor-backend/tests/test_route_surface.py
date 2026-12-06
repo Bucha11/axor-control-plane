@@ -164,6 +164,13 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/machine-jobs/{job_id}/continue"): "operate",
     # ...and naming your machine's accounts, giving them folders (console config)
     ("PUT", "/v1/machine-accounts/{machine_id}"): "operate",
+    # ...and its provider accounts (DeepSeek, Kimi, …): the key only ever sealed
+    # to the machine, which fetches them on its own key and says the models
+    ("POST", "/v1/machine-accounts/{machine_id}/providers"): "operate",
+    ("PUT", "/v1/machine-accounts/{machine_id}/providers/{account_id}"): "operate",
+    ("DELETE", "/v1/machine-accounts/{machine_id}/providers/{account_id}"): "operate",
+    ("GET", "/v1/machines/{machine_id}/provider-accounts"): "read|ingest",
+    ("POST", "/v1/machines/{machine_id}/provider-accounts/{account_id}/models"): "ingest",
     # the team's runners: added, listed and removed by an owner or admin (the
     # handler checks the role)
     ("POST", "/v1/runners"): "operate",

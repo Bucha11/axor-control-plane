@@ -522,6 +522,38 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(chips).toHaveCount(0);
   });
 
+  test("a provider account is a chip by provider and model; its session says what it really talks to", async ({ page }) => {
+    const deepseek = { id: "claude-code:provider-deepseek-a1b2c3", agent: "claude-code", name: "DeepSeek · deepseek-pro",
+      standard: false, provider: { id: "deepseek", name: "DeepSeek", region: "global", endpoint: "", base_url: "" },
+      models: { model: "deepseek-pro" }, state: "ready", available: ["deepseek-pro"] };
+    const waiting = { ...deepseek, id: "claude-code:provider-kimi-0a0a0a", name: "Kimi", state: "listing",
+      provider: { ...deepseek.provider, id: "kimi", name: "Kimi" }, models: {} };
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: [...ACCOUNTS, deepseek, waiting], account_settings: {} }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    const chips = page.getByTestId("new-session-account");
+    // one still waiting for its models is no choice yet
+    await expect(chips).toHaveText(["personal", "work", "DeepSeek · deepseek-pro"]);
+    await chips.nth(2).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ account: deepseek.id });
+
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      { ...at("C:\\work\\api", 1000), account: deepseek.id, provider: "DeepSeek", model: "deepseek-pro" },
+      { ...at("C:\\home-app", 2000), account: "claude-code:.claude" }] }));
+    await expect(page.getByTestId("session-row-api").getByTestId("session-backend")).toHaveText("DeepSeek · deepseek-pro");
+    await expect(page.getByTestId("session-row-home-app").getByTestId("session-backend")).toHaveText("Claude Code");
+    await page.getByTestId("session-row-api").click();
+    await expect(page.getByTestId("session-view").getByTestId("session-backend")).toHaveText("DeepSeek · deepseek-pro");
+  });
+
   test("each session wears its account, in the list and in the session", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],

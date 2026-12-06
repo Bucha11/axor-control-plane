@@ -63,6 +63,13 @@ export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
 
 export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
 
+/** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
+ *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
+export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model">): string {
+  if (s.provider) return s.model ? `${s.provider} · ${s.model}` : s.provider;
+  return AGENT_LABEL[s.agent] ?? s.agent;
+}
+
 /** Sessions that need the owner come first, then live ones, then the rest. */
 function statusRank(s: RemoteStatus): number {
   return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
@@ -975,7 +982,7 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
           whiteSpace: "nowrap", flexShrink: 0 }}>{sessionWhen(s)}</span>
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
-        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[s.agent] ?? s.agent}</span>
+        <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(s)}</span>
         {account && <AccountBadge account={account} />}
         {!(account && s.profile === IMPLICIT_PROFILE) && <ProfileChip s={s} />}
         {s.last_tool && (
@@ -1134,7 +1141,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[session.agent] ?? session.agent}</span>
+          <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(session)}</span>
           {account && <AccountBadge account={account} />}
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>

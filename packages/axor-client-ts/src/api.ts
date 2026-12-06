@@ -16,7 +16,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccountSettings, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk
 } from "./types/index.ts";
@@ -632,6 +632,20 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/machine-accounts/${encodeURIComponent(machineId)}`, {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(settings),
       }).then((r) => j<MachineAccountSettings>(r)),
+    // a provider account (DeepSeek, Kimi, …) on a machine: its key only ever sent
+    // sealed to the machine's key (runnerSeal.ts); the models picked from its list
+    addProviderAccount: (machineId: string, body: { id: string; provider: string; endpoint?: string;
+                                                     base_url?: string; sealed: string; sealed_to: string }) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<MachineAccount>(r)),
+    chooseProviderModels: (machineId: string, accountId: string, models: Partial<Record<ProviderSlot, string>>) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers/${encodeURIComponent(accountId)}`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ models }),
+      }).then((r) => j<MachineAccount>(r)),
+    removeProviderAccount: (machineId: string, accountId: string) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers/${encodeURIComponent(accountId)}`,
+         { method: "DELETE" }).then((r) => j<{ id: string; removed: boolean }>(r)),
     // ── remote sessions (docs/remote-sessions-protocol-v0.1.md): coding-agent
     // sessions in terminals on the owner's machines, relayed by the plane ──────
     remoteHosts: () => af("/v1/remote/hosts").then((r) => j<{ hosts: RemoteHost[] }>(r)),
