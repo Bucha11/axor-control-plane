@@ -1575,8 +1575,9 @@ async def nodes(request: Request) -> list[dict]:
     profile_by_node = await ctx.store.node_kinds()
     # a team runner's job's session reads as the runner's and the job's (who
     # queued it), never as a person's own session (routers/runners_api)
-    from axor_backend.routers.runners_api import runner_links
+    from axor_backend.routers.runners_api import hidden_runner_nodes, runner_links
 
+    hidden = await hidden_runner_nodes(request, profile_by_node)
     runs_for = await runner_links(ctx.store, ctx, profile_by_node)
     for node_id, link in runs_for.items():
         if profile_by_node.get(node_id):
@@ -1585,6 +1586,8 @@ async def nodes(request: Request) -> list[dict]:
     started = await work_started(ctx.store) is not None
     out = []
     for node_id in await ctx.store.list_nodes():
+        if node_id in hidden:
+            continue
         current = desired_by_node.get(node_id)
         out.append({
             "node_id": node_id,

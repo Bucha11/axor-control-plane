@@ -704,6 +704,117 @@ def on_call(principal: Any, link: dict) -> bool:  # noqa: ANN401
     return str(principal.email or "").lower() in link["responders"]
 
 
+# ── who reads a runner's job ────────────────────────────────────────────────
+#
+# A runner job's session — its steps, tool calls and output, its replay, its
+# tree — is the team's work, not every reader's: whoever may use the runners
+# (they queue, continue and cancel its jobs), the person who queued it, its
+# on-call and the operator see it; a viewer or a member the workspace took the
+# runners from does not, nor does any key but the runner's own and the job's.
+# One gate on every read naming a node, run or tree (`runner_read_gate`), and
+# the lists leave the same nodes out (`hidden_runner_nodes`).
+
+DENIED_READ = {"code": "runner_job",
+               "message": "This is a team runner's job: it is shown to whoever may use "
+                          "the runners, the person who queued it and its on-call."}
+
+
+async def _link_of(store: Any, node_id: str) -> dict | None:  # noqa: ANN401
+    """The runner job one node runs for (no responders yet), or None."""
+    link = (await _dict(store, NODES)).get(node_id)
+    if isinstance(link, dict):
+        return link
+    dev = await store.profile_developer(node_id)
+    if dev.startswith(RUNNER_DEV):
+        return {"job": None, "machine_id": dev[len(RUNNER_DEV):], "host": "", "asked_for": ""}
+    return None
+
+
+async def _sees(request: Request, link: dict, *, may_use: bool | None = None) -> bool:
+    """Whether this caller reads this runner node (see above)."""
+    from axor_backend.routers.machines_api import may_use_runners
+
+    store = request.app.state.store
+    p = getattr(request.state, "principal", None)
+    if p is None or p.kind == auth_mod.MASTER:
+        return True
+    if p.kind == "user":
+        if may_use if may_use is not None else await may_use_runners(request):
+            return True
+        mine = {str(p.user_id or ""), str(p.email or "").lower()} - {""}
+        if str(link.get("asked_for") or "") in mine | {m.lower() for m in mine}:
+            return True
+        if "responders" not in link:
+            link = {**link, "responders": await responders(
+                store, link["machine_id"], named=named_allowed(request.app.state))}
+        return on_call(p, link)
+    # a key: the job's own, or the runner machine's
+    if getattr(p, "job_id", None) is not None:
+        return bool(link.get("job")) and p.job_id == link["job"]
+    machine = await store.get_machine(link["machine_id"])
+    return machine is not None and machine.get("key_id") == p.key_id
+
+
+async def hidden_runner_nodes(request: Request, profiles: dict | None = None) -> set[str]:
+    """The runner nodes this caller does not read — what the lists leave out."""
+    from axor_backend.routers.machines_api import may_use_runners
+
+    p = getattr(request.state, "principal", None)
+    if p is None or p.kind == auth_mod.MASTER:
+        return set()
+    may_use = p.kind == "user" and await may_use_runners(request)
+    if may_use:
+        return set()
+    links = await runner_links(request.app.state.store, request.app.state, profiles)
+    return {node for node, link in links.items()
+            if not await _sees(request, link, may_use=False)}
+
+
+async def hidden_runner_trees(request: Request, nodes: set[str] | None = None) -> set[str]:
+    """The tree runs of runner jobs this caller does not read."""
+    store = request.app.state.store
+    if nodes is None:
+        nodes = await hidden_runner_nodes(request)
+    if not nodes:
+        return set()
+    links = await _dict(store, NODES)
+    trees: set[str] = set()
+    for job_id in {links[n].get("job") for n in nodes if isinstance(links.get(n), dict)} - {None}:
+        job = await store.get_machine_job(job_id)
+        tree = ((job or {}).get("progress") or {}).get("tree_run")
+        if tree:
+            trees.add(str(tree))
+    return trees
+
+
+async def runner_read_gate(request: Request) -> None:
+    """Every read naming a node, a run or a tree run: a runner job's only for
+    those who read it (above) — 403 `runner_job` for anyone else."""
+    if request.method not in ("GET", "HEAD"):
+        return
+    params = request.path_params
+    node = params.get("node_id") or params.get("node")
+    run_id, tree = params.get("run_id"), params.get("tree_run")
+    if not (node or run_id or tree):
+        return
+    p = getattr(request.state, "principal", None)
+    if p is None or p.kind == auth_mod.MASTER:
+        return
+    store = request.app.state.store
+    if tree and not node and not run_id:
+        if tree in await hidden_runner_trees(request):
+            raise HTTPException(403, DENIED_READ)
+        return
+    if not node:
+        run = await store.get_run(str(run_id))
+        node = (run or {}).get("node_id")
+    if not node:
+        return
+    link = await _link_of(store, str(node))
+    if link is not None and not await _sees(request, link):
+        raise HTTPException(403, DENIED_READ)
+
+
 # ── a job's own key ──────────────────────────────────────────────────────────
 #
 # A runner's job runs agents with permissions bypassed: whatever the runner's

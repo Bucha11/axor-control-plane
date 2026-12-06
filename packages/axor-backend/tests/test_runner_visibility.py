@@ -225,3 +225,54 @@ async def test_revoking_the_teams_keys_ends_the_running_job(c: httpx.AsyncClient
     assert r.status_code == 200, r.text
     [ended] = (await c.get("/v1/machine-jobs", headers=who("lead@acme.io", "admin"))).json()["jobs"]
     assert (ended["job_id"], ended["state"]) == (job, "cancelled")
+
+
+async def test_a_runners_job_is_read_only_by_whom_it_concerns(c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
+    """Agents, a run's steps and replay, step search and the lists: a runner's
+    job's session is read by whoever may use the runners, who queued it, its
+    on-call and the operator — not a viewer, a member the runners were taken
+    from, or any key but the runner's own."""
+    key, job_key, _ = await _runner_job(c, who)
+    await _refused(c, job_key)
+    run = f"{NODE}-r"
+    # the job's sidecar heartbeats: its session is on the Agents list
+    r = await c.post(f"/v1/plane/{NODE}/telemetry", headers=job_key, json={
+        "run_id": NODE, "events": [{
+            "schema_version": "1.0", "seq": 0, "node_id": NODE, "kind": "heartbeat",
+            "ts": "2026-12-06T10:00:00+00:00", "causal_root": None, "gate": None,
+            "verdict": None, "payload": {"applied_version": 0, "level": "NORMAL"}}]})
+    assert r.status_code == 202, r.text
+    admin = who("lead@acme.io", "admin")
+    r = await c.put("/v1/permissions", headers=admin, json={"runners": {"members": False}})
+    assert r.status_code == 200, r.text
+    mia_key = {"Authorization": "Bearer " + (await c.post(
+        "/v1/keys/mine", headers=who("mia@acme.io"))).json()["secret"]}
+
+    reads = (f"/v1/plane/{NODE}/runs", f"/v1/plane/{NODE}/journal",
+             f"/v1/runs/{run}/events", f"/v1/runs/{run}/subgraph")
+
+    async def sees(h: dict) -> bool:
+        codes = {p: (await c.get(p, headers=h)).status_code for p in reads}
+        nodes = [n["node_id"] for n in (await c.get("/v1/plane/nodes", headers=h)).json()]
+        runs = [x["run_id"] for x in (await c.get("/v1/runs", headers=h)).json()]
+        steps = (await c.get("/v1/runs/search", headers=h, params={"text": "printenv"})).json()
+        listed = NODE in nodes, run in runs, bool(steps["steps"])
+        if all(v == 403 for v in codes.values()):
+            assert listed == (False, False, False), listed
+            return False
+        assert 403 not in codes.values(), codes
+        assert listed == (True, True, True), listed
+        return True
+
+    # vic only reads; mia's runners were taken from her; mia's laptop key
+    for h in (who("vic@acme.io", "viewer"), who("mia@acme.io"), mia_key):
+        assert not await sees(h)
+    r = await c.get(f"/v1/replay/{run}", headers=who("vic@acme.io", "viewer"))
+    assert r.json()["detail"]["code"] == "runner_job"
+    # bob queued it, ann is on call, the admin may use the runners
+    for h in (who("bob@acme.io"), who("ann@acme.io"), admin):
+        assert await sees(h)
+    # replay too (before it says whether there is one to replay)
+    assert (await c.get(f"/v1/replay/{run}", headers=who("mia@acme.io"))).status_code == 403
+    # the runner's own key reads its job's session
+    assert (await c.get(f"/v1/plane/{NODE}/runs", headers=key)).status_code == 200

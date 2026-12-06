@@ -37,6 +37,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **A runner's refusals and incidents reach only its on-call.** The Inbox and incidents no longer show a runner job's refusals to every member; only its responders (or the admins, when none are picked) and the operator see them.
 - **A runner's sessions are attributed to the runner**, as `runner:<machine>`, not to whoever's key or name the agent reported; the card reads "team runner build-box · job for bob@acme.com". A person's display name may not contain ":".
 - **Removing a runner ends its running job** (cancelled, not left running) and closes its open asks.
+- **A runner's job is read only by whom it concerns.** Its session on the Agents list, its runs, steps and replay, step search and its tree are shown to whoever may use the runners, the person who queued it, its on-call and the operator; a viewer, a member the runners were taken from, and any key but the runner's own and the job's get 403 `runner_job` on a read naming the node, run or tree, and the lists leave it out.
 - **A runner's sessions take no developer seat**, on the free plan or a paid one.
 
 ## 0.7.30 — 2026-12-06

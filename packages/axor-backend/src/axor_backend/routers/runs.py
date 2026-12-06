@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Request
 from sse_starlette.sse import EventSourceResponse
 
 from axor_backend.broadcast import messages as bus_messages
@@ -179,9 +179,14 @@ async def set_evidence(
 
 
 @router.get("/runs")
-async def list_runs(store: StoreDep) -> list[dict]:
-    # the product's example runs go once the workspace's own agents report
-    return await without_examples(store, await store.list_runs())
+async def list_runs(store: StoreDep, request: Request) -> list[dict]:
+    from axor_backend.routers.runners_api import hidden_runner_nodes
+
+    # the product's example runs go once the workspace's own agents report;
+    # a runner's job's runs only for whom it concerns (runners_api)
+    hidden = await hidden_runner_nodes(request)
+    return [r for r in await without_examples(store, await store.list_runs())
+            if r.get("node_id") not in hidden]
 
 
 # How many of the newest tool events a search reads. Bounded so a tenant with
@@ -192,7 +197,7 @@ SEARCH_SCAN = 50_000
 
 @router.get("/runs/search")
 async def search_steps(
-    store: StoreDep, since: str | None = None, until: str | None = None,
+    store: StoreDep, request: Request, since: str | None = None, until: str | None = None,
     agent: str = "", tool: str = "", outcome: str = "", does: str = "",
     text: str = "", limit: int = 200,
 ) -> dict:
@@ -205,6 +210,13 @@ async def search_steps(
     if does and does not in step_search.DOES:
         raise HTTPException(422, f"does is one of {', '.join(step_search.DOES)}")
     rows = await store.recent_tool_lines(SEARCH_SCAN)
+    from axor_backend.routers.runners_api import hidden_runner_nodes
+
+    hidden = await hidden_runner_nodes(request)
+    if hidden:
+        # a runner's job's steps only for whom it concerns (runners_api)
+        hidden_runs = {r["run_id"] for r in await store.list_runs() if r.get("node_id") in hidden}
+        rows = [(run_id, line) for run_id, line in rows if run_id not in hidden_runs]
     steps = step_search.search(rows, since=since, until=until, agent=agent, tool=tool,
                                outcome=outcome, does=does, text=text,
                                limit=max(1, min(limit, 500)))

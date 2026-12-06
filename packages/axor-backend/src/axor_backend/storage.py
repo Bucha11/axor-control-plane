@@ -3189,6 +3189,15 @@ class Store:
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(test_bench=test_bench, **late))
 
+    async def profile_developer(self, node_id: str) -> str:
+        """The developer one node's profile reported, as stored (not resolved
+        to a person) — "" when the node has no profile."""
+        async with self.engine.connect() as conn:
+            dev = (await conn.execute(select(node_profiles.c.developer).where(
+                node_profiles.c.org_id == current_org_id(),
+                node_profiles.c.node_id == node_id))).scalar()
+        return str(dev or "")
+
     async def node_kinds(self) -> dict[str, dict[str, str]]:
         """Every profiled node. A session reported under a machine's opaque
         developer id reads as the person that id is bound to (and keeps the id

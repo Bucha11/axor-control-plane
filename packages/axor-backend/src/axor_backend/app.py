@@ -143,8 +143,13 @@ def create_app(
     app.add_exception_handler(RunTooLarge, run_too_large)
     app.add_exception_handler(Exception, unhandled_error)
     app.middleware("http")(auth_middleware)
+    # a team runner's job is read only by whom it concerns (runners_api)
+    from fastapi import Depends
+
+    from axor_backend.routers.runners_api import runner_read_gate
+
     for router in ALL_ROUTERS:
-        app.include_router(router)
+        app.include_router(router, dependencies=[Depends(runner_read_gate)])
     return app
 
 
