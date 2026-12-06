@@ -613,7 +613,7 @@ coding_asks = Table(
     Column("rule", String(64), nullable=False),
     Column("rule_what", String(255), nullable=False, server_default=""),
     Column("sources", Text, nullable=False, server_default="[]"),
-    # an outside-text refusal: the hosts its session read pages from (0050)
+    # an outside-text refusal: the hosts its session read pages from (0051)
     Column("hosts", Text, nullable=False, server_default="[]"),
     Column("status", String(16), nullable=False, server_default="asked"),
     Column("answered_ts", String(40), nullable=True),
