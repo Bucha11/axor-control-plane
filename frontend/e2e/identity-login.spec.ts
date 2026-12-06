@@ -506,14 +506,17 @@ test.describe("identity login (Settings)", () => {
     expect(width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
   });
 
-  test("on the free plan, inviting a second developer offers the paid plan", async ({ page }) => {
+  test("on the free plan, inviting a fourth developer offers the paid plan", async ({ page }) => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
       memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
     }));
+    // three developers already: the free plan's
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
-      { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
+      { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },
+      { user_id: "usr_2", email: "bob@acme.io", role: "member", since: "2026-01-02" },
+      { user_id: "usr_3", email: "cy@acme.io", role: "member", since: "2026-01-03" }] }));
     let invited = false;
     await page.route("**/identity/v1/orgs/org_1/invites", async (route) => {
       if (route.request().method() === "POST") invited = true;
@@ -523,14 +526,14 @@ test.describe("identity login (Settings)", () => {
           : { invites: [] }) });
     });
     await page.route("**/v1/license/entitlements", jsonRoute(200, {
-      tier: "community", free: true, developers: 1, agent_families: 1, agent_family: null,
+      tier: "community", free: true, developers: 3, agent_families: 1, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} }));
     await goHash(page, "settings");
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     await page.getByTestId("invite-make").click();
-    await expect(page.getByTestId("invite-upgrade")).toContainText("A second developer is on the Coding plan");
+    await expect(page.getByTestId("invite-upgrade")).toContainText("A fourth developer is on the Coding plan");
     expect(invited).toBe(false);
     // a viewer watches, and is free
     // ...and the click invites them: one click, not a role switch and a second one
@@ -549,6 +552,8 @@ test.describe("identity login (Settings)", () => {
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },
+      { user_id: "usr_3", email: "bob@acme.io", role: "member", since: "2026-01-02" },
+      { user_id: "usr_4", email: "cy@acme.io", role: "admin", since: "2026-01-02" },
       { user_id: "usr_2", email: "max@acme.io", role: "viewer", since: "2026-01-02" }] }));
     await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
     let changed = false;
@@ -557,14 +562,14 @@ test.describe("identity login (Settings)", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     });
     await page.route("**/v1/license/entitlements", jsonRoute(200, {
-      tier: "community", free: true, developers: 1, agent_families: 1, agent_family: null,
+      tier: "community", free: true, developers: 3, agent_families: 1, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} }));
     await goHash(page, "settings");
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     await page.getByLabel("role of max@acme.io").selectOption("member");
-    await expect(page.getByTestId("promote-upgrade")).toContainText("second developer");
+    await expect(page.getByTestId("promote-upgrade")).toContainText("fourth developer");
     expect(changed).toBe(false);
     await page.getByTestId("promote-keep").click();
     await expect(page.getByTestId("promote-upgrade")).toHaveCount(0);

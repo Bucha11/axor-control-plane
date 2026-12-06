@@ -51,7 +51,8 @@ RATE_CARD: dict[str, tuple[int, int]] = {
     "security": (1_500_00, 50_00),
 }
 # per developer seat beyond the rung's included seats, in cents. Community has
-# none to sell: one developer is free, and a second is the coding plan.
+# none to sell: up to three developers are free, and a fourth is the coding
+# plan. Team runners are not a meter: every paid rung includes any number.
 # Team and Security include Business (single sign-on, the audit trail's export,
 # who-may): a seat past theirs is a Business seat, so Team is never the cheaper
 # way to buy what Business sells.

@@ -82,6 +82,6 @@ def test_seats_are_billed_past_the_rung_s_allowance() -> None:
                        included_developers=TIER_DEVELOPER_SEATS["coding"], active_developers=4)
     assert coding.total_cents == 100_00 and coding.base_cents == 0
     free = statement("2026-10", "org", "community", 1, 1, None, on=on,
-                     included_developers=TIER_DEVELOPER_SEATS["community"], active_developers=1)
+                     included_developers=TIER_DEVELOPER_SEATS["community"], active_developers=3)
     assert free.total_cents == 0
     assert statement("2026-10", "org", "team", 10, 4, None, on=on).seat_cents == 0

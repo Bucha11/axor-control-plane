@@ -1097,12 +1097,12 @@ def test_the_rate_card_and_the_pricing_page_state_one_ladder() -> None:
     for tier, seat_cents in SEAT_PRICE.items():
         if seat_cents:
             assert f"{money(seat_cents).removesuffix('.00')} / developer / mo" in page, tier
-        assert TIER_DEVELOPER_SEATS[tier] == (1 if tier == "community" else 0), tier
+        assert TIER_DEVELOPER_SEATS[tier] == (3 if tier == "community" else 0), tier
     # No paid rung includes seats, so none may advertise any: Team included
     # five, which made it Business plus $99 and strictly better — the page
     # said so, and nobody would ever have bought Business.
     assert "seats included" not in page
-    assert "1 developer" in page  # community's free seat
+    assert "up to 3 developers" in page  # community's free seats
     for tier, (base_cents, over_cents) in RATE_CARD.items():
         if tier in ("community", "coding", "business"):
             continue  # no base, no node allowance to sell: priced by seat above

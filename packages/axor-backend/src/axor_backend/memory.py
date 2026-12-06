@@ -67,10 +67,10 @@ FRESH_SETTING = "memory_fresh_days"
 SUGGESTED_DAYS = 14
 NOTE_ASK_DAYS = 90
 MIN_SESSIONS = 5              # per side, before a comparison says anything
-# The free plan is one developer: their agents are given what their own
-# sessions verified — their memory. Sharing it across a team of developers is
-# the Coding plan (Team and up include it): on the free plan a second
-# developer's sessions are locked (ee.entitlements) and are given nothing.
+# The free plan is up to three developers: their agents are given what their
+# sessions verified — the team's memory. Past that it is the Coding plan (Team
+# and up include it): on the free plan a fourth developer's sessions are locked
+# (ee.entitlements) and are given nothing.
 PLAN_TIER = "coding"
 WORSE_P = 0.05
 MAX_COMMAND = 200
@@ -418,14 +418,14 @@ async def rotate(store: Any, repo: str, now: datetime | None = None) -> list[dic
 
 def given_on_plan(state: Any, repo: str) -> bool:  # noqa: ANN401 - app.state
     """Whether this workspace's plan gives agents the memory: every plan does —
-    the free one to its one developer (:func:`given_to_session` says who)."""
+    the free one to its first three developers (:func:`given_to_session` says who)."""
     return True
 
 
 async def given_to_session(state: Any, node_id: str) -> bool:  # noqa: ANN401 - app.state
     """Whether one session is given the memory: not when the free plan locks it
-    (a second developer, a second agent family) — the team's memory is the
-    Coding plan's."""
+    (a fourth developer, a second agent family) — past that the team's memory
+    is the Coding plan's."""
     from axor_backend.ee.entitlements import coding_entitlements, workspace_tier
     from axor_backend.licensing import active_license
     from axor_backend.tenancy import current_org_id

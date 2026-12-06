@@ -46,8 +46,9 @@ bound to (user, org), expiring and revocable. `/v1/refresh` rotates it.
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/v1/signup` | create a user + a first org, owner membership |
-| POST | `/v1/login` | password → access + refresh (for an org) |
+| POST | `/v1/login` | password → access + refresh (for an org; in several and no `org_id`: 400 `{"code": "choose_workspace", "workspaces": [{org_id, name, role}]}` — asked only after the password checked out) |
 | POST | `/v1/refresh` | rotate refresh → new access + refresh |
+| POST | `/v1/switch` | `{refresh_token, org_id}` → the same sign-in in another workspace the person is in (the old session ends; no password again) |
 | POST | `/v1/logout` | revoke a refresh token |
 | GET | `/v1/me` | the caller's identity + memberships (bearer access token) |
 | POST | `/v1/orgs/{org_id}/members` | admin adds a member by email + role |

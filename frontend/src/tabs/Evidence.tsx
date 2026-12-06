@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Play, Zap } from "lucide-react";
 import { refusalWords } from "../refusal";
 import { api, EvidenceCaseDto, IncidentItem, IncidentKind, IncidentStatus } from "../api";
+import type { NodeInfo } from "../api";
 import { navigate } from "../router";
 import { isConnected, useApp } from "../store";
 import { C, MONO } from "../theme";
@@ -179,10 +180,14 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   const agents = [...new Set((all.data?.items ?? []).map((i) => i.node_id))].sort();
   // who and what: a coding session reads as its developer and its first request
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
+  // a team runner's job's session is the runner's, for whoever queued the job
+  const whoOf = (pr: NonNullable<NodeInfo["profile"]>) => (pr.runner
+    ? `team runner ${pr.runner.host || ""}${pr.runner.asked_for ? ` · job for ${pr.runner.asked_for}` : ""}`
+    : pr.developer);
   const labelOf = (id: string) => {
     const pr = (nodesQ.data ?? []).find((n) => n.node_id === id)?.profile;
-    if (!pr?.title && !pr?.developer) return agentLabel(id);
-    return [pr.developer, pr.title ? `“${pr.title}”` : ""].filter(Boolean).join(" · ");
+    if (!pr?.title && !pr?.developer && !pr?.runner) return agentLabel(id);
+    return [whoOf(pr!), pr!.title ? `“${pr!.title}”` : ""].filter(Boolean).join(" · ");
   };
   const [cause, setCause] = useState("");
   // `?incident=` — a push opens its own card, whatever its status, on top
@@ -190,7 +195,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   const listed = feed.data?.items ?? [];
   const items = (cause ? listed.filter((i) => i.kind !== "refused" || i.cause === cause) : listed)
     .filter((i) => i.id !== focus?.id);
-  const developerOf = (id: string) => (nodesQ.data ?? []).find((n) => n.node_id === id)?.profile?.developer || id;
+  const developerOf = (id: string) => {
+    const pr = (nodesQ.data ?? []).find((n) => n.node_id === id)?.profile;
+    // a runner counts once, whoever queued its jobs
+    return (pr?.runner ? `team runner ${pr.runner.host}` : pr?.developer) || id;
+  };
   // a coding session (or a tree run) is a developer's; anything else is a production agent
   // (a node that never said what it is counts by the side of the menu in use)
   const isSession = (id: string) => {

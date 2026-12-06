@@ -59,6 +59,11 @@ async def memory_given(body: dict, store: StoreDep, principal: PrincipalDep,
         raise HTTPException(400, "body is {node_id, repo, ids}")
     if principal is not None and not principal.may_speak_for(node_id):
         raise HTTPException(403, "this key is bound to another node")
+    from axor_backend.routers.runners_api import job_node_refusal
+
+    why = await job_node_refusal(store, principal, node_id)
+    if why:
+        raise HTTPException(403, why)
     ids = [int(i) for i in body.get("ids") or [] if isinstance(i, int)][:100]
     ts = _now()
     # given nothing is recorded too: it is the "before" of the first change

@@ -59,7 +59,9 @@ async def set_identity(developer_id: str, body: dict, request: Request, store: S
     from axor_backend.permissions import require_admin
 
     require_admin(principal)
-    if "@" in developer_id or not developer_id or len(developer_id) > 64:
+    # a team runner's sessions (runners_api.RUNNER_DEV) are nobody's to bind
+    if "@" in developer_id or ":" in developer_id or not developer_id \
+            or len(developer_id) > 64:
         raise HTTPException(400, "a machine's developer id: letters, digits, -_. (at most 64)")
     email = body.get("email")
     if email is not None and ("@" not in str(email) or len(str(email)) > 255):

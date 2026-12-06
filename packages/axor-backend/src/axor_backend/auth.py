@@ -456,6 +456,11 @@ class Principal:
     # ingest key can forge a neighbour's heartbeat, level or health verdict.
     # None = unbound, the pre-existing behaviour for fleet-wide operator keys.
     node_id: str | None = None
+    # A key minted for ONE team-runner job as it was claimed (machines_api.claim,
+    # its `job_key`): what that job's agents report with instead of the runner's
+    # own key. Ingest only, and the middleware keeps it off the runner's routes
+    # (runners_api.job_key_refusal). None for every other credential.
+    job_id: str | None = None
 
     def may(self, scope: str) -> bool:
         """Whether this principal meets ``scope`` — one scope, or alternatives
@@ -473,6 +478,8 @@ class Principal:
 
 
 MASTER = "master"
+# `created_by` of a key minted for one team-runner job (Principal.job_id)
+JOB_KEY_PREFIX = "job:"
 
 # An axor-identity role grants a SET of scopes (least-privilege ladder). A human
 # who logs in never mints API keys unless they own/administer the org.

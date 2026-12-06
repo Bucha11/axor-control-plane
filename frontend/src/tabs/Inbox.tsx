@@ -267,7 +267,18 @@ function AskRow({ a }: { a: InboxAsk }) {
         overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
         {a.detail}
       </div>
-      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5, fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      {/* which rule refused it and — a team runner's job — where and for whom,
+          before the card is opened */}
+      <div className="flex items-center flex-wrap" style={{ gap: "2px 8px", marginTop: 5, fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <span data-testid="inbox-ask-rule" title={a.rule_what || undefined}
+          style={{ color: C.red, overflowWrap: "anywhere" }}>rule {a.rule}</span>
+        {a.runner !== undefined && (
+          <span data-testid="inbox-ask-runner" style={{ color: C.text, overflowWrap: "anywhere", minWidth: 0 }}>
+            {a.runner || "team runner"}{a.asked_for ? ` · job for ${a.asked_for}` : ""}
+          </span>
+        )}
+      </div>
+      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 3, fontFamily: MONO, fontSize: 11, color: C.mut }}>
         <span>{AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")}</span>
         <span style={{ color: C.dim }}>·</span>
         <span style={{ overflowWrap: "anywhere" }}>{a.title || a.node_id}</span>

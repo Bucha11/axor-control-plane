@@ -87,7 +87,9 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
                      )[:_SOURCES_MAX]
     from axor_backend.routers import runners_api
 
-    runner = await runners_api.link_node(request, node_id, body.get("job"))
+    # on a job's own key the ask is that job's, whatever the body says
+    runner = await runners_api.link_node(request, node_id,
+                                         getattr(principal, "job_id", None) or body.get("job"))
     ask_id, new = await store.add_ask(node_id, _now().isoformat(), tool, args_hash,
                                       detail[:4000], rule, str(body.get("rule_what") or "")[:255],
                                       sources)
@@ -117,11 +119,12 @@ async def ask_developer(node_id: str, body: dict, request: Request, store: Store
                            rule=rule, call=audit.first_words(detail), ask=ask_id,
                            **({"asked_for": runner["asked_for"], "job": runner["job"]}
                               if runner else {}))
-    return {"id": ask_id, "new": new}
+    # `ask_id`: the sidecar binds an allow-once to its own ask
+    return {"id": ask_id, "ask_id": ask_id, "new": new}
 
 
 async def _ask_of(store: Any, ask_id: int, principal: Any,  # noqa: ANN401
-                  ) -> tuple[dict, dict, dict | None]:
+                  state: Any = None) -> tuple[dict, dict, dict | None]:  # noqa: ANN401
     """The ask, its node's profile and — a team runner's job — its runner."""
     from axor_backend.routers import runners_api
 
@@ -129,7 +132,7 @@ async def _ask_of(store: Any, ask_id: int, principal: Any,  # noqa: ANN401
     if ask is None:
         raise HTTPException(404, "no such ask in this workspace")
     profile = (await store.node_kinds()).get(ask["node_id"]) or {}
-    runner = await runners_api.runner_of(store, ask["node_id"])
+    runner = await runners_api.runner_of(store, ask["node_id"], state)
     if runner is not None:
         if not runners_api.on_call(principal, runner):
             raise HTTPException(403, {"code": "not_on_call",
@@ -148,10 +151,11 @@ def _answered(ask: dict) -> HTTPException:
 
 
 @router.get("/v1/coding/asks/{ask_id}")
-async def get_ask(ask_id: int, store: StoreDep, principal: PrincipalDep) -> dict:
+async def get_ask(ask_id: int, request: Request, store: StoreDep,
+                  principal: PrincipalDep) -> dict:
     """The card: the whole call, the rule, where it came from, the session —
     and whether it is paused (the Pause button sends the next command)."""
-    ask, profile, runner = await _ask_of(store, ask_id, principal)
+    ask, profile, runner = await _ask_of(store, ask_id, principal, request.app.state)
     return {**ask, **({"runner": runner["host"], "asked_for": runner["asked_for"]}
                       if runner else {}),
             "agent": profile.get("agent") or "", "title": profile.get("title") or "",
@@ -211,7 +215,7 @@ async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
     "text", "signed"?}`` | ``{"answer": "pause"}``."""
     from axor_backend import audit
 
-    ask, profile, runner = await _ask_of(store, ask_id, principal)
+    ask, profile, runner = await _ask_of(store, ask_id, principal, request.app.state)
     what = body.get("answer")
     if what not in ("allow", "refuse", "tell", "pause"):
         raise HTTPException(400, "answer is allow, refuse, tell or pause")

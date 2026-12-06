@@ -188,5 +188,5 @@ test("Connect on a paid workspace follows its plan, not the free one (QA-157)", 
   await goHash(page, "connect?for=coding");
   const box = page.getByTestId("coding-free");
   await expect(box).toContainText("your workspace is on the Business plan");
-  await expect(box).not.toContainText("free for 1 developer");
+  await expect(box).not.toContainText("free for up to 3 developers");
 });

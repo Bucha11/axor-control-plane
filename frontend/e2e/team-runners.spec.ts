@@ -33,6 +33,10 @@ async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Pro
     { user_id: "u2", email: "ann@acme.io", role: "member", since: NOW },
     { user_id: "u3", email: "bob@acme.io", role: "member", since: NOW },
     { user_id: "u4", email: "vic@acme.io", role: "viewer", since: NOW }] } }));
+  // a paid plan: any number of runners, and the admins pick who is on call
+  await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
+    tier: "business", free: false, developers: null, agent_families: null, agent_family: null,
+    locked: {}, locked_trees: {}, reasons: {} } }));
 }
 
 const fits = async (page: Page, width: number) =>
@@ -106,6 +110,34 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await page.getByTestId("ask").getByRole("button", { name: "ok" }).click();
       await expect.poll(() => removed).toEqual(["ak_run1"]);
       await expect(page.getByTestId("runner")).toHaveCount(1);
+    });
+
+    test("on the free plan: one runner, on call to the admins — more, or picking people, is Coding", async ({ page }) => {
+      const runners = [
+        { key_id: "ak_run1", created_ts: NOW,
+          machines: [{ machine_id: "m-runner", host: "ci-box", platform: "linux", last_seen: NOW, online: true,
+                       responders: [] as string[] }] },
+      ];
+      let posted = 0;
+      await signedIn(page);
+      await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
+        tier: "community", free: true, developers: 3, agent_families: 1, agent_family: null,
+        locked: {}, locked_trees: {}, reasons: {} } }));
+      await page.route("**/v1/runners", async (r) => {
+        if (r.request().method() === "POST") posted += 1;
+        await r.fulfill({ json: { runners, admins: ["lead@acme.io"] } });
+      });
+      await goHash(page, "settings?tab=runners");
+      await expect(page.getByTestId("runner")).toHaveCount(1);
+      await expect(page.getByTestId("runner-oncall-admins")).toHaveText("the workspace's admins (lead@acme.io)");
+      await expect(page.getByTestId("runner-oncall-add")).toBeDisabled();
+      await expect(page.getByTestId("runner-oncall-plan")).toContainText("Coding plan");
+      await expect(page.getByTestId("runner-add")).toBeDisabled();
+      await expect(page.getByTestId("runner-add-plan")).toContainText("the free plan has 1 runner — more are on the Coding plan");
+      expect(posted).toBe(0);
+      await fits(page, viewport.width);
+      await page.getByTestId("runner-add-plan").click();
+      await expect(page).toHaveURL(/#\/pricing\?for=coding/);
     });
 
     test("New tree run offers a team runner, labelled, to whoever may use it", async ({ page }) => {

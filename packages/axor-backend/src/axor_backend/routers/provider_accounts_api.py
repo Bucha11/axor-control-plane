@@ -125,12 +125,21 @@ async def _dict(store: Any, key: str) -> dict:  # noqa: ANN401
     return held if isinstance(held, dict) else {}
 
 
-async def note_heartbeat(store: Any, machine_id: str, body: dict) -> str:  # noqa: ANN401
+async def note_heartbeat(store: Any, request: Request, machine_id: str, body: dict,  # noqa: ANN401
+                         *, team: bool) -> str:
     """Keep the machine's provider table (written only when it changed) and
-    its sealing key; the revision of its accounts, for the heartbeat's answer."""
-    from axor_backend.routers.runners_api import note_seal_key
+    its sealing key; the revision of its accounts, for the heartbeat's answer.
+    A team runner's key is pinned (runners_api.note_seal_key); a person's own
+    machine is reported by its owner's own key, so its key is kept as said."""
+    from axor_backend.routers.runners_api import SEAL_KEYS, note_seal_key, seal_key
 
-    await note_seal_key(store, machine_id, body.get("seal_key"))
+    if team:
+        await note_seal_key(store, request, machine_id, body.get("seal_key"))
+    elif key := seal_key(body.get("seal_key")):
+        def keep(v: Any) -> dict:  # noqa: ANN401
+            v = v if isinstance(v, dict) else {}
+            return v if v.get(machine_id) == key else {**v, machine_id: key}
+        await store.mutate_setting(SEAL_KEYS, keep)
     table = presets(body.get("providers"))
     if table is not None:
         held = await _dict(store, PRESETS)

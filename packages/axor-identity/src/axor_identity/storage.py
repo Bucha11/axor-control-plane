@@ -555,6 +555,14 @@ class Store:
                 session_ts=session_ts, family=family))
         return True
 
+    async def revoke_live_refresh(self, token_hash: str) -> bool:
+        """Spend a refresh token that is not spent yet; False when it was."""
+        async with self.engine.begin() as conn:
+            spent = await conn.execute(update(refresh_tokens).where(
+                refresh_tokens.c.token_hash == token_hash,
+                refresh_tokens.c.revoked.is_(False)).values(revoked=True))
+        return bool(spent.rowcount)
+
     async def end_session(self, family: str, reason: str) -> None:
         """One session ends: every refresh token of its family is revoked, and
         its id goes on the revocation feed so its access tokens stop too

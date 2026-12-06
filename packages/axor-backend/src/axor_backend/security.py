@@ -26,6 +26,7 @@ from fastapi.responses import JSONResponse
 
 from axor_backend import auth as auth_mod
 from axor_backend.auth import (
+    JOB_KEY_PREFIX,
     Principal,
     hash_secret,
     is_open,
@@ -92,6 +93,13 @@ async def resolve_principal(request: Request) -> Principal | None:
         # rather than a key id or a machine hash.
         person = record.get("created_by")
         label = str(record.get("label") or "")
+        if person and str(person).startswith(JOB_KEY_PREFIX):
+            # a team runner's job's own key: it speaks for that job, not a person
+            return Principal(
+                kind="key", key_id=key_id, scopes=frozenset(record["scopes"]),
+                org=record.get("org_id"), node_id=record.get("node_id"),
+                job_id=str(person)[len(JOB_KEY_PREFIX):],
+            )
         return Principal(
             kind="key",
             key_id=key_id,
@@ -218,4 +226,14 @@ async def auth_middleware(request: Request, call_next: Callable) -> Response:
     # Scope every store query in this request to the principal's org (the public
     # tenant for master/keyless/open deployments) — see tenancy.py.
     set_current_org(principal.org)
+    if principal.job_id is not None:
+        # a runner job's own key: its job's agents report with it, and it
+        # reaches nothing of the runner's (runners_api.job_key_refusal)
+        from axor_backend.routers.runners_api import job_key_refusal
+
+        why = await job_key_refusal(request, principal, path)
+        if why is not None:
+            log.warning("403 %s %s: job key %s: %s", request.method, path,
+                        principal.key_id, why)
+            return JSONResponse({"error": "forbidden", "detail": why}, status_code=403)
     return await call_next(request)
