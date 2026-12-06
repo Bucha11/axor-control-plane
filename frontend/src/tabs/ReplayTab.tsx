@@ -86,8 +86,8 @@ const FILTERS: { id: Filter; label: string; test: (steps: ScrubberStep[], s: Scr
 /** A coding session's node id says its agent and machine:
  *  claude-code-KOMPUTER-e3c2e44f is a Claude Code session on KOMPUTER. */
 function sessionOf(nodeId: string): string | null {
-  const m = /^(claude-code|codex)-(.+)-[0-9A-Za-z]+$/.exec(nodeId.split(".")[0]);
-  return m ? `${m[1] === "codex" ? "Codex" : "Claude Code"} on ${m[2]}` : null;
+  const m = /^(claude-code|codex|qwen-code)-(.+)-[0-9A-Za-z]+$/.exec(nodeId.split(".")[0]);
+  return m ? `${{ codex: "Codex", "qwen-code": "Qwen Code" }[m[1]] ?? "Claude Code"} on ${m[2]}` : null;
 }
 
 /** Why a call was refused, in words — the kernel's own text stays under "details". */

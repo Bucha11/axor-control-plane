@@ -493,7 +493,7 @@ function NodeEditor({ rows, setRows, providers = [] }: {
           const plans = others.filter((e) => e.out === "plan");
           const models = MODELS[r.agent];
           const listed = !r.other && models.includes(r.model);
-          const otherAgent: Agent = r.agent === "codex" ? "claude-code" : "codex";
+          const otherAgents = (Object.keys(AGENT_LABEL) as Agent[]).filter((a) => a !== r.agent);
           return (
             <div key={i} data-testid={`tree-row-${i}`} style={{ border: `1px solid ${C.line}`, borderRadius: 6,
               padding: "8px 10px", background: C.panel2 }}>
@@ -555,11 +555,11 @@ function NodeEditor({ rows, setRows, providers = [] }: {
                     {providers.map((a) => (
                       <option key={a.id} value={`account|${a.id}`}>{a.label} takes over</option>
                     ))}
-                    {MODELS[otherAgent].map((m) => (
-                      <option key={m} value={`${otherAgent}|${m}`}>
-                        {AGENT_LABEL[otherAgent]} takes over{m ? ` · ${m}` : ""}
+                    {otherAgents.flatMap((other) => MODELS[other].map((m) => (
+                      <option key={`${other}|${m}`} value={`${other}|${m}`}>
+                        {AGENT_LABEL[other]} takes over{m ? ` · ${m}` : ""}
                       </option>
-                    ))}
+                    )))}
                   </select>
                 </Field>
               </div>

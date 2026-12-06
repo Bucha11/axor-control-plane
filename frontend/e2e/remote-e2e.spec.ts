@@ -554,6 +554,32 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(page.getByTestId("session-view").getByTestId("session-backend")).toHaveText("DeepSeek · deepseek-pro");
   });
 
+  test("Qwen Code starts from the phone: its own home or a Qwen provider account, and what Axor's rules cover is said", async ({ page }) => {
+    const qwen = { id: "claude-code:provider-qwen-a1b2c3", agent: "claude-code", agents: ["claude-code", "qwen-code"],
+      name: "Qwen · qwen3.7-max", standard: false,
+      provider: { id: "qwen", name: "Qwen", region: "global", endpoint: "Pay-as-you-go", base_url: "" },
+      models: { model: "qwen3.7-max" }, state: "ready", available: ["qwen3.7-max"] };
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: [...ACCOUNTS, { id: "qwen-code:.qwen", agent: "qwen-code", name: "personal", standard: true }, qwen],
+      account_settings: {} }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    await expect(page.getByTestId("new-session-qwen-rules")).toHaveCount(0);
+    await page.getByRole("group", { name: "agent" }).getByRole("button", { name: "Qwen Code" }).click();
+    await expect(page.getByTestId("new-session-qwen-rules")).toContainText("checked by its PreToolUse hooks");
+    const chips = page.getByTestId("new-session-account");
+    // its own home, and the Qwen provider account (it speaks OpenAI's API too)
+    await expect(chips).toHaveText(["personal", "Qwen · qwen3.7-max"]);
+    await chips.nth(1).click();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ agent: "qwen-code", cwd: "C:\\a", account: qwen.id });
+  });
+
   test("each session wears its account, in the list and in the session", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],

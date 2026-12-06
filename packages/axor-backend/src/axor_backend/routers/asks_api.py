@@ -52,7 +52,7 @@ router = APIRouter(tags=["asks"])
 ALLOW_MAX = timedelta(minutes=20)   # the browser asks for 15; a clock a little off passes
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 _SOURCES_MAX = 8
-AGENT_WORDS = {"claude-code": "Claude Code", "codex": "Codex"}
+AGENT_WORDS = {"claude-code": "Claude Code", "codex": "Codex", "qwen-code": "Qwen Code"}
 
 
 def _now() -> datetime:

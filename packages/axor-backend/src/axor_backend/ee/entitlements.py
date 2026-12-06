@@ -28,7 +28,8 @@ EXAMPLE_DEVELOPER_PREFIX = "dev-example-"
 REASONS = {
     "developer": "a fourth developer in this workspace — the free plan covers three; "
                  "past that each needs a seat",
-    "agent_family": "a second agent family — mixing Claude Code and Codex is on the paid plan",
+    "agent_family": "a second agent family — mixing Claude Code, Codex and Qwen Code "
+                    "is on the paid plan",
     "seat_cap": "past the workspace's seat limit this month",
     "governed_node": "a second governed node — the free plan operates one",
 }
@@ -55,7 +56,7 @@ def plan_retention_days(license_: Any | None) -> int | None:  # noqa: ANN401 - L
 
 
 FAMILY_SETTING = "coding_agent_family"
-KNOWN_FAMILIES = ("claude-code", "codex")
+KNOWN_FAMILIES = ("claude-code", "codex", "qwen-code")
 
 
 async def coding_entitlements(store: Any, tier: str) -> dict[str, Any]:  # noqa: ANN401

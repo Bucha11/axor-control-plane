@@ -2193,9 +2193,10 @@ function LockChip({ reasons }: { reasons: LockReason[] }) {
   );
 }
 
-const FAMILY_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex" };
+const FAMILY_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
 const familyOf = (nodeId: string) =>
-  nodeId.startsWith("claude-code-") ? "claude-code" : nodeId.startsWith("codex-") ? "codex" : null;
+  nodeId.startsWith("claude-code-") ? "claude-code" : nodeId.startsWith("codex-") ? "codex"
+    : nodeId.startsWith("qwen-code-") ? "qwen-code" : null;
 
 /** The panel of a session past the free plan: why, what still holds, what
  * unlocks it — and, for a second agent family, keeping this one instead.
@@ -2319,8 +2320,8 @@ function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, l
   // what they are doing: "needs you" is said by the incidents beside it
   const doing = st.includes("running") ? "running" : primary(st.filter((x) => x !== "needs_you"));
   const sum = (k: "runs" | "calls" | "tainted" | "denied") => rows.reduce((a, r) => a + (r?.[k] ?? 0), 0);
-  const agents = [...new Set(sessions.map((s) => s.profile?.agent || (s.node_id.startsWith("codex-") ? "codex" : "claude-code")))]
-    .map((a) => (a === "codex" ? "Codex" : "Claude Code")).join(" + ");
+  const agents = [...new Set(sessions.map((s) => s.profile?.agent || familyOf(s.node_id) || "claude-code"))]
+    .map((a) => FAMILY_LABEL[a] ?? "Claude Code").join(" + ");
   const running = rows.filter((r) => r?.active_run).length;
   const last = rows.map((r) => r?.last_ts ?? "").concat(sessions.map((s) => s.reported?.updated_ts ?? "")).sort().pop();
   const tainted = sum("tainted");

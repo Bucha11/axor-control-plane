@@ -61,7 +61,13 @@ export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   unknown: { label: "unknown", color: C.dim },
 };
 
-export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
+export const AGENT_LABEL: Record<RemoteAgent, string> = {
+  "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
+};
+// what Axor holds a Qwen Code session to, and what it does not, in one line
+export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse hooks (same as Claude Code). " +
+  "Not covered: Qwen Code's own sandbox and approval modes; a session started in YOLO mode skips Qwen's prompts " +
+  "but not Axor's rules.";
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
@@ -1435,12 +1441,17 @@ function NewSession({ hosts, send, access }: {
           <div style={row}>
             <span style={label}>AGENT</span>
             <div className="flex gap-1.5" role="group" aria-label="agent">
-              {(["claude-code", "codex"] as RemoteAgent[]).map((a) => (
+              {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
                 <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
                   {AGENT_LABEL[a]}
                 </button>
               ))}
             </div>
+            {agent === "qwen-code" && (
+              <span data-testid="new-session-qwen-rules" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5 }}>
+                {QWEN_RULES}
+              </span>
+            )}
           </div>
           <div style={row}>
             <span style={label}>WHERE</span>

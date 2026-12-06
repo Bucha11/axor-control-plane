@@ -81,7 +81,7 @@ const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
   { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
-  { key: "sessions", label: "Sessions", hint: "Claude Code and Codex sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
+  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
 ];
 
