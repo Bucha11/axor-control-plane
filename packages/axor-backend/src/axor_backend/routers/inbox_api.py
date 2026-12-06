@@ -142,6 +142,10 @@ async def inbox(request: Request) -> dict:
                 for k in live if not k["endorsement"]
                 and any(o["email"] != k["email"] for o in live)][:MAX_ITEMS]
 
+    from axor_backend.routers.coding_api import _card, suggestions_for
+
+    suggested = [_card(x) for x in await suggestions_for(request, store)][:MAX_ITEMS]
+
     # what waits, by the agent it is about: Agents marks those "needs you" and
     # counts them as this total counts them — one definition, made here
     nodes: dict[str, int] = {}
@@ -153,6 +157,10 @@ async def inbox(request: Request) -> dict:
             "incidents": {"new": len(fresh), "items": fresh[:5]},
             "observed": observed,
             "operator_keys": keys,
+            # what agents keep running into: an allowlist entry to offer, to
+            # whoever may grant exceptions (suggestions.py)
+            "suggestions": suggested,
             "nodes": nodes,
             # the observe-mode lines are not counted: nothing waits on them
-            "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)}
+            "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
+            + len(suggested)}

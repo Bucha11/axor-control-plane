@@ -187,7 +187,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
               style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11.5 }}>
               <span style={{ color: C.dim, minWidth: 150 }}>{what(e.rule)}</span>
               <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
-                {e.path ? "path " : "command "}<code>{e.path ?? e.command}</code>
+                {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
                 {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
               </span>
               <span style={{ color: C.dim, fontSize: 10.5 }}>{e.by}</span>

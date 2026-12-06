@@ -5,6 +5,7 @@
 // rest — listed there, nothing reached for as a global).
 import type {
   KernelEvent, RunSummary, IncidentKind, IncidentStatus, IncidentItem, ChaosRun, ChaosArmed,
+  InboxSuggestion,
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, NodeInfo, ProbeHealth,
@@ -819,6 +820,14 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}/held/${id}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ send }),
       }).then((r) => j<{ id: number; status: string }>(r)),
+    // what agents keep running into: let exactly that through for the team,
+    // or do not offer it again (an owner's, an admin's, or whom Who may lets)
+    acceptSuggestion: (id: string) =>
+      af(`/v1/coding/suggestions/${encodeURIComponent(id)}/accept`, { method: "POST" })
+        .then((r) => j<{ accepted: InboxSuggestion }>(r)),
+    dismissSuggestion: (id: string) =>
+      af(`/v1/coding/suggestions/${encodeURIComponent(id)}/dismiss`, { method: "POST" })
+        .then((r) => j<{ dismissed: string }>(r)),
     agentMsgMode: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}/mode`).then((r) => j<{ mode: AgentMsgMode }>(r)),
     setAgentMsgMode: (nodeId: string, mode: AgentMsgMode) =>
