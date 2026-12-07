@@ -1162,6 +1162,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const readOnlyWhy = !session ? null
     : ended ? "this session has ended — resume it to go on with the same chat"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
+    : !controllable && session.unreachable === "wsl_interop"
+      ? "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume"
     : !controllable && busyThere
       ? "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here"
     : !controllable

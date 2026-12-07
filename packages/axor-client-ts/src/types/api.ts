@@ -1252,6 +1252,9 @@ export interface RemoteSession {
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
   controllable: boolean;
+  /** why it cannot be typed into, when the laptop knows: "wsl_interop" — WSL
+   *  cannot reach Windows to drive WezTerm (axor-wrap 0.5.18); "" or absent otherwise */
+  unreachable?: string;
   /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
   topic?: string;
   started?: string;

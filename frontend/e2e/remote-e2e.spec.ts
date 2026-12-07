@@ -1084,6 +1084,27 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
         .toMatchObject({ type: "resume", session: "lunch" });
     });
 
+    test("a WSL session out of reach says to restart WSL, and once it ended after that, Resume", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      const wsl = { ...session("wsl", "working"), controllable: false, terminal: "", unreachable: "wsl_interop" };
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [wsl] }));
+      await expect(page.getByTestId("session-row-wsl")).toBeVisible();
+      await open(page, "wsl");
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume");
+      await expect(page.getByTestId("session-input")).toBeDisabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/wsl-unreachable-${viewport.width}.png` });
+      // after `wsl --shutdown` the laptop ends it (its agent is gone): Resume
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"],
+        sessions: [{ ...wsl, status: "ended", unreachable: undefined }] }));
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "this session has ended — resume it to go on with the same chat");
+      await expect(page.getByTestId("session-resume")).toBeEnabled();
+    });
+
     test("disabled with the reason on a machine offline", async ({ page }) => {
       const plane = await mockPlane(page, hostOf());
       await storeKeys(page);

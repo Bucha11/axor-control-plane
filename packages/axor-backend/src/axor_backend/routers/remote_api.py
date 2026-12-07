@@ -49,6 +49,9 @@ KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "rig
 AGENTS = ("claude-code", "codex", "qwen-code")
 # done: a turn ended, nothing asked; asks / permission: the agent asks its person
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
+# why a session cannot be typed into, as the laptop says it (axor-wrap 0.5.18)
+UNREACHABLE = ("wsl_interop",)
+WSL_INTEROP = "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume"
 ROLES = ("user", "assistant", "tool", "tool_result")
 # what a laptop reports doing for a paired device, in an `audit` frame
 AUDITED_ACTS = ("commit", "pr", "git_identity", "branch", "pull")
@@ -188,6 +191,9 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
         "controllable": bool(raw.get("controllable")),
+        # why it cannot be typed into, when the laptop knows: "wsl_interop" —
+        # WSL cannot reach Windows (its interop is broken) to drive WezTerm
+        "unreachable": raw["unreachable"] if raw.get("unreachable") in UNREACHABLE else "",
         # what tells it from another session in the same folder: its pane's
         # title or its first prompt (axor-wrap host), and when it started
         "topic": _str(raw.get("topic"), 120),
@@ -491,6 +497,8 @@ async def send(machine_id: str, request: Request) -> dict:
             if target.get("status") == "ended":
                 raise HTTPException(409, "this session has ended — resume it to go on "
                                          "with the same chat")
+            if target.get("unreachable") == "wsl_interop":
+                raise HTTPException(409, WSL_INTEROP)
             raise HTTPException(409, "this session is read-only from here: it runs in a "
                                      "terminal Axor cannot type into — close it there, "
                                      "then resume it in a new one")
