@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A WSL session out of reach says what mends it.** A laptop reports why a session cannot be typed into (`unreachable`, axor-wrap 0.5.18): `"wsl_interop"` when WSL cannot reach Windows to drive WezTerm (its interop is broken and the Windows daemon does not answer for it). The plane passes only that known value on (anything else is dropped), refuses typing into it with the same words, and the session's screen says "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume" in place of the plain "read only". Once WSL restarts the laptop ends the session (its agent is gone), and Resume is offered as for any ended session.
+
 ## 0.7.32 — 2026-12-07
 
 ### Added

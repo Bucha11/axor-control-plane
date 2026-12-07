@@ -65,6 +65,26 @@ async def test_a_read_only_session_says_why_in_true_words(
     assert "cannot type into" in live and "before Axor was set up" not in live
 
 
+async def test_a_wsl_session_out_of_reach_says_to_restart_wsl(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """WSL interop broken and the Windows daemon silent: the laptop says so
+    (axor-wrap `unreachable`), and the phone is told what mends it."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    cut = {**READ_ONLY, "unreachable": "wsl_interop"}
+    odd = {**READ_ONLY, "id": "claude-code:s4", "session_id": "s4", "unreachable": "<b>x</b>"}
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [SESSION, cut, odd]}])
+            ).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    got = {s["id"]: s["unreachable"] for s in host["sessions"]}
+    assert got == {"claude-code:s1": "", "claude-code:s2": "wsl_interop", "claude-code:s4": ""}
+    r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                          json={"type": "text", "session": "claude-code:s2", "text": "hi"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == ("WSL can't reach Windows — run wsl --shutdown on the "
+                                  "laptop, then Resume")
+
+
 async def test_the_phone_sees_what_the_laptop_reports_and_types_into_it(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     me, key = await _developer(client, priv, "ada")
