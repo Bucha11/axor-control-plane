@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Resume a session from the phone.** A session that ended, or one that runs in a terminal Axor cannot type into, has a **Resume** button on its screen in place of the dead end ("start it again in a new one"). It sends a `resume` command (sealed, like `spawn`; axor-wrap 0.5.17) with the session's id: the laptop opens a new pane in the session's folder, with its account, and runs the agent's own resume (`claude --resume <id>`, `codex resume <id>`, `qwen --resume <id>`). The agents keep the session id and its transcript, so the same screen turns live and typable with its chat above. Not offered while the session's agent runs (a live pane, or a read-only session still working: the screen says to close it there first); disabled with the reason on a machine offline or a device without the right to start sessions; a refusal from the laptop (it still runs in its pane, a provider the team turned off) is said beside the button. A machine in the clear takes `resume` too: the plane refuses it while the session runs and on a provider the team's policy turned off.
+- **Ended sessions of the last 24 hours, to resume.** Under the session list, a collapsed group "Ended — last 24 h (N)" holds the sessions that ended over ten minutes ago (axor-wrap 0.5.17 lists them for a day), newest first: each row says its topic or title, its folder, its agent and when it ended, and opens its screen with Resume. The live list is as before: an ended session stays there ten minutes.
+
 ## 0.7.31 — 2026-12-06
 
 ### Added

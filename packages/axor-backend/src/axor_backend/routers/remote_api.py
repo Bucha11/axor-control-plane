@@ -405,7 +405,24 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         return {"type": "keys", "session": session, "keys": keys}
     if kind == "screen":
         return {"type": "screen", "session": session, "watch": bool(body.get("watch"))}
-    raise HTTPException(400, "command type is one of text, keys, screen, spawn")
+    if kind == "resume":
+        return {"type": "resume", "session": session}
+    raise HTTPException(400, "command type is one of text, keys, screen, spawn, resume")
+
+
+def resume_refusal(session: dict[str, Any]) -> str | None:
+    """Why a session is not resumed in a new pane, or None: never while its
+    agent still runs (two agents would write one history). The laptop checks
+    its pane again before it opens one."""
+    if session.get("status") == "ended":
+        return None
+    if session.get("controllable"):
+        return (f"it still runs in its {session.get('terminal') or 'terminal'} pane on the "
+                "laptop — type into it here")
+    if session.get("status") in ("working", "asks", "permission"):
+        return ("it still runs in a terminal on the laptop that Axor cannot type into — "
+                "close it there first, then resume")
+    return None
 
 
 @router.post("/hosts/{machine_id}/send", status_code=202)
@@ -448,17 +465,35 @@ async def send(machine_id: str, request: Request) -> dict:
                                     command["agent"])
         if why:
             raise HTTPException(403, f"{why} — pick another account")
-    if command["type"] != "spawn":
+    if command["type"] == "resume":
+        target = hub.session_of(who, machine_id, command["session"])
+        if target is None:
+            raise HTTPException(404, "no such session on this machine")
+        why = resume_refusal(target)
+        if why is None:
+            from axor_backend.routers.coding_api import provider_refusal
+            from axor_backend.routers.provider_accounts_api import account_refusal
+
+            # the provider it talks to, as the laptop reported it; else its account's
+            store = request.app.state.store
+            why = await provider_refusal(store, target["provider_id"], target.get("region") or "",
+                                         target.get("provider") or "") \
+                if target.get("provider_id") else \
+                await account_refusal(store, machine_id, target.get("account"), target["agent"])
+            why = why and f"{why} — start a new session on another account"
+        if why:
+            raise HTTPException(409, why)
+    elif command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:
             raise HTTPException(404, "no such session on this machine")
         if not target["controllable"]:
             if target.get("status") == "ended":
-                raise HTTPException(409, "this session has ended — start a new one with "
-                                         "New session")
+                raise HTTPException(409, "this session has ended — resume it to go on "
+                                         "with the same chat")
             raise HTTPException(409, "this session is read-only from here: it runs in a "
-                                     "terminal Axor cannot type into — start it again in "
-                                     "a new one")
+                                     "terminal Axor cannot type into — close it there, "
+                                     "then resume it in a new one")
     seq = hub.send(who, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit

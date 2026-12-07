@@ -1397,7 +1397,10 @@ export type RemoteCommand =
   | { type: "spawn"; agent: RemoteAgent; cwd?: string; new_folder?: string; prompt: string;
       profile: string | null; terminal?: string | null;
       /** one of the machine's accounts (Machine.accounts); none: the profile's, or the default */
-      account?: string | null };
+      account?: string | null }
+  /** continue a session that ended, or one in a terminal Axor cannot type into,
+   *  in a new pane on the laptop: the agent's own resume, same session id */
+  | { type: "resume"; session: string };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];
