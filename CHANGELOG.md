@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Agents reads in words, not node ids.** A coding session's row says what it works on — its topic as this device's Sessions has it (the laptop's frames, decrypted here), else the title the plane holds, else its folder — and under it the agent (with its provider and model when it is not Anthropic's), the machine as it named itself ("KOMPUTER (WSL)") and the folder. Its node id ("claude-code-KOMPUTER-WSL-2240c31f") is only under the agent panel's details. One helper (`nodeNames.ts`) makes the words, and the Inbox's cards (asks, held messages, pair requests, incidents), Incidents, the audit trail and a run's page use it too; a push for a session that posted no profile says "Claude" / "Codex", not its id.
+- **Grouped by machine** (by person when several people run sessions; an opaque machine id or a team runner is no person), live first: what waits for you, what works, what is open. Sessions that ended or went silent over ten minutes ago are folded under "Older (N)". A subagent is under the session that started it ("2 subagents"), found by its id when its profile did not say so — it was a row of its own.
+- **What a session is doing, truthfully.** "idle · last active 3s ago" was the sidecar's heartbeat: it beats every 10 s while the session is open, whether the agent works or not. A row now says what Sessions says ("working", "waits for you", "asks for permission", "done", "ended 14:02") when this device has the session; else "working" (a call in the last 30 s), "open · last step 14:02" (heartbeating, no call now) or "last active 14:02" (silent: the session ended or its folder idled half an hour — normal for a coding session, so it is no longer flagged "quiet · last heartbeat 28m ago"; a production agent still is). A silent subagent has "finished". A session working between calls counts as running in the chips.
+- **A tap opens the session in Sessions** when this device has it — one place for a session; otherwise the agent's panel, as before.
+- **No line of zeros**: "last 24h: 0 runs · 0 calls" is left out of a row (and the page's totals) when there is nothing to count.
+
 ## 0.7.32 — 2026-12-07
 
 ### Added

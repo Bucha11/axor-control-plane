@@ -11,6 +11,7 @@ import { navigate } from "../router";
 import { useApp } from "../store";
 import { incidentWhat } from "./Evidence";
 import { agentLabel } from "../agentName";
+import { AGENT_WORDS, machineWords, parseCodingNode } from "../nodeNames";
 import { LAST_SEARCH } from "./ReplaySearch";
 import { guessKlass, toolsFromSteps } from "../toolGuess";
 import { policyRules } from "../policyConfig";
@@ -86,8 +87,8 @@ const FILTERS: { id: Filter; label: string; test: (steps: ScrubberStep[], s: Scr
 /** A coding session's node id says its agent and machine:
  *  claude-code-KOMPUTER-e3c2e44f is a Claude Code session on KOMPUTER. */
 function sessionOf(nodeId: string): string | null {
-  const m = /^(claude-code|codex|qwen-code)-(.+)-[0-9A-Za-z]+$/.exec(nodeId.split(".")[0]);
-  return m ? `${{ codex: "Codex", "qwen-code": "Qwen Code" }[m[1]] ?? "Claude Code"} on ${m[2]}` : null;
+  const p = parseCodingNode(nodeId);
+  return p ? `${AGENT_WORDS[p.agent]} on ${machineWords(p.machine)}` : null;
 }
 
 /** Why a call was refused, in words — the kernel's own text stays under "details". */

@@ -9,6 +9,8 @@ import { api, type AuditItem, type Hold } from "../api";
 import { C, MONO, btn } from "../theme";
 import { errorWords } from "../refusal";
 import { localDate, localTime } from "../time";
+import { parseCodingNode } from "../nodeNames";
+import { useNodeNames } from "../useNodeName";
 
 // an act, as a person says it
 const WORDS: Record<string, string> = {
@@ -294,10 +296,12 @@ export default function AuditTrail() {
     queryFn: () => api.audit({ action, who, target, since, limit: 200 }),
     retry: false,
   });
-  // node ids read as the session's task where there is one
+  // node ids read as what the session works on (nodeNames.ts); the id stays
+  // on hover — this is the trail
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
-  const titleOf = new Map((nodes.data ?? []).filter((n) => n.profile?.title)
-    .map((n) => [n.node_id, n.profile!.title!]));
+  const { name } = useNodeNames();
+  const known = new Set((nodes.data ?? []).map((n) => n.node_id));
+  const targetWords = (t: string) => (known.has(t) || parseCodingNode(t) ? name(t) : t);
   const field = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
                   fontFamily: MONO, fontSize: 11, padding: "3px 7px", outline: "none" } as const;
   const download = async (format: "csv" | "jsonl") => {
@@ -373,7 +377,7 @@ export default function AuditTrail() {
             <span style={{ color: C.text }}>{it.who || "—"}</span>
             <span>{actionWords(it.action)}</span>
             {it.target && (
-              <span style={{ color: C.steel, overflowWrap: "anywhere" }} title={it.target}>{titleOf.get(it.target) ?? it.target}</span>
+              <span style={{ color: C.steel, overflowWrap: "anywhere" }} title={it.target}>{targetWords(it.target)}</span>
             )}
             {detailWords(it) && <span style={{ color: C.dim, overflowWrap: "anywhere" }}>{detailWords(it)}</span>}
           </div>
