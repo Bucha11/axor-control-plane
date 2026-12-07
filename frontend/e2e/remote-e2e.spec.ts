@@ -1114,3 +1114,164 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
     });
   });
 }
+
+// New session → a folder → its earlier sessions, from the agent's own history on
+// the laptop (`folder_sessions`, sealed): one tap goes on with one in a new pane
+// there (`resume` by its agent's id) and lands in its live chat.
+for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
+  test.describe(`remote sessions: continue in this folder ${where}`, () => {
+    test.use({ viewport });
+    const FOLDER = "/home/me/projects/axor-api";
+    const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
+      devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
+    const machinesWith = async (page: Page) => page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{
+      machine_id: M, host: "laptop", repo_label: "", agents: ["claude-code", "codex"], yours: true, online: true,
+      last_seen: new Date().toISOString(), jobs: [], platform: "linux", capabilities: ["remote_sessions"],
+      accounts: ACCOUNTS, repos: [{ path: FOLDER, label: "axor-api", skills: [] }] }] } }));
+    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+    const past = (n: number, more: Record<string, unknown> = {}) => ({ session_id: `id-${n}`,
+      title: `earlier session number ${n}`, updated: ago(60 * (n + 1)), turns: n + 2, turns_more: false,
+      model: "claude-opus-4-1", running: false, session: null, ...more });
+    async function commands(plane: Plane, type: string) {
+      const out = [];
+      for (const b of plane.sent) { const c = await opened(b as never); if (c.type === type) out.push(c); }
+      return out;
+    }
+    /** the `folder_sessions` asked after `before` of them, once the asking settles
+     *  (React's strict mode asks twice in development; the last is the one answered) */
+    async function lastAsk(page: Page, plane: Plane, before: number) {
+      await expect.poll(async () => (await commands(plane, "folder_sessions")).length).toBeGreaterThan(before);
+      await page.waitForTimeout(400);
+      return (await commands(plane, "folder_sessions")).at(-1)!;
+    }
+    async function pickFolder(page: Page, plane: Plane) {
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [] }));
+      await page.getByTestId("new-session-folder").filter({ hasText: "axor-api" }).click();
+      return lastAsk(page, plane, 0);
+    }
+
+    test("the folder's sessions newest first; one Axor never saw resumes with one tap and lands in its chat", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await machinesWith(page);
+      await storeKeys(page);
+      await page.goto("/#/sessions/new");
+      // nothing listed before a folder is picked
+      await expect(page.getByTestId("folder-sessions")).toHaveCount(0);
+      const ask = await pickFolder(page, plane);
+      expect(ask).toMatchObject({ type: "folder_sessions", agent: "claude-code", folder: FOLDER,
+        account: "claude-code:.claude" });
+      await expect(page.getByTestId("folder-sessions-loading")).toBeVisible();
+      plane.feed.push(await sealed({ type: "folder_sessions", id: ask.id, agent: "claude-code", folder: FOLDER,
+        ok: true, error: null, sessions: [
+          past(0, { title: "runs in its pane", running: true, session: "claude-code:id-0" }),
+          past(1, { title: "runs where Axor cannot see", running: true }),
+          past(2, { title: "fix the flaky upload test", turns: 14, updated: ago(120) }),
+          ...Array.from({ length: 9 }, (_, i) => past(i + 3))] }));
+      const items = page.getByTestId("folder-session");
+      await expect(items).toHaveCount(10);
+      await expect(items.nth(0)).toContainText("running — open it");
+      await expect(items.nth(1)).toContainText("running in a terminal on the laptop");
+      await expect(items.nth(1)).toBeDisabled();
+      await expect(items.nth(2)).toContainText("fix the flaky upload test");
+      await expect(items.nth(2).getByTestId("folder-session-meta")).toHaveText("2 h ago · 14 turns · claude-opus-4-1");
+      await page.getByTestId("folder-sessions-more").click();
+      await expect(items).toHaveCount(12);
+      // New session's own start stays
+      await expect(page.getByTestId("new-session-submit")).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/folder-sessions-${viewport.width}.png`, fullPage: true });
+
+      // one tap, no confirm: resumed by its agent's id, in this folder, with this account
+      await items.nth(2).click();
+      await expect.poll(async () => (await commands(plane, "resume")).length).toBe(1);
+      const [resume] = await commands(plane, "resume");
+      expect(resume).toMatchObject({ type: "resume", agent: "claude-code", session_id: "id-2", folder: FOLDER,
+        account: "claude-code:.claude" });
+      expect(resume.session).toBeUndefined();
+      await expect(items.nth(2)).toContainText("opening a terminal on the laptop");
+      for (const b of plane.sent) expect(b.type).toBe("sealed");
+      // the laptop lists it, live in its new pane: the phone lands in its chat
+      plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resume.id }));
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
+        { ...session("claude-code:id-2", "done"), cwd: FOLDER, topic: "fix the flaky upload test" }] }));
+      await expect(page).toHaveURL(/#\/sessions\/[^/]+\/claude-code%3Aid-2$/);
+      await expect.poll(async () => (await commands(plane, "history")).length).toBeGreaterThan(0);
+      const [history] = await commands(plane, "history");
+      expect(history.session).toBe("claude-code:id-2");
+      plane.feed.push(await sealed({ type: "chat", session: "claude-code:id-2", id: history.id, reset: true, cursor: "9:x",
+        events: [{ id: "u1", role: "user", text: "fix the flaky upload test", tool: "", is_error: false, ts: ago(120) }] }));
+      await expect(page.getByTestId("new-session")).toHaveCount(0);
+      await expect(page.getByText("fix the flaky upload test").first()).toBeVisible();
+      await expect(page.getByTestId("session-input")).toBeEnabled();
+    });
+
+    test("a running one Axor lists opens its screen; a refusal is said on the item", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await machinesWith(page);
+      await storeKeys(page);
+      await page.goto("/#/sessions/new");
+      const ask = await pickFolder(page, plane);
+      plane.feed.push(await sealed({ type: "folder_sessions", id: ask.id, agent: "claude-code", folder: FOLDER,
+        ok: true, error: null, sessions: [past(0, { running: true, session: "claude-code:id-0" }), past(1)] }));
+      const items = page.getByTestId("folder-session");
+      await items.nth(1).click();
+      await expect.poll(async () => (await commands(plane, "resume")).length).toBe(1);
+      const [resume] = await commands(plane, "resume");
+      plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: resume.id,
+        error: "it still runs in a terminal on this machine — close it there first, then resume" }));
+      await expect(page.getByTestId("folder-session-refused")).toHaveText(
+        "it still runs in a terminal on this machine — close it there first, then resume");
+      await expect(items.nth(1)).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      await items.nth(0).click();
+      await expect(page).toHaveURL(/#\/sessions\/[^/]+\/claude-code%3Aid-0$/);
+      expect(await commands(plane, "resume")).toHaveLength(1);
+    });
+
+    test("another agent or account asks again; none there is said; the laptop's refusal is said", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await machinesWith(page);
+      await storeKeys(page);
+      await page.goto("/#/sessions/new");
+      const ask = await pickFolder(page, plane);
+      plane.feed.push(await sealed({ type: "folder_sessions", id: ask.id, agent: "claude-code", folder: FOLDER,
+        ok: true, error: null, sessions: [] }));
+      await expect(page.getByTestId("folder-sessions-empty")).toHaveText("No earlier sessions here");
+      await expect(page.getByTestId("folder-sessions-more")).toHaveCount(0);
+      const asked = (await commands(plane, "folder_sessions")).length;
+      await page.getByTestId("new-session-account").filter({ hasText: "work" }).click();
+      const again = await lastAsk(page, plane, asked);
+      expect(again).toMatchObject({ agent: "claude-code", account: "claude-code:.claude-work" });
+      plane.feed.push(await sealed({ type: "folder_sessions", id: again.id, agent: "claude-code", folder: FOLDER,
+        ok: false, error: "this account's profile is not recognized on this machine, so its sessions are not listed or resumed from here",
+        sessions: [] }));
+      await expect(page.getByTestId("folder-sessions-error")).toContainText("profile is not recognized");
+      const before = (await commands(plane, "folder_sessions")).length;
+      await page.getByRole("button", { name: "Codex" }).click();
+      expect(await lastAsk(page, plane, before)).toMatchObject({ agent: "codex", account: "codex:.codex" });
+    });
+
+    test("hidden with the reason on a device that may not start sessions, and on a machine in the clear", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf({ devices: listed }));   // control, not the right to start
+      await machinesWith(page);
+      await storeKeys(page);
+      await page.goto("/#/sessions/new");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [] }));
+      await page.getByTestId("new-session-folder").filter({ hasText: "axor-api" }).click();
+      await expect(page.getByTestId("folder-sessions-off")).toContainText("may not start new sessions here");
+      expect(await commands(plane, "folder_sessions")).toHaveLength(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+
+    test("a machine in the clear lists none: said why", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf({ sealed: false, devices: [] }));
+      await machinesWith(page);
+      await page.goto("/#/sessions/new");
+      await page.getByTestId("new-session-folder").filter({ hasText: "axor-api" }).click();
+      await expect(page.getByTestId("folder-sessions-off")).toHaveText(
+        "earlier sessions are listed for a machine paired end to end only");
+      expect(plane.sent.filter((c) => c.type === "folder_sessions")).toHaveLength(0);
+    });
+  });
+}

@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **New session → a folder → continue one of its earlier sessions.** Once a folder is picked (with its agent and account), New session lists that folder's earlier sessions under "Continue in this folder", from the agent's own history on the laptop — any age, ones Axor never saw too (axor-wrap's sealed `folder_sessions`): newest first, each with its title and "2 h ago · 14 turns · model", ten at first and "Show more" for the rest (the laptop sends up to 30). One tap continues one: a sealed `resume` with the agent's session id, the folder and the account (axor-wrap runs the agent's own resume in a new pane there and makes the session's record), and the phone lands in its live chat as soon as the laptop lists it. One running now says so: "running — open it" opens its screen when Axor lists it; one running where Axor cannot see is shown, not resumable. A refusal from the laptop is said under the item; "No earlier sessions here" when there are none. Start stays the primary way to begin a fresh one. The list takes the right to start sessions, like New session: a device without it, a machine offline and a machine in the clear (no titles leave a laptop unsealed) show the reason instead of the list.
+
 ## 0.7.32 — 2026-12-07
 
 ### Added
