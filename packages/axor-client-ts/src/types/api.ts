@@ -1252,6 +1252,9 @@ export interface RemoteSession {
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
   controllable: boolean;
+  /** why it cannot be typed into, when the laptop knows: "wsl_interop" — WSL
+   *  cannot reach Windows to drive WezTerm (axor-wrap 0.5.18); "" or absent otherwise */
+  unreachable?: string;
   /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
   topic?: string;
   started?: string;
@@ -1306,6 +1309,12 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
+  /** the folder's earlier sessions of the agent, from its own history on the laptop
+   *  (start rights): answered with a `folder_sessions` frame */
+  | { type: "folder_sessions"; agent: RemoteAgent; folder: string; account?: string | null }
+  /** resume one of them by its agent's session id (start rights): the laptop makes its
+   *  record, so its row shows up live */
+  | { type: "resume"; agent: RemoteAgent; session_id: string; folder: string; account?: string | null }
   /** `after`: the cursor of the chat this device has cached; the machine
    *  answers what came after it (or the newest events, with reset) */
   | { type: "history"; session: string; after?: string }
@@ -1359,6 +1368,26 @@ export interface RemoteActFrame {
   sha?: string; url?: string; branch?: string; code?: RemoteGitCode; copy?: string;
 }
 
+/** one of a folder's earlier sessions, as the agent's own history has it */
+export interface RemoteFolderSession {
+  /** the agent's own session id */
+  session_id: string;
+  title: string;
+  /** last activity (ISO) */
+  updated: string;
+  /** prompts the person typed; `turns_more`: a big file, counted at its head and tail only */
+  turns: number; turns_more?: boolean;
+  model: string;
+  /** its agent runs now: not resumed; `session` is its row's id when the machine lists it */
+  running: boolean; session: string | null;
+}
+
+/** the answer to `folder_sessions`, newest first (at most 30) */
+export interface RemoteFolderSessionsFrame {
+  type: "folder_sessions"; id?: string; agent: RemoteAgent; folder: string;
+  ok: boolean; error: string | null; sessions: RemoteFolderSession[];
+}
+
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
 
@@ -1380,6 +1409,7 @@ export type RemoteFrame =
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
   | RemoteChangesFrame
   | RemoteActFrame
+  | RemoteFolderSessionsFrame
   | ({ type: "prompt" } & RemotePrompt)
   | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp

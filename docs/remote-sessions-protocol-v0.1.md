@@ -113,6 +113,14 @@ Long-poll до `wait` секунд. Ответ:
                                         // `claude --resume <id>` / `codex resume <id>` / `qwen --resume <id>`
                                         // в её папке, с её аккаунтом; тот же id и транскрипт.
                                         // 409, пока её агент работает
+// только запечатанные (sealed), права как у spawn:
+{"type": "folder_sessions", "agent": "claude-code", "folder": "<path>", "account": "<id>"}
+        // прежние сессии папки из собственной истории агента (любой давности, и те, что Axor
+        // не видел); ответ — кадр {"type": "folder_sessions", "id", "agent", "folder", "ok",
+        // "error", "sessions": [{"session_id", "title", "updated", "turns", "turns_more",
+        // "model", "running", "session"}]}, новые первыми, до 30; только заголовки
+{"type": "resume", "agent": "claude-code", "session_id": "<id агента>", "folder": "<path>",
+ "account": "<id>"}     // продолжить одну из них: запись сессии создаётся сразу
 ```
 Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
 `ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.
