@@ -329,7 +329,9 @@ test("Agents with only the coding example tells its story, in coding words", asy
   await expect(page.getByText(/needs them wrapped in code/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "connection: example data" })).toBeVisible();
   await page.getByTestId("story-codex").click();
-  await expect(page.getByTestId("agent-panel")).toContainText(/codex-example-/);
+  // the session in words: its id is only under details
+  await expect(page.getByTestId("agent-panel")).toContainText("Codex session");
+  await expect(page.getByTestId("agent-panel")).not.toContainText(/codex-example-/);
   await story.getByTestId("story-connect").click();
   await expect(page).toHaveURL(/#\/connect\?for=coding/);
   await page.unrouteAll({ behavior: "ignoreErrors" });

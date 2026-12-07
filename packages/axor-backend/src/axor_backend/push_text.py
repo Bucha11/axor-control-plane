@@ -40,13 +40,20 @@ def _id(value: object) -> str:
     return quote(str(value), safe="")
 
 
+def _family(node_id: str) -> str:
+    """The family a coding session's id starts with (axor-wrap names it
+    ``<agent>-<host>-<session>``), "" for any other id."""
+    return next((f for f in FAMILY if node_id.startswith(f"{f}-")), "")
+
+
 def agent_of(node_id: str, profiles: dict[str, dict[str, Any]]) -> str:
     """Claude, Codex — a coding session by its family (a subagent by its
-    parent's); a production agent by its own name."""
+    parent's), from its id when it posted no profile; a production agent by
+    its own name."""
     p = profiles.get(node_id) or {}
     if p.get("parent"):
         p = profiles.get(str(p["parent"])) or p
-    agent = str(p.get("agent") or "")
+    agent = str(p.get("agent") or "") or _family(node_id)
     if agent in FAMILY:
         return FAMILY[agent]
     if p.get("kind") in ("coding", "tree"):

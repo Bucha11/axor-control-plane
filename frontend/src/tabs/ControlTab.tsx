@@ -28,6 +28,8 @@ import { FLEET_EXAMPLE, codingExampleOnly, fleetExampleOnly, isCodingSession } f
 import { AlertMe, KeepAsTest, SignUpForYourAgent } from "../components/AccountAction";
 import { NOT_A_TEST_BENCH, QUIET_MS, agentLabel, behindProxy, cannotCut, demoLeftAt, isDemoNode, isTestBench } from "../agentName";
 import { useOneAtATime } from "../oneAtATime";
+import { AGENT_WORDS, describeNode, detailWords, parseCodingNode, sessionState,
+         type NodeLabel, type SessionState, type SessionTone } from "../nodeNames";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import TreeBuilder from "../components/TreeBuilder";
 import { useMachinePick } from "../components/MachinePicker";
@@ -812,8 +814,20 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
     });
   };
 
+  // each node in words (nodeNames.ts): what it works on, its agent, machine
+  // and folder — and, for a coding session, what it is doing now, as Sessions
+  // says it when this device has the session
+  const labelOf = new Map(list.map((n) => [n.node_id, describeNode(n.node_id, n, remoteHosts)]));
+  const subOf = (n: NodeInfo) => !!(n.profile?.parent || parseCodingNode(n.node_id)?.parent);
+  const stateOf = new Map<string, SessionState>(list.filter((n) => labelOf.get(n.node_id)!.coding
+    && n.profile?.kind !== "tree").map((n) => {
+    const row = fleetRows.get(n.node_id);
+    return [n.node_id, sessionState({ session: labelOf.get(n.node_id)!.session?.session, subagent: subOf(n),
+      activeRun: !!row?.active_run, lastStep: row?.last_ts, heartbeat: n.reported?.updated_ts })];
+  }));
   const statuses = new Map(list.map((n) => [n.node_id,
-    statusesOf(n, fleetRows.get(n.node_id), lookOf.has(n.node_id), itemsOf.get(n.node_id) ?? 0)]));
+    statusesOf(n, fleetRows.get(n.node_id), lookOf.has(n.node_id), itemsOf.get(n.node_id) ?? 0,
+               stateOf.get(n.node_id)?.tone === "working")]));
   // Counters count what the list shows: a tree is one row, so it is one unit,
   // and its statuses are its agents' together (one agent needing you puts the
   // tree in "needs you"; one running makes it running, not idle).
@@ -821,8 +835,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   // a subagent is a branch of the session that started it: drawn under it,
   // counted with it
   const listed = new Map(list.map((n) => [n.node_id, n]));
+  // ...by its profile, or by its id (`<session's id>.<kind>-<tail>`) when
+  // the profile did not say: a subagent was a top-level row of its own
   const parentOf = (n: NodeInfo) => {
-    const up = n.profile?.parent;
+    const up = labelOf.get(n.node_id)?.parent;
     return up && listed.has(up) ? up : null;
   };
   const subsOf = new Map<string, NodeInfo[]>();
@@ -830,18 +846,22 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
     const up = parentOf(n);
     if (up) subsOf.set(up, [...(subsOf.get(up) ?? []), n]);
   }
-  const devOfNode = (n: NodeInfo) => (!parentOf(n) && !treeOf.get(n.node_id) && isCodingSession(n.node_id)
-    && !n.example && n.profile?.developer) || null;
-  const devSessions = new Map<string, number>();
-  for (const n of list) {
-    const d = devOfNode(n);
-    if (d) devSessions.set(d, (devSessions.get(d) ?? 0) + 1);
-  }
+  // coding sessions are grouped by machine — by person when several people
+  // run them (a person's own key names them; an opaque machine id or a team
+  // runner is no person: those go by machine)
+  const sessionRow = (n: NodeInfo) => !parentOf(n) && !treeOf.get(n.node_id) && !n.example
+    && stateOf.has(n.node_id);
+  const personOf = (n: NodeInfo) => {
+    const d = n.profile?.developer ?? "";
+    return d && !d.startsWith("runner:") && !/^dev-[0-9a-f]{16}$/.test(d) ? d : null;
+  };
+  const byPerson = new Set(list.filter(sessionRow).map(personOf).filter(Boolean)).size > 1;
+  const devOfNode = (n: NodeInfo) => (byPerson && sessionRow(n) && personOf(n)) || null;
+  const groupOf = (n: NodeInfo) => !sessionRow(n) ? null
+    : devOfNode(n) ? `dev:${devOfNode(n)}` : `machine:${labelOf.get(n.node_id)!.machine || "unknown machine"}`;
   const devUnit = new Map(list.flatMap((n) => {
     const d = devOfNode(n);
-    // a team's list is by person, even one with a single session; alone, one
-    // session is just a row
-    return d && ((devSessions.get(d) ?? 0) > 1 || devSessions.size > 1) ? [[n.node_id, `dev:${d}`] as const] : [];
+    return d ? [[n.node_id, `dev:${d}`] as const] : [];
   }));
   const unitOf = (id: string): string => {
     const n = listed.get(id);
@@ -917,6 +937,13 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
     setMore(false);
     setCmdError(null);
   };
+  // a coding session this device has under Sessions opens there: one place
+  // for a session; anything else opens its panel here
+  const open = (id: string) => {
+    const s = labelOf.get(id)?.session;
+    if (s) navigate(`sessions/${encodeURIComponent(s.machineId)}/${encodeURIComponent(s.session.id)}`);
+    else pick(id);
+  };
 
   return (
     <div className={node ? "fleet-grid fleet-grid-open" : "fleet-grid"}>
@@ -965,7 +992,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
       <BrakeOn />
       {/* what needs the person, first and alone; otherwise a calm line */}
       {needs.total > 0 ? (
-        <button data-testid="needs-you" onClick={() => (needsNodes.length ? pick(needsNodes[0].node_id) : navigate("inbox"))}
+        <button data-testid="needs-you" onClick={() => (needsNodes.length ? open(needsNodes[0].node_id) : navigate("inbox"))}
           title={needsNodes.length ? lookOf.get(needsNodes[0].node_id)?.label : undefined}
           style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
                    background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
@@ -975,7 +1002,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
             {/* the number the Inbox, Sessions and the menu's badge say */}
             <span data-testid="needs-you-count" style={{ color: C.amber }}>{needWords(needs.total)}</span>
             {needsNodes.length > 0 && <>
-              {" — "}{needsNodes[0].profile?.title ? `“${needsNodes[0].profile.title}”` : agentLabel(needsNodes[0].node_id)}
+              {" — "}{labelOf.get(needsNodes[0].node_id)!.coding || needsNodes[0].profile?.title
+                ? `“${labelOf.get(needsNodes[0].node_id)!.name}”` : agentLabel(needsNodes[0].node_id)}
               {needsNodes.length > 1 ? ` and ${needsNodes.length - 1} more` : ""}
             </>}
           </span>
@@ -1063,26 +1091,25 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           </div>
         )}
         {(() => {
-          // one row per tree, where its first agent would have been; one row
-          // per developer with more than one coding session, likewise
+          // one row per tree, where its first agent would have been; one
+          // group per machine (or person) of coding sessions, likewise
           const out: React.ReactNode[] = [];
           const done = new Set<string>();
-          const devOf = devOfNode;
-          // a session's row, and under it each subagent it started
           // a session's row, and under it each subagent it started — folded
           // under a "N subagents" line until opened
           const withSubs = (m: NodeInfo, first: boolean) => {
             const subs = subsOf.get(m.node_id) ?? [];
             return [
               <FleetRowView key={m.node_id} n={m} row={fleetRows.get(m.node_id)} locked={lockedOf(m.node_id)}
-                look={lookOf.get(m.node_id)}
+                look={lookOf.get(m.node_id)} label={labelOf.get(m.node_id)} state={stateOf.get(m.node_id)}
                 st={statuses.get(m.node_id)!} first={first} selected={sel === m.node_id}
-                onPick={() => pick(m.node_id)} />,
+                onPick={() => open(m.node_id)} />,
               ...(subs.length ? [
                 <SubagentFold key={`subs:${m.node_id}`} session={m.node_id} count={subs.length}
                   holdsSel={subs.some((x) => x.node_id === sel)}>
                   {subs.map((x) => (
                     <SubagentRowView key={x.node_id} n={x} row={fleetRows.get(x.node_id)} locked={lockedOf(x.node_id)}
+                      label={labelOf.get(x.node_id)!} state={stateOf.get(x.node_id)}
                       st={statuses.get(x.node_id)!} selected={sel === x.node_id}
                       onPick={() => pick(x.node_id)} />
                   ))}
@@ -1090,38 +1117,62 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
               ] : []),
             ];
           };
-          const byDev = new Map<string, NodeInfo[]>();
-          for (const m of shown) {
-            const d = devOf(m);
-            if (d) byDev.set(d, [...(byDev.get(d) ?? []), m]);
-          }
-          // a tree at work comes first: it is what you are watching
-          const live = (n: NodeInfo) => {
+          // live first: a tree at work, then the sessions that ask, work, are
+          // open; production agents among the open; what ended last
+          const order = (n: NodeInfo) => {
             const t = treeOf.get(n.node_id);
-            return t && (t.status === "running" || t.status === "paused") && !t.quiet ? 0 : 1;
+            if (t) return (t.status === "running" || t.status === "paused") && !t.quiet ? 0 : 3;
+            return 1 + (stateOf.get(n.node_id)?.rank ?? 2);
           };
-          [...shown].sort((a, b) => live(a) - live(b)).forEach((n) => {
+          const recent = (n: NodeInfo) => fleetRows.get(n.node_id)?.last_ts ?? n.reported?.updated_ts ?? "";
+          const sorted = [...shown].sort((a, b) => order(a) - order(b) || recent(b).localeCompare(recent(a)));
+          const holding = (ms: NodeInfo[]) => ms.some((m) => m.node_id === sel
+            || (subsOf.get(m.node_id) ?? []).some((x) => x.node_id === sel));
+          // the group's sessions: the live ones, then those ended or silent
+          // for a while folded under "Older (N)"
+          const sessionRows = (key: string, ms: NodeInfo[]) => {
+            const older = ms.filter((m) => stateOf.get(m.node_id)?.older);
+            const live = ms.filter((m) => !stateOf.get(m.node_id)?.older);
+            return (<>
+              {live.flatMap((m, i) => withSubs(m, i === 0))}
+              {older.length > 0 && (
+                <OlderFold group={key} count={older.length} first={live.length === 0} holdsSel={holding(older)}>
+                  {older.flatMap((m) => withSubs(m, false))}
+                </OlderFold>
+              )}
+            </>);
+          };
+          sorted.forEach((n) => {
             if (parentOf(n)) return;       // drawn under its session
             const tree = treeOf.get(n.node_id);
-            const dev = devOf(n);
-            if (!tree && dev && ((byDev.get(dev)?.length ?? 0) > 1 || byDev.size > 1)) {
-              if (done.has(`dev:${dev}`)) return;
-              done.add(`dev:${dev}`);
-              const sessions = byDev.get(dev)!;
-              const holdsSel = sessions.some((m) => m.node_id === sel
-                || (subsOf.get(m.node_id) ?? []).some((x) => x.node_id === sel));
-              out.push(
-                <DeveloperRow key={`dev:${dev}`} developer={dev} first={out.length === 0} holdsSel={holdsSel}
-                  locked={sessions.every((m) => lockedOf(m.node_id)) ? lockedOf(sessions[0].node_id) : undefined}
-                  looks={sessions.flatMap((m) => {
-                    const l = lookOf.get(m.node_id);
-                    return l ? [{ ...l, node: m.node_id }] : [];
-                  })}
-                  sessions={sessions} rows={sessions.map((m) => fleetRows.get(m.node_id))}
-                  st={sessions.flatMap((m) => statuses.get(m.node_id)!)}>
-                  {sessions.flatMap((m) => withSubs(m, false))}
-                </DeveloperRow>,
-              );
+            const group = groupOf(n);
+            if (group) {
+              if (done.has(group)) return;
+              done.add(group);
+              const sessions = sorted.filter((m) => groupOf(m) === group);
+              const dev = devOfNode(n);
+              if (dev) {
+                out.push(
+                  <DeveloperRow key={group} developer={dev} first={out.length === 0} holdsSel={holding(sessions)}
+                    locked={sessions.every((m) => lockedOf(m.node_id)) ? lockedOf(sessions[0].node_id) : undefined}
+                    looks={sessions.flatMap((m) => {
+                      const l = lookOf.get(m.node_id);
+                      return l ? [{ ...l, node: m.node_id }] : [];
+                    })}
+                    sessions={sessions} rows={sessions.map((m) => fleetRows.get(m.node_id))}
+                    states={sessions.map((m) => stateOf.get(m.node_id)!)}
+                    st={sessions.flatMap((m) => statuses.get(m.node_id)!)}>
+                    {sessionRows(group, sessions)}
+                  </DeveloperRow>,
+                );
+              } else {
+                out.push(
+                  <MachineGroup key={group} machine={group.slice("machine:".length)} first={out.length === 0}
+                    states={sessions.map((m) => stateOf.get(m.node_id)!)}>
+                    {sessionRows(group, sessions)}
+                  </MachineGroup>,
+                );
+              }
               return;
             }
             if (!tree) {
@@ -1203,18 +1254,27 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
               );
             })() : (
             <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, minWidth: 0 }}>
-              {node.profile?.parent && (
-                <span data-testid="agent-panel-parent" style={{ display: "block", fontSize: 11, color: C.dim }}>
-                  subagent of{" "}
-                  <button onClick={() => pick(node.profile!.parent!)} style={{ ...panelLink, textAlign: "left" }}>
-                    “{listed.get(node.profile.parent)?.profile?.title || agentLabel(node.profile.parent)}” →
-                  </button>
-                </span>
-              )}
+              {labelOf.get(node.node_id)?.parent && (() => {
+                const up = labelOf.get(node.node_id)!.parent!;
+                return (
+                  <span data-testid="agent-panel-parent" style={{ display: "block", fontSize: 11, color: C.dim }}>
+                    subagent of{" "}
+                    <button onClick={() => (listed.has(up) ? pick(up) : open(up))} style={{ ...panelLink, textAlign: "left" }}>
+                      “{describeNode(up, listed.get(up), remoteHosts).name}” →
+                    </button>
+                  </span>
+                );
+              })()}
               {/* the session in words — its raw id is under details */}
               <span data-testid="agent-panel-name" style={{ display: "block", fontSize: 13.5, overflowWrap: "anywhere" }}>
-                {node.profile?.title ? `“${node.profile.title}”` : agentLabel(node.node_id)}
+                {labelOf.get(node.node_id)!.coding || node.profile?.title
+                  ? `“${labelOf.get(node.node_id)!.name}”` : agentLabel(node.node_id)}
               </span>
+              {labelOf.get(node.node_id)!.coding && (
+                <span data-testid="agent-panel-where" style={{ display: "block", fontSize: 11, color: C.dim }}>
+                  {detailWords(labelOf.get(node.node_id)!)}
+                </span>
+              )}
             </span>
             )}
             {node.example ? (
@@ -1956,7 +2016,7 @@ function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
   );
 }
 
-function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0): Status[] {
+function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0, working = false): Status[] {
   const out: Status[] = [];
   const stopped = n.desired?.state.stopped === true;
   const paused = n.desired?.state.paused === true;
@@ -1967,8 +2027,10 @@ function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0)
   if (n.example ? posture.length > 0 || (row?.lies ?? 0) > 0 || needsLook : waiting > 0) out.push("needs_you");
   if (stopped) out.push("stopped");
   else if (paused) out.push("paused");
-  if (row?.active_run && !stopped) out.push("running");
-  if (!row?.active_run && !stopped && !paused) out.push("idle");
+  // a coding session at work is running, as Sessions says it, between calls too
+  const busy = !!row?.active_run || working;
+  if (busy && !stopped) out.push("running");
+  if (!busy && !stopped && !paused) out.push("idle");
   return out;
 }
 
@@ -2142,6 +2204,8 @@ function CodingExampleStory({ list, treeOf, onPick }: {
 
 /** The last day in one line; the rest is under "details". */
 function FleetTotals({ totals }: { totals: { runs: number; calls: number; denied: number } }) {
+  // a quiet day is not a line of zeros
+  if (!totals.runs && !totals.calls && !totals.denied) return null;
   return (
     <span data-testid="fleet-totals">
       last 24h: {totals.runs} run{totals.runs === 1 ? "" : "s"} · {totals.calls} call{totals.calls === 1 ? "" : "s"} ·{" "}
@@ -2197,7 +2261,7 @@ function LockChip({ reasons }: { reasons: LockReason[] }) {
   );
 }
 
-const FAMILY_LABEL: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
+const FAMILY_LABEL = AGENT_WORDS;
 const familyOf = (nodeId: string) =>
   nodeId.startsWith("claude-code-") ? "claude-code" : nodeId.startsWith("codex-") ? "codex"
     : nodeId.startsWith("qwen-code-") ? "qwen-code" : null;
@@ -2309,8 +2373,9 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
 /** One developer's coding sessions, folded to one line: who, what they are
  * doing, when last, how many incidents — unfold for the sessions and the day's
  * figures (remembered on this device). */
-function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, locked, children }: {
-  developer: string; sessions: NodeInfo[]; rows: (FleetRow | undefined)[]; st: Status[]; locked?: LockReason[];
+function DeveloperRow({ developer, sessions, rows, states, st, first, holdsSel, looks, locked, children }: {
+  developer: string; sessions: NodeInfo[]; rows: (FleetRow | undefined)[]; states: SessionState[]; st: Status[];
+  locked?: LockReason[];
   looks: { label: string; more: number; node: string }[];
   first: boolean; holdsSel: boolean; children: React.ReactNode;
 }) {
@@ -2321,13 +2386,9 @@ function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, l
   // not make a developer whose other sessions run look stopped
   const p = st.includes("needs_you") ? "needs_you" : st.includes("running") ? "running" : primary(st);
   const color = STATUS_COLOR[p];
-  // what they are doing: "needs you" is said by the incidents beside it
-  const doing = st.includes("running") ? "running" : primary(st.filter((x) => x !== "needs_you"));
   const sum = (k: "runs" | "calls" | "tainted" | "denied") => rows.reduce((a, r) => a + (r?.[k] ?? 0), 0);
   const agents = [...new Set(sessions.map((s) => s.profile?.agent || familyOf(s.node_id) || "claude-code"))]
     .map((a) => FAMILY_LABEL[a] ?? "Claude Code").join(" + ");
-  const running = rows.filter((r) => r?.active_run).length;
-  const last = rows.map((r) => r?.last_ts ?? "").concat(sessions.map((s) => s.reported?.updated_ts ?? "")).sort().pop();
   const tainted = sum("tainted");
   const denied = sum("denied");
   const incidents = looks.length + looks.reduce((a, l) => a + l.more, 0);
@@ -2347,8 +2408,10 @@ function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, l
                                          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {developer}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: running ? C.green : C.mut, whiteSpace: "nowrap" }}>
-          {running > 0 ? `${running} running` : `${STATUS_LABEL[doing]} · ${lastActive(last || null)}`}
+        {/* what their sessions do now — not a heartbeat's "last active 3s ago" */}
+        <span data-testid={`developer-doing-${developer}`}
+          style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>
+          <StateCounts states={states} />
         </span>
         {/* what needs a look, from any of the sessions: how many, said in words,
             and Incidents one tap away (that session's, when there is one) */}
@@ -2373,7 +2436,7 @@ function DeveloperRow({ developer, sessions, rows, st, first, holdsSel, looks, l
           <div className="flex gap-2 flex-wrap items-center" data-testid={`developer-more-${developer}`}
             style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, margin: "-4px 12px 8px 30px" }}>
             <span style={{ color: C.dim }}>{agents}</span>
-            <span>{sessions.length} session{sessions.length === 1 ? "" : "s"} · last 24h: {sum("calls")} calls</span>
+            <span>{sessions.length} session{sessions.length === 1 ? "" : "s"}{sum("calls") > 0 ? ` · last 24h: ${sum("calls")} calls` : ""}</span>
             {tainted > 0 && <span>{tainted} answer{tainted === 1 ? "" : "s"} from outside text</span>}
             {denied > 0 && <span style={{ color: C.red }}>{denied} refused</span>}
             {looks.length > 0 && <span style={{ color: C.dim }}>latest: {looks[0].label}</span>}
@@ -2504,8 +2567,54 @@ function PendingRun({ label, word }: { label: string; word: string }) {
   );
 }
 
-/** A subagent under its session: one line — what it was asked, what it is
- *  doing, its calls. */
+const TONE_COLOR: Record<SessionTone, string> = { asks: C.amber, working: C.green, open: C.mut, ended: C.dim };
+
+/** A group's sessions in a few words: "1 waiting for you · 2 working · 1 open". */
+function StateCounts({ states }: { states: SessionState[] }) {
+  const n = (t: SessionTone) => states.filter((x) => x?.tone === t).length;
+  const parts = ([["asks", "waiting for you"], ["working", "working"], ["open", "open"]] as const)
+    .filter(([t]) => n(t) > 0);
+  if (!parts.length) return <span style={{ color: C.dim }}>nothing open</span>;
+  return (<>{parts.map(([t, w], i) => (
+    <span key={t} style={{ color: TONE_COLOR[t] }}>{i ? " · " : ""}{n(t)} {w}</span>
+  ))}</>);
+}
+
+/** One machine's coding sessions: its name over them, and what they do. */
+function MachineGroup({ machine, states, first, children }: {
+  machine: string; states: SessionState[]; first: boolean; children: React.ReactNode;
+}) {
+  return (
+    <div data-testid={`machine-group-${machine}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
+      <div className="px-4 flex items-center gap-2" style={{ paddingTop: 10, fontFamily: MONO, fontSize: 10.5 }}>
+        <span data-testid="machine-group-name" style={{ color: C.dim, letterSpacing: "0.06em", flex: 1, minWidth: 0,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machine.toUpperCase()}</span>
+        <span style={{ whiteSpace: "nowrap" }}><StateCounts states={states} /></span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Sessions that ended or went silent a while ago, folded to "Older (N)"
+ *  (remembered on this device). */
+function OlderFold({ group, count, first, holdsSel, children }: {
+  group: string; count: number; first: boolean; holdsSel: boolean; children: React.ReactNode;
+}) {
+  const [stored, setOpen] = useFold(`older:${group}`, false);
+  const open = stored || holdsSel;
+  return (
+    <div data-testid={`older-${group}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
+      <button data-testid={`older-toggle-${group}`} aria-expanded={open} onClick={() => setOpen(!open)}
+        className="px-4 py-2" style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO,
+                                       fontSize: 10.5, color: C.steel, width: "100%", textAlign: "left" }}>
+        {open ? "▾" : "▸"} Older ({count})
+      </button>
+      {open && children}
+    </div>
+  );
+}
+
 /** A session's subagents, folded under it to one line (remembered on this device). */
 function SubagentFold({ session, count, holdsSel, children }: {
   session: string; count: number; holdsSel: boolean; children: React.ReactNode;
@@ -2524,42 +2633,44 @@ function SubagentFold({ session, count, holdsSel, children }: {
   );
 }
 
-function SubagentRowView({ n, row, st, selected, onPick, locked }: {
+function SubagentRowView({ n, row, st, selected, onPick, locked, label, state }: {
   n: NodeInfo; row?: FleetRow; st: Status[]; selected: boolean; onPick: () => void;
-  locked?: LockReason[];
+  locked?: LockReason[]; label: NodeLabel; state?: SessionState;
 }) {
   const p = primary(st);
   // a stop or a pause is what it is now, whatever it was doing a moment ago
   const held = p === "stopped" || p === "paused";
-  const word = !held && row?.active_run ? `● ${row.current_tool ?? "running"}` : STATUS_LABEL[p];
-  const color = !held && row?.active_run ? C.green : STATUS_COLOR[p];
+  const word = !held && row?.active_run ? `● ${row.current_tool ?? "working"}`
+    : !held && state ? state.word : STATUS_LABEL[p];
+  const color = !held && row?.active_run ? C.green : !held && state ? TONE_COLOR[state.tone] : STATUS_COLOR[p];
   return (
     <div onClick={onPick} className="py-2 flex items-center gap-2.5" data-testid={`subagent-row-${n.node_id}`}
-      title={n.node_id}
       style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11.5, paddingLeft: 40, paddingRight: 16,
                background: selected ? "rgba(127,168,204,0.05)" : "transparent" }}>
       <span style={{ color: C.dim }}>↳</span>
       <Circle size={7} fill={color} color={color} />
       <span style={{ color: C.text, flex: 1, minWidth: 100, overflow: "hidden", textOverflow: "ellipsis",
                      whiteSpace: "nowrap" }}>
-        {n.profile?.title || "subagent"}
-        <span style={{ color: C.dim, fontSize: 10.5 }}> · subagent</span>
+        {label.name}
+        {!/subagent/i.test(label.name) && <span style={{ color: C.dim, fontSize: 10.5 }}> · subagent</span>}
       </span>
       {locked ? <LockChip reasons={locked} /> : (<>
         <span style={{ color, fontSize: 10.5 }}>{word}</span>
-        <span style={{ color: C.mut, fontSize: 10.5, minWidth: 54, textAlign: "right" }}>
-          {row?.calls ?? 0} call{row?.calls === 1 ? "" : "s"}
-        </span>
+        {(row?.calls ?? 0) > 0 && <span style={{ color: C.mut, fontSize: 10.5, textAlign: "right" }}>
+          {row!.calls} call{row!.calls === 1 ? "" : "s"}
+        </span>}
         {row && row.denied > 0 && <span style={{ color: C.red, fontSize: 10.5 }}>{row.denied} refused</span>}
       </>)}
     </div>
   );
 }
 
-function FleetRowView({ n, row, st, first, selected, onPick, locked, look, member }: {
+function FleetRowView({ n, row, st, first, selected, onPick, locked, look, member, label, state }: {
   n: NodeInfo; row?: FleetRow; st: Status[]; first: boolean; selected: boolean; onPick: () => void;
   locked?: LockReason[]; look?: { label: string; more: number };
   member?: TreeMember;
+  // a coding session: its name and where it runs, and what it is doing
+  label?: NodeLabel; state?: SessionState;
 }) {
   const folded = useApp((s) => s.planNoticesFolded);
   const p = primary(st);
@@ -2601,6 +2712,16 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
             title={n.node_id}>
             {member.label}
             <span style={{ fontSize: 10.5, color: C.dim }}> · {member.agent || n.profile?.agent || "agent"}</span>
+          </span>
+        ) : label?.coding ? (
+          // what it works on; agent · machine · folder under it — never its id
+          <span style={{ flex: 1, minWidth: 120 }}>
+            <span data-testid={`agent-name-${n.node_id}`}
+              style={{ display: "block", fontSize: 13.5, color: locked ? C.mut : C.text, overflowWrap: "anywhere" }}>
+              {label.name}
+            </span>
+            <span data-testid={`agent-where-${n.node_id}`}
+              style={{ display: "block", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{detailWords(label)}</span>
           </span>
         ) : n.profile?.title ? (
           <span style={{ fontSize: 13.5, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}>
@@ -2647,8 +2768,10 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
         {row?.active_run ? (
           <span style={{ color: C.green, cursor: "pointer" }}
             onClick={(e) => { e.stopPropagation(); navigate(`govern/run/${encodeURIComponent(row.active_run!)}`); }}>
-            ● running{row.current_tool ? ` · ${row.current_tool}` : ""} →
+            ● {state ? "working" : "running"}{row.current_tool ? ` · ${row.current_tool}` : ""} →
           </span>
+        ) : state && p !== "stopped" && p !== "paused" ? (
+          <span data-testid={`row-state-${n.node_id}`} style={{ color: TONE_COLOR[state.tone] }}>{state.word}</span>
         ) : member && member.status && member.status !== "running" ? (
           <span style={{ color: member.status === "ok" ? C.mut : C.red }}>
             {member.status === "ok" ? "done" : member.status} · {lastActive(row?.last_ts ?? n.reported?.updated_ts)}
@@ -2656,7 +2779,10 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
         ) : (
           <span>{STATUS_LABEL[p]} · last active {lastActive(row?.last_ts ?? n.reported?.updated_ts)}</span>
         )}
-        {row && <span>last 24h: {row.runs} run{row.runs === 1 ? "" : "s"} · {row.calls} call{row.calls === 1 ? "" : "s"}</span>}
+        {/* the day's figures when there are any: zeros are noise */}
+        {row && (row.runs > 0 || row.calls > 0) && (
+          <span>last 24h: {row.runs} run{row.runs === 1 ? "" : "s"} · {row.calls} call{row.calls === 1 ? "" : "s"}</span>
+        )}
         {/* its budget, and an agent gone quiet: what a phone's list must say
             without opening the agent (mobile-app-v0.2 §9) */}
         {typeof n.desired?.state.budget_cap_calls === "number" && (
@@ -2666,7 +2792,10 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
             {n.reported?.budget_remaining != null ? ` · ${n.reported.budget_remaining} left` : ""}
           </span>
         )}
-        {!n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
+        {/* a production agent heartbeats while it runs: silence is news. A
+            coding session's goes silent when it ends or its folder idles —
+            its state above says so */}
+        {!state && !n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
           && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS && (
           <span data-testid={`row-quiet-${n.node_id}`} style={{ color: C.amber }}>
             quiet · last heartbeat {lastActive(n.reported.updated_ts)}

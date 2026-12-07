@@ -23,6 +23,7 @@ import { errorWords } from "../refusal";
 import { C, MONO, btn } from "../theme";
 import { incidentWhat } from "./Evidence";
 import { platformWord } from "../deviceLabel";
+import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
@@ -269,6 +270,7 @@ function WaitingRow({ w }: { w: WaitingSession }) {
 }
 
 function AskRow({ a }: { a: InboxAsk }) {
+  const { name } = useNodeNames();
   return (
     <button data-testid={`inbox-ask-${a.id}`} onClick={() => navigate(`ask/${a.id}`)}
       style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer",
@@ -291,7 +293,7 @@ function AskRow({ a }: { a: InboxAsk }) {
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 3, fontFamily: MONO, fontSize: 11, color: C.mut }}>
         <span>{AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")}</span>
         <span style={{ color: C.dim }}>·</span>
-        <span style={{ overflowWrap: "anywhere" }}>{a.title || a.node_id}</span>
+        <span style={{ overflowWrap: "anywhere" }}>{name(a.node_id, a.title)}</span>
         {a.sources.length > 0 && <span style={{ color: C.amber }}>· from {a.sources.join(", ")}</span>}
         <span style={{ color: C.dim }}>· {when(a.ts)}</span>
       </div>
@@ -346,6 +348,7 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
 }
 
 function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
+  const { name } = useNodeNames();
   const qc = useQueryClient();
   const ref = useFocus(focused);
   const decide = useMutation({
@@ -356,9 +359,9 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
     <div ref={ref} data-testid="inbox-held-row" data-focused={focused || undefined}
       style={{ ...card, ...(focused ? focusRing : {}) }}>
       <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6, overflowWrap: "anywhere" }}>
-        <span style={{ color: C.text }}>{m.from_title || m.from_node || "agent"}</span>
+        <span style={{ color: C.text }}>{m.from_node ? name(m.from_node, m.from_title) : m.from_title || "agent"}</span>
         {" → "}
-        <span style={{ color: C.text }}>{m.title || m.node_id}</span>
+        <span style={{ color: C.text }}>{name(m.node_id, m.title)}</span>
         <span style={{ color: C.dim }}> · {when(m.ts)}</span>
       </div>
       <div style={{ fontSize: 13, color: C.text, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
@@ -389,6 +392,7 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
 }
 
 function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
+  const { name } = useNodeNames();
   const qc = useQueryClient();
   const ref = useFocus(focused);
   const decide = useMutation({
@@ -404,7 +408,7 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
     <div ref={ref} data-testid="inbox-pair-row" data-focused={focused || undefined}
       style={{ ...card, ...(focused ? focusRing : {}) }}>
       <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, overflowWrap: "anywhere" }}>
-        {r.by} <span style={{ color: C.mut }}>asks to pair on</span> {r.title || r.node_id}
+        {r.by} <span style={{ color: C.mut }}>asks to pair on</span> {name(r.node_id, r.title)}
         <span style={{ color: C.dim }}> · {when(r.ts)}</span>
       </div>
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
@@ -430,6 +434,7 @@ const KIND_WORDS: Record<string, string> = {
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {
+  const { name } = useNodeNames();
   const qc = useQueryClient();
   const settle = useMutation({
     // the card is the group: settling it settles every call in it
@@ -452,7 +457,7 @@ function IncidentRow({ i }: { i: IncidentItem }) {
             {title}{i.count > 1 ? ` ×${i.count}` : ""}
           </div>
           <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
-            {KIND_WORDS[i.kind] ?? i.kind} · {i.where || i.node_id}{i.ts ? ` · ${when(i.ts)}` : ""}
+            {KIND_WORDS[i.kind] ?? i.kind} · {i.where || name(i.node_id)}{i.ts ? ` · ${when(i.ts)}` : ""}
           </div>
         </button>
         <button data-testid="inbox-incident-settle" disabled={settle.isPending} onClick={() => settle.mutate()}

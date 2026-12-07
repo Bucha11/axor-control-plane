@@ -1,10 +1,22 @@
-// A developer's coding sessions fold into one row on Agents: a day of Claude
-// Code is many sessions, and the list is about people's agents.
-import { expect, test } from "@playwright/test";
+// When several people run coding sessions, each one's fold into one row on
+// Agents: a day of Claude Code is many sessions, and a team's list is about
+// people's agents (one person's sessions are listed by machine:
+// agent-names.spec.ts).
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { BACKEND, goHash, seedNode, setConnection } from "./helpers";
+
+// a second person's session: the list is by person from two people on
+async function anotherPerson(request: APIRequestContext, tag: string): Promise<void> {
+  const n = `claude-code-other-${tag}`;
+  await seedNode(request, n);
+  const r = await request.post(`${BACKEND}/v1/plane/${n}/profile`, {
+    data: { kind: "coding", agent: "claude-code", developer: `dev-other-${tag}` } });
+  expect(r.ok()).toBeTruthy();
+}
 
 test("two sessions of one developer are one row, unfolded on a click", async ({ page, request }) => {
   const tag = Date.now().toString(36).slice(-6);
+  await anotherPerson(request, tag);
   const dev = `dev-zed-${tag}`;
   const nodes = [`claude-code-zed-${tag}-a`, `claude-code-zed-${tag}-b`];
   for (const n of nodes) {
@@ -27,6 +39,7 @@ test("two sessions of one developer are one row, unfolded on a click", async ({ 
 
 test("a session reads as what it was asked first", async ({ page, request }) => {
   const node = `claude-code-title-${Date.now().toString(36).slice(-6)}`;
+  await anotherPerson(request, node.slice(-6));
   await seedNode(request, node);
   await request.post(`${BACKEND}/v1/plane/${node}/profile`, {
     data: { kind: "coding", agent: "claude-code", developer: `dev-title-${node}` } });
@@ -41,6 +54,7 @@ test("a session reads as what it was asked first", async ({ page, request }) => 
 test("a subagent is a branch under its session, and its panel leads back to it", async ({ page, request }) => {
   const tag = Date.now().toString(36).slice(-6);
   const dev = `dev-sub-${tag}`;
+  await anotherPerson(request, tag);
   const parent = `claude-code-sub-${tag}`;
   const sub = `${parent}.Explore-ab12cd34`;
   for (const [n, extra] of [[parent, {}], [sub, { parent }]] as const) {

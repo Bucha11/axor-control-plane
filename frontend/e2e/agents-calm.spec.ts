@@ -2,12 +2,14 @@
 // owner's screen was a banner, a row of zero-count chips with a sentence under
 // them, two lines of 24h figures, a developer card of chips and figures and an
 // activity feed with no end — "no idea what is for what". The plane is
-// answered here: one developer with seven sessions, one of which needs a look.
+// answered here: one developer with seven sessions on one machine, one of
+// which needs a look — one developer's sessions are listed by machine.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash } from "./helpers";
 
 const DEV = "dev-calm@acme.io";
-const SESSIONS = Array.from({ length: 7 }, (_, i) => `claude-code-calm-${i}`);
+const SESSIONS = Array.from({ length: 7 }, (_, i) => `claude-code-KOMPUTER-calm000${i}`);
+const MACHINE = "machine-group-KOMPUTER";
 const NEEDS = SESSIONS[2];
 const PROD = "prod-calm";
 const SUB = `${NEEDS}.Explore-ab12cd34`;
@@ -55,9 +57,9 @@ test.describe("Agents on a 390px phone", () => {
     const needs = page.getByTestId("needs-you");
     await expect(needs).toContainText("1 needs you");
     await expect(needs).toContainText("fix the login redirect");
-    // first: above the chips, the figures and the developer card
+    // first: above the chips, the figures and the sessions
     const top = async (id: string) => (await page.getByTestId(id).boundingBox())!.y;
-    for (const below of ["status-chips", "fleet-totals", `developer-row-${DEV}`]) {
+    for (const below of ["status-chips", "fleet-totals", MACHINE]) {
       expect(await top("needs-you")).toBeLessThan(await top(below));
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -81,24 +83,18 @@ test.describe("Agents on a 390px phone", () => {
     await goHash(page, "govern");
     const totals = page.getByTestId("fleet-totals");
     await expect(totals).toContainText("last 24h: 49 runs · 594 calls · 12 refused");
-    await expect(page.getByText(/answers from outside text/)).toHaveCount(0);
+    await expect(totals).not.toContainText("answers from outside text");
     await page.getByTestId("totals-details").click();
     await expect(page.getByTestId("totals-more")).toContainText("354 answers from outside text");
     await expect(page.getByTestId("totals-more")).toContainText("1 production agent not shown");
   });
 
-  test("the developer and the activity are folded; a tap unfolds them, and the fold is remembered", async ({ page }) => {
+  test("one developer's sessions are under their machine; the activity is folded, a tap unfolds it, and the fold is remembered", async ({ page }) => {
     await plane(page);
     await goHash(page, "govern");
-    const dev = page.getByTestId(`developer-row-${DEV}`);
-    await expect(dev).toContainText("133 incidents");
-    await expect(dev).not.toContainText("7 sessions");
-    await expect(page.getByTestId(`agent-row-${SESSIONS[0]}`)).toHaveCount(0);
-    const toggle = page.getByTestId(`developer-toggle-${DEV}`);
-    await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await toggle.click();
-    await expect(dev).toContainText("7 sessions");
-    await expect(page.getByTestId(`agent-row-${SESSIONS[0]}`)).toBeVisible();
+    await expect(page.getByTestId(`developer-row-${DEV}`)).toHaveCount(0);
+    await expect(page.getByTestId(MACHINE)).toContainText("7 open");
+    for (const id of SESSIONS) await expect(page.getByTestId(MACHINE).getByTestId(`agent-row-${id}`)).toBeVisible();
 
     const feed = page.getByTestId("fleet-activity");
     await expect(feed.getByTestId("feed-row")).toHaveCount(0);
@@ -121,9 +117,8 @@ test.describe("Agents on a 390px phone", () => {
   test("the incidents chip says what it is and opens them", async ({ page }) => {
     await plane(page);
     await goHash(page, "govern");
-    const chip = page.getByTestId(`developer-look-${DEV}`);
-    // what it is, in words — not the latest incident's text and a bare "+132"
-    await expect(chip).toHaveText("133 incidents →");
+    const chip = page.getByTestId(`agent-look-${NEEDS}`);
+    await expect(chip).toHaveText("ran a command built from outside text — refused · 132 more →");
     await chip.click();
     await expect(page).toHaveURL(new RegExp(`#/evidence\\?agent=${NEEDS}`));
   });
@@ -180,7 +175,7 @@ test.describe("Agents on a 390px phone", () => {
   test("a session's subagents are folded under it, and the panel names the session in words", async ({ page }) => {
     await plane(page);
     await goHash(page, "govern");
-    await page.getByTestId(`developer-toggle-${DEV}`).click();
+    await expect(page.getByTestId(`agent-row-${SUB}`)).toHaveCount(0);
     await expect(page.getByTestId(`subagent-row-${SUB}`)).toHaveCount(0);
     const fold = page.getByTestId(`subagents-toggle-${NEEDS}`);
     await expect(fold).toHaveText("▸ 1 subagent");
@@ -193,7 +188,7 @@ test.describe("Agents on a 390px phone", () => {
   test("coding sessions are a list, not a map: no graph toggle", async ({ page }) => {
     await plane(page);
     await goHash(page, "govern");
-    await expect(page.getByTestId(`developer-row-${DEV}`)).toBeVisible();
+    await expect(page.getByTestId(MACHINE)).toBeVisible();
     await expect(page.getByRole("button", { name: "graph", exact: true })).toHaveCount(0);
   });
 });

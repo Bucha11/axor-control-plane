@@ -24,7 +24,7 @@ import { C, MONO } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 import { errorWords } from "../refusal";
-import { agentLabel } from "../agentName";
+import { useNodeNames } from "../useNodeName";
 import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
 import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
@@ -185,10 +185,13 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   const whoOf = (pr: NonNullable<NodeInfo["profile"]>) => (pr.runner
     ? `team runner ${pr.runner.host || ""}${pr.runner.asked_for ? ` · job for ${pr.runner.asked_for}` : ""}`
     : pr.developer);
+  // ...its words from nodeNames.ts (what it works on, the machine), never its id
+  const { name, describe } = useNodeNames();
   const labelOf = (id: string) => {
     const pr = (nodesQ.data ?? []).find((n) => n.node_id === id)?.profile;
-    if (!pr?.title && !pr?.developer && !pr?.runner) return agentLabel(id);
-    return [whoOf(pr!), pr!.title ? `“${pr!.title}”` : ""].filter(Boolean).join(" · ");
+    const l = describe(id);
+    if (!l.coding && !pr?.title && !pr?.developer && !pr?.runner) return name(id);
+    return [pr ? whoOf(pr) : "", l.coding || pr?.title ? `“${l.name}”` : "", l.machine].filter(Boolean).join(" · ");
   };
   const [cause, setCause] = useState("");
   // `?incident=` — a push opens its own card, whatever its status, on top

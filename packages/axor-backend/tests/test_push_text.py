@@ -289,3 +289,17 @@ async def test_a_running_job_counts_as_an_agent(
     assert await lifecycle.quiet_machines_once(state, seen + timedelta(seconds=95)) == 1
     (msg,) = await _pushed(client, service, browser)
     assert msg["body"] == "1 agent stopped"
+
+
+def test_a_coding_session_with_no_profile_is_named_by_its_family_not_its_id() -> None:
+    """A session that never posted its profile (or a subagent of one) said its
+    raw node id on the lock screen."""
+    for node, family in (("claude-code-KOMPUTER-WSL-2240c31f", "Claude"),
+                         ("codex-KOMPUTER-041c3686", "Codex"),
+                         ("claude-code-KOMPUTER-b01f22e5.subagent-50ab12cd", "Claude")):
+        msg = push_text.alert("refused", node, {"what": "rm -rf /"}, {})
+        assert msg["title"] == family
+        assert node not in msg["title"] + msg["body"]
+    # a production agent is still its own name
+    prod = push_text.alert("refused", "refund-copilot", {"what": "x"}, {})
+    assert prod["title"] == "refund-copilot"
