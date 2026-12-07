@@ -227,6 +227,11 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     # the sidecar says a note was given, and sends its agent's message to a
     # peer session (routers/pair_api: agent-to-agent)
     ("/v1/coding/notes/", "ingest"),
+    # a production agent hands a problem to the coding agents, writes in its
+    # thread and says whether the fix worked — on its own key; what a person
+    # decides there (who fixes it, a held message) the handler checks
+    # (routers/handoffs_api: permissions production)
+    ("/v1/handoffs", "ingest"),
     ("/v1/coding/memory/", "ingest"),  # ...and which memory it gave a session
     # what reaches every agent of the team is an operator's decision
     ("/v1/memory", "operate"),
@@ -331,6 +336,9 @@ _AGENT_READ_PREFIXES: tuple[str, ...] = (
     # the operators' public keys `axor-wrap connect` pins, on the key it was
     # given — the coding preset's is ingest only
     "/v1/coding/operator-keys",
+    # a production agent's own handoffs and what was let through to it
+    # (routers/handoffs_api narrows a key to its node's)
+    "/v1/handoffs",
 )
 
 

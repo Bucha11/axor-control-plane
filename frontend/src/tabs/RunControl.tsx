@@ -94,6 +94,11 @@ export default function RunControl({ runId }: { runId: string }) {
   const journal = useQuery({ queryKey: ["journal", nodeId], queryFn: () => api.nodeJournal(nodeId!), enabled: !!nodeId, refetchInterval: LIVE_MS });
 
   const [error, setError] = useState<string | null>(null);
+  const handOver = useMutation({
+    mutationFn: () => api.handRunOver(runId),
+    onSuccess: (h) => navigate(`handoffs/${h.id}`),
+    onError: (e) => setError((e as Error).message),
+  });
   // a viewer is offered none of the controls (QA-342)
   const canOperate = useHasScope()("operate");
   const command = useMutation({
@@ -194,6 +199,13 @@ export default function RunControl({ runId }: { runId: string }) {
           </Tooltip>
           <CapControl cap={cap} disabled={stopped || command.isPending}
             onSet={(n) => send({ budget_cap_calls: n })} onError={setError} />
+          {node?.profile?.kind === "agent" && (
+            <Tooltip content="Hand this run to the team's coding agents: you decide who fixes it, personal data is taken out first.">
+              <button data-testid="run-hand-over" disabled={handOver.isPending}
+                onClick={() => handOver.mutate()}
+                style={btn({ fontSize: 12, padding: "6px 12px" })}>hand to coding</button>
+            </Tooltip>
+          )}
         </div>}
       </div>
       {!live && !stopped && !noCommands && (

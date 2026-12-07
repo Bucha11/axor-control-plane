@@ -67,6 +67,26 @@ def _may_vouch(principal: Any) -> bool:  # noqa: ANN401
     return principal.may("admin")
 
 
+async def _handoffs(store: Any, principal: Any) -> list[dict]:  # noqa: ANN401
+    from axor_backend import permissions
+
+    if principal is not None and getattr(principal, "kind", None) == "key" \
+            or not await permissions.may(store, principal, "production"):
+        return []
+    out = []
+    for h in await store.list_handoffs(limit=MAX_ITEMS * 2):
+        held = [n for n in await store.handoff_notes(h["id"])
+                if n["held"] and not n["dismissed_ts"]] \
+            if h["status"] in ("fixing", "fix_proposed", "merged", "deployed", "reopened") else []
+        waits = ("fixer" if h["status"] in ("open", "reopened") else "message" if held
+                 else "fix" if h["status"] == "fix_proposed" else None)
+        if waits:
+            out.append({"id": h["id"], "node_id": h["from_node"], "title": h["title"],
+                        "status": h["status"], "waits": waits, "held": len(held),
+                        "ts": h["updated_ts"]})
+    return out[:MAX_ITEMS]
+
+
 @router.get("/v1/inbox")
 async def inbox(request: Request) -> dict:
     store = request.app.state.store
@@ -146,6 +166,11 @@ async def inbox(request: Request) -> dict:
 
     suggested = [_card(x) for x in await suggestions_for(request, store)][:MAX_ITEMS]
 
+    # a production agent's handoffs waiting on a person: who fixes it, a held
+    # message of its thread, a fix to look at — to whoever steers production
+    # agents (handoffs.py)
+    handoffs_out = await _handoffs(store, principal)
+
     # what waits, by the agent it is about: Agents marks those "needs you" and
     # counts them as this total counts them — one definition, made here
     nodes: dict[str, int] = {}
@@ -160,7 +185,8 @@ async def inbox(request: Request) -> dict:
             # what agents keep running into: an allowlist entry to offer, to
             # whoever may grant exceptions (suggestions.py)
             "suggestions": suggested,
+            "handoffs": handoffs_out,
             "nodes": nodes,
             # the observe-mode lines are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
-            + len(suggested)}
+            + len(suggested) + len(handoffs_out)}

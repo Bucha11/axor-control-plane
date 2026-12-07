@@ -207,3 +207,18 @@ def machine_quiet(host: str, machine_id: str, running: int) -> dict[str, Any]:
     return _msg("machine_quiet", f"{host or machine_id} went quiet",
                 f"{agents} stopped",
                 f"/#/sessions/{_id(machine_id)}", f"quiet:{machine_id}")
+
+
+def handoff(event: str, handoff_id: str, from_node: str,
+            profiles: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """A production agent's handoff: new (someone decides who fixes it), a
+    message in its thread held for a person, a fix to look at, a verdict. The
+    title the agent gave stays off the lock screen: a customer may have
+    written part of it."""
+    words = {"new": "hands a problem to the coding agents — who fixes it?",
+             "held": "a message in a handoff waits for you",
+             "fix": "a fix is ready to look at",
+             "verified": "says the fix works in production",
+             "reopened": "says the problem is still there — reopened"}
+    return _msg(f"handoff_{event}", head(from_node, profiles), words.get(event, event),
+                f"/#/handoffs/{_id(handoff_id)}", f"handoff:{handoff_id}:{event}")

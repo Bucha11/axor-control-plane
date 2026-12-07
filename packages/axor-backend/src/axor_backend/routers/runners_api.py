@@ -626,6 +626,10 @@ async def link_node(request: Request, node_id: str, job_id: Any) -> dict | None:
             nodes[node_id] = link
             return dict(list(nodes.items())[-MAX_NODES:])
         await store.mutate_setting(NODES, put)
+    # a production agent's handoff being fixed by this job: its bundle
+    from axor_backend import handoffs
+
+    await handoffs.on_linked(request, node_id, job)
     return {**link, "responders": await responders(
         store, link["machine_id"], named=named_allowed(request.app.state))}
 
@@ -835,7 +839,7 @@ async def runner_read_gate(request: Request) -> None:
 # what a job's key never reaches, whatever its scope says
 JOB_KEY_REFUSED = ("/v1/machines", "/v1/machine-jobs", "/v1/machine-accounts", "/v1/runners",
                    "/v1/keys", "/v1/vault/", "/v1/remote/", "/v1/identities", "/v1/operators",
-                   "/v1/permissions", "/v1/pair", "/v1/auth/claim-guest")
+                   "/v1/permissions", "/v1/pair", "/v1/auth/claim-guest", "/v1/handoffs")
 # routes that name the node they speak for, right after the prefix
 _NODE_ROUTES = ("/v1/plane/", "/v1/coding/notes/", "/v1/coding/peers/", "/v1/coding/say/")
 

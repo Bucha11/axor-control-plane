@@ -5,7 +5,7 @@
 // rest — listed there, nothing reached for as a global).
 import type {
   KernelEvent, RunSummary, IncidentKind, IncidentStatus, IncidentItem, ChaosRun, ChaosArmed,
-  InboxSuggestion,
+  InboxSuggestion, Handoff, HandoffDetail, HandoffEvidence,
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, NodeInfo, ProbeHealth,
@@ -838,6 +838,27 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     dismissSuggestion: (id: string) =>
       af(`/v1/coding/suggestions/${encodeURIComponent(id)}/dismiss`, { method: "POST" })
         .then((r) => j<{ dismissed: string }>(r)),
+    // a production agent's handoffs: who fixes it, the thread, the fix's fate
+    handoffs: () => af("/v1/handoffs").then((r) => j<{ handoffs: Handoff[] }>(r)),
+    handoff: (id: string) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}`).then((r) => j<HandoffDetail>(r)),
+    // a person hands a production agent's stored run to the coding agents
+    handRunOver: (runId: string, title?: string) =>
+      af("/v1/handoffs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ run_id: runId, ...(title ? { title } : {}) }),
+      }).then((r) => j<Handoff>(r)),
+    handoffEvidence: (id: string) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/evidence`).then((r) => j<HandoffEvidence>(r)),
+    handoffAct: (id: string, act: "take" | "decline" | "messages" | "status" | "verify",
+      body: Record<string, unknown>) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/${act}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<Handoff>(r)),
+    decideHandoffMessage: (id: string, note: number, send: boolean) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/messages/${note}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ send }),
+      }).then((r) => j<{ id: number; status: string }>(r)),
     agentMsgMode: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}/mode`).then((r) => j<{ mode: AgentMsgMode }>(r)),
     setAgentMsgMode: (nodeId: string, mode: AgentMsgMode) =>

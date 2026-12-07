@@ -712,6 +712,12 @@ async def peers_of(store: Any, node_id: str) -> list[dict]:  # noqa: ANN401
         elif pair["node_id"] not in found and any(_is_developer(dev, p) for p in people):
             # this session's developer is in a pair on that session
             found[pair["node_id"]] = {"relation": "pair", "token": pair["token"]}
+    # the production agent whose handoff this session fixes (handoffs.py)
+    from axor_backend import handoffs
+
+    for peer in await handoffs.peers_of(store, node_id):
+        found.setdefault(peer["node_id"], {"relation": "handoff", "token": "",
+                                           "handoff": peer["handoff"]})
     reported = await store.all_reported()
     live_after = (now - _LIVE).isoformat()
     out = []
@@ -722,6 +728,7 @@ async def peers_of(store: Any, node_id: str) -> list[dict]:  # noqa: ANN401
                     "title": prof.get("title", ""), "repo": prof.get("repo_label")
                     or prof.get("repo", ""), "relation": why["relation"],
                     "token": why["token"], "live": bool(seen) and seen > live_after,
+                    **({"handoff": why["handoff"]} if why.get("handoff") else {}),
                     **({"developer": prof["developer"]}
                        if "@" in str(prof.get("developer") or "") else {})})
     out.sort(key=lambda p: (not p["live"], p["relation"] != "own", p["node_id"]))
@@ -755,6 +762,10 @@ async def agent_send(node_id: str, body: dict, request: Request, store: StoreDep
                                             "joined by an open pair session"})
     taint = sorted({str(t)[:32] for t in body.get("taint") or [] if str(t).strip()})[:_TAINT_MAX]
     kinds = await store.node_kinds()
+    if peer["relation"] == "handoff":
+        # to a production agent: always held for a person, whatever a mode says
+        # — what a coding agent says must not steer production unread
+        return await _to_production(request, store, node_id, peer, text, taint)
     receiver = str((kinds.get(to) or {}).get("developer") or "")
     held = peer["relation"] != "own" and await agent_msg_mode(store, receiver) == "manual"
     title = str((kinds.get(node_id) or {}).get("title") or "")
@@ -776,6 +787,22 @@ async def agent_send(node_id: str, body: dict, request: Request, store: StoreDep
                        **({"taint": taint} if taint else {}), **({"held": True} if held else {}))
     return {"id": note_id, "to": to, "relation": peer["relation"],
             "status": "held" if held else "queued"}
+
+
+async def _to_production(request: Request, store: Any, node_id: str, peer: dict,  # noqa: ANN401
+                         text: str, taint: list[str]) -> dict:
+    from axor_backend import audit, handoffs
+
+    h = await store.get_handoff(peer["handoff"])
+    note_id = await store.add_pair_note("", peer["node_id"], f"agent:{node_id}", text,
+                                        _now().isoformat(), from_node=node_id, taint=taint,
+                                        held=True, handoff_id=peer["handoff"])
+    await audit.record(store, request, "handoff_message", peer["node_id"], case=peer["handoff"],
+                       who=f"agent:{node_id}", text=audit.first_words(text), held=True,
+                       **({"taint": taint} if taint else {}))
+    if h is not None:
+        await handoffs.push(request, "held", h)
+    return {"id": note_id, "to": peer["node_id"], "relation": "handoff", "status": "held"}
 
 
 @router.get("/v1/coding/notes/{node_id}/with/{peer}")

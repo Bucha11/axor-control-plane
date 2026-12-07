@@ -727,6 +727,11 @@ async def complete(machine_id: str, job_id: str, body: dict, request: Request) -
         error=str(body.get("error") or ""), ts=_iso(_now()), progress=progress)
     if not ok:
         raise HTTPException(409, "this job is not running on this machine")
+    if job is not None and (job.get("spec") or {}).get("handoff"):
+        from axor_backend import handoffs
+
+        await handoffs.on_job_done(request, job, state, body.get("result"),
+                                   str(body.get("error") or ""))
     return {"job_id": job_id, "state": state}
 
 

@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.34 — 2026-12-07
+
+### Added
+
+- **Handoffs: a production agent hands a problem to the team's coding agents, in one thread.** A production agent (axor-wrap's `Handoffs`, with an ingest key) or a person on a run's page ("hand to coding") opens a handoff: what went wrong, the error, the input, the last steps, how often. Personal data and credentials are replaced by `[kind#hash]` before it is stored — on the agent's side and again here (emails, phones, cards with a Luhn check, IBANs, IPs, bearer tokens, JWTs, API keys, private keys, and the team's own field names, `PUT /v1/handoffs/settings/fields`). The same open title again counts on the one there is. Nothing reaches a coding agent until a person with the `production` permission takes it (Inbox → "Production handed over", `#/handoffs/<id>`): to the team's runner (default — a `tree_run` job whose task is the plane's words, never production text; the bundle reaches the job's agents as a note once they link) or to a developer's live session. The bundle reaches a coding agent as a note tainted `production` (with `unknown_external` for sidecars that predate the label), so a command built from it meets the same rules as one built from a web page.
+- **Both ways, held.** While a handoff is being fixed, the coding agent may write to the production agent (`axor_pair` send, relation `handoff`) and the production agent back; every message, either way, is held until a person lets it through or dismisses it, and the production agent's words are redacted first. A person's own note reaches both sides.
+- **The fix, through to production.** A runner's job that changed its branch makes the handoff `fix_proposed` (else it reopens, "failed"); a GitHub `pull_request` closed and merged from that branch makes it `merged` (the repository's webhook needs the `pull_request` event), or a person marks it merged or deployed with the PR link. Once deployed the production agent is asked to check, and says whether the problem is gone: `verified`, or `reopened` with its evidence.
+- **One chain on the audit trail.** Every step is recorded with `case=<handoff id>`; `GET /v1/handoffs/<id>/evidence` gives them in order and says whether the trail is whole. A job's key never reaches the handoff routes.
+- Migration `0053`: the `handoffs` table and `pair_notes.handoff_id`.
+
 ## 0.7.33 — 2026-12-07
 
 ### Changed
