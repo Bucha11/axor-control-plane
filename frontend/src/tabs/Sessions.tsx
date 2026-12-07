@@ -82,6 +82,15 @@ function statusRank(s: RemoteStatus): number {
   return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
 }
 
+/** How long an ended session stays in the main list; after that it is under
+ *  "Ended — last 24 h" (the laptop keeps it a day, to resume it). */
+const ENDED_LISTED_MS = 10 * 60 * 1000;
+
+function endedLongAgo(s: RemoteSession, now = Date.now()): boolean {
+  const at = s.updated ? new Date(s.updated).getTime() : NaN;
+  return s.status === "ended" && !isNaN(at) && now - at > ENDED_LISTED_MS;
+}
+
 function sortSessions(list: RemoteSession[]): RemoteSession[] {
   return [...list].sort((a, b) =>
     statusRank(a.status) - statusRank(b.status) || (b.updated ?? "").localeCompare(a.updated ?? ""));
@@ -727,6 +736,15 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   }
   const accounts = [...seen.values()];
   const account = accounts.some((a) => a.id === accountPick) ? accountPick : null;
+  const ofAccount = (h: RemoteHost, s: RemoteSession) => account === null
+    || sessionAccount(mine.find((m) => m.machine_id === h.machine_id), s)?.id === account;
+  // ended over ten minutes ago: apart, at the bottom, newest first (to resume)
+  const now = Date.now();
+  const ended = (hosts ?? []).flatMap((h) => {
+    const a = access(h);
+    return a.kind === "unpaired" || a.kind === "revoked" ? []
+      : h.sessions.filter((s) => endedLongAgo(s, now) && ofAccount(h, s)).map((s) => ({ h, s }));
+  }).sort((x, y) => (y.s.updated ?? "").localeCompare(x.s.updated ?? ""));
 
   return (
     <div data-testid="sessions-list">
@@ -812,8 +830,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {(hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
-        const shown = sortSessions(h.sessions.filter((s) => account === null
-          || sessionAccount(machine, s)?.id === account));
+        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now)));
+        const endedHere = ended.some((e) => e.h === h);
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
@@ -865,7 +883,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
               <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
+                {endedHere ? "no live sessions — the ended ones are below"
+                  : h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 4 }}>
@@ -891,9 +910,74 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </div>
         </div>
       ))}
+      {ended.length > 0 && (
+        <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
+      )}
       <ProviderCosts />
     </div>
   );
+}
+
+/** Sessions that ended over ten minutes ago and in the last day, collapsed:
+ *  each opens its screen, where Resume goes on with it. */
+function EndedSessions({ ended, many, openKey }: {
+  ended: { h: RemoteHost; s: RemoteSession }[]; many: boolean;
+  openKey: { machine: string; session: string } | null;
+}) {
+  const holdsOpen = ended.some(({ h, s }) => openKey?.machine === h.machine_id && openKey.session === s.id);
+  const [open, setOpen] = useState(holdsOpen);
+  useEffect(() => { if (holdsOpen) setOpen(true); }, [holdsOpen]);
+  return (
+    <div data-testid="sessions-ended" style={{ marginBottom: 16 }}>
+      <button data-testid="sessions-ended-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5"
+        style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", ...label, fontSize: 11 }}>
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        Ended — last 24 h ({ended.length})
+      </button>
+      {open && (
+        <div className="flex flex-col" style={{ gap: 4, marginTop: 6 }}>
+          {ended.map(({ h, s }) => {
+            const active = openKey?.machine === h.machine_id && openKey.session === s.id;
+            return (
+              <button key={`${h.machine_id}/${s.id}`} data-testid={`ended-row-${s.id}`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
+                style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 8,
+                  padding: "8px 11px", background: active ? "rgba(127,168,204,0.10)" : C.panel,
+                  border: `1px solid ${active ? C.steel : C.line}`, minWidth: 0 }}>
+                <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+                  <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, fontWeight: 700, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                    {s.topic || sessionTitle(s)}
+                  </span>
+                  <span data-testid="ended-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+                    whiteSpace: "nowrap", flexShrink: 0 }}>{endedWhen(s)}</span>
+                </div>
+                <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
+                  <span data-testid="ended-folder" title={s.cwd} style={{ fontFamily: MONO, fontSize: 11, color: C.mut,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                    {s.cwd || sessionTitle(s)}
+                  </span>
+                  <span data-testid="ended-agent" style={{ fontFamily: MONO, fontSize: 11, color: C.dim,
+                    whiteSpace: "nowrap", flexShrink: 0 }}>{agentWords(s)}{many ? ` · ${h.host || h.machine_id}` : ""}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "ended 14:02", "ended yesterday 18:40": when, at a glance. */
+function endedWhen(s: RemoteSession): string {
+  const at = s.updated ? new Date(s.updated) : null;
+  if (!at || isNaN(at.getTime())) return "ended";
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString() === at.toDateString();
+  return `ended ${at.toDateString() === new Date().toDateString() ? "" : yesterday ? "yesterday " : ""}${time}`;
 }
 
 /** It came back from going quiet in the last quarter of an hour: said once,

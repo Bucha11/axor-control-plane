@@ -1043,6 +1043,47 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
       await expect(page.getByTestId("session-input")).toBeEnabled();
     });
 
+    test("sessions ended over ten minutes ago wait in a collapsed group at the bottom, newest first; one opens with Resume", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+      const gone = (id: string, min: number, topic: string) => ({ ...session(id, "ended"), controllable: false,
+        terminal: "", updated: ago(min), topic, cwd: `/home/me/projects/${id}` });
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
+        { ...session("running", "done") },
+        { ...gone("just-ended", 2, "a moment ago") },
+        gone("morning", 300, "rate limiter for the login endpoint"),
+        gone("lunch", 120, "fix the flaky upload test")] }));
+      // the live list as before: an ended one stays there ten minutes
+      await expect(page.getByTestId("session-row-running")).toBeVisible();
+      await expect(page.getByTestId("session-row-just-ended")).toBeVisible();
+      await expect(page.getByTestId("session-row-lunch")).toHaveCount(0);
+      const toggle = page.getByTestId("sessions-ended-toggle");
+      await expect(toggle).toHaveText("Ended — last 24 h (2)");
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(page.locator("[data-testid^=ended-row-]")).toHaveCount(0);
+      await toggle.click();
+      const rows = page.locator("[data-testid^=ended-row-]");
+      await expect(rows).toHaveCount(2);
+      expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-testid"))))
+        .toEqual(["ended-row-lunch", "ended-row-morning"]);
+      const lunch = page.getByTestId("ended-row-lunch");
+      await expect(lunch).toContainText("fix the flaky upload test");
+      await expect(lunch.getByTestId("ended-folder")).toHaveText("/home/me/projects/lunch");
+      await expect(lunch.getByTestId("ended-agent")).toHaveText("Claude Code");
+      await expect(lunch.getByTestId("ended-when")).toContainText("ended");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/ended-group-${viewport.width}.png`, fullPage: true });
+      await lunch.click();
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "this session has ended — resume it to go on with the same chat");
+      await expect(page.getByTestId("session-resume")).toBeEnabled();
+      await page.getByTestId("session-resume").click();
+      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)))
+        .toMatchObject({ type: "resume", session: "lunch" });
+    });
+
     test("disabled with the reason on a machine offline", async ({ page }) => {
       const plane = await mockPlane(page, hostOf());
       await storeKeys(page);
