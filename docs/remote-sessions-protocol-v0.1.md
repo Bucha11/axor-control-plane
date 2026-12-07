@@ -109,6 +109,10 @@ Long-poll до `wait` секунд. Ответ:
                                                            // машина делает её как новую папку дерева
 {"type": "spawn",  …, "account": "claude-code:.claude-work"}       // аккаунт машины: агент стартует с его
                                                            // CLAUDE_CONFIG_DIR / CODEX_HOME (mobile-app §6.0)
+{"type": "resume", "session": "<id>"}   // закончившуюся (или read-only) сессию — в новой панели:
+                                        // `claude --resume <id>` / `codex resume <id>` / `qwen --resume <id>`
+                                        // в её папке, с её аккаунтом; тот же id и транскрипт.
+                                        // 409, пока её агент работает
 ```
 Клавиши: `esc`, `enter`, `shift_tab`, `tab`, `up`, `down`, `left`, `right`,
 `ctrl_c`, `backspace`, `1`…`9`, `y`, `n`.

@@ -1071,10 +1071,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const canWatch = !!session && !ended && controllable && known && (access.kind === "plain" || access.kind === "paired");
   const rightsOk = access.kind === "plain" || (access.kind === "paired" && access.rights === "control");
   const canDrive = canWatch && rightsOk;
+  // an ended session, or one in a terminal Axor cannot type into whose turn is
+  // over, goes on in a new pane on the laptop: the agent's own resume, same chat
+  const busyThere = session?.status === "working" || session?.status === "asks" || session?.status === "permission";
+  const resumable = !!session && known && (ended || (!controllable && !busyThere));
   const readOnlyWhy = !session ? null
-    : ended ? "this session has ended — start a new one with New session"
+    : ended ? "this session has ended — resume it to go on with the same chat"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? "read only: it runs in a terminal Axor cannot type into — start it again in a new one"
+    : !controllable && busyThere
+      ? "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here"
+    : !controllable
+      ? "read only: it runs in a terminal Axor cannot type into — close it there, then resume it in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
 
@@ -1248,6 +1255,11 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             {readOnlyWhy}
           </div>
         )}
+        {resumable && sessionId && (
+          <ResumeSession machineId={machineId} session={sessionId}
+            blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
+              : spawnBlocked(access, phone)} />
+        )}
         <div className="flex flex-wrap" style={{ gap: 4, marginBottom: 6 }}>
           {KEYS.map((k) => (
             <button key={k.label} title={k.title} disabled={!canDrive}
@@ -1293,6 +1305,57 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       </aside>
     </div>
   ) : view;
+}
+
+/** Resume: the laptop opens a new pane in the session's folder, with its
+ *  account, and runs the agent's own resume — the same session id, so this
+ *  screen turns live with its chat. Refused there while its agent still runs. */
+function ResumeSession({ machineId, session, blocked }: {
+  machineId: string; session: string; blocked: string | null;
+}) {
+  const [sent, setSent] = useState<SentCommand | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onRemoteFrame((machine, frame) => {
+    if (frame.type === "result" && !frame.ok && sent && machine === machineId && answers(frame, sent)) {
+      setRefused(frame.error || "the machine did not say why");
+      setSent(null);
+    }
+  }), [sent, machineId]);
+  const resume = async () => {
+    if (blocked || busy || sent) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      const ok = await sendRemote(machineId, { type: "resume", session });
+      if (ok) setSent(ok);
+    } catch (e) {
+      setRefused(errText(e));       // the plane's refusal: it still runs, a provider turned off
+    } finally {
+      setBusy(false);
+    }
+  };
+  const waiting = busy || !!sent;
+  return (
+    <div className="flex items-center flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
+      <button data-testid="session-resume" onClick={() => void resume()} disabled={!!blocked || waiting}
+        title={blocked ?? undefined}
+        style={btn({ color: C.text, borderColor: C.steel, padding: "7px 16px",
+          opacity: blocked || waiting ? 0.5 : 1, cursor: blocked || waiting ? "not-allowed" : "pointer" })}>
+        {waiting ? <span className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /> Resuming…</span>
+          : "Resume"}
+      </button>
+      {blocked ? (
+        <span data-testid="session-resume-blocked" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>{blocked}</span>
+      ) : refused ? (
+        <span data-testid="session-resume-refused" role="alert" style={{ fontFamily: MONO, fontSize: 11.5, color: C.red }}>
+          {refused}
+        </span>
+      ) : sent ? (
+        <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>opening a new terminal on the laptop…</span>
+      ) : null}
+    </div>
+  );
 }
 
 /** A message typed here, before the transcript has it: the person's bubble,

@@ -355,7 +355,7 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       sessions: [{ ...session("plain-claude"), controllable: false, terminal: "" }] }));
     await page.getByTestId("session-row-plain-claude").click();
     await expect(page.getByTestId("session-readonly")).toHaveText(
-      "read only: it runs in a terminal Axor cannot type into — start it again in a new one");
+      "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here");
     await expect(page.getByTestId("session-readonly")).not.toContainText("axor-wrap");
     await page.goto("/#/sessions/new");
     // its console window is the one terminal there: nothing to choose
@@ -694,7 +694,7 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     // an ended session says it ended, not that its terminal is to blame
     await page.getByTestId("session-row-old").click();
     await expect(page.getByTestId("session-readonly")).toHaveText(
-      "this session has ended — start a new one with New session");
+      "this session has ended — resume it to go on with the same chat");
   });
 
   test("two sessions in one folder tell apart by their topic and when they started", async ({ page }) => {
@@ -977,3 +977,99 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect.poll(() => cachedChat(page)).toBeNull();
   });
 });
+
+// Resume: an ended session, or one in a terminal Axor cannot type into, goes on
+// in a new pane on the laptop (the agent's own resume, the same session id), so
+// the screen with its chat turns live. Never offered while its agent runs.
+for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
+  test.describe(`remote sessions: resume ${where}`, () => {
+    test.use({ viewport });
+    const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
+      devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
+    const SESSIONS = [
+      { ...session("running", "done") },
+      { ...session("ended", "ended"), controllable: false, terminal: "" },
+      { ...session("readonly", "done"), controllable: false, terminal: "" },
+      { ...session("busy", "working"), controllable: false, terminal: "" }];
+    const open = (page: Page, id: string) => page.evaluate(({ m, id }) => { location.hash = `#/sessions/${m}/${id}`; },
+      { m: M, id });
+
+    test("offered on an ended and a read-only session, not on a running one; it goes sealed and the screen turns live", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: SESSIONS }));
+      await expect(page.getByTestId("session-row-ended")).toBeVisible();
+
+      await open(page, "running");
+      await expect(page.getByTestId("session-input")).toBeEnabled();
+      await expect(page.getByTestId("session-resume")).toHaveCount(0);
+      await open(page, "busy");
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here");
+      await expect(page.getByTestId("session-resume")).toHaveCount(0);
+      await open(page, "readonly");
+      await expect(page.getByTestId("session-resume")).toBeEnabled();
+      await expect(page.getByTestId("session-readonly")).toContainText("then resume it in a new one");
+
+      await open(page, "ended");
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "this session has ended — resume it to go on with the same chat");
+      const resume = page.getByTestId("session-resume");
+      await expect(resume).toBeEnabled();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/resume-${viewport.width}.png` });
+      const before = plane.sent.length;
+      await resume.click();
+      await expect.poll(() => plane.sent.length).toBeGreaterThan(before);
+      const cmd = await opened(plane.sent[plane.sent.length - 1] as never);
+      expect(cmd).toMatchObject({ type: "resume", session: "ended" });
+      await expect(resume).toBeDisabled();
+      await expect(resume).toHaveText("Resuming…");
+      // the laptop refuses: said where it runs, and the button is back
+      plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, id: cmd.id,
+        error: "it still runs in its tmux pane on this machine — type into it from its screen" }));
+      await expect(page.getByTestId("session-resume-refused")).toHaveText(
+        "it still runs in its tmux pane on this machine — type into it from its screen");
+      await expect(resume).toBeEnabled();
+      // tapped again, it opens: the same row comes back live, with no button
+      await resume.click();
+      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"],
+        sessions: SESSIONS.map((s) => (s.id === "ended" ? { ...s, status: "done", controllable: true, terminal: "tmux" } : s)) }));
+      await expect(page.getByTestId("session-resume")).toHaveCount(0);
+      await expect(page.getByTestId("session-readonly")).toHaveCount(0);
+      await expect(page.getByTestId("session-input")).toBeEnabled();
+    });
+
+    test("disabled with the reason on a machine offline", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf());
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: SESSIONS }));
+      await expect(page.getByTestId("session-row-ended")).toBeVisible();
+      // the laptop goes quiet: the plane's list says so the next time it is read
+      plane.host = hostOf({ online: false });
+      await page.evaluate(() => { location.hash = "#/settings"; });
+      await page.evaluate(() => { location.hash = "#/sessions"; });
+      await expect(page.getByTestId(`sessions-host-${M}`)).toContainText("offline");
+      await open(page, "ended");
+      await expect(page.getByTestId("session-resume")).toBeDisabled();
+      await expect(page.getByTestId("session-resume-blocked")).toHaveText(
+        "the machine is offline — resume it once the laptop is back");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+
+    test("disabled with the reason on a device that may not start sessions", async ({ page }) => {
+      const plane = await mockPlane(page, hostOf({ devices: listed }));   // control, not the right to start
+      await storeKeys(page);
+      await page.goto("/#/sessions");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: SESSIONS }));
+      await expect(page.getByTestId("session-row-readonly")).toBeVisible();
+      await open(page, "readonly");
+      await expect(page.getByTestId("session-resume")).toBeDisabled();
+      await expect(page.getByTestId("session-resume-blocked")).toContainText("may not start new sessions here");
+    });
+  });
+}
