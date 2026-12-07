@@ -14,7 +14,7 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { usePrompt, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
@@ -85,10 +85,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const keys = d?.operator_keys ?? [];
   const observed = d?.observed ?? [];
   const suggested = d?.suggestions ?? [];
+  const handoffs = d?.handoffs ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
-  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length && !suggested.length;
+  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length && !suggested.length && !handoffs.length;
   const loading = inbox.isPending && !waiting.length;
 
   return (
@@ -141,6 +142,15 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={section}>REFUSED — ALLOW ONCE? <Count n={asks.length} color={C.red} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-asks">
             {asks.map((a) => <AskRow key={a.id} a={a} />)}
+          </div>
+        </>
+      )}
+
+      {handoffs.length > 0 && (
+        <>
+          <div style={section}>PRODUCTION HANDED OVER <Count n={handoffs.length} color={C.red} /></div>
+          <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-handoffs">
+            {handoffs.map((x) => <HandoffRow key={x.id} x={x} />)}
           </div>
         </>
       )}
@@ -296,6 +306,28 @@ function AskRow({ a }: { a: InboxAsk }) {
         <span style={{ overflowWrap: "anywhere" }}>{name(a.node_id, a.title)}</span>
         {a.sources.length > 0 && <span style={{ color: C.amber }}>· from {a.sources.join(", ")}</span>}
         <span style={{ color: C.dim }}>· {when(a.ts)}</span>
+      </div>
+    </button>
+  );
+}
+
+const HANDOFF_WAITS: Record<InboxHandoff["waits"], string> = {
+  fixer: "who fixes it?", message: "a message waits for you", fix: "a fix is ready to look at",
+};
+
+/** A production agent's handoff waiting on a person: opens its thread. */
+function HandoffRow({ x }: { x: InboxHandoff }) {
+  const { name } = useNodeNames();
+  return (
+    <button data-testid={`inbox-handoff-${x.id}`} onClick={() => navigate(`handoffs/${x.id}`)}
+      style={{ ...card, textAlign: "left", cursor: "pointer", color: C.text, borderLeft: `3px solid ${C.red}` }}>
+      <div className="flex items-center" style={{ gap: 8 }}>
+        <div style={{ flex: 1, fontSize: 13, lineHeight: 1.45, overflowWrap: "anywhere" }}>{x.title || x.id}</div>
+        <ChevronRight size={14} color={C.dim} />
+      </div>
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 3 }}>
+        {name(x.node_id)} · <span style={{ color: C.amber }}>{HANDOFF_WAITS[x.waits]}</span>
+        {x.held > 1 && <> ({x.held})</>}<span style={{ color: C.dim }}> · {when(x.ts)}</span>
       </div>
     </button>
   );

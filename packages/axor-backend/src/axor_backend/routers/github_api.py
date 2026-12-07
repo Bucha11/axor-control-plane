@@ -37,6 +37,10 @@ What triggers, and nothing else:
 
 Bots are ignored (a runner's own comments never trigger it).
 
+``pull_request`` / ``closed`` as merged queues nothing: it says a production
+handoff's fix was merged when the pull request's branch is that fix's
+(handoffs.py) — the step before the production agent checks it.
+
 The job is a tree run on that runner, in that repository (its own worktree
 and branch, axor_wrap.agents.worktrees), with the recipe "auto" picks — a
 normal runner job: its on-call answers its asks (A2), it gets the runner's
@@ -76,7 +80,7 @@ LABEL = "axor"
 MENTION = re.compile(r"^\s*@axor(?![\w-])[ \t]*[:,]?\s*(.*)\Z", re.IGNORECASE | re.DOTALL)
 TRUSTED = ("OWNER", "MEMBER", "COLLABORATOR")
 # what the console tells the admin to tick on GitHub
-EVENTS = ("issues", "issue_comment", "pull_request_review_comment")
+EVENTS = ("issues", "issue_comment", "pull_request_review_comment", "pull_request")
 MAX_BODY = 512 * 1024             # an issue's delivery is tens of KB; GitHub caps text at 64K
 PER_MINUTE = 30                   # signed deliveries a hook takes a minute
 FRESH = timedelta(days=1)         # an older event is not acted on
@@ -412,6 +416,8 @@ async def delivery(hook_id: str, request: Request) -> JSONResponse:
     repo = payload.get("repository") if isinstance(payload.get("repository"), dict) else {}
     if str(repo.get("full_name") or "").lower() != hook["repo"]:
         return _said("ignored", reason=f"this hook is for {hook['repo']}")
+    if event == "pull_request":
+        return await _merged(request, payload)
     found = trigger(event, payload, t_now)
     if isinstance(found, Ignored):
         if found.refused:
@@ -420,6 +426,22 @@ async def delivery(hook_id: str, request: Request) -> JSONResponse:
                                **found.detail)
         return _said("refused" if found.refused else "ignored", reason=found.reason)
     return await _queue(request, store, hook, found)
+
+
+async def _merged(request: Request, payload: dict) -> JSONResponse:
+    """A pull request closed as merged: a production handoff whose fix branch
+    it was is merged (handoffs.py). Nothing is queued from this event."""
+    pr = payload.get("pull_request") if isinstance(payload.get("pull_request"), dict) else {}
+    if payload.get("action") != "closed" or not pr.get("merged"):
+        return _said("ignored", reason="only a merged pull request is read")
+    head = pr.get("head") if isinstance(pr.get("head"), dict) else {}
+    branch = _str(head.get("ref"), 200)
+    login, _ = _user(pr.get("merged_by"))
+    from axor_backend import handoffs
+
+    found = await handoffs.on_merged(request, branch, _str(pr.get("html_url"), 500), login)
+    return _said("merged" if found else "ignored",
+                 **({"handoff": found} if found else {"reason": "no handoff's fix branch"}))
 
 
 async def _queue(request: Request, store: Any, hook: dict, t: Trigger) -> JSONResponse:  # noqa: ANN401

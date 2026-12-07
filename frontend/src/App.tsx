@@ -56,6 +56,7 @@ import SkillEvals from "./tabs/SkillEvals";
 import SetupHealth from "./tabs/SetupHealth";
 import Pair from "./tabs/Pair";
 import TeamMemory from "./tabs/TeamMemory";
+import Handoffs from "./tabs/Handoffs";
 import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
@@ -155,7 +156,7 @@ const BAR_FOR: Record<Journey, string[]> = {
 };
 
 /** Screens without a tab of their own light up the tab they belong to. */
-const PARENT_TAB: Record<string, string> = { catch: "chaos", ask: "inbox" };
+const PARENT_TAB: Record<string, string> = { catch: "chaos", ask: "inbox", handoffs: "inbox" };
 
 /** Old route heads keep working — they are in shared links and bookmarks. */
 const ALIAS: Record<string, string> = {
@@ -171,7 +172,7 @@ const ALIAS: Record<string, string> = {
   "get-started": "connect",
   "config-builder": "policy",
 };
-const KNOWN = ["invite", "home", "inbox", "ask", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
+const KNOWN = ["invite", "home", "inbox", "ask", "handoffs", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
 
 function NavLink({ id, label, hint, active }: { id: string; label: string; hint: string; active: boolean }) {
   return (
@@ -294,6 +295,8 @@ export default function App() {
       <AuthReturn />
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox item={route.query.item} />}
+      {/* a production agent's handoff: the card a push opens */}
+      {key === "handoffs" && <Handoffs key={runIdParam ?? ""} id={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {/* a refused call asked of its developer: the card a push opens */}
       {key === "ask" && runIdParam && <AllowAsk key={runIdParam} id={Number(runIdParam)} />}
       {key === "chaos" && <ChaosTests />}

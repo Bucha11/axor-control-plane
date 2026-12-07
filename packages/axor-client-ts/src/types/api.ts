@@ -1484,7 +1484,58 @@ export interface InboxSuggestion {
   words: string;
 }
 
+/** A production agent's problem handed to the coding agents (handoffs.py). */
+export type HandoffStatus = "open" | "fixing" | "fix_proposed" | "merged" | "deployed"
+  | "verified" | "reopened" | "declined";
+
+export interface HandoffBundle {
+  summary: string; error: string; input: unknown; steps: unknown[];
+  count: number; version: string; repo: string;
+}
+
+export interface Handoff {
+  id: string; from_node: string; run_id: string; title: string; status: HandoffStatus;
+  /** who fixes it: a runner job, or a developer's session */
+  fixer: { kind: "runner"; job: string; machine_id: string; host: string }
+    | { kind: "session"; node_id: string } | null;
+  created_by: string; taken_by: string; ts: string; updated_ts: string;
+  /** what was taken out before it left production, by kind */
+  redacted: Record<string, number>;
+  result: {
+    fix?: { branch: string; head: string; base: string; job: string; stat: unknown[] };
+    pr_url?: string; failed?: string; deployed?: string;
+    verify?: { ok: boolean; evidence: string; ts: string };
+  };
+  bundle?: HandoffBundle;
+}
+
+export interface HandoffMessage {
+  id: number; node_id: string; from_node: string | null; by: string; text: string; ts: string;
+  held: boolean; dismissed_ts: string | null; delivered_ts: string | null; taint: string[];
+}
+
+export interface HandoffDetail extends Handoff {
+  bundle: HandoffBundle;
+  messages: HandoffMessage[];
+  fixers: string[];
+}
+
+export interface HandoffEvidence {
+  handoff: Handoff;
+  acts: { ts: string; action: string; by: { who?: string }; target: string;
+    detail?: Record<string, unknown>; row_hash: string; prev_hash: string }[];
+  chain_ok: boolean;
+}
+
+export interface InboxHandoff {
+  id: string; node_id: string; title: string; status: HandoffStatus;
+  /** what a person decides: who fixes it, a held message, a fix to look at */
+  waits: "fixer" | "message" | "fix"; held: number; ts: string;
+}
+
 export interface Inbox {
+  /** a production agent's handoffs waiting on a person; absent on an older plane */
+  handoffs?: InboxHandoff[];
   /** refused calls waiting for an "allow once"; absent on an older plane */
   asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];

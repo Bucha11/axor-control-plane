@@ -602,6 +602,31 @@ pair_notes = Table(
     # the developer's "allow once" for a refused call (migration 0048), JSON
     # {payload, operator?, sig?}: the sidecar takes it as an operator signed it
     Column("allow", Text, nullable=True),
+    # a message of a handoff's thread (handoffs.py, migration 0053)
+    Column("handoff_id", String(40), nullable=True, index=True),
+)
+
+# A production agent hands a problem to the team's coding agents (handoffs.py,
+# migration 0053): what it saw (``bundle``, personal data taken out before it
+# left production), who took it and who fixes it (a runner job or a session),
+# and where it got to: open → fixing → fix_proposed → merged → deployed →
+# verified | reopened, or declined.
+handoffs = Table(
+    "handoffs", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("id", String(40), primary_key=True),
+    Column("from_node", String(128), nullable=False, index=True),
+    Column("run_id", String(128), nullable=False, server_default=""),
+    Column("title", String(300), nullable=False, server_default=""),
+    Column("bundle", _JSON, nullable=False),
+    Column("redacted", _JSON, nullable=True),
+    Column("status", String(20), nullable=False, index=True),
+    Column("fixer", _JSON, nullable=True),
+    Column("result", _JSON, nullable=True),
+    Column("created_by", String(255), nullable=False, server_default=""),
+    Column("taken_by", String(255), nullable=False, server_default=""),
+    Column("ts", String(40), nullable=False),
+    Column("updated_ts", String(40), nullable=False),
 )
 
 # A call a rule refused that the sidecar asked the session's developer to allow
@@ -1455,14 +1480,15 @@ class Store:
     async def add_pair_note(self, token: str, node_id: str, by: str, text: str,
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
-                            signed: dict | None = None, allow: dict | None = None) -> int:
+                            signed: dict | None = None, allow: dict | None = None,
+                            handoff_id: str | None = None) -> int:
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
                 text=text, ts=ts, outside=outside, from_node=from_node,
                 taint=json.dumps(list(taint or [])), held=held,
                 signed=json.dumps(signed) if signed else None,
-                allow=json.dumps(allow) if allow else None))
+                allow=json.dumps(allow) if allow else None, handoff_id=handoff_id))
         return int(res.inserted_primary_key[0])
 
     @staticmethod
@@ -1472,7 +1498,7 @@ class Store:
                 "delivered_at": r.delivered_at, "pair": bool(r.token),
                 "from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
                 "held": bool(r.held), "dismissed_ts": r.dismissed_ts,
-                "signed": bool(r.signed)}
+                "signed": bool(r.signed), "handoff_id": r.handoff_id}
 
     async def pair_note(self, note_id: int) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
@@ -1579,7 +1605,9 @@ class Store:
         first — the Inbox reads them across sessions (routers/inbox_api).
         ``not_to``: sessions left out before the limit (someone else's)."""
         query = select(pair_notes).where(
-            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True))
+            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True),
+            # a handoff's held messages are decided on the handoff
+            pair_notes.c.handoff_id.is_(None))
         if not_to:
             query = query.where(pair_notes.c.node_id.not_in(list(not_to)))
         async with self.engine.connect() as conn:
@@ -1593,7 +1621,8 @@ class Store:
         async with self.engine.begin() as conn:
             rows = (await conn.execute(select(pair_notes).where(
                 pair_notes.c.org_id == org, pair_notes.c.node_id == node_id,
-                pair_notes.c.held.is_(True), pair_notes.c.told.is_(False)))).all()
+                pair_notes.c.held.is_(True), pair_notes.c.told.is_(False),
+                pair_notes.c.handoff_id.is_(None)))).all()
             if rows:
                 await conn.execute(update(pair_notes).where(
                     pair_notes.c.id.in_([r.id for r in rows])).values(told=True))
@@ -1639,7 +1668,8 @@ class Store:
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
                  **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
-                     "pair": bool(r.token)} if r.from_node else {})} for r in rows]
+                     "pair": bool(r.token)} if r.from_node else {}),
+                 **({"handoff": r.handoff_id} if r.handoff_id else {})} for r in rows]
 
     async def mark_notes_delivered(self, node_id: str, ids: list[int], ts: str,
                                    at: str) -> int:
@@ -1996,6 +2026,59 @@ class Store:
                 org_id=current_org_id(), job_id=job_id, machine_id=machine_id, owner=owner,
                 created_by=created_by[:255], kind=kind, spec=json.dumps(spec), state="queued",
                 created_ts=ts, updated_ts=ts))
+
+    # ── handoffs (handoffs.py) ──────────────────────────────────────────────
+
+    @staticmethod
+    def _handoff(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
+        return {"id": r.id, "from_node": r.from_node, "run_id": r.run_id, "title": r.title,
+                "bundle": r.bundle, "redacted": r.redacted or {}, "status": r.status,
+                "fixer": r.fixer, "result": r.result or {}, "created_by": r.created_by,
+                "taken_by": r.taken_by, "ts": r.ts, "updated_ts": r.updated_ts}
+
+    async def add_handoff(self, handoff_id: str, *, from_node: str, run_id: str, title: str,
+                          bundle: dict, redacted: dict, created_by: str, ts: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(insert(handoffs).values(
+                org_id=current_org_id(), id=handoff_id, from_node=from_node, run_id=run_id,
+                title=title, bundle=bundle, redacted=redacted, status="open",
+                created_by=created_by, ts=ts, updated_ts=ts))
+
+    async def get_handoff(self, handoff_id: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            r = (await conn.execute(select(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id))).first()
+        return self._handoff(r) if r else None
+
+    async def list_handoffs(self, *, from_node: str | None = None,
+                            limit: int = 100) -> list[dict[str, Any]]:
+        q = select(handoffs).where(handoffs.c.org_id == current_org_id())
+        if from_node is not None:
+            q = q.where(handoffs.c.from_node == from_node)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(q.order_by(handoffs.c.updated_ts.desc())
+                                       .limit(limit))).all()
+        return [self._handoff(r) for r in rows]
+
+    async def move_handoff(self, handoff_id: str, *, from_status: Sequence[str], status: str,
+                           ts: str, **values: Any) -> bool:  # noqa: ANN401
+        """Status ``from_status`` → ``status`` (with ``fixer``, ``result``,
+        ``taken_by``); False when it was not in one of ``from_status`` — two
+        people deciding at once, one wins."""
+        async with self.engine.begin() as conn:
+            res = await conn.execute(update(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id,
+                handoffs.c.status.in_(list(from_status)),
+            ).values(status=status, updated_ts=ts, **values))
+        return bool(res.rowcount)
+
+    async def handoff_notes(self, handoff_id: str) -> list[dict[str, Any]]:
+        """A handoff's thread, oldest first: every message either way."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(pair_notes).where(
+                pair_notes.c.org_id == current_org_id(),
+                pair_notes.c.handoff_id == handoff_id).order_by(pair_notes.c.id))).all()
+        return [self._note_row(r) for r in rows]
 
     async def get_machine_job(self, job_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
