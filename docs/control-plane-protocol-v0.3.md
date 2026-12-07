@@ -144,6 +144,8 @@ which is **not** the same as `resolved: false`.
 - Same JSONL kernel events as the trace — no second schema. Batched POST with a local disk-backed queue and retry; `Idempotency-Key` per batch; backend dedupes.
 - Heartbeat every T seconds carrying `applied_version` + `consumed_injection_ids` tail + degradation level + budget remaining. The heartbeat is how the UI knows a command actually landed (the topology view renders *reported* state next to *desired* state; divergence between them is rendered, not hidden).
 - Trace remains the system of record; telemetry loss degrades UI liveness, never governance.
+- **Stop phases and lease state** (spec v2 Ch.4 §4b–§4c; *specified, not implemented*). The heartbeat additionally carries `stop_phase: none | applied | drained` and, on a lease-bound node, `lease: {held, remaining_s}`. `stop_requested` is the backend's own record of the command; `exited` arrives only as an event from a process supervisor, never inferred from missing heartbeats. A node whose adapter cannot count in-flight effect calls never reports `drained`.
+- **Subtree aggregation is a UI rule, not a node report.** The backend computes a subtree's stop status as the minimum phase over the nodes it has heard from and shows `unknown` when any member is stale, with the stale nodes listed. No node reports on its children's behalf (spec v2 Ch.4 §6: structure comes from traced spawn events, not self-report).
 
 ## 6. Signatures — surviving a compromised backend
 
@@ -177,7 +179,8 @@ inter-federation A2A ships (spec v2 Ch.1):
 ## 7. Disconnect behavior
 
 - Default: fail-continue under local config (spec §12.0). Adapter-local option `hold_on_disconnect: {after: 120s}` → node sets itself `paused` locally; this is adapter config, not backend state — the backend cannot cause or prevent it.
-- Backend marks a node `stale` in the topology view after missed heartbeats; stale is a UI state, never a governance state.
+- Backend marks a node `stale` in the topology view after missed heartbeats; stale is a UI state, never a governance state. In particular a stale node is never rendered as stopped or exited, and staleness alone never triggers a backend-side action (spec v2 Ch.4 §4).
+- **Cross-host nodes: the effect lease supersedes fail-continue for effects** (spec v2 Ch.4 §4c; *specified, not implemented*). A node spawned over a `remote_spawn` edge holds effect authority only while its lease from the parent is valid. Losing the plane does not affect it (the lease comes from the parent, not the plane); losing the parent does, within `ttl + grace`. Reads and reasoning continue under fail-continue as before. A root node may opt into a plane-sourced lease, which makes plane reachability a precondition for effects — the withhold/delay power §6 already concedes to a compromised backend, now with a bounded, narrowing consequence.
 
 ## 8. Failure modes
 
@@ -188,9 +191,14 @@ inter-federation A2A ships (spec v2 Ch.1):
 | Operator key leaked | attacker can pause/stop/inject on test-bench connections until key revoked in adapter config | key rotation = adapter config change; flagged as the residual risk |
 | Duplicate/replayed delta | no-op | version monotonicity + consumed-id set |
 | `pause` after `stop` | absorbed, reported `noop_absorbed` | lattice |
+| Cascade stop does not reach a partitioned child | subtree shown `unknown` with the child listed; a lease-bound child loses effect authority within `ttl + grace` of the parent's last renewal; a same-host child without a lease keeps acting until it hears the stop | spec v2 Ch.4 §4b, §4c |
+| Stale child is replaced, then returns | its result arrives as `orphan_result`, `orphan`-tainted, and cannot settle the task; a replacement could only have started after the child was fenced | spec v2 Ch.4 §4a |
+| Respawn loop on a failing task | `task_circuit_broken` after 3 consecutive result-less attempts; further spawns of that `task_id` refused until a signed `breaker_reset` | spec v2 Ch.4 §4d |
 
 ## 9. Open
 
 - ~~Canonicalization for signed payloads~~ **resolved v0.2: JCS (RFC 8785)**; canonicalization vectors ship with the plane service (`packages/axor-backend/tests/vectors/`), and the cross-side payload → canonical-bytes → ed25519-signature triples live at repo root as **`test-vectors/jcs-signing.json`** (spec v2 Ch.6 deliverable) — both the adapter and the plane service verify them in CI.
 - ~~Heartbeat period T and stale threshold~~ **resolved v0.2: static, T=10s, stale=3T.** Adaptive tuning only on evidence.
+- Lease `ttl` / `grace` defaults for cross-host edges (spec v2 Ch.4 §4c): measured alongside the heartbeat experiment; criterion spurious `lease_expired` < 1/day per node on a healthy link.
+- Signed operator commands that act on assignments rather than posture — `fence {task_id, attempt}` and `breaker_reset {task_id}` (spec v2 Ch.4 §4a, §4d) — are facts delivered to the *parent* node. Their wire shape (fact entry vs one-shot pending state) is to be fixed before implementation; lean: facts, since both must be append-only and attributable.
 - Multi-operator orgs: keyset format in adapter config (list of pubkeys + roles) — align with team-features policy hook (spec decision #8) when it lands.

@@ -13,7 +13,7 @@ The single-agent system is **built and running**. This document specifies the mu
 6. Protocol Delta (control-plane protocol → v0.2)
 
 ## v2 in one breath
-A federation is a keyset boundary. Inside it, labels are data and travel with values; across it, foreign labels are claims and are re-derived (Ch.1). Governance delta stops being one number — local integrity, boundary containment, systemic outcome are three measurements, and only event-grounded ones (containment) may be headlined (Ch.2). The EvidenceCase gains a causal_subgraph but stays one-case-per-discrepancy, and a size-1 subgraph is exactly the v0.13 object (Ch.3). At runtime there is no shared governance state: labels ride in message envelopes, gates run locally on both ends of every edge, spawn narrows, death is a fact (Ch.4). A federation has two kinds of secret under opposite rules — tool creds dispensed, operator keys signed-not-surrendered, one wall between (Ch.5). The wire adds JCS-canonicalized signatures and a `context_excision` one-shot (Ch.6).
+A federation is a keyset boundary. Inside it, labels are data and travel with values; across it, foreign labels are claims and are re-derived (Ch.1). Governance delta stops being one number — local integrity, boundary containment, systemic outcome are three measurements, and only event-grounded ones (containment) may be headlined (Ch.2). The EvidenceCase gains a causal_subgraph but stays one-case-per-discrepancy, and a size-1 subgraph is exactly the v0.13 object (Ch.3). At runtime there is no shared governance state: labels ride in message envelopes, gates run locally on both ends of every edge, spawn narrows, death is a fact — and silence is not death: attempts are fenced, effect authority across hosts is leased, and a stop is claimed only as far as nodes report it (Ch.4). A federation has two kinds of secret under opposite rules — tool creds dispensed, operator keys signed-not-surrendered, one wall between (Ch.5). The wire adds JCS-canonicalized signatures and a `context_excision` one-shot (Ch.6).
 
 ## Invariants inherited from v0.13 (unchanged, load-bearing)
 - EvidenceCase is the primary artifact; quiet-until-wrong.
@@ -288,12 +288,62 @@ When a node spawns a child (delegation) or opens a lateral edge:
 - **Capability: intersection, never expansion.** A child's capability table is a subset of the parent's; delegation cannot grant a capability the parent lacks. Spawn narrows or preserves, never widens — the same one-way rule as everywhere.
 - **causal_root: inherited**, so the child's provenance chains to the parent's; a fault in a child is traceable to the delegation that created it.
 - Spawn is a trace event (`node_spawned`), so replay reconstructs the tree shape deterministically at every cursor.
+- **Spawning on another host is its own capability, and it is not delegable by default.** `remote_spawn(host_selector)` is required for a spawn edge whose child runs on a different host. Under the intersection rule a child could hold it if its parent does; it is instead marked **non-delegable**: dropped from a child's table unless the parent's config names that child role as allowed to place work elsewhere. Placement is where a tree's blast radius crosses a machine boundary, so only nodes the operator chose can do it, and a dispatched worker that wants work elsewhere asks its parent. A `remote_spawn` edge is lease-bound by default (§4c). *Status: specified, not implemented.*
 
 ## 4. Death
 
 - **Normal completion:** node returns its result (a value with its labels) up the edge it was spawned from; result-as-source is gated at the parent (§2 receiver-side). The node's fact log is *retained in the trace*, not discarded — a completed child's facts still contributed to the run and must survive for the EvidenceCase subgraph (Ch.3) and replay.
 - **Stop (control plane §12.2):** delivered as governance state, cascades down (children get the signal), node finishes current intent then admits no more — death is orderly, the audit trail stays intact (§12.2, restated for the tree: cascade is child-ward along spawn edges).
 - **Crash / disappearance:** the parent's pending receive on that edge times out; the missing result is a `node_stale` fact at the parent (protocol §7 stale semantics, applied to an internal edge). A crashed child cannot silently be treated as having returned clean — absence is a fact, not a success.
+- **Staleness is not death.** `node_stale` records that the parent stopped hearing; it does not record that the child stopped acting. A child behind a partition, a long tool call or a restart the parent cannot see is stale and alive. Nothing below may treat silence, a timeout or an unverifiable liveness reading as proof of exit, or as authority to recover autonomously (§4a–§4d say what does authorize it).
+
+§4a–§4d close the gap between "absence is a fact" and what a parent may *do* about that fact. They matter once a child can outlive the parent's view of it — always across hosts, and on one host whenever a child can be restarted or reassigned. *Status: specified, not implemented.* All four are additive to the envelope and the trace: a tree of size 1 has no edges, no assignments and no leases, and its path is byte-identical to the running system (invariant above).
+
+## 4a. Attempts and fencing — one result per task
+
+Without attempt identity a parent cannot tell a late result from a current one. If a stale child is replaced and then comes back, the old and the new child both act on the same task, and either result passes the receiver-side gate, which judges labels, not currency.
+
+- **Every spawn edge carries an assignment** `{task_id, attempt, epoch}` in its envelope, and every result up that edge carries it back. `task_id` is stable across retries of the same work; `attempt` increments per spawn of that task; `epoch` is the parent's fence counter for the task.
+- **Fencing is a parent-side trace fact:** `assignment_fenced {task_id, attempt, reason, by}`. It raises the task's epoch. Only the parent writes it — on its own decision under §4d's rules, or on a signed operator command delivered to the parent (protocol §6).
+- **A result from a fenced attempt cannot settle the task.** It is still received — it is evidence of what the old attempt did, and it may be the only record of effects it caused — so the parent records `orphan_result {task_id, attempt}` and admits the value tainted `orphan` on top of its carried labels. It never becomes the task's result. Replay is deterministic because fencing is a trace event like any other.
+- **A new attempt requires the previous one to be settled or fenced.** Spawning attempt n+1 while attempt n is neither is refused by the kernel (`spawn_refused: unfenced_predecessor`). Two live, unfenced attempts on one task cannot exist by construction.
+- **Fencing is not stopping.** It removes the old attempt's *authority to settle the task*; it does nothing to the process. A fenced attempt that is still running still holds whatever effect authority it had — which is why fencing alone is not safe across hosts and §4c exists.
+
+## 4b. Three endings, and what a stop can claim
+
+"The node died" conflates three facts with different evidence:
+
+| Ending | Means | Evidence |
+|---|---|---|
+| **settled** | the task has an outcome: result accepted, failure reported, or attempt fenced | parent's trace |
+| **ended** | the node admits no new intents and has nothing in flight | the node's own `drained` event |
+| **destroyed** | the process is gone | an exit observed by whatever supervises the process (host runtime) — never inferred from silence |
+
+They are reported and rendered separately. A task can be settled while its node is not ended (a fenced zombie); a node can be ended and not destroyed (a dormant session).
+
+- **Stop has four observable phases**, reported upstream (protocol §5): `stop_requested` (desired state written) → `stop_applied` (adapter's `applied_version` covers it) → `drained` (the adapter's count of in-flight effect-bearing calls reached zero at an IntentLoop boundary) → `exited` (only where a supervisor observes exit; otherwise never claimed).
+- **A subtree's stop status is the minimum over its members, and any stale member makes it `unknown`.** The cascade (§6) is distributed by the tree, so the plane learns its reach only from what nodes report. The UI says "stop unconfirmed: N nodes unverifiable" and lists them; it never renders a subtree as stopped on the strength of the root's `stop_applied`. This is protocol §5's "divergence is rendered, not hidden", applied to a tree.
+- **An unconfirmed stop authorizes nothing further on its own.** It is not grounds to fence and respawn (§4a needs §4c or an operator), and it is not a reason to resend the stop in a loop — the stop is LWW state and arrives with the next snapshot.
+
+## 4c. Effect lease — bounding what a partitioned node can do
+
+Protocol §7's default is fail-continue: a node that loses the plane keeps working under local config. On one host that is right (the plane is advisory, Axor down ⇒ agent unaffected). Across hosts it combines badly with §4a and §4b: a child behind a partition never receives the cascade, cannot be confirmed stopped, may already be fenced, and still holds effect authority indefinitely. The lease bounds that authority in time.
+
+- **A lease is a grant of effect authority from parent to child** along the spawn edge: `{node_id, task_id, attempt, ttl}`, signed with the federation key like any intra edge (decision v2-5). Effect-bearing capabilities — sinks and tool calls classified as effects — require a valid lease; read-only sources do not.
+- **Durations, not timestamps.** There is no global clock (§5). The child counts the TTL down on its own monotonic clock from receipt. The parent treats the lease as expired at `send_time + ttl + grace`, where `grace` covers the edge's maximum round trip and the longest effect call the child may have in flight. Effect tools on a lease-bound node must therefore carry timeouts no longer than `grace`; a tool that cannot is not available under a lease.
+- **Renewal rides the edge** (piggybacked on messages or a dedicated renewal at TTL/3). The parent does not renew a fenced attempt, a stopped child, or a child whose subtree budget is exhausted.
+- **On expiry the child narrows itself:** it emits `lease_expired`, finishes or times out calls already in flight, and admits no new effect until a renewal arrives. Reads and reasoning continue, and it can still report. This is local enforcement, consistent with §12.0: no remote party switches anything off; the child stops exercising authority it no longer holds.
+- **Leases narrow down the tree.** A child cannot grant a grandchild a lease longer than its own remaining lease. A partition anywhere above a node bounds that node's effects.
+- **Lease plus fencing gives at most one effect-holder per task, up to `grace`.** After the parent's expiry point, a fenced or stale attempt can no longer cause effects, so a new attempt can start without two agents acting at once. This is the condition §4d uses for automatic recovery.
+- **Defaults.** `remote_spawn` edges (§3) are lease-bound by default; same-host edges are not, so the running single-host behavior is unchanged. A plane-sourced lease (`from: plane`) is possible for a root node, with the known cost: a compromised or unreachable plane can withhold renewal. That is the liveness attack protocol §6 already concedes, and it only ever narrows.
+
+## 4d. Recovery rules and the retry breaker
+
+- **Who may fence a silent attempt.** Automatically, the parent may fence a stale attempt **only if it was lease-bound and the parent's expiry point has passed** (§4c): then fencing cannot create two effect-holders. Without a lease, fencing a silent attempt needs a signed operator command, which records who accepted the risk that the old attempt is still acting.
+- **Retry breaker.** The parent counts, per `task_id`, consecutive attempts that ended without a result (fenced, stale-then-fenced, or failed to start). At `max_attempts` (default 3) it records `task_circuit_broken {task_id}`, and further spawns for that `task_id` are refused. The count lives in the trace, so it survives restart, and replay reproduces it.
+- **A reported failure is a conclusion, not a crash.** A child that returns a failure settles the task as failed; it does not advance the breaker and is never relabelled as success. Running the task again is a new attempt and counts.
+- **Resetting the breaker is a signed operator fact** (`breaker_reset {task_id}`), because it lets work proceed that the system had stopped — the attributable, append-only path, like attestation (protocol §2).
+- **Limit, stated plainly.** The breaker bounds mechanical retry loops over one `task_id`. A parent agent that re-describes the same work under a new `task_id` is not detected; the subtree budget slice (§3) is the backstop there.
 
 ## 5. Ordering within the tree
 
@@ -306,11 +356,16 @@ This is what makes multi-agent replay deterministic despite concurrency: we neve
 - Each node maintains its own outbound plane connection (protocol §1, restated: the *node* dials out, so a tree of N nodes is N connections, not one multiplexed — a node's control channel dies with the node, no orphaned routes).
 - Topology view (§12.1) is assembled from N telemetry streams; the tree shape comes from `node_spawned`/result events, not from a node self-reporting its parent (which it could lie about — structure is derived from traced spawn events, the same events replay uses).
 - Cascade stop (§4) is issued as desired-state to the subtree root; each node propagates the signal to its own children on apply — the plane sends one command, the tree distributes it along spawn edges. The plane does not enumerate and command each node (it may not even know the full live shape between heartbeats); it commands a root and the tree does the rest, locally.
+- A cascade that cannot reach a node is reported, not assumed (§4b: subtree status `unknown`). In a lease-bound subtree (§4c) it is also bounded: a stopped parent stops renewing, so a child the stop never reached loses effect authority within `ttl + grace` of the parent's last renewal.
 
 ## 7. Decisions & open
 
 - **No shared state, ever** is the chapter's spine: labels in envelopes, gates local on both edge ends, spawn narrows, death is a fact. Every one of these is the tree-scale restatement of an existing single-node rule — the multi-agent runtime introduces *orchestration*, zero new governance primitives. This is the property that keeps the axor-core port bounded.
 - **Backward compat:** a single node is a tree with no edges — §1–6 degenerate to v0.13 single-agent runtime exactly.
+- **Silence authorizes nothing** (§4–§4d): staleness is not death; a stop is claimed only as far as nodes report it; a new attempt needs the old one settled or fenced; fencing a silent attempt is automatic only once its lease has provably expired. Attempt identity, fences and leases are the only new runtime mechanics, and each is a narrowing: none grants a node anything it did not have.
+- Open [verify-by-experiment]: lease `ttl` and `grace` (§4c). Criterion: on a healthy cross-host link, spurious `lease_expired` < 1/day per node, measured with the heartbeat experiment (protocol §9); `grace` must cover the slowest effect tool actually wired, and tools that cannot be bounded are listed as unavailable under lease rather than given a longer grace.
+- Open [verify-by-design]: `drained` (§4b) needs the adapter to count in-flight effect-bearing calls. Intent-boundary adapters have that count; for frameworks where a tool call can outlive the intent loop (background jobs, detached subprocesses), `drained` is not claimable and the node reports `stop_applied` only.
+- Open [verify-by-design]: `destroyed` (§4b) needs a supervisor that observes process exit. Where none is wired, the ending is never shown — the UI says "exit not observable", not "stopped".
 - Open [verify-by-design]: lateral-edge cycles (A→B→A) — carried causal_root makes a value's return to its origin detectable (its own root appears in inbound provenance); lean: not an error, taint just accumulates monotonically and the cycle can't launder (each pass re-folds labels). Confirm no pathological heat inflation on tight cycles; if found, dampen by causal_root identity, not by hop count.
 - Open [verify-by-experiment]: N outbound plane connections for large N (100+ node trees) — connection overhead. Criterion: 100-node tree telemetry at heartbeat cadence within one backend instance's SSE budget; if it breaks, an optional per-host telemetry aggregator (one connection per host, not per node) — but the *command* path stays per-node-addressable (a host aggregator must not become a command intermediary, §12.0).
 
@@ -448,12 +503,19 @@ Resolved during v2 drafting. Chapter references use the v2 numbering above.
 | v2-16 | Excision command (Ch.6) | `context_excision` one-shot: LWW-pending, at-most-once by id, provenance-guarded (atomic), not test-bench-gated, marks runs `intervened`. |
 | v2-17 | Multi-operator keyset (Ch.6) | Parked, blocked on team features. |
 | v2-18 | Demo composition (Ch.6) | Two-tree containment is the multi-agent hero; single-agent split demoted. Reflects how the shipped §7 comparison is presented for trees. |
+| v2-19 | Attempts and fencing (Ch.4 §4a) | Spawn edges carry `{task_id, attempt, epoch}`. Fencing is a parent-side trace fact; a fenced attempt's result is admitted as `orphan`-tainted evidence and never settles the task; a new attempt needs the previous one settled or fenced. Fencing is not stopping. |
+| v2-20 | Endings and stop claims (Ch.4 §4b) | settled / ended / destroyed are separate facts with separate evidence. Stop phases `requested → applied → drained → exited`; subtree status is the minimum over members, `unknown` if any is stale. Silence never proves exit. |
+| v2-21 | Effect lease (Ch.4 §4c) | Effect authority on a lease-bound node expires without renewal; durations on monotonic clocks, no wall-clock sync; leases narrow down the tree. Default on for `remote_spawn` edges, off on one host (running behavior unchanged). |
+| v2-22 | Recovery and breaker (Ch.4 §4d) | Automatic fencing of a silent attempt only after its lease has provably expired; otherwise a signed operator command. Per-task breaker at 3 consecutive result-less attempts, in the trace, reset only by a signed operator fact. Reported failure settles as failed and does not trip the breaker. |
+| v2-23 | Remote placement (Ch.4 §3) | `remote_spawn(host_selector)` is a capability, non-delegable by default; workers ask their parent to place work elsewhere. |
 
 ## Open — verify by experiment or design
 - Containment denominator on fan-out (Ch.2): reach = union of edges ungoverned taint touched. [design]
 - Cross-node influence ranking via subgraph ablation (Ch.3): bounded by causal-chain length. [design]
 - Lateral-edge cycles A→B→A (Ch.4): monotone taint, no laundering; check heat inflation on tight cycles. [design]
 - N outbound plane connections for 100+ node trees (Ch.4): optional per-host telemetry aggregator, command path stays per-node. [experiment]
+- Lease `ttl` / `grace` on cross-host edges (Ch.4 §4c): spurious expiry < 1/day per node on a healthy link; grace bounded by the slowest wired effect tool. [experiment]
+- `drained` and `destroyed` claimability per adapter framework (Ch.4 §4b): where in-flight calls or process exit cannot be observed, the phase is not shown. [design]
 - Signing-custody latency on command path (Ch.5): confirm off the enforcement path entirely. [design]
 - HSM vs software-KMS custody backend at self-hosted tier (Ch.5): pluggable, posture per deployment. [decision-pending]
 - ~~Kùzu single-writer~~ (closed: the stored graph was removed — value refs repeat across runs); TS typegen, heartbeat cadence: carried from architecture v0.1. [experiment]
@@ -462,7 +524,8 @@ Resolved during v2 drafting. Chapter references use the v2 numbering above.
 
 The single-agent runtime is in production; the multi-agent layer is new code on top of it. Order:
 
-1. **Runtime** (Ch.4) — labeled message envelopes + boundary gates on both edge ends, behind the existing single-node path. Regression gate: a size-1 tree produces the exact EvidenceCase the running system already produces. Nothing merges until that holds.
+1. **Runtime** (Ch.4) — labeled message envelopes + boundary gates on both edge ends, behind the existing single-node path. Regression gate: a size-1 tree produces the exact EvidenceCase the running system already produces. Nothing merges until that holds. Attempt identity, fencing and the retry breaker (Ch.4 §4a, §4d) land with the envelope, on same-host edges first; stop phases and subtree aggregation (§4b) land with the topology view.
+   - **Before any cross-host edge exists:** effect lease and `remote_spawn` (Ch.4 §3, §4c), plus the lease experiment (Open). A cross-host spawn without a lease is the case §4c exists to rule out, so it does not ship first.
 2. **EvidenceCase** (Ch.3) — optional causal_subgraph, derived on open; renderer branches on subgraph size (1 → existing receipt, unchanged).
 3. **Measurement** (Ch.2) — containment metric + systemic label, alongside the existing per-node integrity.
 4. **Inter-federation** (Ch.1) — peer keysets, trust levels, attestation. Greenfield; touches no running path until an inter edge exists.
