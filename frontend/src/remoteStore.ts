@@ -22,7 +22,8 @@ import * as remoteCrypto from "./remoteCrypto";
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
-const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "prompt", "prompt_gone"]);
+const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "folder_sessions", "prompt",
+  "prompt_gone"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -147,6 +148,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     return { seq, id };
   }
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
+    || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
     || cmd.type === "pull" || cmd.type === "answer") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
@@ -307,6 +309,7 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
       break;
     case "changes":
     case "act":
+    case "folder_sessions":
       // the answer to a sealed command sent from here, by its id; nothing else
       if (!viaSeal || !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
       for (const f of frameListeners) f(machineId, frame);

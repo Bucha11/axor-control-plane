@@ -22,7 +22,7 @@ import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } fr
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
-  RemoteDevice, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
+  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
@@ -1706,6 +1706,11 @@ function NewSession({ hosts, send, access }: {
               {turnedOff.map((a) => <div key={a.id}>not offered: {a.label} — {a.refused}</div>)}
             </div>
           )}
+          {chosen && where && where !== NEW_FOLDER && (
+            <FolderSessions host={chosen} agent={agent} folder={where} account={account?.id ?? null}
+              hidden={access(chosen).kind === "plain"
+                ? "earlier sessions are listed for a machine paired end to end only" : blocked} send={send} />
+          )}
           {terminals.length > 1 && (
             <label style={row}>
               <span style={label}>TERMINAL</span>
@@ -1755,6 +1760,171 @@ function NewSession({ hosts, send, access }: {
       )}
     </div>
   );
+}
+
+/** How long to wait for the machine's list of a folder's earlier sessions. */
+const FOLDER_SESSIONS_WAIT_MS = 20000;
+/** How long a resumed session's row may take to show up before the phone stops waiting. */
+const RESUME_ROW_WAIT_MS = 60000;
+const FOLDER_SESSIONS_SHOWN = 10;
+
+/** "Continue in this folder": the folder's earlier sessions of the agent, from
+ *  its own history on the laptop (any age, ones Axor never saw too). One tap
+ *  resumes one in a new pane there and opens its chat; one running now opens
+ *  its screen instead, when Axor lists it. */
+function FolderSessions({ host, agent, folder, account, hidden, send }: {
+  host: RemoteHost; agent: RemoteAgent; folder: string; account: string | null;
+  hidden: string | null; send: SendFn;
+}) {
+  const machineId = host.machine_id;
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [list, setList] = useState<RemoteFolderSession[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  // the one being resumed: its command, then the row the machine lists for it
+  const [opening, setOpening] = useState<{ sid: string; sent: SentCommand | null } | null>(null);
+  const [refused, setRefused] = useState<{ sid: string; text: string } | null>(null);
+  const asked = useRef<string | null>(null);
+  const off = hidden ?? (!host.online ? "the machine is offline" : null);
+
+  useEffect(() => {
+    setList([]); setMore(false); setRefused(null); setOpening(null); setProblem(null);
+    if (off) return;
+    setState("loading");
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      const sent = await send(machineId, { type: "folder_sessions", agent, folder, ...(account ? { account } : {}) }, true);
+      if (!live) return;
+      if (!sent || !sent.id) { setProblem("could not ask the machine"); setState("error"); return; }
+      asked.current = sent.id;
+      t = setTimeout(() => {
+        if (!live || asked.current !== sent.id) return;
+        setProblem("the machine did not answer"); setState("error");
+      }, FOLDER_SESSIONS_WAIT_MS);
+    })();
+    return () => { live = false; asked.current = null; if (t) clearTimeout(t); };
+  }, [machineId, agent, folder, account, off, send]);
+
+  useEffect(() => onRemoteFrame((m, frame) => {
+    if (m !== machineId || !("id" in frame) || typeof frame.id !== "string") return;
+    if (frame.id === asked.current) {
+      asked.current = null;
+      if (frame.type === "folder_sessions") {
+        setList(frame.ok ? frame.sessions : []);
+        setProblem(frame.ok ? null : frame.error || "the machine did not say why");
+        setState(frame.ok ? "ready" : "error");
+      } else if (frame.type === "result" && !frame.ok) {
+        setProblem(frame.error || "the machine did not say why");
+        setState("error");
+      }
+    } else if (frame.type === "result" && opening?.sent && answers(frame, opening.sent) && !frame.ok) {
+      setRefused({ sid: opening.sid, text: frame.error || "the machine did not say why" });
+      setOpening(null);
+    }
+  }), [machineId, opening]);
+
+  // resumed: its row shows up once the laptop's pane is open — then its chat
+  const rowId = opening?.sent ? `${agent}:${opening.sid}` : null;
+  const listed = rowId ? host.sessions.find((x) => x.id === rowId && x.status !== "ended") : undefined;
+  useEffect(() => {
+    if (listed) navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(listed.id)}`);
+  }, [listed, machineId]);
+  useEffect(() => {
+    if (!opening?.sent) return;
+    const t = setTimeout(() => {
+      setRefused({ sid: opening.sid, text: "the laptop did not show it yet — look for it in the session list" });
+      setOpening(null);
+    }, RESUME_ROW_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [opening]);
+
+  const resume = async (s: RemoteFolderSession) => {
+    if (opening) return;
+    setRefused(null);
+    setOpening({ sid: s.session_id, sent: null });
+    const sent = await send(machineId, { type: "resume", agent, session_id: s.session_id, folder,
+      ...(account ? { account } : {}) }, true);
+    if (!sent) {
+      setRefused({ sid: s.session_id, text: "could not reach the machine" });
+      setOpening(null);
+      return;
+    }
+    setOpening({ sid: s.session_id, sent });
+  };
+
+  const small: React.CSSProperties = { fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 };
+  const shown = more ? list : list.slice(0, FOLDER_SESSIONS_SHOWN);
+  return (
+    <div data-testid="folder-sessions" style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
+      <span style={label}>CONTINUE IN THIS FOLDER</span>
+      {off ? (
+        <span data-testid="folder-sessions-off" style={small}>{off}</span>
+      ) : state === "loading" ? (
+        <span data-testid="folder-sessions-loading" className="flex items-center gap-2" style={small}>
+          <Loader2 size={12} className="animate-spin" /> looking for earlier sessions…
+        </span>
+      ) : state === "error" ? (
+        <span data-testid="folder-sessions-error" style={{ ...small, color: C.amber, overflowWrap: "anywhere" }}>
+          {problem}
+        </span>
+      ) : list.length === 0 ? (
+        <span data-testid="folder-sessions-empty" style={small}>No earlier sessions here</span>
+      ) : (
+        <>
+          {shown.map((s) => {
+            const busy = opening?.sid === s.session_id;
+            const open = s.running && s.session;
+            const why = refused?.sid === s.session_id ? refused.text : null;
+            return (
+              <div key={s.session_id} style={{ minWidth: 0 }}>
+                <button data-testid="folder-session" data-session={s.session_id}
+                  disabled={(s.running && !s.session) || (!!opening && !busy)}
+                  onClick={() => (open ? navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(s.session!)}`)
+                    : void resume(s))}
+                  style={{ display: "block", width: "100%", textAlign: "left", borderRadius: 8, padding: "8px 11px",
+                    background: C.panel, border: `1px solid ${busy ? C.steel : C.line}`, minWidth: 0,
+                    cursor: (s.running && !s.session) || opening ? "default" : "pointer",
+                    opacity: !!opening && !busy ? 0.5 : 1 }}>
+                  <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, fontWeight: 700, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.title || "untitled session"}</div>
+                  <div data-testid="folder-session-meta" style={{ ...small, marginTop: 2, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {busy ? (
+                      <span className="flex items-center gap-2" style={{ color: C.mut }}>
+                        <Loader2 size={11} className="animate-spin" /> opening a terminal on the laptop…
+                      </span>
+                    ) : s.running ? (
+                      <span data-testid="folder-session-running" style={{ color: C.green }}>
+                        {s.session ? "running — open it" : "running in a terminal on the laptop"}
+                      </span>
+                    ) : folderSessionWords(s)}
+                  </div>
+                </button>
+                {why && (
+                  <div data-testid="folder-session-refused" role="alert"
+                    style={{ ...small, color: C.red, marginTop: 3, overflowWrap: "anywhere" }}>{why}</div>
+                )}
+              </div>
+            );
+          })}
+          {list.length > FOLDER_SESSIONS_SHOWN && !more && (
+            <button data-testid="folder-sessions-more" onClick={() => setMore(true)}
+              style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", alignSelf: "flex-start",
+                fontFamily: MONO, fontSize: 11, color: C.steel }}>
+              Show more ({list.length - FOLDER_SESSIONS_SHOWN})
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** "2 h ago · 14 turns · claude-opus-4-1" */
+function folderSessionWords(s: RemoteFolderSession): string {
+  const turns = `${s.turns}${s.turns_more ? "+" : ""} turn${s.turns === 1 && !s.turns_more ? "" : "s"}`;
+  return [seenAgo(s.updated), turns, s.model].filter(Boolean).join(" · ");
 }
 
 /** "12 min ago", "3 h ago": when a machine was last heard from. */

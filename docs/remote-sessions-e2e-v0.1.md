@@ -179,7 +179,7 @@ POST /v1/remote/hosts/{m}/pair-code {lookup, box}   (человек, владе�
 |---|---|
 | `view` (по умолчанию) | `sync`, `history`, `screen`, `changes` (смотреть) |
 | `control` | плюс `text`, `keys`, `answer`, `commit`, `pr` |
-| `allow_spawn` (флаг) | плюс `spawn`, `resume` |
+| `allow_spawn` (флаг) | плюс `spawn`, `resume`, `folder_sessions` |
 
 Спаривание даёт устройству всё сразу: `control` и `allow_spawn`.
 Понизить права можно с любого спаренного устройства (консоль: Sessions →
