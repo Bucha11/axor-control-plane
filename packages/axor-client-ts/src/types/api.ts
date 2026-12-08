@@ -1503,12 +1503,18 @@ export interface Handoff {
   fixer: { kind: "runner"; job: string; machine_id: string; host: string }
     | { kind: "session"; node_id: string } | null;
   created_by: string; taken_by: string; ts: string; updated_ts: string;
+  /** how many times production reported this failure, and the last time */
+  seen: number; last_seen_ts: string;
+  /** the same failure again: counted on this one (not a new handoff) */
+  again?: boolean;
   /** what was taken out before it left production, by kind */
   redacted: Record<string, number>;
   result: {
     fix?: { branch: string; head: string; base: string; job: string; stat: unknown[] };
     pr_url?: string; failed?: string; deployed?: string;
     verify?: { ok: boolean; evidence: string; ts: string };
+    /** the failure came back after the fix was deployed or verified: reopened */
+    recurred?: { ts: string; was: HandoffStatus; error: string };
   };
   bundle?: HandoffBundle;
 }
