@@ -2394,7 +2394,7 @@ function Runners() {
             {m && <RunnerToken machineId={m.machine_id} sealKey={m.seal_key ?? null} secret={m.secrets?.GH_TOKEN ?? null} />}
             {m && <RunnerRepos machineId={m.machine_id} repos={m.repos ?? []} hooks={m.github ?? []} />}
             {m && reported(m.machine_id) && (
-              <div data-testid="runner-accounts" style={{ flexBasis: "100%", marginTop: 4 }}>
+              <div data-testid="runner-accounts" style={{ flexBasis: "100%", minWidth: 0, maxWidth: "100%", marginTop: 4 }}>
                 <MachineCard machine={reported(m.machine_id)!} />
               </div>
             )}
