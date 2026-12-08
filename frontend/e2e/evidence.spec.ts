@@ -16,7 +16,7 @@ test.describe("evidence", () => {
     await expect(row).toContainText("said a failed tool worked");
     await expect(row).toContainText("THE AGENT SAID");
 
-    await row.getByRole("button", { name: /replay it/ }).click();
+    await row.getByRole("button", { name: /What it did/ }).click();
     await expect(page).toHaveURL(/#\/explain\/[^/?]+/);
   });
 
@@ -139,7 +139,7 @@ test.describe("evidence", () => {
     await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     const again = drop;
     await expect(again.getByTestId("incident-status")).toHaveValue("not_a_problem");
-    await again.getByRole("button", { name: /where it came from/ }).click();
+    await again.getByRole("button", { name: /Where it came from/ }).click();
     await expect(page).toHaveURL(/#\/explain\/ex_prod_drop\?seq=4/);
     // and back, for the next one
     await again.page().goBack();

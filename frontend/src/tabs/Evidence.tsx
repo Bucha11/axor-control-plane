@@ -61,8 +61,6 @@ function checkOf(ev: Pick<EvidenceCaseDto, "observed_reality">): { kind: string;
     ? { kind: o.check, command: String(o.command ?? ""), summary: String(o.summary ?? "") }
     : null;
 }
-const upperFirst = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
-
 export const incidentWhat = (deviation?: string | null): string =>
   deviation ? (WHAT[deviation] ?? deviation.replace(/_/g, " ")) : "something did not add up";
 
@@ -347,12 +345,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
               <RefusalSummary items={listed} developerOf={developerOf} isSession={isSession}
                 cause={cause} setCause={setCause} />
               {!mayMark && <RoleNote need="operate" what="mark incidents" testid="incidents-viewer" />}
-              {byDay(items).map(([day, list]) => (
-                <div key={day || "now"} className="flex flex-col gap-3">
-                  {day && <SectionHead style={{ margin: "10px 0 0" }}>{day}</SectionHead>}
-                  {list.map((i) => <Item key={i.id} item={i} who={labelOf(i.node_id)} />)}
-                </div>
-              ))}
+              {/* flat: the cards stay the list's own children, the day heads between them */}
+              {byDay(items).flatMap(([day, list]) => [
+                ...(day ? [<SectionHead key={`day-${day}`} style={{ margin: "10px 0 0" }}>{day}</SectionHead>] : []),
+                ...list.map((i) => <Item key={i.id} item={i} who={labelOf(i.node_id)} />),
+              ])}
             </div>
           )}
         </>
@@ -450,7 +447,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
         <span style={{ marginTop: 6 }}><Dot color={color === C.dim ? C.red : color} /></span>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: C.text,
-            overflowWrap: "anywhere" }}>{upperFirst(title)}</div>
+            overflowWrap: "anywhere" }} className="cap-first">{title}</div>
           <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 2, overflowWrap: "anywhere" }}>
             {who && who !== item.node_id ? who : <>agent {item.node_id}</>}
             {from !== "live work" && <> · {from}</>}

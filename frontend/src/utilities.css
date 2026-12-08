@@ -196,3 +196,6 @@ button, input, select, textarea { font-family: inherit; }
 
 /* the Changes tab: the first file row has no line above it */
 .changes-files > li:first-child { border-top: none !important; }
+
+/* a title said in lower case, shown with a capital (its text stays as written) */
+.cap-first::first-letter { text-transform: uppercase; }
