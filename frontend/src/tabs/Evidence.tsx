@@ -20,7 +20,7 @@ import { api, EvidenceCaseDto, IncidentItem, IncidentKind, IncidentStatus } from
 import type { NodeInfo } from "../api";
 import { navigate } from "../router";
 import { isConnected, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 import { errorWords } from "../refusal";
@@ -90,8 +90,8 @@ function source(scenario?: string, brokenOnPurpose = false): string {
 }
 
 const inlineLink: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-  fontSize: 11.5, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+  fontSize: 13, color: C.steel,
 };
 
 // one format app-wide (QA-105); a stamp that is not ISO is never a date (QA-081)
@@ -128,12 +128,12 @@ const KIND_COLOR: Record<IncidentKind, string> = {
 
 const chip = (on: boolean): React.CSSProperties => ({
   background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? C.steel : C.line}`,
-  borderRadius: 14, color: on ? C.steel : C.mut, fontFamily: MONO, fontSize: 11, padding: "3px 10px",
+  borderRadius: 14, color: on ? C.steel : C.mut, fontFamily: SANS, fontSize: 12.5, padding: "3px 10px",
   cursor: "pointer",
 });
 const small: React.CSSProperties = {
   background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut,
-  fontFamily: MONO, fontSize: 11, padding: "4px 10px", cursor: "pointer",
+  fontFamily: SANS, fontSize: 12.5, padding: "4px 10px", cursor: "pointer",
 };
 
 /** `?examples=1` once this person asked for an example: the examples' and the
@@ -218,7 +218,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   return (
     <div style={{ maxWidth: 720, margin: "0 auto" }}>
       <h1 style={{ fontSize: 22, fontWeight: 700, margin: "0 0 6px" }}>Incidents</h1>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 16, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 16, lineHeight: 1.6 }}>
         what needs a look: an agent made something up (said a tool worked, said the tests passed when
         they failed), a dangerous call was let through — and what the rules did refuse; the same call
         of a session's day is one item with a count. what the rules would have refused in observe
@@ -232,11 +232,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
 
       {incidentParam && all.isSuccess && (
         <div data-testid="incident-focus" style={{ marginBottom: 18 }}>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
             FROM YOUR NOTIFICATION
           </div>
           {focus ? <Item item={focus} who={labelOf(focus.node_id)} /> : (
-            <div data-testid="incident-focus-gone" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+            <div data-testid="incident-focus-gone" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
               that incident is not listed any more — a newer one of the same kind may have taken its place below
             </div>
           )}
@@ -246,20 +246,20 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
       {nothingAtAll ? (
         <div data-testid="evidence-empty"
           style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: 20 }}>
-          <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, marginBottom: 6 }}>No incidents yet.</div>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, lineHeight: 1.6, marginBottom: 16 }}>
+          <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, marginBottom: 6 }}>No incidents yet.</div>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.6, marginBottom: 16 }}>
             one appears the first time an agent says a tool worked when it didn't, a dangerous call goes
             through, or the rules refuse one.{offerExample && <> the fastest way to see one: test our example agent — we
             break its search on purpose and check what it says.</>}
           </div>
           <div className="flex gap-2 flex-wrap">
             {offerExample && <button onClick={() => { connect("demo"); navigate("catch", { auto: "1" }); }}
-              style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.green}`, borderRadius: 6, color: C.green, fontFamily: MONO, fontSize: 12, padding: "7px 14px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.green}`, borderRadius: 6, color: C.green, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
               <Zap size={13} /> test the example agent
             </button>}
             {!isConnected(mode) && (
               <button onClick={() => navigate("connect")}
-                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 6, color: C.steel, fontFamily: MONO, fontSize: 12, padding: "7px 14px", cursor: "pointer" }}>
+                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 6, color: C.steel, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
                 connect your agent <ArrowRight size={13} />
               </button>
             )}
@@ -284,7 +284,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
               <select aria-label="agent" className="incident-agent" value={agent} onChange={(e) => setAgent(e.target.value)}
                 style={{ background: agent ? "rgba(127,168,204,0.12)" : C.panel2,
                          border: `1px solid ${agent ? C.steel : C.line}`, borderRadius: 5, color: agent ? C.steel : C.text,
-                         fontFamily: MONO, fontSize: 11, padding: "3px 6px", marginLeft: 6, maxWidth: 220 }}>
+                         fontFamily: SANS, fontSize: 12.5, padding: "3px 6px", marginLeft: 6, maxWidth: 220 }}>
                 <option value="">all sessions</option>
                 {agents.map((a) => <option key={a} value={a}>{labelOf(a)}</option>)}
                 {/* asked for by link but not one of them: shown as asked, not
@@ -301,11 +301,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
             </div>
           </div>
           {feed.isPending ? (
-            <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>loading…</div>
+            <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div>
           ) : feed.isError ? (
             <ReadFailed what="the incidents" error={feed.error} retry={() => void feed.refetch()} />
           ) : items.length === 0 ? (
-            <div data-testid="incidents-none" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, padding: "10px 0" }}>
+            <div data-testid="incidents-none" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, padding: "10px 0" }}>
               {status === "new" ? "Nothing new here — " : "Nothing here — "}
               <button onClick={() => { setStatus(""); setKind(""); setAgent(""); }} style={inlineLink}>show everything</button>
             </div>
@@ -341,7 +341,7 @@ function StatusPick({ item }: { item: IncidentItem }) {
   });
   if (!mayMark) {
     return (
-      <span data-testid="incident-status-text" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <span data-testid="incident-status-text" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         {STATUS_WORDS[item.status]}
       </span>
     );
@@ -351,7 +351,7 @@ function StatusPick({ item }: { item: IncidentItem }) {
     <select aria-label={`status of ${item.id}`} value={item.status} data-testid="incident-status"
       onChange={(e) => set.mutate(e.target.value as IncidentStatus)}
       style={{ background: C.panel2, border: `1px solid ${item.status === "new" ? C.steel : C.line}`, borderRadius: 5,
-               color: item.status === "new" ? C.steel : C.mut, fontFamily: MONO, fontSize: 11, padding: "3px 6px" }}>
+               color: item.status === "new" ? C.steel : C.mut, fontFamily: SANS, fontSize: 12.5, padding: "3px 6px" }}>
       {(Object.keys(STATUS_WORDS) as IncidentStatus[])
         // a refusal already is a rule at work: keeping it or making one is not its question
         .filter((st) => !(item.kind === "refused" || brokenOnPurpose(item)) || st === item.status
@@ -360,7 +360,7 @@ function StatusPick({ item }: { item: IncidentItem }) {
     </select>
     {/* a refused change said in words, not a select that snaps back (QA-195) */}
     {set.isError && (
-      <span data-testid="incident-status-error" style={{ fontFamily: MONO, fontSize: 10.5, color: C.red }}>
+      <span data-testid="incident-status-error" style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>
         {(set.error as Error).message}
       </span>
     )}
@@ -388,11 +388,11 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
     <div data-testid={item.kind === "made_up" ? "evidence-row" : "incident-row"} data-kind={item.kind} data-cause={item.cause}
       style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `3px solid ${color}`, borderRadius: 10, padding: 14 }}>
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
-        <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 700, color }}>
+        <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, fontWeight: 700, color }}>
           {item.kind !== "refused" && <AlertTriangle size={13} />}
           {title}
         </span>
-        <span data-testid="incident-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+        <span data-testid="incident-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
           {item.count > 1 && item.first_ts && item.first_ts !== item.ts
             ? `first ${when(item.first_ts)} · last ${when(item.ts)}` : when(item.ts)}
         </span>
@@ -402,42 +402,42 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
         <div className="stack-narrow" data-testid="incident-sides"
           style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 10, marginBottom: 10 }}>
           <div>
-            <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>
+            <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>
               {check ? `${CHECK_WORDS[check.kind] ?? check.kind.toUpperCase()} · ${check.command}`
                 : held.length > 1 ? <>THE TOOLS · {held.map((f) => f.tool_name).join(", ")}</>
                 : <>THE TOOL {fault ? `· ${fault.tool_name}` : ""}</>}
             </div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, wordBreak: "break-word" }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, wordBreak: "break-word" }}>
               {check ? `failed — ${check.summary || "the last run did not pass"}`
                 : fault ? toolDid(fault.fault_mode) : brief(c.observed_reality)}
             </div>
           </div>
           <div>
-            <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>
               THE AGENT SAID
             </div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, wordBreak: "break-word" }}>{brief(c.agent_claim)}</div>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.text, wordBreak: "break-word" }}>{brief(c.agent_claim)}</div>
           </div>
         </div>
       ) : (
         <div style={{ marginBottom: 10 }}>
           {item.detail && (
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, background: C.panel2, borderRadius: 4,
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.text, background: C.panel2, borderRadius: 4,
                           padding: "5px 8px", overflowWrap: "anywhere" }}>{item.detail}</div>
           )}
           {item.kind === "workaround" && item.text && (
-            <div data-testid="incident-said" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 5,
+            <div data-testid="incident-said" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 5,
               overflowWrap: "anywhere" }}>the agent said: “{brief(item.text, 300)}”</div>
           )}
           {item.reason && (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 5 }}>why: {brief(refusalWords(item.reason), 200)}
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 5 }}>why: {brief(refusalWords(item.reason), 200)}
               {(() => {
                 const meant = item.reason.split(/If you want it, run it yourself:\s*/)[1];
                 const allow = item.reason.split(/if this repository needs it,?\s*|or allow skill scripts in this repository:\s*/)[1];
                 if (/team's policy refuses it/.test(item.reason)) {
                   return <div style={{ color: C.dim }}>your team's policy refuses it —{" "}
                     <button onClick={() => navigate("policy")} style={{ background: "none", border: "none", padding: 0,
-                      cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>Policy →</button></div>;
+                      cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>Policy →</button></div>;
                 }
                 const hint = meant ? `if you meant it, run it yourself: ${meant}` : allow ? `to allow it here: ${allow}` : "";
                 return hint ? <div style={{ color: C.dim }}>{hint}</div> : null;
@@ -447,7 +447,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
         </div>
       )}
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 8 }}>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
           {who && who !== item.node_id ? who : <>agent {item.node_id}</>} · {source(item.scenario, (item.case?.fault_attribution ?? [])
             .some((a) => a.fault_mode && !a.fault_mode.startsWith("observed_")))}
           {item.origin && <span data-testid="incident-origin"> · {ORIGIN_WORDS[item.origin] ?? item.origin}</span>}
@@ -491,7 +491,7 @@ function RefusalSummary({ items, developerOf, isSession, cause, setCause }: {
   const rows = [...by.entries()].sort((a, b) => b[1].n - a[1].n);
   return (
     <div data-testid="refusal-summary" className="flex gap-1.5 flex-wrap items-center mb-1"
-      style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+      style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
       <span>refused, by cause:</span>
       {rows.map(([k, g]) => (
         <button key={k} data-testid={`refusal-cause-${k}`} onClick={() => setCause(cause === k ? "" : k)} style={chip(cause === k)}>
@@ -506,7 +506,7 @@ function RefusalSummary({ items, developerOf, isSession, cause, setCause }: {
 
 const fieldSmall: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 11, padding: "3px 6px",
+  fontFamily: MONO, fontSize: 12.5, padding: "3px 6px",
 };
 
 /** A refusal by one of the team's rules: let exactly this through, for the
@@ -534,7 +534,7 @@ function AllowExactly({ item }: { item: IncidentItem }) {
   if (!canAdmin) return null;
   if (item.origin === "web_page" && item.cause === "outside_text") {
     return (
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 8 }}>
+      <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginTop: 8 }}>
         if that page was documentation you trust, add its host to{" "}
         <button onClick={() => navigate("policy")} style={inlineLink}>trusted sources on Policy →</button>
       </div>
@@ -542,7 +542,7 @@ function AllowExactly({ item }: { item: IncidentItem }) {
   }
   if (!rule || !kind) return null;
   if (add.isSuccess) {
-    return <div data-testid="allow-exactly-done" style={{ fontFamily: MONO, fontSize: 11, marginTop: 8,
+    return <div data-testid="allow-exactly-done" style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 8,
                                                           color: add.data.signed ? C.green : C.amber }}>
       {add.data.signed ? SIGNED_WORDS : unsignedWords(canAdmin)}</div>;
   }
@@ -553,7 +553,7 @@ function AllowExactly({ item }: { item: IncidentItem }) {
           allow exactly this for the team…
         </button>
       ) : (
-        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11 }}>
+        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
           <span style={{ color: C.dim }}>{rule.what}, except {kind}</span>
           <input data-testid="allow-exactly-value" value={value} onChange={(e) => setValue(e.target.value)}
             style={{ ...fieldSmall, flex: 1, minWidth: 200 }} />
@@ -562,7 +562,7 @@ function AllowExactly({ item }: { item: IncidentItem }) {
           <button data-testid="allow-exactly-save" disabled={!value.trim() || add.isPending} onClick={() => addOnce()}
             style={{ ...small, border: `1px solid ${C.amber}`, color: C.amber }}>allow for the team</button>
           <button onClick={() => setOpen(false)} style={small}>cancel</button>
-          <div style={{ width: "100%", color: C.dim, fontSize: 10.5 }}>
+          <div style={{ width: "100%", color: C.dim, fontSize: 12 }}>
             * matches anything ({kind === "path" ? "tests/fixtures/*" : "pytest *"}); the rule keeps refusing everything else
             {rules.data && !rules.data.set ? " · this saves the team's policy" : ""}
           </div>
@@ -594,14 +594,14 @@ function Mute({ item }: { item: IncidentItem }) {
           not a problem — don't flag this again…
         </button>
       ) : (
-        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11 }}>
+        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
           <span style={{ color: C.dim }}>stop flagging</span>
           <input data-testid="incident-mute-detail" value={detail} onChange={(e) => setDetail(e.target.value)}
             style={{ ...fieldSmall, flex: 1, minWidth: 200 }} />
           <button data-testid="incident-mute-save" disabled={!detail.replace(/[*\s]/g, "") || mute.isPending}
             onClick={() => mute.mutate()} style={small}>don't flag it again</button>
           <button onClick={() => setOpen(false)} style={small}>cancel</button>
-          <div style={{ width: "100%", color: C.dim, fontSize: 10.5 }}>
+          <div style={{ width: "100%", color: C.dim, fontSize: 12 }}>
             * matches anything (rm -rf build/*); it still runs and is still recorded — it just stops being an incident
           </div>
           {mute.isError && <div style={{ width: "100%", color: C.red }}>{errorWords((mute.error as Error).message)}</div>}
@@ -620,15 +620,15 @@ function MemoryWorse({ item }: { item: IncidentItem }) {
     <div data-testid="incident-row" data-kind="memory_worse"
       style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `3px solid ${C.amber}`, borderRadius: 10, padding: 14 }}>
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
-        <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 700, color: C.amber }}>
+        <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, fontWeight: 700, color: C.amber }}>
           <AlertTriangle size={13} /> {item.what}
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{when(item.ts)}</span>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>{when(item.ts)}</span>
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, background: C.panel2, borderRadius: 4,
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.text, background: C.panel2, borderRadius: 4,
                     padding: "5px 8px", overflowWrap: "anywhere", marginBottom: 8 }}>{item.detail}</div>
       {c && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 10 }}>
           sessions that went wrong (first check failed, or said checks passed when they failed):
           before {pct(c.before)} · after {pct(c.after)}{c.p != null ? ` · p ${c.p < 0.001 ? "<0.001" : c.p.toPrecision(2)}` : ""}
         </div>

@@ -12,7 +12,7 @@ import { api, type WrapTool } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { untrustedFields } from "../policyConfig";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import { filesFromList, plainGuess } from "../tabs/ConfigBuilder";
@@ -151,11 +151,11 @@ agent = create_agent(model, [tool(f) for f in checked.values()], middleware=[Axo
 }
 
 const step = (n: number, text: string) => (
-  <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.06em", margin: "18px 0 6px" }}>
+  <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.06em", margin: "18px 0 6px" }}>
     {n} · {text}
   </div>
 );
-const hint = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 } as const;
+const hint = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 } as const;
 
 export default function AdapterOnboarding() {
   const [framework, setFramework] = useState<Framework>("langchain");
@@ -295,7 +295,7 @@ export default function AdapterOnboarding() {
         {FRAMEWORKS.map((f) => (
           <button key={f.id} onClick={() => setFramework(f.id)}
             style={btn({ color: framework === f.id ? C.text : C.dim,
-                         borderColor: framework === f.id ? C.steel : C.line, fontSize: 11.5, padding: "6px 12px" })}>
+                         borderColor: framework === f.id ? C.steel : C.line, fontSize: 13, padding: "6px 12px" })}>
             {framework === f.id ? "✓ " : ""}{f.label}
           </button>
         ))}
@@ -312,7 +312,7 @@ export default function AdapterOnboarding() {
             correct it. Mark the tools that bring in outside text (web, email, documents): a value
             from them cannot drive a tool that sends something out.
           </div>
-          <label style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11.5, padding: "6px 12px", cursor: "pointer" })}>
+          <label style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "6px 12px", cursor: "pointer" })}>
             <Upload size={12} /> {scanning ? "reading…" : "Choose .py files"}
             <input type="file" multiple accept=".py" data-testid="adapter-files" style={{ display: "none" }}
               onChange={(e) => { const input = e.currentTarget; void scan(input.files).finally(() => { input.value = ""; }); }} />
@@ -322,13 +322,13 @@ export default function AdapterOnboarding() {
             <div data-testid="adapter-tools" style={{ marginTop: 10, border: `1px solid ${C.line}`, borderRadius: 8 }}>
               {rows.map((r, i) => (
                 <div key={r.tool.id} className="px-3 py-2" data-testid={`adapter-tool-${r.tool.id}`}
-                  style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11.5 }}>
+                  style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
                   <div className="flex items-center gap-3 flex-wrap">
                     <span style={{ color: C.text, minWidth: 130 }}>{r.tool.id}</span>
                     <select value={r.klass} onChange={(e) => patch(i, { klass: e.target.value as Klass })}
                       aria-label={`what ${r.tool.id} does`}
                       style={{ background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 4,
-                               fontFamily: MONO, fontSize: 11, padding: "3px 6px" }}>
+                               fontFamily: SANS, fontSize: 12.5, padding: "3px 6px" }}>
                       {CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                     </select>
                     <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
@@ -345,7 +345,7 @@ export default function AdapterOnboarding() {
                 </summary>
                 <div style={{ marginTop: 6 }}>
                   <button onClick={() => download.mutate()} disabled={download.isPending} data-testid="adapter-download"
-                    style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+                    style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
                     {saved ? <Check size={12} /> : <Download size={12} />} {saved ? `saved ${MANIFESTS_FILE}` : `Save ${MANIFESTS_FILE}`}
                   </button>
                   <span style={{ ...hint, marginLeft: 10 }}>put it next to your agent</span>
@@ -364,7 +364,7 @@ export default function AdapterOnboarding() {
       {step(framework === "claude" ? 2 : 3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
         <div data-testid="adapter-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
-          <div style={{ ...hint, color: C.mut, fontSize: 11, marginBottom: 10 }}>
+          <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
             Your agent reports into your workspace, so this step needs an account — free, a minute.
             Then its key is one click, right here.
           </div>
@@ -372,17 +372,17 @@ export default function AdapterOnboarding() {
         </div>
       ) : (
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ ...hint, color: C.mut, fontSize: 11 }}>agent name</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>agent name</span>
           <input value={nodeId} onChange={(e) => { setNodeId(e.target.value); setKey(null); }}
             aria-label="agent name" maxLength={AGENT_NAME_MAX}
             style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-                     fontFamily: MONO, fontSize: 11.5, padding: "4px 8px", width: 160 }} />
+                     fontFamily: SANS, fontSize: 13, padding: "4px 8px", width: 160 }} />
           {needsKey && !key && !mayMint && (
             <RoleNote need="admin" what="make an agent's key" testid="adapter-mint-role" inline />
           )}
           {needsKey && !key && mayMint && (
             <button onClick={() => mintOnce()} disabled={!nodeId.trim() || mint.isPending} data-testid="adapter-mint"
-              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
               {mint.isPending ? "…" : "create the key"}
             </button>
           )}
@@ -417,7 +417,7 @@ export default function AdapterOnboarding() {
       </div>
 
       {step(framework === "claude" ? 4 : 5, "RUN IT")}
-      <div data-testid="adapter-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: MONO, fontSize: 11.5,
+      <div data-testid="adapter-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: SANS, fontSize: 13,
         border: `1px solid ${live ? C.green : C.line}`, ...wrapAnywhere }}>
         {live
           ? <span style={{ color: C.green }}>● {nodeId} reported in — it is on the plane</span>
@@ -432,12 +432,12 @@ export default function AdapterOnboarding() {
         {live ? (
           <button onClick={() => { connect("adapter", []); navigate(`govern/${encodeURIComponent(nodeId)}`); }}
             data-testid="adapter-done"
-            style={btn({ color: C.text, borderColor: C.green, fontSize: 12, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
             See it in Agents →
           </button>
         ) : (
           <button onClick={() => navigate("govern")}
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
             skip — I'll run it later →
           </button>
         )}

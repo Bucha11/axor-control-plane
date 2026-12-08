@@ -13,7 +13,7 @@ import { api } from "../api";
 import { navigate } from "../router";
 import { CARD } from "../quote";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
@@ -57,11 +57,11 @@ function Block({ text, id, copied, onCopy, unready }: {
     <div className="flex items-start gap-2 mb-2" style={{
       background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px",
     }}>
-      <pre data-testid={`cmd-${id}`} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 11.5,
+      <pre data-testid={`cmd-${id}`} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 13,
         color: unready ? C.dim : C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{text}</pre>
       {!unready && (
         <button onClick={() => onCopy(id, text)} aria-label="copy"
-          style={btn({ color: C.mut, fontSize: 10, padding: "2px 6px" })}>
+          style={btn({ color: C.mut, fontSize: 12, padding: "2px 6px" })}>
           {copied === id ? <Check size={11} /> : <Copy size={11} />}
         </button>
       )}
@@ -70,10 +70,10 @@ function Block({ text, id, copied, onCopy, unready }: {
 }
 
 const step = (n: number, text: string, first = false) => (
-  <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.06em",
+  <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.06em",
                 margin: first ? "0 0 6px" : "16px 0 6px" }}>{n} · {text}</div>
 );
-const hint = { fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4, lineHeight: 1.6 } as const;
+const hint = { fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 4, lineHeight: 1.6 } as const;
 
 export default function CodingOnboarding({ then }: { then?: () => void }) {
   // the workspace's plan: a member of a paid one was told "free for 1
@@ -137,7 +137,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         the web stays marked when Codex carries it. Each session shows up here — pause, stop or
         cap it from Agents.
       </div>
-      <div data-testid="coding-free" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7,
+      <div data-testid="coding-free" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7,
         border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 12px", marginBottom: 18 }}>
         {paidPlan ? (
           <>
@@ -162,7 +162,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         )}
         <button onClick={() => navigate(then ? "pricing?for=both" : "pricing?for=coding")} data-testid="coding-pricing"
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                   fontFamily: MONO, fontSize: 11, color: C.steel }}>pricing →</button>
+                   fontFamily: SANS, fontSize: 12.5, color: C.steel }}>pricing →</button>
       </div>
 
       {step(1, "WHICH AGENTS", true)}
@@ -171,7 +171,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           <button key={a.id} onClick={() => toggle(a.id)} data-testid={`pick-${a.id}`}
             style={btn({
               color: agents.includes(a.id) ? C.text : C.dim,
-              borderColor: agents.includes(a.id) ? C.steel : C.line, fontSize: 11.5, padding: "6px 12px",
+              borderColor: agents.includes(a.id) ? C.steel : C.line, fontSize: 13, padding: "6px 12px",
             })}>
             {agents.includes(a.id) ? "✓ " : ""}{a.label}
           </button>
@@ -188,7 +188,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
       {step(2, "SET UP YOUR LAPTOP — ONCE, IN A TERMINAL THERE")}
       {needsKey && authOn && !signedIn ? (
         <div data-testid="coding-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
             Your agents report into your workspace, so this step needs an account — free,
             a minute. Then the key for your agents is one click, right here.
           </div>
@@ -196,14 +196,14 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         </div>
       ) : watchOnly ? (
         <div data-testid="coding-viewer" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14,
-          fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+          fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
           You joined <span style={{ color: C.text }}>{me.data?.memberships.find((m) => m.org_id === me.data?.active_org)?.name ?? "this workspace"}</span>{" "}
           as a <span style={{ color: C.text }}>viewer</span>: you can watch the team's agents, not connect
           your own. To connect this machine, ask an owner or admin to make you a member — this page
           picks it up by itself.
           <div className="mt-2">
             <button onClick={() => navigate("govern")} data-testid="viewer-agents"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 12px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}>
               watch the team's agents →
             </button>
           </div>
@@ -217,7 +217,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           <Block id="connect" copied={copied} onCopy={copy} text={connectCmd} unready={needsKey && !key} />
           {needsKey && !key && (
             <button onClick={() => mintOnce()} disabled={mint.isPending} data-testid="mint-coding-key"
-              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "4px 10px" })}>
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "4px 10px" })}>
               {mint.isPending ? "…" : "create the key"}
             </button>
           )}
@@ -273,11 +273,11 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
       )}
 
       {step(3, "START A SESSION")}
-      <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5 }}>
+      <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 8, fontFamily: SANS, fontSize: 13 }}>
         {sessions.length === 0 ? (
           <span style={{ color: C.mut }}>waiting for the first session — start one from{" "}
             <button onClick={() => navigate("sessions/new")} style={{ background: "none", border: "none", padding: 0,
-              cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel }}>Sessions → New session</button>,
+              cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>Sessions → New session</button>,
             or use Claude Code or Codex on the laptop as usual…</span>
         ) : (
           <>
@@ -287,28 +287,28 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         )}
       </div>
 
-      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         <span>several agents on one task — planner → readers → implementer — a tree.</span>
         <button data-testid="coding-build-tree" onClick={() => navigate("govern", { build: 1 })}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-                   fontSize: 11, color: C.steel }}>build a tree →</button>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+                   fontSize: 12.5, color: C.steel }}>build a tree →</button>
       </div>
 
       <div className="flex gap-3 mt-5 items-center">
         {then ? (
           <button data-testid="coding-done" onClick={goAgents}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "7px 16px" })}>
             next: your production agent →
           </button>
         ) : sessions.length ? (
           <button data-testid="coding-done" onClick={goAgents}
-            style={btn({ color: C.text, borderColor: C.green, fontSize: 12, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
             see them in Agents →
           </button>
         ) : (
           <button data-testid="coding-skip" onClick={goAgents}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                     fontFamily: MONO, fontSize: 11, color: C.dim }}>
+                     fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
             skip — I'll start a session later →
           </button>
         )}

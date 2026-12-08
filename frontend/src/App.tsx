@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
 import { api, renewSession } from "./api";
-import { C, MONO, btn } from "./theme";
+import { C, MONO, btn, SANS } from "./theme";
 import { navigate, safeDecode, useRoute } from "./router";
 import PageGuard from "./components/PageGuard";
 import { MODE_LABEL, isConnected, isGuestToken, useApp } from "./store";
@@ -103,10 +103,10 @@ function MenuScope({ switcher = true }: { switcher?: boolean }) {
   const switchTo = useSwitchJourney();
   if (!journey || journey === "both") return null;
   const link = { background: "none", border: "none", padding: 0,
-    cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel } as const;
+    cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.steel } as const;
   const other = journey === "coding" ? "production" : "coding";
   return (
-    <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+    <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: SANS, fontSize: 12, color: C.dim }}>
       {journey === "coding" ? "coding agents" : "production agents"} ·{" "}
       <button onClick={() => setAll(!all)} style={link}>
         {all ? "show fewer" : "show everything"}
@@ -137,7 +137,7 @@ function JourneySwitch() {
       style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
       {(["coding", "production"] as const).map((j) => (
         <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
-          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
+          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
           background: journey === j ? "rgba(127,168,204,0.14)" : "none",
           color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
           {j === "coding" ? "Coding" : "Production"}
@@ -182,7 +182,7 @@ function NavLink({ id, label, hint, active }: { id: string; label: string; hint:
         aria-current={active ? "page" : undefined}
         style={{
           background: "none", border: "none", padding: "2px 0", cursor: "pointer",
-          color: active ? C.text : C.dim, fontSize: 13, fontFamily: MONO,
+          color: active ? C.text : C.dim, fontSize: 14.5, fontFamily: SANS,
           borderBottom: `2px solid ${active ? C.steel : "transparent"}`,
         }}
       >
@@ -258,7 +258,7 @@ export default function App() {
         <button
           className="app-logo"
           onClick={() => navigate(signedInAs ? HOME_TAB : "home")}
-          style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
+          style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
         >
           <Brand suffixClass="hide-narrow hide-medium" />
         </button>
@@ -336,7 +336,7 @@ export default function App() {
       {key === "settings" && <Settings tab={route.query.tab} />}
       {key === "invite" && runIdParam && <Invite token={safeDecode(runIdParam)} />}
       {!KNOWN.includes(key) && (
-        <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+        <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: SANS, fontSize: 14, color: C.mut }}>
           No page at <span style={{ color: C.text }}>#/{route.segments.join("/")}</span>.{" "}
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("home")}>Go home →</span>
         </div>
@@ -501,7 +501,7 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
     <>
       <SetupHealth />
       <div style={{ maxWidth: 860, margin: "40px auto 28px", borderTop: `1px solid ${C.line}`, paddingTop: 8,
-        fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>PRODUCTION AGENTS</div>
+        fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em" }}>PRODUCTION AGENTS</div>
       <Health />
     </>
   );
@@ -571,7 +571,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
     borderLeft: `2px solid ${on ? C.steel : "transparent"}`,
     color: on ? C.text : indent ? C.dim : C.mut,
-    fontFamily: MONO, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
+    fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
     padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
   });
   return (
@@ -582,7 +582,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     }}>
       <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
         background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
-        fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text,
+        fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text,
       }}>
         <Brand />
       </button>
@@ -594,15 +594,15 @@ function Sidebar({ active, view }: { active: string; view: string }) {
               style={item(active === l.key && (l.key !== "govern" || view === "govern"), false)}>
               {l.label}
               {l.key === "skills" && pendingSkills > 0 && (
-                <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.steel,
+                <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
               )}
               {l.key === "inbox" && needsYou > 0 && (
-                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,
+                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
               )}
               {l.key === "evidence" && incidentCount > 0 && (
-                <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,
+                <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{incidentCount}</span>
               )}
             </button>
@@ -639,7 +639,7 @@ function TopBar({ section, view, connectPage, settingsPage, onSignedUp }: {
       gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, marginBottom: 24,
       position: "sticky", top: 0, background: C.bg, zIndex: 20,
     }}>
-      <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, minWidth: 0 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, minWidth: 0 }}>
         {section}
         {view && <span style={{ color: C.dim, fontWeight: 400 }}>{"  ·  "}{view}</span>}
       </div>
@@ -662,11 +662,11 @@ function SignedUpNote({ onDismiss }: { onDismiss: () => void }) {
     <div role="status" data-testid="signup-done" style={{
       maxWidth: 1040, margin: "0 auto 12px", borderRadius: 8,
       background: C.panel, border: `1px solid ${C.green}`, padding: "8px 14px",
-      fontFamily: MONO, fontSize: 11.5, color: C.green,
+      fontFamily: SANS, fontSize: 13, color: C.green,
       display: "flex", gap: 12, alignItems: "center",
     }}>
       your workspace is ready — signed in as {email}. Next: connect your first agent.
-      <button onClick={onDismiss} style={btn({ color: C.mut, fontSize: 10.5, padding: "2px 8px" })}>
+      <button onClick={onDismiss} style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>
         dismiss
       </button>
     </div>
@@ -723,7 +723,7 @@ function LearnToggle() {
           background: learn ? "rgba(127,168,204,0.12)" : "none",
           border: `1px solid ${learn ? C.steel : C.line}`, borderRadius: 20,
           padding: "4px 10px", cursor: "pointer",
-          color: learn ? C.steel : C.mut, fontFamily: MONO, fontSize: 10.5,
+          color: learn ? C.steel : C.mut, fontFamily: SANS, fontSize: 12,
         }}
       >
         <GraduationCap size={12} /> <span className="hide-narrow">learn</span>
@@ -786,7 +786,7 @@ function Offline() {
   if (online) return null;
   return (
     <div data-testid="offline" role="status" style={{
-      maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.amber,
+      maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
       border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px" }}>
       you are offline — nothing is sent until the connection is back
     </div>
@@ -821,7 +821,7 @@ function VersionBadge() {
   return (
     <span
       title={detail}
-      style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 20, padding: "4px 10px" }}
+      style={{ fontFamily: SANS, fontSize: 12, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 20, padding: "4px 10px" }}
     >
       kernel {kernel}
     </span>
@@ -856,7 +856,7 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
         style={{
           display: "flex", alignItems: "center", gap: 6, background: C.steel, cursor: "pointer",
           border: `1px solid ${C.steel}`, borderRadius: 20, padding: "4px 12px",
-          color: C.bg, fontFamily: MONO, fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap",
+          color: C.bg, fontFamily: SANS, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
         }}
       >
         <Plug size={11} /> connect
@@ -873,7 +873,7 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
     >
       <Circle size={7} fill={color} color={color} />
       {/* on a phone the dot alone: the full mode is one tap away, on Connect */}
-      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
+      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: SANS, fontSize: 12, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
     </button>
   );
 }
@@ -941,7 +941,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
         aria-expanded={open}
         style={{
           background: "none", cursor: "pointer", borderRadius: 20, padding: "4px 12px",
-          fontFamily: MONO, fontSize: 10.5,
+          fontFamily: SANS, fontSize: 12,
           border: `1px solid ${email ? C.line : late ? C.amber : C.steel}`,
           color: email ? C.mut : late ? C.amber : C.steel,
           maxWidth: `min(${guest ? 260 : 180}px, 100%)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -965,7 +965,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           }}
         >
           {guest && (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
               You are working as a guest: nothing is kept after the session ends. Sign up free —
               your runs, agents and incidents move into the new workspace.
             </div>

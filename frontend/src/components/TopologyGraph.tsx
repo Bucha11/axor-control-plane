@@ -9,7 +9,7 @@
 // ours to steer.
 import { Lock } from "lucide-react";
 import { TopologyEdge, TopologyNode, TopologyPayload } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import type { TreeMember } from "../treeLabels";
 import { useNarrow } from "../useNarrow";
 
@@ -165,7 +165,7 @@ export default function TopologyGraph({
       {/* a phone draws the map at its own size and moves it sideways: shrunk
           to 390px its names were unreadable */}
       {narrow && width > 360 && (
-        <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, padding: "8px 12px 0" }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, padding: "8px 12px 0" }}>
           drag sideways to see the whole map · tap an agent to open it
         </div>
       )}
@@ -271,7 +271,7 @@ export default function TopologyGraph({
       </div>
 
       <div className="flex items-center gap-4 px-4 py-2 flex-wrap"
-        style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 9.5, color: C.dim, rowGap: 4 }}>
+        style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12, color: C.dim, rowGap: 4 }}>
         <span>solid = delegation</span>
         <span>dashed = lateral (intra)</span>
         {hasPeers && <span style={{ color: C.violet }}>violet = inter-federation</span>}
@@ -293,10 +293,10 @@ export function PeerCard({ node }: { node: TopologyNode }) {
     <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
       <div className="flex items-center gap-2 mb-2">
         <Lock size={13} color={C.violet} />
-        <span style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>{node.node_id}</span>
-        <span style={{ fontFamily: MONO, fontSize: 10, color: C.steel }}>foreign federation</span>
+        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text }}>{node.node_id}</span>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel }}>foreign federation</span>
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
         Different keyset — opaque by design. We govern <span style={{ color: C.text }}>our edge to it</span>,
         not its internals: inbound values are re-derived per its declared trust level, and our
         node's sends to it are gated like exports. No pause / inject / attest — structurally,

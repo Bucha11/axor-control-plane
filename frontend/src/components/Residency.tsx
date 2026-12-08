@@ -3,7 +3,7 @@
 // read from the transcript). "price unknown" is said, never a guessed number.
 import { useQuery } from "@tanstack/react-query";
 import { api, type Region, type SpentCost } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export const REGION_WORDS: Record<Region, string> = { cn: "CN", global: "global", local: "local" };
 
@@ -16,7 +16,7 @@ export function RegionBadge({ region, testid = "data-residency" }: { region: Reg
   const color = regionColor(region);
   return (
     <span data-testid={testid} title="where the provider keeps what this session sends it"
-      style={{ fontFamily: MONO, fontSize: 10, color, border: `1px solid ${color}`, borderRadius: 4,
+      style={{ fontFamily: SANS, fontSize: 12, color, border: `1px solid ${color}`, borderRadius: 4,
         padding: "0 5px", whiteSpace: "nowrap" }}>
       {region ? `data: ${REGION_WORDS[region]}` : "region unknown"}
     </span>
@@ -47,8 +47,8 @@ export function ProviderCosts() {
   if (!rows.length) return null;
   return (
     <div data-testid="provider-costs" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 12px",
-      marginTop: 12, fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
-      <div style={{ fontSize: 10, color: C.dim, marginBottom: 4 }}>COST BY PROVIDER</div>
+      marginTop: 12, fontFamily: SANS, fontSize: 13, color: C.mut }}>
+      <div style={{ fontSize: 12, color: C.dim, marginBottom: 4 }}>COST BY PROVIDER</div>
       {rows.map((r) => (
         <div key={r.provider} data-testid="provider-cost" className="flex items-center gap-2 flex-wrap"
           style={{ padding: "3px 0" }}>

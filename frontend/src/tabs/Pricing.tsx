@@ -12,7 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm } from "../components/Ask";
 import { useHasScopeKnown } from "../team";
 import { api } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import Tabs from "../components/Tabs";
 import { LAB_SHIPPED } from "../flags";
@@ -466,7 +466,7 @@ export default function Pricing() {
       <h1 style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
         Pricing
       </h1>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 20, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 20, lineHeight: 1.6 }}>
         Protection is free on every plan — a license never decides what gets blocked.
         <br />
         {journey === "coding"
@@ -474,13 +474,13 @@ export default function Pricing() {
           : "You pay for capabilities, organizational maturity and fleet size, never for how much you run."}
       </div>
 
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6, letterSpacing: "0.06em" }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 6, letterSpacing: "0.06em" }}>
         WHAT ARE YOU GOVERNING?
       </div>
       <Tabs size="lg" style={{ marginBottom: 12 }} active={journey}
         onChange={(id) => { setJourney(id); navigate(`pricing?for=${id}`); }}
         items={JOURNEYS.map((j) => ({ id: j.id, label: j.label, testId: `journey-${j.id}` }))} />
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 24, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 24, lineHeight: 1.7 }}>
         {JOURNEYS.find((j) => j.id === journey)!.blurb}
         <br />
         {journey === "coding"
@@ -494,7 +494,7 @@ export default function Pricing() {
       )}
 
       {(waiting || payNote) && (
-        <div data-testid="plan-note" className="mb-3" style={{ fontFamily: MONO, fontSize: 11.5,
+        <div data-testid="plan-note" className="mb-3" style={{ fontFamily: SANS, fontSize: 13,
           color: waiting ? C.steel : payNote?.ok ? C.green : C.amber, lineHeight: 1.6 }}>
           {waiting
             ? (hosted
@@ -537,13 +537,13 @@ export default function Pricing() {
               data-testid={`tier-${t.name.split(" ")[0].toLowerCase()}`}
             >
               <div className="flex items-center justify-between mb-1">
-                <div style={{ fontFamily: MONO, fontSize: 13.5, fontWeight: 700, color: C.text }}>
+                <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text }}>
                   {t.name}
                 </div>
                 <span
                   style={{
-                    fontFamily: MONO,
-                    fontSize: 9,
+                    fontFamily: SANS,
+                    fontSize: 12,
                     color: meta.color,
                     border: `1px solid ${meta.color}`,
                     borderRadius: 20,
@@ -554,18 +554,18 @@ export default function Pricing() {
                   {meta.label}
                 </span>
               </div>
-              <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, marginBottom: 8 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 8 }}>
                 {t.module}
               </div>
 
-              <div style={{ fontFamily: MONO, fontSize: 15, color: C.text }}>{t.price}</div>
+              <div style={{ fontFamily: SANS, fontSize: 15, color: C.text }}>{t.price}</div>
               {t.priceNote && (
-                <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 2, lineHeight: 1.4 }}>
+                <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 2, lineHeight: 1.4 }}>
                   {t.priceNote}
                 </div>
               )}
 
-              <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, margin: "12px 0", lineHeight: 1.5 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, margin: "12px 0", lineHeight: 1.5 }}>
                 for: {t.who}
               </div>
 
@@ -574,14 +574,14 @@ export default function Pricing() {
                   <div
                     key={i}
                     className="flex gap-2 mb-2 items-baseline"
-                    style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, lineHeight: 1.4 }}
+                    style={{ fontFamily: SANS, fontSize: 12, color: C.mut, lineHeight: 1.4 }}
                   >
                     {!f.plus && <span style={{ color: C.dim }}>·</span>}
                     <span style={{ color: f.plus ? C.dim : C.mut, flex: 1 }}>{f.text}</span>
                     {f.roadmap && (
                       <span
                         style={{
-                          fontFamily: MONO,
+                          fontFamily: SANS,
                           fontSize: 8,
                           color: C.dim,
                           border: `1px solid ${C.line}`,
@@ -600,8 +600,8 @@ export default function Pricing() {
               <div
                 className="mt-3"
                 style={{
-                  fontFamily: MONO,
-                  fontSize: 10,
+                  fontFamily: SANS,
+                  fontSize: 12,
                   color: meta.color,
                   borderTop: `1px solid ${C.line}`,
                   paddingTop: 10,
@@ -612,13 +612,13 @@ export default function Pricing() {
               </div>
               {price && org && blocker && !inForce && !notOwners && (
                 <div data-testid="card-needs-setup"
-                  style={{ fontFamily: MONO, fontSize: 9.5, color: C.amber, marginTop: 8, lineHeight: 1.4 }}>
+                  style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginTop: 8, lineHeight: 1.4 }}>
                   to pay by card on this install: {blocker}
                 </div>
               )}
               {price && !org && (
                 <div data-testid="card-needs-org"
-                  style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
+                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
                   {guest
                     ? "sign up or sign in to pay by card — a guest session has no workspace to license"
                     : selfHosted
@@ -630,13 +630,13 @@ export default function Pricing() {
                   "$0.00 due today" — say why before the reader sees it (QA-014) */}
               {card && CARD[tierRung(t)!].base === 0 && (
                 <div data-testid="card-billed-later"
-                  style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
+                  style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginTop: 8, lineHeight: 1.4 }}>
                   nothing is due today: the card is kept on file, and the plan is billed per developer at the end of each month
                 </div>
               )}
               {(inForce || notOwners) && (
                 <div data-testid={inForce ? "card-in-force" : "card-owner-only"}
-                  style={{ fontFamily: MONO, fontSize: 10, color: inForce ? C.green : C.dim, marginTop: 8, lineHeight: 1.4 }}>
+                  style={{ fontFamily: SANS, fontSize: 12, color: inForce ? C.green : C.dim, marginTop: 8, lineHeight: 1.4 }}>
                   {inForce ? "your plan" : "the workspace owner chooses the plan"}
                 </div>
               )}
@@ -668,8 +668,8 @@ export default function Pricing() {
                   border: `1px solid ${highlight ? C.steel : C.line}`,
                   borderRadius: 6,
                   padding: "8px 12px",
-                  fontFamily: MONO,
-                  fontSize: 11.5,
+                  fontFamily: SANS,
+                  fontSize: 13,
                   fontWeight: 700,
                   color: meta.color,
                 }}
@@ -690,10 +690,10 @@ export default function Pricing() {
         className="mt-6 p-4" data-testid="enterprise-floor"
         style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}
       >
-        <div style={{ fontFamily: MONO, fontSize: 12, fontWeight: 700, color: C.text, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text, marginBottom: 6 }}>
           Axor Security Platform — $30,000 / year
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, lineHeight: 1.7 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, lineHeight: 1.7 }}>
           Security Workspace · up to 10 users · self-hosted / VPC runner · scheduled regression CI ·
           incident-to-regression workflows · approvals + audit history · policy comparison · SSO / RBAC ·
           compliance exports · Control Plane for {CARD.security.nodes} governed nodes · standard support.
@@ -709,10 +709,10 @@ export default function Pricing() {
         className="mt-4 p-4"
         style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}
       >
-        <div style={{ fontFamily: MONO, fontSize: 12, fontWeight: 700, color: C.text, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text, marginBottom: 6 }}>
           Incident-to-Regression Pilot — $7,500 · 4–6 weeks
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, lineHeight: 1.7 }}>
+        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.7 }}>
           Fixed scope: one agent · one incident · one simulator/tool path · one EvidenceCase · one policy ·
           a small regression pack · a final technical report. Not included: universal framework integration,
           full CI, production deployment, custom adapter.
@@ -722,7 +722,7 @@ export default function Pricing() {
       </div>
       </>)}
 
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 20, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 20, lineHeight: 1.7 }}>
         {journey !== "coding" && (<>
         Hosted plans meter an included <span style={{ color: C.mut }}>hosted-trial allowance</span> as
         cost-control, never the headline — EvidenceCases are included, and inference is BYOK (we don't resell
@@ -767,7 +767,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
   calc: ReturnType<typeof quotes>;
 }) {
   const field = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                  fontFamily: MONO, fontSize: 13, padding: "4px 8px", width: 80 };
+                  fontFamily: SANS, fontSize: 14.5, padding: "4px 8px", width: 80 };
   // a number past the cap is held at it, and said so rather than silently (QA-013)
   const [capped, setCapped] = useState(false);
   const num = (v: string) => {
@@ -782,20 +782,20 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
     && LADDER.indexOf(q.rung) > LADDER.indexOf(best.rung));
   return (
     <div data-testid="pricing-calculator" className="p-4" style={{ background: C.panel, border: `1px solid ${C.steel}`,
-      borderRadius: 10, marginBottom: 24, fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.7 }}>
+      borderRadius: 10, marginBottom: 24, fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.7 }}>
       <div className="flex gap-6 flex-wrap items-end">
         <label className="flex flex-col gap-1">
-          <span style={{ fontSize: 10.5, color: C.dim }}>developers who run coding agents</span>
+          <span style={{ fontSize: 12, color: C.dim }}>developers who run coding agents</span>
           <input type="number" min={0} value={devs} aria-label="developers" data-testid="calc-devs"
             onChange={(e) => setDevs(num(e.target.value))} style={field} />
         </label>
         <label className="flex flex-col gap-1">
-          <span style={{ fontSize: 10.5, color: C.dim }}>production agents</span>
+          <span style={{ fontSize: 12, color: C.dim }}>production agents</span>
           <input type="number" min={0} value={agents} aria-label="production agents" data-testid="calc-agents"
             onChange={(e) => setAgents(num(e.target.value))} style={field} />
         </label>
         <div style={{ flex: 1, minWidth: 220 }} data-testid="calc-best">
-          <div style={{ fontSize: 10.5, color: C.dim }}>cheapest</div>
+          <div style={{ fontSize: 12, color: C.dim }}>cheapest</div>
           <span style={{ color: C.text, fontSize: 15 }}>
             {enterprise ? "talk to us — Enterprise"
               : `${RUNG_NAME[best.rung]} — $${best.total.toLocaleString("en-US")} / month`}
@@ -803,17 +803,17 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
         </div>
       </div>
       {capped && (
-        <div className="mt-2" data-testid="calc-capped" style={{ fontSize: 11, color: C.amber }}>
+        <div className="mt-2" data-testid="calc-capped" style={{ fontSize: 12.5, color: C.amber }}>
           the calculator counts up to {CALC_MAX.toLocaleString("en-US")} — a fleet that size is Enterprise
         </div>
       )}
       {enterprise ? (
-        <div className="mt-3" data-testid="calc-enterprise" style={{ fontSize: 11 }}>
+        <div className="mt-3" data-testid="calc-enterprise" style={{ fontSize: 12.5 }}>
           more than {ENTERPRISE_DEVS} developers or {ENTERPRISE_NODES} production agents: a negotiated
           node band and developer seats by contract, not list prices a month
         </div>
       ) : (<>
-      <div className="mt-3" data-testid="calc-lines" style={{ fontSize: 11 }}>
+      <div className="mt-3" data-testid="calc-lines" style={{ fontSize: 12.5 }}>
         {best.lines.length === 0 ? (
           <div>free — up to 3 developers with one agent family (Claude Code or Codex), one production agent</div>
         ) : best.lines.map((l, i) => (
@@ -824,12 +824,12 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
         ))}
       </div>
       {next && (
-        <div className="mt-2" data-testid="calc-next" style={{ fontSize: 11, color: C.dim }}>
+        <div className="mt-2" data-testid="calc-next" style={{ fontSize: 12.5, color: C.dim }}>
           {RUNG_NAME[next.rung]} is ${(next.total - best.total).toLocaleString("en-US")} more
           (${next.total.toLocaleString("en-US")}) and adds {ADDS[next.rung as Rung]}.
         </div>
       )}
-      <div className="mt-3 flex gap-4 flex-wrap" data-testid="calc-all" style={{ fontSize: 10.5 }}>
+      <div className="mt-3 flex gap-4 flex-wrap" data-testid="calc-all" style={{ fontSize: 12 }}>
         {calc.all.map((q) => (
           <span key={q.rung} style={{ color: q.rung === best.rung ? C.text : C.dim }}>
             {RUNG_NAME[q.rung]}: {q.ok ? `$${q.total.toLocaleString("en-US")}` : `— ${q.why}`}
@@ -838,7 +838,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
         <span style={{ color: C.dim }}>Enterprise: by contract</span>
       </div>
       </>)}
-      <div className="mt-2" style={{ fontSize: 10, color: C.dim }}>
+      <div className="mt-2" style={{ fontSize: 12, color: C.dim }}>
         list prices a month. A developer counts once a month when their agents run; a production agent is
         billed on the month&apos;s peak. What gets blocked never depends on the plan.
       </div>

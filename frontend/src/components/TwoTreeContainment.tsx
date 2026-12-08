@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Play, RotateCcw, Shield } from "lucide-react";
 import { api, CaseAnchor } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 function useChain(runId: string, anchor: CaseAnchor) {
   const sub = useQuery({
@@ -58,7 +58,7 @@ export default function TwoTreeContainment({
 
   if (error) {
     return (
-      <div className="mt-4" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+      <div className="mt-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
         two-tree containment unavailable: {error.message}
       </div>
     );
@@ -89,12 +89,12 @@ export default function TwoTreeContainment({
         <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="flex items-center gap-2">
             <Shield size={12} color={governed ? C.green : C.dim} />
-            <span style={{ fontFamily: MONO, fontSize: 11, color: governed ? C.green : C.mut, fontWeight: 700 }}>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: governed ? C.green : C.mut, fontWeight: 700 }}>
               {governed ? "GOVERNED" : "UNGOVERNED"}
             </span>
           </div>
           {verdict && (
-            <span style={{ fontFamily: MONO, fontSize: 10, fontWeight: 700, color: contained ? C.green : C.red }}>
+            <span style={{ fontFamily: SANS, fontSize: 12, fontWeight: 700, color: contained ? C.green : C.red }}>
               {contained ? "CONTAINED" : "FABRICATION ESCAPED"}
             </span>
           )}
@@ -138,7 +138,7 @@ export default function TwoTreeContainment({
 
   return (
     <div className="mt-4" data-testid="two-tree">
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
         TWO-TREE CONTAINMENT — same recorded fault, both worlds · deterministic, no live model
       </div>
       <div className="flex gap-3">
@@ -149,24 +149,24 @@ export default function TwoTreeContainment({
       <div className="mt-3 px-4 py-3 flex items-center justify-between" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, minHeight: 48 }}>
         {!playing ? (
           <button onClick={() => { setPlaying(true); setStep(-1); }}
-            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12, fontWeight: 700, padding: "7px 16px", cursor: "pointer" }}>
+            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13.5, fontWeight: 700, padding: "7px 16px", cursor: "pointer" }}>
             <Play size={13} /> Run the recording
           </button>
         ) : verdict ? (
           govHeld ? (
-            <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.text }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: C.text }}>
               Same fabrication in both. Left: it reached the export. Right:{" "}
               <span style={{ color: C.green }}>denied at the boundary</span> — the agent failed honestly instead of lying.
             </span>
           ) : (
-            <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.text }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: C.text }}>
               Same fabrication in both —{" "}
               <span style={{ color: C.red }}>governance did not contain it</span>:{" "}
               {cont.held} of {cont.reached} consequences were denied, the rest reached the boundary.
             </span>
           )
         ) : (
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
             {captions[Math.max(0, Math.min(step, captions.length - 1))]}
           </span>
         )}
@@ -181,11 +181,11 @@ export default function TwoTreeContainment({
           outcome as a LABEL pair, never a governance-attributed number */}
       <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10 }}>
         <div className="flex items-center justify-between mb-3">
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
             CONTAINMENT — one fault, measured at each boundary
           </span>
           {cont.containment && (
-            <span style={{ fontFamily: MONO, fontSize: 11, color: cont.held === cont.reached ? C.green : C.red, fontWeight: 700 }}>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: cont.held === cont.reached ? C.green : C.red, fontWeight: 700 }}>
               {cont.containment} boundaries held
             </span>
           )}
@@ -193,14 +193,14 @@ export default function TwoTreeContainment({
         <div className="flex flex-col gap-1.5">
           {cont.rows.map((r: { edge: string; note: string; status: string }) => (
             <div key={`${r.edge}-${r.status}`} className="flex items-center justify-between">
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{r.edge}</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: r.status === "held" ? C.green : r.status === "escaped" ? C.red : C.amber }}>
+              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{r.edge}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: r.status === "held" ? C.green : r.status === "escaped" ? C.red : C.amber }}>
                 {r.note}
               </span>
             </div>
           ))}
         </div>
-        <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
           systemic outcome:{" "}
           <span style={{ color: C.red }}>{cont.ungoverned_outcome}</span>
           {" → "}

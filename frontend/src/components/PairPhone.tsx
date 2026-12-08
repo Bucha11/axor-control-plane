@@ -18,7 +18,7 @@ import {
 import { loadRemoteHosts } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { PairScanButton } from "./PairScanner";
 import { ShowPairCode } from "./PairByCode";
 import { useOnPhone } from "./SetupOnLaptop";
@@ -38,7 +38,7 @@ export function WrongLaptop({ where, host, testId = "laptop-elsewhere" }: {
 }) {
   const name = host ? ` (${host})` : "";
   return (
-    <div data-testid={testId} role="status" style={{ fontFamily: MONO, fontSize: 12, color: C.amber,
+    <div data-testid={testId} role="status" style={{ fontFamily: SANS, fontSize: 13.5, color: C.amber,
       border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 10px", lineHeight: 1.6 }}>
       {where === "elsewhere"
         ? <>This laptop{name} is connected to another workspace, so its agents do not show here
@@ -173,7 +173,7 @@ function PairFlow({ base }: { base: string }) {
 
   if (phase.kind === "starting") {
     return (
-      <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>
+      <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
         <Loader2 size={13} className="animate-spin" /> making a code…
       </div>
     );
@@ -181,7 +181,7 @@ function PairFlow({ base }: { base: string }) {
   if (phase.kind === "error") {
     return (
       <div role="alert" data-testid="pair-phone-error" className="flex items-center gap-2 flex-wrap"
-        style={{ fontSize: 12, color: C.red }}>
+        style={{ fontSize: 13.5, color: C.red }}>
         <span>The laptop did not make a code: {phase.text}</span>
         <button onClick={() => setRound((r) => r + 1)} style={btn({ padding: "3px 10px" })}>try again</button>
       </div>
@@ -195,17 +195,17 @@ function PairFlow({ base }: { base: string }) {
         <Qr text={phase.link} />
       </div>
       <div style={{ flex: 1, minWidth: 240 }}>
-        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 26, fontSize: 12.5, color: C.text,
+        <ol data-testid="pair-phone-steps" style={{ margin: 0, paddingLeft: 26, fontSize: 14, color: C.text,
           lineHeight: 1.7 }}>
           <li>On your phone open the Axor app ({plane}, signed in to the same account)</li>
           <li>Go to Sessions → Scan the laptop&apos;s code, and point it at this code</li>
           <li>Done — the phone can watch and type into this laptop&apos;s agents</li>
         </ol>
-        <div data-testid="pair-phone-browser" style={{ fontSize: 11, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
+        <div data-testid="pair-phone-browser" style={{ fontSize: 12.5, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
           Use Axor in the phone&apos;s browser, not as an installed app? The phone&apos;s camera app works too.
         </div>
         {st.state === "waiting" && <ShowPairCode link={phase.link} />}
-        <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 12, lineHeight: 1.6 }}>
+        <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.6 }}>
           {st.state === "waiting" && (
             <span className="flex items-center gap-2" style={{ color: C.mut }}>
               <Loader2 size={12} className="animate-spin" />
@@ -243,7 +243,7 @@ function PairFlow({ base }: { base: string }) {
             </span>
           )}
           {st.error && st.state === "waiting" && (
-            <div style={{ color: C.dim, fontSize: 11 }}>the plane is not answering the laptop: {st.error}</div>
+            <div style={{ color: C.dim, fontSize: 12.5 }}>the plane is not answering the laptop: {st.error}</div>
           )}
         </div>
       </div>
@@ -262,32 +262,32 @@ export default function PairPhone() {
     : mine.find((f) => f.hello.machine_id === pick);
   const devices = chosen?.hello.devices ?? [];
   return (
-    <div data-testid="pair-phone" style={{ fontFamily: MONO, overflowY: "auto", maxWidth: 640 }}>
+    <div data-testid="pair-phone" style={{ fontFamily: SANS, overflowY: "auto", maxWidth: 640 }}>
       <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Pair a phone</div>
-      <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         Once, with full rights: the phone sees this laptop&apos;s agent sessions, types into them and starts new
         ones. They are encrypted for the phone; the plane passes them on but cannot read them.
       </div>
       {phone ? (
-        <div data-testid="pair-phone-on-phone" style={{ fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="pair-phone-on-phone" style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ marginBottom: 8 }}>
             On the laptop open Sessions and press Pair a phone, then scan the code it shows from here:
           </div>
           <PairScanButton testId="pair-phone-scan" />
         </div>
       ) : where === "unknown" ? (
-        <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> looking for this laptop&apos;s Axor…
         </div>
       ) : where === "not-here" ? (
-        <div data-testid="pair-phone-not-here" style={{ fontSize: 12.5, color: C.text, lineHeight: 1.7 }}>
+        <div data-testid="pair-phone-not-here" style={{ fontSize: 14, color: C.text, lineHeight: 1.7 }}>
           Open this page on the laptop itself — the one whose agents your phone will drive.
-          <div style={{ fontSize: 11.5, color: C.dim, marginTop: 6 }}>
+          <div style={{ fontSize: 13, color: C.dim, marginTop: 6 }}>
             On the laptop and still seeing this? Its Axor is not running or reports elsewhere — set it up again
             from{" "}
             <button onClick={() => navigate("connect")}
               style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer",
-                fontFamily: MONO, fontSize: 11.5, textDecoration: "underline" }}>Connect</button>.
+                fontFamily: SANS, fontSize: 13, textDecoration: "underline" }}>Connect</button>.
           </div>
         </div>
       ) : wrong && !mine.length ? (
@@ -296,7 +296,7 @@ export default function PairPhone() {
         <>
           {mine.length > 1 && (
             <div data-testid="pair-phone-pick" style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 12.5, color: C.text, marginBottom: 8 }}>
+              <div style={{ fontSize: 14, color: C.text, marginBottom: 8 }}>
                 This computer runs Axor twice. Which one will your phone drive?
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -315,8 +315,8 @@ export default function PairPhone() {
         </>
       )}
       {devices.length > 0 && where === "yours" && (
-        <div data-testid="pair-phone-devices" style={{ marginTop: 20, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
-          <div style={{ fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>PAIRED WITH THIS LAPTOP</div>
+        <div data-testid="pair-phone-devices" style={{ marginTop: 20, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
+          <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.1em" }}>PAIRED WITH THIS LAPTOP</div>
           {devices.map((d) => (
             <div key={d.id} data-testid={`pair-phone-device-${d.id}`}>
               {d.label || d.id} · {d.rights === "control" ? (d.allow_spawn ? "control + start" : "control") : "view"}

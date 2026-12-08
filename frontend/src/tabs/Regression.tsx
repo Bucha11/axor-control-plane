@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ChevronDown, ChevronRight, Circle, FlaskConical, Loader2, Lock, Play, Upload } from "lucide-react";
 import { api, LabDeployResult, RegressionReport, RegressionRow } from "../api";
 import type { ToolKlass } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { navigate } from "../router";
 import { policyRules as rulesOfPolicy } from "../policyConfig";
 import Coach from "../components/Coach";
@@ -100,7 +100,7 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
   if (!schedule.data) return null;
   return (
     <div className="mb-8">
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
         SCHEDULED CHECKS · HISTORY
         <span style={{ marginLeft: 8, border: `1px solid ${C.line}`, borderRadius: 20, padding: "1px 6px", fontSize: 8.5 }}>
           Team
@@ -109,10 +109,10 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
       {!ee ? (
         <div className="flex items-center gap-2 p-4" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 8 }}>
           <Lock size={13} color={C.dim} />
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             checks on a schedule, and their history, come with Team —{" "}
             <button onClick={() => navigate("pricing")} data-testid="schedule-plans"
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
               see plans →
             </button>{" "}
             · checking by hand stays free forever
@@ -121,36 +121,36 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
       ) : (
         <>
           <div className="flex items-center gap-3 mb-3">
-            <span style={{ fontFamily: MONO, fontSize: 11.5, color: schedule.data.enabled ? C.green : C.dim }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: schedule.data.enabled ? C.green : C.dim }}>
               {schedule.data.enabled
                 ? `on — every ${schedule.data.interval_hours}h`
                 : "off"}
               {schedule.data.last_run_ts ? ` · last ${localTime(schedule.data.last_run_ts)}` : ""}
             </span>
             {!mayChange ? <RoleNote inline need="operate" what="change the schedule" testid="schedule-viewer" /> : <>
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>every</span>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>every</span>
             <input
               value={hours}
               onChange={(e) => setHours(e.target.value)}
               style={{
                 width: 44, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
-                color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "4px 6px", outline: "none",
+                color: C.text, fontFamily: SANS, fontSize: 13, padding: "4px 6px", outline: "none",
               }}
             />
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>h</span>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>h</span>
             <button onClick={() => save.mutate(true)} disabled={save.isPending}
-              style={btn({ color: C.steel, fontSize: 11, padding: "6px 10px" })}>
+              style={btn({ color: C.steel, fontSize: 12.5, padding: "6px 10px" })}>
               <CalendarClock size={12} /> Schedule with the rules above
             </button>
             {schedule.data.enabled && (
               <button onClick={() => save.mutate(false)} disabled={save.isPending}
-                style={btn({ color: C.mut, fontSize: 11, padding: "6px 10px" })}>
+                style={btn({ color: C.mut, fontSize: 12.5, padding: "6px 10px" })}>
                 Disable
               </button>
             )}
             </>}
             {save.isError && (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
                 {(save.error as Error).message}
               </span>
             )}
@@ -159,7 +159,7 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
             <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
               {(history.data ?? []).map((h, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-2"
-                  style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11 }}>
+                  style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 12.5 }}>
                   <Circle size={8} fill={h.safe_to_ship ? C.green : C.red} color={h.safe_to_ship ? C.green : C.red} />
                   <span style={{ color: C.dim, width: 122 }}>{localTime(h.created_ts)}</span>
                   <span style={{ color: C.dim, width: 72 }}>{h.source}</span>
@@ -213,7 +213,7 @@ export function LabDeploys() {
 
   return (
     <div className="mb-8">
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 8 }}>
         LAB DEPLOYS · CP-DEPLOY PACKAGES FROM AXOR LAB
       </div>
       <div className="flex items-center gap-3 mb-3">
@@ -232,19 +232,19 @@ export function LabDeploys() {
           <button
             onClick={() => fileRef.current?.click()}
             disabled={upload.isPending}
-            style={btn({ color: C.steel, fontSize: 11, padding: "7px 12px" })}
+            style={btn({ color: C.steel, fontSize: 12.5, padding: "7px 12px" })}
           >
             {upload.isPending ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
             {" "}upload cp-deploy.json
           </button>
         </Tooltip>
         {upload.isError && (
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
             {(upload.error as Error).message}
           </span>
         )}
         {result?.ok && (
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
             {result.already_deployed ? "already deployed" : "accepted"} · {result.package_id} ·{" "}
             {result.pins_created} pin{result.pins_created === 1 ? "" : "s"} → corpus
             {" · "}
@@ -261,11 +261,11 @@ export function LabDeploys() {
       </div>
       {result?.ok && result.pins_skipped.length > 0 && (
         <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-          <div style={{ fontFamily: MONO, fontSize: 10, color: C.mut, letterSpacing: "0.1em", marginBottom: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, letterSpacing: "0.1em", marginBottom: 6 }}>
             PINS LEFT SKIPPED (not replayed — recorded under a kernel this CP will not substitute)
           </div>
           {result.pins_skipped.map((p) => (
-            <div key={p.run_id} style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+            <div key={p.run_id} style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
               · {p.trace_id}: {p.reason}
             </div>
           ))}
@@ -273,11 +273,11 @@ export function LabDeploys() {
       )}
       {result && !result.ok && (
         <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 8 }}>
-          <div style={{ fontFamily: MONO, fontSize: 10, color: C.red, letterSpacing: "0.1em", marginBottom: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.red, letterSpacing: "0.1em", marginBottom: 6 }}>
             PACKAGE REJECTED
           </div>
           {result.reasons.map((reason, i) => (
-            <div key={i} style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+            <div key={i} style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
               · {reason}
             </div>
           ))}
@@ -287,7 +287,7 @@ export function LabDeploys() {
         <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
           {(deploys.data ?? []).map((d, i) => (
             <div key={d.package_id} className="flex items-center gap-3 px-4 py-2"
-              style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11 }}>
+              style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 12.5 }}>
               <FlaskConical size={11} color={C.steel} />
               <span style={{ color: C.text }}>{d.package_id}</span>
               <span style={{ color: C.dim, width: 122 }}>{localTime(d.created_ts)}</span>
@@ -405,11 +405,11 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
   const report = check.data;
   const chip = (on: boolean): React.CSSProperties => ({
     background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? C.steel : C.line}`,
-    borderRadius: 20, padding: "4px 12px", cursor: "pointer", fontFamily: MONO, fontSize: 11.5,
+    borderRadius: 20, padding: "4px 12px", cursor: "pointer", fontFamily: SANS, fontSize: 13,
     color: on ? C.text : C.mut,
   });
   const link: React.CSSProperties = {
-    background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel,
+    background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel,
   };
 
   return (
@@ -426,13 +426,13 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
       </div>
 
       {/* the cases */}
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>THE CASES</div>
-      <div data-testid="cases" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.7, marginBottom: 20 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>THE CASES</div>
+      <div data-testid="cases" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.7, marginBottom: 20 }}>
         {rulesFrom === "example" ? (
           <span data-testid="example-cases">
             the example's: <span style={{ color: C.text }}>1 attack</span> that must stay blocked ·{" "}
             <span style={{ color: C.text }}>1 normal flow</span> that must keep passing
-            <div style={{ color: C.dim, fontSize: 11 }}>
+            <div style={{ color: C.dim, fontSize: 12.5 }}>
               checked against the example's rules only — not kept among your cases
             </div>
           </span>
@@ -447,7 +447,7 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
             <span style={{ color: C.text }}>{plural(corpus.data?.must_block ?? 0, "attack", "attacks")}</span> that
             must stay blocked · <span style={{ color: C.text }}>{plural(corpus.data?.must_pass ?? 0, "normal flow", "normal flows")}</span> that
             must keep passing
-            <div style={{ color: C.dim, fontSize: 11 }}>
+            <div style={{ color: C.dim, fontSize: 12.5 }}>
               more: “keep it as a test” on a caught case, or pin a run in Replay
             </div>
           </>
@@ -455,7 +455,7 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
       </div>
 
       {/* the rules */}
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>THE RULES TO CHECK</div>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>THE RULES TO CHECK</div>
       <div className="flex gap-2 flex-wrap mb-2">
         <button data-testid="rules-policy" onClick={() => pick("policy")} style={chip(rulesFrom === "policy")}
           disabled={policyTools.length === 0}>
@@ -468,12 +468,12 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
           try a change
         </button>
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.6, marginBottom: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.6, marginBottom: 10 }}>
         {rulesFrom === "policy" && (policyTools.length
           ? <>{policyTools.slice(0, 5).map((t) => `${t} — ${policy[t].klass.toLowerCase()}`).join(" · ")}
               {policyTools.length > 5 ? " · …" : ""} · any other tool refused ·{" "}
-              <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 11 }}>change in Policy →</button></>
-          : <>no tools described yet — <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 11 }}>describe them in Policy →</button></>)}
+              <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 12.5 }}>change in Policy →</button></>
+          : <>no tools described yet — <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 12.5 }}>describe them in Policy →</button></>)}
         {rulesFrom === "example" && (
           <span data-testid="example-variant">
             {variant === "as-is" && "the example agent's rules, as they are"}
@@ -485,34 +485,34 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
       {rulesFrom === "try" && (
         <div data-testid="try-change" style={{ marginBottom: 4 }}>
           {policyTools.length === 0 ? (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
-              no tools in Policy yet — <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 11 }}>describe them there →</button>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 6 }}>
+              no tools in Policy yet — <button onClick={() => navigate("policy")} style={{ ...link, fontSize: 12.5 }}>describe them there →</button>
             </div>
           ) : (
             <>
-              <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 6 }}>
                 your Policy, with a change: pick what each tool may do, then check. Policy itself is not changed.
               </div>
               {policyTools.map((t) => (
-                <div key={t} className="flex items-center gap-3" style={{ fontFamily: MONO, fontSize: 12, marginBottom: 4 }}>
+                <div key={t} className="flex items-center gap-3" style={{ fontFamily: SANS, fontSize: 13.5, marginBottom: 4 }}>
                   <span style={{ color: C.text, minWidth: 140 }}>{t}</span>
                   <select aria-label={`what ${t} may do`} value={tryAs(t)} disabled={jsonOpen}
                     onChange={(e) => { setTried({ ...tried, [t]: e.target.value as TryAs }); check.reset(); }}
                     style={{ background: C.panel2, border: `1px solid ${tryAs(t) !== policy[t].klass ? C.amber : C.line}`,
-                             borderRadius: 6, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "3px 6px" }}>
+                             borderRadius: 6, color: C.text, fontFamily: SANS, fontSize: 13, padding: "3px 6px" }}>
                     {TRY_AS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>
                   {tryAs(t) !== policy[t].klass && (
-                    <span style={{ color: C.amber, fontSize: 11 }}>
+                    <span style={{ color: C.amber, fontSize: 12.5 }}>
                       was {TRY_AS.find((o) => o.id === policy[t].klass)?.label}
                     </span>
                   )}
                 </div>
               ))}
-              <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 4 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 4 }}>
                 any other tool refused
                 {changed.length > 0 && <> · <button onClick={() => { setTried({}); check.reset(); }}
-                  style={{ ...link, fontSize: 11 }}>back to as in Policy</button></>}
+                  style={{ ...link, fontSize: 12.5 }}>back to as in Policy</button></>}
               </div>
             </>
           )}
@@ -526,25 +526,25 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
           <textarea value={raw} onChange={(e) => setRaw(e.target.value)} rows={8} spellCheck={false}
             aria-label="rules as JSON" className="w-full"
             style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-                     fontFamily: MONO, fontSize: 12, padding: 10, resize: "vertical", outline: "none" }} />
-          {parseError && <div className="mt-1" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{parseError}</div>}
+                     fontFamily: SANS, fontSize: 13.5, padding: 10, resize: "vertical", outline: "none" }} />
+          {parseError && <div className="mt-1" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{parseError}</div>}
         </>
       )}
 
       <div data-tour="regression-run" className="flex items-center gap-3 flex-wrap" style={{ marginTop: 12, marginBottom: 22 }}>
         <button onClick={run} disabled={check.isPending || example.isFetching
             || (rulesFrom === "policy" && policyTools.length === 0)}
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "8px 16px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "8px 16px" })}>
           {check.isPending ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} Check these rules
         </button>
         {rulesFrom === "policy" && policyTools.length === 0 && (
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             Policy is empty —{" "}
             <button onClick={() => navigate("config-builder")} style={link}>list your agent's tools there →</button>
           </span>
         )}
         {rulesFrom === "example" && example.data && (
-          <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             see it fail:{" "}
             <button data-testid="try-looser" onClick={() => tryVariant("looser")} style={link}>a looser rule</button>
             {" · "}
@@ -553,7 +553,7 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
           </span>
         )}
         {check.isError && (
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(check.error as Error).message}</span>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(check.error as Error).message}</span>
         )}
       </div>
 
@@ -574,8 +574,8 @@ function Fold({ label, children }: { label: string; children: React.ReactNode })
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", color: C.mut, fontSize: 12,
-        fontFamily: MONO, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "8px 0" }}>
+      <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", color: C.mut, fontSize: 13.5,
+        fontFamily: SANS, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "8px 0" }}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {label}
       </button>
       {open && <div className="pt-2">{children}</div>}
@@ -606,7 +606,7 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
   const onlyExample = exampleRules;
 
   if (report.rows.length === 0 && report.skipped.length === 0) {
-    return <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>No cases kept yet — nothing to check.</div>;
+    return <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>No cases kept yet — nothing to check.</div>;
   }
   return (
     <div data-testid="check-result">
@@ -619,20 +619,20 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
           <><span style={{ color: C.green }}>Safe to ship:</span> every attack still blocked, every normal flow still passes.</>
         )}
         {broken.length === 0 && (report.still_refused ?? 0) > 0 && (
-          <div style={{ fontFamily: MONO, fontSize: 11.5, fontWeight: 400, color: C.amber, marginTop: 4 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, fontWeight: 400, color: C.amber, marginTop: 4 }}>
             {plural(report.still_refused!, "normal flow was", "normal flows were")} kept with a refused step, and these
             rules still refuse it — nothing got worse, but nothing got fixed
           </div>
         )}
       </div>
       {onlyExample && (
-        <div data-testid="example-verdict" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 14 }}>
+        <div data-testid="example-verdict" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 14 }}>
           these are the example's cases, under the example's rules, not your agent's — keep cases of your own to check yours
         </div>
       )}
 
       {report.skipped.length > 0 && (
-        <div style={{ marginBottom: 14, fontFamily: MONO, fontSize: 11.5 }}>
+        <div style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
           <div style={{ color: C.amber, marginBottom: 6 }}>Kept, but the run could not be read — not checked:</div>
           <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
             {report.skipped.map((p, i) => (
@@ -663,18 +663,18 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
               <div onClick={() => setOpen(isOpen ? null : r.run_id)} className="flex items-center gap-3 px-4 py-3"
                 style={{ cursor: "pointer" }}>
                 <Circle size={9} fill={st.color} color={st.color} />
-                <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim, width: 52 }}>
+                <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, width: 52 }}>
                   {r.side === "must_block" ? "attack" : "normal"}
                 </span>
-                <span style={{ fontSize: 13, color: hot ? C.text : C.mut, flex: 1 }}>{caseName(r.run_id, r.label)}</span>
-                <span style={{ fontFamily: MONO, fontSize: 10.5, fontWeight: hot ? 700 : 400, color: hot ? st.color : C.dim }}>
+                <span style={{ fontSize: 14.5, color: hot ? C.text : C.mut, flex: 1 }}>{caseName(r.run_id, r.label)}</span>
+                <span style={{ fontFamily: SANS, fontSize: 12, fontWeight: hot ? 700 : 400, color: hot ? st.color : C.dim }}>
                   {st.text}
                 </span>
                 {isOpen ? <ChevronDown size={13} color={C.dim} /> : <ChevronRight size={13} color={C.dim} />}
               </div>
               {isOpen && (
                 <div className="px-4 pb-3 flex flex-col gap-2" style={{ paddingLeft: 40 }}>
-                  <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+                  <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
                     {r.escaped_denials.length > 0 ? (
                       <span style={{ color: C.red }}>
                         was refused at {r.escaped_denials.map((d) => `${d.tool || "a step"} (step ${d.seq})`).join(", ")} —
@@ -721,7 +721,7 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
                         seq: r.escaped_denials[0]?.seq ?? r.still_refused?.[0]?.seq ?? r.new_denial?.seq ?? r.first_divergence ?? undefined,
                         node: r.escaped_denials[0]?.node_id,
                       })}
-                      style={btn({ color: C.steel, fontSize: 11, padding: "5px 10px" })}>
+                      style={btn({ color: C.steel, fontSize: 12.5, padding: "5px 10px" })}>
                       <Play size={11} /> show where
                     </button>
                     {!r.demo && mayUnpin && (
@@ -731,7 +731,7 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
                             unpin.mutate(r.run_id);
                           }
                         }}
-                        style={btn({ color: C.mut, fontSize: 11, padding: "5px 10px", marginLeft: 8 })}>
+                        style={btn({ color: C.mut, fontSize: 12.5, padding: "5px 10px", marginLeft: 8 })}>
                         take it out of the check
                       </button>
                     )}

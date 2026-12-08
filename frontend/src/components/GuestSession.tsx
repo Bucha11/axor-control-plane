@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { claimGuests, guestRetryAfter, sessionSettled, tabSignedOut } from "../api";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
 import { goSignIn } from "./SignIn";
 import { track } from "../funnel";
@@ -134,29 +134,29 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
     <>
       {sessionEnded && (
         <div data-testid="session-ended" style={{
-          maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.amber,
+          maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}</span>
           <button onClick={() => goSignIn()}
-            style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in</button>
+            style={btn({ fontSize: 12, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in</button>
           <button onClick={() => useApp.getState().setSessionEnded(false)}
-            style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.mut })}>ok</button>
+            style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>ok</button>
         </div>
       )}
       {signedOut && !apiToken && !sessionEnded && busyFor === 0 && !invite && (
         <div data-testid="tab-signed-out" style={{
-          maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.amber,
+          maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>this tab is signed out — sign in to see your workspace (each tab signs in on its own)</span>
           <button onClick={() => goSignIn()}
-            style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in here</button>
+            style={btn({ fontSize: 12, padding: "2px 8px", color: C.steel, borderColor: C.steel })}>sign in here</button>
         </div>
       )}
       {busyFor > 0 && !apiToken && !invite && (
         <div data-testid="guest-busy" style={{
-          maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.amber,
+          maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
           border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px", lineHeight: 1.6 }}>
           Too many new visitors from your network right now — the examples open in about{" "}
           {busyFor < 60 ? `${busyFor} s` : "a minute"}, by themselves. Or sign up: an account is not limited.
@@ -164,11 +164,11 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       )}
       {moved && (
         <div data-testid="guest-claimed" style={{
-          maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.green,
+          maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.green,
           border: `1px solid ${C.green}`, borderRadius: 8, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center" }}>
           <span style={{ flex: 1 }}>moved into your account: {moved}</span>
-          <button onClick={() => setMoved(null)} style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.mut })}>ok</button>
+          <button onClick={() => setMoved(null)} style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>ok</button>
         </div>
       )}
       {ask && (
@@ -188,9 +188,9 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
                          lineHeight: 1, padding: "0 2px" }}>×</button>
             </div>
             {askText.why && (
-              <div style={{ fontSize: 13, color: C.text, lineHeight: 1.5, marginBottom: 8 }}>{askText.why}</div>
+              <div style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginBottom: 8 }}>{askText.why}</div>
             )}
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
               Free, one minute. Everything you did as a guest — runs, agents, incidents —
               moves into the new workspace.
             </div>

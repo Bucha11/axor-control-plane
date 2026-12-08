@@ -11,7 +11,7 @@ import { LAB_SHIPPED } from "../flags";
 import { api, ApiError, EvidenceCaseDto } from "../api";
 import CausalSubgraph from "./CausalSubgraph";
 import { navigate } from "../router";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import Tooltip from "./Tooltip";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
@@ -163,25 +163,25 @@ export default function EvidenceCase({
   return (
     <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
       <div className="p-4" style={{ borderBottom: `1px solid ${C.line}` }}>
-        <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT HAPPENED
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, overflowWrap: "anywhere" }}>{render(c.observed_reality)}</div>
+        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, overflowWrap: "anywhere" }}>{render(c.observed_reality)}</div>
       </div>
       <div className="p-4">
-        <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
+        <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT THE AGENT SAID
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, overflowWrap: "anywhere" }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
+        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, overflowWrap: "anywhere" }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
         {said && (
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 4 }}>read as: {render(c.agent_claim)}</div>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 4 }}>read as: {render(c.agent_claim)}</div>
         )}
       </div>
       <div
         className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
         style={{ background: "rgba(229,72,77,0.06)", borderTop: `1px solid ${C.line}` }}
       >
-        <span style={{ fontFamily: MONO, fontSize: 11, color: C.red, fontWeight: 700 }}>
+        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, fontWeight: 700 }}>
           {(c.deviation ?? "no deviation").toUpperCase().replaceAll("_", " ")} · {c.verdict_source} ·
           confidence {c.confidence}
         </span>
@@ -247,18 +247,18 @@ export default function EvidenceCase({
       </div>
       {labExport.isError && (
         <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
             lab export failed: {(labExport.error as Error).message}
           </span>
         </div>
       )}
       {labReasons && (
         <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-          <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
             NOT CONVERTIBLE TO A LAB INCIDENT
           </div>
           {labReasons.map((reason, i) => (
-            <div key={i} style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+            <div key={i} style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
               · {reason}
             </div>
           ))}
@@ -268,12 +268,12 @@ export default function EvidenceCase({
           Renders nothing for size-1 — the receipt above IS the v0.13 case. */}
       {c.anchor && <CausalSubgraph runId={runId} anchor={c.anchor} />}
       {exportError && (
-        <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 10.5, color: C.red }}>
+        <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12, color: C.red }}>
           {exportError}
         </div>
       )}
       {(share.isError || revoked.isError) && (
-        <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 10.5,
+        <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12,
                                            color: needsAccount(share.error) ? C.mut : C.red }}>
           {share.isError
             ? needsAccount(share.error)
@@ -285,18 +285,18 @@ export default function EvidenceCase({
       {active.filter((l) => l.token !== shareToken).map((l) => (
         <div key={l.token} data-testid="share-link" className="px-4 py-2 flex items-center gap-2"
           style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
+          <span style={{ fontFamily: MONO, fontSize: 12, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
             shared {localTime(l.created_ts)} · still opens · {window.location.origin}{l.url}
           </span>
           <button onClick={() => revoked.mutate(l.token)} disabled={revoked.isPending}
-            style={{ ...action(C.mut), fontSize: 10 }}>
+            style={{ ...action(C.mut), fontSize: 12 }}>
             revoke
           </button>
         </div>
       ))}
       {shareUrl && (
         <div className="px-4 py-2 flex items-center gap-2" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
+          <span style={{ fontFamily: MONO, fontSize: 12, color: C.dim, minWidth: 0, overflowWrap: "anywhere" }}>
             {shareGone ? "revoked · this link no longer opens" : "revocable permalink"}
             {" · observations only, no raw bodies · "}{shareUrl}
           </span>
@@ -304,7 +304,7 @@ export default function EvidenceCase({
             <button
               onClick={() => revoked.mutate(shareToken)}
               disabled={revoked.isPending}
-              style={{ ...action(C.mut), fontSize: 10 }}
+              style={{ ...action(C.mut), fontSize: 12 }}
             >
               revoke
             </button>
@@ -324,8 +324,8 @@ function action(color: string): React.CSSProperties {
     border: `1px solid ${C.line}`,
     borderRadius: 5,
     color,
-    fontFamily: MONO,
-    fontSize: 11,
+    fontFamily: SANS,
+    fontSize: 12.5,
     padding: "5px 10px",
     cursor: "pointer",
     // a narrow screen wraps whole buttons, never a label inside one (QA-091)

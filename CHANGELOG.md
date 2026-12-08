@@ -10,6 +10,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Changed
 
 - **A calmer look, step 1: colours, type and buttons.** A new palette (a darker, neutral background; text at #E8EAF0; one accent; amber for "waits for you", red for "stopped", green for "running"), Inter for words — bundled with the app (`@fontsource-variable/inter`), so an offline install has it — and buttons with 10–12 px corners. `theme.ts` gains `SANS`, the type scale `T` and `btnPrimary` / `btnSecondary`. The mark keeps its old icon; the wordmark is set in Inter.
+- **Step 2: words in Inter, code in monospace, nothing tiny.** Labels, notes, buttons and lists across the console are set in Inter; commands, paths, diffs, branches, tool calls and answers stay monospace. Every size went up a step (9–10.5 → 12, 11 → 12.5, 11.5 → 13, 12 → 13.5, 12.5 → 14, 13 → 14.5): nothing a person reads is under 12 px.
+- **The Inbox's answer says what waits and what is only to look at.** `GET /v1/inbox` adds `waiting` (asks, held messages, pair requests, keys, handoffs, trees — someone is stopped until a person answers) and `to_look` (new incidents and rules to offer — the work went on); `total` stays their sum for older consoles.
 
 ## 0.7.36 — 2026-12-08
 

@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { RemoteInnerCommand, RemotePrompt, RemotePromptOption } from "../api";
 import { answers, onRemoteFrame, type SentCommand, usePrompt } from "../remoteStore";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
 
@@ -29,7 +29,7 @@ function tone(p: RemotePrompt, o: RemotePromptOption): "primary" | "danger" | "p
 function optionStyle(t: "primary" | "danger" | "plain", busy: boolean): React.CSSProperties {
   const color = t === "primary" ? C.text : t === "danger" ? C.red : C.text;
   return btn({
-    width: "100%", justifyContent: "flex-start", textAlign: "left", padding: "9px 11px", fontSize: 12.5,
+    width: "100%", justifyContent: "flex-start", textAlign: "left", padding: "9px 11px", fontSize: 14,
     color, lineHeight: 1.35, whiteSpace: "normal", overflowWrap: "anywhere", opacity: busy ? 0.5 : 1,
     borderColor: t === "primary" ? C.steel : t === "danger" ? "rgba(229,72,77,0.5)" : C.line,
     background: t === "primary" ? "rgba(127,168,204,0.16)" : "none",
@@ -65,7 +65,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
 
   if (!prompt) {
     return answered ? (
-      <div data-testid="prompt-answered" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, padding: "6px 2px" }}>
+      <div data-testid="prompt-answered" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "6px 2px" }}>
         answered: {answered.words}
       </div>
     ) : null;
@@ -90,22 +90,22 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
     <div data-testid="prompt-card" role="group" aria-label={prompt.title || KIND[prompt.kind]}
       style={{ border: `1px solid ${prompt.kind === "permission" ? "rgba(229,72,77,0.45)" : "rgba(242,163,60,0.45)"}`,
         borderRadius: 8, background: C.panel, padding: 10, marginTop: 8 }}>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: prompt.kind === "permission" ? C.red : C.amber,
+      <div style={{ fontFamily: SANS, fontSize: 12, color: prompt.kind === "permission" ? C.red : C.amber,
         letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>
         {KIND[prompt.kind]}{prompt.tool ? ` · ${prompt.tool}` : ""}
       </div>
       {prompt.title && (
-        <div data-testid="prompt-title" style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700,
+        <div data-testid="prompt-title" style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700,
           overflowWrap: "anywhere", marginBottom: 6 }}>{prompt.title}</div>
       )}
       {prompt.detail && (
         <pre data-testid="prompt-detail" className="axor-scroll"
-          style={{ fontFamily: MONO, fontSize: 12, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
+          style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
             borderRadius: 6, padding: 8, margin: "0 0 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
             maxHeight: "40vh", overflowY: "auto" }}>{prompt.detail}</pre>
       )}
       {prompt.multi && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 6 }}>
           each tap ticks or unticks one; finish with the keys below (Tab, Enter)
         </div>
       )}
@@ -122,7 +122,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
                 {o.checked !== undefined && <span aria-hidden style={{ flexShrink: 0 }}>{o.checked ? "☑" : "☐"}</span>}
                 <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                   <span>{o.label}</span>
-                  {o.more && <span style={{ fontSize: 11, color: C.mut, marginTop: 2 }}>{o.more}</span>}
+                  {o.more && <span style={{ fontSize: 12.5, color: C.mut, marginTop: 2 }}>{o.more}</span>}
                 </span>
               </button>
               {typing === o.key && (
@@ -131,7 +131,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
                     onChange={(e) => setText(e.target.value)}
                     placeholder={prompt.kind === "question" ? "your answer" : "what to do instead"}
                     style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                      fontFamily: MONO, fontSize: 12.5, padding: "7px 9px", resize: "vertical", minWidth: 0 }} />
+                      fontFamily: SANS, fontSize: 14, padding: "7px 9px", resize: "vertical", minWidth: 0 }} />
                   <button data-testid="prompt-text-send" disabled={!!busy} onClick={() => void pick(o, text)}
                     style={btn({ color: C.text, borderColor: C.steel, padding: "8px 12px" })}>Send</button>
                 </div>
@@ -141,17 +141,17 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
         })}
       </div>
       {!canAnswer && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>
           this device may watch, not answer
         </div>
       )}
       {error && (
-        <div role="alert" data-testid="prompt-error" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginTop: 6 }}>
+        <div role="alert" data-testid="prompt-error" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 6 }}>
           {error}
         </div>
       )}
       {done && (
-        <div data-testid="prompt-answered" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginTop: 6 }}>
+        <div data-testid="prompt-answered" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 6 }}>
           answered: {answered?.words}
         </div>
       )}

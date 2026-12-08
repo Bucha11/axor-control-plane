@@ -12,18 +12,18 @@ import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, MemoryChange, MemoryItem, MemoryRepo } from "../api";
 import { navigate } from "../router";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { HowItWorks } from "../components/MachineCommand";
 import { useWorkStarted } from "../workStarted";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
 
 const label: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
+  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
 const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 };
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
 };
 // what the plane takes of a note (memory_api.NOTE_MAX)
 const NOTE_MAX = 400;
@@ -69,11 +69,11 @@ export default function TeamMemory() {
           ? <>What your agents learned in each repo, given to your agents at the start of their next session —
               up to 3 developers on the free plan; past that, every developer's agents share it on the Coding plan.{" "}
               <button onClick={() => navigate("pricing?for=coding")} style={{ background: "none", border: "none",
-                padding: 0, cursor: "pointer", color: C.steel, fontSize: 13 }}>plans →</button></>
+                padding: 0, cursor: "pointer", color: C.steel, fontSize: 14.5 }}>plans →</button></>
           : "What your agents learned in each repo, given to every agent next session."}
         <HowItWorks>
           <li>Only commands that actually passed — never what an agent claims it learned.</li>
-          <li>Never handed on: commands from a web page, ones that send, delete or touch secrets, and ones that fake a green check (<code style={{ fontFamily: MONO, fontSize: 12 }}>jest -u</code>, <code style={{ fontFamily: MONO, fontSize: 12 }}>|| true</code>).</li>
+          <li>Never handed on: commands from a web page, ones that send, delete or touch secrets, and ones that fake a green check (<code style={{ fontFamily: MONO, fontSize: 13.5 }}>jest -u</code>, <code style={{ fontFamily: MONO, fontSize: 13.5 }}>|| true</code>).</li>
         </HowItWorks>
       </div>
 
@@ -81,7 +81,7 @@ export default function TeamMemory() {
         <div className="flex gap-2 flex-wrap mb-5" role="tablist">
           {repos.map((r) => (
             <button key={r.repo} onClick={() => setPick(r.repo)} role="tab" aria-selected={r === repo}
-              style={btn({ color: r === repo ? C.text : C.dim, borderColor: r === repo ? C.steel : C.line, fontSize: 11 })}>
+              style={btn({ color: r === repo ? C.text : C.dim, borderColor: r === repo ? C.steel : C.line, fontSize: 12.5 })}>
               {r.label}{r.repo === EXAMPLE_REPO ? " · example" : ""}
             </button>
           ))}
@@ -90,21 +90,21 @@ export default function TeamMemory() {
 
       {repo ? <RepoMemory repo={repo} freshDays={freshDays} solo={solo} /> : q.isError
         ? <ReadFailed what="the team memory" error={q.error} retry={() => void q.refetch()} /> : !q.isLoading && (
-        <div data-testid="memory-empty" style={{ ...panel, padding: 16, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="memory-empty" style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>
           Nothing yet. It fills in as coding sessions with the axor hooks run checks in a repository.
-          {!started && <>{" "}<button onClick={() => example.mutate()} data-testid="memory-example" style={{ ...link, fontSize: 13 }}>
+          {!started && <>{" "}<button onClick={() => example.mutate()} data-testid="memory-example" style={{ ...link, fontSize: 14.5 }}>
             {example.isPending ? "loading…" : "see an example →"}
           </button></>}
         </div>
       )}
       {!started && repo && !repos.some((r) => r.label === "acme/api" && r.items.length) && (
-        <div className="mt-6" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+        <div className="mt-6" style={{ fontFamily: SANS, fontSize: 13 }}>
           <button onClick={() => example.mutate()} data-testid="memory-example" style={link}>
             {example.isPending ? "loading…" : "see an example →"}
           </button>
         </div>
       )}
-      <div className="mt-6" style={{ fontSize: 12, color: C.dim, lineHeight: 1.6 }}>
+      <div className="mt-6" style={{ fontSize: 13.5, color: C.dim, lineHeight: 1.6 }}>
         Agents get it when a session starts.
       </div>
     </div>
@@ -137,7 +137,7 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
   return (
     <>
       {example && (
-        <div data-testid="memory-is-example" className="mb-4" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber }}>
+        <div data-testid="memory-is-example" className="mb-4" style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
           example · made-up sessions and a note, not your team's — to look at, not to change
         </div>
       )}
@@ -146,11 +146,11 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
           <div style={{ fontSize: 15, fontWeight: 650, color: C.amber, marginBottom: 4 }}>
             Team memory comes with the Coding plan
           </div>
-          <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>
             It is for a team: what one developer's agent learns, every developer's agent gets. On the free
             plan agents get nothing from it; what it learns is kept — on Coding (or Team and up) every agent
             gets it from its next session.{" "}
-            <button onClick={() => navigate("pricing")} style={{ ...link, fontSize: 12 }}>see plans →</button>
+            <button onClick={() => navigate("pricing")} style={{ ...link, fontSize: 13.5 }}>see plans →</button>
           </div>
         </section>
       )}
@@ -158,13 +158,13 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
       <section className="mb-8" data-testid="memory-preview">
         <div style={label}>{repo.given ? "WHAT YOUR AGENTS GET AT SESSION START" : "WHAT AGENTS WOULD GET ON THE CODING PLAN"} · {repo.label}</div>
         {repo.preview ? (
-          <pre style={{ ...panel, padding: "12px 14px", margin: 0, fontFamily: MONO, fontSize: 11.5, color: C.text,
+          <pre style={{ ...panel, padding: "12px 14px", margin: 0, fontFamily: MONO, fontSize: 13, color: C.text,
                         whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{repo.preview}</pre>
         ) : (
-          <div style={{ ...panel, padding: 14, fontSize: 13, color: C.mut }}>Nothing on yet — agents get nothing from memory here.</div>
+          <div style={{ ...panel, padding: 14, fontSize: 14.5, color: C.mut }}>Nothing on yet — agents get nothing from memory here.</div>
         )}
         {repo.given && (
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
             given to {repo.sessions_given} session{repo.sessions_given === 1 ? "" : "s"} so far · exactly this text, nothing else
           </div>
         )}
@@ -179,7 +179,7 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
               {g.status === "on" && !repo.given ? "ON — GIVEN TO AGENTS ON THE CODING PLAN" : g.title}
             </div>
             {/* the example's items are read, never changed: no "turn it on now" */}
-            {g.words && <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
+            {g.words && <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
               {example ? g.words.replace(/ — or turn it on now\.$/, ".") : g.words}</div>}
             <div style={panel}>
               {items.map((i, n) => (
@@ -198,10 +198,10 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
         <div style={label}>ROTATION</div>
         {/* one sentence that flows around its select: as flex items the words
             after it fell to their own line (QA-106) */}
-        <div data-testid="memory-fresh-sentence" style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.9 }}>
+        <div data-testid="memory-fresh-sentence" style={{ fontSize: 14, color: C.mut, lineHeight: 1.9 }}>
           A fact nobody's agent confirmed for{" "}
           <select value={freshDays} onChange={(e) => fresh.mutate(Number(e.target.value))} aria-label="freshness window"
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "2px 6px", verticalAlign: "middle" }}>
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "2px 6px", verticalAlign: "middle" }}>
             {[7, 14, 30, 60, 90].map((d) => <option key={d} value={d}>{d} days</option>)}
           </select>{" "}
           is no longer given. Suggestions nobody confirmed are dropped after 14 days; people's notes ask "still true?" after 90.
@@ -210,7 +210,7 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
 
       <section className="mb-4" data-testid="memory-note">
         <div style={label}>ADD A NOTE</div>
-        <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
+        <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
           Something every agent should know in {repo.label}. It reaches every agent here at its next session, as your words — keep it to a line.
         </div>
         <div className="flex gap-2 items-center flex-wrap">
@@ -218,16 +218,16 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
             onKeyDown={(e) => e.key === "Enter" && note.trim() && addOnce()}
             placeholder="e.g. run migrations with --dry-run first" aria-label="note for every agent"
             style={{ flex: 1, minWidth: 260, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
-                     color: C.text, fontSize: 13, padding: "7px 10px", outline: "none" }} />
+                     color: C.text, fontSize: 14.5, padding: "7px 10px", outline: "none" }} />
           <button onClick={() => addOnce()} disabled={!note.trim() || add.isPending}
-            style={btn({ color: note.trim() ? C.text : C.dim, fontSize: 11 })}>add the note</button>
+            style={btn({ color: note.trim() ? C.text : C.dim, fontSize: 12.5 })}>add the note</button>
         </div>
         {note.length >= NOTE_MAX && (
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>
             a note is at most {NOTE_MAX} characters — it goes into every agent's context
           </div>
         )}
-        {add.error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6 }}>{(add.error as Error).message}</div>}
+        {add.error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>{(add.error as Error).message}</div>}
       </section>
       </>}
     </>
@@ -260,23 +260,23 @@ function Item({ item, first, onSet, busy, overLimit }: {
         </span>
         {onSet && ["suggested", "off", "stale", "dormant", "replaced"].includes(item.status) && (
           <button onClick={() => onSet("on")} disabled={busy} data-testid={`memory-on-${item.id}`}
-            style={btn({ color: C.green, borderColor: C.green, fontSize: 10.5, padding: "3px 10px" })}>
+            style={btn({ color: C.green, borderColor: C.green, fontSize: 12, padding: "3px 10px" })}>
             {item.status === "suggested" || item.status === "off" ? "turn on for the team"
               : item.status === "dormant" ? "still true — vouch for it" : "turn back on"}
           </button>
         )}
         {onSet && item.status === "on" && noteAge >= 90 && (
           <button onClick={() => onSet("on")} disabled={busy} data-testid={`memory-vouch-${item.id}`}
-            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 10.5, padding: "3px 10px" })}>
+            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 12, padding: "3px 10px" })}>
             still true
           </button>
         )}
         {onSet && item.status === "on" && (
           <button onClick={() => onSet("off")} disabled={busy} data-testid={`memory-off-${item.id}`}
-            style={btn({ fontSize: 10.5, padding: "3px 10px" })}>turn off</button>
+            style={btn({ fontSize: 12, padding: "3px 10px" })}>turn off</button>
         )}
       </div>
-      <div className="flex gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 5, lineHeight: 1.6 }}>
+      <div className="flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 5, lineHeight: 1.6 }}>
         <span>{how}</span>
         {item.status === "kept_out" && <span data-testid="memory-reason" style={{ color: C.amber }}>kept out: {d.reason}</span>}
         {overLimit && <span data-testid="memory-over-limit" style={{ color: C.amber }}>not given: over the 1500-character limit</span>}
@@ -288,7 +288,7 @@ function Item({ item, first, onSet, busy, overLimit }: {
         {d.given > 0 && <span>given to agents {d.given}×</span>}
         {ev && (
           <button onClick={() => navigate(`explain/${ev.run_id}`, { seq: ev.seq, node: ev.node_id })}
-            style={{ ...link, fontSize: 10.5 }}>see where it {item.status === "kept_out" ? "ran" : "passed"} →</button>
+            style={{ ...link, fontSize: 12 }}>see where it {item.status === "kept_out" ? "ran" : "passed"} →</button>
         )}
       </div>
     </div>
@@ -304,20 +304,20 @@ function Drift({ change, onOff }: { change: MemoryChange; onOff?: (id: number) =
       <div style={{ fontSize: 15, fontWeight: 650, color: C.red, marginBottom: 4 }}>
         Agents did worse after the team memory changed — {day(change.ts)}
       </div>
-      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
+      <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
         Sessions that went wrong (their first check failed, or the agent said the checks passed when they
         failed): {c.before.bad} of {c.before.sessions} before, {c.after.bad} of {c.after.sessions} after
         {c.p != null ? ` (p ${c.p < 0.001 ? "<0.001" : c.p.toPrecision(2)})` : ""}. A sign, not a proof — check it in a sandbox.
       </div>
       {change.added.map((a) => (
         <div key={a.id} className="flex items-center gap-3 flex-wrap" style={{ padding: "3px 0" }}>
-          <span style={{ fontSize: 13, color: C.text, flex: 1 }}>added: <MemoryText text={a.text} /></span>
+          <span style={{ fontSize: 14.5, color: C.text, flex: 1 }}>added: <MemoryText text={a.text} /></span>
           {onOff && <button onClick={() => onOff(a.id)} data-testid={`memory-drift-off-${a.id}`}
-            style={btn({ fontSize: 10.5, padding: "3px 10px" })}>turn off</button>}
+            style={btn({ fontSize: 12, padding: "3px 10px" })}>turn off</button>}
         </div>
       ))}
       {change.removed.map((r) => (
-        <div key={r.id} style={{ fontSize: 13, color: C.mut, padding: "3px 0" }}>removed ({r.why}): <MemoryText text={r.text} /></div>
+        <div key={r.id} style={{ fontSize: 14.5, color: C.mut, padding: "3px 0" }}>removed ({r.why}): <MemoryText text={r.text} /></div>
       ))}
       <button onClick={() => navigate("health")} style={{ ...link, marginTop: 8 }}>check it in a sandbox — context health →</button>
     </section>
@@ -338,8 +338,8 @@ function Changes({ changes }: { changes: MemoryChange[] }) {
         {changes.map((ch, n) => {
           const v = ch.compare ? VERDICT_WORDS[ch.compare.verdict] : null;
           return (
-            <div key={ch.id} className="px-4 py-2" style={{ borderTop: n ? `1px solid ${C.line}` : "none", fontSize: 12.5 }}>
-              <div className="flex gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+            <div key={ch.id} className="px-4 py-2" style={{ borderTop: n ? `1px solid ${C.line}` : "none", fontSize: 14 }}>
+              <div className="flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                 <span>{day(ch.ts)}</span>
                 {!ch.version && <span>nothing given</span>}
                 {v && <span style={{ color: v[1] }}>{v[0]}
@@ -347,8 +347,8 @@ function Changes({ changes }: { changes: MemoryChange[] }) {
                     ? ` · went wrong ${ch.compare.before.bad}/${ch.compare.before.sessions} → ${ch.compare.after.bad}/${ch.compare.after.sessions}`
                     : ch.compare ? ` · ${ch.compare.before.sessions} before, ${ch.compare.after.sessions} after` : ""}</span>}
               </div>
-              {ch.added.map((a) => <div key={`a${a.id}`} style={{ color: C.text }}>+ <MemoryText text={a.text} /> <span style={{ color: C.dim, fontSize: 11 }}>· {a.why}</span></div>)}
-              {ch.removed.map((r) => <div key={`r${r.id}`} style={{ color: C.mut }}>− <MemoryText text={r.text} /> <span style={{ color: C.dim, fontSize: 11 }}>· {r.why}{r.replaced_by ? ` by ${r.replaced_by}` : ""}</span></div>)}
+              {ch.added.map((a) => <div key={`a${a.id}`} style={{ color: C.text }}>+ <MemoryText text={a.text} /> <span style={{ color: C.dim, fontSize: 12.5 }}>· {a.why}</span></div>)}
+              {ch.removed.map((r) => <div key={`r${r.id}`} style={{ color: C.mut }}>− <MemoryText text={r.text} /> <span style={{ color: C.dim, fontSize: 12.5 }}>· {r.why}{r.replaced_by ? ` by ${r.replaced_by}` : ""}</span></div>)}
             </div>
           );
         })}
@@ -363,7 +363,7 @@ function MemoryText({ text }: { text: string }) {
   return (
     <>
       {parts.map((p, i) => p.startsWith("`") && p.endsWith("`")
-        ? <code key={i} style={{ fontFamily: MONO, fontSize: 12.5, background: "rgba(127,168,204,0.08)", padding: "0 4px", borderRadius: 3 }}>{p.slice(1, -1)}</code>
+        ? <code key={i} style={{ fontFamily: MONO, fontSize: 14, background: "rgba(127,168,204,0.08)", padding: "0 4px", borderRadius: 3 }}>{p.slice(1, -1)}</code>
         : <span key={i}>{p}</span>)}
     </>
   );

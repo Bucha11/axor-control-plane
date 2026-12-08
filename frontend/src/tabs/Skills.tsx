@@ -15,7 +15,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
 import { api, ApiError, SkillReport } from "../api";
 import { navigate } from "../router";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { ByHand, HowItWorks, MachineCommand } from "../components/MachineCommand";
 import SkillList from "../components/SkillList";
 import { DryRun } from "../components/DryRun";
@@ -96,11 +96,11 @@ async function readPicked(list: FileList | null): Promise<{ path: string; conten
 }
 
 const label: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
+  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
 const link: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-  fontSize: 11.5, color: C.steel,
+  fontSize: 13, color: C.steel,
 };
 
 export default function Skills() {
@@ -132,7 +132,7 @@ export default function Skills() {
       {!phone && <CheckSkill />}
       <DryRuns open={openRun} setOpen={setOpenRun} />
       {!started && (
-        <div data-testid="skills-examples" className="mt-4" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        <div data-testid="skills-examples" className="mt-4" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           see an example:{" "}
           <button onClick={() => seedTeam.mutate()} data-testid="team-skill-example" style={link}>
             {seedTeam.isPending ? "loading…" : "a team skill"}</button>
@@ -146,7 +146,7 @@ export default function Skills() {
           "axor-wrap skill share ./.claude/skills/my-skill",
         ].join("\n")} />
       </ByHand>}
-      <div data-testid="skills-to-evals" className="mt-6" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      <div data-testid="skills-to-evals" className="mt-6" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         does it actually help?{" "}
         <button onClick={() => navigate("skill-evals")} style={link}>Skill evals →</button>
       </div>
@@ -185,17 +185,17 @@ function CheckSkill() {
         onChange={(e) => { void run(e.target.files); e.target.value = ""; }} />
       {!mayCheck ? <RoleNote need="ingest" what="check a skill here" testid="skill-check-viewer" /> : <div className="flex gap-3 flex-wrap items-center">
         <button onClick={() => folder.current?.click()} data-testid="skill-pick"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "8px 14px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "8px 14px" })}>
           {check.isPending ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />} Check one before installing
         </button>
         <button onClick={() => files.current?.click()} style={link}>or pick its files</button>
         {!started && <>
-        <span style={{ color: C.dim, fontFamily: MONO, fontSize: 11.5 }}>·</span>
+        <span style={{ color: C.dim, fontFamily: SANS, fontSize: 13 }}>·</span>
         <button onClick={() => check.mutate(EXAMPLE_SKILL)} data-testid="skill-example" style={link}>
           check an example skill
         </button></>}
       </div>}
-      {err && <div className="mt-3" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber }}>{err}</div>}
+      {err && <div className="mt-3" style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>{err}</div>}
       {check.data && <CheckReport report={check.data} />}
     </section>
   );
@@ -246,14 +246,14 @@ function CheckReport({ report }: { report: SkillReport }) {
               : "Nothing here asks for anything dangerous."}
         {report.name && danger > 0 && (
           off.isSuccess
-            ? <span style={{ fontFamily: MONO, fontSize: 11, color: C.green }}> · turned off — no agent here can use it</span>
+            ? <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}> · turned off — no agent here can use it</span>
             : <> <button data-testid="skill-turn-off" onClick={() => off.mutate()} disabled={off.isPending}
-                style={btn({ color: C.text, borderColor: C.line, fontSize: 10.5, padding: "2px 10px", marginLeft: 6 })}>
+                style={btn({ color: C.text, borderColor: C.line, fontSize: 12, padding: "2px 10px", marginLeft: 6 })}>
                 {off.isPending ? "…" : `turn ${report.name} off`}
               </button></>
         )}
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 12, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 12, lineHeight: 1.6 }}>
         <span style={{ color: C.green }}>refused</span> — Axor stops it every time · the rest runs if the agent follows the skill
       </div>
       <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
@@ -263,25 +263,25 @@ function CheckReport({ report }: { report: SkillReport }) {
             <div className="flex items-center gap-2 flex-wrap">
               <Circle size={8} fill={SEV[f.severity].color} color={SEV[f.severity].color} />
               <span style={{ fontSize: 13.5, color: f.severity === "info" ? C.mut : C.text }}>{f.what}</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{f.where}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>{f.where}</span>
             </div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, margin: "4px 0 2px 16px",
+            <div style={{ fontFamily: MONO, fontSize: 13, color: C.mut, margin: "4px 0 2px 16px",
               overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.snippet}</div>
-            <div style={{ fontFamily: MONO, fontSize: 10.5,
+            <div style={{ fontFamily: SANS, fontSize: 12,
               color: isRefused(f) || f.kind === "follows_web" ? C.green
                 : f.axor.startsWith("Inside a script") ? C.amber : C.dim,
               marginLeft: 16 }}>{f.axor}</div>
           </div>
         ))}
         {report.findings.length === 0 && (
-          <div className="px-4 py-3" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          <div className="px-4 py-3" style={{ fontFamily: MONO, fontSize: 13, color: C.mut }}>
             it asks for no commands, fetches or writes
           </div>
         )}
       </div>
-      <div className="mt-2 flex gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11 }}>
+      <div className="mt-2 flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
         {report.summary.info > 0 && (
-          <button onClick={() => setMore(!more)} style={{ ...link, fontSize: 11 }}>
+          <button onClick={() => setMore(!more)} style={{ ...link, fontSize: 12.5 }}>
             {more ? "hide" : "show"} the {report.summary.info} other command{report.summary.info === 1 ? "" : "s"} it runs
           </button>
         )}
@@ -334,13 +334,13 @@ function DryRuns({ open, setOpen }: { open: string | null; setOpen: (node: strin
                 style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
                 {isOpen ? <ChevronDown size={13} color={C.dim} /> : <ChevronRight size={13} color={C.dim} />}
                 <span style={{ fontSize: 13.5, color: C.text }}>{t.skill}</span>
-                <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>{t.agent}</span>
+                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{t.agent}</span>
                 {n.node_id === EXAMPLE_TRY && (
-                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber }}>example · not a run of yours</span>
+                  <span style={{ fontFamily: SANS, fontSize: 12, color: C.amber }}>example · not a run of yours</span>
                 )}
                 <span style={{ flex: 1 }} />
                 {/* the date wraps whole, never "2026-11- / 27 16:42" (QA-104) */}
-                <span data-testid="dry-run-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, whiteSpace: "nowrap" }}>
+                <span data-testid="dry-run-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, whiteSpace: "nowrap" }}>
                   {localTime(n.reported?.updated_ts)}
                 </span>
               </button>

@@ -4,7 +4,7 @@
 // when the connection lacks the depth, the body is replaced by the label.
 import { ReactNode } from "react";
 import { Lock } from "lucide-react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { ConnectionMode, isAdapter, isConnected, useApp } from "../store";
 
 type Need = "connection" | "adapter" | "test-bench";
@@ -47,9 +47,9 @@ export default function Locked({
       <Lock size={14} color={C.dim} />
       <div>
         {title && (
-          <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>{title}</div>
+          <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>{title}</div>
         )}
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
           {LABEL[need]}
         </div>
       </div>
@@ -60,7 +60,7 @@ export default function Locked({
 // Inline variant for a single greyed action/row.
 export function LockedHint({ need }: { need: Need }) {
   return (
-    <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+    <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
       {LABEL[need]}
     </span>
   );

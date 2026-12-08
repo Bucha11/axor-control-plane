@@ -220,6 +220,15 @@ async def inbox(request: Request) -> dict:
             "handoffs": handoffs_out,
             "trees": trees_out,
             "nodes": nodes,
-            # the observe-mode lines are not counted: nothing waits on them
+            # what blocks someone until a person answers: an agent stopped on an
+            # ask, a held message, a pair request, a key to vouch for, a
+            # handoff with no fixer, a tree at its pause. The badge counts this.
+            "waiting": len(asks_out) + len(held_out) + len(pair_out) + len(keys)
+            + len(handoffs_out) + len(trees_out),
+            # what a person should see but nobody waits on: new incidents (the
+            # work went on) and rules to offer the team
+            "to_look": len(fresh) + len(suggested),
+            # both, as before (older consoles read it); the observe-mode lines
+            # are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
             + len(suggested) + len(handoffs_out) + len(trees_out)}

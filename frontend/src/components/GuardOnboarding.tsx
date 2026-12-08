@@ -14,7 +14,7 @@ import { navigate } from "../router";
 import { isGuestToken, useApp, type ToolKlass } from "../store";
 import { untrustedFields } from "../policyConfig";
 import ScanTools from "./ScanTools";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { IdentityLogin } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import { useWorkStarted } from "../workStarted";
@@ -46,14 +46,14 @@ function save(name: string, data: unknown): void {
 }
 
 const step = (n: number, text: string) => (
-  <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.06em", margin: "18px 0 6px" }}>
+  <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.06em", margin: "18px 0 6px" }}>
     {n} · {text}
   </div>
 );
-const hint = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 } as const;
+const hint = { fontFamily: MONO, fontSize: 12, color: C.dim, lineHeight: 1.6 } as const;
 const input = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-  fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none",
+  fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none",
 } as const;
 
 /** Why a tool cannot be added as typed, or null when it can. A second tool
@@ -87,10 +87,10 @@ export function Block({ text, id }: { text: string; id: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-start gap-2" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
-      <pre data-testid={id} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 11.5, color: C.text,
+      <pre data-testid={id} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 13, color: C.text,
                                      whiteSpace: "pre-wrap", lineHeight: 1.6, ...wrapAnywhere }}>{text}</pre>
       <button aria-label="copy" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
-        style={btn({ color: C.mut, fontSize: 10, padding: "2px 6px" })}>
+        style={btn({ color: C.mut, fontSize: 12, padding: "2px 6px" })}>
         {copied ? <Check size={11} /> : <Copy size={11} />}
       </button>
     </div>
@@ -234,7 +234,7 @@ export default function GuardOnboarding() {
         {tools.length === 0 && !started && (
           <button onClick={() => { for (const t of EXAMPLE) setToolClass(t.name, t); setSavedManifests(false); }}
             data-testid="guard-example"
-            style={btn({ color: C.steel, borderColor: C.line, fontSize: 11.5, padding: "5px 12px" })}>
+            style={btn({ color: C.steel, borderColor: C.line, fontSize: 13, padding: "5px 12px" })}>
             <Plug size={12} /> Load example tools
           </button>
         )}
@@ -242,7 +242,7 @@ export default function GuardOnboarding() {
       <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }} data-testid="guard-tools">
         {tools.map((t, i) => (
           <div key={t.name} className="px-3 py-2 flex items-center gap-3 flex-wrap" data-testid={`guard-tool-${t.name}`}
-            style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11.5 }}>
+            style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
             <span style={{ color: C.text, ...wrapAnywhere, minWidth: 110 }}>{t.name}</span>
             {t.url ? (
               <span style={{ color: C.dim, flex: 1, ...wrapAnywhere, minWidth: 160 }}>{t.url}</span>
@@ -257,7 +257,7 @@ export default function GuardOnboarding() {
                 style={{ color: C.red, flexBasis: "100%", ...wrapAnywhere }}>{urlError.error}</span>
             )}
             <select value={t.klass} onChange={(e) => patch(i, { klass: e.target.value as Klass })}
-              aria-label={`what ${t.name} does`} style={{ ...input, fontSize: 11, padding: "3px 6px" }}>
+              aria-label={`what ${t.name} does`} style={{ ...input, fontSize: 12.5, padding: "3px 6px" }}>
               {CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
             <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
@@ -295,12 +295,12 @@ export default function GuardOnboarding() {
         <div className="flex gap-2 flex-wrap" style={{ marginTop: 6 }}>
           <button onClick={() => save("tools.json", { tools: Object.fromEntries(tools.filter((t) => t.url).map((t) => [t.name, t.url])) })}
             disabled={tools.length === 0} data-testid="guard-save-tools"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
             <Download size={12} /> tools.json
           </button>
           <button onClick={() => manifests.mutate()} disabled={tools.length === 0 || manifests.isPending}
             data-testid="guard-save-manifests"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
             {savedManifests ? <Check size={12} /> : <Download size={12} />} axor.manifests.json
           </button>
         </div>
@@ -314,17 +314,17 @@ export default function GuardOnboarding() {
       {step(3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
-          <div style={{ ...hint, color: C.mut, fontSize: 11, marginBottom: 10 }}>
+          <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
             The proxy reports into your workspace, so this step needs an account — free, a minute.
           </div>
           <IdentityLogin initialMode="signup" />
         </div>
       ) : (
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ ...hint, color: C.mut, fontSize: 11 }}>agent name</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>agent name</span>
           <input value={nodeId} onChange={(e) => { setNodeId(e.target.value); setKey(null); }}
             aria-label="agent name" maxLength={AGENT_NAME_MAX} style={{ ...input, width: 160 }} />
-          <span style={{ ...hint, color: C.mut, fontSize: 11 }}>port</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>port</span>
           <input value={port} onChange={(e) => setPort(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
             aria-label="proxy port" style={{ ...input, width: 64 }} />
           {needsKey && !key && !mayMint && (
@@ -332,7 +332,7 @@ export default function GuardOnboarding() {
           )}
           {needsKey && !key && mayMint && (
             <button onClick={() => mintOnce()} disabled={!nodeId.trim() || mint.isPending} data-testid="guard-mint"
-              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
               {mint.isPending ? "…" : "create the key"}
             </button>
           )}
@@ -367,7 +367,7 @@ export default function GuardOnboarding() {
           <button key={l.id} role="tab" aria-selected={lang === l.id} onClick={() => setLang(l.id)}
             data-testid={`guard-answer-${l.id}`}
             style={btn({ color: lang === l.id ? C.text : C.dim, borderColor: lang === l.id ? C.steel : C.line,
-                         fontSize: 11, padding: "3px 10px" })}>
+                         fontSize: 12.5, padding: "3px 10px" })}>
             {l.label}
           </button>
         ))}
@@ -375,7 +375,7 @@ export default function GuardOnboarding() {
       <Block id="guard-answer" text={answerSnippet(lang, port || "8401")} />
 
       {step(6, "RUN IT")}
-      <div data-testid="guard-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: MONO, fontSize: 11.5,
+      <div data-testid="guard-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: SANS, fontSize: 13,
         border: `1px solid ${live ? C.green : C.line}` }}>
         {live
           ? <span style={{ color: C.green }}>● {nodeId} reported in — the proxy is guarding it</span>
@@ -388,7 +388,7 @@ export default function GuardOnboarding() {
           connect("adapter", tools.map((t) => ({ name: t.name, url: t.url })));
           navigate(`govern/${encodeURIComponent(nodeId)}`);
         }}
-          className="mt-4" style={btn({ color: C.text, borderColor: C.green, fontSize: 12, padding: "7px 16px" })}>
+          className="mt-4" style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
           See it in Agents →
         </button>
       )}

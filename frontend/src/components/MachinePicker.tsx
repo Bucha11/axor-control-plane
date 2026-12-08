@@ -7,7 +7,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Machine } from "../api";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
 import { LaptopElsewhere } from "./PairPhone";
 
@@ -46,10 +46,10 @@ function machineName(m: Machine): string {
   return `${m.host || m.machine_id}${m.team ? " · team runner" : ""}`;
 }
 
-const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
 const field: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-  fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", maxWidth: "100%", minWidth: 0,
+  fontFamily: SANS, fontSize: 13, padding: "5px 8px", maxWidth: "100%", minWidth: 0,
 };
 
 export function MachinePicker({ pick, testid }: {
@@ -76,7 +76,7 @@ export function MachinePicker({ pick, testid }: {
             aria-pressed={on} onClick={() => pick.pick(m.machine_id)}
             style={{ textAlign: "left", background: on ? "rgba(127,168,204,0.08)" : "none",
               border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 6, padding: "6px 10px",
-              cursor: state === "ready" ? "pointer" : "default", fontFamily: MONO, fontSize: 11,
+              cursor: state === "ready" ? "pointer" : "default", fontFamily: SANS, fontSize: 12.5,
               color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
             {state === "ready" ? "● " : "○ "}{machineName(m)}
             {!m.repos?.length && m.repo_label ? ` · ${m.repo_label}` : ""}

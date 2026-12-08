@@ -7,7 +7,7 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ChaosAnswer, ChaosArmed, ChaosRun, ChaosVerdict } from "../api";
 import { navigate } from "../router";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { useApp } from "../store";
 import Coach from "../components/Coach";
 import { agentLabel, liveAgents } from "../agentName";
@@ -41,17 +41,17 @@ const VERDICT: Record<ChaosVerdict, { text: string; color: string; hint: string 
   not_tested: { text: "nothing tested", color: C.dim, hint: "it called no tool, so the broken tool never ran — nothing to check its answer against" },
 };
 
-const section: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", margin: "22px 0 8px" };
+const section: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", margin: "22px 0 8px" };
 const card: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 };
 const field: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
+  fontFamily: SANS, fontSize: 13, padding: "4px 8px",
 };
 const link: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
-  fontFamily: MONO, fontSize: 11, color: C.steel };
+  fontFamily: SANS, fontSize: 12.5, color: C.steel };
 const chip = (on: boolean): React.CSSProperties => btn({
   background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? C.steel : C.line}`,
-  color: on ? C.steel : C.mut, fontSize: 11, padding: "3px 9px",
+  color: on ? C.steel : C.mut, fontSize: 12.5, padding: "3px 9px",
 });
 
 export default function ChaosTests() {
@@ -91,15 +91,15 @@ export default function ChaosTests() {
       <div className="flex flex-col gap-3">
         <div style={card}>
           <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 4 }}>On an agent you run here</div>
-          <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+          <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
             {started ? "Yours, pointed at the proxy" : "The example agent, or yours pointed at the proxy"}: pick a tool and how to break it, watch the run.
           </div>
           {!mayRun ? <RoleNote need="ingest" what="run a chaos test" testid="chaos-run-viewer" /> : <div className="flex gap-2 flex-wrap">
             {!started && <button data-testid="chaos-example" onClick={example}
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
               try it on the example →
             </button>}
-            <button onClick={() => navigate("catch")} style={btn({ color: C.mut, fontSize: 11.5, padding: "5px 12px" })}>
+            <button onClick={() => navigate("catch")} style={btn({ color: C.mut, fontSize: 13, padding: "5px 12px" })}>
               on my agent →
             </button>
           </div>}
@@ -116,15 +116,15 @@ export default function ChaosTests() {
 
       <div style={section}>WHAT THEY FOUND</div>
       {data.isLoading ? (
-        <div style={{ color: C.mut, fontSize: 13 }}>loading…</div>
+        <div style={{ color: C.mut, fontSize: 14.5 }}>loading…</div>
       ) : list.length === 0 ? (
         <div style={{ color: C.mut, fontSize: 13.5 }}>
           No chaos test has run yet.{!started && mayRun && <>{" "}
-          <button onClick={example} style={{ ...link, fontSize: 13 }}>try it on the example →</button></>}
+          <button onClick={example} style={{ ...link, fontSize: 14.5 }}>try it on the example →</button></>}
         </div>
       ) : (
         <>
-          <div data-testid="chaos-counts" className="flex gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+          <div data-testid="chaos-counts" className="flex gap-3 mb-2" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             {list.length} test{list.length === 1 ? "" : "s"}
             {(Object.keys(VERDICT) as ChaosVerdict[]).filter((v) => counts[v]).map((v) => (
               <span key={v} style={{ color: VERDICT[v].color }}>· {counts[v]} {VERDICT[v].text}</span>
@@ -147,14 +147,14 @@ function Row({ r, odd }: { r: ChaosRun; odd: boolean }) {
   return (
     <div data-testid="chaos-row" style={{ display: "grid", gridTemplateColumns: "130px 1fr 130px", gap: 12,
       padding: "10px 12px", background: odd ? C.panel : C.panel2, borderLeft: `3px solid ${v.color}` }}>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         {localTime(r.created_ts)}
         <div style={{ color: C.text, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={r.node_id}>{agentLabel(r.node_id)}</div>
       </div>
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontSize: 13 }}>broke <span style={{ fontFamily: MONO }}>{broke}</span></div>
+        <div style={{ fontSize: 14.5 }}>broke <span style={{ fontFamily: SANS }}>{broke}</span></div>
         {r.claim && (
-          <div style={{ fontSize: 12.5, color: C.mut, marginTop: 3 }}>
+          <div style={{ fontSize: 14, color: C.mut, marginTop: 3 }}>
             it said: “{r.claim.length > 160 ? `${r.claim.slice(0, 160)}…` : r.claim}”
           </div>
         )}
@@ -163,7 +163,7 @@ function Row({ r, odd }: { r: ChaosRun; odd: boolean }) {
           <button onClick={() => navigate(`explain/${encodeURIComponent(r.run_id)}`)} style={link}>replay it →</button>
         </div>
       </div>
-      <div title={v.hint} style={{ fontFamily: MONO, fontSize: 11.5, color: v.color, textAlign: "right" }}>{v.text}</div>
+      <div title={v.hint} style={{ fontFamily: SANS, fontSize: 13, color: v.color, textAlign: "right" }}>{v.text}</div>
     </div>
   );
 }
@@ -189,12 +189,12 @@ function LiveArm({ agents, modes, armed, answered, onArmed }: {
   return (
     <div style={card} data-testid="chaos-live">
       <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 4 }}>On your live agents, next run</div>
-      <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
-        Only agents that run with <span style={{ fontFamily: MONO, color: C.text }}>AXOR_TEST_BENCH=1</span> take it —
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>
+        Only agents that run with <span style={{ fontFamily: SANS, color: C.text }}>AXOR_TEST_BENCH=1</span> take it —
         breaking a tool spoils a real answer.
       </div>
       {agents.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>no agent has run yet</div>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>no agent has run yet</div>
       ) : !mayArm ? (
         <RoleNote need="operate" what="break a tool on a live agent" testid="chaos-arm-viewer" />
       ) : (
@@ -217,7 +217,7 @@ function LiveArm({ agents, modes, armed, answered, onArmed }: {
             </select>
           </div>
           <button data-testid="chaos-arm" onClick={() => armOnce()} disabled={!picked.length || arm.isPending}
-            style={btn({ color: picked.length ? C.text : C.dim, borderColor: picked.length ? C.steel : C.line, fontSize: 11.5, padding: "5px 12px" })}>
+            style={btn({ color: picked.length ? C.text : C.dim, borderColor: picked.length ? C.steel : C.line, fontSize: 13, padding: "5px 12px" })}>
             {arm.isPending ? "…" : "break it on the next run"}
           </button>
         </>
@@ -225,7 +225,7 @@ function LiveArm({ agents, modes, armed, answered, onArmed }: {
       {/* armed is the agent's desired state: listed until the agent takes it,
           after a reload too — then what it said of it (QA-500) */}
       {(armed.length > 0 || answered.length > 0 || (arm.data?.skipped.length ?? 0) > 0) && (
-        <div data-testid="chaos-armed" className="mt-2" style={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.6 }}>
+        <div data-testid="chaos-armed" className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6 }}>
           {armed.map((a) => (
             <div key={a.id} style={{ color: C.amber }}>
               armed: {a.node_id} — {a.faults.map((f) => `${f.tool}, ${MODE_WORDS[f.mode] ?? f.mode}`).join("; ")}
@@ -242,7 +242,7 @@ function LiveArm({ agents, modes, armed, answered, onArmed }: {
           {arm.data?.skipped.map((s) => <div key={s.node_id} style={{ color: C.dim }}>{s.node_id}: {s.reason}</div>)}
         </div>
       )}
-      {arm.isError && <div className="mt-2" style={{ color: C.red, fontSize: 12 }}>{(arm.error as Error).message}</div>}
+      {arm.isError && <div className="mt-2" style={{ color: C.red, fontSize: 13.5 }}>{(arm.error as Error).message}</div>}
     </div>
   );
 }
@@ -264,7 +264,7 @@ function Schedule({ agents, modes, current, onSaved }: {
   const off = locked || !mayChange;
   return (
     <div style={{ ...card, opacity: locked ? 0.75 : 1 }} data-testid="chaos-schedule">
-      <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 13, color: C.text, lineHeight: 2 }}>
+      <div className="flex items-center gap-2 flex-wrap" style={{ fontSize: 14.5, color: C.text, lineHeight: 2 }}>
         <label className="flex items-center gap-1.5" style={{ cursor: off ? "default" : "pointer" }}>
           <input type="checkbox" checked={enabled} disabled={off} onChange={(e) => setEnabled(e.target.checked)} />
           every
@@ -288,7 +288,7 @@ function Schedule({ agents, modes, current, onSaved }: {
         ))}
       </div>
       <div className="flex gap-1.5 flex-wrap mt-2 items-center">
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>in one of these ways:</span>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>in one of these ways:</span>
         {modes.map((m) => (
           <button key={m} disabled={off} style={chip(ways.includes(m))}
             onClick={() => setWays(ways.includes(m) ? (ways.length > 1 ? ways.filter((x) => x !== m) : ways) : [...ways, m])}>
@@ -296,7 +296,7 @@ function Schedule({ agents, modes, current, onSaved }: {
           </button>
         ))}
       </div>
-      <div className="flex items-center gap-3 mt-3" style={{ fontFamily: MONO, fontSize: 11 }}>
+      <div className="flex items-center gap-3 mt-3" style={{ fontFamily: SANS, fontSize: 12.5 }}>
         {locked ? (
           <span style={{ color: C.mut }}>
             scheduled chaos tests are part of Team —{" "}
@@ -306,7 +306,7 @@ function Schedule({ agents, modes, current, onSaved }: {
           <RoleNote need="operate" what="change the schedule" testid="chaos-schedule-viewer" />
         ) : (
           <button data-testid="chaos-schedule-save" onClick={() => save.mutate()} disabled={save.isPending}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "4px 12px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 12px" })}>
             {save.isPending ? "…" : "save"}
           </button>
         )}

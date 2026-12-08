@@ -12,7 +12,7 @@ import { sessionNode } from "../needsYou";
 import { errorWords } from "../refusal";
 import { isGuestToken, useApp } from "../store";
 import { useHasScope, useMay, useMine } from "../team";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { navigate } from "../router";
 import { confirmStop } from "../tabs/ControlTab";
 import { askConfirm } from "./Ask";
@@ -38,7 +38,7 @@ export function isPaused(n: NodeInfo | undefined): boolean {
 /** "paused", on a session's row and in its header. */
 export function PausedBadge() {
   return (
-    <span data-testid="session-paused" style={{ fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", borderRadius: 4,
+    <span data-testid="session-paused" style={{ fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", borderRadius: 4,
       padding: "1px 6px", color: C.amber, border: `1px solid ${C.amber}` }}>paused</span>
   );
 }
@@ -77,7 +77,7 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
         {paused ? "Resume" : "Pause"}
       </button>
       {err && (
-        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: MONO, fontSize: 11, color: C.red,
+        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
           flexBasis: "100%" }}>
           {err instanceof ApiError && err.status === 409
             ? "the agent was commanded elsewhere just now — try again"
@@ -124,8 +124,8 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
   const choices = CAP_CHOICES.map((k) => ({ k, n: budgetCapTarget(k, true, calls) }))
     .filter(({ n }) => cur == null || n < cur);
   const send = (state: Record<string, unknown>, what: string) => command.mutate({ n: node, state, what });
-  const item: React.CSSProperties = { background: "none", border: "none", cursor: "pointer", fontFamily: MONO,
-    fontSize: 11.5, color: C.text, padding: "5px 10px", textAlign: "left", display: "flex", alignItems: "center",
+  const item: React.CSSProperties = { background: "none", border: "none", cursor: "pointer", fontFamily: SANS,
+    fontSize: 13, color: C.text, padding: "5px 10px", textAlign: "left", display: "flex", alignItems: "center",
     gap: 6, width: "100%" };
   return (
     <>
@@ -143,7 +143,7 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
                 onClick={async () => { if (await confirmStop(`“${title}”`, false)) send(stopState(), "stop"); }}>
                 <Square size={11} /> Stop
               </button>
-              <div data-testid="session-cap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, padding: "6px 10px 2px",
+              <div data-testid="session-cap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, padding: "6px 10px 2px",
                                                       borderTop: `1px solid ${C.line}`, marginTop: 4 }}>
                 calls limit: <span style={{ color: C.text }}>{cur == null ? "none"
                   : `${cur.toLocaleString("en-US")} · ${Math.max(0, cur - calls)} left`}</span>
@@ -175,7 +175,7 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
         )}
       </span>
       {err && (
-        <span role="alert" data-testid="session-more-error" style={{ fontFamily: MONO, fontSize: 11, color: C.red,
+        <span role="alert" data-testid="session-more-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
           flexBasis: "100%" }}>
           {err.e instanceof ApiError && err.e.status === 409
             ? "the agent was commanded elsewhere just now — try again"

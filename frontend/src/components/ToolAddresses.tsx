@@ -9,7 +9,7 @@ import { api } from "../api";
 import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
 import { useHasScope } from "../team";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import RoleNote from "./RoleNote";
 import { wrapAnywhere } from "./GuardOnboarding";
 
@@ -34,12 +34,12 @@ function Row({ h }: { h: Held }) {
   });
   return (
     <div data-testid={`tool-address-${h.tool}`} className="px-3 py-2"
-      style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11.5, color: C.mut, ...wrapAnywhere }}>
+      style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 13, color: C.mut, ...wrapAnywhere }}>
       a new address for <span style={{ color: C.text }}>{h.tool}</span> waits for an operator's signature
       — <span style={{ color: C.text }}>{h.url}</span> on {h.node_id}
       <button data-testid={`tool-address-approve-${h.tool}`} disabled={approve.isPending}
         onClick={() => approve.mutate()}
-        style={btn({ color: C.text, borderColor: C.amber, fontSize: 11, padding: "3px 10px", marginLeft: 10 })}>
+        style={btn({ color: C.text, borderColor: C.amber, fontSize: 12.5, padding: "3px 10px", marginLeft: 10 })}>
         Sign and approve
       </button>
       {note && <div style={{ color: note.ok ? C.green : C.amber, marginTop: 4 }}>{note.words}</div>}
@@ -54,7 +54,7 @@ export function ToolAddresses() {
   if (held.length === 0) return null;
   return (
     <div data-testid="tool-addresses" className="mb-5" style={{ border: `1px solid ${C.amber}`, borderRadius: 8 }}>
-      <div className="px-3 py-2" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+      <div className="px-3 py-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
         the proxy keeps sending these tools' calls to the address it had until an operator signs the new one
       </div>
       {mayDecide

@@ -12,7 +12,7 @@ import {
   notificationPermission, pushSupport, setPushTopics, testPush, usePushLocal,
 } from "../push";
 import { errorWords } from "../refusal";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 /** The plane's VAPID key; a 404 means the plane has no push yet. */
 function usePushKey(enabled = true) {
@@ -26,8 +26,8 @@ function failure(e: unknown): string {
   return errorWords((e as Error)?.message ?? String(e));
 }
 
-const note: React.CSSProperties = { fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
-const warn: React.CSSProperties = { fontSize: 11, color: C.amber, lineHeight: 1.6, marginTop: 6 };
+const note: React.CSSProperties = { fontSize: 12, color: C.dim, lineHeight: 1.6 };
+const warn: React.CSSProperties = { fontSize: 12.5, color: C.amber, lineHeight: 1.6, marginTop: 6 };
 
 const DENIED_HOW = "Allow them for this site: on a computer — the icon left of the address → Notifications → Allow; "
   + "on Android — Settings → Apps → the browser → Notifications; on iPhone — Settings → Notifications → Axor. "
@@ -75,11 +75,11 @@ export function PushSettings() {
   };
 
   return (
-    <div data-testid="push-setting" style={{ fontFamily: MONO, fontSize: 12, marginTop: 14, paddingTop: 12,
+    <div data-testid="push-setting" style={{ fontFamily: SANS, fontSize: 13.5, marginTop: 14, paddingTop: 12,
       borderTop: `1px solid ${C.line}` }}>
       <div className="flex items-center gap-2" style={{ color: C.text, marginBottom: 4 }}>
         <Bell size={13} /> Notifications
-        {local && <span data-testid="push-on" style={{ fontSize: 10.5, color: C.steel }}>on</span>}
+        {local && <span data-testid="push-on" style={{ fontSize: 12, color: C.steel }}>on</span>}
       </div>
       <div style={note}>
         a notification comes when a session on the laptop waits for you or asks for permission, an agent's message
@@ -131,7 +131,7 @@ export function PushSettings() {
                 disabled={!!busy} onChange={() => toggleTopic(t.id)} style={{ width: 16, height: 16, flexShrink: 0, marginTop: 1 }} />
               <span>
                 <span style={{ color: C.text }}>{t.label}</span>
-                <span style={{ display: "block", fontSize: 10.5, color: C.dim }}>{t.hint}</span>
+                <span style={{ display: "block", fontSize: 12, color: C.dim }}>{t.hint}</span>
               </span>
             </label>
           ))}
@@ -164,11 +164,11 @@ export function PushPrompt() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   if (support !== "ok" || local || !key.isSuccess || notificationPermission() === "denied") {
-    return problem ? <div role="alert" data-testid="push-prompt-error" style={{ ...warn, fontFamily: MONO }}>{problem}</div> : null;
+    return problem ? <div role="alert" data-testid="push-prompt-error" style={{ ...warn, fontFamily: SANS }}>{problem}</div> : null;
   }
   return (
     <div data-testid="push-prompt" className="flex items-center gap-2 flex-wrap"
-      style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 8,
+      style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 8,
         padding: "8px 10px", marginTop: 12 }}>
       <Bell size={13} color={C.steel} />
       <span style={{ flex: 1, minWidth: 180 }}>know at once when something waits for you</span>

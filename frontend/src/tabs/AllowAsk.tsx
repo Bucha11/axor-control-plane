@@ -14,13 +14,13 @@ import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { AGENT_LABEL } from "./Sessions";
 
 const label: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", margin: "16px 0 6px",
+  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", margin: "16px 0 6px",
 };
-const big = (extra: React.CSSProperties = {}) => btn({ padding: "10px 16px", fontSize: 13, ...extra });
+const big = (extra: React.CSSProperties = {}) => btn({ padding: "10px 16px", fontSize: 14.5, ...extra });
 
 const SOURCE_WORDS: Record<string, string> = {
   web: "a web page the session read", mcp: "an MCP tool's answer", file: "a file from outside",
@@ -92,14 +92,14 @@ export default function AllowAsk({ id }: { id: number }) {
 
   if (q.isPending) {
     return (
-      <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+      <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
         <Loader2 size={13} className="animate-spin" /> loading…
       </div>
     );
   }
   if (q.isError) {
     return (
-      <div role="alert" data-testid="ask-error" style={{ fontFamily: MONO, fontSize: 12, color: C.text }}>
+      <div role="alert" data-testid="ask-error" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>
         could not load this ask: {errorWords((q.error as Error).message)}
       </div>
     );
@@ -121,7 +121,7 @@ export default function AllowAsk({ id }: { id: number }) {
       <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>
         {open_ ? "Allow once?" : a.status === "allowed" ? "Allowed once" : "Refused"}
       </h1>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
         {AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")} · {a.where}
         {a.ts ? ` · ${clock(a.ts)}` : ""}
         {a.runner && (
@@ -132,21 +132,21 @@ export default function AllowAsk({ id }: { id: number }) {
       <div style={label}>THE CALL</div>
       <pre data-testid="ask-command" style={{
         margin: 0, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px",
-        fontFamily: MONO, fontSize: 12.5, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+        fontFamily: MONO, fontSize: 14, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
       }}>{a.detail}</pre>
 
       <div style={label}>REFUSED BY</div>
-      <div data-testid="ask-rule" style={{ fontSize: 13, color: C.text, lineHeight: 1.5 }}>
-        it {a.rule_what || a.rule} <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>({a.rule})</span>
+      <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5 }}>
+        it {a.rule_what || a.rule} <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>({a.rule})</span>
       </div>
 
       <div style={label}>WHERE IT CAME FROM</div>
-      <div data-testid="ask-source" style={{ fontSize: 13, color: a.sources.length ? C.amber : C.text, lineHeight: 1.5 }}>
+      <div data-testid="ask-source" style={{ fontSize: 14.5, color: a.sources.length ? C.amber : C.text, lineHeight: 1.5 }}>
         {cameFrom(a.sources)}
       </div>
 
       {!open_ && (
-        <div data-testid="ask-answered" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginTop: 16 }}>
+        <div data-testid="ask-answered" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, marginTop: 16 }}>
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
@@ -166,7 +166,7 @@ export default function AllowAsk({ id }: { id: number }) {
             <button data-testid="ask-tell" disabled={busy} onClick={() => setOpen(open === "tell" ? "" : "tell")}
               style={big()}>Tell the agent…</button>
           </div>
-          <div data-testid="ask-sign-note" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5, marginTop: 8 }}>
+          <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.5, marginTop: 8 }}>
             {canSign
               ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
               : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
@@ -176,7 +176,7 @@ export default function AllowAsk({ id }: { id: number }) {
               <textarea data-testid="ask-text" value={text} onChange={(e) => setText(e.target.value)} rows={3}
                 placeholder={open === "refuse" ? "why (optional)" : "what the agent should know"}
                 style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, color: C.text,
-                  fontSize: 13, padding: "8px 10px", width: "100%", boxSizing: "border-box" }} />
+                  fontSize: 14.5, padding: "8px 10px", width: "100%", boxSizing: "border-box" }} />
               <button data-testid="ask-send" disabled={busy || (open === "tell" && !text.trim())}
                 onClick={() => send(open)} style={{ ...big({ color: C.text, borderColor: C.steel }), alignSelf: "flex-start" }}>
                 {open === "refuse" ? "Refuse" : "Send to the agent"}
@@ -187,12 +187,12 @@ export default function AllowAsk({ id }: { id: number }) {
       )}
 
       {said && (
-        <div role="status" data-testid="ask-said" style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginTop: 12 }}>
+        <div role="status" data-testid="ask-said" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginTop: 12 }}>
           {said}
         </div>
       )}
       {err && (
-        <div role="alert" style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, marginTop: 8 }}>
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 8 }}>
           {errorWords(err.message)}
         </div>
       )}

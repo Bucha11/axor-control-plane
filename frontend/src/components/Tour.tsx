@@ -16,7 +16,7 @@ import { X } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export type TourSide = "coding" | "production";
 
@@ -302,7 +302,7 @@ export default function Tour() {
         }}
       >
         <div className="flex items-start justify-between gap-2 mb-2">
-          <div style={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: C.steel }}>
+          <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.steel }}>
             {step.title}
           </div>
           <button
@@ -313,26 +313,26 @@ export default function Tour() {
             <X size={14} />
           </button>
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.65, marginBottom: 12 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.65, marginBottom: 12 }}>
           {step.body}
         </div>
         {step.cta && (
           <button
             onClick={() => { const r = step.cta!.route; end(); navigate(r); }}
-            style={{ width: "100%", marginBottom: 10, background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 11.5, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}
+            style={{ width: "100%", marginBottom: 10, background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}
           >
             {step.cta.label}
           </button>
         )}
         <div className="flex items-center justify-between">
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {stepIdx + 1} / {TOUR.length}
           </span>
           <div className="flex gap-2">
             {stepIdx > 0 && (
               <button
                 onClick={() => setTourStep(stepIdx - 1)}
-                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }}
+                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }}
               >
                 back
               </button>
@@ -340,8 +340,8 @@ export default function Tour() {
             <button
               onClick={() => (last ? end() : setTourStep(stepIdx + 1))}
               style={step.cta
-                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }
-                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 11, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
+                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }
+                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 12.5, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
             >
               {last ? "done" : "next →"}
             </button>

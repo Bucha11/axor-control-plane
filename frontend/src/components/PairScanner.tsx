@@ -12,7 +12,7 @@ import { Loader2, ScanLine, X } from "lucide-react";
 import { isIOS } from "../deviceLabel";
 import { isStandalone } from "../pwa";
 import { navigate } from "../router";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 const NOT_OURS = "That is not an Axor pairing code. Scan the code on the laptop's Sessions → Pair a phone.";
 
@@ -94,9 +94,9 @@ function Scanner({ stream, onClose, onFound }: {
   return (
     <div data-testid="pair-scanner" role="dialog" aria-label="Scan the laptop's code"
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#000", display: "flex",
-        flexDirection: "column", fontFamily: MONO, color: "#fff" }}>
+        flexDirection: "column", fontFamily: SANS, color: "#fff" }}>
       <div className="flex items-center justify-between" style={{ padding: "12px 14px", gap: 8 }}>
-        <span style={{ fontSize: 13, fontWeight: 700 }}>Scan the laptop&apos;s code</span>
+        <span style={{ fontSize: 14.5, fontWeight: 700 }}>Scan the laptop&apos;s code</span>
         <button data-testid="pair-scanner-close" onClick={onClose} aria-label="close"
           style={btn({ padding: "5px 10px", color: "#fff", borderColor: "#555" })}>
           <X size={14} /> Close
@@ -111,7 +111,7 @@ function Scanner({ stream, onClose, onFound }: {
             borderRadius: 14 }} />
         )}
       </div>
-      <div style={{ padding: "12px 16px 20px", fontSize: 12.5, lineHeight: 1.6 }}>
+      <div style={{ padding: "12px 16px 20px", fontSize: 14, lineHeight: 1.6 }}>
         {problem ? (
           <div data-testid="pair-scanner-problem" role="alert" style={{ color: C.amber }}>{problem}</div>
         ) : foreign ? (
@@ -153,7 +153,7 @@ export function PairScanButton({ testId = "pair-scan" }: { testId?: string }) {
       {/* no camera (or none allowed): the code the laptop shows under its QR */}
       <button data-testid={`${testId}-type`} onClick={() => navigate("sessions/pair-code")}
         style={{ background: "none", border: "none", padding: "0 0 0 10px", cursor: "pointer", color: C.steel,
-          fontFamily: MONO, fontSize: 11.5, textDecoration: "underline" }}>
+          fontFamily: MONO, fontSize: 13, textDecoration: "underline" }}>
         Type a code instead
       </button>
       {stream && <Scanner stream={stream} onClose={close} onFound={found} />}
@@ -165,7 +165,7 @@ export function PairScanButton({ testId = "pair-scan" }: { testId?: string }) {
 export function AppHasOwnKeys() {
   if (!isIOS() || isStandalone()) return null;
   return (
-    <div data-testid="pair-app-own-keys" style={{ fontSize: 11.5, color: C.dim, lineHeight: 1.6, marginBottom: 14 }}>
+    <div data-testid="pair-app-own-keys" style={{ fontSize: 13, color: C.dim, lineHeight: 1.6, marginBottom: 14 }}>
       If you use Axor as an app on your home screen, pair from inside it: Sessions → Scan the laptop&apos;s code —
       the app and Safari keep separate keys.
     </div>

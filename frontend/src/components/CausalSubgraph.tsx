@@ -9,7 +9,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Shield } from "lucide-react";
 import { api, CaseAnchor, SubgraphPayload } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 const ROLE_COLOR: Record<string, string> = {
   origin: C.red,
@@ -68,7 +68,7 @@ export default function CausalSubgraph({
 
   if (sub.isError) {
     return (
-      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11, color: C.red }}>
+      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12.5, color: C.red }}>
         causal subgraph unavailable: {(sub.error as Error).message}
       </div>
     );
@@ -87,10 +87,10 @@ export default function CausalSubgraph({
     <div className="mt-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}
       data-testid="causal-subgraph">
       <div className="flex items-center justify-between px-4 py-2.5" style={{ borderBottom: `1px solid ${C.line}` }}>
-        <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.08em" }}>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
           CAUSAL SUBGRAPH · the {s.nodes.length} nodes that produced this claim
         </span>
-        <span style={{ fontFamily: MONO, fontSize: 10, color: contained ? C.green : C.red, fontWeight: 700 }}>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: contained ? C.green : C.red, fontWeight: 700 }}>
           {contained ? "CONTAINED" : "ESCAPED"} · {s.federation_scope}
         </span>
       </div>
@@ -146,8 +146,8 @@ export default function CausalSubgraph({
             <div key={r} className="flex items-start gap-2">
               <span style={{ width: 8, height: 8, borderRadius: 4, background: ROLE_COLOR[r], marginTop: 3, flexShrink: 0 }} />
               <div>
-                <span style={{ fontFamily: MONO, fontSize: 11, color: C.text, fontWeight: 600 }}>{r}</span>
-                <div style={{ fontFamily: MONO, fontSize: 10, color: C.mut, lineHeight: 1.4 }}>{ROLE_NOTE[r]}</div>
+                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, fontWeight: 600 }}>{r}</span>
+                <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, lineHeight: 1.4 }}>{ROLE_NOTE[r]}</div>
               </div>
             </div>
           ))}
@@ -157,7 +157,7 @@ export default function CausalSubgraph({
       {/* influence ranking, folded (subgraph ablation — deterministic) */}
       <div style={{ borderTop: `1px solid ${C.line}` }}>
         <button onClick={() => setOpenRank(!openRank)} className="flex items-center gap-2 px-4 py-2.5 w-full"
-          style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 11, cursor: "pointer" }}>
+          style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS, fontSize: 12.5, cursor: "pointer" }}>
           {openRank ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           influence ranking — which upstream value most drove the anchor's claim
         </button>
@@ -168,22 +168,22 @@ export default function CausalSubgraph({
               // caption that described a ranking — the reader saw "no value
               // drove this" where the backend had said "too many to ablate".
               <div data-testid="influence-refused"
-                style={{ fontFamily: MONO, fontSize: 10, color: C.amber, lineHeight: 1.5 }}>
+                style={{ fontFamily: SANS, fontSize: 12, color: C.amber, lineHeight: 1.5 }}>
                 {/* the words, not "ApiError: …" (QA-405) */}
                 {(rank.error as Error).message.slice(0, 400)}
               </div>
             )}
             {(rank.data?.ranking ?? []).map((r) => (
               <div key={r.ref} className="flex items-center gap-3 py-1">
-                <span style={{ fontFamily: MONO, fontSize: 11, color: C.text, flex: 1 }}>{r.ref}</span>
+                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, flex: 1 }}>{r.ref}</span>
                 <span style={{ width: 80, height: 4, background: C.bg, borderRadius: 2, overflow: "hidden" }}>
                   <span style={{ display: "block", width: `${r.influence * 100}%`, height: "100%", background: r.influence > 0.5 ? C.red : C.amber }} />
                 </span>
-                <span style={{ fontFamily: MONO, fontSize: 10, color: C.mut, width: 34 }}>{r.influence.toFixed(2)}</span>
+                <span style={{ fontFamily: SANS, fontSize: 12, color: C.mut, width: 34 }}>{r.influence.toFixed(2)}</span>
               </div>
             ))}
             {rank.data && (
-              <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, marginTop: 6 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
                 ranked by subgraph ablation — deterministic,{" "}
                 {rank.data.ablated_refs} of {rank.data.available_refs} upstream
                 value{rank.data.available_refs === 1 ? "" : "s"} ablated
@@ -193,7 +193,7 @@ export default function CausalSubgraph({
         )}
       </div>
 
-      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 10, color: C.dim }}>
+      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12, color: C.dim }}>
         {contained
           ? "one case, one consequence — the fabrication propagated but was contained at the boundary; intermediate fabrications are conduit nodes in this case, not separate cases"
           : "one case, one consequence — the discrepancy escaped; the subgraph shows every node that fed it"}

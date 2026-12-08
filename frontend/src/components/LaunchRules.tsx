@@ -6,7 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type CodingRules } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 // a rule in two words, the ones a developer worries about first
 const SHORT: [string, string][] = [
@@ -47,7 +47,7 @@ export default function LaunchRules({ testId, tree }: {
   return (
     <button data-testid={testId} onClick={() => navigate("policy")} title="open Policy"
       style={{ display: "block", background: "none", border: "none", padding: 0, marginTop: 8, cursor: "pointer",
-        textAlign: "left", fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6, overflowWrap: "anywhere" }}>
+        textAlign: "left", fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6, overflowWrap: "anywhere" }}>
       {parts.join(" · ")} <span style={{ color: C.steel }}>→</span>
     </button>
   );

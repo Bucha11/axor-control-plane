@@ -6,7 +6,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, TeamSkill } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
 import { saved, signAfterSave, unsignedWords } from "../policySign";
 
@@ -63,7 +63,7 @@ export function TeamSwitch({ name }: { name: string }) {
     // the product's example: turning it on would hand it to every developer's
     // agent — the plane refuses it, and the page does not offer it (QA-005)
     return (
-      <span data-testid={`team-example-${name}`} style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
+      <span data-testid={`team-example-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
         example · share your own to turn one on for the team
       </span>
     );
@@ -72,14 +72,14 @@ export function TeamSwitch({ name }: { name: string }) {
   const newer = s.live && s.live.version !== s.latest.version;
   if (!mayDecide) {
     return (
-      <span data-testid={`team-state-${name}`} style={{ fontFamily: MONO, fontSize: 11, color: s.live ? C.green : C.dim }}>
+      <span data-testid={`team-state-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: s.live ? C.green : C.dim }}>
         {s.live ? "on for the team" : "not on"}
       </span>
     );
   }
   if (s.live && !newer) {
     return (
-      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>
+      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
         on for the team ·{" "}
         <button onClick={() => team.mutate({ name, on: false })} style={link}>take off the team</button>
         {unsigned && <span style={{ color: C.amber }}> · {unsigned}</span>}
@@ -92,7 +92,7 @@ export function TeamSwitch({ name }: { name: string }) {
   const reject = (
     <button data-testid={`team-reject-${name}`} onClick={() => set.mutate({ name, off: true })}
       disabled={set.isPending} style={btn({ color: danger ? C.red : C.mut, borderColor: danger ? C.red : C.line,
-                                            fontSize: 10.5, padding: "3px 10px" })}>
+                                            fontSize: 12, padding: "3px 10px" })}>
       reject
     </button>
   );
@@ -102,14 +102,14 @@ export function TeamSwitch({ name }: { name: string }) {
       <span className="flex items-center gap-2">
         {reject}
         <button data-testid={`team-on-${name}`} onClick={() => setSure(true)}
-          style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 10px" })}>turn on anyway…</button>
+          style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px" })}>turn on anyway…</button>
       </span>
     );
   }
   return (
     <span className="flex items-center gap-2 flex-wrap">
       {danger > 0 && (
-        <span data-testid={`team-confirm-${name}`} style={{ fontFamily: MONO, fontSize: 10.5, color: C.red }}>
+        <span data-testid={`team-confirm-${name}`} style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>
           {danger} dangerous in its files — every developer's agent gets them
         </span>
       )}
@@ -117,7 +117,7 @@ export function TeamSwitch({ name }: { name: string }) {
       <button data-testid={danger ? `team-on-confirm-${name}` : `team-on-${name}`}
         onClick={() => team.mutate({ name, on: true }, { onSuccess: () => setSure(false) })}
         disabled={team.isPending} style={btn({ color: danger ? C.red : C.green, borderColor: danger ? C.red : C.green,
-                                                fontSize: 10.5, padding: "3px 10px" })}>
+                                                fontSize: 12, padding: "3px 10px" })}>
         {danger ? "turn it on for the team" : newer ? "turn the new version on for the team" : "turn on for the team"}
       </button>
       {danger > 0 && <button onClick={() => setSure(false)} style={link}>cancel</button>}
@@ -141,7 +141,7 @@ export function CheckLine({ s }: { s: TeamSkill }) {
 }
 
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
 };
 
 /** The switch on one skill. */
@@ -155,13 +155,13 @@ export function SkillSwitch({ name }: { name: string }) {
   if (!isOff) {
     return (
       <button data-testid={`skill-off-${name}`} onClick={() => set.mutate({ name, off: true })}
-        disabled={set.isPending} style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 10px" })}>
+        disabled={set.isPending} style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px" })}>
         turn off for the team
       </button>
     );
   }
   return (
-    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
+    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
       turned off for the team{attempts[name] ? ` · ${attempts[name]} refused` : ""}
       {mayDecide && <>{" "}·{" "}<button onClick={() => set.mutate({ name, off: false })} style={link}>turn back on</button></>}
     </span>

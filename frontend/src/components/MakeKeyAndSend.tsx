@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
 import { useCanAdmin } from "../team";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 /** Whether a refusal is the one this offers to fix. */
 export function needsKey(e: unknown): boolean {
@@ -33,9 +33,9 @@ export default function MakeKeyAndSend({ what, send, label }: { what: string; se
     }
   };
   return (
-    <span style={{ fontFamily: MONO, fontSize: 11 }}>
+    <span style={{ fontFamily: SANS, fontSize: 12.5 }}>
       <button data-testid="make-key-send" disabled={busy} onClick={() => void go()}
-        style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "2px 10px", marginTop: 4 })}>
+        style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "2px 10px", marginTop: 4 })}>
         {busy ? "making the key…" : label ?? `make this browser's operator key and send ${what}`}
       </button>
       {err && <span data-testid="make-key-error" style={{ color: C.red, marginLeft: 6 }}>{err}</span>}

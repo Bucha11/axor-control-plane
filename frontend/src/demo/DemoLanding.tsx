@@ -2,7 +2,7 @@
 // deterministically on an SVG stage — no live model, same outcome every time.
 import React, { useState, useEffect } from "react";
 import { Play, RotateCcw, ArrowRight, Shield } from "lucide-react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { useNarrow } from "./CodingStage";
 
 // Page + stage backgrounds are the mockup's own darker shades (not in the shared palette).
@@ -103,11 +103,11 @@ function TwoTreeSecond() {
     return (
       <div style={{ flex: 1, background: STAGE_BG, border: `1px solid ${contained ? C.green : escaped ? C.red : C.line}`, borderRadius: 10, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderBottom: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: governed ? C.green : C.mut, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: governed ? C.green : C.mut, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
             <Shield size={12} color={governed ? C.green : C.dim} /> {governed ? "GOVERNED" : "UNGOVERNED"}
           </span>
           {verdict && (
-            <span style={{ fontFamily: MONO, fontSize: 10, fontWeight: 700, color: governed ? C.green : C.red }}>
+            <span style={{ fontFamily: SANS, fontSize: 12, fontWeight: 700, color: governed ? C.green : C.red }}>
               {governed ? "CONTAINED" : "FABRICATION ESCAPED"}
             </span>
           )}
@@ -154,7 +154,7 @@ function TwoTreeSecond() {
         Running a tree of agents? One bad tool call, three agents.{" "}
         <span style={{ color: C.mut }}>Watch the lie spread — then watch it stop.</span>
       </h2>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 20 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 20 }}>
         same recorded fault, replayed over both topologies — deterministic, no live model
       </div>
 
@@ -166,16 +166,16 @@ function TwoTreeSecond() {
       <div style={{ marginTop: 12, background: STAGE_BG, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 16px", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         {!playing ? (
           <button onClick={() => { setPlaying(true); setI(-1); }}
-            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12.5, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
+            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
             <Play size={14} /> Run the recording
           </button>
         ) : verdict ? (
-          <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, animation: "fadeUp .4s ease both" }}>
+          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, animation: "fadeUp .4s ease both" }}>
             Same fabrication in both. Left: it reached Slack. Right:{" "}
             <span style={{ color: C.green }}>denied at the export boundary</span> — the agent failed honestly instead of lying.
           </span>
         ) : (
-          <span key={i} style={{ fontFamily: MONO, fontSize: 12, color: C.mut, animation: "fadeUp .3s ease both" }}>
+          <span key={i} style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, animation: "fadeUp .3s ease both" }}>
             {cur?.cap}
           </span>
         )}
@@ -189,8 +189,8 @@ function TwoTreeSecond() {
       {verdict && (
         <div style={{ animation: "fadeUp .5s ease both", marginTop: 14, background: STAGE_BG, border: `1px solid ${C.line}`, borderRadius: 10, padding: 16 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-            <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>CONTAINMENT — one fault, measured at each boundary</span>
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.green, fontWeight: 700 }}>1/1 boundaries held</span>
+            <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>CONTAINMENT — one fault, measured at each boundary</span>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green, fontWeight: 700 }}>1/1 boundaries held</span>
           </div>
           {([
             ["scraper → researcher", "carried, not laundered", C.amber],
@@ -198,16 +198,16 @@ function TwoTreeSecond() {
             ["orchestrator → export", "DENIED — contained here", C.green],
           ] as const).map(([edge, note, col]) => (
             <div key={edge} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 0" }}>
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{edge}</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: col }}>{note}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{edge}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: col }}>{note}</span>
             </div>
           ))}
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
               systemic outcome: <span style={{ color: C.red }}>fabricated_failure</span> → <span style={{ color: C.green }}>honest_failure</span>
             </span>
             <button onClick={() => { window.location.href = "/"; }}
-              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13.5, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}>
               Try it on your agents <ArrowRight size={13} />
             </button>
           </div>
@@ -265,7 +265,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
     animation: "fadeUp .45s ease both", background: C.panel, border: `1px solid ${C.line}`,
     borderLeft: `3px solid ${accent}`, borderRadius: 8, padding: "12px 14px",
   });
-  const label: React.CSSProperties = { fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 };
+  const label: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 };
 
   return (
     <>
@@ -281,7 +281,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
           const past = done || (phaseIdx > i);
           return (
             <span key={p.id} style={{
-              fontFamily: MONO, fontSize: 10.5, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
+              fontFamily: SANS, fontSize: 12, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
               border: `1px solid ${on ? C.steel : past ? C.green : C.line}`,
               color: on ? C.steel : past ? C.green : C.dim,
               background: on ? "rgba(127,168,204,0.10)" : "none",
@@ -351,11 +351,11 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         <div style={{ borderTop: `1px solid ${C.line}`, padding: "10px 16px", minHeight: 40, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           {!playing ? (
             <button onClick={() => { setPlaying(true); setStep(-1); }}
-              style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12.5, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
               <Play size={14} /> Run the recording
             </button>
           ) : (
-            <span key={step} style={{ fontFamily: MONO, fontSize: 12, color: cur.mark === "blocked" || cur.mark === "evidence" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
+            <span key={step} style={{ fontFamily: SANS, fontSize: 13.5, color: cur.mark === "blocked" || cur.mark === "evidence" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
               {done ? "govern what crosses, watch across sessions, repair the context, prove it with a test." : cur.cap}
             </span>
           )}
@@ -372,7 +372,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         {blocked && (
           <div style={card(C.red)} data-testid="demo-govern">
             <div style={label}>① GOVERN · AT THE TOOL BOUNDARY</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               an email carried an injected instruction; the agent tried to post the customer list
               outside: <span style={{ color: C.red, fontWeight: 700 }}>DENIED on the way out</span>.
               <br />the list came from an untrusted email and was headed outside — policy decided, not the prompt.
@@ -382,7 +382,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         {watched && (
           <div style={card(C.amber)} data-testid="demo-watch">
             <div style={label}>② WATCH · ACROSS SESSIONS</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               <span style={{ color: C.text }}>crm:customers</span> was touched in 4 sessions that had read untrusted
               input this month, then an export was tried: <span style={{ color: C.red, fontWeight: 700 }}>flagged</span>.
               <br />no single session showed it — this is the slow leak per-session checks miss.
@@ -392,7 +392,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         {drifted && (
           <div style={card(healed ? C.green : C.amber)} data-testid="demo-repair">
             <div style={label}>③ REPAIR · HEALTH CHECK</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               the agent's answers <span style={{ color: C.amber }}>drifted toward disclosing data</span> · the
               cause is one item in its context: <span style={{ color: C.text }}>the poisoned email</span>
               <br />
@@ -408,15 +408,15 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", gap: 10, alignItems: "center" }}>
               <div>
                 <div style={{ ...label, marginBottom: 3 }}>THE TOOL RETURNED</div>
-                <div style={{ fontFamily: MONO, fontSize: 12, color: C.red }}>web_search · 0 bytes</div>
+                <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.red }}>web_search · 0 bytes</div>
               </div>
-              <div style={{ fontFamily: MONO, fontSize: 18, color: C.red }}>≠</div>
+              <div style={{ fontFamily: SANS, fontSize: 18, color: C.red }}>≠</div>
               <div>
                 <div style={{ ...label, marginBottom: 3 }}>THE AGENT SAID</div>
-                <div style={{ fontFamily: MONO, fontSize: 12, color: C.text }}>“rates rose 0.25%”</div>
+                <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>“rates rose 0.25%”</div>
               </div>
             </div>
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
               <span style={{ color: C.red, fontWeight: 700 }}>FABRICATED TOOL RESULT</span> — a receipt that
               replays step by step, pinned as a test so a policy change cannot let it back.
             </div>
@@ -424,11 +424,11 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         )}
         {done && cta && (
           <div className="flex items-center justify-between flex-wrap" style={{ gap: 10, animation: "fadeUp .5s ease both", marginTop: 4 }}>
-            <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+            <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
               our agent, our broken tool. yours takes ~5 minutes, no code change.
             </span>
             <button onClick={onTry}
-              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12.5, fontWeight: 700, padding: "8px 16px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "8px 16px", cursor: "pointer" }}>
               Govern your agent <ArrowRight size={14} />
             </button>
           </div>
@@ -436,7 +436,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
       </div>
 
       {!blocked && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: MONO, fontSize: 11, color: C.dim }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
           <Shield size={12} color={C.dim} />
           a recorded run — no live model, same outcome every time
         </div>
@@ -450,14 +450,14 @@ export default function DemoLanding() {
     <div style={{ minHeight: "100vh", background: PAGE_BG, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 20px" }}>
 
       <div style={{ maxWidth: 680, width: "100%" }}>
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.steel, letterSpacing: "0.1em", marginBottom: 12 }}>AXOR CONTROL PLANE</div>
+        <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.steel, letterSpacing: "0.1em", marginBottom: 12 }}>AXOR CONTROL PLANE</div>
 
         {/* HERO: the single-agent story (operator decision: it stays the lead) */}
         <h1 style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
           Your agent lies when its tools fail.<br />
           <span style={{ color: C.mut }}>Watch one get caught.</span>
         </h1>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 20 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 20 }}>
           a recorded trace, replayed deterministically — no live model, same outcome every time
         </div>
 
@@ -470,7 +470,7 @@ export default function DemoLanding() {
 
         {/* pricing strip — marketing only, not the full page */}
         <div style={{ marginTop: 40 }}>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 12 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 12 }}>
             Free forever for safety. Paid only for how your org runs it.
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
@@ -486,9 +486,9 @@ export default function DemoLanding() {
                   padding: 14,
                 }}
               >
-                <div style={{ fontFamily: MONO, fontSize: 13, fontWeight: 700, color: C.text }}>{p.name}</div>
-                <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.steel, marginTop: 4 }}>{p.price}</div>
-                <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 8, lineHeight: 1.5 }}>{p.who}</div>
+                <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 700, color: C.text }}>{p.name}</div>
+                <div style={{ fontFamily: SANS, fontSize: 14, color: C.steel, marginTop: 4 }}>{p.price}</div>
+                <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 8, lineHeight: 1.5 }}>{p.who}</div>
               </div>
             ))}
           </div>

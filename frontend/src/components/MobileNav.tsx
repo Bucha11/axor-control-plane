@@ -5,7 +5,7 @@
 // desktop layout (header row from 768px, sidebar from 1000px) is unchanged.
 import { useEffect, useState } from "react";
 import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { navigate } from "../router";
 
 export interface NavItem { key: string; label: string; hint: string }
@@ -55,7 +55,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   const tab = (on: boolean): React.CSSProperties => ({
     flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
     gap: 3, background: "none", border: "none", cursor: "pointer", padding: "6px 2px 4px", position: "relative",
-    color: on ? C.text : C.mut, fontFamily: MONO, fontSize: 10, fontWeight: on ? 700 : 400,
+    color: on ? C.text : C.mut, fontFamily: SANS, fontSize: 11.5, fontWeight: on ? 600 : 400,
     WebkitTapHighlightColor: "transparent",
   });
 
@@ -81,7 +81,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
                   <span data-testid={`bar-badge-${key}`} aria-hidden="true" style={{
                     position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 8,
                     padding: "0 4px", background: key === "evidence" ? C.amber : C.red, color: C.bg,
-                    fontSize: 10, fontWeight: 700, lineHeight: "16px", textAlign: "center",
+                    fontSize: 10.5, fontWeight: 700, lineHeight: "16px", textAlign: "center",
                   }}>{n > 99 ? "99+" : n}</span>
                 )}
               </span>
@@ -109,7 +109,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               padding: `10px 12px calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
             }}>
             <div className="flex items-center justify-between" style={{ padding: "4px 6px 8px" }}>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>MORE</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em" }}>MORE</span>
               <button aria-label="close" onClick={() => setOpen(false)}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
                 <X size={16} />
@@ -139,10 +139,10 @@ function SheetItem({ label, hint, on, icon, onClick }: {
       background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
       borderLeft: `2px solid ${on ? C.steel : "transparent"}`, padding: "10px 10px", marginBottom: 2,
     }}>
-      <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: on ? 700 : 400 }}>
+      <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, fontWeight: on ? 700 : 400 }}>
         {icon}{label}
       </span>
-      <span style={{ display: "block", fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, marginTop: 2 }}>
+      <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, marginTop: 2 }}>
         {hint}
       </span>
     </button>

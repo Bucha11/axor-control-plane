@@ -1580,6 +1580,11 @@ export interface Inbox {
   /** what waits, by the agent it is about (asks, held messages, pair
    *  requests, incidents): Agents' "needs you" is these */
   nodes: Record<string, number>;
+  /** what blocks someone until a person answers: asks, held messages, pair requests, keys, handoffs, trees — the badge */
+  waiting?: number;
+  /** what to look at, nobody waiting: new incidents and rules to offer */
+  to_look?: number;
+  /** waiting + to_look */
   total: number;
 }
 
