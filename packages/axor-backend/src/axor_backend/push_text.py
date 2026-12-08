@@ -219,6 +219,7 @@ def handoff(event: str, handoff_id: str, from_node: str,
              "held": "a message in a handoff waits for you",
              "fix": "a fix is ready to look at",
              "verified": "says the fix works in production",
-             "reopened": "says the problem is still there — reopened"}
+             "reopened": "says the problem is still there — reopened",
+             "recurred": "the problem came back after the fix — reopened"}
     return _msg(f"handoff_{event}", head(from_node, profiles), words.get(event, event),
                 f"/#/handoffs/{_id(handoff_id)}", f"handoff:{handoff_id}:{event}")

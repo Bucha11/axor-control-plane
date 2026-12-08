@@ -35,7 +35,7 @@ test.describe("production hands a problem to the coding agents", () => {
       const bundle = page.getByTestId("handoff-bundle");
       await expect(bundle).toContainText("KeyError");
       await expect(bundle).not.toContainText("ann@example.com");
-      await expect(bundle).toContainText("taken out before it left production: 2 email");
+      await expect(bundle).toContainText("taken out before it left production: 1 email, 1 field");
       await page.locator("select").selectOption(coding);
       await page.getByRole("button", { name: "give it to that session" }).click();
       await expect(page.getByTestId("handoff-decide")).toHaveCount(0);
@@ -60,5 +60,29 @@ test.describe("production hands a problem to the coding agents", () => {
       // deployed only once a fix is proposed
       await request.post(`${BACKEND}/v1/handoffs/${h.id}/status`, { data: { status: "deployed" } })
         .then((r) => expect(r.status()).toBe(409)); // nothing proposed yet
+    });
+
+  test("the same failure counts on one handoff; the team's fields are set on the page",
+    async ({ page, request }) => {
+      const prod = uniqueNode("billing-bot");
+      await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
+      await seedNode(request, prod);
+      const report = (order: number) => request.post(`${BACKEND}/v1/handoffs`, { data: {
+        from_node: prod, bundle: { summary: "invoice fails", error: `order ${order} has no VAT id` } } });
+      const a = await (await report(81723)).json();
+      const b = await (await report(90211)).json();
+      expect(b.id).toBe(a.id);
+      expect(b.seen).toBe(2);
+
+      await setConnection(page, { mode: "adapter" });
+      await goHash(page, "handoffs");
+      await expect(page.getByTestId(`handoff-row-${a.id}`)).toContainText("2×");
+      const fields = page.getByTestId("handoff-fields");
+      await expect(fields).toContainText("first_name");
+      await fields.locator("input").fill("customer_ref, vat_note");
+      await fields.getByRole("button", { name: "save" }).click();
+      await expect.poll(async () => (await (await request.get(`${BACKEND}/v1/handoffs/settings/fields`)).json()).fields)
+        .toEqual(["customer_ref", "vat_note"]);
+      await request.put(`${BACKEND}/v1/handoffs/settings/fields`, { data: { fields: [] } });
     });
 });

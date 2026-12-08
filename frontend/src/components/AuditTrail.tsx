@@ -40,6 +40,7 @@ const WORDS: Record<string, string> = {
   handoff_merged: "merged the fix for", handoff_deployed: "deployed the fix for",
   handoff_verified: "production confirmed the fix for", handoff_reopened: "production reopened",
   handoff_fields: "set the fields never to leave production:",
+  handoff_recurred: "the failure came back after the fix — reopened",
   incident_settled: "settled", incident_new: "reopened", muted: "muted", unmuted: "unmuted",
   // the operator's word on an incident (incidents.STATUSES), raw before (QA-404)
   incident_looked_at: "marked as looked at", incident_kept_as_test: "marked as kept as a test",
