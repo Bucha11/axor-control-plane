@@ -5,7 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.37 — 2026-12-08
 
 ### Changed
 
@@ -21,7 +21,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **The desktop sidebar follows the journey too.** On top, the sections the phone's bar has (coding: Inbox, Sessions; production: Inbox, Agents, Incidents); the rest under More, folded until opened (kept for this browser) or until one of them is the page, with the count of new incidents and skills waiting on it while folded.
 - **New tree run: recipes as cards** — each with its name, what it does in a line and how many agents; the form is titled "New tree run" and Run is the page's main button.
 - **A tree run's stages in one bar** over its columns: done, working, needs you, failed or next, each stage named by its steps; each column says its stage's state.
-- **A handoff's steps as a bar** — Reported, Fixing, Fix ready, Merged, Deployed, Confirmed — the done ones filled, the current one lit (red when it was reopened), and where it is in words under it.
+- **A handoff's steps as a bar** — Reported, Fixing, Fix ready, Merged, Deployed, Fixed — the done ones filled, the current one lit (red when it was reopened), and where it is in words under it.
 
 ## 0.7.36 — 2026-12-08
 
