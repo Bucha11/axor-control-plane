@@ -115,9 +115,13 @@ export default function Inbox({ item }: { item?: string } = {}) {
         {inbox.isFetching && <Loader2 size={14} className="animate-spin" color={C.dim} />}
       </div>
       {/* nothing waiting is said once, below, with the day's summary */}
-      {needs.total > 0 && (
+      {needs.total > 0 ? (
         <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
           <span data-testid="needs-you-count">{needWords(needs.total)}</span>
+        </div>
+      ) : !loading && waitsHere === 0 && !(inbox.isError && !inbox.missing) && (
+        <div data-testid="inbox-empty" style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4 }}>
+          Nothing waits for you
         </div>
       )}
       {said && (
@@ -220,13 +224,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
       )}
 
       {!loading && waitsHere === 0 && !(inbox.isError && !inbox.missing) && (
-        <>
-          <div data-testid="inbox-empty" style={{ fontFamily: SANS, fontSize: 15, color: C.mut, textAlign: "center",
-            padding: looks ? "20px 0 4px" : "36px 0 8px" }}>
-            Nothing waits for you
-          </div>
-          <Today />
-        </>
+        <Today />
       )}
 
       {looks > 0 && (
@@ -286,16 +284,17 @@ function Today() {
       {working.length > 0 && (
         <>
           <SectionHead>Working now</SectionHead>
-          <div style={{ ...card, padding: "4px 0" }}>
-            {working.slice(0, 5).map(({ h, s }) => (
+          <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+            {working.slice(0, 5).map(({ h, s }, i) => (
               <button key={`${h.machine_id}/${s.id}`}
                 onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
                 className="flex items-center gap-3" style={{ width: "100%", background: "none", border: "none",
-                  cursor: "pointer", textAlign: "left", padding: "10px 16px", color: C.text }}>
+                  cursor: "pointer", textAlign: "left", padding: "11px 16px", color: C.text,
+                  borderTop: i ? "1px solid #20242D" : "none" }}>
                 <span style={{ width: 8, height: 8, borderRadius: 4, background: C.green, flexShrink: 0,
                   boxShadow: "0 0 0 4px rgba(76,195,138,0.15)" }} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>{sessionTitle(s)}</span>
+                  <span style={{ display: "block", fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>{s.topic || sessionTitle(s)}</span>
                   <span style={{ display: "block", fontSize: 13, color: C.dim, marginTop: 2 }}>
                     {AGENT_LABEL[s.agent] ?? s.agent} · {h.host}
                   </span>

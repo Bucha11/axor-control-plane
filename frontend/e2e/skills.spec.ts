@@ -2,7 +2,7 @@
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerAsk, asFree, goHash, setConnection, openSideMore } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection, openSideMore, openIncidentFilters } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -644,6 +644,7 @@ test.describe("the team's policy for coding agents", () => {
     await setConnection(page, { mode: "adapter" });
     await journey(page, "coding");
     await goHash(page, "evidence");
+    await openIncidentFilters(page);
     await page.getByRole("button", { name: /^refused — stopped/ }).click();
     await page.getByTestId("incident-filters").getByLabel("agent").selectOption(node);
     await expect(page.getByTestId("refusal-summary")).toContainText("rule secrets · 1 · 1 developer");

@@ -1872,48 +1872,83 @@ function NewSession({ hosts, send, access }: {
     }
   };
 
-  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
+  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 };
+  const lbl: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, margin: "0 0 0 2px" };
   return (
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
-      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
+      <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 16px" }}>New session</h1>
       {online.length === 0 ? (
         <NoMachineOnline hosts={hosts} />
       ) : (
         <>
           <label style={row}>
-            <span style={label}>MACHINE</span>
-            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)} style={field}>
+            <span style={lbl}>What should it do?</span>
+            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
+              style={{ ...field, resize: "vertical", borderRadius: 14, padding: "12px 14px", fontSize: 15, lineHeight: 1.45 }}
+              data-testid="new-session-prompt" />
+          </label>
+          <label style={row}>
+            <span style={lbl}>Where</span>
+            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)}
+              style={{ ...field, borderRadius: 12, padding: "11px 12px", fontSize: 15 }}>
               {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{h.host || h.machine_id}</option>)}
             </select>
           </label>
           {recipes.length > 0 && (
             <div style={row}>
-              <span style={label}>RECIPE</span>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="recipe"
-                data-testid="new-session-recipes">
-                {[{ id: "", name: "one agent" }, ...recipes].map((r) => (
-                  <button key={r.id} role="radio" aria-checked={r.id === (recipe?.id ?? "")}
-                    onClick={() => setRecipeId(r.id)} data-testid="new-session-recipe" style={chip(r.id === (recipe?.id ?? ""))}>
-                    {r.name}
-                  </button>
-                ))}
+              <span style={lbl}>How</span>
+              <div role="radiogroup" aria-label="recipe" data-testid="new-session-recipes" style={rowsCard}>
+                {[{ id: "", name: "one agent", about: "One session you can chat with" }, ...recipes].map((r, i) => {
+                  const on = r.id === (recipe?.id ?? "");
+                  return (
+                    <div key={r.id} onClick={() => setRecipeId(r.id)}
+                      style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", cursor: "pointer",
+                        borderTop: i ? rowLine : "none", background: on ? "rgba(124,156,255,0.06)" : "none" }}>
+                      <span aria-hidden="true" style={{ width: 20, height: 20, flex: "none", borderRadius: "50%",
+                        marginTop: 1, boxSizing: "border-box",
+                        border: on ? `6px solid ${C.accent}` : "2px solid #4A5160" }} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <button role="radio" aria-checked={on} onClick={() => setRecipeId(r.id)}
+                          data-testid="new-session-recipe"
+                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
+                            fontFamily: SANS, fontSize: 15, fontWeight: 500, color: C.text }}>
+                          {r.name.charAt(0).toUpperCase() + r.name.slice(1)}
+                        </button>
+                        {!on && r.about && (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                            overflowWrap: "anywhere" }}>{r.about}</span>
+                        )}
+                        {on && (r.id === "" ? (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1 }}>
+                            {r.about}</span>
+                        ) : recipe && (
+                          <span data-testid="new-session-recipe-about"
+                            style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                              overflowWrap: "anywhere" }}>
+                            {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
+                            {recipe.mixed && !recipesQ.data?.mixed_ok
+                              && " · Claude Code and Codex in one tree is the paid plan"}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-              {recipe && (
-                <span data-testid="new-session-recipe-about"
-                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-                  {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
-                  {recipe.mixed && !recipesQ.data?.mixed_ok
-                    && " · Claude Code and Codex in one tree is the paid plan"}
-                </span>
-              )}
             </div>
           )}
           {!recipe && <div style={row}>
-            <span style={label}>AGENT</span>
-            <div className="flex gap-1.5" role="group" aria-label="agent">
+            <span style={lbl}>Agent</span>
+            <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
+              border: `1px solid ${C.line}`, borderRadius: 12 }}>
               {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
-                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
-                  {AGENT_LABEL[a]}
+                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a}
+                  style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+                    border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
+                    background: agent === a ? "#2A2F3A" : "none", color: agent === a ? C.text : C.mut,
+                    fontWeight: agent === a ? 600 : 400 }}>
+                  <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
                 </button>
               ))}
             </div>
@@ -1923,22 +1958,25 @@ function NewSession({ hosts, send, access }: {
               </span>
             )}
           </div>}
-          <div style={row}>
-            <span style={label}>WHERE</span>
+          <div style={{ ...row, marginTop: -4 }}>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
-              style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 236, overflowY: "auto" }}>
-              {shown.map((f) => {
+              style={{ ...rowsCard, display: "flex", flexDirection: "column", maxHeight: 236, overflowY: "auto",
+                ...(shown.length ? {} : { border: "none", background: "none" }) }}>
+              {shown.map((f, i) => {
                 const on = f.path === where;
                 return (
                   <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
                     data-testid="new-session-folder" title={f.path}
-                    style={{ ...chip(on), borderRadius: 10, padding: "6px 10px", textAlign: "left", minWidth: 0,
-                      display: "flex", flexDirection: "column", gap: 1 }}>
-                    <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
-                      {f.label}
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", minWidth: 0,
+                      background: on ? "rgba(124,156,255,0.08)" : "none", border: "none",
+                      borderTop: i ? rowLine : "none", padding: "10px 14px", cursor: "pointer", color: C.text }}>
+                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+                      <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: on ? 600 : 400, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.label}</span>
+                      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.path}</span>
                     </span>
-                    <span style={{ fontSize: 12, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
-                      maxWidth: "100%" }}>{f.path}</span>
+                    {on && <Check size={16} color={C.accent} style={{ flex: "none" }} />}
                   </button>
                 );
               })}
@@ -1952,9 +1990,10 @@ function NewSession({ hosts, send, access }: {
             {/* a new folder is its own choice, never what an unpicked form falls back to */}
             <button role="radio" aria-checked={where === NEW_FOLDER} onClick={() => setFolder(NEW_FOLDER)}
               data-testid="new-session-new-folder"
-              style={{ ...chip(where === NEW_FOLDER), borderRadius: 10, padding: "6px 10px", textAlign: "left",
-                borderStyle: "dashed", alignSelf: "flex-start" }}>
-              <Plus size={12} style={{ verticalAlign: -2 }} /> new folder…
+              style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", textAlign: "left",
+                alignSelf: "flex-start", fontFamily: SANS, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6,
+                color: where === NEW_FOLDER ? C.text : C.steel, fontWeight: where === NEW_FOLDER ? 600 : 400 }}>
+              <Plus size={15} /> new folder…
             </button>
             {where === null && (
               <span data-testid="new-session-folder-pick" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
@@ -1976,7 +2015,7 @@ function NewSession({ hosts, send, access }: {
           </div>
           {!recipe && accounts.length > 1 && account && (
             <div style={row}>
-              <span style={label}>ACCOUNT</span>
+              <span style={lbl}>Account</span>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="account"
                 data-testid="new-session-accounts">
                 {accounts.map((a) => (
@@ -2013,7 +2052,7 @@ function NewSession({ hosts, send, access }: {
           )}
           {!recipe && terminals.length > 1 && (
             <label style={row}>
-              <span style={label}>TERMINAL</span>
+              <span style={lbl}>Terminal</span>
               <select value={asTerminal ?? ""} onChange={(e) => setTerminal(e.target.value)} style={field}
                 data-testid="new-session-terminal">
                 <option value="">the usual one</option>
@@ -2021,13 +2060,6 @@ function NewSession({ hosts, send, access }: {
               </select>
             </label>
           )}
-          <label style={row}>
-            <span style={label}>{recipe ? "TASK" : "PROMPT"}</span>
-            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
-              style={{ ...field, resize: "vertical" }}
-              data-testid="new-session-prompt" />
-          </label>
           {blocked && chosen && access(chosen).kind === "unpaired" ? (
             <Unpaired machineId={chosen.machine_id} testId="new-session-blocked"
               style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
@@ -2037,13 +2069,12 @@ function NewSession({ hosts, send, access }: {
               {blocked}
             </div>
           )}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
             <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
-              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
+              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5,
                 opacity: folderWrong || blocked ? 0.4 : 1 })}>
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Start
+              {busy && <Loader2 size={14} className="animate-spin" />} Start
             </button>
-            <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
           <LaunchRules testId="new-session-rules" />
           {refused && (
