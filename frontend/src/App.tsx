@@ -49,6 +49,7 @@ import { McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
+import { AgentsOnline } from "./components/Look";
 import Pricing from "./tabs/Pricing";
 import CodingPolicy from "./tabs/CodingPolicy";
 import Skills from "./tabs/Skills";
@@ -254,7 +255,7 @@ export default function App() {
   const bottomBar = narrow && !firstVisit;
   const governView = ["health", "sentinel", "pair", "memory"].includes(head) ? head : "govern";
   const header = (
-    <div className="app-header" style={{ maxWidth: 1200, margin: "0 auto 36px" }}>
+    <div className="app-header" style={{ maxWidth: 1200, margin: bottomBar ? "0 auto 18px" : "0 auto 36px" }}>
       <div className="app-header-left">
         <button
           className="app-logo"
@@ -280,6 +281,7 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
+        {bottomBar && <AgentsOnline />}
         <AccountButton onSignedUp={signedUp} />
       </div>
     </div>
