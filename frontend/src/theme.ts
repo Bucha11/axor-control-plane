@@ -1,17 +1,41 @@
 // Shared palette and typography from the mockups — one system, all screens.
 export const C = {
-  bg: "#12161A", panel: "#191F26", panel2: "#141920", line: "#262E37",
-  text: "#D2DAE1", mut: "#78848F", dim: "#4C5760",
-  red: "#E5484D", amber: "#F2A33C", yellow: "#D9BC3A", green: "#46A758",
-  steel: "#7FA8CC", violet: "#9B8CCC",
+  bg: "#0F1115", panel: "#171A21", panel2: "#13161C", line: "#262B36",
+  text: "#E8EAF0", mut: "#A3A9B7", dim: "#8B92A1",
+  red: "#F2706A", amber: "#F5B44A", yellow: "#E5C454", green: "#4CC38A",
+  steel: "#9DB4FF", violet: "#B4A5F5",
+  /** the one accent: the primary action's ring, the active tab, the send button */
+  accent: "#7C9CFF",
 } as const;
 
+/** Words: Inter (bundled, @fontsource-variable/inter — no font host, so an
+ * offline install has it too). Commands, paths, diffs and ids keep MONO. */
+export const SANS = "'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif";
 export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+/** Type scale: nothing a person reads is smaller than `meta`. */
+export const T = { meta: 12.5, small: 13.5, body: 14.5, card: 15.5, title: 24, page: 28 } as const;
+
+/** The screen's one main action: filled, light. */
+export const btnPrimary = (extra: React.CSSProperties = {}): React.CSSProperties => ({
+  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+  background: C.text, border: "none", borderRadius: 12, color: C.bg,
+  fontFamily: SANS, fontSize: 15, fontWeight: 600, padding: "10px 18px", minHeight: 44, cursor: "pointer",
+  ...extra,
+});
+
+/** A second action beside the main one: outlined. */
+export const btnSecondary = (extra: React.CSSProperties = {}): React.CSSProperties => ({
+  display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,
+  background: "transparent", border: "1px solid #343A47", borderRadius: 12, color: C.text,
+  fontFamily: SANS, fontSize: 15, fontWeight: 500, padding: "10px 18px", minHeight: 44, cursor: "pointer",
+  ...extra,
+});
 
 export const btn = (extra: React.CSSProperties = {}): React.CSSProperties => ({
   display: "flex", alignItems: "center", gap: 6, background: "none",
-  border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut,
-  fontFamily: MONO, fontSize: 11.5, padding: "6px 12px", cursor: "pointer",
+  border: "1px solid #343A47", borderRadius: 10, color: C.text,
+  fontFamily: SANS, fontSize: 14, padding: "8px 14px", cursor: "pointer",
   ...extra,
 });
 

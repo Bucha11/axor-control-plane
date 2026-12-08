@@ -144,8 +144,8 @@ test.describe("a session's changes on a phone", () => {
     await login.getByTestId("changes-file-toggle").click();
     const diff = login.getByTestId("changes-diff");
     await expect(diff).toContainText("+redirect(next)");
-    await expect(diff.getByText("+redirect(next)")).toHaveCSS("color", "rgb(70, 167, 88)");
-    await expect(diff.getByText('-redirect("/")')).toHaveCSS("color", "rgb(229, 72, 77)");
+    await expect(diff.getByText("+redirect(next)")).toHaveCSS("color", "rgb(76, 195, 138)");
+    await expect(diff.getByText('-redirect("/")')).toHaveCSS("color", "rgb(242, 112, 106)");
     expect(await fits(page)).toBeLessThanOrEqual(390);         // long lines and paths wrap
     if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/changes-390.png` });
 

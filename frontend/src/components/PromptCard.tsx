@@ -100,7 +100,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
       )}
       {prompt.detail && (
         <pre data-testid="prompt-detail" className="axor-scroll"
-          style={{ fontFamily: MONO, fontSize: 12, color: C.text, background: "#0c0f12", border: `1px solid ${C.line}`,
+          style={{ fontFamily: MONO, fontSize: 12, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
             borderRadius: 6, padding: 8, margin: "0 0 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
             maxHeight: "40vh", overflowY: "auto" }}>{prompt.detail}</pre>
       )}

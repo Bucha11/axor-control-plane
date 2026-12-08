@@ -12,6 +12,7 @@
     "verify:remote-e2e": "node scripts/verify-remote-e2e.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
     "@microsoft/fetch-event-source": "^2.0.1",
     "@tanstack/react-query": "^5.40.0",
     "jsqr": "^1.4.0",

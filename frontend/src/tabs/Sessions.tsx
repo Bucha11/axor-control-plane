@@ -1339,7 +1339,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             )}
             {screen != null && (
               <pre style={{ fontFamily: MONO, fontSize: narrow ? 11 : 12, lineHeight: 1.35, color: C.text,
-                background: "#0c0f12", border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
+                background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
                 margin: 0, ...(narrow ? { whiteSpace: "pre", width: "max-content", minWidth: "100%" }
                   : { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }) }}>{screen}</pre>
             )}

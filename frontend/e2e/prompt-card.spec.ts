@@ -131,8 +131,8 @@ test.describe("a session's dialog on a phone", () => {
     const options = card.getByTestId("prompt-option");
     await expect(options).toHaveText(["Yes", "Yes, and don't ask again for npm test commands in /home/me/api",
       "No, and tell Claude what to do differently"]);
-    await expect(options.first()).toHaveCSS("border-color", "rgb(127, 168, 204)");     // the safe default
-    await expect(options.last()).toHaveCSS("color", "rgb(229, 72, 77)");               // the refusal
+    await expect(options.first()).toHaveCSS("border-color", "rgb(157, 180, 255)");     // the safe default
+    await expect(options.last()).toHaveCSS("color", "rgb(242, 112, 106)");               // the refusal
     expect(await fits(page)).toBeLessThanOrEqual(390);                                  // the command wraps
     if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/prompt-390.png` });
     // the card's buttons are how it is answered: no key row beside them

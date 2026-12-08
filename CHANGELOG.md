@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A calmer look, step 1: colours, type and buttons.** A new palette (a darker, neutral background; text at #E8EAF0; one accent; amber for "waits for you", red for "stopped", green for "running"), Inter for words — bundled with the app (`@fontsource-variable/inter`), so an offline install has it — and buttons with 10–12 px corners. `theme.ts` gains `SANS`, the type scale `T` and `btnPrimary` / `btnSecondary`. The mark keeps its old icon; the wordmark is set in Inter.
+
 ## 0.7.36 — 2026-12-08
 
 ### Added
