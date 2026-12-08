@@ -4,8 +4,8 @@
 // no node has nothing to pause from here — no button.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, Pause, Play } from "lucide-react";
-import { nextCommandVersion, pauseState } from "@axor/client";
+import { Gauge, Loader2, MoreHorizontal, Pause, Play, Square } from "lucide-react";
+import { budgetCapState, budgetCapTarget, currentBudgetCap, nextCommandVersion, pauseState, stopState } from "@axor/client";
 import { api, ApiError } from "../api";
 import type { NodeInfo, RemoteSession } from "../api";
 import { sessionNode } from "../needsYou";
@@ -13,6 +13,9 @@ import { errorWords } from "../refusal";
 import { isGuestToken, useApp } from "../store";
 import { useHasScope, useMay, useMine } from "../team";
 import { C, MONO, btn } from "../theme";
+import { navigate } from "../router";
+import { confirmStop } from "../tabs/ControlTab";
+import { askConfirm } from "./Ask";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
 
 /** Every agent node, polled: what each laptop session reports as. */
@@ -80,6 +83,104 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
             ? "the agent was commanded elsewhere just now — try again"
             : errorWords(err.message)}
           {needsKey(err) && <MakeKeyAndSend what={paused ? "resume" : "pause"} send={() => command.mutate(node)} />}
+        </span>
+      )}
+    </>
+  );
+}
+
+// the calls limit offered: N more calls from where the session is now, as the
+// agent page's budget cap takes it for a coding session — chosen, not typed
+const CAP_CHOICES = [20, 100, 500];
+
+/** "⋯" beside Pause: Stop, a calls limit, and what it did (the agent's page) —
+ *  the agent page's commands, to the node the session reports as. */
+export function SessionMoreMenu({ session }: { session: RemoteSession }) {
+  const qc = useQueryClient();
+  const node = nodeOf(useNodes(), session);
+  const mayOperate = useHasScope()("operate");
+  const mine = useMine();
+  const canAdmin = useMay()("stop_others");
+  const [open, setOpen] = useState(false);
+  const [err, setErr] = useState<{ e: Error; what: string; again: () => void } | null>(null);
+  const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, enabled: open && !!node });
+  const command = useMutation({
+    mutationFn: ({ n, state }: { n: NodeInfo; state: Record<string, unknown>; what: string }) =>
+      api.command(n.node_id, nextCommandVersion(n), state),
+    onMutate: () => setErr(null),
+    onSuccess: () => { setOpen(false); void qc.invalidateQueries({ queryKey: ["nodes"] }); },
+    onError: (e: Error, vars) => {
+      setErr({ e, what: vars.what, again: () => command.mutate(vars) });
+      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ["nodes"] });
+    },
+  });
+  if (!node || node.example) return null;
+  const stopped = node.desired?.state.stopped === true;
+  // as the agent page: operate scope, and a teammate's session only for whoever may stop others
+  const operable = mayOperate && (mine(node.profile?.developer) || canAdmin) && !stopped;
+  const cur = currentBudgetCap(node.desired);
+  const calls = fleet.data?.nodes.find((r) => r.node_id === node.node_id)?.calls ?? 0;
+  // while it runs a cap can only be lowered: no choice above the one it has
+  const choices = CAP_CHOICES.map((k) => ({ k, n: budgetCapTarget(k, true, calls) }))
+    .filter(({ n }) => cur == null || n < cur);
+  const send = (state: Record<string, unknown>, what: string) => command.mutate({ n: node, state, what });
+  const item: React.CSSProperties = { background: "none", border: "none", cursor: "pointer", fontFamily: MONO,
+    fontSize: 11.5, color: C.text, padding: "5px 10px", textAlign: "left", display: "flex", alignItems: "center",
+    gap: 6, width: "100%" };
+  return (
+    <>
+      <span style={{ position: "relative", display: "inline-flex" }}>
+        <button data-testid="session-more" aria-label="more" aria-expanded={open} onClick={() => setOpen(!open)}
+          style={btn({ padding: "3px 8px" })}>
+          <MoreHorizontal size={13} />
+        </button>
+        {open && (
+          <div role="menu" data-testid="session-more-menu"
+            style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, zIndex: 20, minWidth: 200,
+                     background: C.panel, border: `1px solid ${C.line}`, borderRadius: 6, padding: "4px 0" }}>
+            {operable && <>
+              <button role="menuitem" data-testid="session-stop" disabled={command.isPending} style={{ ...item, color: C.red }}
+                onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState(), "stop"); }}>
+                <Square size={11} /> Stop
+              </button>
+              <div data-testid="session-cap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, padding: "6px 10px 2px",
+                                                      borderTop: `1px solid ${C.line}`, marginTop: 4 }}>
+                calls limit: <span style={{ color: C.text }}>{cur == null ? "none"
+                  : `${cur.toLocaleString("en-US")} · ${Math.max(0, cur - calls)} left`}</span>
+              </div>
+              {choices.map(({ k, n }) => (
+                <button key={k} role="menuitem" data-testid={`session-cap-${k}`} disabled={command.isPending} style={item}
+                  onClick={async () => {
+                    if (cur == null && !await askConfirm(
+                      `Cap this session at ${k} more tool call${k === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
+                    send(budgetCapState(n), `a call cap of ${n}`);
+                  }}>
+                  <Gauge size={11} /> {k} more calls
+                </button>
+              ))}
+              {cur != null && (
+                <button role="menuitem" data-testid="session-cap-remove" disabled={command.isPending} style={item}
+                  title="Takes effect when the agent's process restarts"
+                  onClick={() => send(budgetCapState(null), "remove the cap")}>
+                  remove the limit
+                </button>
+              )}
+            </>}
+            <button role="menuitem" data-testid="session-what-it-did"
+              style={{ ...item, color: C.steel, ...(operable ? { borderTop: `1px solid ${C.line}`, marginTop: 4 } : {}) }}
+              onClick={() => navigate(`govern/${encodeURIComponent(node.node_id)}`)}>
+              What it did →
+            </button>
+          </div>
+        )}
+      </span>
+      {err && (
+        <span role="alert" data-testid="session-more-error" style={{ fontFamily: MONO, fontSize: 11, color: C.red,
+          flexBasis: "100%" }}>
+          {err.e instanceof ApiError && err.e.status === 409
+            ? "the agent was commanded elsewhere just now — try again"
+            : errorWords(err.e.message)}
+          {needsKey(err.e) && <MakeKeyAndSend what={err.what} send={err.again} />}
         </span>
       )}
     </>

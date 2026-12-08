@@ -48,7 +48,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
-import { PausedBadge, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
+import { PausedBadge, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
 import { fromNodes, toSpec } from "../components/TreeBuilder";
@@ -1249,6 +1249,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           <StatusBadge status={session.status} />
           {sessionPaused && <PausedBadge />}
           <SessionPauseButton session={session} />
+          <SessionMoreMenu session={session} />
           <span style={{ flex: 1 }} />
           <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
             <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>

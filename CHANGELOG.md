@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Agents: a subagent is a row only while it needs you.** A coding session's subagent is listed under its session while it waits on the person (an ask, a permission, a held call) or has an open refusal or flag of its own (said on its row); a finished one is no row at all — no "N subagents" fold full of "finished 20:47". The session's agent page says how many subagents it started, as plain text.
+- **Agents: a coding session's row opens its chat** when this browser has the session (sealed or not); its red flag chips still open the details, and a session with no chat here, a tree run or a production agent keeps its agent page.
+
+### Added
+
+- **A session's "⋯", beside Pause.** On a session that reports as an agent node: Stop (the agent page's stop, asked first), a calls limit chosen from "20 / 100 / 500 more calls" (the agent page's budget cap; only lower while it runs) or removed, and "What it did →", the node's agent page with its commands, refusals and replay. Stop and the limit need what the agent page needs (`operate`, and `stop_others` for a teammate's session); a viewer gets only "What it did".
+
 ## 0.7.35 — 2026-12-08
 
 ### Added
