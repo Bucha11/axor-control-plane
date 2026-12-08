@@ -972,6 +972,53 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
   });
 
+  test("opened — and reopened cold — the chat is at its newest message; tool calls fold into one line; no key buttons", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Bash", is_error: false, ts: "" });
+    const events = [];
+    for (let i = 0; i < 12; i++) {
+      events.push(said(`a${i}`, `step ${i}\n${"a long line of the agent's answer ".repeat(8)}`));
+      for (let k = 0; k < 3; k++) {
+        events.push(tool(`t${i}-${k}`, "tool", `Bash: grep -n thing file${k}`), tool(`r${i}-${k}`, "tool_result", `file${k}:1: thing`));
+      }
+    }
+    events.push(said("last", "the newest message"));
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events, reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant").last()).toHaveText("the newest message");
+    const chat = page.getByTestId("session-chat");
+    const atBottom = () => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4);
+    await expect.poll(atBottom).toBe(true);
+
+    // each run of tool calls is one line, opened on a click
+    await expect(page.getByTestId("event-tools")).toHaveCount(12);
+    await expect(page.getByTestId("event-tool")).toHaveCount(0);
+    await expect(page.getByTestId("event-tools").first()).toContainText("3 tool calls");
+    await page.getByTestId("event-tools").first().getByRole("button").first().click();
+    await expect(page.getByTestId("event-tool")).toHaveCount(3);
+    await expect(page.getByTestId("event-tool_result")).toHaveCount(3);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-tools-390.png` });
+
+    // no key buttons over the input
+    for (const name of ["Stop", "Enter", "Mode", "↑", "↓", "1", "2", "3", "Ctrl‑C"]) {
+      await expect(page.getByRole("button", { name, exact: true })).toHaveCount(0);
+    }
+
+    // the app opened again straight on the chat: the cached one, at its bottom
+    await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "100:aaaa" });
+    await page.goto("/offline.html");
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("event-assistant").last()).toHaveText("the newest message");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await expect.poll(atBottom).toBe(true);
+  });
+
   test("a message sent shows at once, is said sent on the laptop's result, and the transcript's own replaces it", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
@@ -1008,12 +1055,6 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: cmd.id }));
     await expect(bubble.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-pending-390.png` });
-
-    // keys typed with the key row make no bubble
-    await page.getByRole("button", { name: "Enter", exact: true }).click();
-    await expect.poll(async () => (await Promise.all(plane.sent.slice(before).map((b) => opened(b as never))))
-      .some((c) => c.type === "keys")).toBe(true);
-    await expect(page.getByTestId("event-pending")).toHaveCount(1);
 
     // closing the chat and opening it again keeps it
     const reopened = plane.sent.length;
