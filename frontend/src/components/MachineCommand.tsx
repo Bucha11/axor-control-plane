@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { navigate } from "../router";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export function MachineCommand({ cmd, testId, connectHint = true, shown = cmd }: {
   cmd: string; testId?: string; connectHint?: boolean;
@@ -15,8 +15,8 @@ export function MachineCommand({ cmd, testId, connectHint = true, shown = cmd }:
   return (
     <div>
       <div style={{ position: "relative" }}>
-        <pre data-testid={testId} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6,
-          padding: "10px 34px 10px 12px", fontFamily: MONO, fontSize: 11.5, color: C.text, margin: 0,
+        <pre data-testid={testId} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10,
+          padding: "10px 34px 10px 12px", fontFamily: MONO, fontSize: 13, color: C.text, margin: 0,
           whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{shown}</pre>
         <button aria-label="copy" onClick={() => {
           void navigator.clipboard?.writeText(cmd); setCopied(true); setTimeout(() => setCopied(false), 1500);
@@ -25,10 +25,10 @@ export function MachineCommand({ cmd, testId, connectHint = true, shown = cmd }:
         </button>
       </div>
       {connectHint && (
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 5 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 5 }}>
           on a machine connected to this plane ·{" "}
           <button onClick={() => navigate("connect", { for: "coding" })} style={{ background: "none", border: "none",
-            padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel }}>
+            padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.steel }}>
             not connected yet?
           </button>
         </div>
@@ -43,11 +43,11 @@ export function HowItWorks({ children, testId }: { children: React.ReactNode; te
   return (
     <div style={{ marginTop: 4 }}>
       <button data-testid={testId} onClick={() => setOpen(!open)} style={{ background: "none", border: "none", padding: 0,
-        cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+        cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.dim }}>
         {open ? "▾" : "▸"} how it works
       </button>
       {open && (
-        <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+        <ul style={{ margin: "6px 0 0", paddingLeft: 18, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           {children}
         </ul>
       )}
@@ -61,7 +61,7 @@ export function ByHand({ children, testId, summary = "or by hand" }: {
 }) {
   return (
     <details data-testid={testId} style={{ marginTop: 10 }}>
-      <summary style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, cursor: "pointer" }}>{summary}</summary>
+      <summary style={{ fontFamily: SANS, fontSize: 12, color: C.dim, cursor: "pointer" }}>{summary}</summary>
       <div style={{ marginTop: 8 }}>{children}</div>
     </details>
   );

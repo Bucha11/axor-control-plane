@@ -25,6 +25,8 @@ test("control: the version a command carries, and the desired states", () => {
   assert.deepEqual(injectionState("t", "r", 6), { pending_injection: { id: "inj_6", text: "t", reason: "r", operator: "op_ui" } });
   assert.equal(isCodingNode({ profile: { kind: "tree", agent: "", developer: "" } }), true);
   assert.equal(isCodingNode({ profile: null }), false);
+  assert.equal(isCodingNode({ profile: null, node_id: "codex-KOMPUTER-041c3686" }), true);
+  assert.equal(isCodingNode({ profile: null, node_id: "support-bot" }), false);
 });
 
 test("control: the call cap typed, and what it sets", () => {

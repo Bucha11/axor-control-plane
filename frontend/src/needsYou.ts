@@ -33,8 +33,12 @@ export function useInbox(pollMs: number | false = INBOX_POLL_MS) {
 }
 
 export interface NeedsYou {
-  /** everything waiting: the number every screen and badge says */
+  /** what waits on a person — someone is stopped until they answer: the
+   *  number every screen and badge says. Incidents are not in it: the work
+   *  went on (`toLook`). */
   total: number;
+  /** to look at, nobody waiting: new incidents and rules to offer */
+  toLook: number;
   inbox: Inbox | undefined;
   sessions: WaitingSession[];
   /** the plane's items by the agent they are about */
@@ -45,7 +49,9 @@ export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
   const q = useInbox(pollMs);
   const sessions = useWaitingSessions();
   return {
-    total: (q.data?.total ?? 0) + sessions.length,
+    // a plane before `waiting` counted everything in `total`
+    total: (q.data?.waiting ?? q.data?.total ?? 0) + sessions.length,
+    toLook: q.data?.to_look ?? 0,
     inbox: q.data,
     sessions,
     byNode: q.data?.nodes ?? {},

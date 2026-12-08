@@ -19,7 +19,7 @@ import {
   TOOL_TYPES,
 } from "@axor/client";
 import type { PeerDecl, PeerLevel, Sink, SinkType, ToolType } from "@axor/client";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
 import ConfigText from "../components/ConfigText";
@@ -63,7 +63,7 @@ function Fold({ label, children, openDefault }: {
   const [open, setOpen] = useState(!!openDefault);
   return (
     <div>
-      <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", color: C.mut, fontSize: 12, fontFamily: MONO, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "8px 0" }}>
+      <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", color: C.mut, fontSize: 13.5, fontFamily: SANS, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "8px 0" }}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {label}
       </button>
       {open && <div className="pb-2">{children}</div>}
@@ -106,8 +106,8 @@ function OutsideFieldsEditor({ sink, update }: { sink: Sink; update: (p: Partial
   };
   return (
     <div className="flex flex-col gap-2" data-testid={`outside-fields-${sink.name}`}>
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.08em" }}>WHICH PARTS OF ITS ANSWER ARE OUTSIDE TEXT</div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>WHICH PARTS OF ITS ANSWER ARE OUTSIDE TEXT</div>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
         The fields a stranger could have written — for a ticket, <span style={{ color: C.text }}>text</span>,
         not the <span style={{ color: C.text }}>from</span> your mail system stamps on it. Nested:{" "}
         <span style={{ color: C.text }}>messages[].body</span>.
@@ -115,7 +115,7 @@ function OutsideFieldsEditor({ sink, update }: { sink: Sink; update: (p: Partial
       <div className="flex items-center gap-1.5 flex-wrap">
         {fields.map((f) => (
           <span key={f} className="flex items-center gap-1 px-2 py-0.5"
-            style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, fontFamily: MONO, fontSize: 11, color: C.amber }}>
+            style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
             {f}
             <X size={10} color={C.dim} style={{ cursor: "pointer" }}
               onClick={() => update({ outsideFields: fields.filter((x) => x !== f) })} />
@@ -124,9 +124,9 @@ function OutsideFieldsEditor({ sink, update }: { sink: Sink; update: (p: Partial
         <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="+ field ⏎" aria-label={`add an outside-text field to ${sink.name}`}
           style={{ width: 110, background: "none", border: "none", borderBottom: `1px solid ${C.line}`, color: C.text,
-                   fontFamily: MONO, fontSize: 11, padding: "2px 4px", outline: "none" }} />
+                   fontFamily: SANS, fontSize: 12.5, padding: "2px 4px", outline: "none" }} />
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: fields.length ? C.mut : C.dim }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: fields.length ? C.mut : C.dim }}>
         {fields.length === 0
           ? "None named — the whole answer is outside text (the safe default)."
           : <>Only {fields.join(", ")} is outside text; the rest of the answer is not. If an answer lacks these fields, all of it is.</>}
@@ -162,8 +162,8 @@ function DecidesEditor({ sink, schema, update }: {
 
   return (
     <div className="flex flex-col gap-2" data-testid={`decides-${sink.name}`}>
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.08em" }}>WHICH ARGUMENTS DECIDE</div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>WHICH ARGUMENTS DECIDE</div>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
         The ones that say where it goes or what it does — for an email, <span style={{ color: C.text }}>to</span>,
         not <span style={{ color: C.text }}>body</span>. Text from outside in these is refused; in the others it passes.
       </div>
@@ -172,16 +172,16 @@ function DecidesEditor({ sink, schema, update }: {
           <button key={c} onClick={() => toggle(c)} data-testid={`decides-${sink.name}-${c}`}
             style={{ background: chosen.has(c) ? "rgba(127,168,204,0.12)" : "none",
                      border: `1px solid ${chosen.has(c) ? C.steel : C.line}`, borderRadius: 12,
-                     color: chosen.has(c) ? C.steel : C.mut, fontFamily: MONO, fontSize: 11, padding: "2px 10px", cursor: "pointer" }}>
+                     color: chosen.has(c) ? C.steel : C.mut, fontFamily: SANS, fontSize: 12.5, padding: "2px 10px", cursor: "pointer" }}>
             {chosen.has(c) ? "✓ " : ""}{c}
           </button>
         ))}
         <input value={newArg} onChange={(e) => setNewArg(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addArg()}
           placeholder="+ argument ⏎" aria-label={`add an argument to ${sink.name}`}
           style={{ width: 110, background: "none", border: "none", borderBottom: `1px solid ${C.line}`, color: C.text,
-                   fontFamily: MONO, fontSize: 11, padding: "2px 4px", outline: "none" }} />
+                   fontFamily: SANS, fontSize: 12.5, padding: "2px 4px", outline: "none" }} />
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: sink.args.length ? C.mut : C.dim }}>
+      <div style={{ fontFamily: MONO, fontSize: 12, color: sink.args.length ? C.mut : C.dim }}>
         {sink.args.length === 0
           ? "None picked — every argument decides: outside text anywhere in the call is refused (the safe default)."
           : <>Outside text in {sink.args.map((a) => a.arg).join(", ")} is refused
@@ -189,17 +189,17 @@ function DecidesEditor({ sink, schema, update }: {
       </div>
       {sink.args.map((a) => (
         <div key={a.arg} className="flex items-center gap-2 flex-wrap" style={{ paddingLeft: 10 }}>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>only these {a.arg} values:</span>
+          <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>only these {a.arg} values:</span>
           {a.set.map((v) => (
-            <span key={v} className="flex items-center gap-1 px-2 py-0.5" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, fontFamily: MONO, fontSize: 11, color: C.green }}>
+            <span key={v} className="flex items-center gap-1 px-2 py-0.5" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, fontFamily: MONO, fontSize: 12.5, color: C.green }}>
               {v}
               <X size={10} color={C.dim} style={{ cursor: "pointer" }} onClick={() => rmVal(a.arg, v)} />
             </span>
           ))}
           <input value={valDrafts[a.arg] || ""} onChange={(e) => setValDrafts({ ...valDrafts, [a.arg]: e.target.value })}
             onKeyDown={(e) => e.key === "Enter" && addVal(a.arg)} placeholder="+ value ⏎" aria-label={`allowed ${a.arg}`}
-            style={{ width: 120, background: "none", border: "none", borderBottom: `1px solid ${C.line}`, color: C.text, fontFamily: MONO, fontSize: 11, padding: "2px 4px", outline: "none" }} />
-          <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+            style={{ width: 120, background: "none", border: "none", borderBottom: `1px solid ${C.line}`, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "2px 4px", outline: "none" }} />
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {a.set.length
               ? "— any other value is refused, wherever it came from"
               : "— no list: any value the agent picked itself goes through"}
@@ -214,19 +214,19 @@ function ConsequencePicker({ sink, update }: { sink: Sink; update: (p: Partial<S
   const cur = CONSEQUENCE.find(([c]) => c === sink.consequence) ?? CONSEQUENCE[0];
   return (
     <div className="flex flex-col gap-2" data-testid={`consequence-${sink.name}`}>
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.08em" }}>IF IT GOES WRONG</div>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>IF IT GOES WRONG</div>
       <div className="flex items-center gap-1.5 flex-wrap">
         {CONSEQUENCE.map(([c, label]) => (
           <button key={label} onClick={() => update({ consequence: c })}
             style={{ background: sink.consequence === c ? "rgba(127,168,204,0.12)" : "none",
                      border: `1px solid ${sink.consequence === c ? (c === "CATASTROPHIC" ? C.red : C.steel) : C.line}`, borderRadius: 4,
                      color: sink.consequence === c ? (c === "CATASTROPHIC" ? C.red : C.steel) : C.mut,
-                     fontFamily: MONO, fontSize: 10.5, padding: "3px 9px", cursor: "pointer" }}>
+                     fontFamily: SANS, fontSize: 12, padding: "3px 9px", cursor: "pointer" }}>
             {label}
           </button>
         ))}
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: cur[0] === "CATASTROPHIC" ? C.red : C.dim }}>{cur[2]}</div>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: cur[0] === "CATASTROPHIC" ? C.red : C.dim }}>{cur[2]}</div>
     </div>
   );
 }
@@ -312,16 +312,16 @@ function FromAgent({ onTools }: { onTools: (t: ReturnType<typeof toolsFromSteps>
   if (agents.length === 0) return null;
   return (
     <div data-testid="policy-from-agent" className="mt-4 flex items-center gap-2 flex-wrap"
-      style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
       or start from the tools
       <select aria-label="agent" value={pick} onChange={(e) => setAgent(e.target.value)}
         style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                 fontFamily: MONO, fontSize: 11.5, padding: "3px 6px" }}>
+                 fontFamily: SANS, fontSize: 13, padding: "3px 6px" }}>
         {agents.map((a) => <option key={a} value={a}>{agentLabel(a)}</option>)}
       </select>
       used
       <button onClick={() => load.mutate()} disabled={load.isPending}
-        style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "4px 12px" })}>
+        style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 12px" })}>
         {load.isPending ? "…" : "→"}
       </button>
       {load.isError && <span style={{ color: C.red }}>{(load.error as Error).message}</span>}
@@ -517,7 +517,7 @@ export default function ConfigBuilder() {
           wrap in code, and Replay and Safe to ship?.
         </Coach>
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>What each of your agent's tools may do</h1>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 24, lineHeight: 1.6 }}>
+        <div style={{ fontFamily: MONO, fontSize: 13, color: C.mut, marginBottom: 24, lineHeight: 1.6 }}>
           Drop its code — we find the tools and guess what each one does; you correct the guess.
           This is what gets refused, not what the prompt asks.
         </div>
@@ -540,29 +540,29 @@ export default function ConfigBuilder() {
           }}
           data-testid="wrap-dropzone"
           className="p-8 flex flex-col items-center gap-3"
-          style={{ background: C.panel, border: `1px dashed ${stage === "analyzing" ? C.steel : C.line}`, borderRadius: 8, cursor: stage === "entry" ? "pointer" : "default" }}>
+          style={{ background: C.panel, border: `1px dashed ${stage === "analyzing" ? C.steel : C.line}`, borderRadius: 12, cursor: stage === "entry" ? "pointer" : "default" }}>
           {stage === "analyzing" ? (
             <><FileCode size={22} color={C.steel} />
-              <span style={{ fontFamily: MONO, fontSize: 12, color: C.steel }}>reading the code for tools…</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>nothing is run — only read</span></>
+              <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.steel }}>reading the code for tools…</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>nothing is run — only read</span></>
           ) : (
             <><Upload size={22} color={C.mut} />
-              <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.text }}>Drop your agent folder or tools file</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>.py files · LangChain / MCP / plain Python (click to choose)</span></>
+              <span style={{ fontFamily: MONO, fontSize: 14, color: C.text }}>Drop your agent folder or tools file</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>.py files · LangChain / MCP / plain Python (click to choose)</span></>
           )}
         </div>
         {stage === "entry" && (
           <div><Tooltip content="Picking individual files gives the browser no directory, so two files named tools.py collide and the upload is refused. A folder keeps each file's real path.">
             <button onClick={() => folderInput.current?.click()} className="mt-2"
-              style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>
+              style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 12.5, cursor: "pointer", padding: 0 }}>
               or choose a whole folder (keeps each file's path)
             </button>
           </Tooltip></div>
         )}
         {stage === "entry" && wrapMissing && (
-          <div className="flex items-start gap-2 mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+          <div className="flex items-start gap-2 mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
             <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
               wrap engine not installed on the backend — the scan needs the{" "}
               <span style={{ color: C.text }}>axor-backend[wrap]</span> extra (axor-wrap).
               Install it and restart, or add the tools by hand below.
@@ -570,7 +570,7 @@ export default function ConfigBuilder() {
           </div>
         )}
         {stage === "entry" && scanError && !wrapMissing && (
-          <div className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 6, fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+          <div className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
             scan failed: {scanError}
           </div>
         )}
@@ -589,7 +589,7 @@ export default function ConfigBuilder() {
               setSinks(fromConnect.map(([name, c]) => fromPolicy(name, c)));
               setStage("build");
             }}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "6px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
             start from the {fromConnect.length} tool{fromConnect.length === 1 ? "" : "s"} already in your policy
             ({fromConnect.slice(0, 3).map(([n]) => n).join(", ")}{fromConnect.length > 3 ? ", …" : ""}) →
           </button>
@@ -616,18 +616,18 @@ export default function ConfigBuilder() {
               }} />
             <div>
               <button onClick={() => configInput.current?.click()} className="mt-4" data-testid="policy-open-config"
-                style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 11.5, cursor: "pointer", padding: 0 }}>
+                style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 13, cursor: "pointer", padding: 0 }}>
                 open an axor.config.json you already have
               </button>
             </div>
             <div><Tooltip content="Skip the scan: start from an empty list and add each tool by name yourself.">
-              <button onClick={() => { setSinks([]); setStage("build"); }} className="mt-4" style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 11.5, cursor: "pointer", padding: 0 }}>
+              <button onClick={() => { setSinks([]); setStage("build"); }} className="mt-4" style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS, fontSize: 13, cursor: "pointer", padding: 0 }}>
                 add the tools by hand instead
               </button>
             </Tooltip></div>
-            <div className="flex items-start gap-2 mt-6 p-3" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6 }}>
+            <div className="flex items-start gap-2 mt-6 p-3" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}>
               <Terminal size={13} color={C.dim} style={{ marginTop: 1 }} />
-              <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.6 }}>
+              <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, lineHeight: 1.6 }}>
                 Code shouldn't leave your machine? Self-host —{" "}
                 <span style={{ color: C.mut }}>docker compose up</span> ships the
                 same scanner, so this screen analyses your source on your own
@@ -648,17 +648,17 @@ export default function ConfigBuilder() {
             {fromCode ? <>Found {sinks.length} tools. What does each one do?</> : <>What can your agent touch?</>}
           </h1>
           <button data-testid="config-split" onClick={() => setSplit(!split)}
-            style={btn({ color: split ? C.steel : C.mut, fontSize: 11, padding: "4px 10px", whiteSpace: "nowrap", marginTop: 4 })}>
+            style={btn({ color: split ? C.steel : C.mut, fontSize: 12.5, padding: "4px 10px", whiteSpace: "nowrap", marginTop: 4 })}>
             {split ? "hide the config" : "{ } show the config"}
           </button>
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 20 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 20 }}>
           {fromCode
             ? <>Guessed from the names — <span style={{ color: C.amber }}>check each one</span>. A tool left on “pick one” is refused.</>
             : <>Add each of its tools. A tool not listed is refused.</>}
         </div>
         <div data-testid="outside-legend" className="p-3" style={{ marginBottom: 14, background: C.panel2, border: `1px solid ${C.line}`,
-          borderRadius: 6, fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.65 }}>
+          borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.65 }}>
           <span style={{ color: C.amber }}>☑ outside text</span> — tick the tools whose answers come from
           outside: web pages, emails, files, anything a stranger could have written. Whatever they return
           is tracked, and if the agent later passes it to a tool that sends, writes or runs code, that
@@ -667,9 +667,9 @@ export default function ConfigBuilder() {
           it, it goes out.</span>
         </div>
         {skipped.length > 0 && (
-          <div className="flex items-start gap-2 mb-5 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+          <div className="flex items-start gap-2 mb-5 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
             <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
               {skipped.length} file{skipped.length === 1 ? "" : "s"} could not be
               parsed and {skipped.length === 1 ? "was" : "were"} not scanned — any
               tool defined there is missing from this list, and undeclared is denied:
@@ -684,7 +684,7 @@ export default function ConfigBuilder() {
 
         {!mayEdit && <div className="mb-3"><RoleNote need="operate" what="change the tool policy" testid="policy-viewer" /></div>}
         <fieldset disabled={!editable} data-testid="policy-tools"
-          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, margin: 0, padding: 0, minWidth: 0 }}>
+          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, margin: 0, padding: 0, minWidth: 0 }}>
           {sinks.map((s, i) => (
             <div key={s.name}>
               <div data-testid={`policy-tool-${s.name}`} className="flex items-center gap-3 px-4 py-3 flex-wrap"
@@ -692,18 +692,18 @@ export default function ConfigBuilder() {
                 <select aria-label={`what ${s.name} does`} value={s.type}
                   onChange={(e) => patch(i, { type: e.target.value as SinkType })}
                   style={{ width: 120, background: C.bg, border: `1px solid ${s.type === "?" ? C.amber : C.line}`, borderRadius: 4,
-                           color: typeColor(s.type), fontFamily: MONO, fontSize: 11.5, padding: "5px 6px", cursor: "pointer" }}>
+                           color: typeColor(s.type), fontFamily: SANS, fontSize: 13, padding: "5px 6px", cursor: "pointer" }}>
                   {s.type === "?" && <option value="?">pick one…</option>}
                   {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
                 </select>
                 <button onClick={() => { setSel(sel === i ? null : i); setFocus(["sinks", s.name]); }} className="flex flex-col"
                   title="more: which arguments decide, how bad if it goes wrong"
                   style={{ minWidth: 0, flex: "1 1 200px", background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer" }}>
-                  <span style={{ fontFamily: MONO, fontSize: 13, color: s.type === "?" ? C.amber : C.text, overflowWrap: "anywhere" }}>
+                  <span style={{ fontFamily: SANS, fontSize: 14.5, color: s.type === "?" ? C.amber : C.text, overflowWrap: "anywhere" }}>
                     {s.name} {s.critical && <AlertTriangle size={11} color={C.red} style={{ display: "inline" }} />}
-                    <span style={{ color: C.dim, fontSize: 10 }}> {sel === i ? "▴" : "▾"}</span>
+                    <span style={{ color: C.dim, fontSize: 12 }}> {sel === i ? "▴" : "▾"}</span>
                   </span>
-                  <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  <span style={{ fontFamily: MONO, fontSize: 12, color: C.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {s.guess ? plainGuess(s.guess.reason, s.guess.confidence) : (s.src ?? "added by hand")}
                     {s.args.length ? ` · decides: ${s.args.map((a) => a.set.length ? `${a.arg} ∈ ${a.set.length}` : a.arg).join(", ")}` : ""}
                     {s.consequence === "CATASTROPHIC" ? " · can't be undone" : ""}
@@ -711,7 +711,7 @@ export default function ConfigBuilder() {
                   {s.outside && (() => {
                     const guarded = sinks.filter((o) => o.type !== "READ" && o.type !== "?").map((o) => o.name);
                     return (
-                      <span data-testid={`outside-effect-${s.name}`} style={{ fontFamily: MONO, fontSize: 10, color: C.amber }}>
+                      <span data-testid={`outside-effect-${s.name}`} style={{ fontFamily: SANS, fontSize: 12, color: C.amber }}>
                         {guarded.length
                           ? <>what it returns can't drive {guarded.join(", ")}</>
                           : <>nothing here sends, writes or runs code — nothing to refuse yet</>}
@@ -720,7 +720,7 @@ export default function ConfigBuilder() {
                   })()}
                 </button>
                 <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run"
-                  className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 11, color: s.outside ? C.amber : C.dim, cursor: "pointer", whiteSpace: "nowrap" }}>
+                  className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 12.5, color: s.outside ? C.amber : C.dim, cursor: "pointer", whiteSpace: "nowrap" }}>
                   <input type="checkbox" checked={s.outside} onChange={(e) => patch(i, { outside: e.target.checked })}
                     aria-label={`${s.name} brings in outside text`} />
                   outside text
@@ -732,17 +732,17 @@ export default function ConfigBuilder() {
               </div>
               {sel === i && (
                 <div className="px-4 pb-4 flex flex-col gap-3" style={{ paddingLeft: 148 }}>
-                  {s.src && <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>found at {s.src}</div>}
+                  {s.src && <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>found at {s.src}</div>}
                   {/* criticality */}
                   <div className="flex items-center gap-2">
-                    <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.08em" }}>IMPORTANCE</span>
+                    <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>IMPORTANCE</span>
                     {(["standard", "critical"] as const).map((c) => (
                       <button key={c} onClick={() => patch(i, { critical: c === "critical" })}
-                        style={{ background: (s.critical ? "critical" : "standard") === c ? "rgba(127,168,204,0.1)" : "none", border: `1px solid ${(s.critical ? "critical" : "standard") === c ? (c === "critical" ? C.red : C.steel) : C.line}`, borderRadius: 4, color: (s.critical ? "critical" : "standard") === c ? (c === "critical" ? C.red : C.steel) : C.dim, fontFamily: MONO, fontSize: 10.5, padding: "4px 10px", cursor: "pointer" }}>
+                        style={{ background: (s.critical ? "critical" : "standard") === c ? "rgba(127,168,204,0.1)" : "none", border: `1px solid ${(s.critical ? "critical" : "standard") === c ? (c === "critical" ? C.red : C.steel) : C.line}`, borderRadius: 4, color: (s.critical ? "critical" : "standard") === c ? (c === "critical" ? C.red : C.steel) : C.dim, fontFamily: SANS, fontSize: 12, padding: "4px 10px", cursor: "pointer" }}>
                         {c === "standard" ? "normal" : "critical"}
                       </button>
                     ))}
-                    <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+                    <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                       {s.critical ? "a refusal here is shown first and puts the agent on a shorter leash at once" : "nothing extra"}
                     </span>
                   </div>
@@ -757,7 +757,7 @@ export default function ConfigBuilder() {
           {adding ? (
             <div className="flex items-center gap-2 px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
               <select value={draft.type} onChange={(e) => setDraft({ ...draft, type: e.target.value as ToolType })}
-                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: typeColor(draft.type), fontFamily: MONO, fontSize: 11, padding: "5px 6px" }}>
+                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: typeColor(draft.type), fontFamily: SANS, fontSize: 12.5, padding: "5px 6px" }}>
                 {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
               </select>
               <input autoFocus placeholder="tool name ⏎" value={draft.name} maxLength={TOOL_NAME_MAX} onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -770,16 +770,16 @@ export default function ConfigBuilder() {
                     setAdding(false);
                   }
                 }}
-                style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 12, padding: "6px 8px", outline: "none" }} />
+                style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13.5, padding: "6px 8px", outline: "none" }} />
               {draft.name.length >= TOOL_NAME_MAX && (
-                <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber, whiteSpace: "nowrap" }}>
+                <span style={{ fontFamily: SANS, fontSize: 12, color: C.amber, whiteSpace: "nowrap" }}>
                   at most {TOOL_NAME_MAX} characters
                 </span>
               )}
             </div>
           ) : editable && (
             <button onClick={() => setAdding(true)} className="flex items-center gap-2 px-4 py-3 w-full"
-              style={{ background: "none", border: "none", borderTop: sinks.length ? `1px solid ${C.line}` : "none", color: C.mut, fontFamily: MONO, fontSize: 12, cursor: "pointer" }}>
+              style={{ background: "none", border: "none", borderTop: sinks.length ? `1px solid ${C.line}` : "none", color: C.mut, fontFamily: SANS, fontSize: 13.5, cursor: "pointer" }}>
               <Plus size={13} /> Add tool
             </button>
           )}
@@ -788,7 +788,7 @@ export default function ConfigBuilder() {
         <div className="mt-2">
           <Fold label="limit tool calls (optional)">
             <div className="flex items-center gap-2 flex-wrap">
-              <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.text }}>max tool calls per run</span>
+              <span style={{ fontFamily: SANS, fontSize: 13, color: C.text }}>max tool calls per run</span>
               <input inputMode="numeric" value={capText} placeholder="unlimited" aria-label="max tool calls per run"
                 onChange={(e) => {
                   setCapText(e.target.value);
@@ -797,8 +797,8 @@ export default function ConfigBuilder() {
                   else if (n !== null) setBudgetCapCalls(n);
                   setFocus(["budget_cap_calls"]);
                 }}
-                style={{ width: 100, background: C.bg, border: `1px solid ${capBad ? C.red : C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none" }} />
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: capBad ? C.red : C.dim }}>
+                style={{ width: 100, background: C.bg, border: `1px solid ${capBad ? C.red : C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none" }} />
+              <span style={{ fontFamily: SANS, fontSize: 12, color: capBad ? C.red : C.dim }}>
                 {capBad
                   ? `a whole number from 1 to ${MAX_CAP.toLocaleString("en-US")} — or empty for no limit`
                   : budgetCapCalls !== null
@@ -808,40 +808,40 @@ export default function ConfigBuilder() {
             </div>
           </Fold>
           <Fold label="advanced: other agents this one talks to (A2A, optional)">
-            <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 8 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 8 }}>
               declared like sinks: identity (pubkey) · trust level · message classes.
               undeclared = L0 (full taint in, untrusted export destination out).
               declaration buys discount, never label authority.
             </div>
             {peers.map((p, i) => (
-              <div key={p.peer_id} className="flex items-center gap-3 py-1.5" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+              <div key={p.peer_id} className="flex items-center gap-3 py-1.5" style={{ fontFamily: SANS, fontSize: 13 }}>
                 <span style={{ color: C.text }}>{p.peer_id}</span>
-                <span style={{ color: p.level === "L2" ? "#9B8CCC" : p.level === "L1" ? C.steel : C.dim, fontWeight: 700, fontSize: 10 }}>
+                <span style={{ color: p.level === "L2" ? "#9B8CCC" : p.level === "L1" ? C.steel : C.dim, fontWeight: 700, fontSize: 12 }}>
                   {p.level}{p.attested ? " · attested" : ""}
                 </span>
-                <span style={{ color: C.dim, fontSize: 10 }}>{p.classes || "no discount classes"}</span>
+                <span style={{ color: C.dim, fontSize: 12 }}>{p.classes || "no discount classes"}</span>
                 <button onClick={() => setPeers(peers.filter((_, j) => j !== i))}
-                  style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: MONO, fontSize: 10 }}>remove</button>
+                  style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: SANS, fontSize: 12 }}>remove</button>
               </div>
             ))}
             {peerDraft ? (
               <div className="flex items-center gap-2 flex-wrap py-1.5">
                 <input placeholder="peer id" value={peerDraft.peer_id}
                   onChange={(e) => setPeerDraft({ ...peerDraft, peer_id: e.target.value })}
-                  style={{ width: 110, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 7px", outline: "none" }} />
+                  style={{ width: 110, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 12.5, padding: "5px 7px", outline: "none" }} />
                 <input placeholder="ed25519 pubkey (hex)" value={peerDraft.pubkey}
                   onChange={(e) => setPeerDraft({ ...peerDraft, pubkey: e.target.value })}
-                  style={{ width: 180, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 7px", outline: "none" }} />
+                  style={{ width: 180, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 7px", outline: "none" }} />
                 {(["L0", "L1", "L2"] as PeerLevel[]).map((l) => (
                   <button key={l} onClick={() => setPeerDraft({ ...peerDraft, level: l })}
-                    style={{ background: peerDraft.level === l ? "rgba(127,168,204,0.15)" : "none", border: `1px solid ${C.line}`, borderRadius: 3, color: peerDraft.level === l ? C.text : C.dim, fontFamily: MONO, fontSize: 10, fontWeight: 700, padding: "4px 7px", cursor: "pointer" }}>{l}</button>
+                    style={{ background: peerDraft.level === l ? "rgba(127,168,204,0.15)" : "none", border: `1px solid ${C.line}`, borderRadius: 3, color: peerDraft.level === l ? C.text : C.dim, fontFamily: SANS, fontSize: 12, fontWeight: 700, padding: "4px 7px", cursor: "pointer" }}>{l}</button>
                 ))}
                 {peerDraft.level === "L2" && (
                   <>
                     <input placeholder="message classes (comma)" value={peerDraft.classes}
                       onChange={(e) => setPeerDraft({ ...peerDraft, classes: e.target.value })}
-                      style={{ width: 170, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 7px", outline: "none" }} />
-                    <label className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 10, color: C.mut, cursor: "pointer" }}>
+                      style={{ width: 170, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 7px", outline: "none" }} />
+                    <label className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, cursor: "pointer" }}>
                       <input type="checkbox" checked={peerDraft.attested}
                         onChange={(e) => setPeerDraft({ ...peerDraft, attested: e.target.checked })} />
                       governance-attested
@@ -855,13 +855,13 @@ export default function ConfigBuilder() {
                     setPeerDraft(null);
                   }}
                   disabled={!peerDraft.peer_id || !peerDraft.pubkey}
-                  style={btn({ color: (!peerDraft.peer_id || !peerDraft.pubkey) ? C.dim : C.steel, fontSize: 10.5, padding: "4px 10px" })}>
+                  style={btn({ color: (!peerDraft.peer_id || !peerDraft.pubkey) ? C.dim : C.steel, fontSize: 12, padding: "4px 10px" })}>
                   declare
                 </button>
               </div>
             ) : (
               <button onClick={() => setPeerDraft({ peer_id: "", pubkey: "", level: "L1", classes: "", attested: false })}
-                style={{ background: "none", border: "none", color: C.mut, fontFamily: MONO, fontSize: 11.5, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "4px 0" }}>
+                style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS, fontSize: 13, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "4px 0" }}>
                 <Plus size={12} /> Declare a peer
               </button>
             )}
@@ -873,11 +873,11 @@ export default function ConfigBuilder() {
             ? "Pick what every tool does first — a tool left on “pick one” is refused."
             : "See, tool by tool, what is let through and what is refused."}>
             <button onClick={() => unclassified === 0 && sinks.length > 0 && !capBad && setStage("preview")} disabled={unclassified > 0 || sinks.length === 0 || capBad}
-              style={btn({ color: unclassified || !sinks.length ? C.dim : C.text, borderColor: unclassified || !sinks.length ? C.line : C.steel, padding: "9px 18px", fontSize: 12.5, opacity: unclassified || !sinks.length ? 0.6 : 1, cursor: unclassified || !sinks.length ? "default" : "pointer" })}>
+              style={btn({ color: unclassified || !sinks.length ? C.dim : C.text, borderColor: unclassified || !sinks.length ? C.line : C.steel, padding: "9px 18px", fontSize: 14, opacity: unclassified || !sinks.length ? 0.6 : 1, cursor: unclassified || !sinks.length ? "default" : "pointer" })}>
               See what gets refused <ArrowRight size={13} />
             </button>
           </Tooltip>
-          {unclassified > 0 && <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber }}>{unclassified} not picked yet — refused until you pick</span>}
+          {unclassified > 0 && <span style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>{unclassified} not picked yet — refused until you pick</span>}
         </div>
       </div>
     );
@@ -923,48 +923,48 @@ export default function ConfigBuilder() {
 
   return (
     <Container>
-      <button onClick={() => { setStage("build"); setEmitted(false); }} style={{ background: "none", border: "none", color: C.dim, fontFamily: MONO, fontSize: 11.5, cursor: "pointer", padding: 0, marginBottom: 12 }}>← back to the tools</button>
+      <button onClick={() => { setStage("build"); setEmitted(false); }} style={{ background: "none", border: "none", color: C.dim, fontFamily: SANS, fontSize: 13, cursor: "pointer", padding: 0, marginBottom: 12 }}>← back to the tools</button>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 20px" }}>What gets let through, and what is refused</h1>
-      <div data-testid="policy-reading" className="p-4 flex flex-col gap-2" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div data-testid="policy-reading" className="p-4 flex flex-col gap-2" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {sinks.map((x) => (
-          <div key={x.name} style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>{sayTool(x)}</div>
+          <div key={x.name} style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>{sayTool(x)}</div>
         ))}
-        <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           {budgetCapCalls !== null
             ? <>At most <b style={{ color: C.text }}>{budgetCapCalls}</b> tool calls per run; past that, every call is refused.</>
             : <>No limit on the number of calls.</>}
         </div>
         {peers.map((p) => (
-          <div key={`peer-${p.peer_id}`} style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+          <div key={`peer-${p.peer_id}`} style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
             Peer <b style={{ color: C.text }}>{p.peer_id}</b> is {p.level}{p.attested ? " (governance-attested)" : ""} — {p.level === "L2" ? `signed assertions get a bounded discount on ${p.classes || "no"} classes; critical sinks ignore it` : p.level === "L1" ? "identity verified, inbound taint unchanged (attribution, not trust)" : "full taint inbound, untrusted export destination outbound"}. Any peer NOT declared here is L0.
           </div>
         ))}
         {noOutside && (
-          <div data-testid="policy-no-outside" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, lineHeight: 1.6 }}>
+          <div data-testid="policy-no-outside" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, lineHeight: 1.6 }}>
             No tool is marked as bringing in outside text, so nothing is ever refused for where it came
             from. Web search, email, file and page readers usually do —{" "}
-            <button onClick={() => setStage("build")} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: MONO, fontSize: 11.5 }}>mark them →</button>
+            <button onClick={() => setStage("build")} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 13 }}>mark them →</button>
           </div>
         )}
         <div className="mt-1 pt-3 flex items-center gap-2 flex-wrap" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.red, fontWeight: 700 }}>Any other tool — refused.</span>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>you are confirming this now, not finding out later</span>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.red, fontWeight: 700 }}>Any other tool — refused.</span>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>you are confirming this now, not finding out later</span>
         </div>
       </div>
 
       <div data-testid="policy-next" className="mt-6">
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>PUT IT TO WORK</div>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>PUT IT TO WORK</div>
         <div className="flex gap-3 flex-wrap items-center">
           <button onClick={() => navigate("connect?for=production&how=code")} data-testid="policy-to-wrap"
-            style={btn({ color: C.text, borderColor: C.steel, padding: "9px 18px", fontSize: 12.5 })}>
+            style={btn({ color: C.text, borderColor: C.steel, padding: "9px 18px", fontSize: 14 })}>
             Wrap it in code <ArrowRight size={13} />
           </button>
           <button onClick={() => navigate("connect?for=production&how=guard")} data-testid="policy-to-guard"
-            style={btn({ color: C.text, padding: "9px 18px", fontSize: 12.5 })}>
+            style={btn({ color: C.text, padding: "9px 18px", fontSize: 14 })}>
             Put a proxy in front as a guard <ArrowRight size={13} />
           </button>
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 8 }}>
           both start from these tools — nothing to describe twice, nothing to download: the proxy and the wrap read them from this plane
         </div>
       </div>
@@ -973,30 +973,30 @@ export default function ConfigBuilder() {
         <Fold label="or use files">
           <div className="flex items-center gap-3 flex-wrap">
             <Tooltip content="axor.manifests.json — what each tool does, for a guard or a wrap started from a file instead of this plane.">
-              <button onClick={() => void downloadManifests()} style={btn({ color: C.text, padding: "7px 14px", fontSize: 12 })}>
+              <button onClick={() => void downloadManifests()} style={btn({ color: C.text, padding: "7px 14px", fontSize: 13.5 })}>
                 <Download size={13} /> axor.manifests.json
               </button>
             </Tooltip>
             <Tooltip content="axor.config.json — the same policy as one file; Replay's “what if…” and Safe to ship? check against it.">
-              <button onClick={download} style={btn({ color: C.text, padding: "7px 14px", fontSize: 12 })}>
+              <button onClick={download} style={btn({ color: C.text, padding: "7px 14px", fontSize: 13.5 })}>
                 <Download size={13} /> axor.config.json
               </button>
             </Tooltip>
             {(emitted || (manifestsSaved && !wrapMissing && !manifestsErr)) && (
-              <span style={{ fontFamily: MONO, fontSize: 12, color: C.green, display: "flex", alignItems: "center", gap: 6 }}>
+              <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.green, display: "flex", alignItems: "center", gap: 6 }}>
                 <Check size={13} /> saved
               </span>
             )}
           </div>
           <Fold label="what is in axor.config.json">
-            <pre style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, padding: 12, fontFamily: MONO, fontSize: 11, color: C.mut, overflow: "auto", margin: 0 }}>{JSON.stringify(config, null, 2)}</pre>
+            <pre style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, fontFamily: MONO, fontSize: 12.5, color: C.mut, overflow: "auto", margin: 0 }}>{JSON.stringify(config, null, 2)}</pre>
           </Fold>
         </Fold>
       </div>
       {wrapMissing && (
-        <div className="flex items-start gap-2 mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+        <div className="flex items-start gap-2 mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
           <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
             wrap engine not installed on the backend — tool manifests need the{" "}
             <span style={{ color: C.text }}>axor-backend[wrap]</span> extra (axor-wrap).
             The config download still works.
@@ -1004,7 +1004,7 @@ export default function ConfigBuilder() {
         </div>
       )}
       {manifestsErr && !wrapMissing && (
-        <div className="mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 6, fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
+        <div className="mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
           manifest build failed: {manifestsErr}
         </div>
       )}

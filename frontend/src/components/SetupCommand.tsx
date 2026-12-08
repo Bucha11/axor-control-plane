@@ -9,7 +9,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { ByHand, MachineCommand } from "./MachineCommand";
 
@@ -101,7 +101,7 @@ export function shortened(cmd: string): string {
   return cmd.replace(/\S{40,}/g, (w) => `${w.slice(0, 16)}…${w.slice(-6)}`);
 }
 
-const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
 
 /** "No laptop of yours yet": the setup block, with the key one click away. */
 export default function SetupCommand({ testId }: { testId: string }) {
@@ -133,7 +133,7 @@ export default function SetupCommand({ testId }: { testId: string }) {
         shown={shortened(setupCommand(key, needsKey, os))} />
       {needsKey && !key && (
         <button data-testid={`${testId}-key`} onClick={() => mintOnce()} disabled={mint.isPending}
-          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "3px 10px", marginTop: 6 })}>
+          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "3px 10px", marginTop: 6 })}>
           {mint.isPending ? "…" : "create the key"}
         </button>
       )}

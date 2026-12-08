@@ -7,12 +7,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type MachineJob, type TreeAttempt, type TreeJobResult } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 const FOLDED_LINES = 12;
-const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim };
-const head: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.steel, letterSpacing: "0.06em" };
-const box: React.CSSProperties = { border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", minWidth: 0 };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
+const head: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" };
+const box: React.CSSProperties = { border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", minWidth: 0 };
 
 export const lineColor = (l: string) =>
   l.startsWith("+") && !l.startsWith("+++") ? C.green : l.startsWith("-") && !l.startsWith("---") ? C.red
@@ -20,7 +20,7 @@ export const lineColor = (l: string) =>
 
 export function Counts({ added, removed }: { added: number; removed: number }) {
   return (
-    <span style={{ fontFamily: MONO, whiteSpace: "nowrap" }}>
+    <span style={{ fontFamily: SANS, whiteSpace: "nowrap" }}>
       <span style={{ color: C.green }}>+{added}</span> <span style={{ color: C.red }}>−{removed}</span>
     </span>
   );
@@ -33,15 +33,15 @@ function Diff({ text }: { text: string }) {
   const shown = all ? lines : lines.slice(0, FOLDED_LINES);
   return (
     <>
-      <pre data-testid="tree-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
-        padding: "8px 10px", fontFamily: MONO, fontSize: 11, margin: "8px 0 0", whiteSpace: "pre-wrap",
+      <pre data-testid="tree-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
+        padding: "8px 10px", fontFamily: MONO, fontSize: 12.5, margin: "8px 0 0", whiteSpace: "pre-wrap",
         overflowWrap: "anywhere", maxHeight: all ? 520 : undefined, overflowY: all ? "auto" : undefined }}>
         {shown.map((l, i) => <div key={i} style={{ color: lineColor(l) }}>{l || " "}</div>)}
       </pre>
       {lines.length > FOLDED_LINES && (
         <button data-testid="tree-diff-all" onClick={() => setAll(!all)}
           style={{ background: "none", border: "none", padding: 0, marginTop: 4, cursor: "pointer",
-                   fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                   fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
           {all ? "▴ fold" : `▾ show all (${lines.length} lines)`}
         </button>
       )}
@@ -55,24 +55,24 @@ function Attempt({ a }: { a: TreeAttempt }) {
   return (
     <div data-testid={`tree-attempt-${id}`} style={{ ...box, borderColor: a.chosen ? C.green : C.line }}>
       <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: MONO, fontSize: 12, color: C.text }}>{a.node} {a.run}</span>
+        <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>{a.node} {a.run}</span>
         {a.chosen && (
-          <span data-testid={`tree-attempt-kept-${id}`} style={{ fontFamily: MONO, fontSize: 10.5, color: C.green,
+          <span data-testid={`tree-attempt-kept-${id}`} style={{ fontFamily: SANS, fontSize: 12, color: C.green,
             border: `1px solid ${C.green}`, borderRadius: 4, padding: "0 6px" }}>kept</span>
         )}
       </div>
       <div style={{ ...small, marginTop: 4, overflowWrap: "anywhere" }}>{a.branch}</div>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4 }}>
+      <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4 }}>
         {t.files} {t.files === 1 ? "file" : "files"} · <Counts added={t.added} removed={t.removed} />
       </div>
-      <div data-testid={`tree-attempt-check-${id}`} style={{ fontFamily: MONO, fontSize: 11, marginTop: 4,
+      <div data-testid={`tree-attempt-check-${id}`} style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 4,
         color: !a.check ? C.dim : a.check.ok ? C.green : C.red }}>
         {!a.check ? "no tests run" : a.check.ok ? "tests passed" : "tests failed — never kept"}
       </div>
       {a.check?.tail && (
         <details data-testid={`tree-attempt-tail-${id}`} style={{ marginTop: 4 }}>
           <summary style={{ ...small, cursor: "pointer" }}>the tests' last lines</summary>
-          <pre style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, margin: "4px 0 0", whiteSpace: "pre-wrap",
+          <pre style={{ fontFamily: MONO, fontSize: 12, color: C.mut, margin: "4px 0 0", whiteSpace: "pre-wrap",
             overflowWrap: "anywhere", maxHeight: 220, overflowY: "auto" }}>{a.check.tail}</pre>
         </details>
       )}
@@ -97,7 +97,7 @@ export default function TreeChanges({ job }: { job: MachineJob }) {
         {/* the branch's row: where opening a pull request will go */}
         <div className="flex items-center gap-2 flex-wrap">
           <span style={head}>CHANGES</span>
-          <span data-testid="tree-changes-branch" style={{ fontFamily: MONO, fontSize: 11.5, color: C.text,
+          <span data-testid="tree-changes-branch" style={{ fontFamily: MONO, fontSize: 13, color: C.text,
             overflowWrap: "anywhere" }}>{result.branch}</span>
         </div>
         {result.stat.length === 0 ? (
@@ -109,7 +109,7 @@ export default function TreeChanges({ job }: { job: MachineJob }) {
             </div>
             <ul data-testid="tree-changes-files" style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
               {result.stat.map((f) => (
-                <li key={f.path} className="flex gap-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+                <li key={f.path} className="flex gap-2" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
                   <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", color: C.text }}>{f.path}</span>
                   <Counts added={f.added} removed={f.removed} />
                 </li>
@@ -120,7 +120,7 @@ export default function TreeChanges({ job }: { job: MachineJob }) {
           </>
         )}
         {result.notes.length > 0 && (
-          <ul data-testid="tree-changes-notes" style={{ margin: "8px 0 0", paddingLeft: 16, fontSize: 12.5,
+          <ul data-testid="tree-changes-notes" style={{ margin: "8px 0 0", paddingLeft: 16, fontSize: 14,
             color: C.mut, lineHeight: 1.5 }}>
             {result.notes.map((n) => <li key={n} style={{ overflowWrap: "anywhere" }}>{n}</li>)}
           </ul>

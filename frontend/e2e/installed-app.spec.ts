@@ -2,7 +2,7 @@
 // not a browser tab. Standalone display is not something Playwright emulates,
 // so `navigator.standalone` is set the way iOS sets it.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 const SESSION = {
   access_token: "acc-token",
@@ -137,10 +137,15 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await goHash(page, "inbox");
   const bar = page.getByTestId("bottom-bar");
   await expect(bar.getByTestId("bar-sessions")).toBeVisible();
-  await expect(bar.getByTestId("bar-skills")).toBeVisible();
+  // coding: what you decide and where you work; the rest is in "more"
+  await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
+  await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
   await bar.getByTestId("bar-more").click();
-  const sw = page.getByTestId("more-sheet").getByTestId("journey-switch");
+  const sheet = page.getByTestId("more-sheet");
+  for (const name of ["Incidents", "Skills", "Agents", "Team memory"])
+    await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  const sw = sheet.getByTestId("journey-switch");
   await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
   await sw.getByRole("button", { name: "Production" }).click();
   await expect(bar.getByTestId("bar-govern")).toBeVisible();
@@ -162,6 +167,7 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
   });
   await goHash(page, "inbox");
   const side = page.getByRole("complementary");
+  await openSideMore(page);
   await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");

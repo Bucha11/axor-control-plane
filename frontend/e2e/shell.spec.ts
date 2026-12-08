@@ -2,7 +2,7 @@
 // the connection badge (App.tsx). These are the spine every other surface hangs
 // off — if routing or the store hydration breaks, everything else does too.
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 test.describe("shell", () => {
   test("a first visit leads with governance: a tab per kind of agent, a way in each, the recording — no menu", async ({ page }) => {
@@ -118,6 +118,7 @@ test.describe("shell", () => {
       ["Agents", "govern"], ["Policy", "policy"], ["Incidents", "evidence"],
       ["Replay", "explain"], ["Safe to ship?", "prevent"],
     ]) {
+      await openSideMore(page);
       await page.getByRole("button", { name: label, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`#/${route}$`));
     }

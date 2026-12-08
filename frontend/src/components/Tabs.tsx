@@ -1,6 +1,6 @@
 // Tabs — one row of views of the same place, underlined, not a row of pills.
 // Pills are for status and filters; a choice of view is a tab.
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export interface TabItem<T extends string> {
   id: T;
@@ -31,7 +31,7 @@ export default function Tabs<T extends string>({ items, active, onChange, size =
             style={{
               background: "none", border: "none", cursor: "pointer", whiteSpace: "nowrap",
               padding: size === "lg" ? "8px 0 10px" : "6px 0 8px", marginBottom: -1,
-              fontFamily: MONO, fontSize, fontWeight: on ? 700 : 400,
+              fontFamily: SANS, fontSize, fontWeight: on ? 700 : 400,
               color: on ? C.text : size === "lg" ? C.mut : C.dim,
               borderBottom: `2px solid ${on ? C.steel : "transparent"}`,
               textAlign: "left",

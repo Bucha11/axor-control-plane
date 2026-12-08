@@ -103,6 +103,8 @@ async def test_observe_mode_is_one_quiet_line_and_a_dangerous_call_one_card(clie
     assert (card["kind"], card["count"], card["where"]) == ("dangerous", 12, "unity-flow-app")
     assert card["what"] == "sent out what came from outside text"
     assert box["incidents"]["new"] == 1 and box["total"] == 1
+    # an incident is to look at: the work went on, nobody waits on it
+    assert (box["waiting"], box["to_look"]) == (0, 1)
     # two rules' would-refuse groups of one session and day: one line
     [line] = box["observed"]
     assert (line["count"], line["where"], line["day"]) == (130, "unity-flow-app", "2026-11-16")

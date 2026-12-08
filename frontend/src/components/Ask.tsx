@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 // In-app stand-in for window.confirm / window.prompt (QA-034): same promise
 // semantics — confirm → true/false, prompt → the text ("" if left empty) or
@@ -73,21 +73,21 @@ export function AskHost() {
       <form ref={box} role="dialog" className="ask-sheet" aria-modal="true" aria-label="confirm" data-testid="ask"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); done(req, req.input == null ? "" : text); }}
-        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 18,
+        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18,
           display: "flex", flexDirection: "column", gap: 12, width: 420, maxWidth: "100%" }}>
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
+        <div style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
           {req.message}
         </div>
         {req.input != null && (
           <input aria-label="answer" value={text} onChange={(e) => setText(e.target.value)}
             style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-              fontFamily: MONO, fontSize: 12, padding: "7px 10px", outline: "none" }} />
+              fontFamily: SANS, fontSize: 13.5, padding: "7px 10px", outline: "none" }} />
         )}
         <div className="ask-actions flex items-center gap-2">
-          <button type="submit" style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 14px" })}>
+          <button type="submit" style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "5px 14px" })}>
             ok
           </button>
-          <button type="button" onClick={() => done(req, null)} style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px" })}>
+          <button type="button" onClick={() => done(req, null)} style={btn({ color: C.dim, fontSize: 12, padding: "5px 10px" })}>
             cancel
           </button>
         </div>

@@ -55,9 +55,12 @@ test("the simple form: auto picks a recipe for the task and says why; Run makes 
     await page.getByTestId("tree-new-folder").click();
     await expect(page.getByTestId("tree-folder-where")).toContainText("%USERPROFILE%\\projects");
     await expect(page.getByTestId("tree-recipe-auto")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("tree-recipes").getByRole("radio")).toHaveText([
-      "auto: pick for the task", "quick: one agent", "plan → build → review", "Claude builds, Codex reviews",
-      "3 attempts, keep the best"]);
+    // each recipe a card, named by its recipe's name
+    const cards = page.getByTestId("tree-recipes").getByRole("radio");
+    const names = ["auto: pick for the task", "quick: one agent", "plan → build → review", "Claude builds, Codex reviews",
+      "3 attempts, keep the best"];
+    await expect(cards).toHaveCount(names.length);
+    for (const [i, n] of names.entries()) await expect(cards.nth(i)).toHaveAccessibleName(n);
 
     await page.getByTestId("tree-task").fill("Create an auth app in a folder");
     await expect(page.getByTestId("tree-recipe-why")).toHaveText(
@@ -137,7 +140,7 @@ test("customize opens on the recipe's nodes; a changed tree is saved as a team r
     await expect(page.getByTestId("tree-saved")).toBeVisible();
     const id = `team-${name.replace(/[^a-z0-9]+/g, "-")}`;
     const chip = page.getByTestId(`tree-recipe-${id}`);
-    await expect(chip).toHaveText(name);
+    await expect(chip).toHaveAccessibleName(name);
     await expect(chip).toHaveAttribute("aria-checked", "true");
     await expect(page.getByTestId("tree-customized")).toHaveCount(0);
 

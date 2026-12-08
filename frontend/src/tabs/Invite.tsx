@@ -7,11 +7,11 @@ import { localDate } from "../time";
 import { IdentityError, inviteInfo, login, signupInvited } from "../identity";
 import { navigate } from "../router";
 import { useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 const INPUT = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 12, padding: "8px 10px", outline: "none", width: "100%",
+  fontFamily: MONO, fontSize: 13.5, padding: "8px 10px", outline: "none", width: "100%",
 } as const;
 
 export default function Invite({ token }: { token: string }) {
@@ -96,7 +96,7 @@ export default function Invite({ token }: { token: string }) {
       ) : identityEmail ? (
         <div className="flex flex-col" style={{ gap: 10 }}>
           <button onClick={() => void join("accept")} disabled={busy} data-testid="invite-join"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "8px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "8px 14px" })}>
             {busy ? "…" : `join as ${identityEmail}`}
           </button>
         </div>
@@ -107,16 +107,16 @@ export default function Invite({ token }: { token: string }) {
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="password"
             aria-label="password" style={INPUT} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
           <button type="submit" disabled={busy || !email || password.length < 8} data-testid="invite-join"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "8px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "8px 14px" })}>
             {busy ? "…" : mode === "signup" ? "create my account and join" : "log in and join"}
           </button>
           <button type="button" onClick={() => setMode(mode === "signup" ? "login" : "signup")}
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel, textAlign: "left" }}>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel, textAlign: "left" }}>
             {mode === "signup" ? "already have an account? log in" : "new here? create an account"}
           </button>
         </form>
       )}
-      {error && <div data-testid="invite-error" style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, marginTop: 10 }}>{error}</div>}
+      {error && <div data-testid="invite-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 10 }}>{error}</div>}
     </div>
   );
 }

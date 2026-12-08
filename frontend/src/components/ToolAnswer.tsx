@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 // A tool's answer as the laptop shipped it (payload.preview: its first 16 KB;
 // payload.preview_of: the whole answer's size in bytes when that was cut).
@@ -29,18 +29,18 @@ export default function ToolAnswer({ text, of, style }: { text: string; of?: unk
   const sent = new TextEncoder().encode(text).length;
   const cut = typeof of === "number" && of > sent;
   return (
-    <div data-testid="tool-answer" style={{ fontFamily: MONO, fontSize: 11, color: C.text, marginTop: 8, background: C.panel2,
+    <div data-testid="tool-answer" style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginTop: 8, background: C.panel2,
       borderRadius: 4, padding: "6px 8px", minWidth: 0, ...style }}>
       <div data-testid="tool-answer-text" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere",
         ...(open ? { maxHeight: "60vh", overflowY: "auto" } : {}) }}>
         {open || !long ? shown : `${head}…`}
       </div>
       {(long || cut) && (
-        <div style={{ marginTop: 4, fontSize: 10.5, color: C.dim }}>
+        <div style={{ marginTop: 4, fontSize: 12, color: C.dim }}>
           {long && (
             <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid="tool-answer-toggle"
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-                fontSize: 10.5, color: C.steel }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+                fontSize: 12, color: C.steel }}>
               {open ? "show less" : "show all"}
             </button>
           )}

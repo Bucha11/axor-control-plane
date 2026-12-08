@@ -127,7 +127,9 @@ async def test_a_runners_refusals_reach_only_its_on_call(c: httpx.AsyncClient, w
     assert (ask["id"], ask["rule"], ask["runner"], ask["asked_for"]) == (
         ask_id, "secrets", "build-box", "bob@acme.io")
     assert [i["node_id"] for i in box["incidents"]["items"]] == [NODE]
-    assert box["total"] == 2 and box["nodes"] == {NODE: 2}
+    # the ask waits, the incident is only to look at; a node counts what waits
+    assert (box["total"], box["waiting"], box["to_look"]) == (2, 1, 1)
+    assert box["nodes"] == {NODE: 1}
     listed = (await c.get("/v1/incidents", headers=ann)).json()
     assert [i["node_id"] for i in listed["items"]] == [NODE]
     assert listed["needs_a_look"] == 1

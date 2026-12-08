@@ -4,7 +4,7 @@
 // Learn mode from the header (the graduation-cap button).
 import { ReactNode } from "react";
 import { GraduationCap, X } from "lucide-react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { useApp } from "../store";
 
 export default function Coach({
@@ -27,15 +27,15 @@ export default function Coach({
       style={{
         background: "rgba(127,168,204,0.06)",
         border: `1px solid ${C.steel}`,
-        borderRadius: 8,
+        borderRadius: 12,
       }}
     >
       <GraduationCap size={15} color={C.steel} style={{ marginTop: 1, flexShrink: 0 }} />
       <div style={{ flex: 1 }}>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.steel, marginBottom: 3 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.steel, marginBottom: 3 }}>
           {title}
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           {children}
         </div>
       </div>

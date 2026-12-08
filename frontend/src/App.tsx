@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
 import { api, renewSession } from "./api";
-import { C, MONO, btn } from "./theme";
+import { C, MONO, btn, SANS } from "./theme";
 import { navigate, safeDecode, useRoute } from "./router";
 import PageGuard from "./components/PageGuard";
 import { MODE_LABEL, isConnected, isGuestToken, useApp } from "./store";
@@ -73,17 +73,17 @@ type Journey = "coding" | "production" | "both";
 // rules built in (what Bash or WebFetch does is known), so describing tools,
 // catching made-up tool results and checking a rule change are production's;
 // a coding team's question before trusting a skill is coding's.
-const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
-  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", for: ["coding", "production", "both"] },
-  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", for: ["coding", "production", "both"] },
-  { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", for: ["coding", "production", "both"] },
-  { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", for: ["production", "both"] },
-  { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", for: ["coding", "production", "both"] },
-  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
-  { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
-  { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
-  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
-  { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
+const LOOP: { key: string; label: string; hint: string; short: string; for: Journey[] }[] = [
+  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", short: "What waits for you", for: ["coding", "production", "both"] },
+  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", short: "Your machines' sessions", for: ["coding", "both"] },
+  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["coding", "production", "both"] },
+  { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", short: "What agents may read, send and run", for: ["coding", "production", "both"] },
+  { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", short: "Break a tool on purpose, see what the agent says", for: ["production", "both"] },
+  { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", short: "What Axor stopped or caught", for: ["coding", "production", "both"] },
+  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", short: "Find a step and where it came from", for: ["coding", "production", "both"] },
+  { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", short: "Check a policy change before it ships", for: ["production", "both"] },
+  { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", short: "The team's skills and what they ask for", for: ["coding", "both"] },
+  { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", short: "Which skills help, and what they cost", for: ["coding", "both"] },
 ];
 
 /** The sections this person's menu shows: their journey's, or all of them
@@ -103,10 +103,10 @@ function MenuScope({ switcher = true }: { switcher?: boolean }) {
   const switchTo = useSwitchJourney();
   if (!journey || journey === "both") return null;
   const link = { background: "none", border: "none", padding: 0,
-    cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.steel } as const;
+    cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.steel } as const;
   const other = journey === "coding" ? "production" : "coding";
   return (
-    <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+    <div data-testid="menu-scope" style={{ padding: "14px 0 0 16px", fontFamily: SANS, fontSize: 12, color: C.dim }}>
       {journey === "coding" ? "coding agents" : "production agents"} ·{" "}
       <button onClick={() => setAll(!all)} style={link}>
         {all ? "show fewer" : "show everything"}
@@ -134,10 +134,10 @@ function JourneySwitch() {
   const switchTo = useSwitchJourney();
   return (
     <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
-      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
       {(["coding", "production"] as const).map((j) => (
         <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
-          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
+          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
           background: journey === j ? "rgba(127,168,204,0.14)" : "none",
           color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
           {j === "coding" ? "Coding" : "Production"}
@@ -148,9 +148,10 @@ function JourneySwitch() {
 }
 
 /** The bottom bar's sections for a journey (Inbox and "more" always);
- * no journey, or both: all four. */
+ * no journey, or both: all four. Coding: what you decide and where you work —
+ * skills, incidents and the rest are in "more". */
 const BAR_FOR: Record<Journey, string[]> = {
-  coding: ["inbox", "sessions", "skills"],
+  coding: ["inbox", "sessions"],
   production: ["inbox", "govern", "evidence"],
   both: ["inbox", "sessions", "govern", "evidence"],
 };
@@ -182,7 +183,7 @@ function NavLink({ id, label, hint, active }: { id: string; label: string; hint:
         aria-current={active ? "page" : undefined}
         style={{
           background: "none", border: "none", padding: "2px 0", cursor: "pointer",
-          color: active ? C.text : C.dim, fontSize: 13, fontFamily: MONO,
+          color: active ? C.text : C.dim, fontSize: 14.5, fontFamily: SANS,
           borderBottom: `2px solid ${active ? C.steel : "transparent"}`,
         }}
       >
@@ -258,7 +259,7 @@ export default function App() {
         <button
           className="app-logo"
           onClick={() => navigate(signedInAs ? HOME_TAB : "home")}
-          style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
+          style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text, padding: 0, whiteSpace: "nowrap" }}
         >
           <Brand suffixClass="hide-narrow hide-medium" />
         </button>
@@ -321,7 +322,11 @@ export default function App() {
             : runIdParam === "tree" && route.segments[2]
               ? <TreeView treeRun={safeDecode(route.segments[2])}
                   run={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
-              : <ControlTab focusNode={runIdParam} build={route.query.build === "1"} />}
+              // beside Sessions (both kinds of agents), Agents is the production
+              // side: the coding side is Sessions → Team. An agent asked for by
+              // name opens whichever side it is on.
+              : <ControlTab focusNode={runIdParam} build={route.query.build === "1"}
+                  only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
       {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
@@ -336,7 +341,7 @@ export default function App() {
       {key === "settings" && <Settings tab={route.query.tab} />}
       {key === "invite" && runIdParam && <Invite token={safeDecode(runIdParam)} />}
       {!KNOWN.includes(key) && (
-        <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+        <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: SANS, fontSize: 14, color: C.mut }}>
           No page at <span style={{ color: C.text }}>#/{route.segments.join("/")}</span>.{" "}
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("home")}>Go home →</span>
         </div>
@@ -412,9 +417,16 @@ function PhoneNav({ active }: { active: string }) {
   const inbox = needs.total;
   const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
+  const bar = BAR_FOR[menu.journey ?? "both"];
+  const hasTeam = useHasTeam();
+  // Agents' own views (pair sessions, team memory, …) have no tab bar of
+  // their own on a phone whose bar has no Agents: they are in "more"
+  const extra = bar.includes("govern") ? [] : GOVERN_VIEWS
+    .filter(([r]) => r !== "govern" && governViewShown(r, menu, hasTeam))
+    .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
-      bar={BAR_FOR[menu.journey ?? "both"]} top={<JourneySwitch />}
+      bar={bar} top={<JourneySwitch />} extra={extra}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={active === "connect"} full />
@@ -501,11 +513,16 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
     <>
       <SetupHealth />
       <div style={{ maxWidth: 860, margin: "40px auto 28px", borderTop: `1px solid ${C.line}`, paddingTop: 8,
-        fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>PRODUCTION AGENTS</div>
+        fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em" }}>PRODUCTION AGENTS</div>
       <Health />
     </>
   );
 }
+
+const VIEW_SHORT: Record<string, string> = {
+  pair: "Two people on one agent", memory: "What agents remember for the team",
+  sentinel: "Data moving across sessions", health: "Agents' context, and repairing it",
+};
 
 const GOVERN_VIEWS: [string, string][] = [
   ["govern", "agents"], ["pair", "pair sessions"], ["memory", "team memory"],
@@ -556,6 +573,12 @@ function useWide(): boolean {
   return wide;
 }
 
+/** The sidebar's More, open or folded: kept for this browser. */
+function useSideMore(): [boolean, (v: boolean) => void] {
+  const [open, setOpen] = useState(() => localStorage.getItem("axor-side-more") === "1");
+  return [open, (v: boolean) => { setOpen(v); localStorage.setItem("axor-side-more", v ? "1" : "0"); }];
+}
+
 /** The navigation as a sidebar: sections, Agents' views under it, and the
  * session's controls at the bottom. */
 function Sidebar({ active, view }: { active: string; view: string }) {
@@ -571,38 +594,25 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
     borderLeft: `2px solid ${on ? C.steel : "transparent"}`,
     color: on ? C.text : indent ? C.dim : C.mut,
-    fontFamily: MONO, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
+    fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
     padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
   });
-  return (
-    <aside data-testid="sidebar" style={{
-      width: 232, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
-      height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
-      overflowY: "auto",
-    }}>
-      <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
-        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
-        fontFamily: MONO, fontSize: 14, fontWeight: 700, color: C.text,
-      }}>
-        <Brand />
-      </button>
-      <nav className="flex flex-col" style={{ gap: 2 }}>
-        {menu.items.map((l) => (
+  const row = (l: (typeof LOOP)[number]) => (
           <div key={l.key}>
             <button title={l.hint} onClick={() => navigate(l.key)}
               aria-current={active === l.key ? "page" : undefined}
               style={item(active === l.key && (l.key !== "govern" || view === "govern"), false)}>
               {l.label}
               {l.key === "skills" && pendingSkills > 0 && (
-                <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.steel,
+                <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
               )}
               {l.key === "inbox" && needsYou > 0 && (
-                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,
+                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
               )}
               {l.key === "evidence" && incidentCount > 0 && (
-                <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 10.5, color: C.bg, background: C.amber,
+                <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{incidentCount}</span>
               )}
             </button>
@@ -618,8 +628,52 @@ function Sidebar({ active, view }: { active: string; view: string }) {
               </div>
             )}
           </div>
-        ))}
+  );
+  // the journey's sections first (the phone's bar), the rest under More
+  const barKeys = BAR_FOR[menu.journey ?? "both"];
+  const first = menu.items.filter((l) => barKeys.includes(l.key));
+  const rest = menu.items.filter((l) => !barKeys.includes(l.key));
+  const inRest = rest.some((l) => l.key === active);
+  const [moreAsked, setMore] = useSideMore();
+  const moreOpen = moreAsked || inRest || rest.length <= 2;
+  const restCount = (rest.some((l) => l.key === "evidence") ? incidentCount : 0)
+    + (rest.some((l) => l.key === "skills") ? pendingSkills : 0);
+  return (
+    <aside data-testid="sidebar" style={{
+      width: 232, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
+      height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
+      overflowY: "auto",
+    }}>
+      <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
+        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
+        fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text,
+      }}>
+        <Brand />
+      </button>
+      {/* the journey's own sections, as on the phone's bar; the rest under
+          More, folded until opened or until one of them is the page */}
+      <nav className="flex flex-col" style={{ gap: 2 }}>
+        {first.map((l) => row(l))}
       </nav>
+      {rest.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <button data-testid="side-more" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} style={{
+            display: "flex", alignItems: "center", gap: 6, width: "100%", background: "none", border: "none",
+            cursor: "pointer", padding: "6px 10px 6px 16px", fontFamily: SANS, fontSize: 12, fontWeight: 600,
+            letterSpacing: "0.08em", textTransform: "uppercase", color: C.dim }}>
+            More <span aria-hidden="true" style={{ fontSize: 10 }}>{moreOpen ? "▾" : "▸"}</span>
+            {!moreOpen && restCount > 0 && (
+              <span data-testid="side-more-count" style={{ marginLeft: 4, fontSize: 12, color: C.bg, background: C.amber,
+                borderRadius: 9, padding: "0 6px", fontWeight: 700, letterSpacing: 0 }}>{restCount}</span>
+            )}
+          </button>
+          {moreOpen && (
+            <nav aria-label="more sections" className="flex flex-col" style={{ gap: 2, marginTop: 2 }}>
+              {rest.map((l) => row(l))}
+            </nav>
+          )}
+        </div>
+      )}
       <MenuScope />
       <div style={{ flex: 1 }} />
       <div style={{ padding: "12px 0 0 16px" }}>
@@ -639,7 +693,7 @@ function TopBar({ section, view, connectPage, settingsPage, onSignedUp }: {
       gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, marginBottom: 24,
       position: "sticky", top: 0, background: C.bg, zIndex: 20,
     }}>
-      <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, minWidth: 0 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, minWidth: 0 }}>
         {section}
         {view && <span style={{ color: C.dim, fontWeight: 400 }}>{"  ·  "}{view}</span>}
       </div>
@@ -660,13 +714,13 @@ function SignedUpNote({ onDismiss }: { onDismiss: () => void }) {
     // in the page's flow, above it: fixed at the top it covered the header's
     // "connect" (QA-070)
     <div role="status" data-testid="signup-done" style={{
-      maxWidth: 1040, margin: "0 auto 12px", borderRadius: 8,
+      maxWidth: 1040, margin: "0 auto 12px", borderRadius: 12,
       background: C.panel, border: `1px solid ${C.green}`, padding: "8px 14px",
-      fontFamily: MONO, fontSize: 11.5, color: C.green,
+      fontFamily: SANS, fontSize: 13, color: C.green,
       display: "flex", gap: 12, alignItems: "center",
     }}>
       your workspace is ready — signed in as {email}. Next: connect your first agent.
-      <button onClick={onDismiss} style={btn({ color: C.mut, fontSize: 10.5, padding: "2px 8px" })}>
+      <button onClick={onDismiss} style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>
         dismiss
       </button>
     </div>
@@ -723,7 +777,7 @@ function LearnToggle() {
           background: learn ? "rgba(127,168,204,0.12)" : "none",
           border: `1px solid ${learn ? C.steel : C.line}`, borderRadius: 20,
           padding: "4px 10px", cursor: "pointer",
-          color: learn ? C.steel : C.mut, fontFamily: MONO, fontSize: 10.5,
+          color: learn ? C.steel : C.mut, fontFamily: SANS, fontSize: 12,
         }}
       >
         <GraduationCap size={12} /> <span className="hide-narrow">learn</span>
@@ -786,8 +840,8 @@ function Offline() {
   if (online) return null;
   return (
     <div data-testid="offline" role="status" style={{
-      maxWidth: 1040, margin: "0 auto 12px", fontFamily: MONO, fontSize: 11.5, color: C.amber,
-      border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px" }}>
+      maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
+      border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px" }}>
       you are offline — nothing is sent until the connection is back
     </div>
   );
@@ -821,7 +875,7 @@ function VersionBadge() {
   return (
     <span
       title={detail}
-      style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 20, padding: "4px 10px" }}
+      style={{ fontFamily: SANS, fontSize: 12, color: C.dim, border: `1px solid ${C.line}`, borderRadius: 20, padding: "4px 10px" }}
     >
       kernel {kernel}
     </span>
@@ -856,7 +910,7 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
         style={{
           display: "flex", alignItems: "center", gap: 6, background: C.steel, cursor: "pointer",
           border: `1px solid ${C.steel}`, borderRadius: 20, padding: "4px 12px",
-          color: C.bg, fontFamily: MONO, fontSize: 10.5, fontWeight: 700, whiteSpace: "nowrap",
+          color: C.bg, fontFamily: SANS, fontSize: 12, fontWeight: 700, whiteSpace: "nowrap",
         }}
       >
         <Plug size={11} /> connect
@@ -873,7 +927,7 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
     >
       <Circle size={7} fill={color} color={color} />
       {/* on a phone the dot alone: the full mode is one tap away, on Connect */}
-      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
+      <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: SANS, fontSize: 12, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
     </button>
   );
 }
@@ -941,7 +995,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
         aria-expanded={open}
         style={{
           background: "none", cursor: "pointer", borderRadius: 20, padding: "4px 12px",
-          fontFamily: MONO, fontSize: 10.5,
+          fontFamily: SANS, fontSize: 12,
           border: `1px solid ${email ? C.line : late ? C.amber : C.steel}`,
           color: email ? C.mut : late ? C.amber : C.steel,
           maxWidth: `min(${guest ? 260 : 180}px, 100%)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
@@ -960,12 +1014,12 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
             maxWidth: "calc(100vw - 40px)",
             // never past the bottom of the screen, whatever the form grows to
             maxHeight: "calc(100vh - 80px)", overflowY: "auto",
-            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 8, padding: 14,
+            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14,
             boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
           }}
         >
           {guest && (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
               You are working as a guest: nothing is kept after the session ends. Sign up free —
               your runs, agents and incidents move into the new workspace.
             </div>

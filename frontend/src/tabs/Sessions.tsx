@@ -43,7 +43,9 @@ import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import ControlTab from "./ControlTab";
+import { useHasTeam } from "../team";
 import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
@@ -229,7 +231,7 @@ function HostDevices({ machineId, devices, me, send }: {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
   const [sent, setSent] = useState<Record<string, "view" | "none">>({});
-  const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
   const lower = async (d: RemoteDevice, to: "view" | "none") => {
     const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
     setAsking(null);
@@ -261,19 +263,19 @@ function HostDevices({ machineId, devices, me, send }: {
                     : `${name} will no longer see or steer this machine.`}
                 </span>
                 <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)}
-                  style={btn({ padding: "1px 8px", fontSize: 10.5, color: C.red, borderColor: C.red })}>
+                  style={btn({ padding: "1px 8px", fontSize: 12, color: C.red, borderColor: C.red })}>
                   {ask === "view" ? "view only" : "remove"}
                 </button>
-                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 10.5 })}>cancel</button>
+                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 12 })}>cancel</button>
               </span>
             ) : (
               <>
                 {d.rights === "control" && (
                   <button data-testid={`host-device-view-${d.id}`} onClick={() => setAsking({ id: d.id, to: "view" })}
-                    style={btn({ padding: "1px 8px", fontSize: 10.5 })}>view only</button>
+                    style={btn({ padding: "1px 8px", fontSize: 12 })}>view only</button>
                 )}
                 <button data-testid={`host-device-remove-${d.id}`} onClick={() => setAsking({ id: d.id, to: "none" })}
-                  style={btn({ padding: "1px 8px", fontSize: 10.5 })}>remove this device</button>
+                  style={btn({ padding: "1px 8px", fontSize: 12 })}>remove this device</button>
               </>
             )}
           </div>
@@ -348,7 +350,7 @@ function needsScan(hosts: RemoteHost[] | null, error: unknown, access: (h: Remot
 function ForgetKey({ machineId }: { machineId: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 10.5, marginLeft: 8 })}
+    <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 12, marginLeft: 8 })}
       onClick={() => { setBusy(true); void forgetRemoteKey(machineId).finally(() => setBusy(false)); }}>
       forget key
     </button>
@@ -370,18 +372,18 @@ function spawnBlocked(a: Access, phone = false): string | null {
 const HISTORY_WAIT_MS = 20000;
 
 const label: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em",
+  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em",
 };
 
 const field: React.CSSProperties = {
-  width: "100%", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-  fontFamily: MONO, fontSize: 12.5, padding: "8px 10px", outline: "none",
+  width: "100%", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
+  fontFamily: SANS, fontSize: 14, padding: "8px 10px", outline: "none",
 };
 
 function chip(on: boolean, color: string = C.steel): React.CSSProperties {
   return {
     background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? color : C.line}`,
-    color: on ? C.text : C.mut, borderRadius: 999, padding: "3px 10px", fontFamily: MONO, fontSize: 11,
+    color: on ? C.text : C.mut, borderRadius: 999, padding: "3px 10px", fontFamily: SANS, fontSize: 12.5,
     cursor: "pointer", whiteSpace: "nowrap",
   };
 }
@@ -399,8 +401,37 @@ export default function Sessions({ machine, session, query }: {
   machine?: string; session?: string; query?: Record<string, string>;
 }) {
   if (machine === "pair" && !session) return <PairScreen query={query ?? {}} />;
+  if (machine === "team" && !session) return <TeamSessions />;
   if (machine === "pair-code" && !session) return <PairCodeRoute />;
   return <SessionsPage machine={machine} session={session} />;
+}
+
+/** Mine / Team: your machines' sessions, or every coding session of the team
+ *  (the Agents view of the coding side: what each did, refused, pause, stop). */
+function MineTeam({ on }: { on: "mine" | "team" }) {
+  const tab = (key: "mine" | "team", words: string) => (
+    <button data-testid={`sessions-${key}`} aria-pressed={on === key}
+      onClick={() => navigate(key === "mine" ? "sessions" : "sessions/team")}
+      style={{ flex: 1, border: "none", borderRadius: 9, padding: "8px 0", cursor: "pointer", fontFamily: SANS,
+        fontSize: 14, fontWeight: on === key ? 600 : 400, color: on === key ? C.text : C.mut,
+        background: on === key ? "#2A2F3A" : "transparent" }}>{words}</button>
+  );
+  return (
+    <div data-testid="sessions-mine-team" className="flex" style={{ gap: 3, padding: 3, marginBottom: 14,
+      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      {tab("mine", "Mine")}{tab("team", "Team")}
+    </div>
+  );
+}
+
+function TeamSessions() {
+  return (
+    <div data-testid="sessions-team">
+      <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 14px" }}>Sessions</h1>
+      <MineTeam on="team" />
+      <ControlTab only="coding" />
+    </div>
+  );
 }
 
 /** #/sessions/pair-code: the laptop's code typed, then the same pairing as
@@ -678,9 +709,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
             {list}
           </div>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-            border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel2, padding: 12 }}>
+            border: `1px solid ${C.line}`, borderRadius: 12, background: C.panel2, padding: 12 }}>
             {right ?? (
-              <div style={{ margin: "auto", fontFamily: MONO, fontSize: 12, color: C.dim, textAlign: "center" }}>
+              <div style={{ margin: "auto", fontFamily: SANS, fontSize: 13.5, color: C.dim, textAlign: "center" }}>
                 pick a session on the left or start a new one
               </div>
             )}
@@ -694,8 +725,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           zIndex: 60, display: "flex", flexDirection: "column", gap: 6, width: "min(520px, calc(100vw - 24px))" }}>
           {toasts.map((t) => (
             <div key={t.id} data-testid="sessions-toast" className="flex items-start gap-2"
-              style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 8, padding: "8px 10px",
-                fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.5,
+              style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 10px",
+                fontFamily: SANS, fontSize: 13.5, color: C.text, lineHeight: 1.5,
                 boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
               <span style={{ flex: 1 }}>{t.text}</span>
               <button aria-label="close" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
@@ -717,6 +748,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
+  const hasTeam = useHasTeam();
   const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
@@ -751,7 +783,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   return (
     <div data-testid="sessions-list">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <div style={{ ...label, fontSize: 11 }}>SESSIONS</div>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Sessions</h1>
         <div className="flex items-center gap-2">
           {!phone && (
             <button data-testid="sessions-pair-phone" onClick={() => navigate("sessions/pair-phone")}
@@ -760,17 +792,18 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             </button>
           )}
           <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
-            style={btn({ padding: "4px 10px", color: C.text })}>
-            <Plus size={13} /> New session
+            style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14 })}>
+            <Plus size={15} /> New session
           </button>
         </div>
       </div>
+      {hasTeam && <MineTeam on="mine" />}
       {/* the count Agents, the Inbox and the menu's badge say (needsYou.ts) */}
       {needs.total > 0 && (
         <button data-testid="needs-you" onClick={() => navigate("inbox")}
           className="flex items-center gap-2"
-          style={{ width: "100%", textAlign: "left", cursor: "pointer", background: C.panel, borderRadius: 8,
-            border: `1px solid ${C.amber}`, padding: "8px 11px", marginBottom: 10, fontFamily: MONO, fontSize: 12 }}>
+          style={{ width: "100%", textAlign: "left", cursor: "pointer", background: C.panel, borderRadius: 12,
+            border: `1px solid ${C.amber}`, padding: "8px 11px", marginBottom: 10, fontFamily: SANS, fontSize: 13.5 }}>
           <span data-testid="needs-you-count" style={{ color: C.amber, flex: 1 }}>{needWords(needs.total)}</span>
           <span style={{ color: C.steel }}>Inbox →</span>
         </button>
@@ -784,7 +817,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         </div>
       )}
       {feedDown && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 8 }}>
           no connection to the plane, reconnecting…
         </div>
       )}
@@ -796,7 +829,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           {accounts.map((a) => (
             <button key={a.id} onClick={() => setAccountPick(a.id)} aria-pressed={account === a.id}
               style={chip(account === a.id, a.color)}>
-              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
+              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 10, marginRight: 6,
                 background: a.color }} />
               {a.label}
             </button>
@@ -805,19 +838,19 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       )}
       {error != null && hosts == null && (
         <div role="alert" className="flex items-center gap-2 flex-wrap"
-          style={{ fontFamily: MONO, fontSize: 12, color: C.text, border: `1px solid ${C.red}`, borderRadius: 8,
+          style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, border: `1px solid ${C.red}`, borderRadius: 12,
             padding: "8px 10px", marginBottom: 10 }}>
           <span style={{ flex: 1 }}>could not load the machines: {errText(error)}</span>
           <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
         </div>
       )}
       {hosts == null && error == null && (
-        <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> loading…
         </div>
       )}
       {hosts != null && hosts.length === 0 && noRemote.length === 0 && (
-        <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="sessions-empty" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ marginBottom: 8 }}>No laptop is connected to this workspace yet. Once yours is set up, its
             sessions show up here.</div>
           {where === "not-here" && (
@@ -839,19 +872,19 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
             <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 7, background: h.online ? C.green : C.dim }} />
-              <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
-              {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+              <span style={{ width: 7, height: 7, borderRadius: 10, background: h.online ? C.green : C.dim }} />
+              <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
+              {!h.online && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>offline</span>}
               {h.online && backLately(machine) && (
-                <span data-testid="host-back" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>back</span>
+                <span data-testid="host-back" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>back</span>
               )}
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
-                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· encrypted</span>
+                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>· encrypted</span>
               )}
             </div>
             {a.kind === "paired" && (
-              <div data-testid="host-rights" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, paddingLeft: 15,
+              <div data-testid="host-rights" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, paddingLeft: 15,
                 marginBottom: 6, lineHeight: 1.5 }}>
                 this device's rights: {a.rights === "control" ? "control" : "view"}
                 {a.rights === "control" && a.allowSpawn ? " + start" : ""}
@@ -862,29 +895,29 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             )}
             {a.kind === "unpaired" && (
               <Unpaired machineId={h.machine_id} testId="host-unpaired"
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />
+                style={{ fontFamily: MONO, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />
             )}
             {a.kind === "revoked" && (
               <div data-testid="host-revoked"
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
+                style={{ fontFamily: SANS, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
                 {REVOKED}
                 <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {downgraded[h.machine_id] && a.kind !== "plain" && (
               <div data-testid="host-downgraded"
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
+                style={{ fontFamily: SANS, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
                 {DOWNGRADED}
                 <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {a.kind === "loading" && (
-              <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, paddingLeft: 15 }}>
+              <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15 }}>
                 <Loader2 size={12} className="animate-spin" /> device key…
               </div>
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
-              <div data-testid="host-no-sessions" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
+              <div data-testid="host-no-sessions" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, paddingLeft: 15 }}>
                 {endedHere ? "no live sessions — the ended ones are below"
                   : h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
@@ -903,11 +936,11 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
       {noRemote.map((m) => (
         <div key={m.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-no-remote-${m.machine_id}`}>
           <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-            <span style={{ width: 7, height: 7, borderRadius: 7, background: m.online ? C.green : C.dim }} />
-            <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{m.host || m.machine_id}</span>
-            {!m.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+            <span style={{ width: 7, height: 7, borderRadius: 10, background: m.online ? C.green : C.dim }} />
+            <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{m.host || m.machine_id}</span>
+            {!m.online && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>offline</span>}
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, paddingLeft: 15, lineHeight: 1.6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15, lineHeight: 1.6 }}>
             {noRemoteWords(m)} — its agents are governed and report, and jobs from here run on it
           </div>
         </div>
@@ -933,7 +966,7 @@ function EndedSessions({ ended, many, openKey }: {
     <div data-testid="sessions-ended" style={{ marginBottom: 16 }}>
       <button data-testid="sessions-ended-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
         className="flex items-center gap-1.5"
-        style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", ...label, fontSize: 11 }}>
+        style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", ...label, fontSize: 12.5 }}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
         Ended — last 24 h ({ended.length})
       </button>
@@ -945,23 +978,23 @@ function EndedSessions({ ended, many, openKey }: {
               <button key={`${h.machine_id}/${s.id}`} data-testid={`ended-row-${s.id}`}
                 aria-current={active ? "page" : undefined}
                 onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
-                style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 8,
+                style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 12,
                   padding: "8px 11px", background: active ? "rgba(127,168,204,0.10)" : C.panel,
                   border: `1px solid ${active ? C.steel : C.line}`, minWidth: 0 }}>
                 <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
-                  <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, fontWeight: 700, overflow: "hidden",
+                  <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
                     textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
                     {s.topic || sessionTitle(s)}
                   </span>
-                  <span data-testid="ended-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+                  <span data-testid="ended-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
                     whiteSpace: "nowrap", flexShrink: 0 }}>{endedWhen(s)}</span>
                 </div>
                 <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
-                  <span data-testid="ended-folder" title={s.cwd} style={{ fontFamily: MONO, fontSize: 11, color: C.mut,
+                  <span data-testid="ended-folder" title={s.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut,
                     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
                     {s.cwd || sessionTitle(s)}
                   </span>
-                  <span data-testid="ended-agent" style={{ fontFamily: MONO, fontSize: 11, color: C.dim,
+                  <span data-testid="ended-agent" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim,
                     whiteSpace: "nowrap", flexShrink: 0 }}>{agentWords(s)}{many ? ` · ${h.host || h.machine_id}` : ""}</span>
                 </div>
               </button>
@@ -1025,7 +1058,7 @@ export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile
   const color = s.profile ? s.profile_color ?? C.steel : C.dim;
   return (
     <span style={{ border: `1px solid ${color}`, color: s.profile ? color : C.mut, borderRadius: 999,
-      padding: "0 7px", fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap" }}>
+      padding: "0 7px", fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap" }}>
       {s.profile ?? "unknown profile"}
     </span>
   );
@@ -1035,7 +1068,7 @@ export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile
 export function AccountBadge({ account }: { account: Pick<Account, "label" | "color"> }) {
   return (
     <span data-testid="session-account" style={{ background: account.color, color: C.bg, borderRadius: 999,
-      padding: "0 7px", fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", fontWeight: 700 }}>
+      padding: "0 7px", fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", fontWeight: 700 }}>
       {account.label}
     </span>
   );
@@ -1046,7 +1079,7 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
   const loud = asksPerson(status);
   return (
     <span data-testid="session-status" style={{
-      fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
+      fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
       color: loud ? C.bg : st.color, background: loud ? st.color : "none",
       border: `1px solid ${st.color}`, fontWeight: loud ? 700 : 400,
     }}>{st.label}</span>
@@ -1061,32 +1094,32 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
       style={{
         display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-        background: active ? "rgba(127,168,204,0.10)" : C.panel, borderRadius: 8, padding: "9px 11px",
+        background: active ? "rgba(127,168,204,0.10)" : C.panel, borderRadius: 12, padding: "9px 11px",
         border: `1px solid ${active ? C.steel : C.line}`, opacity: offline ? 0.6 : 1,
       }}>
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-        <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, overflow: "hidden",
+        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
         {paused && <PausedBadge />}
         <StatusBadge status={s.status} />
       </div>
       <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
-        <span data-testid="session-topic" style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, overflow: "hidden",
+        <span data-testid="session-topic" style={{ fontFamily: SANS, fontSize: 13, color: C.text, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic}</span>
-        <span data-testid="session-when" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+        <span data-testid="session-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
           whiteSpace: "nowrap", flexShrink: 0 }}>{sessionWhen(s)}</span>
       </div>
       <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
-        <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(s)}</span>
+        <span data-testid="session-backend" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{agentWords(s)}</span>
         {(s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined && <RegionBadge region={s.region} />}
-        {cost && <span data-testid="session-cost" style={{ fontFamily: MONO, fontSize: 11,
+        {cost && <span data-testid="session-cost" style={{ fontFamily: SANS, fontSize: 12.5,
           color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span>}
         {account && <AccountBadge account={account} />}
         {!(account && s.profile === IMPLICIT_PROFILE) && <ProfileChip s={s} />}
         {s.last_tool && (
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>· {s.last_tool}</span>
+          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>· {s.last_tool}</span>
         )}
-        {offline && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· offline</span>}
+        {offline && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>· offline</span>}
       </div>
     </button>
   );
@@ -1099,7 +1132,7 @@ function SessionCost({ id }: { id: string }) {
   if (!cost) return null;
   return (
     <span data-testid="session-cost" title={`${cost.tokens.toLocaleString()} tokens`}
-      style={{ fontFamily: MONO, fontSize: 11, color: cost.usd === null ? C.amber : C.mut }}>
+      style={{ fontFamily: SANS, fontSize: 12.5, color: cost.usd === null ? C.amber : C.mut }}>
       {costWords(cost)}
     </span>
   );
@@ -1219,12 +1252,12 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
   if (access.kind === "unpaired") {
     return <Unpaired machineId={machineId} testId="session-unpaired"
-      style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
+      style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
   }
   if (access.kind === "revoked") {
     return (
       <div data-testid="session-revoked"
-        style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }}>
+        style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }}>
         {REVOKED}
         <ForgetKey machineId={machineId} />
       </div>
@@ -1233,7 +1266,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
   if (!session) {
     return (
-      <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, padding: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, padding: 8 }}>
         {state === "error" ? (
           <div role="alert" className="flex items-center gap-2 flex-wrap">
             <span style={{ flex: 1, color: C.text }}>could not open the session: {errText(error)}</span>
@@ -1251,7 +1284,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       {/* header */}
       <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
         <div className="flex items-center gap-2 flex-wrap">
-          <span data-testid="session-title" style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>
+          <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700 }}>
             {sessionTitle(session)}</span>
           {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
           <StatusBadge status={session.status} />
@@ -1270,15 +1303,15 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
-          <span data-testid="session-backend" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{agentWords(session)}</span>
+          <span data-testid="session-backend" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{agentWords(session)}</span>
           {(session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined && <RegionBadge region={session.region} />}
           <SessionCost id={session.session_id} />
           {account && <AccountBadge account={account} />}
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+          <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
             {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}
           </span>
-          <span title={session.cwd} style={{ fontFamily: MONO, fontSize: 11, color: C.dim, overflow: "hidden",
+          <span title={session.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, overflow: "hidden",
             textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{session.cwd}</span>
         </div>
       </div>
@@ -1296,7 +1329,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <div ref={content}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
-            style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
+            style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
             <span style={{ flex: 1 }}>could not load the history: {errText(error)}</span>
             <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
           </div>
@@ -1304,12 +1337,12 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         {mode === "chat" ? (
           <>
             {state === "loading" && events.length === 0 && (
-              <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+              <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
                 <Loader2 size={13} className="animate-spin" /> loading…
               </span>
             )}
             {state !== "loading" && events.length === 0 && shown.length === 0 && (
-              <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
+              <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
@@ -1328,18 +1361,18 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         ) : (
           <>
             {!canWatch && screen == null && (
-              <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 8 }}>
+              <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim, marginBottom: 8 }}>
                 no screen for this session
               </div>
             )}
             {canWatch && screen == null && (
-              <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+              <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
                 <Loader2 size={13} className="animate-spin" /> waiting for the screen…
               </span>
             )}
             {screen != null && (
-              <pre style={{ fontFamily: MONO, fontSize: narrow ? 11 : 12, lineHeight: 1.35, color: C.text,
-                background: "#0c0f12", border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
+              <pre style={{ fontFamily: MONO, fontSize: narrow ? 12.5 : 13.5, lineHeight: 1.35, color: C.text,
+                background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: 10,
                 margin: 0, ...(narrow ? { whiteSpace: "pre", width: "max-content", minWidth: "100%" }
                   : { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }) }}>{screen}</pre>
             )}
@@ -1354,7 +1387,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       {/* input */}
       <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 8 }}>
         {readOnlyWhy && (
-          <div data-testid="session-readonly" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 6 }}>
+          <div data-testid="session-readonly" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
             {readOnlyWhy}
           </div>
         )}
@@ -1366,8 +1399,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <div className="flex items-end" style={{ gap: 6 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
-            placeholder={canDrive ? (desktop ? "message to the agent (Enter — send, Shift+Enter — new line)"
-              : "message to the agent") : "input unavailable"}
+            placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
+              : "Message the agent") : "input unavailable"}
             rows={narrow ? 2 : 3} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -1378,7 +1411,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             style={{ ...field, resize: "vertical", flex: 1, opacity: canDrive ? 1 : 0.5 }} />
           <button data-testid="session-send" onClick={submit}
             disabled={!canDrive || !text.trim()}
-            style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
+            style={btnPrimary({ background: C.accent, minHeight: 44, padding: "8px 16px",
               opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
             Send
           </button>
@@ -1422,7 +1455,7 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
     display: "inline-flex" };
   const said = problem && (
     <span data-testid="session-manage-problem" role="alert"
-      style={{ fontFamily: MONO, fontSize: 11, color: C.red, flexBasis: "100%" }}>{problem}</span>);
+      style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, flexBasis: "100%" }}>{problem}</span>);
   if (editing !== null) {
     return (
       <form className="flex items-center gap-1.5 flex-wrap" style={{ flexBasis: "100%" }}
@@ -1444,7 +1477,7 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
         <Pencil size={12} />
       </button>
       {session.status === "ended" && (asking ? (
-        <span className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <span className="flex items-center gap-1.5" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
           delete from the list?
           <button data-testid="session-delete-confirm" disabled={!!sent}
             onClick={() => void go({ type: "delete", session: session.id })}
@@ -1502,13 +1535,13 @@ function ResumeSession({ machineId, session, blocked }: {
           : "Resume"}
       </button>
       {blocked ? (
-        <span data-testid="session-resume-blocked" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>{blocked}</span>
+        <span data-testid="session-resume-blocked" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{blocked}</span>
       ) : refused ? (
-        <span data-testid="session-resume-refused" role="alert" style={{ fontFamily: MONO, fontSize: 11.5, color: C.red }}>
+        <span data-testid="session-resume-refused" role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
           {refused}
         </span>
       ) : sent ? (
-        <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>opening a new terminal on the laptop…</span>
+        <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>opening a new terminal on the laptop…</span>
       ) : null}
     </div>
   );
@@ -1533,17 +1566,17 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
       : `${Math.round(silentFor / 60_000)} min`} — it may be off the network`
     : p.state === "sending" ? "sending…"
     : working ? "sent · the agent reads it at its next turn" : "sent";
-  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-    fontSize: 11, textDecoration: "underline" } as const;
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+    fontSize: 12.5, textDecoration: "underline" } as const;
   return (
     <div data-testid="event-pending" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
       <div data-testid="event-pending-text" style={{
-        maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
+        maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14.5,
         background: "rgba(127,168,204,0.10)", color: C.text, opacity: failed ? 1 : 0.8,
         border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(127,168,204,0.35)"}`,
         borderRadius: "10px 10px 2px 10px", padding: "7px 10px",
       }}>{p.text}</div>
-      <div className="flex items-center" style={{ gap: 8, fontFamily: MONO, fontSize: 11, maxWidth: "85%" }}>
+      <div className="flex items-center" style={{ gap: 8, fontFamily: SANS, fontSize: 12.5, maxWidth: "85%" }}>
         <span data-testid="event-pending-state" style={{ color: failed ? C.red : silent ? C.amber : C.dim }}>{note}</span>
         {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
         {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
@@ -1575,10 +1608,10 @@ function ToolRun({ events }: { events: RemoteEvent[] }) {
   const last = (calls[calls.length - 1] ?? events[events.length - 1]).text.split("\n", 1)[0];
   const n = calls.length || events.length;
   return (
-    <div data-testid="event-tools" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+    <div data-testid="event-tools" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
         style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: "none",
-          border: "none", padding: "2px 6px", cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11.5, minWidth: 0 }}>
+          border: "none", padding: "2px 6px", cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 13, minWidth: 0 }}>
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         <span style={{ flexShrink: 0, color: C.mut }}>{n} tool call{n === 1 ? "" : "s"}</span>
         {failed > 0 && <span style={{ flexShrink: 0, color: C.red }}>· {failed} failed</span>}
@@ -1600,7 +1633,7 @@ function EventRow({ e }: { e: RemoteEvent }) {
     return (
       <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
         <div data-testid={`event-${e.role}`} style={{
-          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
+          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14.5,
           background: mine ? "rgba(127,168,204,0.16)" : C.panel, color: e.is_error ? C.red : C.text,
           border: `1px solid ${e.is_error ? C.red : mine ? "rgba(127,168,204,0.35)" : C.line}`,
           borderRadius: mine ? "10px 10px 2px 10px" : "10px 10px 10px 2px", padding: "7px 10px",
@@ -1613,11 +1646,11 @@ function EventRow({ e }: { e: RemoteEvent }) {
   const firstLine = e.text.split("\n", 1)[0];
   const more = e.text.length > firstLine.length;
   return (
-    <div data-testid={`event-${e.role}`} style={{ fontFamily: MONO, fontSize: 11.5, color,
-      border: `1px solid ${e.is_error ? C.red : "transparent"}`, borderRadius: 6, padding: "2px 6px" }}>
+    <div data-testid={`event-${e.role}`} style={{ fontFamily: SANS, fontSize: 13, color,
+      border: `1px solid ${e.is_error ? C.red : "transparent"}`, borderRadius: 10, padding: "2px 6px" }}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
         style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: "none",
-          border: "none", padding: 0, cursor: "pointer", color, fontFamily: MONO, fontSize: 11.5, minWidth: 0 }}>
+          border: "none", padding: 0, cursor: "pointer", color, fontFamily: SANS, fontSize: 13, minWidth: 0 }}>
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         {e.role === "tool_result" && <span style={{ flexShrink: 0 }}>↳</span>}
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
@@ -1627,7 +1660,7 @@ function EventRow({ e }: { e: RemoteEvent }) {
       </button>
       {open && (
         <pre style={{ margin: "4px 0 2px 16px", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: MONO,
-          fontSize: 11.5, color: e.is_error ? C.red : C.mut, lineHeight: 1.45 }}>{e.text}</pre>
+          fontSize: 13, color: e.is_error ? C.red : C.mut, lineHeight: 1.45 }}>{e.text}</pre>
       )}
     </div>
   );
@@ -1774,7 +1807,7 @@ function NewSession({ hosts, send, access }: {
   const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
   return (
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
-      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
       {online.length === 0 ? (
         <NoMachineOnline hosts={hosts} />
       ) : (
@@ -1799,7 +1832,7 @@ function NewSession({ hosts, send, access }: {
               </div>
               {recipe && (
                 <span data-testid="new-session-recipe-about"
-                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
                   {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
                   {recipe.mixed && !recipesQ.data?.mixed_ok
                     && " · Claude Code and Codex in one tree is the paid plan"}
@@ -1817,7 +1850,7 @@ function NewSession({ hosts, send, access }: {
               ))}
             </div>
             {agent === "qwen-code" && (
-              <span data-testid="new-session-qwen-rules" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5 }}>
+              <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
                 {QWEN_RULES}
               </span>
             )}
@@ -1831,18 +1864,18 @@ function NewSession({ hosts, send, access }: {
                 return (
                   <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
                     data-testid="new-session-folder" title={f.path}
-                    style={{ ...chip(on), borderRadius: 6, padding: "6px 10px", textAlign: "left", minWidth: 0,
+                    style={{ ...chip(on), borderRadius: 10, padding: "6px 10px", textAlign: "left", minWidth: 0,
                       display: "flex", flexDirection: "column", gap: 1 }}>
-                    <span style={{ fontSize: 12.5, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+                    <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
                       {f.label}
                     </span>
-                    <span style={{ fontSize: 10.5, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
+                    <span style={{ fontSize: 12, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
                       maxWidth: "100%" }}>{f.path}</span>
                   </button>
                 );
               })}
               {shown.length === 0 && (
-                <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
+                <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
                   {chosen?.host || "this machine"} reports no repositories yet — they show here once an agent has
                   worked in one there
                 </span>
@@ -1851,12 +1884,12 @@ function NewSession({ hosts, send, access }: {
             {/* a new folder is its own choice, never what an unpicked form falls back to */}
             <button role="radio" aria-checked={where === NEW_FOLDER} onClick={() => setFolder(NEW_FOLDER)}
               data-testid="new-session-new-folder"
-              style={{ ...chip(where === NEW_FOLDER), borderRadius: 6, padding: "6px 10px", textAlign: "left",
+              style={{ ...chip(where === NEW_FOLDER), borderRadius: 10, padding: "6px 10px", textAlign: "left",
                 borderStyle: "dashed", alignSelf: "flex-start" }}>
               <Plus size={12} style={{ verticalAlign: -2 }} /> new folder…
             </button>
             {where === null && (
-              <span data-testid="new-session-folder-pick" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+              <span data-testid="new-session-folder-pick" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                 pick where the agent works
               </span>
             )}
@@ -1865,7 +1898,7 @@ function NewSession({ hosts, send, access }: {
                 <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="my-app"
                   aria-label="new folder's name" style={field} data-testid="new-session-folder-name" />
                 <span data-testid="new-session-folder-note"
-                  style={{ fontFamily: MONO, fontSize: 10.5, color: folderName && folderWrong ? C.amber : C.dim,
+                  style={{ fontFamily: MONO, fontSize: 12, color: folderName && folderWrong ? C.amber : C.dim,
                     lineHeight: 1.5, overflowWrap: "anywhere" }}>
                   {folderName && folderWrong ? folderWrong : chosen && newFolderWhere({ host: chosen.host,
                     platform: machine?.platform })}
@@ -1881,26 +1914,26 @@ function NewSession({ hosts, send, access }: {
                 {accounts.map((a) => (
                   <button key={a.id} role="radio" aria-checked={a.id === account.id} onClick={() => setAccountPick(a.id)}
                     data-testid="new-session-account" style={chip(a.id === account.id, a.color)}>
-                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
+                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 10, marginRight: 6,
                       background: a.color }} />
                     {a.label}
                   </button>
                 ))}
               </div>
               <span data-testid="new-session-account-why"
-                style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
                 {account.id === ruled.account?.id ? ruled.why : `chosen for this session — ${ruled.why}`}
                 {" · "}
                 <button onClick={() => navigate("settings", { tab: "machines" })} data-testid="new-session-account-settings"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-                    fontFamily: MONO, fontSize: 10.5 }}>
+                    fontFamily: SANS, fontSize: 12 }}>
                   settings
                 </button>
               </span>
             </div>
           )}
           {!recipe && turnedOff.length > 0 && (
-            <div data-testid="new-session-turned-off" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
+            <div data-testid="new-session-turned-off" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
               lineHeight: 1.6, marginTop: -6, marginBottom: 12, overflowWrap: "anywhere" }}>
               {turnedOff.map((a) => <div key={a.id}>not offered: {a.label} — {a.refused}</div>)}
             </div>
@@ -1929,10 +1962,10 @@ function NewSession({ hosts, send, access }: {
           </label>
           {blocked && chosen && access(chosen).kind === "unpaired" ? (
             <Unpaired machineId={chosen.machine_id} testId="new-session-blocked"
-              style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
+              style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
           ) : blocked && (
             <div data-testid="new-session-blocked"
-              style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 10, lineHeight: 1.6 }}>
+              style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }}>
               {blocked}
             </div>
           )}
@@ -1947,16 +1980,16 @@ function NewSession({ hosts, send, access }: {
           <LaunchRules testId="new-session-rules" />
           {refused && (
             <div data-testid="new-session-refused" role="alert"
-              style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
+              style={{ fontFamily: SANS, fontSize: 13.5, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
               {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
             </div>
           )}
           {done && (
-            <div style={{ fontFamily: MONO, fontSize: 12, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
               {recipe ? <>Queued. The run shows on Agents once the machine starts it.{" "}
                 <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-                    fontFamily: MONO, fontSize: 12 }}>Open Agents</button></>
+                    fontFamily: SANS, fontSize: 13.5 }}>Open Agents</button></>
                 : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
                     <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
                 : "Command sent. The session shows up in the list once the machine starts it."}
@@ -2059,7 +2092,7 @@ function FolderSessions({ host, agent, folder, account, hidden, send }: {
     setOpening({ sid: s.session_id, sent });
   };
 
-  const small: React.CSSProperties = { fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 };
+  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5 };
   const shown = more ? list : list.slice(0, FOLDER_SESSIONS_SHOWN);
   return (
     <div data-testid="folder-sessions" style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
@@ -2088,11 +2121,11 @@ function FolderSessions({ host, agent, folder, account, hidden, send }: {
                   disabled={(s.running && !s.session) || (!!opening && !busy)}
                   onClick={() => (open ? navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(s.session!)}`)
                     : void resume(s))}
-                  style={{ display: "block", width: "100%", textAlign: "left", borderRadius: 8, padding: "8px 11px",
+                  style={{ display: "block", width: "100%", textAlign: "left", borderRadius: 12, padding: "8px 11px",
                     background: C.panel, border: `1px solid ${busy ? C.steel : C.line}`, minWidth: 0,
                     cursor: (s.running && !s.session) || opening ? "default" : "pointer",
                     opacity: !!opening && !busy ? 0.5 : 1 }}>
-                  <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, fontWeight: 700, overflow: "hidden",
+                  <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
                     textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.title || "untitled session"}</div>
                   <div data-testid="folder-session-meta" style={{ ...small, marginTop: 2, overflow: "hidden",
                     textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -2117,7 +2150,7 @@ function FolderSessions({ host, agent, folder, account, hidden, send }: {
           {list.length > FOLDER_SESSIONS_SHOWN && !more && (
             <button data-testid="folder-sessions-more" onClick={() => setMore(true)}
               style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", alignSelf: "flex-start",
-                fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
               Show more ({list.length - FOLDER_SESSIONS_SHOWN})
             </button>
           )}
@@ -2170,7 +2203,7 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
   const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
   const start = startCommand(platform);
   const trees = mine.some((m) => m.online && m.jobs?.includes("tree_run"));
-  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   return (
     <div data-testid="new-session-offline" style={{ ...text, display: "flex", flexDirection: "column", gap: 10 }}>
       {last ? (
@@ -2181,7 +2214,7 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
           </div>
           <MachineCommand cmd={start.cmd} testId="new-session-start-cmd" connectHint={false} />
           {start.cmd !== "axor-wrap daemon" && (
-            <div style={{ fontSize: 10.5, color: C.dim }}>no background service there (WSL without systemd)? run axor-wrap daemon</div>
+            <div style={{ fontSize: 12, color: C.dim }}>no background service there (WSL without systemd)? run axor-wrap daemon</div>
           )}
         </>
       ) : onNoSessions ? (
@@ -2201,7 +2234,7 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
       {trees && (
         <button data-testid="new-session-tree" onClick={() => navigate("govern", { build: 1 })}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
-            fontFamily: MONO, fontSize: 12, color: C.steel }}>
+            fontFamily: SANS, fontSize: 13.5, color: C.steel }}>
           or start a tree run — a laptop that runs them is on →
         </button>
       )}
@@ -2215,7 +2248,7 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
   const m = useMyMachines().find((x) => x.machine_id === machineId);
   const h = hosts.find((x) => x.machine_id === machineId);
   const name = h?.host || m?.host || machineId;
-  const text: React.CSSProperties = { fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 };
+  const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   if (!m && !h) {
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
   }
@@ -2230,7 +2263,7 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
   }
   return (
     <div data-testid="machine-quiet" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{name} went quiet</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700 }}>{name} went quiet</div>
       <NoMachineOnline hosts={hosts} only={machineId} />
     </div>
   );
@@ -2346,14 +2379,14 @@ function PairScreen({ query }: { query: Record<string, string> }) {
 
   const busy = phase === "sending" || phase === "waiting" || phase === "deriving";
   return (
-    <div data-testid="sessions-pair" style={{ maxWidth: 520, margin: "0 auto", fontFamily: MONO }}>
+    <div data-testid="sessions-pair" style={{ maxWidth: 520, margin: "0 auto", fontFamily: SANS }}>
       <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Pair this device with a machine</div>
-      <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         Once paired, the laptop encrypts sessions for this device; the plane passes them on but cannot read them.
       </div>
       <AppHasOwnKeys />
       <div style={{ ...label, marginBottom: 4 }}>MACHINE</div>
-      <div data-testid="pair-machine" style={{ fontSize: 13, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
+      <div data-testid="pair-machine" style={{ fontSize: 14.5, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
         {machineId || "—"}
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
@@ -2367,14 +2400,14 @@ function PairScreen({ query }: { query: Record<string, string> }) {
           <div data-testid="pair-sas" style={{ fontSize: 40, letterSpacing: "0.12em", color: C.text, fontWeight: 700 }}>
             {sasText}
           </div>
-          <div style={{ fontSize: 12, color: C.amber, marginTop: 6 }}>compare with the laptop</div>
-          <div style={{ fontSize: 11, color: C.dim, marginTop: 4, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13.5, color: C.amber, marginTop: 6 }}>compare with the laptop</div>
+          <div style={{ fontSize: 12.5, color: C.dim, marginTop: 4, lineHeight: 1.5 }}>
             confirm on the laptop only if it shows the same code
           </div>
         </div>
       )}
       {phase === "prepare" && (
-        <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> preparing keys…
         </div>
       )}
@@ -2384,7 +2417,7 @@ function PairScreen({ query }: { query: Record<string, string> }) {
           {busy ? <Loader2 size={13} className="animate-spin" /> : null} Pair
         </button>
       )}
-      <div data-testid="pair-status" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 12 }}>
+      <div data-testid="pair-status" style={{ fontSize: 13.5, lineHeight: 1.6, marginTop: 12 }}>
         {phase === "sending" && <span style={{ color: C.mut }}>sending the request…</span>}
         {phase === "waiting" && <span style={{ color: C.mut }}>waiting for the laptop to confirm…</span>}
         {phase === "deriving" && <span style={{ color: C.mut }}>saving the key…</span>}

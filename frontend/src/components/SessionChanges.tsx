@@ -12,12 +12,12 @@ import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw } from "lucide-reac
 import type { RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteSession } from "../api";
 import { onRemoteFrame, type SentCommand } from "../remoteStore";
 import { useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { Counts, lineColor } from "./TreeChanges";
 
 const ANSWER_MS = 30_000;
 const ACT_MS = 240_000;     // a push and gh can take a while
-const small: React.CSSProperties = { fontFamily: MONO, fontSize: 11, color: C.dim, overflowWrap: "anywhere" };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12.5, color: C.dim, overflowWrap: "anywhere" };
 
 type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
 
@@ -67,7 +67,7 @@ function useAsk(machineId: string, send: Send) {
     if (!sent || !sent.id) return { error: "could not reach the machine" };
     const id = sent.id;
     return new Promise((resolve) => {
-      const t = setTimeout(() => { waiting.current.delete(id); resolve({ error: "the machine did not answer" }); }, ms);
+      const t = setTimeout(() => { waiting.current.delete(id); resolve({ error: "the laptop did not answer — is it awake and is axor-wrap running there? Try again" }); }, ms);
       waiting.current.set(id, (f) => { clearTimeout(t); resolve(f as T | { error: string }); });
     });
   }, [machineId, send]);
@@ -77,22 +77,22 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
   const [open, setOpen] = useState(false);
   const lines = f.diff ? f.diff.replace(/\n$/, "").split("\n") : [];
   return (
-    <li data-testid="changes-file" data-path={f.path} style={{ border: `1px solid ${C.line}`, borderRadius: 6,
+    <li data-testid="changes-file" data-path={f.path} style={{ border: `1px solid ${C.line}`, borderRadius: 10,
       padding: "6px 8px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1 }}>
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid="changes-file-toggle"
           style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, background: "none",
-            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: MONO, fontSize: 11.5,
+            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 13,
             color: C.text }}>
           {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
             {f.old_path ? `${f.old_path} → ` : ""}{f.path}
           </span>
         </button>
-        <span style={{ fontSize: 11 }}>
-          {f.binary ? <span style={{ fontFamily: MONO, color: C.dim }}>binary</span> : <Counts added={f.added} removed={f.removed} />}
+        <span style={{ fontSize: 12.5 }}>
+          {f.binary ? <span style={{ fontFamily: SANS, color: C.dim }}>binary</span> : <Counts added={f.added} removed={f.removed} />}
         </span>
-        <label className="flex items-center" style={{ gap: 3, fontFamily: MONO, fontSize: 10.5, color: C.mut,
+        <label className="flex items-center" style={{ gap: 3, fontFamily: SANS, fontSize: 12, color: C.mut,
           cursor: "pointer", whiteSpace: "nowrap" }}>
           <input type="checkbox" checked={viewed} data-testid="changes-viewed"
             onChange={(e) => { onViewed(e.target.checked); if (e.target.checked) setOpen(false); }} />
@@ -105,8 +105,8 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
           not shown: the diff is past what one answer carries — see it on the laptop
         </div>
       ) : lines.length > 0 && (
-        <pre data-testid="changes-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
-          padding: "6px 8px", fontFamily: MONO, fontSize: 11, margin: "6px 0 0", whiteSpace: "pre-wrap",
+        <pre data-testid="changes-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
+          padding: "6px 8px", fontFamily: MONO, fontSize: 12.5, margin: "6px 0 0", whiteSpace: "pre-wrap",
           overflowWrap: "anywhere", wordBreak: "break-word", maxWidth: "100%" }}>
           {lines.map((l, i) => <div key={i} style={{ color: lineColor(l) }}>{l || " "}</div>)}
         </pre>
@@ -183,6 +183,13 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const seen = files.filter((f) => viewed[f.path] === hashOf(f)).length;
   const onBranch = !!data?.base && data.base !== "HEAD" && data.base !== "no commits yet";
   const firstLine = message.trim().split("\n")[0];
+  // one next step, the main button: a branch first when the changes sit on the
+  // default branch, then the commit, then the pull request
+  const nextStep: "branch" | "commit" | "pr" | null = files.length > 0 ? (onBranch ? "commit" : "branch")
+    : committed || onBranch ? "pr" : null;
+  const stepStyle = (step: "branch" | "commit" | "pr", off: boolean) => (nextStep === step
+    ? btnPrimary({ minHeight: 40, padding: "8px 16px", fontSize: 14.5, opacity: off ? 0.4 : 1, maxWidth: "100%" })
+    : btnSecondary({ minHeight: 40, padding: "8px 14px", fontSize: 14, opacity: off ? 0.4 : 1, maxWidth: "100%" }));
   const newBranch = branchFor(session.topic, session.id);
   const code = act && !act.ok ? act.code : undefined;
 
@@ -191,9 +198,9 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
       style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
         overflowY: "auto", overflowX: "hidden" }}>
       <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
         {data?.repo && (
-          <span data-testid="changes-branch" style={{ ...small, color: C.mut }}>
+          <span data-testid="changes-branch" style={{ ...small, fontFamily: MONO, color: C.mut }}>
             {data.branch || "detached HEAD"}{data.base && data.base !== "HEAD" ? ` vs ${data.base}` : " · not committed"}
           </span>
         )}
@@ -204,7 +211,7 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
         )}
         <span style={{ flex: 1 }} />
         <button data-testid="changes-refresh" onClick={() => void refresh()} disabled={busy} title="read the changes again"
-          style={btn({ padding: "3px 8px", fontSize: 11 })}>
+          style={btn({ padding: "3px 8px", fontSize: 12.5 })}>
           {busy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} refresh
         </button>
       </div>
@@ -214,7 +221,15 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           last commit {data.last_commit.sha} · {data.last_commit.subject}
         </div>
       )}
-      {error && <div role="alert" data-testid="changes-error" style={{ ...small, color: C.red }}>{error}</div>}
+      {error && (
+        <div role="alert" data-testid="changes-error" className="flex items-center gap-2 flex-wrap"
+          style={{ ...small, color: C.red }}>
+          <span style={{ flex: 1, minWidth: 0 }}>{error}</span>
+          <button data-testid="changes-retry" onClick={() => void refresh()} disabled={busy} style={btn({ padding: "4px 12px" })}>
+            Try again
+          </button>
+        </div>
+      )}
       {!data && busy && !error && (
         <span className="flex items-center gap-2" style={{ ...small, color: C.mut }}>
           <Loader2 size={12} className="animate-spin" /> asking the machine…
@@ -246,27 +261,33 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           display: "flex", flexDirection: "column", gap: 6 }}>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} maxLength={5000}
             data-testid="changes-message" placeholder="commit message" aria-label="commit message"
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-              fontFamily: MONO, fontSize: 12, padding: "6px 8px", resize: "vertical", width: "100%",
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, color: C.text,
+              fontFamily: SANS, fontSize: 15, padding: "10px 12px", resize: "vertical", width: "100%",
               boxSizing: "border-box" }} />
+          {nextStep && (
+            <div data-testid="changes-next" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+              {nextStep === "branch" ? "Next: you're on the default branch — start a branch, then commit"
+                : nextStep === "commit" ? "Next: commit, then open a pull request"
+                : "Next: open a pull request"}
+            </div>
+          )}
           <div className="flex items-center gap-2 flex-wrap">
             <button data-testid="changes-commit" disabled={!!acting || !message.trim() || files.length === 0}
               onClick={() => void run({ type: "commit", session: session.id, message: message.trim() })}
-              style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px",
-                opacity: acting || !message.trim() || files.length === 0 ? 0.4 : 1 })}>
+              style={stepStyle("commit", !!acting || !message.trim() || files.length === 0)}>
               {acting === "commit" && <Loader2 size={12} className="animate-spin" />} Commit
             </button>
             <button data-testid="changes-new-branch" disabled={!!acting} title={`git switch -c ${newBranch}`}
               onClick={() => void run({ type: "branch", session: session.id, name: newBranch })}
-              style={btn({ color: C.text, padding: "5px 12px", opacity: acting ? 0.4 : 1, maxWidth: "100%" })}>
+              style={stepStyle("branch", !!acting)}>
               {acting === "branch" && <Loader2 size={12} className="animate-spin" />}
-              New branch <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, overflowWrap: "anywhere" }}>{newBranch}</span>
+              New branch <span style={{ fontFamily: MONO, fontSize: 12, color: C.mut, overflowWrap: "anywhere" }}>{newBranch}</span>
             </button>
             {(committed || onBranch) && (
               <button data-testid="changes-pr" disabled={!!acting}
                 onClick={() => void run({ type: "pr", session: session.id,
                   ...(firstLine ? { title: firstLine, body: message.trim().split("\n").slice(1).join("\n").trim() } : {}) })}
-                style={btn({ color: C.text, padding: "5px 12px", opacity: acting ? 0.4 : 1 })}>
+                style={stepStyle("pr", !!acting)}>
                 {acting === "pr" && <Loader2 size={12} className="animate-spin" />} Open PR
               </button>
             )}
@@ -288,8 +309,8 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
                 <input key={k} data-testid={`changes-identity-${k}`} aria-label={k === "name" ? "your name for git" : "your email for git"}
                   value={who[k]} onChange={(e) => setWho({ ...who, [k]: e.target.value })}
                   type={k === "email" ? "email" : "text"} placeholder={k === "name" ? "name" : "email"} maxLength={k === "name" ? 100 : 254}
-                  style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-                    fontFamily: MONO, fontSize: 12, padding: "6px 8px", width: "100%", boxSizing: "border-box" }} />
+                  style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
+                    fontFamily: SANS, fontSize: 13.5, padding: "6px 8px", width: "100%", boxSizing: "border-box" }} />
               ))}
               <button data-testid="changes-identity-set" disabled={!!acting || !who.name.trim() || !who.email.trim()}
                 onClick={() => void setIdentity()}
@@ -310,7 +331,7 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           {act && !act.ok && act.copy && (
             <button data-testid="changes-copy" title="copy the command to run on the laptop"
               onClick={() => { void navigator.clipboard?.writeText(act.copy!).then(() => setCopied(true), () => undefined); }}
-              style={btn({ padding: "4px 10px", fontSize: 11, alignSelf: "flex-start" })}>
+              style={btn({ padding: "4px 10px", fontSize: 12.5, alignSelf: "flex-start" })}>
               <Copy size={12} /> {copied ? "copied" : act.copy}
             </button>
           )}

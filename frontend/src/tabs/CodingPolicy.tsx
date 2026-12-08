@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, CodingException, CodingRules, type Region } from "../api";
 import { RegionBadge } from "../components/Residency";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { errorWords } from "../refusal";
 import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
@@ -64,13 +64,13 @@ export default function CodingPolicy() {
       {q.isError && !d && <ReadFailed what="the team's policy" error={q.error} retry={() => void q.refetch()} />}
       {d && canEdit && <PolicySignature signed={d.signed} />}
       {d && !d.set && (
-        <div data-testid="policy-not-set" className="mb-4 p-3" style={{ border: `1px solid ${C.line}`, borderRadius: 8,
-          fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="policy-not-set" className="mb-4 p-3" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
+          fontFamily: MONO, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           No team policy yet: each repository decides with its own .axor/rules.json, and everything below
           is refused by default. Saving makes this the team's policy.
         </div>
       )}
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {(d?.catalog ?? []).map((r, i) => {
           const allowed = allow.has(r.id) && !r.fixed;
           return (
@@ -78,10 +78,10 @@ export default function CodingPolicy() {
               style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
               <div style={{ flex: 1, minWidth: 260 }}>
                 <div style={{ fontSize: 13.5, color: C.text }}>{r.what}</div>
-                <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 2 }}>{r.why}</div>
+                <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 2 }}>{r.why}</div>
               </div>
               {r.fixed ? (
-                <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>always refused</span>
+                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>always refused</span>
               ) : (
                 <div className="flex gap-1" role="radiogroup" aria-label={r.what}>
                   {(["refused", "allowed"] as const).map((v) => {
@@ -90,7 +90,7 @@ export default function CodingPolicy() {
                       <button key={v} role="radio" aria-checked={on} disabled={!canEdit}
                         data-testid={`rule-${r.id}-${v}`}
                         onClick={() => { if ((v === "allowed") !== allowed) toggle(r.id); }}
-                        style={btn({ fontSize: 11, padding: "3px 10px",
+                        style={btn({ fontSize: 12.5, padding: "3px 10px",
                           color: on ? (v === "refused" ? C.green : C.amber) : C.dim,
                           borderColor: on ? (v === "refused" ? C.green : C.amber) : C.line })}>
                         {v}
@@ -103,7 +103,7 @@ export default function CodingPolicy() {
           );
         })}
       </div>
-      {d && <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      {d && <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         <span>the hooks</span>
         {([["enforce", "refuse it"], ["observe", "only record it (nothing is refused)"]] as const).map(([v, words]) => (
           <label key={v} className="flex items-center gap-1" style={{ cursor: canEdit ? "pointer" : "default" }}>
@@ -113,10 +113,10 @@ export default function CodingPolicy() {
           </label>
         ))}
       </div>}
-      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
         {!d ? null : canEdit ? (
           <button data-testid="policy-save" onClick={() => saveOnce(undefined)} disabled={!changed || save.isPending}
-            style={btn({ color: changed ? C.text : C.dim, borderColor: changed ? C.steel : C.line, fontSize: 12, padding: "6px 14px" })}>
+            style={btn({ color: changed ? C.text : C.dim, borderColor: changed ? C.steel : C.line, fontSize: 13.5, padding: "6px 14px" })}>
             {save.isPending ? "…" : "save for the team"}
           </button>
         ) : (
@@ -135,10 +135,10 @@ export default function CodingPolicy() {
 
 const field: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 11.5, padding: "4px 8px",
+  fontFamily: SANS, fontSize: 13, padding: "4px 8px",
 };
 const head: React.CSSProperties = { fontSize: 15, fontWeight: 650, margin: "28px 0 4px" };
-const sub: React.CSSProperties = { fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 10 };
+const sub: React.CSSProperties = { fontSize: 14.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 };
 
 /** Save the exceptions or the trusted sources as they are now, with the
  *  team's rules and mode as SAVED (not this screen's unsaved toggles). */
@@ -183,27 +183,27 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         command (<code>env | grep JWT</code>), <code>*</code> as a wildcard. The rule keeps refusing everything else.
       </div>
       {d.exceptions.length > 0 && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, marginBottom: 10 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 10 }}>
           {d.exceptions.map((e, i) => (
             <div key={i} data-testid="policy-exception" className="flex items-center gap-3 px-4 py-2 flex-wrap"
-              style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: MONO, fontSize: 11.5 }}>
+              style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
               <span style={{ color: C.dim, minWidth: 150 }}>{what(e.rule)}</span>
               <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
                 {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
                 {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
               </span>
-              <span style={{ color: C.dim, fontSize: 10.5 }}>{e.by}</span>
+              <span style={{ color: C.dim, fontSize: 12 }}>{e.by}</span>
               {canEdit && (
                 <button data-testid="policy-exception-remove" disabled={save.isPending}
                   onClick={() => save.mutate({ d, more: { exceptions: d.exceptions.filter((_, j) => j !== i) } })}
-                  style={btn({ fontSize: 10.5, padding: "2px 8px" })}>remove</button>
+                  style={btn({ fontSize: 12, padding: "2px 8px" })}>remove</button>
               )}
             </div>
           ))}
         </div>
       )}
       {canEdit && (
-        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
           <select aria-label="rule" value={rule} onChange={(e) => setRule(e.target.value)} style={field}>
             {rules.map((r) => <option key={r.id} value={r.id}>{r.what}</option>)}
           </select>
@@ -225,17 +225,17 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
               save.mutate({ d, more: { exceptions: [...d.exceptions, { rule, [kind]: value.trim(), note }] } },
                 { onSuccess: () => { setValue(""); setNote(""); } });
             }}
-            style={btn({ fontSize: 11, padding: "4px 12px" })}>add</button>
+            style={btn({ fontSize: 12.5, padding: "4px 12px" })}>add</button>
         </div>
       )}
-      {ask && <div data-testid="policy-exception-ask" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {ask && <div data-testid="policy-exception-ask" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>{ask}</div>}
       {canEdit && !d.set && (
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
           adding one saves the team's policy as shown above
         </div>
       )}
-      {save.isSuccess && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
-      {save.isError && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
+      {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
+      {save.isError && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );
 }
@@ -260,20 +260,20 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         <div className="flex gap-2 flex-wrap mb-3">
           {d.trusted_sources.map((h) => (
             <span key={h} data-testid="trusted-source" className="flex items-center gap-2"
-              style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, border: `1px solid ${C.line}`,
+              style={{ fontFamily: SANS, fontSize: 13, color: C.text, border: `1px solid ${C.line}`,
                        borderRadius: 14, padding: "3px 6px 3px 10px" }}>
               {h}
               {canEdit && (
                 <button aria-label={`stop trusting ${h}`} disabled={save.isPending}
                   onClick={() => save.mutate({ d, more: { trusted_sources: d.trusted_sources.filter((x) => x !== h) } })}
-                  style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: MONO }}>×</button>
+                  style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: SANS }}>×</button>
               )}
             </span>
           ))}
         </div>
       )}
       {canEdit && (
-        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 13 }}>
           <input data-testid="trusted-source-host" value={host} onChange={(e) => setHost(e.target.value)}
             placeholder="e.g. pypi.org or *.readthedocs.io" style={{ ...field, width: 260 }} />
           <button data-testid="trusted-source-add" disabled={save.isPending}
@@ -283,12 +283,12 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
               save.mutate({ d, more: { trusted_sources: [...d.trusted_sources, clean] } },
                 { onSuccess: () => setHost("") });
             }}
-            style={btn({ fontSize: 11, padding: "4px 12px" })}>trust</button>
+            style={btn({ fontSize: 12.5, padding: "4px 12px" })}>trust</button>
         </div>
       )}
-      {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 6 }}>{ask}</div>}
-      {save.isSuccess && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
-      {save.isError && <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
+      {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
+      {save.isError && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );
 }
@@ -307,7 +307,7 @@ function SaveError({ error, reset }: { error: unknown; reset: () => void }) {
           void qc.invalidateQueries({ queryKey: ["coding-rules"] });
           void qc.invalidateQueries({ queryKey: ["coding-providers"] });
         }}
-          style={btn({ fontSize: 10.5, padding: "2px 8px", marginLeft: 8 })}>reload</button>
+          style={btn({ fontSize: 12, padding: "2px 8px", marginLeft: 8 })}>reload</button>
       )}
     </span>
   );
@@ -327,8 +327,8 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
   const current = !!signed?.current;
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
-      style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 8,
-               fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+      style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 12,
+               fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
       <span style={{ flex: 1, minWidth: 260 }}>
         {current
           ? `signed — sidecars with operator keys apply this policy (v${signed!.seq})`
@@ -339,7 +339,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
       {!current && (
         armed
           ? <button data-testid="policy-sign" onClick={() => sign.mutate()} disabled={sign.isPending}
-              style={btn({ fontSize: 11, padding: "4px 12px", color: C.text })}>sign the team's policy</button>
+              style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>sign the team's policy</button>
           : <span style={{ color: C.dim }}>make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
       )}
       {sign.error && <span style={{ color: C.red }}>{(sign.error as Error).message}</span>}
@@ -380,7 +380,7 @@ function Providers({ canEdit }: { canEdit: boolean }) {
         return (
           <button key={v} role="radio" aria-checked={on} disabled={!canEdit || disabled}
             data-testid={`${id}-${v}`} onClick={() => { if (!on) onClick(); }}
-            style={btn({ fontSize: 11, padding: "3px 10px",
+            style={btn({ fontSize: 12.5, padding: "3px 10px",
               color: on ? (v === "off" ? C.amber : C.green) : C.dim,
               borderColor: on ? (v === "off" ? C.amber : C.green) : C.line })}>
             {v === "off" ? "turned off" : v}
@@ -399,7 +399,7 @@ function Providers({ canEdit }: { canEdit: boolean }) {
       </div>
       {q.isError && !d && <ReadFailed what="the team's providers" error={q.error} retry={() => void q.refetch()} />}
       {d && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           {d.regions.map((r, i) => (
             <div key={r.id} data-testid={`provider-region-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
@@ -418,7 +418,7 @@ function Providers({ canEdit }: { canEdit: boolean }) {
                   {p.name} <RegionBadge region={p.region} testid="provider-badge" />
                 </span>
                 {byRegion
-                  ? <span style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>turned off with its region</span>
+                  ? <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>turned off with its region</span>
                   : toggle(`provider-${p.id}`, off.has(p.id), () => flip(off, setOff, p.id), p.name)}
               </div>
             );
@@ -426,10 +426,10 @@ function Providers({ canEdit }: { canEdit: boolean }) {
         </div>
       )}
       {d && (
-        <div className="mt-3 flex items-center gap-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+        <div className="mt-3 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
           {canEdit ? (
             <button data-testid="providers-save" onClick={() => save.mutate()} disabled={!changed || save.isPending}
-              style={btn({ color: changed ? C.text : C.dim, borderColor: changed ? C.steel : C.line, fontSize: 12, padding: "6px 14px" })}>
+              style={btn({ color: changed ? C.text : C.dim, borderColor: changed ? C.steel : C.line, fontSize: 13.5, padding: "6px 14px" })}>
               {save.isPending ? "…" : "save for the team"}
             </button>
           ) : (

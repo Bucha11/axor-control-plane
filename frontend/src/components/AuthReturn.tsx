@@ -11,11 +11,11 @@ import { useApp } from "../store";
 import { IdentityError, loginErrorWords, oauthExchange, resetPassword, takeAuthReturn, verifyEmail } from "../identity";
 import { track } from "../funnel";
 import { renewSession } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 const INPUT = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 12, padding: "7px 10px", outline: "none",
+  fontFamily: SANS, fontSize: 13.5, padding: "7px 10px", outline: "none",
 } as const;
 
 function why(e: unknown, fallback: string): string {
@@ -78,11 +78,11 @@ export default function AuthReturn() {
         <div role="alert" data-testid="auth-note" style={{
           position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 60,
           background: C.panel, border: `1px solid ${note.ok ? C.green : C.red}`, padding: "8px 14px",
-          fontFamily: MONO, fontSize: 11.5, color: note.ok ? C.green : C.red,
+          fontFamily: SANS, fontSize: 13, color: note.ok ? C.green : C.red,
           display: "flex", gap: 12, alignItems: "center",
         }}>
           {note.text}
-          <button onClick={() => setNote(null)} style={btn({ color: C.mut, fontSize: 10.5, padding: "2px 8px" })}>
+          <button onClick={() => setNote(null)} style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>
             dismiss
           </button>
         </div>
@@ -92,9 +92,9 @@ export default function AuthReturn() {
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           <form role="dialog" aria-label="choose a new password"
             onSubmit={(e) => { e.preventDefault(); if (password.length >= 8 && !busy) void saveReset(); }}
-            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 18,
+            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18,
               display: "flex", flexDirection: "column", gap: 10, width: 340 }}>
-            <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
               CHOOSE A NEW PASSWORD
             </div>
             <input type="password" autoComplete="new-password" aria-label="new password"
@@ -102,11 +102,11 @@ export default function AuthReturn() {
               onChange={(e) => setPassword(e.target.value)} style={INPUT} />
             <div className="flex items-center gap-2">
               <button type="submit" disabled={password.length < 8 || busy}
-                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 14px" })}>
+                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "5px 14px" })}>
                 {busy ? "…" : "set password"}
               </button>
               <button type="button" onClick={() => setResetToken(null)}
-                style={btn({ color: C.dim, fontSize: 10.5, padding: "5px 10px" })}>
+                style={btn({ color: C.dim, fontSize: 12, padding: "5px 10px" })}>
                 cancel
               </button>
             </div>

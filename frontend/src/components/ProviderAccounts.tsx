@@ -13,7 +13,7 @@ import { api, type Machine, type MachineAccount, type ProviderPreset, type Provi
 import { askConfirm } from "./Ask";
 import { errorWords } from "../refusal";
 import { sealForRunner } from "../runnerSeal";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 const SLOTS: { slot: ProviderSlot; label: string }[] = [
   { slot: "model", label: "sessions start with" },
@@ -25,9 +25,9 @@ const SLOTS: { slot: ProviderSlot; label: string }[] = [
 const REGION: Record<string, string> = { global: "", cn: "China", local: "this machine" };
 
 const input = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 12, padding: "5px 8px", outline: "none", maxWidth: "100%" } as const;
-const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
-  fontSize: 11, color: C.steel } as const;
+  fontFamily: SANS, fontSize: 13.5, padding: "5px 8px", outline: "none", maxWidth: "100%" } as const;
+const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+  fontSize: 12.5, color: C.steel } as const;
 
 function hex(n: number): string {
   return [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -39,14 +39,14 @@ export default function ProviderAccounts({ machine }: { machine: Machine }) {
   const [adding, setAdding] = useState(false);
   if (!presets.length && !mine.length) {
     return (
-      <div data-testid="provider-accounts-none" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 10 }}>
+      <div data-testid="provider-accounts-none" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, marginBottom: 10 }}>
         update axor-wrap on {machine.host || "this machine"} to run Claude Code on other providers (DeepSeek, Kimi, …)
       </div>
     );
   }
   return (
     <div data-testid={`provider-accounts-${machine.machine_id}`} style={{ marginBottom: 12 }}>
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
         OTHER PROVIDERS · CLAUDE CODE
       </div>
       {mine.map((a) => <ProviderAccount key={a.id} machine={machine} account={a}
@@ -55,7 +55,7 @@ export default function ProviderAccounts({ machine }: { machine: Machine }) {
         <AddProvider machine={machine} presets={presets} onDone={() => setAdding(false)} />
       ) : presets.length > 0 && (
         <button data-testid="provider-add" onClick={() => setAdding(true)}
-          style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px", fontSize: 11.5 })}>
+          style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px", fontSize: 13 })}>
           + Add a provider account
         </button>
       )}
@@ -91,20 +91,20 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
   });
   if (!machine.seal_key) {
     return (
-      <div data-testid="provider-no-key" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <div data-testid="provider-no-key" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
         {machine.host || "this machine"} has not reported a key to seal to yet — update axor-wrap there and let it connect
       </div>
     );
   }
   return (
     <form data-testid="provider-form" onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate(); }}
-      style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", display: "flex",
-        flexDirection: "column", gap: 8, fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "8px 10px", display: "flex",
+        flexDirection: "column", gap: 8, fontFamily: SANS, fontSize: 13, color: C.mut }}>
       <div role="radiogroup" aria-label="provider" className="flex flex-wrap" style={{ gap: 6 }}>
         {presets.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={p.id === pick} data-testid="provider-choice"
             onClick={() => { setPick(p.id); setEndpoint(""); }}
-            style={{ ...btn({ fontSize: 11, padding: "4px 10px" }), borderColor: p.id === pick ? C.steel : C.line,
+            style={{ ...btn({ fontSize: 12.5, padding: "4px 10px" }), borderColor: p.id === pick ? C.steel : C.line,
               color: p.id === pick ? C.text : C.mut }}>
             {p.name}{REGION[p.region] && !p.name.includes("China") ? ` · ${REGION[p.region]}` : ""}
           </button>
@@ -114,7 +114,7 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
         <>
           {preset.endpoints.length > 1 && (
             <label className="flex flex-col" style={{ gap: 3 }}>
-              <span style={{ color: C.dim, fontSize: 10.5 }}>plan</span>
+              <span style={{ color: C.dim, fontSize: 12 }}>plan</span>
               <select data-testid="provider-endpoint" value={endpoint || preset.endpoints[0].id} style={input}
                 onChange={(e) => setEndpoint(e.target.value)}>
                 {preset.endpoints.map((e) => <option key={e.id} value={e.id}>{e.label || e.base_url}</option>)}
@@ -123,22 +123,22 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
           )}
           {custom && (
             <label className="flex flex-col" style={{ gap: 3 }}>
-              <span style={{ color: C.dim, fontSize: 10.5 }}>its Anthropic-compatible address</span>
+              <span style={{ color: C.dim, fontSize: 12 }}>its Anthropic-compatible address</span>
               <input data-testid="provider-base-url" type="url" value={base} placeholder="https://…"
                 onChange={(e) => setBase(e.target.value)} style={input} />
             </label>
           )}
           {preset.key ? (
             <label className="flex flex-col" style={{ gap: 3 }}>
-              <span style={{ color: C.dim, fontSize: 10.5 }}>{preset.name} API key</span>
+              <span style={{ color: C.dim, fontSize: 12 }}>{preset.name} API key</span>
               <input data-testid="provider-key" type="password" aria-label={`${preset.name} API key`}
                 autoComplete="off" spellCheck={false} ref={field}
                 onChange={(e) => setTyped(!!e.target.value.trim())} style={{ ...input, width: 320 }} />
             </label>
           ) : (
-            <div style={{ color: C.dim, fontSize: 10.5 }}>no key: it runs on {machine.host || "the machine"} itself</div>
+            <div style={{ color: C.dim, fontSize: 12 }}>no key: it runs on {machine.host || "the machine"} itself</div>
           )}
-          <div style={{ color: C.dim, fontSize: 10.5, lineHeight: 1.5 }}>
+          <div style={{ color: C.dim, fontSize: 12, lineHeight: 1.5 }}>
             sealed in this browser to {machine.host || "the machine"}&apos;s own key: the plane keeps only what it cannot
             read, and it is never shown again.
             {preset.docs && <> <a href={preset.docs} target="_blank" rel="noopener noreferrer" style={{ color: C.steel }}
@@ -176,8 +176,8 @@ function ProviderAccount({ machine, account, preset }: { machine: Machine; accou
   });
   const choosing = (listing || editing) && offered.length > 0;
   return (
-    <div data-testid="provider-account" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px",
-      marginBottom: 6, fontFamily: MONO, fontSize: 11.5, display: "flex", flexDirection: "column", gap: 6 }}>
+    <div data-testid="provider-account" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "8px 10px",
+      marginBottom: 6, fontFamily: SANS, fontSize: 13, display: "flex", flexDirection: "column", gap: 6 }}>
       <div className="flex items-center gap-2 flex-wrap" style={{ minWidth: 0 }}>
         <span data-testid="provider-account-name" style={{ color: C.text, fontWeight: 700, overflow: "hidden",
           textOverflow: "ellipsis", minWidth: 0 }}>{account.name}</span>
@@ -236,14 +236,14 @@ function ChooseModels({ machine, account, preset, offered, onDone }: {
   });
   return (
     <div data-testid="provider-choose" className="flex flex-col" style={{ gap: 6 }}>
-      <div style={{ color: C.dim, fontSize: 10.5 }}>
+      <div style={{ color: C.dim, fontSize: 12 }}>
         {account.source === "provider" ? `${offered.length} models ${account.provider?.name} offers this key`
           : `${account.provider?.name}'s usual models`}
       </div>
       <div className="flex flex-wrap" style={{ gap: 8 }}>
         {SLOTS.map(({ slot, label }) => (
           <label key={slot} className="flex flex-col" style={{ gap: 3, flex: slot === "model" ? "1 1 100%" : "1 1 140px", minWidth: 0 }}>
-            <span style={{ color: C.dim, fontSize: 10.5 }}>{label}</span>
+            <span style={{ color: C.dim, fontSize: 12 }}>{label}</span>
             <select data-testid={`provider-slot-${slot}`} value={models[slot]} style={input}
               onChange={(e) => setModels((m) => ({ ...m, [slot]: e.target.value }))}>
               {offered.map((m) => <option key={m} value={m}>{m}{priceOf(m)}</option>)}

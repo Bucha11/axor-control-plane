@@ -7,7 +7,7 @@ import { useState } from "react";
 import { Upload } from "lucide-react";
 import { api, type WrapTool } from "../api";
 import { useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { filesFromList } from "../tabs/ConfigBuilder";
 
 export default function ScanTools({ onFound, label = "find them in your code", testId = "scan-tools" }: {
@@ -49,12 +49,12 @@ export default function ScanTools({ onFound, label = "find them in your code", t
   };
   return (
     <span className="inline-flex items-center gap-2 flex-wrap">
-      <label style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11.5, padding: "5px 12px", cursor: "pointer" })}>
+      <label style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "5px 12px", cursor: "pointer" })}>
         <Upload size={12} /> {busy ? "reading…" : label}
         <input type="file" multiple accept=".py" data-testid={testId} style={{ display: "none" }}
           onChange={(e) => { const input = e.currentTarget; void scan(input.files).finally(() => { input.value = ""; }); }} />
       </label>
-      {note && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut }}>{note}</span>}
+      {note && <span style={{ fontFamily: SANS, fontSize: 12, color: C.mut }}>{note}</span>}
     </span>
   );
 }

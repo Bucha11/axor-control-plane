@@ -6,7 +6,7 @@
 // what it had and the error says where.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 const LINE = 17;  // px — the backdrop and the textarea must agree on it
 const PAD = 10;
@@ -107,12 +107,12 @@ export default function ConfigText({ text, focus, onApply }: {
 
   const lines = draft.split("\n");
   const font: React.CSSProperties = {
-    fontFamily: MONO, fontSize: 11.5, lineHeight: `${LINE}px`, padding: PAD, margin: 0,
+    fontFamily: MONO, fontSize: 13, lineHeight: `${LINE}px`, padding: PAD, margin: 0,
     whiteSpace: "pre", tabSize: 2, overflowWrap: "normal",
   };
   return (
     <div data-testid="config-text" className="flex flex-col" style={{ height: "100%", minHeight: 0 }}>
-      <div className="flex items-center gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+      <div className="flex items-center gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
         <span style={{ color: C.text }}>axor.config.json</span>
         <span>{checking ? "checking…" : error ? "" : typing ? "" : "edit here or in the form — both stay in step"}</span>
         <span style={{ flex: 1 }} />
@@ -125,12 +125,12 @@ export default function ConfigText({ text, focus, onApply }: {
             void f.text().then((t) => { setTyping(true); setDraft(t); void apply(t); });
           }} />
         <button onClick={() => file.current?.click()}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 12.5, color: C.steel }}>
           open a file…
         </button>
       </div>
       <div style={{ position: "relative", flex: 1, minHeight: 280, border: `1px solid ${error ? C.red : C.line}`,
-                    borderRadius: 6, background: C.panel2, overflow: "hidden" }}>
+                    borderRadius: 10, background: C.panel2, overflow: "hidden" }}>
         <pre ref={back} aria-hidden style={{ ...font, position: "absolute", inset: 0, color: "transparent",
                                              overflow: "hidden", pointerEvents: "none" }}>
           {lines.map((l, i) => {
@@ -153,7 +153,7 @@ export default function ConfigText({ text, focus, onApply }: {
                    caretColor: C.text }} />
       </div>
       {error && (
-        <div data-testid="config-error" className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red, lineHeight: 1.5 }}>
+        <div data-testid="config-error" className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, lineHeight: 1.5 }}>
           {error.line ? `line ${error.line}: ` : ""}{error.msg} — the form keeps what it had until this is fixed
         </div>
       )}

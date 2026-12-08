@@ -14,7 +14,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { behindProxy } from "../agentName";
 import { Radar } from "lucide-react";
 import { api, type ReputationSnapshot } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { navigate, useRoute } from "../router";
 import { useWorkStarted } from "../workStarted";
 
@@ -210,7 +210,7 @@ export default function Sentinel() {
   return (
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>Data an agent touched, across sessions</h1>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 18, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 18, lineHeight: 1.6 }}>
         one session reading a customer table is normal. the same table copied a little at a time
         in many sessions that had read outside text, then sent out, is a slow leak no single
         session shows. each piece of data an agent touched is marked clean, watch or flagged.
@@ -219,27 +219,27 @@ export default function Sentinel() {
       {topo.isSuccess && pickable.length === 0 && (
         <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: 18 }}
           data-testid="sentinel-empty">
-          <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginBottom: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 6 }}>
             No agent is reporting this yet.
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, lineHeight: 1.6, marginBottom: 14 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.6, marginBottom: 14 }}>
             so nothing here is marked clean either. axor-sentinel runs beside the agent and
             reports here.{!started && " to see what it looks like:"}
           </div>
           {!started && <button onClick={() => seed.mutate()} disabled={seed.isPending}
-            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "7px 14px" })}>
+            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13.5, padding: "7px 14px" })}>
             <Radar size={13} /> {seed.isPending ? "loading…" : "Show an example"}
           </button>}
-          {seed.isError && <div style={{ color: C.red, fontFamily: MONO, fontSize: 11, marginTop: 8 }}>{(seed.error as Error).message}</div>}
+          {seed.isError && <div style={{ color: C.red, fontFamily: SANS, fontSize: 12.5, marginTop: 8 }}>{(seed.error as Error).message}</div>}
         </div>
       )}
 
       {pickable.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+        <div className="flex items-center gap-2 flex-wrap mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
           agent
           <select value={node ?? ""} onChange={(e) => { setNode(e.target.value); setFallback(false); setSelected(null); }}
             aria-label="sentinel node"
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "4px 8px" }}>
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "4px 8px" }}>
             {pickable.map((n) => (
               <option key={n.node_id} value={n.node_id}>
                 {n.node_id}{n.example ? " (example)" : !n.reputation ? " — not reporting" : ""}
@@ -260,7 +260,7 @@ export default function Sentinel() {
 
       {node && !snap && (rep.isSuccess || rep.isError) && (
         <div data-testid="sentinel-not-reporting" style={{ background: C.panel, border: `1px solid ${C.line}`,
-          borderRadius: 10, padding: 18, fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+          borderRadius: 10, padding: 18, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           {behindProxy(shownNode) ? (
             <>
               <div style={{ color: C.text, marginBottom: 6 }}>Not available behind the proxy.</div>
@@ -269,7 +269,7 @@ export default function Sentinel() {
               it reports here; the guard keeps working the same way.
               <div className="mt-3">
                 <button onClick={() => navigate("connect?for=production&how=code")}
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
                   wrap it in code →
                 </button>
               </div>
@@ -291,7 +291,7 @@ export default function Sentinel() {
             data-testid="sentinel-graph">
             <Graph snap={snap} selected={selected} onSelect={setSelected} />
           </div>
-          <div className="flex flex-wrap" style={{ gap: "6px 14px", marginTop: 8, fontFamily: MONO, fontSize: 10, color: C.dim }}>
+          <div className="flex flex-wrap" style={{ gap: "6px 14px", marginTop: 8, fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {(Object.keys(EDGE_STYLE) as EdgeKind[]).map((k) => (
               <span key={k} className="flex items-center gap-1">
                 <svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke={EDGE_STYLE[k].color} strokeWidth="2" strokeDasharray={EDGE_STYLE[k].dash} /></svg>
@@ -303,15 +303,15 @@ export default function Sentinel() {
 
           {selected && (
             <div data-testid="sentinel-why" style={{ marginTop: 14, background: C.panel, border: `1px solid ${C.line}`,
-              borderLeft: `3px solid ${LEVEL_COLOR[snap.resource_level[selected]]}`, borderRadius: 8, padding: "12px 14px" }}>
-              <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginBottom: 6 }}>
+              borderLeft: `3px solid ${LEVEL_COLOR[snap.resource_level[selected]]}`, borderRadius: 12, padding: "12px 14px" }}>
+              <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 6 }}>
                 {selected} · <span style={{ color: LEVEL_COLOR[snap.resource_level[selected]] }}>
                   {snap.resource_level[selected].toLowerCase()}</span>
               </div>
               {facts.length === 0 ? (
-                <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>nothing it was used for gives pause.</div>
+                <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>nothing it was used for gives pause.</div>
               ) : (
-                <ul style={{ margin: 0, paddingLeft: 18, fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+                <ul style={{ margin: 0, paddingLeft: 18, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
                   {facts.map((f, i) => <li key={i}>{f}</li>)}
                 </ul>
               )}
@@ -319,8 +319,8 @@ export default function Sentinel() {
           )}
 
           {Object.keys(snap.container_level ?? {}).length > 0 && (
-            <div style={{ marginTop: 14, fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
-              <div style={{ fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>WHERE THE DATA LIVES</div>
+            <div style={{ marginTop: 14, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
+              <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>WHERE THE DATA LIVES</div>
               {Object.entries(snap.container_level).map(([c, lvl]) => (
                 <div key={c}>
                   <span style={{ color: LEVEL_COLOR[lvl] }}>●</span> {c} · {lvl.toLowerCase()}
@@ -332,7 +332,7 @@ export default function Sentinel() {
             </div>
           )}
 
-          <div style={{ marginTop: 14, fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 }}>
+          <div style={{ marginTop: 14, fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 }}>
             a line is drawn wherever a reason names a session, so clean data stands alone. this only
             watches: a flagged piece of data makes the rules more careful, it never refuses anything by itself.
           </div>

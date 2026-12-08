@@ -3,7 +3,7 @@
 // for is done; nodes whose waits are done together run side by side; a node
 // sees what the nodes it waits for (and theirs) handed on. Fits a phone: no
 // canvas, one column of steps, side-by-side nodes wrap.
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { AGENT_LABEL } from "../agentModels";
 import type { Row } from "./TreeBuilder";
 
@@ -44,7 +44,7 @@ export function circle(rows: Row[]): string[] {
   return [];
 }
 
-const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
 
 /** What a node does, in words. */
 function doing(r: Row, rows: Row[]): string {
@@ -80,8 +80,8 @@ export default function TreeDiagram({ rows }: { rows: Row[] }) {
             <div className="flex flex-wrap gap-1" style={{ marginTop: 2 }}>
               {stage.map((r) => (
                 <div key={r.name} data-testid={`tree-diagram-node-${r.name}`}
-                  style={{ flex: "1 1 140px", minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 6,
-                           background: C.panel2, padding: "5px 8px", fontFamily: MONO, fontSize: 11,
+                  style={{ flex: "1 1 140px", minWidth: 0, border: `1px solid ${C.line}`, borderRadius: 10,
+                           background: C.panel2, padding: "5px 8px", fontFamily: SANS, fontSize: 12.5,
                            color: C.mut, overflowWrap: "anywhere", lineHeight: 1.5 }}>
                   <span style={{ color: C.text }}>{r.name}</span>
                   {Number(r.count) > 1 && <span> ×{r.count}</span>}

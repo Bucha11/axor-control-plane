@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type McpChange, type McpServerRow, type McpSnapshot, type McpToolDef } from "../api";
 import { errorWords } from "../refusal";
 import { useHasScope } from "../team";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import RoleNote from "./RoleNote";
 
 const STATUS: Record<McpServerRow["status"], { words: string; color: string }> = {
@@ -51,8 +51,8 @@ const lines = (v: unknown) => (v === undefined || v === null ? [] : JSON.stringi
 
 function Diff({ parts, block }: { parts: Part[]; block?: boolean }) {
   return (
-    <div style={{ fontFamily: MONO, fontSize: 11.5, lineHeight: 1.6, whiteSpace: block ? "pre" : "pre-wrap",
-                  overflowX: "auto", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6,
+    <div style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.6, whiteSpace: block ? "pre" : "pre-wrap",
+                  overflowX: "auto", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10,
                   padding: "8px 10px" }}>
       {parts.map((p, i) => (
         <span key={i} style={p.kind === "same" ? { color: C.mut }
@@ -73,14 +73,14 @@ function ToolChange({ change, approved, seen }: {
     : Object.keys(change.change === "added" ? after : before).filter((f) => (change.change === "added" ? after : before)[f] != null);
   return (
     <div data-testid={`mcp-change-${change.tool}`} style={{ borderTop: `1px solid ${C.line}`, padding: "10px 0" }}>
-      <div style={{ fontFamily: MONO, fontSize: 12, marginBottom: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13.5, marginBottom: 6 }}>
         <span style={{ color: C.text }}>{change.tool}</span>{" "}
         <span style={{ color: change.change === "removed" ? C.dim : C.amber }}>· {head}</span>
         {change.change === "changed" && <span style={{ color: C.dim }}> · {fields.join(", ")}</span>}
       </div>
       {change.change !== "removed" && fields.filter((f) => f !== "name").map((f) => (
         <div key={f} style={{ marginBottom: 8 }}>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 3 }}>{f}</div>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 3 }}>{f}</div>
           {typeof (after[f] ?? before[f]) === "string"
             ? <Diff parts={diffTokens(words(String(before[f] ?? "")), words(String(after[f] ?? "")))} />
             : <Diff block parts={diffTokens(lines(before[f]), lines(after[f]))} />}
@@ -118,16 +118,16 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
   const d = drift.data;
   return (
     <div data-testid="mcp-review" style={{ padding: "4px 14px 14px" }}>
-      {drift.isLoading && <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>loading the change…</div>}
+      {drift.isLoading && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>loading the change…</div>}
       {d && (
         <>
           {d.endpoint_changed && (
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, margin: "6px 0" }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, margin: "6px 0" }}>
               registered at another address: {d.approved?.endpoint} → {d.endpoint}
             </div>
           )}
           {!d.approved && (
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, margin: "6px 0" }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, margin: "6px 0" }}>
               first time seen — nothing was approved for this server yet. Its tools:
             </div>
           )}
@@ -151,7 +151,7 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
           </div>}
         </>
       )}
-      {said && <div data-testid="mcp-said" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 8 }}>{said}</div>}
+      {said && <div data-testid="mcp-said" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 8 }}>{said}</div>}
     </div>
   );
 }
@@ -170,19 +170,19 @@ export function McpServers() {
       <h2 style={{ fontSize: 18, fontWeight: 650, margin: "0 0 4px" }}>
         MCP servers
         {waiting > 0 && (
-          <span data-testid="mcp-waiting" style={{ marginLeft: 10, fontFamily: MONO, fontSize: 11, color: C.bg,
+          <span data-testid="mcp-waiting" style={{ marginLeft: 10, fontFamily: SANS, fontSize: 12.5, color: C.bg,
                                                    background: C.amber, borderRadius: 10, padding: "2px 8px",
                                                    verticalAlign: 3 }}>
             {waiting} awaiting approval
           </span>
         )}
       </h2>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
         A server can change a tool after you trusted it — and write an instruction for the model into its
         description. Your proxy keeps the approved definitions: in guard mode a changed or new tool is not shown
         to the agent nor called until you approve that change.
       </div>
-      <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {servers.map((s, i) => {
           const key = `${s.node_id}/${s.server}`;
           const st = STATUS[s.status];
@@ -191,25 +191,25 @@ export function McpServers() {
               style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
               <div className="flex items-center gap-3 flex-wrap" style={{ padding: "10px 14px" }}>
                 <div style={{ flex: 1, minWidth: 220 }}>
-                  <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text }}>
+                  <div style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>
                     {s.server} <span style={{ color: C.dim }}>on {s.node_id}</span>
                   </div>
-                  <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, overflowWrap: "anywhere" }}>
+                  <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, overflowWrap: "anywhere" }}>
                     {s.endpoint} · {s.tools} tool{s.tools === 1 ? "" : "s"}
                     {s.status !== "approved" && s.changes > 0 && ` · ${s.changes} change${s.changes === 1 ? "" : "s"}`}
                   </div>
                 </div>
-                <span data-testid="mcp-status" style={{ fontFamily: MONO, fontSize: 11, color: st.color }}>{st.words}</span>
+                <span data-testid="mcp-status" style={{ fontFamily: SANS, fontSize: 12.5, color: st.color }}>{st.words}</span>
                 {s.status !== "approved" && (
                   <button data-testid="mcp-open" onClick={() => setOpen(open === key ? null : key)}
-                    style={btn({ fontSize: 11, padding: "4px 10px" })}>
+                    style={btn({ fontSize: 12.5, padding: "4px 10px" })}>
                     {open === key ? "close" : "review"}
                   </button>
                 )}
               </div>
               {open === key && <Review row={s} onDone={(w) => { setSaid({ ...said, [key]: w }); setOpen(null); }} />}
               {open !== key && said[key] && (
-                <div data-testid="mcp-said" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, padding: "0 14px 10px" }}>
+                <div data-testid="mcp-said" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, padding: "0 14px 10px" }}>
                   {said[key]}
                 </div>
               )}

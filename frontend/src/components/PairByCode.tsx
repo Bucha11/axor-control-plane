@@ -46,22 +46,22 @@ export function ShowPairCode({ link }: { link: string }) {
   if (state.kind === "shown") {
     return (
       <div data-testid="pair-phone-code-box" style={{ marginTop: 12 }}>
-        <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+        <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           On the phone: Sessions → Type a code instead, and type
         </div>
         <div data-testid="pair-phone-code" style={{ fontSize: 30, letterSpacing: "0.14em", color: C.text,
           fontWeight: 700, margin: "4px 0" }}>{state.code}</div>
-        <div style={{ fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
           works with this QR, for as long as it does — then compare the short code both screens show
         </div>
       </div>
     );
   }
   return (
-    <div style={{ marginTop: 10, fontSize: 11.5, color: C.mut }}>
+    <div style={{ marginTop: 10, fontSize: 13, color: C.mut }}>
       <button data-testid="pair-phone-show-code" disabled={state.kind === "making"} onClick={() => void make()}
         style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-          fontFamily: MONO, fontSize: 11.5, textDecoration: "underline" }}>
+          fontFamily: MONO, fontSize: 13, textDecoration: "underline" }}>
         No camera on the phone? Show a code to type
       </button>
       {state.kind === "making" && <Loader2 size={12} className="animate-spin" style={{ marginLeft: 6, verticalAlign: -2 }} />}
@@ -75,7 +75,7 @@ export function ShowPairCode({ link }: { link: string }) {
 }
 
 const field: React.CSSProperties = {
-  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text, fontFamily: MONO,
+  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text, fontFamily: MONO,
   fontSize: 22, letterSpacing: "0.14em", padding: "8px 10px", textTransform: "uppercase", width: "100%",
   maxWidth: 260,
 };
@@ -111,7 +111,7 @@ export function TypePairCode({ onFound }: { onFound: (link: PairLink) => void })
   return (
     <div data-testid="pair-type-code" style={{ maxWidth: 520, margin: "0 auto", fontFamily: MONO }}>
       <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Type the laptop&apos;s code</div>
-      <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         On the laptop: Sessions → Pair a phone → No camera on the phone? Show a code to type.
       </div>
       <form onSubmit={(e) => { e.preventDefault(); void go(); }} className="flex items-center gap-2 flex-wrap">
@@ -123,7 +123,7 @@ export function TypePairCode({ onFound }: { onFound: (link: PairLink) => void })
           {busy ? <Loader2 size={13} className="animate-spin" /> : null} Continue
         </button>
       </form>
-      <div data-testid="pair-code-status" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 10, minHeight: 18 }}>
+      <div data-testid="pair-code-status" style={{ fontSize: 13.5, lineHeight: 1.6, marginTop: 10, minHeight: 18 }}>
         {busy && <span style={{ color: C.mut }}>finding the laptop…</span>}
         {problem && <span role="alert" style={{ color: C.red }}>{problem}</span>}
         {!busy && !problem && typed && !code && (

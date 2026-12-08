@@ -192,3 +192,10 @@ export async function askedForExamples(page: import("@playwright/test").Page): P
     window.localStorage.setItem("axor-app", JSON.stringify(held));
   });
 }
+
+/** The sidebar's More, opened when it is folded: sections outside the
+ *  journey's first ones are under it. No sidebar (a phone): nothing. */
+export async function openSideMore(page: import("@playwright/test").Page): Promise<void> {
+  const more = page.getByTestId("side-more");
+  if (await more.count() && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+}
