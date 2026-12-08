@@ -319,7 +319,8 @@ export default function App() {
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]
-              ? <TreeView treeRun={safeDecode(route.segments[2])} />
+              ? <TreeView treeRun={safeDecode(route.segments[2])}
+                  run={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
               : <ControlTab focusNode={runIdParam} build={route.query.build === "1"} />}
         </>
       )}

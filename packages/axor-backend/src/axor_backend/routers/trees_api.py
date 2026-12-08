@@ -5,6 +5,12 @@ and model and the plane node id each run of it is, and the context items that
 flowed between them, marked pushed, withheld (untrusted) or cut. Cutting an
 item is NOT done here: it is the ordinary signed command door on the tree's own
 node (`pending_excision`), which the run takes before its next stage.
+
+Each run of a node is a governed session of its own, reporting under its node
+id like any other: what it was asked, what it said on the way, its tool calls
+and its answer. `GET /v1/trees/{tree_run}/runs/{node_id}/steps` reads them,
+for a run of THIS tree only, as the pair feed shows a session
+(pair_api._step) — read-only: a tree's steps run headless.
 """
 from __future__ import annotations
 
@@ -21,6 +27,8 @@ router = APIRouter(prefix="/v1/trees", tags=["trees"])
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
 _STATUSES = ("running", "paused", "stopped", "done", "failed")
 MAX_DOC_BYTES = 1_000_000
+# a run's steps as its page shows them: the newest this many
+MAX_STEPS = 500
 
 
 @router.post("/{tree_run}", status_code=204)
@@ -57,3 +65,33 @@ async def get_tree(tree_run: str, request: Request) -> dict:
     if found is None:
         raise HTTPException(404, f"no tree run {tree_run!r}")
     return {**found, "demo": is_demo_tree(tree_run)}
+
+
+def _run_ids(doc: dict) -> set[str]:
+    """The node ids of every run of the tree — and the earlier runs of a step
+    that asked its person (`rounds`)."""
+    ids: set[str] = set()
+    for node in (doc.get("nodes") or {}).values():
+        for run in (node or {}).get("runs") or []:
+            if not isinstance(run, dict):
+                continue
+            ids.add(str(run.get("node_id") or ""))
+            ids.update(str(r.get("node_id") or "") for r in run.get("rounds") or []
+                       if isinstance(r, dict))
+    return ids - {""}
+
+
+@router.get("/{tree_run}/runs/{node_id}/steps")
+async def run_steps(tree_run: str, node_id: str, request: Request) -> dict:
+    from axor_backend.routers.pair_api import _step
+
+    store = request.app.state.store
+    found = await store.get_tree_run(tree_run)
+    if found is None:
+        raise HTTPException(404, f"no tree run {tree_run!r}")
+    if node_id not in _run_ids(found):
+        raise HTTPException(404, f"{node_id!r} is not a run of this tree")
+    rows = await store.node_events_after(node_id, 0, MAX_STEPS)
+    return {"node_id": node_id,
+            "steps": [{**st, "run": run} for i, run, line in rows
+                      if (st := _step(i, line)) is not None]}

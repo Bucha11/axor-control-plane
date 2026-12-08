@@ -43,6 +43,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/plane/{node_id}/title"): "ingest",
     ("GET", "/v1/trees"): "read",
     ("GET", "/v1/trees/{tree_run}"): "read",
+    ("GET", "/v1/trees/{tree_run}/runs/{node_id}/steps"): "read",
     ("GET", "/v1/share/{token}"): "OPEN",
     # Not OPEN, deliberately: /v1/healthz above stays mute, and the version
     # belongs to callers who are already inside.

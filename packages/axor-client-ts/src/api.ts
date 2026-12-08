@@ -12,7 +12,7 @@ import type {
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest,
-  PairNote, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
+  PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
@@ -212,6 +212,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
+    /** One run of a tree's step, read-only: what it was asked, said and did. */
+    treeRunSteps: (treeRun: string, nodeId: string) =>
+      af(`/v1/trees/${encodeURIComponent(treeRun)}/runs/${encodeURIComponent(nodeId)}/steps`)
+        .then((r) => j<{ node_id: string; steps: PairStep[] }>(r)),
 
     // What a node's axor-sentinel found across sessions — the one axis in the
     // product that survives between them. The cycle runs on the NODE (enforcement
@@ -720,8 +724,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         if (!r.ok) return j<unknown>(r);
         return undefined;
       }),
-    continueMachineJob: (jobId: string) =>
-      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/continue`, { method: "POST" })
+    /** `text`: the answer to a step's question, or what to change in the plan */
+    continueMachineJob: (jobId: string, text = "") =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/continue`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }),
+      })
         .then((r) => j<{ job_id: string; continues: string }>(r)),
     queueSetupHealth: (machineId: string, spec: SetupHealthSpec) =>
       af("/v1/machine-jobs", {
