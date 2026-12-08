@@ -1249,7 +1249,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           <StatusBadge status={session.status} />
           {sessionPaused && <PausedBadge />}
           <SessionPauseButton session={session} />
-          <SessionMoreMenu session={session} />
+          <SessionMoreMenu session={session} title={sessionTitle(session)} />
           <span style={{ flex: 1 }} />
           <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
             <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>

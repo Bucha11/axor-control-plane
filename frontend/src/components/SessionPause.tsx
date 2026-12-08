@@ -95,7 +95,7 @@ const CAP_CHOICES = [20, 100, 500];
 
 /** "⋯" beside Pause: Stop, a calls limit, and what it did (the agent's page) —
  *  the agent page's commands, to the node the session reports as. */
-export function SessionMoreMenu({ session }: { session: RemoteSession }) {
+export function SessionMoreMenu({ session, title }: { session: RemoteSession; title: string }) {
   const qc = useQueryClient();
   const node = nodeOf(useNodes(), session);
   const mayOperate = useHasScope()("operate");
@@ -140,7 +140,7 @@ export function SessionMoreMenu({ session }: { session: RemoteSession }) {
                      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 6, padding: "4px 0" }}>
             {operable && <>
               <button role="menuitem" data-testid="session-stop" disabled={command.isPending} style={{ ...item, color: C.red }}
-                onClick={async () => { if (await confirmStop(node.node_id, false)) send(stopState(), "stop"); }}>
+                onClick={async () => { if (await confirmStop(`“${title}”`, false)) send(stopState(), "stop"); }}>
                 <Square size={11} /> Stop
               </button>
               <div data-testid="session-cap" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, padding: "6px 10px 2px",

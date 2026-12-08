@@ -186,6 +186,10 @@ test.describe("Sessions: the session's ⋯", () => {
     await expect(page.getByTestId("session-pause")).toBeVisible();
     await page.getByTestId("session-more").click();
     await page.getByTestId("session-stop").click();
+    // the confirm names the session as its header does, not the node id
+    const title = (await page.getByTestId("session-title").innerText()).trim();
+    await expect(page.getByTestId("ask")).toContainText(`Stop “${title}”?`);
+    await expect(page.getByTestId("ask")).not.toContainText(NODE);
     await answerAsk(page);
     await expect.poll(() => p.commands.length).toBe(1);
     expect(p.commands[0]).toMatchObject({ node: NODE, body: { version: 2, state: { stopped: true } } });
