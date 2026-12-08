@@ -84,5 +84,7 @@ test.describe("production hands a problem to the coding agents", () => {
       await expect.poll(async () => (await (await request.get(`${BACKEND}/v1/handoffs/settings/fields`)).json()).fields)
         .toEqual(["customer_ref", "vat_note"]);
       await request.put(`${BACKEND}/v1/handoffs/settings/fields`, { data: { fields: [] } });
+      // the suite shares one database: an open handoff would wait in every later spec's Inbox
+      expect((await request.post(`${BACKEND}/v1/handoffs/${a.id}/decline`, { data: {} })).status()).toBe(200);
     });
 });
