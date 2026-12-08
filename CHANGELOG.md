@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **New session: a recipe from the list.** Under RECIPE, "one agent" (a session, as before) or one of the tree recipes — built in or the team's (the one-agent recipe is that session, not listed twice). With a recipe the prompt is the task, the folders are the repositories the machine's worker serves (or a new folder), and Start queues a tree run there with the recipe's nodes; the agent, account, terminal and earlier sessions are not asked. A machine whose worker does not run trees, or access without `operate`, is said instead of Start.
+- **Start opens the session it started.** After Start the form waits (up to a minute) for the machine to list a new session of that agent in that folder, and opens it.
+- **Rename a session, delete an ended one.** The pencil by a session's name renames it (the laptop keeps the name, axor-wrap 0.5.22; empty gives the folder's name back); the bin, on an ended session, asks once and takes it off the list — the agent's own transcript stays on the laptop, and "Continue in this folder" still finds it. Both need control rights; the laptop's refusal is said there.
+
 ## 0.7.34 — 2026-12-07
 
 ### Added
