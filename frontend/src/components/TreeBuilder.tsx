@@ -630,18 +630,9 @@ export function useMachineJobs() {
 }
 
 /** What a tree job says beyond its state: the recipe it ran (and why auto
- *  picked it), a node taken over by its fallback, and — when it waits after
- *  its plan — the plan, with continue and stop. */
+ *  picked it), a node taken over by its fallback, and — when it waits for its
+ *  owner — what it waits on, with continue and stop. */
 export function TreeJobDetail({ job }: { job: MachineJob }) {
-  const qc = useQueryClient();
-  const go = useMutation({
-    mutationFn: () => api.continueMachineJob(job.job_id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
-  });
-  const stop = useMutation({
-    mutationFn: () => api.cancelMachineJob(job.job_id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
-  });
   const recipe = (job.spec as unknown as TreeRunSpec).recipe;
   const waiting = job.state === "running" && job.progress.waiting;
   return (
@@ -657,38 +648,69 @@ export function TreeJobDetail({ job }: { job: MachineJob }) {
         </div>
       ))}
       {waiting && (
-        <div data-testid={`tree-job-waiting-${job.job_id}`} style={{ width: "100%", border: `1px solid ${C.amber}`,
-          borderRadius: 6, padding: "8px 10px", marginTop: 4 }}>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 6 }}>
-            the plan is ready — the run waits for you
-          </div>
-          {job.progress.plan && (
-            <pre data-testid={`tree-job-plan-${job.job_id}`} style={{ fontFamily: MONO, fontSize: 11, color: C.text,
-              whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0 0 8px", maxHeight: 220, overflowY: "auto" }}>
-              {job.progress.plan}
-            </pre>
-          )}
-          <div className="flex items-center gap-2 flex-wrap">
-            <button data-testid={`tree-job-continue-${job.job_id}`} disabled={go.isPending || go.isSuccess || job.cancel_requested}
-              onClick={() => go.mutate()}
-              style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 11.5,
-                           fontWeight: 700, padding: "5px 14px" })}>
-              {go.isSuccess ? "continuing…" : "Continue"}
-            </button>
-            <button data-testid={`tree-job-stop-${job.job_id}`} disabled={stop.isPending || job.cancel_requested}
-              onClick={() => stop.mutate()}
-              style={btn({ color: C.red, borderColor: C.red, fontSize: 11.5, padding: "5px 14px" })}>
-              {job.cancel_requested || stop.isSuccess ? "stopping…" : "Stop"}
-            </button>
-            {(go.isError || stop.isError) && (
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
-                {((go.error ?? stop.error) as Error).message}
-              </span>
-            )}
-          </div>
-        </div>
+        // a new wait (the next question) starts with an empty answer
+        <TreeWait key={job.progress.wait ?? job.progress.waiting} jobId={job.job_id} node={job.progress.waiting!} question={job.progress.question}
+          plan={job.progress.plan} stopping={job.cancel_requested} />
       )}
     </>
+  );
+}
+
+/** A tree waiting for its owner, with the one thing to do: after its plan —
+ *  the plan, what to change in it (optional) and Continue — or on a step's
+ *  question — the question, the answer and Continue. Stop ends the tree.
+ *  Here and in the Inbox. */
+export function TreeWait({ jobId, node, question, plan, stopping }: {
+  jobId: string; node: string; question?: string; plan?: string; stopping: boolean;
+}) {
+  const qc = useQueryClient();
+  const [text, setText] = useState("");
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: ["machine-jobs"] });
+    void qc.invalidateQueries({ queryKey: ["inbox"] });
+  };
+  const go = useMutation({ mutationFn: () => api.continueMachineJob(jobId, text.trim()), onSuccess: done });
+  const stop = useMutation({ mutationFn: () => api.cancelMachineJob(jobId), onSuccess: done });
+  const asks = !!question;
+  return (
+    <div data-testid={`tree-job-waiting-${jobId}`} style={{ width: "100%", border: `1px solid ${C.amber}`,
+      borderRadius: 6, padding: "8px 10px", marginTop: 4 }}>
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 6 }}>
+        {asks ? `${node} asks you — the run waits for your answer` : "the plan is ready — the run waits for you"}
+      </div>
+      {(asks ? question : plan) && (
+        <pre data-testid={asks ? `tree-job-question-${jobId}` : `tree-job-plan-${jobId}`}
+          style={{ fontFamily: asks ? "inherit" : MONO, fontSize: asks ? 13 : 11, color: C.text,
+            whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0 0 8px", maxHeight: 220, overflowY: "auto" }}>
+          {asks ? question : plan}
+        </pre>
+      )}
+      <textarea data-testid={`tree-job-text-${jobId}`} value={text} onChange={(e) => setText(e.target.value)}
+        rows={asks ? 3 : 2} maxLength={4000} disabled={go.isSuccess}
+        placeholder={asks ? "Your answer" : "What to change (optional) — the build steps follow it"}
+        style={{ width: "100%", boxSizing: "border-box", fontFamily: MONO, fontSize: 12, color: C.text,
+          background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "6px 8px", marginBottom: 8,
+          resize: "vertical" }} />
+      <div className="flex items-center gap-2 flex-wrap">
+        <button data-testid={`tree-job-continue-${jobId}`}
+          disabled={go.isPending || go.isSuccess || stopping || (asks && !text.trim())}
+          onClick={() => go.mutate()}
+          style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 11.5,
+                       fontWeight: 700, padding: "5px 14px" })}>
+          {go.isSuccess ? "continuing…" : "Continue"}
+        </button>
+        <button data-testid={`tree-job-stop-${jobId}`} disabled={stop.isPending || stopping}
+          onClick={() => stop.mutate()}
+          style={btn({ color: C.red, borderColor: C.red, fontSize: 11.5, padding: "5px 14px" })}>
+          {stopping || stop.isSuccess ? "stopping…" : "Stop"}
+        </button>
+        {(go.isError || stop.isError) && (
+          <span style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+            {((go.error ?? stop.error) as Error).message}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

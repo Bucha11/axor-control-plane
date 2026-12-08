@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A tree step opens as a read-only chat.** On a tree run's page each run of a step (and each earlier run of a step that asked you) opens at `#/govern/tree/<tree>/<run>`: what it was asked, what it said on the way, its tool calls and its answer, shown like a session's chat, with no box to type into. `GET /v1/trees/{tree_run}/runs/{node_id}/steps` reads them, for a run of that tree only.
+- **A step that asks its person: the tree needs you.** A tree step can ask the person who started the tree a question (axor-wrap's `ask` tool); the tree waits. Its page says "needs you" and what the step asks, and it is in the Inbox under "Agent trees waiting for you" with an answer field and Continue (Continue waits for an answer). The answer goes back to the laptop, and the step runs again with it. The Inbox counts it, and Agents marks the tree's row. Needs axor-wrap with tree-step questions.
+- **What to change, at the plan pause.** A tree that waits after its plan ("ask me after the plan") takes an optional "What to change" with Continue, on the tree's page and in the Inbox: the build steps get it with the plan, and the plan's node shows it.
+- `POST /v1/machine-jobs/{job}/continue` takes `{"text": …}`: the answer to a step's question (required) or what to change in the plan (at most 4000 characters). Each wait has its own id (`wait`), so a continue counts only for the wait it was given for.
 ## 0.7.36 — 2026-12-08
 
 ### Added

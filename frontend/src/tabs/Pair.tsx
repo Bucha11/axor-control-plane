@@ -431,7 +431,7 @@ function Diff({ d }: { d: NonNullable<PairStep["diff"]> }) {
   );
 }
 
-function StepLine({ s }: { s: PairStep }) {
+export function StepLine({ s }: { s: PairStep }) {
   if (s.kind === "said") {
     return s.role === "developer"
       ? <span data-testid="pair-asked" style={{ color: C.text }}>asked: “{s.text}”</span>

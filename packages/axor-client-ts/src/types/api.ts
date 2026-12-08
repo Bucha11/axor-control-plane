@@ -977,10 +977,16 @@ export interface TreeNodeRun {
   verified?: number; unverified?: number;
   /** its agent could not work and its fallback did: "codex was out of quota → reviewed by claude-code" */
   fallback?: string;
+  /** status "needs_you": what it asked its person */
+  question?: string;
+  /** the earlier runs of this step that asked its person, and their answers */
+  rounds?: { node_id: string; question: string; answer: string }[];
 }
 export interface TreeNode {
   agent: string; model: string; count: number; access: string; out: string;
   after: string[]; runs: TreeNodeRun[];
+  /** what the person said to change in this node's plan, with continue */
+  told?: string;
 }
 export interface TreeItem {
   ref: string; node: string; kind: "plan" | "finding" | "text"; headline: string;
@@ -1216,8 +1222,9 @@ export interface MachineJob {
   progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
               /** a skill job's SkillJobResult; a tree's TreeJobResult */
               result?: SkillJobResult;
-              /** a tree waiting for continue or stop after this node, and the plan it made */
-              waiting?: string; plan?: string;
+              /** a tree waiting for continue or stop after this node, and the plan it made —
+               *  or on this node's question to its person; `wait`: this wait's own id */
+              waiting?: string; plan?: string; question?: string; wait?: string;
               /** lines about the run: "review: codex was out of quota → reviewed by claude-code" */
               notes?: string[] };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
@@ -1543,7 +1550,17 @@ export interface InboxHandoff {
   waits: "fixer" | "message" | "fix"; held: number; ts: string;
 }
 
+/** A tree queued from the console that waits for its owner: after its plan,
+ *  or on a step's question. */
+export interface InboxTree {
+  job_id: string; tree_run: string; task: string; node: string;
+  /** this wait's own id: a new wait is a new card */
+  wait: string;
+  waits: "plan" | "question"; question?: string; plan?: string; ts: string;
+}
 export interface Inbox {
+  /** trees waiting for the caller; absent on an older plane */
+  trees?: InboxTree[];
   /** a production agent's handoffs waiting on a person; absent on an older plane */
   handoffs?: InboxHandoff[];
   /** refused calls waiting for an "allow once"; absent on an older plane */
