@@ -5,12 +5,7 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
-
-### Changed
-
-- **Agents: a subagent is a row only while it needs you.** A coding session's subagent is listed under its session while it waits on the person (an ask, a permission, a held call) or has an open refusal or flag of its own (said on its row); a finished one is no row at all — no "N subagents" fold full of "finished 20:47". The session's agent page says how many subagents it started, as plain text.
-- **Agents: a coding session's row opens its chat** when this browser has the session (sealed or not); its red flag chips still open the details, and a session with no chat here, a tree run or a production agent keeps its agent page.
+## 0.7.36 — 2026-12-08
 
 ### Added
 
@@ -19,11 +14,6 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **What to change, at the plan pause.** A tree that waits after its plan ("ask me after the plan") takes an optional "What to change" with Continue, on the tree's page and in the Inbox: the build steps get it with the plan, and the plan's node shows it.
 - `POST /v1/machine-jobs/{job}/continue` takes `{"text": …}`: the answer to a step's question (required) or what to change in the plan (at most 4000 characters). Each wait has its own id (`wait`), so a continue counts only for the wait it was given for.
 - **A session's "⋯", beside Pause.** On a session that reports as an agent node: Stop (the agent page's stop, asked first), a calls limit chosen from "20 / 100 / 500 more calls" (the agent page's budget cap; only lower while it runs) or removed, and "What it did →", the node's agent page with its commands, refusals and replay. Stop and the limit need what the agent page needs (`operate`, and `stop_others` for a teammate's session); a viewer gets only "What it did".
-
-## 0.7.36 — 2026-12-08
-
-### Added
-
 - **One failure, one handoff.** A production agent's report is matched to its handoffs by the failure's fingerprint — the error (else the summary, else the title) with numbers, ids, UUIDs and redaction hashes taken out — so "order 81723 failed" and "order 90211 failed", or the same error for two customers, are one handoff, however the title reads. While it is open, being fixed, merged or declined, the same failure counts on it (`seen`, "14×" on the list and the handoff, with when it was last seen) instead of opening another; a declined one stays quiet. Two reports at the same moment make one handoff (the newer is folded into the older).
 - **A failure that comes back after the fix reopens its handoff.** The same failure reported once the fix is deployed, or within 14 days of the production agent saying it works, moves the handoff to reopened — whatever the agent said — with when it came back and the error (`result.recurred`), a push to whoever may steer production agents, back in their Inbox to give it a fixer again, and `handoff_recurred` on its chain. Verified longer ago, it is a new handoff.
 - **A production agent opens at most 20 handoffs an hour**; the next is refused (429, `too_many_handoffs`, retry in ten minutes) — a loop of new failures is for a person to look at, not a queue. The same failure again still counts.
@@ -31,6 +21,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **Agents: a subagent is a row only while it needs you.** A coding session's subagent is listed under its session while it waits on the person (an ask, a permission, a held call) or has an open refusal or flag of its own (said on its row); a finished one is no row at all — no "N subagents" fold full of "finished 20:47". The session's agent page says how many subagents it started, as plain text.
+- **Agents: a coding session's row opens its chat** when this browser has the session (sealed or not); its red flag chips still open the details, and a session with no chat here, a tree run or a production agent keeps its agent page.
 - **More is taken out of what production hands over** (`pii.py`, in step with axor-wrap 0.5.23): the value of any field named for personal data — names, addresses and postcodes, phone, email, date of birth, passport, SSN, national and tax ids, IBAN, card and account numbers, CVV, passwords and tokens — goes whole, whatever it looks like, in snake_case, camelCase or kebab-case, in a JSON value or in JSON inside a string (which stays JSON); a plain `name` / `customer` / `username` goes when it reads as a person's name, not a tool's. US SSNs and Russian SNILS go by pattern. `GET /v1/handoffs/settings/fields` lists the defaults beside the team's.
 - Migration `0054`: `handoffs.fingerprint`, `seen`, `last_seen_ts`.
 
