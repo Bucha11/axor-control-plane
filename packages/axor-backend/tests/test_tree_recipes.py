@@ -323,3 +323,35 @@ async def test_a_tree_that_names_no_folder_on_a_laptop_with_no_default_one_is_re
                                       "or a new folder — this laptop has no default one")
     for where in ({"repo": REPOS[0]["path"]}, {"new_folder": "app"}):
         assert (await _queue(client, me, {"task": "t", "nodes": nodes, **where})).status_code == 201
+
+
+# ── a recipe described in words ──────────────────────────────────────────────
+
+async def test_a_recipe_described_in_words_is_a_job_for_the_laptops_agent(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """The words go to the owner's own laptop, whose agent drafts the nodes:
+    no folder, and nothing but the words and which agent drafts it."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+
+    async def draft(spec: object) -> httpx.Response:
+        return await client.post("/v1/machine-jobs", headers=me, json={
+            "machine_id": "m-laptop", "kind": "recipe_draft", "spec": spec})
+
+    r = await draft({"text": "claude plans, codex builds"})
+    assert r.status_code == 409 and "recipes from words" in r.text   # an older axor-wrap
+
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code", "codex"],
+        "jobs": [*NEW, "recipe_draft"], "repos": REPOS})
+    assert r.status_code == 200, r.text
+    r = await draft({"text": "claude plans, codex builds"})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"] == {"text": "claude plans, codex builds", "agent": "claude-code"}
+    assert (await draft({"text": "x", "agent": "codex"})).json()["spec"]["agent"] == "codex"
+
+    for spec, said in [({"text": ""}, "text"), ({"text": "x" * 4001}, "at most"),
+                       ({"text": "x", "agent": "bash"}, "agent"),
+                       ({"text": "x", "repo": "/etc"}, "not repo")]:
+        r = await draft(spec)
+        assert r.status_code == 400 and said in r.text, (spec, r.text)

@@ -14,7 +14,9 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, X } from "lucide-react";
-import { api, type MachineJob, type TreeNodeSpec, type TreeRecipe, type TreeRunSpec } from "../api";
+import {
+  api, type Machine, type MachineJob, type RecipeDraft, type TreeNodeSpec, type TreeRecipe, type TreeRunSpec,
+} from "../api";
 import { accountsOf } from "../accounts";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -129,6 +131,58 @@ export function toSpec(task: string, rows: Row[]): TreeRunSpec {
     nodes[r.name] = n;
   });
   return { task: task.trim(), nodes };
+}
+
+/** A recipe described in words: the laptop's agent drafts its nodes (a
+ *  recipe_draft job), which open in the editor below to change or save. */
+function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraft: (d: RecipeDraft) => void }) {
+  const [text, setText] = useState("");
+  const [jobId, setJobId] = useState<string | null>(null);
+  // Claude Code drafts it where the laptop has it, else Codex
+  const agent = !machine?.agents.length || machine.agents.includes("claude-code") ? "claude-code"
+    : machine.agents.includes("codex") ? "codex" : machine.agents[0];
+  const runs = !!machine?.jobs?.includes("recipe_draft");
+  const queue = useMutation({
+    mutationFn: () => api.queueRecipeDraft(machine!.machine_id, text.trim(), agent),
+    onSuccess: (job) => setJobId(job.job_id),
+  });
+  const job = useQuery({
+    queryKey: ["machine-job", jobId], queryFn: () => api.machineJob(jobId!), enabled: !!jobId,
+    refetchInterval: (q) => (!q.state.data || ACTIVE.has(q.state.data.state) ? 2000 : false),
+  });
+  const state = job.data?.state;
+  const draft = state === "done" ? job.data?.progress.result as unknown as RecipeDraft | undefined : undefined;
+  useEffect(() => {
+    if (draft?.nodes) onDraft(draft);
+    // once per finished job
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId, !!draft]);
+  const busy = queue.isPending || (!!jobId && (!state || ACTIVE.has(state)));
+  const said = queue.isError ? (queue.error as Error).message
+    : state && !ACTIVE.has(state) && state !== "done" ? job.data?.error || `the draft ${state}` : "";
+
+  return (
+    <div data-testid="tree-describe" style={{ marginBottom: 12 }}>
+      <div style={{ ...small, marginBottom: 5 }}>describe it in words — the laptop's {AGENT_LABEL[agent as keyof typeof AGENT_LABEL] ?? agent} drafts the nodes</div>
+      <textarea data-testid="tree-describe-text" value={text} rows={2} maxLength={4000}
+        onChange={(e) => setText(e.target.value)} aria-label="describe the recipe"
+        placeholder="Claude plans, Codex builds it three times and Claude keeps the best one"
+        style={{ ...input, resize: "vertical" }} />
+      <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 6 }}>
+        <button data-testid="tree-describe-draft" disabled={!machine || !runs || !text.trim() || busy}
+          onClick={() => queue.mutate()}
+          style={btn({ fontSize: 11, padding: "5px 12px", opacity: !machine || !runs || !text.trim() ? 0.5 : 1 })}>
+          {busy ? "drafting…" : "draft the nodes"}
+        </button>
+        {!machine ? <span style={small}>needs a laptop under where</span>
+          : !runs ? <span data-testid="tree-describe-update" style={small}>{machine.host || "this machine"} does not draft recipes — update axor-wrap there</span>
+          : busy ? <span style={small}>on {machine.host || "the laptop"}, about half a minute</span>
+          : draft ? <span data-testid="tree-describe-done" style={{ ...small, color: C.green }}>drafted below{draft.about ? ` — ${draft.about}` : ""}: check it, then run or save it</span>
+          : null}
+        {said && <span data-testid="tree-describe-error" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{said}</span>}
+      </div>
+    </div>
+  );
 }
 
 /** A recipe's nodes as the editor's rows. */
@@ -412,6 +466,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
 
       {customize && rows && (
         <div data-testid="tree-customize" style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
+          <DescribeRecipe machine={machine} onDraft={(d) => { setRows(fromNodes(d.nodes)); setSaveName(d.name); }} />
           <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs ?? []))}
             providers={accountsOf(machine, "claude-code", true).filter((a) => a.provider)} />
           <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 10 }}>

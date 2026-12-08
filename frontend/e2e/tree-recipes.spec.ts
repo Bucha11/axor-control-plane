@@ -258,3 +258,36 @@ test("a node its agent could not run is said on the run: codex out of quota, rev
     "codex was out of quota → reviewed by claude-code");
   await expect(page.getByTestId("tree-run-job").getByTestId("tree-job-note-job-r1")).toHaveText(line);
 });
+
+test("a recipe described in words: the laptop's agent drafts the nodes, which open in the editor to save",
+  async ({ page }) => {
+    const { queued } = await stub(page, [{ ...LAPTOP, jobs: ["tree_run", "recipe_draft"] }]);
+    const nodes = { plan: { agent: "claude-code", access: "read", out: "plan" },
+                    build: { agent: "codex", count: 3, fallback: "claude-code" },
+                    keep: { agent: "claude-code", prompt: "keep the best; end with KEEP: <number>" } };
+    let polls = 0;
+    await page.route("**/v1/machine-jobs/job-r1", (r) => r.fulfill({ json: job({
+      kind: "recipe_draft", spec: { text: "x", agent: "claude-code" },
+      ...(++polls < 2 ? { state: "running" }
+        : { state: "done", progress: { result: { name: "codex tries", about: "Codex tries it three times", nodes,
+                                                  agent: "claude-code" } } }) }) }));
+    await goHash(page, "govern?build=1");
+    await page.getByTestId("tree-customize-open").click();
+    await page.getByTestId("tree-describe-text").fill("Claude plans, Codex builds it three times, Claude keeps the best");
+    await page.getByTestId("tree-describe-draft").click();
+    await expect(page.getByTestId("tree-describe-done")).toContainText("Codex tries it three times");
+    expect(queued[0]).toEqual({ machine_id: "m-win", kind: "recipe_draft",
+      spec: { text: "Claude plans, Codex builds it three times, Claude keeps the best", agent: "claude-code" } });
+    await expect(page.getByTestId("tree-name-0")).toHaveValue("plan");
+    await expect(page.getByTestId("tree-name-1")).toHaveValue("build");
+    await expect(page.getByTestId("tree-count-1")).toHaveValue("3");
+    await expect(page.getByTestId("tree-save-name")).toHaveValue("codex tries");
+  });
+
+test("a laptop whose axor-wrap does not draft recipes says to update it", async ({ page }) => {
+  await stub(page);
+  await goHash(page, "govern?build=1");
+  await page.getByTestId("tree-customize-open").click();
+  await expect(page.getByTestId("tree-describe-update")).toContainText("update axor-wrap there");
+  await expect(page.getByTestId("tree-describe-draft")).toBeDisabled();
+});
