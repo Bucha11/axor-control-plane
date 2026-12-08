@@ -573,6 +573,12 @@ function useWide(): boolean {
   return wide;
 }
 
+/** The sidebar's More, open or folded: kept for this browser. */
+function useSideMore(): [boolean, (v: boolean) => void] {
+  const [open, setOpen] = useState(() => localStorage.getItem("axor-side-more") === "1");
+  return [open, (v: boolean) => { setOpen(v); localStorage.setItem("axor-side-more", v ? "1" : "0"); }];
+}
+
 /** The navigation as a sidebar: sections, Agents' views under it, and the
  * session's controls at the bottom. */
 function Sidebar({ active, view }: { active: string; view: string }) {
@@ -591,20 +597,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
     padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
   });
-  return (
-    <aside data-testid="sidebar" style={{
-      width: 232, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
-      height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
-      overflowY: "auto",
-    }}>
-      <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
-        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
-        fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text,
-      }}>
-        <Brand />
-      </button>
-      <nav className="flex flex-col" style={{ gap: 2 }}>
-        {menu.items.map((l) => (
+  const row = (l: (typeof LOOP)[number]) => (
           <div key={l.key}>
             <button title={l.hint} onClick={() => navigate(l.key)}
               aria-current={active === l.key ? "page" : undefined}
@@ -635,8 +628,52 @@ function Sidebar({ active, view }: { active: string; view: string }) {
               </div>
             )}
           </div>
-        ))}
+  );
+  // the journey's sections first (the phone's bar), the rest under More
+  const barKeys = BAR_FOR[menu.journey ?? "both"];
+  const first = menu.items.filter((l) => barKeys.includes(l.key));
+  const rest = menu.items.filter((l) => !barKeys.includes(l.key));
+  const inRest = rest.some((l) => l.key === active);
+  const [moreAsked, setMore] = useSideMore();
+  const moreOpen = moreAsked || inRest || rest.length <= 2;
+  const restCount = (rest.some((l) => l.key === "evidence") ? incidentCount : 0)
+    + (rest.some((l) => l.key === "skills") ? pendingSkills : 0);
+  return (
+    <aside data-testid="sidebar" style={{
+      width: 232, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
+      height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
+      overflowY: "auto",
+    }}>
+      <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
+        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
+        fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text,
+      }}>
+        <Brand />
+      </button>
+      {/* the journey's own sections, as on the phone's bar; the rest under
+          More, folded until opened or until one of them is the page */}
+      <nav className="flex flex-col" style={{ gap: 2 }}>
+        {first.map((l) => row(l))}
       </nav>
+      {rest.length > 0 && (
+        <div style={{ marginTop: 14 }}>
+          <button data-testid="side-more" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} style={{
+            display: "flex", alignItems: "center", gap: 6, width: "100%", background: "none", border: "none",
+            cursor: "pointer", padding: "6px 10px 6px 16px", fontFamily: SANS, fontSize: 12, fontWeight: 600,
+            letterSpacing: "0.08em", textTransform: "uppercase", color: C.dim }}>
+            More <span aria-hidden="true" style={{ fontSize: 10 }}>{moreOpen ? "▾" : "▸"}</span>
+            {!moreOpen && restCount > 0 && (
+              <span data-testid="side-more-count" style={{ marginLeft: 4, fontSize: 12, color: C.bg, background: C.amber,
+                borderRadius: 9, padding: "0 6px", fontWeight: 700, letterSpacing: 0 }}>{restCount}</span>
+            )}
+          </button>
+          {moreOpen && (
+            <nav aria-label="more sections" className="flex flex-col" style={{ gap: 2, marginTop: 2 }}>
+              {rest.map((l) => row(l))}
+            </nav>
+          )}
+        </div>
+      )}
       <MenuScope />
       <div style={{ flex: 1 }} />
       <div style={{ padding: "12px 0 0 16px" }}>

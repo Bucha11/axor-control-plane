@@ -18,6 +18,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Step 6: Sessions, mine and the team's.** Sessions opens on yours; with teammates, Mine / Team switches to the team's coding sessions — the coding half of Agents, which in a both-journey workspace now lists only production agents.
 - **Step 7: the other screens.** A session's changes light the next step (branch, then commit, then pull request) and say what to do when the laptop does not answer, with Try again; a run's page opens with "What it did" in one sentence; Incidents says it is the history and points to the Inbox for what waits; corners are 10–12 px across the console.
 - A session that never sent a profile counts by its node id (`claude-code-`, `codex-`, `qwen-code-`): a Codex session is under Sessions → Team, not among production agents (`isCodingNode` in `@axor/client`).
+- **The desktop sidebar follows the journey too.** On top, the sections the phone's bar has (coding: Inbox, Sessions; production: Inbox, Agents, Incidents); the rest under More, folded until opened (kept for this browser) or until one of them is the page, with the count of new incidents and skills waiting on it while folded.
+- **New tree run: recipes as cards** — each with its name, what it does in a line and how many agents; the form is titled "New tree run" and Run is the page's main button.
+- **A tree run's stages in one bar** over its columns: done, working, needs you, failed or next, each stage named by its steps; each column says its stage's state.
+- **A handoff's steps as a bar** — Reported, Fixing, Fix ready, Merged, Deployed, Confirmed — the done ones filled, the current one lit (red when it was reopened), and where it is in words under it.
 
 ## 0.7.36 — 2026-12-08
 

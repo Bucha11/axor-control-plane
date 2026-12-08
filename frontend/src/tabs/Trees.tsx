@@ -28,6 +28,46 @@ const STATUS_COLOR: Record<string, string> = { paused: C.amber, stopped: C.red,
   running: C.green, ok: C.dim, done: C.dim, failed: C.red, denied: C.red,
 };
 
+type StageState = "done" | "now" | "you" | "failed" | "next";
+const STAGE_WORDS: Record<StageState, string> = {
+  done: "done", now: "working", you: "needs you", failed: "failed", next: "next",
+};
+const STAGE_COLOR: Record<StageState, string> = {
+  done: C.green, now: C.accent, you: C.amber, failed: C.red, next: C.dim,
+};
+
+/** Where a stage is, from its nodes' runs. */
+function stageState(t: TreeRun, stage: string[]): StageState {
+  const runs = stage.flatMap((n) => t.nodes[n]?.runs ?? []);
+  if (runs.some((r) => r.status === "needs_you")) return "you";
+  if (runs.some((r) => r.status === "running")) return "now";
+  if (runs.some((r) => ["failed", "denied", "stopped"].includes(r.status))) return "failed";
+  if (runs.length && runs.every((r) => ["done", "ok"].includes(r.status))) return "done";
+  return "next";
+}
+
+/** The tree's stages in one line: which are done, which works now, which
+ *  waits for you, what comes next. */
+function StageBar({ tree }: { tree: TreeRun }) {
+  if (tree.stages.length < 2) return null;
+  return (
+    <ol data-testid="tree-progress" aria-label="stages" style={{ display: "flex", gap: 6, listStyle: "none",
+      padding: 0, margin: "0 0 16px", flexWrap: "wrap" }}>
+      {tree.stages.map((stage, k) => {
+        const st = stageState(tree, stage);
+        return (
+          <li key={k} data-state={st} style={{ flex: "1 1 120px", minWidth: 0 }}>
+            <div style={{ height: 4, borderRadius: 4, background: st === "next" ? C.line : STAGE_COLOR[st], marginBottom: 6 }} />
+            <div style={{ fontFamily: SANS, fontSize: 13, color: st === "next" ? C.dim : C.text, fontWeight: 600,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{stage.join(", ")}</div>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: STAGE_COLOR[st] }}>{STAGE_WORDS[st]}</div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return <div style={{ maxWidth: 1200, margin: "0 auto" }}>{children}</div>;
 }
@@ -93,7 +133,7 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
         {" · "}{t.tree_run}
       </div>
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>{t.task}</h1>
+        <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.25, margin: 0 }}>{t.task}</h1>
         <span data-testid="tree-status" style={{ fontFamily: SANS, fontSize: 13.5,
           color: needsYou ? C.amber : STATUS_COLOR[t.status] ?? C.dim }}>
           ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
@@ -146,11 +186,13 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
         </div>
       )}
 
+      <StageBar tree={t} />
       <div className="flex gap-3" style={{ alignItems: "stretch", overflowX: "auto", marginBottom: 22 }}>
         {t.stages.map((stage, k) => (
           <div key={k} style={{ minWidth: 240, flex: 1 }}>
-            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 6 }}>
-              STAGE {k + 1}
+            <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.dim, letterSpacing: "0.08em",
+              textTransform: "uppercase", marginBottom: 6 }}>
+              Stage {k + 1} · {STAGE_WORDS[stageState(t, stage)]}
             </div>
             {stage.map((name) => <NodeCard key={name} name={name} node={t.nodes[name]} tree={t} />)}
           </div>

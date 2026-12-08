@@ -212,18 +212,33 @@ function One({ id }: { id: string }) {
   );
 }
 
+const STEP_WORDS: Record<string, string> = {
+  open: "Reported", fixing: "Fixing", fix_proposed: "Fix ready", merged: "Merged", deployed: "Deployed", verified: "Confirmed",
+};
+
+/** Where the handoff is, as a bar of its steps: done ones filled, the
+ *  current one lit, and in words under it. Reopened: back at Fixing, in red. */
 function Timeline({ status }: { status: HandoffStatus }) {
   const at = STEPS.indexOf(status === "reopened" ? "fixing" : status);
+  const now = status === "reopened" ? C.red : STATUS_COLOR[status] ?? C.accent;
   return (
-    <div className="flex flex-wrap" style={{ gap: 6, marginTop: 12 }} data-testid="handoff-status">
-      {status === "declined" || status === "reopened"
-        ? <span style={{ fontFamily: SANS, fontSize: 13, color: STATUS_COLOR[status] }}>{STATUS_WORDS[status]}</span>
-        : STEPS.map((s, i) => (
-          <span key={s} style={{ fontFamily: SANS, fontSize: 12, padding: "2px 8px", borderRadius: 9,
-            border: `1px solid ${i <= at ? C.steel : C.line}`, color: i === at ? C.text : i < at ? C.mut : C.dim }}>
-            {s.replace("_", " ")}
-          </span>
-        ))}
+    <div data-testid="handoff-status" style={{ marginTop: 14 }}>
+      {status !== "declined" && (
+        <ol aria-label="steps" style={{ display: "flex", gap: 4, listStyle: "none", padding: 0, margin: 0 }}>
+          {STEPS.map((s, i) => (
+            <li key={s} aria-current={i === at ? "step" : undefined} style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ height: 4, borderRadius: 4, background: i < at ? C.green : i === at ? now : C.line }} />
+              <div style={{ fontFamily: SANS, fontSize: 12, marginTop: 6, overflow: "hidden", textOverflow: "ellipsis",
+                whiteSpace: "nowrap", color: i === at ? C.text : i < at ? C.mut : C.dim, fontWeight: i === at ? 600 : 400 }}>
+                {STEP_WORDS[s]}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div style={{ fontFamily: SANS, fontSize: 14, color: status === "declined" ? C.dim : now, marginTop: 8 }}>
+        {STATUS_WORDS[status]}
+      </div>
     </div>
   );
 }

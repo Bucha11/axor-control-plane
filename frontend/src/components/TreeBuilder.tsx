@@ -20,7 +20,7 @@ import {
 import { accountsOf } from "../accounts";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
@@ -332,10 +332,10 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const yaml = toYaml(spec);
 
   return (
-    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 12, background: C.panel,
-      padding: "12px 14px", marginBottom: 18 }}>
+    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 16, background: C.panel,
+      padding: "16px 16px", marginBottom: 18 }}>
       <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
-        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>NEW TREE RUN</span>
+        <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 700, color: C.text }}>New tree run</span>
         <span style={{ flex: 1 }} />
         <button aria-label="close" data-testid="tree-builder-close" onClick={onClose}
           style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 2 }}>
@@ -352,14 +352,27 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       </Field>
 
       <div style={label}>recipe</div>
-      <div data-testid="tree-recipes" role="radiogroup" aria-label="recipe" className="flex flex-wrap gap-1">
-        {[{ id: AUTO, name: "auto: pick for the task" }, ...list].map((r) => {
+      {/* each recipe a card: its name, what it does in a line, how many agents */}
+      <div data-testid="tree-recipes" role="radiogroup" aria-label="recipe"
+        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))", gap: 8 }}>
+        {[{ id: AUTO, name: "auto: pick for the task", about: "Axor picks a recipe that fits the task",
+            nodes: null as TreeRecipe["nodes"] | null }, ...list].map((r) => {
           const on = r.id === recipeId;
+          const n = r.nodes ? Object.keys(r.nodes).length : 0;
           return (
-            <button key={r.id} role="radio" aria-checked={on} data-testid={`tree-recipe-${r.id}`} onClick={() => choose(r.id)}
-              style={btn({ fontSize: 12.5, padding: "4px 10px", color: on ? C.text : C.mut,
-                           borderColor: on ? C.steel : C.line, background: on ? "rgba(127,168,204,0.08)" : undefined })}>
-              {r.name}
+            <button key={r.id} role="radio" aria-checked={on} aria-label={r.name} data-testid={`tree-recipe-${r.id}`}
+              onClick={() => choose(r.id)} style={{
+                textAlign: "left", cursor: "pointer", borderRadius: 12, padding: "10px 12px", minWidth: 0,
+                background: on ? "rgba(124,156,255,0.10)" : C.bg, border: `1px solid ${on ? C.accent : C.line}`,
+                display: "flex", flexDirection: "column", gap: 3 }}>
+              <span style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
+                {r.id === AUTO ? "Auto" : r.name}
+              </span>
+              {r.about && (
+                <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.4, overflow: "hidden",
+                  display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{r.about}</span>
+              )}
+              {n > 0 && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>{n} agent{n === 1 ? "" : "s"}</span>}
             </button>
           );
         })}
@@ -449,9 +462,8 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         ) : (
           <button data-testid="tree-run" disabled={!machine || wrong.length > 0 || !effective.length || queue.isPending}
             onClick={() => queueOnce()}
-            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13.5,
-                         fontWeight: 700, padding: "7px 16px",
-                         opacity: !machine || wrong.length > 0 || !effective.length ? 0.5 : 1 })}>
+            style={btnPrimary({ minHeight: 40, padding: "8px 22px",
+                                opacity: !machine || wrong.length > 0 || !effective.length ? 0.5 : 1 })}>
             {queue.isPending ? "queueing…" : "Run"}
           </button>
         )}
