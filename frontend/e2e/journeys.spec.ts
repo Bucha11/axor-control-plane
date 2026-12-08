@@ -246,7 +246,12 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   await expect.poll(async () => {
     const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/ }).innerText();
     const rows = await page.locator('[data-tour="spawn"] > [data-testid^="agent-row-"], [data-tour="spawn"] > [data-testid^="tree-row-"], [data-tour="spawn"] > [data-testid^="developer-row-"]').count();
-    return Number(chip.replace(/\D+/g, "")) - rows;
+    // sessions other specs left are grouped by machine: their rows, and the
+    // ones folded under Older, count too
+    const grouped = await page.locator('[data-tour="spawn"] [data-testid^="machine-group-"] [data-testid^="agent-row-"]').count();
+    const older = (await page.locator('[data-tour="spawn"] [data-testid^="older-toggle-"]').allInnerTexts())
+      .reduce((k, t) => k + Number(t.match(/\((\d+)\)/)?.[1] ?? 0), 0);
+    return Number(chip.replace(/\D+/g, "")) - rows - grouped - older;
   }).toBe(0);
   // a tree at work is open; a finished one opens on a click
   if (await row.getByText("▸ show agents").isVisible()) await row.getByText("▸ show agents").click();

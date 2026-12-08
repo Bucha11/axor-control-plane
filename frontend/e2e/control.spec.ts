@@ -496,7 +496,8 @@ test.describe("cross-session reputation", () => {
 
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "control");
-    await page.getByTestId(`agent-row-${node}`).click();
+    // by its name, on the left: the row also carries its health chip, which opens the health page
+    await page.getByTestId(`agent-row-${node}`).click({ position: { x: 40, y: 16 } });
     await page.getByTestId("node-runs").getByText("open →").first().click();
 
     const timeline = page.getByTestId("run-timeline");
