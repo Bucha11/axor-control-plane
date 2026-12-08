@@ -13,6 +13,19 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **A step that asks its person: the tree needs you.** A tree step can ask the person who started the tree a question (axor-wrap's `ask` tool); the tree waits. Its page says "needs you" and what the step asks, and it is in the Inbox under "Agent trees waiting for you" with an answer field and Continue (Continue waits for an answer). The answer goes back to the laptop, and the step runs again with it. The Inbox counts it, and Agents marks the tree's row. Needs axor-wrap with tree-step questions.
 - **What to change, at the plan pause.** A tree that waits after its plan ("ask me after the plan") takes an optional "What to change" with Continue, on the tree's page and in the Inbox: the build steps get it with the plan, and the plan's node shows it.
 - `POST /v1/machine-jobs/{job}/continue` takes `{"text": …}`: the answer to a step's question (required) or what to change in the plan (at most 4000 characters). Each wait has its own id (`wait`), so a continue counts only for the wait it was given for.
+## 0.7.36 — 2026-12-08
+
+### Added
+
+- **One failure, one handoff.** A production agent's report is matched to its handoffs by the failure's fingerprint — the error (else the summary, else the title) with numbers, ids, UUIDs and redaction hashes taken out — so "order 81723 failed" and "order 90211 failed", or the same error for two customers, are one handoff, however the title reads. While it is open, being fixed, merged or declined, the same failure counts on it (`seen`, "14×" on the list and the handoff, with when it was last seen) instead of opening another; a declined one stays quiet. Two reports at the same moment make one handoff (the newer is folded into the older).
+- **A failure that comes back after the fix reopens its handoff.** The same failure reported once the fix is deployed, or within 14 days of the production agent saying it works, moves the handoff to reopened — whatever the agent said — with when it came back and the error (`result.recurred`), a push to whoever may steer production agents, back in their Inbox to give it a fixer again, and `handoff_recurred` on its chain. Verified longer ago, it is a new handoff.
+- **A production agent opens at most 20 handoffs an hour**; the next is refused (429, `too_many_handoffs`, retry in ten minutes) — a loop of new failures is for a person to look at, not a queue. The same failure again still counts.
+- **Handoffs → fields that never leave production**: the team's own field names, edited on the handoffs page, beside the defaults that always go.
+
+### Changed
+
+- **More is taken out of what production hands over** (`pii.py`, in step with axor-wrap 0.5.23): the value of any field named for personal data — names, addresses and postcodes, phone, email, date of birth, passport, SSN, national and tax ids, IBAN, card and account numbers, CVV, passwords and tokens — goes whole, whatever it looks like, in snake_case, camelCase or kebab-case, in a JSON value or in JSON inside a string (which stays JSON); a plain `name` / `customer` / `username` goes when it reads as a person's name, not a tool's. US SSNs and Russian SNILS go by pattern. `GET /v1/handoffs/settings/fields` lists the defaults beside the team's.
+- Migration `0054`: `handoffs.fingerprint`, `seen`, `last_seen_ts`.
 
 ## 0.7.35 — 2026-12-08
 

@@ -49,7 +49,8 @@ async def test_a_handoff_from_production_to_a_coding_session_and_back(c, who) ->
     stored = str(h)
     for secret in ("ann@example.com", "4111 1111 1111 1111", "abcdefghijklmnop1234"):
         assert secret not in stored
-    assert h["redacted"]["email"] >= 2 and h["redacted"]["card"] == 1
+    # the input's "email" and "card" fields go whole, the email in the error by its pattern
+    assert h["redacted"]["email"] >= 1 and h["redacted"]["field"] >= 2
     assert h["status"] == "open" and "[email#" in h["title"]
     # the same failure again counts on the one there is
     again = await _hand_over(c, prod)
@@ -195,3 +196,93 @@ async def test_a_runner_fixes_it_and_github_says_merged(c, who) -> None:  # noqa
     assert got["status"] == "merged" and got["result"]["pr_url"].endswith("/pull/3")
     r = await c.post(f"/v1/handoffs/{h['id']}/verify", headers=prod, json={"ok": True})
     assert r.status_code == 200 and r.json()["status"] == "verified"
+
+
+async def _report(c: httpx.AsyncClient, prod: dict, error: str, count: int = 1):  # noqa: ANN202, F811
+    return await c.post("/v1/handoffs", headers=prod, json={
+        "from_node": PROD, "bundle": {"summary": "refunds fail", "error": error,
+                                      "count": count}})
+
+
+async def test_one_failure_one_handoff_however_its_numbers_change(c, who) -> None:  # noqa: ANN001, F811
+    prod, _ = await _keys(c, who)
+    first = await _report(c, prod, "order 81723 failed: KeyError 'iban' at refunds.py:88", 3)
+    assert first.status_code == 201, first.text
+    again = await _report(c, prod, "order 90211 failed: KeyError 'iban' at refunds.py:91", 2)
+    assert again.json()["id"] == first.json()["id"] and again.json()["again"]
+    assert again.json()["seen"] == 5
+    # another customer's email is the same failure too: redaction tokens are kinds
+    a = await _report(c, prod, "no wallet for ann@example.com")
+    b = await _report(c, prod, "no wallet for bob@example.com")
+    assert a.json()["id"] == b.json()["id"]
+    # another failure is another handoff
+    other = await _report(c, prod, "TimeoutError calling the bank")
+    assert other.json()["id"] != first.json()["id"]
+    # two reports at once: one handoff
+    import asyncio
+
+    x, y = await asyncio.gather(_report(c, prod, "ValueError: currency 'XYZ'"),
+                                _report(c, prod, "ValueError: currency 'XYZ'"))
+    assert x.json()["id"] == y.json()["id"]
+    rows = (await c.get("/v1/handoffs", headers=prod)).json()["handoffs"]
+    assert len(rows) == 4
+
+
+async def test_a_declined_failure_stays_quiet(c, who) -> None:  # noqa: ANN001, F811
+    prod, _ = await _keys(c, who)
+    lead = who("lead@acme.io", "admin")
+    h = (await _report(c, prod, "flaky upstream 502")).json()
+    r = await c.post(f"/v1/handoffs/{h['id']}/decline", headers=lead, json={})
+    assert r.status_code == 200, r.text
+    again = (await _report(c, prod, "flaky upstream 502")).json()
+    assert again["id"] == h["id"] and again["status"] == "declined" and again["seen"] == 2
+
+
+async def test_a_failure_that_comes_back_after_the_fix_reopens_it(c, who) -> None:  # noqa: ANN001, F811
+    prod, _ = await _keys(c, who)
+    lead = who("lead@acme.io", "admin")
+    from axor_backend.tenancy import set_current_org
+
+    set_current_org("org_team")
+    store = c.app.state.store
+    h = (await _report(c, prod, "KeyError 'iban' for order 1")).json()
+    await store.move_handoff(h["id"], from_status=("open",), status="fix_proposed",
+                             ts="2026-12-07T10:00:00+00:00")
+    r = await c.post(f"/v1/handoffs/{h['id']}/status", headers=lead, json={"status": "deployed"})
+    assert r.status_code == 200, r.text
+    back = (await _report(c, prod, "KeyError 'iban' for order 2")).json()
+    assert back["id"] == h["id"] and back["status"] == "reopened" and back["recurred"]
+    got = (await c.get(f"/v1/handoffs/{h['id']}", headers=lead)).json()
+    assert got["result"]["recurred"]["was"] == "deployed"
+    box = (await c.get("/v1/inbox", headers=lead)).json()
+    assert (h["id"], "fixer") in {(x["id"], x["waits"]) for x in box["handoffs"]}
+    ev = (await c.get(f"/v1/handoffs/{h['id']}/evidence", headers=lead)).json()
+    assert "handoff_recurred" in [a["action"] for a in ev["acts"]] and ev["chain_ok"]
+
+    # verified, and back within REOPEN_DAYS: reopened, whatever the agent said
+    from axor_backend import clock
+
+    await store.move_handoff(h["id"], from_status=("reopened",), status="verified",
+                             ts=clock.now())
+    back = (await _report(c, prod, "KeyError 'iban' for order 3")).json()
+    assert back["id"] == h["id"] and back["status"] == "reopened"
+    # verified long ago: a new handoff
+    await store.move_handoff(h["id"], from_status=("reopened",), status="verified",
+                             ts="2026-01-01T00:00:00+00:00")
+    new = (await _report(c, prod, "KeyError 'iban' for order 4")).json()
+    assert new["id"] != h["id"] and new["status"] == "open"
+
+
+async def test_a_production_agent_opens_a_bounded_number_an_hour(c, who) -> None:  # noqa: ANN001, F811
+    prod, _ = await _keys(c, who)
+    from axor_backend import handoffs
+
+    words = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf", "hotel",
+             "india", "juliet", "kilo", "lima", "mike", "november", "oscar", "papa",
+             "quebec", "romeo", "sierra", "tango", "uniform"]
+    assert len(words) > handoffs.PER_HOUR
+    codes = [(await _report(c, prod, f"{w} broke")).status_code for w in words]
+    assert codes[:handoffs.PER_HOUR] == [201] * handoffs.PER_HOUR
+    assert codes[handoffs.PER_HOUR] == 429
+    # the same failure again still counts: it opens nothing
+    assert (await _report(c, prod, "alpha broke")).json()["again"]

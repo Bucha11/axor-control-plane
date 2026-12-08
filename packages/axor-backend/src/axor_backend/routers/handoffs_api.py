@@ -73,12 +73,37 @@ async def _production_node(store: Any, node_id: str) -> None:  # noqa: ANN401
                                             "has not said it is one (its profile)"})
 
 
+async def _again(store: Any, h: dict, n: int, ts: str) -> dict:  # noqa: ANN401
+    """The same failure again, counted on the handoff there is."""
+    await store.seen_again(h["id"], n, ts)
+    h = await store.get_handoff(h["id"])
+    return {**_view(h, full=False), "again": True}
+
+
+async def _recurred(request: Request, store: Any, h: dict, bundle: dict,  # noqa: ANN401
+                    n: int, ts: str) -> dict:
+    """The failure came back after the fix was deployed: the handoff reopens,
+    whatever the production agent said of the fix."""
+    was = h["status"]
+    recurred = {"ts": ts, "was": was, "error": bundle["error"][:500]}
+    if not await store.move_handoff(h["id"], from_status=(was,), status="reopened", ts=ts,
+                                    result={**h["result"], "recurred": recurred}):
+        return await _again(store, h, n, ts)
+    await store.seen_again(h["id"], n, ts)
+    await audit.record(store, request, "handoff_recurred", h["from_node"], case=h["id"],
+                       was=was)
+    h = await store.get_handoff(h["id"])
+    await handoffs.push(request, "recurred", h)
+    return {**_view(h, full=False), "again": True, "recurred": True}
+
+
 def _view(h: dict, *, full: bool = True) -> dict:
     out = {k: h[k] for k in ("id", "from_node", "run_id", "title", "status", "fixer",
-                             "created_by", "taken_by", "ts", "updated_ts")}
+                             "created_by", "taken_by", "ts", "updated_ts", "seen",
+                             "last_seen_ts")}
     out["redacted"] = h.get("redacted") or {}
     out["result"] = {k: v for k, v in (h.get("result") or {}).items()
-                     if k in ("fix", "pr_url", "failed", "verify", "deployed")}
+                     if k in ("fix", "pr_url", "failed", "verify", "deployed", "recurred")}
     if full:
         out["bundle"] = h["bundle"]
     return out
@@ -116,14 +141,35 @@ async def create(body: dict, request: Request, store: StoreDep, principal: Princ
     from axor_backend import pii
 
     title = pii.redact_text(title[:handoffs.TITLE_MAX], fields=fields)
-    # one open handoff per production agent and title: the same failure again
-    # counts on the one there is
-    for h in await store.list_handoffs(from_node=from_node, limit=50):
-        if h["title"] == title and h["status"] == "open":
-            return {**_view(h, full=False), "status": h["status"], "again": True}
+    # one failure, one handoff (handoffs.py): the same failure again counts on
+    # the one there is, or reopens it when it came back after the fix
+    fp = handoffs.fingerprint(bundle, title)
+    ts = handoffs.now()
+    n = max(1, bundle["count"])
+    like = await store.handoffs_like(from_node, fp)
+    for h in reversed(like):
+        if handoffs.came_back(h, ts):
+            return await _recurred(request, store, h, bundle, n, ts)
+        if h["status"] in handoffs.COUNTS_ON:
+            return await _again(store, h, n, ts)
+    from datetime import datetime, timedelta
+
+    hour_ago = (datetime.fromisoformat(ts) - timedelta(hours=1)).isoformat()
+    if await store.handoffs_since(from_node, hour_ago) >= handoffs.PER_HOUR:
+        raise HTTPException(429, {"code": "too_many_handoffs",
+                                  "detail": f"{from_node} opened {handoffs.PER_HOUR} handoffs "
+                                            "in the last hour — a person looks first"},
+                            headers={"Retry-After": "600"})
     handoff_id = handoffs.new_id()
     await store.add_handoff(handoff_id, from_node=from_node, run_id=run_id, title=title,
-                            bundle=bundle, redacted=redacted, created_by=by, ts=handoffs.now())
+                            bundle=bundle, redacted=redacted, created_by=by, ts=ts,
+                            fingerprint=fp, seen=n)
+    # two reports of one failure at the same moment: the older handoff stands
+    first = next((h for h in await store.handoffs_like(from_node, fp)
+                  if h["status"] in handoffs.COUNTS_ON), None)
+    if first is not None and first["id"] != handoff_id:
+        await store.drop_handoff(handoff_id)
+        return await _again(store, first, n, ts)
     await audit.record(store, request, "handoff_created", from_node, case=handoff_id,
                        title=audit.first_words(title),
                        **({"redacted": redacted} if redacted else {}),
@@ -146,7 +192,10 @@ async def list_(store: StoreDep, principal: PrincipalDep, status: str = "") -> d
 
 @router.get("/v1/handoffs/settings/fields")
 async def get_fields(store: StoreDep) -> dict:
-    return {"fields": list(await handoffs.team_fields(store))}
+    from axor_backend import pii
+
+    return {"fields": list(await handoffs.team_fields(store)),
+            "defaults": list(pii.DEFAULT_FIELDS)}
 
 
 @router.put("/v1/handoffs/settings/fields")

@@ -862,6 +862,13 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/handoffs/${encodeURIComponent(id)}/${act}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => j<Handoff>(r)),
+    // the field names whose values never leave production: the team's, and the defaults
+    handoffFields: () =>
+      af("/v1/handoffs/settings/fields").then((r) => j<{ fields: string[]; defaults: string[] }>(r)),
+    setHandoffFields: (fields: string[]) =>
+      af("/v1/handoffs/settings/fields", {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ fields }),
+      }).then((r) => j<{ fields: string[] }>(r)),
     decideHandoffMessage: (id: string, note: number, send: boolean) =>
       af(`/v1/handoffs/${encodeURIComponent(id)}/messages/${note}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ send }),
