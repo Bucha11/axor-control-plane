@@ -21,7 +21,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
+  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
   RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
@@ -1094,18 +1094,6 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
 
 // ── session view ─────────────────────────────────────────────────────────────
 
-const KEYS: { label: string; keys: RemoteKey[]; title: string }[] = [
-  { label: "Stop", keys: ["esc"], title: "Esc" },
-  { label: "Enter", keys: ["enter"], title: "Enter" },
-  { label: "Mode", keys: ["shift_tab"], title: "⇧Tab" },
-  { label: "↑", keys: ["up"], title: "arrow up" },
-  { label: "↓", keys: ["down"], title: "arrow down" },
-  { label: "1", keys: ["1"], title: "1" },
-  { label: "2", keys: ["2"], title: "2" },
-  { label: "3", keys: ["3"], title: "3" },
-  { label: "Ctrl‑C", keys: ["ctrl_c"], title: "Ctrl-C" },
-];
-
 function SessionCost({ id }: { id: string }) {
   const cost = useSessionCosts().get(id);
   if (!cost) return null;
@@ -1202,6 +1190,21 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [events, screen, mode, shown.length]);
+  // and whenever what it holds grows, or its box shrinks, on its own — a font
+  // loaded late, a group opened, a prompt card under it: on a phone the chat
+  // opened mid-way without it
+  const follow = useRef<ResizeObserver | null>(null);
+  const content = useCallback((el: HTMLDivElement | null) => {
+    follow.current?.disconnect();
+    follow.current = null;
+    if (!el) return;
+    follow.current = new ResizeObserver(() => {
+      const box = scroller.current;
+      if (box && stick.current) box.scrollTop = box.scrollHeight;
+    });
+    follow.current.observe(el);
+    if (el.parentElement) follow.current.observe(el.parentElement);
+  }, []);
 
   // shown at once as the person's bubble; the laptop's result is said on it
   const submit = () => {
@@ -1289,6 +1292,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
         style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
           paddingRight: 2 }}>
+        <div ref={content}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
             style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
@@ -1309,7 +1313,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               </div>
             )}
             <div className="flex flex-col" style={{ gap: 6 }}>
-              {events.map((e) => <EventRow key={e.id} e={e} />)}
+              {chatItems(events).map((it) => Array.isArray(it)
+                ? <ToolRun key={it[0].id} events={it} /> : <EventRow key={it.id} e={it} />)}
               {sessionId && shown.map((p) => (
                 <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
                   working={session.status === "working"} silentFor={now - p.at}
@@ -1339,6 +1344,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             )}
           </>
         )}
+        </div>
       </div>
 
       {/* what the pane asks now, as buttons */}
@@ -1356,17 +1362,6 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
               : spawnBlocked(access, phone)} />
         )}
-        <div className="flex flex-wrap" style={{ gap: 4, marginBottom: 6 }}>
-          {KEYS.map((k) => (
-            <button key={k.label} title={k.title} disabled={!canDrive}
-              onClick={() => { if (sessionId) void send(machineId, { type: "keys", session: sessionId, keys: k.keys }); }}
-              style={btn({ padding: "4px 9px", fontSize: 11, opacity: canDrive ? 1 : 0.4,
-                cursor: canDrive ? "pointer" : "not-allowed",
-                color: k.keys[0] === "esc" || k.keys[0] === "ctrl_c" ? C.red : C.mut })}>
-              {k.label}
-            </button>
-          ))}
-        </div>
         <div className="flex items-end" style={{ gap: 6 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
@@ -1552,6 +1547,47 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
         {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
         {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
       </div>
+    </div>
+  );
+}
+
+/** The chat as it is read: each message on its own, each run of tool calls
+ *  and their results between two messages as one group. */
+function chatItems(events: RemoteEvent[]): (RemoteEvent | RemoteEvent[])[] {
+  const out: (RemoteEvent | RemoteEvent[])[] = [];
+  for (const e of events) {
+    const said = e.role === "user" || e.role === "assistant";
+    const last = out[out.length - 1];
+    if (said) out.push(e);
+    else if (Array.isArray(last)) last.push(e);
+    else out.push([e]);
+  }
+  return out;
+}
+
+/** A run of tool calls: one line ("3 tool calls · the last one"), each call
+ *  and result shown on a click. */
+function ToolRun({ events }: { events: RemoteEvent[] }) {
+  const [open, setOpen] = useState(false);
+  const calls = events.filter((e) => e.role === "tool");
+  const failed = events.filter((e) => e.is_error).length;
+  const last = (calls[calls.length - 1] ?? events[events.length - 1]).text.split("\n", 1)[0];
+  const n = calls.length || events.length;
+  return (
+    <div data-testid="event-tools" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
+        style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: "none",
+          border: "none", padding: "2px 6px", cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11.5, minWidth: 0 }}>
+        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        <span style={{ flexShrink: 0, color: C.mut }}>{n} tool call{n === 1 ? "" : "s"}</span>
+        {failed > 0 && <span style={{ flexShrink: 0, color: C.red }}>· {failed} failed</span>}
+        {!open && <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>· {last}</span>}
+      </button>
+      {open && (
+        <div className="flex flex-col" style={{ gap: 2, marginLeft: 10, borderLeft: `1px solid ${C.line}`, paddingLeft: 4 }}>
+          {events.map((e) => <EventRow key={e.id} e={e} />)}
+        </div>
+      )}
     </div>
   );
 }

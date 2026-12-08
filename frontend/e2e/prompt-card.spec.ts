@@ -135,8 +135,8 @@ test.describe("a session's dialog on a phone", () => {
     await expect(options.last()).toHaveCSS("color", "rgb(229, 72, 77)");               // the refusal
     expect(await fits(page)).toBeLessThanOrEqual(390);                                  // the command wraps
     if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/prompt-390.png` });
-    // the key row stays as the fallback
-    await expect(page.getByRole("button", { name: "Enter", exact: true })).toBeVisible();
+    // the card's buttons are how it is answered: no key row beside them
+    await expect(page.getByRole("button", { name: "Enter", exact: true })).toHaveCount(0);
 
     const from = plane.sent.length;
     await options.first().click();
