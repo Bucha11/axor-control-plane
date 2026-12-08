@@ -486,6 +486,46 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(spawn.cwd).toBeUndefined();
   });
 
+  test("a recipe from the list runs the task as a tree in one of the laptop's repositories", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "C:\\Users\\me\\projects\\axor-api", label: "axor-api", skills: [] }]) }));
+    const nodes = { plan: { agent: "claude-code", access: "read", out: "plan" }, build: { agent: "claude-code" } };
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "plan-build", mixed_ok: true, recipes: [
+      { id: "quick", name: "quick: one agent", about: "one", nodes: { build: { agent: "claude-code" } }, builtin: true, mixed: false },
+      { id: "plan-build", name: "plan → build", about: "plans, then builds", nodes, builtin: true, mixed: false }] } }));
+    const queued: { machine_id: string; kind: string; spec: Record<string, unknown> }[] = [];
+    await page.route("**/v1/machine-jobs", (r) => {
+      queued.push(JSON.parse(r.request().postData()!));
+      return r.fulfill({ json: { job_id: "j1", machine_id: M, kind: "tree_run", state: "queued", spec: {} } });
+    });
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\work\\old-tool", 1000)] }));
+
+    // one agent (a session) until a recipe is picked; the one-agent recipe is that, not listed twice
+    const recipes = page.getByTestId("new-session-recipe");
+    await expect(recipes).toHaveText(["one agent", "plan → build"]);
+    await expect(recipes.nth(0)).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("new-session-folder")).toHaveCount(2);
+    await recipes.nth(1).click();
+    await expect(page.getByTestId("new-session-recipe-about")).toHaveText("plans, then builds");
+    await expect(page.getByRole("group", { name: "agent" })).toHaveCount(0);
+    // a tree runs where the laptop's worker serves: its repositories, not a session's folder
+    await expect(page.getByTestId("new-session-folder")).toHaveCount(1);
+    await page.getByTestId("new-session-folder").click();
+    await expect(page.getByTestId("new-session-submit")).toBeDisabled();
+    await page.getByTestId("new-session-prompt").fill("add rate limiting");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByTestId("new-session-submit").click();
+    await expect(page.getByTestId("new-session-to-agents")).toBeVisible();
+    expect(queued).toHaveLength(1);
+    expect(queued[0]).toMatchObject({ machine_id: M, kind: "tree_run", spec: {
+      task: "add rate limiting", recipe: "plan-build", repo: "C:\\Users\\me\\projects\\axor-api",
+      nodes: { plan: { agent: "claude-code", access: "read", out: "plan" }, build: { agent: "claude-code" } } } });
+    expect(await spawns(plane)).toHaveLength(0);
+  });
+
   test("a machine's one terminal per kind is offered; two accounts are chips, the folder's preselected and said why", async ({ page }) => {
     const plane = await mockPlane(page, { ...host, terminals: ["wezterm", "console"] });
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],

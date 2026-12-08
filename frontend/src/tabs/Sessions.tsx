@@ -50,6 +50,8 @@ import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
 import { PausedBadge, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
+import { useScopes } from "../team";
+import { fromNodes, toSpec } from "../components/TreeBuilder";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -1518,6 +1520,8 @@ function EventRow({ e }: { e: RemoteEvent }) {
 // the one profile of a machine with no profiles file (axor_wrap.remote.profiles.DEFAULT)
 const IMPLICIT_PROFILE = "default";
 const NEW_FOLDER = "\u0000new";
+// a tree recipe of one agent is what New session starts anyway
+const ONE_AGENT_RECIPE = "quick";
 
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
@@ -1531,6 +1535,7 @@ function NewSession({ hosts, send, access }: {
   const [accountPick, setAccountPick] = useState<string | null>(null);   // null: as the settings say
   const [prompt, setPrompt] = useState("");
   const [terminal, setTerminal] = useState("");     // "" = the machine decides
+  const [recipeId, setRecipeId] = useState("");     // "": one agent, this session; else a tree recipe
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   // the spawn sent, and the machine's refusal of it (QA-518: only a toast
@@ -1544,9 +1549,11 @@ function NewSession({ hosts, send, access }: {
     }
   }), [sent]);
   // a refusal stays until the form is changed (or closed)
-  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal]);
+  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
   // another machine, agent or folder: the account follows the settings again
   useEffect(() => setAccountPick(null), [machineId, agent, folder]);
+  // what was sent said for what it was: another recipe is another form
+  useEffect(() => setDone(false), [recipeId]);
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
@@ -1559,12 +1566,21 @@ function NewSession({ hosts, send, access }: {
     return [...knownFolders([], repos),
             ...knownFolders(chosen?.sessions ?? [], repos).filter((f) => !isRepo.has(folderKey(f.path)))];
   }, [chosen, machine]);
+  // a recipe runs as a tree on the machine's worker: the task is its prompt,
+  // and it runs in one of the repositories the worker serves (or a new folder)
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const recipesQ = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
+  const recipes = (recipesQ.data?.recipes ?? []).filter((r) => r.id !== ONE_AGENT_RECIPE);
+  const recipe = recipes.find((r) => r.id === recipeId);
+  const scopes = useScopes();
+  const shown = useMemo(() => recipe ? knownFolders([], machine?.repos ?? []) : folders, [recipe, folders, machine]);
   // one of them, or a new one the machine makes — picked, never assumed: a
   // folder of another machine picked before is no pick here
   const where: string | null = folder === NEW_FOLDER ? NEW_FOLDER
-    : folders.find((f) => f.path === folder)?.path ?? null;
+    : shown.find((f) => f.path === folder)?.path ?? null;
   const folderWrong = where === null ? "pick a folder"
-    : where === NEW_FOLDER ? folderNameProblem(folderName) : null;
+    : where === NEW_FOLDER ? folderNameProblem(folderName)
+    : recipe && !prompt.trim() ? "say what to do" : null;
   // the machine's accounts of this agent: the folder's (Settings → machines), else the default
   // (never one on a provider the team's policy turned off: said below instead)
   const accounts = accountsOf(machine, agent, true);
@@ -1575,10 +1591,31 @@ function NewSession({ hosts, send, access }: {
   const terminals = chosen?.terminals ?? [];
   const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
 
-  const blocked = chosen ? spawnBlocked(access(chosen), phone) : null;
+  const blocked = !chosen ? null : !recipe ? spawnBlocked(access(chosen), phone)
+    : scopes && scopes.length > 0 && !scopes.includes("operate") ? "your access may not run agent trees"
+    : !machine?.jobs?.includes("tree_run")
+      ? `${chosen.host || "this machine"} does not run recipes — update axor-wrap there` : null;
 
   const submit = async () => {
     if (!chosen || !where || folderWrong || busy || blocked) return;
+    if (recipe) {
+      setBusy(true);
+      try {
+        await api.queueTreeRun(chosen.machine_id, {
+          ...toSpec(prompt, fromNodes(recipe.nodes)), recipe: recipe.id,
+          ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
+        });
+        setDone(true);
+        setRefused(null);
+        setPrompt("");
+      } catch (e) {
+        setRefused(errText(e));
+        setDone(false);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
     const ok = await send(chosen.machine_id, {
       type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
@@ -1608,7 +1645,29 @@ function NewSession({ hosts, send, access }: {
               {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{h.host || h.machine_id}</option>)}
             </select>
           </label>
-          <div style={row}>
+          {recipes.length > 0 && (
+            <div style={row}>
+              <span style={label}>RECIPE</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="recipe"
+                data-testid="new-session-recipes">
+                {[{ id: "", name: "one agent" }, ...recipes].map((r) => (
+                  <button key={r.id} role="radio" aria-checked={r.id === (recipe?.id ?? "")}
+                    onClick={() => setRecipeId(r.id)} data-testid="new-session-recipe" style={chip(r.id === (recipe?.id ?? ""))}>
+                    {r.name}
+                  </button>
+                ))}
+              </div>
+              {recipe && (
+                <span data-testid="new-session-recipe-about"
+                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                  {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
+                  {recipe.mixed && !recipesQ.data?.mixed_ok
+                    && " · Claude Code and Codex in one tree is the paid plan"}
+                </span>
+              )}
+            </div>
+          )}
+          {!recipe && <div style={row}>
             <span style={label}>AGENT</span>
             <div className="flex gap-1.5" role="group" aria-label="agent">
               {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
@@ -1622,12 +1681,12 @@ function NewSession({ hosts, send, access }: {
                 {QWEN_RULES}
               </span>
             )}
-          </div>
+          </div>}
           <div style={row}>
             <span style={label}>WHERE</span>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
               style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 236, overflowY: "auto" }}>
-              {folders.map((f) => {
+              {shown.map((f) => {
                 const on = f.path === where;
                 return (
                   <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
@@ -1642,7 +1701,7 @@ function NewSession({ hosts, send, access }: {
                   </button>
                 );
               })}
-              {folders.length === 0 && (
+              {shown.length === 0 && (
                 <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, lineHeight: 1.5 }}>
                   {chosen?.host || "this machine"} reports no repositories yet — they show here once an agent has
                   worked in one there
@@ -1674,7 +1733,7 @@ function NewSession({ hosts, send, access }: {
               </>
             )}
           </div>
-          {accounts.length > 1 && account && (
+          {!recipe && accounts.length > 1 && account && (
             <div style={row}>
               <span style={label}>ACCOUNT</span>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="account"
@@ -1700,18 +1759,18 @@ function NewSession({ hosts, send, access }: {
               </span>
             </div>
           )}
-          {turnedOff.length > 0 && (
+          {!recipe && turnedOff.length > 0 && (
             <div data-testid="new-session-turned-off" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim,
               lineHeight: 1.6, marginTop: -6, marginBottom: 12, overflowWrap: "anywhere" }}>
               {turnedOff.map((a) => <div key={a.id}>not offered: {a.label} — {a.refused}</div>)}
             </div>
           )}
-          {chosen && where && where !== NEW_FOLDER && (
+          {!recipe && chosen && where && where !== NEW_FOLDER && (
             <FolderSessions host={chosen} agent={agent} folder={where} account={account?.id ?? null}
               hidden={access(chosen).kind === "plain"
                 ? "earlier sessions are listed for a machine paired end to end only" : blocked} send={send} />
           )}
-          {terminals.length > 1 && (
+          {!recipe && terminals.length > 1 && (
             <label style={row}>
               <span style={label}>TERMINAL</span>
               <select value={asTerminal ?? ""} onChange={(e) => setTerminal(e.target.value)} style={field}
@@ -1722,9 +1781,10 @@ function NewSession({ hosts, send, access }: {
             </label>
           )}
           <label style={row}>
-            <span style={label}>PROMPT</span>
+            <span style={label}>{recipe ? "TASK" : "PROMPT"}</span>
             <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-              placeholder="what to do (may be left empty)" style={{ ...field, resize: "vertical" }}
+              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
+              style={{ ...field, resize: "vertical" }}
               data-testid="new-session-prompt" />
           </label>
           {blocked && chosen && access(chosen).kind === "unpaired" ? (
@@ -1748,12 +1808,16 @@ function NewSession({ hosts, send, access }: {
           {refused && (
             <div data-testid="new-session-refused" role="alert"
               style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
-              The machine did not start the session: {refused}
+              {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
             </div>
           )}
           {done && (
             <div style={{ fontFamily: MONO, fontSize: 12, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              Command sent. The session shows up in the list once the machine starts it.
+              {recipe ? <>Queued. The run shows on Agents once the machine starts it.{" "}
+                <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                    fontFamily: MONO, fontSize: 12 }}>Open Agents</button></>
+                : "Command sent. The session shows up in the list once the machine starts it."}
             </div>
           )}
         </>
