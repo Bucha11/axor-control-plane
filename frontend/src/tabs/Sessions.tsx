@@ -1135,9 +1135,14 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
   useEffect(() => {
     if (!waiting) return;
-    const t = setInterval(() => setNow(Date.now()), 30_000);
+    const t = setInterval(() => setNow(Date.now()), 10_000);
     return () => clearInterval(t);
   }, [waiting]);
+  // one the laptop has not taken: the machine list read again each minute, so
+  // the note says "offline" as soon as the plane does (no frame says it live)
+  const silent = shown.filter((p) => p.state === "sending" && now - p.at >= SILENT_MS).length;
+  const minute = Math.floor(now / 60_000);
+  useEffect(() => { if (silent) loadRemoteHosts(); }, [silent, minute]);
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
@@ -1312,7 +1317,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 ? <ToolRun key={it[0].id} events={it} /> : <EventRow key={it.id} e={it} />)}
               {sessionId && shown.map((p) => (
                 <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
-                  working={session.status === "working"}
+                  working={session.status === "working"} silentFor={now - p.at}
+                  offline={!!host && !host.online}
                   retry={() => { setNow(Date.now()); void sendText(machineId, sessionId, p.text, p.before, p.key); }}
                   dismiss={() => dropPending(machineId, sessionId, [p.key])} />
               ))}
@@ -1509,12 +1515,21 @@ function ResumeSession({ machineId, session, blocked }: {
 
 /** A message typed here, before the transcript has it: the person's bubble,
  *  with a quiet line saying how far it got. */
-function PendingRow({ p, expired, working, retry, dismiss }: {
+// a message the laptop has not taken this long after it was sent: said why
+const SILENT_MS = 20_000;
+
+function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offline = false }: {
   p: PendingText; expired: boolean; working: boolean; retry: () => void; dismiss: () => void;
+  /** how long ago it was sent */ silentFor?: number;
+  /** the plane says the laptop is offline */ offline?: boolean;
 }) {
   const failed = p.state === "failed";
+  const silent = p.state === "sending" && silentFor >= SILENT_MS;
   const note = failed ? `not sent: ${errText(new Error(p.error))}`
     : expired ? "not seen in the chat yet"
+    : silent && offline ? "the laptop is offline — it gets this once it is back"
+    : silent ? `the laptop has not answered for ${silentFor < 60_000 ? `${Math.round(silentFor / 1000)} s`
+      : `${Math.round(silentFor / 60_000)} min`} — it may be off the network`
     : p.state === "sending" ? "sending…"
     : working ? "sent · the agent reads it at its next turn" : "sent";
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO,
@@ -1528,7 +1543,7 @@ function PendingRow({ p, expired, working, retry, dismiss }: {
         borderRadius: "10px 10px 2px 10px", padding: "7px 10px",
       }}>{p.text}</div>
       <div className="flex items-center" style={{ gap: 8, fontFamily: MONO, fontSize: 11, maxWidth: "85%" }}>
-        <span data-testid="event-pending-state" style={{ color: failed ? C.red : C.dim }}>{note}</span>
+        <span data-testid="event-pending-state" style={{ color: failed ? C.red : silent ? C.amber : C.dim }}>{note}</span>
         {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
         {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
       </div>

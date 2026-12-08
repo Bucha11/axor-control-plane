@@ -26,10 +26,22 @@ production agent's users. So:
 
 Statuses: open → fixing → fix_proposed → merged → deployed → verified, or
 reopened (fixing again, by the same fixer or another), or declined.
+
+**One failure, one handoff.** A report is matched to the production agent's
+handoffs by its ``fingerprint`` — the error (else the summary, else the
+title) with the numbers, ids and redaction hashes taken out, so "order 81723
+failed" and "order 90211 failed" are one failure. While one is being worked on
+(or was declined) the same failure counts on it (``seen``). One that comes
+back once the fix is deployed, or within ``REOPEN_DAYS`` of its verification,
+reopens it: a fix the production agent said works is no proof if the error is
+back. And a production agent opens at most ``PER_HOUR`` new handoffs an hour:
+a loop of fresh failures is a person's problem, not a queue.
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import secrets
 from collections import Counter
 from typing import Any
@@ -50,6 +62,43 @@ MAX_STEPS = 40
 MAX_TEXT = 4_000
 TITLE_MAX = 200
 FIELDS_SETTING = "handoff-redact-fields"
+# the same failure counts on the handoff there is while it is one of these
+COUNTS_ON = ("open", "fixing", "fix_proposed", "merged", "reopened", "declined")
+REOPEN_DAYS = 14
+PER_HOUR = 20
+
+_TOKEN = re.compile(r"\[([a-z_]+)#[0-9a-f]{6}\]")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+_HEX = re.compile(r"\b(?=[0-9a-f]*\d)[0-9a-f]{8,}\b")
+_NUM = re.compile(r"\d+")
+
+
+def fingerprint(bundle: dict[str, Any], title: str) -> str:
+    """One failure however often it comes: its error (else summary, else
+    title) with the numbers, ids and redaction hashes taken out."""
+    basis = str(bundle.get("error") or bundle.get("summary") or title).lower()
+    basis = _TOKEN.sub(r"<\1>", basis)
+    basis = _UUID.sub("<id>", basis)
+    basis = _HEX.sub("<hex>", basis)
+    basis = _NUM.sub("#", basis)
+    basis = " ".join(basis.split())[:500]
+    return hashlib.sha256(basis.encode()).hexdigest()[:32]
+
+
+def came_back(h: dict[str, Any], ts: str) -> bool:
+    """Whether the same failure now means the fix did not hold: it was
+    deployed, or verified within REOPEN_DAYS."""
+    if h["status"] == "deployed":
+        return True
+    if h["status"] != "verified":
+        return False
+    from datetime import datetime, timedelta
+
+    try:
+        since = datetime.fromisoformat(ts) - datetime.fromisoformat(h["updated_ts"])
+    except ValueError:
+        return False
+    return since <= timedelta(days=REOPEN_DAYS)
 
 
 def new_id() -> str:
@@ -129,7 +178,8 @@ def bundle_text(h: dict[str, Any]) -> str:
     b, red = h["bundle"], h.get("redacted") or {}
     taken = ", ".join(f"{n} {k}" for k, n in sorted(red.items()))
     parts = [f"Axor handoff {h['id']} — what production saw"
-             + (f" ({b.get('count')} times)" if (b.get("count") or 1) > 1 else "") + ":"]
+             + (f" ({seen} times)" if (seen := max(h.get("seen") or 1, b.get("count") or 1)) > 1
+                else "") + ":"]
     for key, label in (("title", "Title"), ("summary", "Summary"), ("error", "Error"),
                        ("version", "Version"), ("repo", "Repository")):
         value = h.get(key) if key == "title" else b.get(key)

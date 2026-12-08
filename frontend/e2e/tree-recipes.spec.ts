@@ -32,15 +32,17 @@ async function stub(page: Page, machines: unknown[] = [LAPTOP], jobs: unknown[] 
     queued.push(r.request().postDataJSON());
     await r.fulfill({ status: 201, json: job({ state: "queued" }) });
   });
+  const said: string[] = [];
   await page.route("**/v1/machine-jobs/*/continue", async (r) => {
     asked.push("continue");
+    said.push((r.request().postDataJSON() as { text: string }).text);
     await r.fulfill({ json: { job_id: "job-r1", continues: "now" } });
   });
   await page.route("**/v1/machine-jobs/*/cancel", async (r) => {
     asked.push("stop");
     await r.fulfill({ json: { job_id: "job-r1", state: "running", stops: "after the run in progress" } });
   });
-  return { queued, asked, state };
+  return { queued, asked, said, state };
 }
 
 test("the simple form: auto picks a recipe for the task and says why; Run makes the new folder asked for on a laptop that knows none",
@@ -154,14 +156,17 @@ test("a run that waits after its plan is continued — or stopped — from the c
   async ({ page }) => {
     const waiting = job({ progress: { done: 1, total: 3, tree_run: "tree-wait1234", waiting: "plan",
                                       plan: "1. make the folder\n2. add a login page" } });
-    const { asked, state } = await stub(page, [LAPTOP], [waiting]);
+    const { asked, said, state } = await stub(page, [LAPTOP], [waiting]);
     await goHash(page, "govern?build=1");
     const row = page.getByTestId("tree-job-job-r1");
     await expect(row.getByTestId("tree-job-recipe-job-r1")).toHaveText(
       "recipe: Claude builds, Codex reviews — it touches auth: a second agent family reviews it");
     await expect(page.getByTestId("tree-job-plan-job-r1")).toHaveText("1. make the folder\n2. add a login page");
+    // what to change in the plan goes with Continue
+    await page.getByTestId("tree-job-text-job-r1").fill("keep sessions in Redis");
     await page.getByTestId("tree-job-continue-job-r1").click();
     await expect.poll(() => asked).toEqual(["continue"]);
+    expect(said).toEqual(["keep sessions in Redis"]);
     await expect(page.getByTestId("tree-job-continue-job-r1")).toHaveText("continuing…");
     state.jobs = [job({ progress: { done: 2, total: 3, tree_run: "tree-wait1234" } })];
     await expect(page.getByTestId("tree-job-waiting-job-r1")).toHaveCount(0, { timeout: 15_000 });
@@ -180,6 +185,56 @@ test("a run that waits after its plan is continued — or stopped — from the c
     await expect(page.getByTestId("tree-run-job").getByTestId("tree-job-plan-job-r1")).toContainText("add a login page");
     await page.getByTestId("tree-job-stop-job-r1").click();
     await expect.poll(() => asked).toEqual(["continue", "stop"]);
+  });
+
+test("a step that asks its person: the tree needs you, the Inbox takes the answer and Continue sends it",
+  async ({ page }) => {
+    const progress = { done: 1, total: 3, tree_run: "tree-ask12345", waiting: "build", wait: "w2",
+                       question: "Keep sessions in Redis or in memory?" };
+    const { said, state } = await stub(page, [LAPTOP], [job({ progress })]);
+    const inboxTree = { job_id: "job-r1", tree_run: "tree-ask12345", task: "Create an auth app in a folder",
+                        node: "build", wait: "w2", waits: "question", question: progress.question, ts: NOW };
+    const inbox = { trees: [inboxTree] as unknown[] };
+    await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+      trees: inbox.trees, asks: [], held_messages: [], pair_requests: [], incidents: { new: 0, items: [] },
+      observed: [], operator_keys: [], suggestions: [], handoffs: [],
+      nodes: inbox.trees.length ? { "tree-ask12345": 1 } : {}, total: inbox.trees.length } }));
+    await page.route("**/v1/trees/tree-ask12345", (r) => r.fulfill({ json: {
+      tree_run: "tree-ask12345", status: "paused", updated_ts: NOW, task: "Create an auth app in a folder",
+      stages: [["plan"], ["build"]],
+      nodes: { plan: { agent: "claude-code", model: "", count: 1, access: "read", out: "plan", after: [],
+                       told: "keep it small", runs: [{ index: 0, node_id: "node_p0", status: "ok" }] },
+               build: { agent: "claude-code", model: "", count: 1, access: "write", out: "text", after: ["plan"],
+                        runs: [{ index: 0, node_id: "node_b0", status: "needs_you", question: progress.question,
+                                 reason: "asks you: Keep sessions in Redis or in memory?" }] } },
+      items: [], flow: {}, excised: [] } }));
+    await page.route("**/v1/trees/tree-ask12345/runs/node_b0/steps", (r) => r.fulfill({ json: {
+      node_id: "node_b0", steps: [{ id: 1, ts: NOW, kind: "said", role: "developer", text: "Build the login page" }] } }));
+
+    // the tree's page: it needs you, the step says what it asks
+    await goHash(page, "govern/tree/tree-ask12345");
+    await expect(page.getByTestId("tree-status")).toHaveText("● needs you");
+    await expect(page.getByTestId("tree-run-question-build-0")).toHaveText("asks you: Keep sessions in Redis or in memory?");
+    await expect(page.getByTestId("tree-node-told-plan")).toContainText("keep it small");
+    // the step's run, read-only, with its question
+    await page.getByTestId("tree-run-build-0").click();
+    await expect(page.getByTestId("tree-step-prompt")).toHaveText("Build the login page");
+    await expect(page.getByTestId("tree-step-asked")).toContainText(progress.question);
+    await expect(page.getByTestId("tree-step-chat").locator("textarea")).toHaveCount(0);
+
+    // the Inbox: the question, the answer, Continue
+    await goHash(page, "inbox");
+    const card = page.getByTestId("inbox-tree-job-r1");
+    await expect(card.getByTestId("tree-job-question-job-r1")).toHaveText(progress.question);
+    const go = card.getByTestId("tree-job-continue-job-r1");
+    await expect(go).toBeDisabled();
+    await card.getByTestId("tree-job-text-job-r1").fill("Redis");
+    await go.click();
+    await expect.poll(() => said).toEqual(["Redis"]);
+    inbox.trees = [];
+    state.jobs = [job({ progress: { done: 2, total: 3, tree_run: "tree-ask12345" } })];
+    await page.reload();
+    await expect(page.getByTestId("inbox-tree-job-r1")).toHaveCount(0);
   });
 
 test("a node its agent could not run is said on the run: codex out of quota, reviewed by Claude", async ({ page }) => {

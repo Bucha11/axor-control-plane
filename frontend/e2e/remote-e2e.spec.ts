@@ -1019,6 +1019,34 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect.poll(atBottom).toBe(true);
   });
 
+  test("a message the laptop does not take is said so: silent after 20 s, offline when the plane says so", async ({ page }) => {
+    await page.clock.install();
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "on it")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["on it"]);
+
+    await page.getByTestId("session-input").fill("again");
+    await page.getByTestId("session-send").click();
+    const state = page.getByTestId("event-pending-state");
+    await expect(state).toHaveText("sending…");
+    await page.clock.fastForward(25_000);
+    await expect(state).toContainText("the laptop has not answered for");
+    await expect(state).toContainText("it may be off the network");
+
+    // the plane says the laptop went offline: the note says so
+    plane.host.online = false;
+    await page.clock.fastForward(60_000);
+    await expect(state).toHaveText("the laptop is offline — it gets this once it is back");
+  });
+
   test("a message sent shows at once, is said sent on the laptop's result, and the transcript's own replaces it", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

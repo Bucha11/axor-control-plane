@@ -64,11 +64,27 @@ test.describe("agent trees", () => {
     const self = nodes.find((n: { node_id: string }) => n.node_id === tree);
     expect(self.desired.state.pending_excision.target_refs).toEqual(["read#0/f1"]);
 
-    // a run links to its own agent on the plane
+    // a run opens as a read-only chat of what it did,
     // named by its node ("read 1 of 2"), not the kernel's id
+    const said = [["intent", { role: "developer", text: "Read the auth module" }],
+                  ["tool_call", { tool: "Read", args: { file_path: "src/auth.py" } }],
+                  ["claim", { text: "login compares with ==", structured: false }]] as const;
+    expect((await request.post(`${BACKEND}/v1/plane/node_read0/telemetry`, { data: {
+      run_id: "node_read0-r1", events: said.map(([kind, payload], k) => ({
+        schema_version: "1.0", seq: k, node_id: "node_read0", kind, ts: new Date(Date.now() + k).toISOString(),
+        causal_root: null, gate: null, verdict: kind === "tool_call" ? "pass" : null, payload })) } })).status())
+      .toBeLessThan(300);
     await expect(page.getByTestId("tree-run-read-0")).toHaveText("read 1 of 2 →");
     await page.getByTestId("tree-run-read-0").click();
-    await expect(page).toHaveURL(/#\/govern\/node_read0/);
+    await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}/node_read0$`));
+    const chat = page.getByTestId("tree-step-chat");
+    await expect(chat.getByTestId("tree-step-prompt")).toHaveText("Read the auth module");
+    await expect(chat.getByTestId("tree-step-tool")).toContainText("read src/auth.py");
+    await expect(chat.getByTestId("tree-step-said")).toHaveText("login compares with ==");
+    // read-only: nothing to type into
+    await expect(chat.locator("textarea, input")).toHaveCount(0);
+    await page.getByTestId("tree-step-back").click();
+    await expect(page.getByTestId("tree-node-read")).toBeVisible();
   });
 
   test("among the agents a running tree is open by stage, its agents named by their node", async ({ page, request }) => {

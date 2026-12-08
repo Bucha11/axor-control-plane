@@ -14,8 +14,9 @@ import { useEffect, useRef } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
+import { TreeWait } from "../components/TreeBuilder";
 import { usePrompt, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
@@ -86,10 +87,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const observed = d?.observed ?? [];
   const suggested = d?.suggestions ?? [];
   const handoffs = d?.handoffs ?? [];
+  const trees = d?.trees ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
-  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length && !suggested.length && !handoffs.length;
+  const empty = !waiting.length && !asks.length && !held.length && !pairs.length && !incidents.new && !incidents.items.length && !keys.length && !suggested.length && !handoffs.length && !trees.length;
   const loading = inbox.isPending && !waiting.length;
 
   return (
@@ -133,6 +135,15 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={section}>SESSIONS WAITING FOR YOU <Count n={waiting.length} color={C.red} /></div>
           <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-sessions">
             {waiting.map((w) => <WaitingRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
+          </div>
+        </>
+      )}
+
+      {trees.length > 0 && (
+        <>
+          <div style={section}>AGENT TREES WAITING FOR YOU <Count n={trees.length} color={C.red} /></div>
+          <div className="flex flex-col" style={{ gap: 6 }} data-testid="inbox-trees">
+            {trees.map((t) => <TreeRow key={`${t.job_id}/${t.wait}`} t={t} />)}
           </div>
         </>
       )}
@@ -316,6 +327,25 @@ const HANDOFF_WAITS: Record<InboxHandoff["waits"], string> = {
 };
 
 /** A production agent's handoff waiting on a person: opens its thread. */
+/** A tree waiting for its owner: after its plan, or on a step's question —
+ *  answered here, the tree goes on. */
+function TreeRow({ t }: { t: InboxTree }) {
+  return (
+    <div data-testid={`inbox-tree-${t.job_id}`} style={{ ...card, borderLeft: `3px solid ${C.amber}` }}>
+      <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, overflowWrap: "anywhere" }}>
+        <span style={{ color: C.text, flex: 1, minWidth: 0 }}>{t.task}</span>
+        <span style={{ color: C.dim, whiteSpace: "nowrap" }}>{when(t.ts)}</span>
+        {t.tree_run && (
+          <button data-testid="inbox-tree-open" onClick={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11,
+              color: C.steel, whiteSpace: "nowrap" }}>the tree →</button>
+        )}
+      </div>
+      <TreeWait jobId={t.job_id} node={t.node} question={t.question} plan={t.plan} stopping={false} />
+    </div>
+  );
+}
+
 function HandoffRow({ x }: { x: InboxHandoff }) {
   const { name } = useNodeNames();
   return (

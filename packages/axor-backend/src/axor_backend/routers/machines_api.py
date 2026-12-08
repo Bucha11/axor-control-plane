@@ -57,7 +57,11 @@ which alone knows a new folder's path.
 A tree queued from a recipe (routers/recipes_api) says which (`recipe`), may
 give a node a fallback agent, and may wait for its owner after its plan
 (`pause_after`; the console's continue is `POST /v1/machine-jobs/{job}/continue`,
-which the laptop hears on its next progress report).
+which the laptop hears on its next progress report). A step that asks its
+person a question waits the same way (`question` in the progress); continue
+carries their words (`text`): the answer to the question — required — or
+what to change in the plan. Each wait has an id of its own (`wait`): a go is
+heard for that wait alone, never for the next.
 
 A team runner (routers/runners_api) is a machine whose key an admin minted for
 the team, not for a person: its owner is the team (`team_owner()`), so no
@@ -147,6 +151,9 @@ def new_folder_name(folder: Any) -> str:  # noqa: ANN401 - request JSON
 # a progress report's words for the console: a tree waiting after its plan,
 # and lines about the run (a node taken over by its fallback)
 MAX_PLAN = 4000
+# the person's words with continue: an answer to a step's question, or what
+# to change in the plan
+MAX_ANSWER = 4000
 MAX_NOTES = 10
 MAX_NOTE = 300
 
@@ -682,7 +689,13 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
             if k in report and (k != "tree_run" or _ID.match(str(report[k])))}
     if isinstance(report.get("waiting"), str) and _NODE_NAME.match(report["waiting"]):
         kept["waiting"] = report["waiting"]
-        kept["plan"] = str(report.get("plan") or "")[:MAX_PLAN]
+        if isinstance(report.get("wait"), str) and _ID.match(report["wait"]):
+            kept["wait"] = report["wait"]
+        if report.get("question"):
+            # a step asks its person: the question, not a plan
+            kept["question"] = str(report["question"])[:MAX_PLAN]
+        else:
+            kept["plan"] = str(report.get("plan") or "")[:MAX_PLAN]
     if isinstance(report.get("notes"), list):
         kept["notes"] = [str(n)[:MAX_NOTE] for n in report["notes"][-MAX_NOTES:]]
     ok = await store.report_machine_job(
@@ -693,13 +706,18 @@ async def progress(machine_id: str, job_id: str, body: dict, request: Request) -
     job = await store.get_machine_job(job_id)
     answer = {"cancel_requested": bool(job and job["cancel_requested"])}
     if "waiting" in kept:
-        answer["continue_requested"] = bool(await store.get_setting(_go_key(job_id)))
+        go = await store.get_setting(_go_key(job_id))
+        heard = isinstance(go, dict) and go.get("wait") == kept.get("wait", "")
+        answer["continue_requested"] = heard
+        if heard and go.get("text"):
+            answer["answer"] = go["text"]
     return answer
 
 
 def _go_key(job_id: str) -> str:
-    """Where the owner's "continue" for a tree waiting after its plan is kept
-    (the settings KV, one entry per job: written by the console, read by the
+    """Where the owner's "continue" for a tree waiting — after its plan, or on
+    a step's question — is kept, with the wait it answers and their words (the
+    settings KV, one entry per job: written by the console, read by the
     laptop's progress — never lost to a progress report written over it)."""
     return f"job-go:{job_id}"
 
@@ -926,9 +944,11 @@ async def get_job(job_id: str, request: Request) -> dict:
 
 
 @router.post("/v1/machine-jobs/{job_id}/continue")
-async def continue_job(job_id: str, request: Request) -> dict:
+async def continue_job(job_id: str, request: Request, body: dict | None = None) -> dict:
     """The owner's go for a tree waiting after its plan ("ask me after the
-    plan"): the laptop hears it on its next progress report. Stop is cancel."""
+    plan") — with what to change in it, if anything — or on a step's
+    question, with their answer (`text`): the laptop hears it on its next
+    progress report. Stop is cancel."""
     store = request.app.state.store
     job = await store.get_machine_job(job_id)
     if job is None:
@@ -937,7 +957,14 @@ async def continue_job(job_id: str, request: Request) -> dict:
         raise HTTPException(403, "only the job's owner continues it")
     if job["state"] != "running" or not job["progress"].get("waiting"):
         raise HTTPException(409, "this job is not waiting for you")
-    await store.set_setting(_go_key(job_id), True)
+    text = (body or {}).get("text") or ""
+    if not isinstance(text, str) or len(text) > MAX_ANSWER:
+        raise HTTPException(400, f"text is what you say to the tree: at most {MAX_ANSWER} "
+                                 "characters")
+    if job["progress"].get("question") and not text.strip():
+        raise HTTPException(400, "the step asked you a question: answer it to continue")
+    await store.set_setting(_go_key(job_id), {"wait": job["progress"].get("wait", ""),
+                                              "text": text.strip()})
     return {"job_id": job_id, "continues": "now"}
 
 

@@ -241,6 +241,51 @@ async def test_the_laptop_hears_continue_after_the_plan_and_stop_is_cancel(
     assert answer == {"cancel_requested": False}
 
 
+async def test_a_step_that_asks_waits_in_the_inbox_and_continue_carries_the_answer(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A step's question: the tree waits for its owner, in their Inbox; continue
+    needs an answer and carries it to the laptop — for that wait alone. At the
+    plan, what to change rides along with continue the same way."""
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    nodes = _recipe("plan-build-review")["nodes"]
+    job = (await _queue(client, me, {"task": "add login", "nodes": nodes, "pause_after": "plan",
+                                     "repo": REPOS[0]["path"]})).json()
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    go = f"/v1/machine-jobs/{job['job_id']}/continue"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+
+    # after the plan: in the inbox with the plan; continue with what to change
+    asked = {"done": 1, "total": 3, "tree_run": "tree-ask12345", "waiting": "plan",
+             "wait": "w1", "plan": "1. a form"}
+    await client.post(f"{base}/progress", headers=key, json={"progress": asked})
+    inbox = (await client.get("/v1/inbox", headers=me)).json()
+    [tree] = inbox["trees"]
+    assert tree["waits"] == "plan" and tree["plan"] == "1. a form" and tree["task"] == "add login"
+    assert inbox["nodes"]["tree-ask12345"] == 1
+    assert (await client.post(go, headers=me, json={"text": "use sessions"})).status_code == 200
+    answer = (await client.post(f"{base}/progress", headers=key, json={"progress": asked})).json()
+    assert answer == {"cancel_requested": False, "continue_requested": True,
+                      "answer": "use sessions"}
+
+    # a step asks: its question, not a plan; the old go is not heard for it
+    asked = {**asked, "done": 2, "waiting": "build", "wait": "w2", "question": "Redis or memory?"}
+    answer = (await client.post(f"{base}/progress", headers=key, json={"progress": asked})).json()
+    assert answer == {"cancel_requested": False, "continue_requested": False}
+    [tree] = (await client.get("/v1/inbox", headers=me)).json()["trees"]
+    assert tree["waits"] == "question" and tree["question"] == "Redis or memory?"
+    assert "plan" not in tree and tree["wait"] == "w2"
+    # continue without an answer is refused; with one, heard
+    assert (await client.post(go, headers=me, json={})).status_code == 400
+    assert (await client.post(go, headers=me, json={"text": "x" * 4001})).status_code == 400
+    assert (await client.post(go, headers=me, json={"text": " Redis "})).status_code == 200
+    answer = (await client.post(f"{base}/progress", headers=key, json={"progress": asked})).json()
+    assert answer["continue_requested"] is True and answer["answer"] == "Redis"
+    # running on: nothing waits in the inbox
+    await client.post(f"{base}/progress", headers=key, json={"progress": {"done": 2, "total": 3}})
+    assert (await client.get("/v1/inbox", headers=me)).json()["trees"] == []
+
+
 @pytest.mark.parametrize("extra,why", [
     ({"new_folder": "../etc"}, "new_folder is a folder's name"),
     ({"new_folder": "a/b"}, "new_folder is a folder's name"),
