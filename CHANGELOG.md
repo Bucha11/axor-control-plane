@@ -7,12 +7,19 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Changed
+
+- **Agents: a subagent is a row only while it needs you.** A coding session's subagent is listed under its session while it waits on the person (an ask, a permission, a held call) or has an open refusal or flag of its own (said on its row); a finished one is no row at all — no "N subagents" fold full of "finished 20:47". The session's agent page says how many subagents it started, as plain text.
+- **Agents: a coding session's row opens its chat** when this browser has the session (sealed or not); its red flag chips still open the details, and a session with no chat here, a tree run or a production agent keeps its agent page.
+
 ### Added
 
 - **A tree step opens as a read-only chat.** On a tree run's page each run of a step (and each earlier run of a step that asked you) opens at `#/govern/tree/<tree>/<run>`: what it was asked, what it said on the way, its tool calls and its answer, shown like a session's chat, with no box to type into. `GET /v1/trees/{tree_run}/runs/{node_id}/steps` reads them, for a run of that tree only.
 - **A step that asks its person: the tree needs you.** A tree step can ask the person who started the tree a question (axor-wrap's `ask` tool); the tree waits. Its page says "needs you" and what the step asks, and it is in the Inbox under "Agent trees waiting for you" with an answer field and Continue (Continue waits for an answer). The answer goes back to the laptop, and the step runs again with it. The Inbox counts it, and Agents marks the tree's row. Needs axor-wrap with tree-step questions.
 - **What to change, at the plan pause.** A tree that waits after its plan ("ask me after the plan") takes an optional "What to change" with Continue, on the tree's page and in the Inbox: the build steps get it with the plan, and the plan's node shows it.
 - `POST /v1/machine-jobs/{job}/continue` takes `{"text": …}`: the answer to a step's question (required) or what to change in the plan (at most 4000 characters). Each wait has its own id (`wait`), so a continue counts only for the wait it was given for.
+- **A session's "⋯", beside Pause.** On a session that reports as an agent node: Stop (the agent page's stop, asked first), a calls limit chosen from "20 / 100 / 500 more calls" (the agent page's budget cap; only lower while it runs) or removed, and "What it did →", the node's agent page with its commands, refusals and replay. Stop and the limit need what the agent page needs (`operate`, and `stop_others` for a teammate's session); a viewer gets only "What it did".
+
 ## 0.7.36 — 2026-12-08
 
 ### Added

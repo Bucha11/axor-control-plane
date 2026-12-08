@@ -51,7 +51,7 @@ test("a session reads as what it was asked first", async ({ page, request }) => 
   await expect(page.getByTestId(`agent-row-${node}`)).toContainText("add a 10% discount over $100");
 });
 
-test("a subagent is a branch under its session, and its panel leads back to it", async ({ page, request }) => {
+test("a finished subagent is no row, its session's panel counts it, and its panel leads back to it", async ({ page, request }) => {
   const tag = Date.now().toString(36).slice(-6);
   const dev = `dev-sub-${tag}`;
   await anotherPerson(request, tag);
@@ -77,13 +77,13 @@ test("a subagent is a branch under its session, and its panel leads back to it",
   await page.getByTestId(`developer-toggle-${dev}`).click();
   await expect(row).toContainText("1 session");
   await expect(page.getByTestId(`agent-row-${sub}`)).toHaveCount(0);
-  // folded under its session until opened
+  // nothing to ask, no flag: no row under its session either
   await expect(page.getByTestId(`subagent-row-${sub}`)).toHaveCount(0);
-  await page.getByTestId(`subagents-toggle-${parent}`).click();
-  const branch = page.getByTestId(`subagent-row-${sub}`);
-  await expect(branch).toContainText("Explore: find every login handler");
-  await expect(branch).toContainText("subagent");
-  await branch.click();
+  await expect(page.getByTestId(`subagents-toggle-${parent}`)).toHaveCount(0);
+  await page.getByTestId(`agent-row-${parent}`).click();
+  await expect(page.getByTestId("agent-panel-subagents")).toHaveText("1 subagent");
+  await goHash(page, `govern/${sub}`);
+  await expect(page.getByTestId("agent-panel-name")).toHaveText("“Explore: find every login handler”");
   await expect(page.getByTestId("agent-panel-parent")).toContainText("subagent of “add login rate limiting”");
   await page.getByTestId("agent-panel-parent").getByText(/add login rate limiting/).click();
   await expect(page.getByTestId("agent-panel-name")).toHaveText("“add login rate limiting”");

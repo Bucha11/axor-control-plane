@@ -172,15 +172,15 @@ test.describe("Agents on a 390px phone", () => {
     await expect(panel.getByTestId("say-to-agent")).toBeVisible();
   });
 
-  test("a session's subagents are folded under it, and the panel names the session in words", async ({ page }) => {
+  test("a session's quiet subagent is no row, its count is on the session's panel, and its panel names the session in words", async ({ page }) => {
     await plane(page);
     await goHash(page, "govern");
     await expect(page.getByTestId(`agent-row-${SUB}`)).toHaveCount(0);
     await expect(page.getByTestId(`subagent-row-${SUB}`)).toHaveCount(0);
-    const fold = page.getByTestId(`subagents-toggle-${NEEDS}`);
-    await expect(fold).toHaveText("▸ 1 subagent");
-    await fold.click();
-    await page.getByTestId(`subagent-row-${SUB}`).click();
+    await expect(page.getByTestId(`subagents-toggle-${NEEDS}`)).toHaveCount(0);
+    await goHash(page, `govern/${NEEDS}`);
+    await expect(page.getByTestId("agent-panel-subagents")).toHaveText("1 subagent");
+    await goHash(page, `govern/${SUB}`);
     await expect(page.getByTestId("agent-panel-parent")).toHaveText("subagent of “fix the login redirect” →");
     await expect(page.getByTestId("agent-panel")).not.toContainText(`${SUB} `);
   });

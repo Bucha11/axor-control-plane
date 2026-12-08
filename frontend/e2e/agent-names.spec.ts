@@ -3,8 +3,7 @@
 // own, every row said "idle · last active 3s ago" (a heartbeat) and "last 24h:
 // 0 runs · 0 calls", and one "quiet · last heartbeat 28m ago". Now a session
 // reads as what it works on, with agent · machine · folder under it, grouped
-// by machine, its subagents under it, the old ones folded, and a tap opens it
-// in Sessions.
+// by machine, the old ones folded, and a tap opens it in Sessions.
 import { expect, test, type Page } from "@playwright/test";
 import { goHash } from "./helpers";
 
@@ -61,7 +60,7 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
   test.describe(`Agents in words — ${label}`, () => {
     test.use({ viewport });
 
-    test("sessions read as their work, by machine; subagents under their session; old ones folded", async ({ page }) => {
+    test("sessions read as their work, by machine; finished subagents are no rows; old ones folded", async ({ page }) => {
       await plane(page);
       await goHash(page, "govern");
       const list = page.locator('[data-tour="spawn"]');
@@ -92,12 +91,9 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await older.click();
       await expect(page.getByTestId(`agent-name-${OLD}`)).toHaveText("acme/web");
       await expect(page.getByTestId(`row-state-${OLD}`)).toHaveText(/^last active \d\d:\d\d$/);
-      const subs = page.getByTestId(`subagents-toggle-${OLD}`);
-      await expect(subs).toHaveText("▸ 2 subagents");
-      await subs.click();
-      await expect(page.getByTestId(`subagent-row-${SUBS[0]}`)).toContainText("subagent");
-      await expect(page.getByTestId(`subagent-row-${SUBS[1]}`)).toContainText("Explore subagent");
-      await expect(page.getByTestId(`subagent-row-${SUBS[1]}`)).toContainText(/finished \d\d:\d\d/);
+      // finished subagents, nothing to ask and no flag: no rows under it either
+      await expect(page.getByTestId(`subagents-toggle-${OLD}`)).toHaveCount(0);
+      for (const s of SUBS) await expect(page.getByTestId(`subagent-row-${s}`)).toHaveCount(0);
       const text = await list.innerText();
       for (const raw of RAW) expect(text).not.toContain(raw);
     });

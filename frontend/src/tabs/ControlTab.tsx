@@ -1095,26 +1095,22 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           // group per machine (or person) of coding sessions, likewise
           const out: React.ReactNode[] = [];
           const done = new Set<string>();
-          // a session's row, and under it each subagent it started — folded
-          // under a "N subagents" line until opened
+          // a session's row, and under it only the subagents that need the
+          // person or carry a flag of their own — the rest are no rows at all
           const withSubs = (m: NodeInfo, first: boolean) => {
-            const subs = subsOf.get(m.node_id) ?? [];
+            const subs = (subsOf.get(m.node_id) ?? []).filter((x) => statuses.get(x.node_id)!.includes("needs_you")
+              || lookOf.has(x.node_id));
             return [
               <FleetRowView key={m.node_id} n={m} row={fleetRows.get(m.node_id)} locked={lockedOf(m.node_id)}
                 look={lookOf.get(m.node_id)} label={labelOf.get(m.node_id)} state={stateOf.get(m.node_id)}
                 st={statuses.get(m.node_id)!} first={first} selected={sel === m.node_id}
                 onPick={() => open(m.node_id)} />,
-              ...(subs.length ? [
-                <SubagentFold key={`subs:${m.node_id}`} session={m.node_id} count={subs.length}
-                  holdsSel={subs.some((x) => x.node_id === sel)}>
-                  {subs.map((x) => (
-                    <SubagentRowView key={x.node_id} n={x} row={fleetRows.get(x.node_id)} locked={lockedOf(x.node_id)}
-                      label={labelOf.get(x.node_id)!} state={stateOf.get(x.node_id)}
-                      st={statuses.get(x.node_id)!} selected={sel === x.node_id}
-                      onPick={() => pick(x.node_id)} />
-                  ))}
-                </SubagentFold>,
-              ] : []),
+              ...subs.map((x) => (
+                <SubagentRowView key={x.node_id} n={x} row={fleetRows.get(x.node_id)} locked={lockedOf(x.node_id)}
+                  label={labelOf.get(x.node_id)!} state={stateOf.get(x.node_id)} look={lookOf.get(x.node_id)}
+                  st={statuses.get(x.node_id)!} selected={sel === x.node_id}
+                  onPick={() => pick(x.node_id)} />
+              )),
             ];
           };
           // live first: a tree at work, then the sessions that ask, work, are
@@ -1273,6 +1269,12 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
               {labelOf.get(node.node_id)!.coding && (
                 <span data-testid="agent-panel-where" style={{ display: "block", fontSize: 11, color: C.dim }}>
                   {detailWords(labelOf.get(node.node_id)!)}
+                </span>
+              )}
+              {/* its subagents are no rows of the list: their count, said here */}
+              {(subsOf.get(node.node_id)?.length ?? 0) > 0 && (
+                <span data-testid="agent-panel-subagents" style={{ display: "block", fontSize: 11, color: C.dim }}>
+                  {subsOf.get(node.node_id)!.length} subagent{subsOf.get(node.node_id)!.length === 1 ? "" : "s"}
                 </span>
               )}
             </span>
@@ -2615,27 +2617,9 @@ function OlderFold({ group, count, first, holdsSel, children }: {
   );
 }
 
-/** A session's subagents, folded under it to one line (remembered on this device). */
-function SubagentFold({ session, count, holdsSel, children }: {
-  session: string; count: number; holdsSel: boolean; children: React.ReactNode;
-}) {
-  const [stored, setOpen] = useFold(`subs:${session}`, false);
-  const open = stored || holdsSel;
-  return (
-    <div data-testid={`subagents-${session}`} style={{ paddingBottom: 8 }}>
-      <button data-testid={`subagents-toggle-${session}`} aria-expanded={open} onClick={() => setOpen(!open)}
-        style={{ background: "none", border: "none", padding: "0 16px 0 34px", cursor: "pointer", fontFamily: MONO,
-                 fontSize: 10.5, color: C.steel }}>
-        {open ? "▾" : "▸"} {count} subagent{count === 1 ? "" : "s"}
-      </button>
-      {open && children}
-    </div>
-  );
-}
-
-function SubagentRowView({ n, row, st, selected, onPick, locked, label, state }: {
+function SubagentRowView({ n, row, st, selected, onPick, locked, label, state, look }: {
   n: NodeInfo; row?: FleetRow; st: Status[]; selected: boolean; onPick: () => void;
-  locked?: LockReason[]; label: NodeLabel; state?: SessionState;
+  locked?: LockReason[]; label: NodeLabel; state?: SessionState; look?: { label: string; more: number };
 }) {
   const p = primary(st);
   // a stop or a pause is what it is now, whatever it was doing a moment ago
@@ -2660,6 +2644,7 @@ function SubagentRowView({ n, row, st, selected, onPick, locked, label, state }:
           {row!.calls} call{row!.calls === 1 ? "" : "s"}
         </span>}
         {row && row.denied > 0 && <span style={{ color: C.red, fontSize: 10.5 }}>{row.denied} refused</span>}
+        {look && <span style={{ color: C.red, fontSize: 10.5 }}>{look.label}{look.more ? ` · ${look.more} more` : ""}</span>}
       </>)}
     </div>
   );
@@ -3103,7 +3088,7 @@ function subtreeOf(rootId: string, all: NodeInfo[]): string[] {
 
 // A stop is final for the agent's running process: say so before it happens.
 // A cascade says how far it reaches: the agents under it the plane knows of.
-function confirmStop(nodeId: string, cascade: boolean, under: string[] = []): Promise<boolean> {
+export function confirmStop(nodeId: string, cascade: boolean, under: string[] = []): Promise<boolean> {
   const n = under.length;
   const reach = !cascade ? ""
     : n === 0 ? "This stops 1 agent here: the plane knows of no agent it started (the stop is passed on to any it did).\n\n"
