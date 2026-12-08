@@ -18,6 +18,7 @@ import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useInbox } from "../needsYou";
 import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
+import { useNodeNames } from "../useNodeName";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
@@ -64,6 +65,7 @@ export default function AllowAsk({ id }: { id: number }) {
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
   const inbox = useInbox(false);
+  const { name, describe } = useNodeNames();
   // after the answer: the next ask that waits, else back to the Inbox
   const next = (inbox.data?.asks ?? []).find((x) => x.id !== id);
   const done = (words: string, final = false) => {
@@ -126,7 +128,10 @@ export default function AllowAsk({ id }: { id: number }) {
     if (words) answer.mutate({ a, kind, words });
   };
 
-  const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "The agent");
+  // the profile's agent, else the one the node's id names, else "The agent"
+  const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || describe(a.node_id).agent || "The agent");
+  // the plane says where by the node's id when it knows nothing better: said in words here
+  const where = a.where === a.node_id ? name(a.node_id, a.title) : a.where;
   return (
     <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }}>
       {open_ && (
@@ -139,7 +144,7 @@ export default function AllowAsk({ id }: { id: number }) {
         {open_ ? `${agent} asks to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
       </h1>
       <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 6, overflowWrap: "anywhere" }}>
-        {agent} · {a.where}
+        {agent} · {where}
         {a.ts ? ` · ${clock(a.ts)}` : ""}
         {a.runner && (
           <div data-testid="ask-runner">team runner {a.runner}{a.asked_for ? ` · a job for ${a.asked_for}` : ""}</div>

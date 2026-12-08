@@ -387,9 +387,10 @@ function WaitingRow({ w }: { w: WaitingSession }) {
 }
 
 function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
-  const { name } = useNodeNames();
+  const { name, describe } = useNodeNames();
   const qc = useQueryClient();
-  const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "the agent");
+  // the profile's agent, else the one the node's id names, else "the agent"
+  const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || describe(a.node_id).agent || "the agent");
   // Refuse from the list: the same answer the ask's page sends, with no words
   const refuse = useMutation({
     mutationFn: async () => {

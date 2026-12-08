@@ -153,7 +153,7 @@ export function PairScanButton({ testId = "pair-scan" }: { testId?: string }) {
       {/* no camera (or none allowed): the code the laptop shows under its QR */}
       <button data-testid={`${testId}-type`} onClick={() => navigate("sessions/pair-code")}
         style={{ background: "none", border: "none", padding: "0 0 0 10px", cursor: "pointer", color: C.steel,
-          fontFamily: MONO, fontSize: 13, textDecoration: "underline" }}>
+          fontFamily: SANS, fontSize: 14, textDecoration: "none" }}>
         Type a code instead
       </button>
       {stream && <Scanner stream={stream} onClose={close} onFound={found} />}
