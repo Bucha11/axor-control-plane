@@ -706,6 +706,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "tree_run", spec }),
       }).then((r) => j<MachineJob>(r)),
+    queueRecipeDraft: (machineId: string, text: string, agent: string) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "recipe_draft", spec: { text, agent } }),
+      }).then((r) => j<MachineJob>(r)),
     treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
     pickTreeRecipe: (task: string) =>
       af("/v1/tree-recipes/pick", {

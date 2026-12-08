@@ -96,7 +96,8 @@ MAX_TRIALS = 50
 MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
-KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share")
+KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
+         "recipe_draft")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -105,7 +106,7 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
-              "skill_share": "skill sharing"}
+              "skill_share": "skill sharing", "recipe_draft": "recipes from words"}
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -533,11 +534,20 @@ def _skill_job_spec(kind: str, spec: Any, machine: dict[str, Any]) -> dict[str, 
     return out
 
 
+def _recipe_draft_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
+    """A tree recipe described in words, for the laptop's agent to draft
+    (routers/recipes_api): the words and which agent drafts it. No folder: it
+    runs in an empty one, read-only."""
+    spec = _keys(spec, {"text", "agent"}, "a recipe draft takes text and agent")
+    return {"text": _text(spec.get("text"), "text"), "agent": _agent(spec)}
+
+
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
     """What a finished skill job found, kept as the laptop sent it for the
     page to show: a check's report; a try's {node_id, returncode, answer,
     report, check}; a share's {name, version, live_version, check}; a tree's
-    {branch, base, head, stat, diff, attempts, notes}."""
+    {branch, base, head, stat, diff, attempts, notes}; a recipe draft's
+    {name, about, nodes, agent}."""
     if not isinstance(value, dict):
         raise HTTPException(400, "result must be an object")
     if len(json.dumps(value)) > MAX_RESULT:
@@ -859,6 +869,8 @@ async def queue_job(body: dict, request: Request) -> dict:
             spec["recipe"] = await recipe_label(request, recipe, spec["nodes"], spec["task"])
     elif kind == "setup_health":
         spec = _setup_health_spec(raw, machine)
+    elif kind == "recipe_draft":
+        spec = _recipe_draft_spec(raw)
     else:
         spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)

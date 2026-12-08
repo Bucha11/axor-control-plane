@@ -1178,6 +1178,8 @@ export interface TreeRecipe {
   builtin: boolean; mixed: boolean; by?: string;
 }
 export interface TreeRecipes { recipes: TreeRecipe[]; default: string; mixed_ok: boolean }
+/** a recipe_draft job's result: a recipe the laptop's agent drafted from words */
+export interface RecipeDraft { name: string; about: string; nodes: Record<string, TreeNodeSpec>; agent: string }
 
 /** a context health check: in one of the machine's repositories (none: its worker's own) */
 export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }
