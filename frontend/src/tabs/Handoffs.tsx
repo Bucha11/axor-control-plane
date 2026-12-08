@@ -11,7 +11,7 @@ import { api } from "../api";
 import type { Handoff, HandoffDetail, HandoffMessage, HandoffStatus } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { useNodeNames } from "../useNodeName";
 
 const card: React.CSSProperties = {
@@ -213,7 +213,7 @@ function One({ id }: { id: string }) {
 }
 
 const STEP_WORDS: Record<string, string> = {
-  open: "Reported", fixing: "Fixing", fix_proposed: "Fix ready", merged: "Merged", deployed: "Deployed", verified: "Confirmed",
+  open: "Reported", fixing: "Fixing", fix_proposed: "Fix ready", merged: "Merged", deployed: "Deployed", verified: "Fixed",
 };
 
 /** Where the handoff is, as a bar of its steps: done ones filled, the
@@ -256,7 +256,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
       <div style={{ ...card, marginTop: 14, borderLeft: `3px solid ${C.amber}` }} data-testid="handoff-decide">
         <div style={{ fontSize: 14.5 }}>Who fixes it?</div>
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
-          <button data-testid="handoff-take-runner" disabled={busy} style={btn({ color: C.green })}
+          <button data-testid="handoff-take-runner" disabled={busy} style={btnPrimary()}
             onClick={() => act.mutate({ what: "take", body: { fixer: "runner" } })}>
             fix on the team's runner
           </button>
@@ -287,7 +287,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
           {h.status === "fix_proposed" && (
             <button disabled={busy} style={btn()} onClick={() => act.mutate({ what: "status", body: { status: "merged", pr_url: pr } })}>merged</button>
           )}
-          <button data-testid="handoff-deployed" disabled={busy} style={btn({ color: C.green })}
+          <button data-testid="handoff-deployed" disabled={busy} style={btnPrimary()}
             onClick={() => act.mutate({ what: "status", body: { status: "deployed", pr_url: pr } })}>deployed</button>
         </div>
       </div>

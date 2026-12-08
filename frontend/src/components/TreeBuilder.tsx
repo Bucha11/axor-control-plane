@@ -358,7 +358,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         {[{ id: AUTO, name: "auto: pick for the task", about: "Axor picks a recipe that fits the task",
             nodes: null as TreeRecipe["nodes"] | null }, ...list].map((r) => {
           const on = r.id === recipeId;
-          const n = r.nodes ? Object.keys(r.nodes).length : 0;
+          const n = r.nodes ? Object.values(r.nodes).reduce((k, x) => k + Math.max(1, x.count ?? 1), 0) : 0;
           return (
             <button key={r.id} role="radio" aria-checked={on} aria-label={r.name} data-testid={`tree-recipe-${r.id}`}
               onClick={() => choose(r.id)} style={{
