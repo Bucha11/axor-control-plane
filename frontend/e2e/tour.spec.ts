@@ -1,7 +1,7 @@
 // The guided tour: one per kind of agent on Home, on that side's example data,
 // ending at its way in. Starting it never swaps Home for another page.
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 test.describe("tour", () => {
   test("once the workspace's own agents report, Home offers no example and the tour skips the example-only stop", async ({ page }) => {
@@ -124,6 +124,7 @@ test.describe("tour", () => {
     await page.getByRole("button", { name: "Take the tour" }).click();
     await expect(dialog.getByText("Your agents, live")).toBeVisible({ timeout: 15_000 });
     await expect(page).toHaveURL(/#\/govern$/);
+    await openSideMore(page);
     await page.getByRole("button", { name: "Policy", exact: true }).click();
     await expect(page).toHaveURL(/#\/policy$/);
     await expect(dialog).toHaveCount(0);

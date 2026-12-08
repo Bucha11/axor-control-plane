@@ -10,12 +10,13 @@ export function nextCommandVersion(node: Pick<NodeInfo, "desired">): number {
 }
 
 /** A coding agent (a Claude Code / Codex session, or a tree run's agent). A
- *  node that never said what it is counts by its id: a session's node id
+ *  live node that never said what it is counts by its id: a session's node id
  *  starts with its agent (`claude-code-`, `codex-`, `qwen-code-`). */
-export function isCodingNode(n: Pick<NodeInfo, "profile"> & { node_id?: string }): boolean {
+export function isCodingNode(n: Pick<NodeInfo, "profile"> & { node_id?: string; example?: boolean }): boolean {
   const kind = n.profile?.kind;
   if (kind) return kind === "coding" || kind === "tree";
-  return /^(claude-code|codex|qwen-code)-/.test(n.node_id ?? "");
+  // an example's steps say nothing of themselves and are told by their tree
+  return !n.example && /^(claude-code|codex|qwen-code)-/.test(n.node_id ?? "");
 }
 
 // ── desired-state commands ───────────────────────────────────────────────────

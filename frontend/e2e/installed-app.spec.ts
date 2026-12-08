@@ -2,7 +2,7 @@
 // not a browser tab. Standalone display is not something Playwright emulates,
 // so `navigator.standalone` is set the way iOS sets it.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 const SESSION = {
   access_token: "acc-token",
@@ -167,6 +167,7 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
   });
   await goHash(page, "inbox");
   const side = page.getByRole("complementary");
+  await openSideMore(page);
   await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");

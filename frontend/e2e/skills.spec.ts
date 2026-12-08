@@ -2,7 +2,7 @@
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerAsk, asFree, goHash, setConnection } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection, openSideMore } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -56,6 +56,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await journey(page, "production");
     await goHash(page, "govern");
     const side = page.getByTestId("sidebar");
+    await openSideMore(page);
     await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
   });
