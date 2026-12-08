@@ -18,7 +18,7 @@
 //
 // UI strings are Russian: this feature's audience reads Russian.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, Smartphone, X } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
@@ -1243,7 +1243,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       {/* header */}
       <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{sessionTitle(session)}</span>
+          <span data-testid="session-title" style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>
+            {sessionTitle(session)}</span>
+          {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
           <StatusBadge status={session.status} />
           {sessionPaused && <PausedBadge />}
           <SessionPauseButton session={session} />
@@ -1395,6 +1397,70 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   ) : view;
 }
 
+/** Rename a session (the laptop keeps the name in its record), or take an
+ *  ended one off the list (its agent's transcript stays on the laptop). */
+function SessionManage({ machineId, session, send }: { machineId: string; session: RemoteSession; send: SendFn }) {
+  const [editing, setEditing] = useState<string | null>(null);   // null: not renaming
+  const [asking, setAsking] = useState(false);                   // "delete?" asked
+  const [sent, setSent] = useState<{ kind: "rename" | "delete"; cmd: SentCommand } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => onRemoteFrame((machine, frame) => {
+    if (!sent || machine !== machineId || frame.type !== "result" || !answers(frame, sent.cmd)) return;
+    setSent(null);
+    if (!frame.ok) setProblem(frame.error || "the machine did not say why");
+    else if (sent.kind === "delete") navigate("sessions");
+    else setEditing(null);
+  }), [sent, machineId]);
+  const go = async (cmd: { type: "rename"; session: string; name: string } | { type: "delete"; session: string }) => {
+    setProblem(null);
+    const ok = await send(machineId, cmd);
+    if (ok) setSent({ kind: cmd.type, cmd: ok });
+  };
+  const icon: React.CSSProperties = { background: "none", border: "none", padding: 2, cursor: "pointer", color: C.dim,
+    display: "inline-flex" };
+  const said = problem && (
+    <span data-testid="session-manage-problem" role="alert"
+      style={{ fontFamily: MONO, fontSize: 11, color: C.red, flexBasis: "100%" }}>{problem}</span>);
+  if (editing !== null) {
+    return (
+      <form className="flex items-center gap-1.5 flex-wrap" style={{ flexBasis: "100%" }}
+        onSubmit={(e) => { e.preventDefault(); void go({ type: "rename", session: session.id, name: editing.trim() }); }}>
+        <input autoFocus value={editing} maxLength={80} onChange={(e) => setEditing(e.target.value)}
+          aria-label="session name" data-testid="session-rename-input" style={{ ...field, flex: "1 1 160px" }} />
+        <button type="submit" data-testid="session-rename-save" disabled={!!sent} style={btn({ padding: "4px 10px" })}>
+          {sent ? <Loader2 size={12} className="animate-spin" /> : "Save"}</button>
+        <button type="button" onClick={() => { setEditing(null); setProblem(null); }} style={btn({ padding: "4px 10px" })}>
+          Cancel</button>
+        {said}
+      </form>
+    );
+  }
+  return (
+    <>
+      <button aria-label="rename" title="Rename" data-testid="session-rename" style={icon}
+        onClick={() => { setAsking(false); setProblem(null); setEditing(sessionTitle(session)); }}>
+        <Pencil size={12} />
+      </button>
+      {session.status === "ended" && (asking ? (
+        <span className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+          delete from the list?
+          <button data-testid="session-delete-confirm" disabled={!!sent}
+            onClick={() => void go({ type: "delete", session: session.id })}
+            style={btn({ padding: "2px 8px", color: C.red, borderColor: C.red })}>
+            {sent ? <Loader2 size={11} className="animate-spin" /> : "Delete"}</button>
+          <button onClick={() => setAsking(false)} style={btn({ padding: "2px 8px" })}>Keep</button>
+        </span>
+      ) : (
+        <button aria-label="delete" title="Delete from the list" data-testid="session-delete" style={icon}
+          onClick={() => { setProblem(null); setAsking(true); }}>
+          <Trash2 size={12} />
+        </button>
+      ))}
+      {said}
+    </>
+  );
+}
+
 /** Resume: the laptop opens a new pane in the session's folder, with its
  *  account, and runs the agent's own resume — the same session id, so this
  *  screen turns live with its chat. Refused there while its agent still runs. */
@@ -1542,12 +1608,30 @@ function NewSession({ hosts, send, access }: {
   // said so, gone in seconds, while the form still said "sent")
   const [sent, setSent] = useState<{ machine: string; cmd: SentCommand } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  // the session the spawn makes: the first new row of the agent in the folder
+  // (a new folder: by its name) — opened as soon as the machine lists it
+  const [awaiting, setAwaiting] = useState<{ machine: string; known: Set<string>; agent: RemoteAgent;
+                                             folder: string | null; name: string | null } | null>(null);
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (frame.type === "result" && !frame.ok && sent && machine === sent.machine && answers(frame, sent.cmd)) {
       setRefused(frame.error || "the machine did not say why");
       setDone(false);
+      setAwaiting(null);
     }
   }), [sent]);
+  const started = awaiting && hosts.find((h) => h.machine_id === awaiting.machine)?.sessions.find((x) =>
+    !awaiting.known.has(x.id) && x.agent === awaiting.agent && x.status !== "ended"
+    && (awaiting.folder !== null ? folderKey(x.cwd) === awaiting.folder : basename(x.cwd) === awaiting.name));
+  useEffect(() => {
+    if (started && awaiting) {
+      navigate(`sessions/${encodeURIComponent(awaiting.machine)}/${encodeURIComponent(started.id)}`);
+    }
+  }, [started, awaiting]);
+  useEffect(() => {
+    if (!awaiting) return;
+    const t = setTimeout(() => setAwaiting(null), RESUME_ROW_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [awaiting]);
   // a refusal stays until the form is changed (or closed)
   useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
   // another machine, agent or folder: the account follows the settings again
@@ -1617,6 +1701,9 @@ function NewSession({ hosts, send, access }: {
       return;
     }
     setBusy(true);
+    const waitFor = { machine: chosen.machine_id, known: new Set(chosen.sessions.map((x) => x.id)), agent,
+                      folder: where === NEW_FOLDER ? null : folderKey(where),
+                      name: where === NEW_FOLDER ? folderName.trim() : null };
     const ok = await send(chosen.machine_id, {
       type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
       prompt: prompt.trim(), profile: null, terminal: asTerminal,
@@ -1628,6 +1715,7 @@ function NewSession({ hosts, send, access }: {
       setRefused(null);
       setPrompt("");
       setSent({ machine: chosen.machine_id, cmd: ok });
+      setAwaiting(waitFor);
     }
   };
 
@@ -1817,6 +1905,8 @@ function NewSession({ hosts, send, access }: {
                 <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
                     fontFamily: MONO, fontSize: 12 }}>Open Agents</button></>
+                : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
+                    <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
                 : "Command sent. The session shows up in the list once the machine starts it."}
             </div>
           )}

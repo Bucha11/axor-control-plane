@@ -1430,7 +1430,11 @@ export type RemoteCommand =
       account?: string | null }
   /** continue a session that ended, or one in a terminal Axor cannot type into,
    *  in a new pane on the laptop: the agent's own resume, same session id */
-  | { type: "resume"; session: string };
+  | { type: "resume"; session: string }
+  /** a name for the session, shown instead of its folder's ("" takes it off) */
+  | { type: "rename"; session: string; name: string }
+  /** an ended session off the list: its record goes, its agent's transcript stays */
+  | { type: "delete"; session: string };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];

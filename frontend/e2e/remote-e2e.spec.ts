@@ -526,6 +526,64 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(await spawns(plane)).toHaveLength(0);
   });
 
+  test("Start opens the session it started as soon as the laptop lists it", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    // another session in the folder, there before: not the one started
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\work\\api", 60_000)] }));
+    await page.getByTestId("new-session-folder").click();
+    await page.getByTestId("new-session-submit").click();
+    await expect(page.getByTestId("new-session-opening")).toBeVisible();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
+      at("C:\\work\\api", 60_000), { ...at("C:\\work\\api", 0), id: "new-one", title: "api" }] }));
+    await expect(page).toHaveURL(new RegExp(`#/sessions/${M}/new-one$`));
+    await expect(page.getByTestId("session-view")).toBeVisible();
+  });
+
+  test("a session is renamed, and an ended one deleted from the list, on the laptop's word", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [session("s1", "done")] }));
+    await expect(page.getByTestId("session-title")).toHaveText("s1");
+    // a session that runs is renamed, never deleted
+    await expect(page.getByTestId("session-delete")).toHaveCount(0);
+    await page.getByTestId("session-rename").click();
+    await page.getByTestId("session-rename-input").fill("  rate limiter ");
+    await page.getByTestId("session-rename-save").click();
+    const sentOf = async (type: string) => {
+      for (const b of plane.sent) { const c = await opened(b as never); if (c.type === type) return c; }
+      return undefined;
+    };
+    await expect.poll(() => sentOf("rename")).toMatchObject({ type: "rename", session: "s1", name: "rate limiter" });
+    const rename = (await sentOf("rename"))!;
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, error: "the session's record could not be written", id: rename.id }));
+    await expect(page.getByTestId("session-manage-problem")).toHaveText("the session's record could not be written");
+    await page.getByTestId("session-rename-save").click();
+    await expect.poll(async () => {
+      let n = 0;
+      for (const b of plane.sent) if ((await opened(b as never)).type === "rename") n++;
+      return n;
+    }).toBe(2);
+    let last: { id: string } | undefined;
+    for (const b of plane.sent) { const c = await opened(b as never); if (c.type === "rename") last = c; }
+    plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: last!.id }));
+    await expect(page.getByTestId("session-rename-input")).toHaveCount(0);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
+      sessions: [{ ...session("s1", "ended"), title: "rate limiter" }] }));
+    await expect(page.getByTestId("session-title")).toHaveText("rate limiter");
+
+    await page.getByTestId("session-delete").click();
+    await page.getByTestId("session-delete-confirm").click();
+    await expect.poll(() => sentOf("delete")).toMatchObject({ type: "delete", session: "s1" });
+    plane.feed.push(await sealed({ type: "result", ref: 3, ok: true, error: null, id: (await sentOf("delete"))!.id }));
+    await expect(page).toHaveURL(/#\/sessions$/);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
   test("a machine's one terminal per kind is offered; two accounts are chips, the folder's preselected and said why", async ({ page }) => {
     const plane = await mockPlane(page, { ...host, terminals: ["wezterm", "console"] });
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
