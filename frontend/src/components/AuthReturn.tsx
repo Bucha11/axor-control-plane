@@ -92,7 +92,7 @@ export default function AuthReturn() {
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           <form role="dialog" aria-label="choose a new password"
             onSubmit={(e) => { e.preventDefault(); if (password.length >= 8 && !busy) void saveReset(); }}
-            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 18,
+            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18,
               display: "flex", flexDirection: "column", gap: 10, width: 340 }}>
             <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
               CHOOSE A NEW PASSWORD

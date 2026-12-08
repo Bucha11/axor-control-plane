@@ -373,7 +373,7 @@ export default function AuditTrail() {
       )}
       {q.data && !q.data.window_days && <KeepAndReport field={field} />}
       {q.data && !q.data.window_days && <ForTheReviewer field={field} />}
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {(q.data?.items ?? []).length === 0 && (
           <div className="p-3" style={{ color: C.dim }}>
             {q.isLoading ? "loading…" : "nothing on the trail yet — controls land here as they are used."}

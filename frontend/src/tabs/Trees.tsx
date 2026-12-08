@@ -126,7 +126,7 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
       {example && <ExampleIntro tree={t} onLight={light} />}
       {locked && (
         <div data-testid="tree-plan-lock" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7,
-          border: `1px solid ${folded ? C.line : C.amber}`, borderRadius: 8,
+          border: `1px solid ${folded ? C.line : C.amber}`, borderRadius: 12,
           padding: folded ? "4px 14px" : "10px 14px", marginBottom: 16 }}>
           <span style={{ color: C.amber }}>This tree mixes agent families — on the paid plan.</span>{" "}
           {!folded && (
@@ -235,7 +235,7 @@ function ExampleIntro({ tree, onLight }: { tree: TreeRun; onLight: (ref: string)
     </button>
   );
   return (
-    <div data-testid="example-intro" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "12px 16px",
+    <div data-testid="example-intro" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 16px",
       marginBottom: 18, background: C.panel }}>
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em", marginBottom: 4 }}>
         EXAMPLE · A RECORDED RUN
@@ -258,7 +258,7 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
   if (!node) return null;
   return (
     <div data-testid={`tree-node-${name}`} style={{
-      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 10, marginBottom: 8,
+      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 10, marginBottom: 8,
       fontFamily: SANS, fontSize: 13,
     }}>
       <div className="flex items-center gap-2 flex-wrap">

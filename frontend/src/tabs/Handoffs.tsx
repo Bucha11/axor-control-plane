@@ -106,7 +106,7 @@ function Fields() {
       </div>
       <div className="flex gap-2" style={{ marginTop: 8 }}>
         <input value={value} onChange={(e) => setText(e.target.value)} placeholder="customer_ref, order_note"
-          style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6, padding: "5px 8px" }} />
+          style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
         <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}>save</button>
       </div>
       {save.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 6 }}>
@@ -246,7 +246,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
             fix on the team's runner
           </button>
           <select value={session} onChange={(e) => setSession(e.target.value)}
-            style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6, padding: "3px 6px" }}>
+            style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "3px 6px" }}>
             <option value="">or a developer's session…</option>
             {sessions.map((n) => <option key={n.node_id} value={n.node_id}>{n.profile?.title || n.node_id}</option>)}
           </select>
@@ -268,7 +268,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
         </div>
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
           <input placeholder="pull request link (optional)" value={pr} onChange={(e) => setPr(e.target.value)}
-            style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6, padding: "3px 6px", minWidth: 220 }} />
+            style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "3px 6px", minWidth: 220 }} />
           {h.status === "fix_proposed" && (
             <button disabled={busy} style={btn()} onClick={() => act.mutate({ what: "status", body: { status: "merged", pr_url: pr } })}>merged</button>
           )}
@@ -309,7 +309,7 @@ function Thread({ h, onDone }: { h: HandoffDetail; onDone: () => void }) {
       {h.status !== "declined" && h.status !== "verified" && (
         <div className="flex gap-2" style={{ marginTop: 6 }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="a word to both sides…"
-            style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6, padding: "5px 8px" }} />
+            style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
           <button disabled={!text.trim() || say.isPending} style={btn()} onClick={() => say.mutate()}>send</button>
         </div>
       )}

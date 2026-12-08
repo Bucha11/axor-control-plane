@@ -263,7 +263,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
 
   const card = (accent: string): React.CSSProperties => ({
     animation: "fadeUp .45s ease both", background: C.panel, border: `1px solid ${C.line}`,
-    borderLeft: `3px solid ${accent}`, borderRadius: 8, padding: "12px 14px",
+    borderLeft: `3px solid ${accent}`, borderRadius: 12, padding: "12px 14px",
   });
   const label: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 };
 
@@ -482,7 +482,7 @@ export default function DemoLanding() {
                   minWidth: 180,
                   background: STAGE_BG,
                   border: `1px solid ${p.name === "Team" ? C.steel : C.line}`,
-                  borderRadius: 8,
+                  borderRadius: 12,
                   padding: 14,
                 }}
               >

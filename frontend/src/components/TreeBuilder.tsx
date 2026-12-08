@@ -332,7 +332,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const yaml = toYaml(spec);
 
   return (
-    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel,
+    <div data-testid="tree-builder" style={{ border: `1px solid ${C.line}`, borderRadius: 12, background: C.panel,
       padding: "12px 14px", marginBottom: 18 }}>
       <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
         <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>NEW TREE RUN</span>
@@ -489,7 +489,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           </div>
           <details style={{ marginTop: 8 }}>
             <summary style={{ ...small, cursor: "pointer" }}>see the file</summary>
-            <pre data-testid="tree-yaml" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
+            <pre data-testid="tree-yaml" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
               padding: "8px 10px", fontFamily: MONO, fontSize: 12.5, color: C.text, margin: "6px 0 0",
               whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{yaml}</pre>
             <div style={{ ...small, marginTop: 4 }}>in the repository: <span style={{ color: C.mut }}>axor-wrap tree run</span></div>
@@ -550,7 +550,7 @@ function NodeEditor({ rows, setRows, providers = [] }: {
           const listed = !r.other && models.includes(r.model);
           const otherAgents = (Object.keys(AGENT_LABEL) as Agent[]).filter((a) => a !== r.agent);
           return (
-            <div key={i} data-testid={`tree-row-${i}`} style={{ border: `1px solid ${C.line}`, borderRadius: 6,
+            <div key={i} data-testid={`tree-row-${i}`} style={{ border: `1px solid ${C.line}`, borderRadius: 10,
               padding: "8px 10px", background: C.panel2 }}>
               <div className="flex flex-wrap gap-2">
                 <Field label="name" grow="1 1 90px">
@@ -729,7 +729,7 @@ export function TreeWait({ jobId, node, question, plan, stopping }: {
   const asks = !!question;
   return (
     <div data-testid={`tree-job-waiting-${jobId}`} style={{ width: "100%", border: `1px solid ${C.amber}`,
-      borderRadius: 6, padding: "8px 10px", marginTop: 4 }}>
+      borderRadius: 10, padding: "8px 10px", marginTop: 4 }}>
       <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 6 }}>
         {asks ? `${node} asks you — the run waits for your answer` : "the plan is ready — the run waits for you"}
       </div>
@@ -812,7 +812,7 @@ function TreeJobs() {
         const run = j.progress.tree_run;
         return (
           <div key={j.job_id} data-testid={`tree-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 6,
+            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 64 }}>{j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>{task}</span>

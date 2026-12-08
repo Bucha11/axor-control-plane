@@ -290,7 +290,7 @@ export function PeerCard({ node }: { node: TopologyNode }) {
   // Zero intervention affordances by construction: no pause, no inject,
   // no attest — the card explains why instead of greying buttons out.
   return (
-    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <div className="flex items-center gap-2 mb-2">
         <Lock size={13} color={C.violet} />
         <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text }}>{node.node_id}</span>

@@ -14,13 +14,18 @@ import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { useApp } from "../store";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
+import { useInbox } from "../needsYou";
+import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 
 const label: React.CSSProperties = {
-  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", margin: "16px 0 6px",
+  fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
+  textTransform: "uppercase",
 };
-const big = (extra: React.CSSProperties = {}) => btn({ padding: "10px 16px", fontSize: 14.5, ...extra });
+const link: React.CSSProperties = {
+  background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5,
+};
 
 const SOURCE_WORDS: Record<string, string> = {
   web: "a web page the session read", mcp: "an MCP tool's answer", file: "a file from outside",
@@ -58,8 +63,12 @@ export default function AllowAsk({ id }: { id: number }) {
   const [open, setOpen] = useState<"" | "refuse" | "tell">("");
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
-  const done = (words: string) => {
+  const inbox = useInbox(false);
+  // after the answer: the next ask that waits, else back to the Inbox
+  const next = (inbox.data?.asks ?? []).find((x) => x.id !== id);
+  const done = (words: string, final = false) => {
     setSaid(words);
+    if (final) sayInInbox(words[0].toUpperCase() + words.slice(1));
     setOpen("");
     setText("");
     void qc.invalidateQueries({ queryKey: ["ask", id] });
@@ -70,13 +79,14 @@ export default function AllowAsk({ id }: { id: number }) {
     onMutate: () => setSaid(""),
     onSuccess: (out) => done(out.signed
       ? "allowed once, signed — the agent is told to repeat the call"
-      : "allowed once, not signed — laptops connected with operator keys ignore it"),
+      : "allowed once, not signed — laptops connected with operator keys ignore it", true),
   });
   const answer = useMutation({
     mutationFn: ({ a, kind, words }: { a: Ask; kind: "refuse" | "tell"; words: string }) =>
       api.answerAsk(a, kind, words),
     onMutate: () => setSaid(""),
-    onSuccess: (out) => done(out.status === "refused" ? "refused — the agent is told" : "sent to the agent"),
+    onSuccess: (out) => done(out.status === "refused" ? "refused — the agent is told" : "sent to the agent",
+      out.status === "refused"),
   });
   const pause = useMutation({
     mutationFn: (a: Ask) => api.pauseForAsk(a),
@@ -116,37 +126,45 @@ export default function AllowAsk({ id }: { id: number }) {
     if (words) answer.mutate({ a, kind, words });
   };
 
+  const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "The agent");
   return (
-    <div data-testid="allow-ask" style={{ maxWidth: 720, margin: "0 auto" }}>
-      <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>
-        {open_ ? "Allow once?" : a.status === "allowed" ? "Allowed once" : "Refused"}
+    <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }}>
+      {open_ && (
+        <span data-testid="ask-waits" style={{ display: "inline-block", fontFamily: SANS, fontSize: 12.5, fontWeight: 600,
+          color: C.amber, background: "rgba(245,180,74,0.12)", padding: "5px 10px", borderRadius: 999, marginBottom: 12 }}>
+          {a.hold.paused ? "Agent paused · waiting for you" : "Waiting for you"}
+        </span>
+      )}
+      <h1 style={{ fontSize: 26, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
+        {open_ ? `${agent} asks to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
       </h1>
-      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
-        {AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || "agent")} · {a.where}
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 6, overflowWrap: "anywhere" }}>
+        {agent} · {a.where}
         {a.ts ? ` · ${clock(a.ts)}` : ""}
         {a.runner && (
           <div data-testid="ask-runner">team runner {a.runner}{a.asked_for ? ` · a job for ${a.asked_for}` : ""}</div>
         )}
       </div>
 
-      <div style={label}>THE CALL</div>
+      <div style={label}>The call</div>
       <pre data-testid="ask-command" style={{
-        margin: 0, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px",
+        margin: 0, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 14px",
         fontFamily: MONO, fontSize: 14, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
       }}>{a.detail}</pre>
 
-      <div style={label}>REFUSED BY</div>
-      <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5 }}>
-        it {a.rule_what || a.rule} <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>({a.rule})</span>
-      </div>
-
-      <div style={label}>WHERE IT CAME FROM</div>
-      <div data-testid="ask-source" style={{ fontSize: 14.5, color: a.sources.length ? C.amber : C.text, lineHeight: 1.5 }}>
-        {cameFrom(a.sources)}
+      <div style={{ marginTop: 14, background: "rgba(242,112,106,0.08)", border: "1px solid rgba(242,112,106,0.25)",
+        borderRadius: 14, padding: "12px 14px" }}>
+        <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
+        <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
+          it {a.rule_what || a.rule} <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
+        </div>
+        <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
+          {cameFrom(a.sources)}
+        </div>
       </div>
 
       {!open_ && (
-        <div data-testid="ask-answered" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, marginTop: 16 }}>
+        <div data-testid="ask-answered" style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 16 }}>
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
@@ -156,33 +174,35 @@ export default function AllowAsk({ id }: { id: number }) {
 
       {open_ && (
         <>
-          <div className="flex flex-wrap" style={{ gap: 8, marginTop: 20 }}>
-            <button data-testid="ask-allow" disabled={busy} onClick={() => allow.mutate(a)}
-              style={big({ color: C.text, borderColor: C.steel })}>Allow once</button>
+          <div className="flex flex-col" style={{ gap: 10, marginTop: 20 }}>
             <button data-testid="ask-refuse" disabled={busy} onClick={() => setOpen(open === "refuse" ? "" : "refuse")}
-              style={big()}>Refuse</button>
-            <button data-testid="ask-pause" disabled={busy || a.hold.paused} onClick={() => pause.mutate(a)}
-              style={big()}>{a.hold.paused ? "Paused" : "Pause"}</button>
-            <button data-testid="ask-tell" disabled={busy} onClick={() => setOpen(open === "tell" ? "" : "tell")}
-              style={big()}>Tell the agent…</button>
+              style={btnPrimary({ minHeight: 50, fontSize: 16 })}>Refuse</button>
+            <button data-testid="ask-allow" disabled={busy} onClick={() => allow.mutate(a)}
+              style={btnSecondary({ minHeight: 50, fontSize: 16 })}>Allow once</button>
           </div>
-          <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.5, marginTop: 8 }}>
-            {canSign
-              ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
-              : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
+          <div className="flex justify-center" style={{ gap: 20, marginTop: 6 }}>
+            <button data-testid="ask-tell" disabled={busy} onClick={() => setOpen(open === "tell" ? "" : "tell")}
+              style={{ ...link, color: C.steel }}>Tell the agent…</button>
+            <button data-testid="ask-pause" disabled={busy || a.hold.paused} onClick={() => pause.mutate(a)}
+              style={{ ...link, color: C.mut }}>{a.hold.paused ? "Paused" : "Pause"}</button>
           </div>
           {open && (
-            <div className="flex flex-col" style={{ gap: 8, marginTop: 12 }}>
+            <div className="flex flex-col" style={{ gap: 8, marginTop: 10 }}>
               <textarea data-testid="ask-text" value={text} onChange={(e) => setText(e.target.value)} rows={3}
                 placeholder={open === "refuse" ? "why (optional)" : "what the agent should know"}
-                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, color: C.text,
-                  fontSize: 14.5, padding: "8px 10px", width: "100%", boxSizing: "border-box" }} />
+                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, color: C.text,
+                  fontSize: 15, padding: "10px 12px", width: "100%", boxSizing: "border-box" }} />
               <button data-testid="ask-send" disabled={busy || (open === "tell" && !text.trim())}
-                onClick={() => send(open)} style={{ ...big({ color: C.text, borderColor: C.steel }), alignSelf: "flex-start" }}>
+                onClick={() => send(open)} style={btnPrimary({ alignSelf: "flex-start" })}>
                 {open === "refuse" ? "Refuse" : "Send to the agent"}
               </button>
             </div>
           )}
+          <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5, marginTop: 10 }}>
+            {canSign
+              ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
+              : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
+          </div>
         </>
       )}
 
@@ -196,7 +216,14 @@ export default function AllowAsk({ id }: { id: number }) {
           {errorWords(err.message)}
         </div>
       )}
-      <button onClick={() => navigate("inbox")} style={{ ...btn({ color: C.steel }), marginTop: 20 }}>← Inbox</button>
+      {!open_ ? (
+        <button data-testid="ask-next" onClick={() => navigate(next ? `ask/${next.id}` : "inbox")}
+          style={btnPrimary({ marginTop: 20, width: "100%" })}>
+          {next ? "Next question →" : "Back to Inbox"}
+        </button>
+      ) : (
+        <button onClick={() => navigate("inbox")} style={{ ...btn({ color: C.steel }), marginTop: 20 }}>← Inbox</button>
+      )}
     </div>
   );
 }

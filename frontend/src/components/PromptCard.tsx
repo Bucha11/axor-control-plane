@@ -89,7 +89,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
   return (
     <div data-testid="prompt-card" role="group" aria-label={prompt.title || KIND[prompt.kind]}
       style={{ border: `1px solid ${prompt.kind === "permission" ? "rgba(229,72,77,0.45)" : "rgba(242,163,60,0.45)"}`,
-        borderRadius: 8, background: C.panel, padding: 10, marginTop: 8 }}>
+        borderRadius: 12, background: C.panel, padding: 10, marginTop: 8 }}>
       <div style={{ fontFamily: SANS, fontSize: 12, color: prompt.kind === "permission" ? C.red : C.amber,
         letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>
         {KIND[prompt.kind]}{prompt.tool ? ` · ${prompt.tool}` : ""}
@@ -101,7 +101,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
       {prompt.detail && (
         <pre data-testid="prompt-detail" className="axor-scroll"
           style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
-            borderRadius: 6, padding: 8, margin: "0 0 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+            borderRadius: 10, padding: 8, margin: "0 0 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
             maxHeight: "40vh", overflowY: "auto" }}>{prompt.detail}</pre>
       )}
       {prompt.multi && (

@@ -46,7 +46,7 @@ export function ProviderCosts() {
   const rows = q.data?.providers ?? [];
   if (!rows.length) return null;
   return (
-    <div data-testid="provider-costs" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 12px",
+    <div data-testid="provider-costs" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "8px 12px",
       marginTop: 12, fontFamily: SANS, fontSize: 13, color: C.mut }}>
       <div style={{ fontSize: 12, color: C.dim, marginBottom: 4 }}>COST BY PROVIDER</div>
       {rows.map((r) => (

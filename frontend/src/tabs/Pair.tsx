@@ -22,7 +22,7 @@ import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
-const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 };
+const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 const link: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
 };
@@ -672,7 +672,7 @@ function PairPane({ token }: { token: string }) {
         <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="note to the agent"
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
           placeholder={teammate ? "a note to the agent — e.g. the test needs the fake limiter from conftest" : "a suggestion to the agent"}
-          style={{ width: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+          style={{ width: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
                    fontFamily: "inherit", fontSize: 14.5, padding: "8px 10px", outline: "none", resize: "vertical" }} />
         <div className="flex items-center gap-3 mt-2 flex-wrap">
           <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"

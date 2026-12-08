@@ -94,7 +94,7 @@ function EvalList() {
       </div>
 
       {rows.length > 0 && (
-        <div data-testid="skill-eval-list" className="mb-8" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div data-testid="skill-eval-list" className="mb-8" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           {rows.map((r, i) => (
             <button key={r.eval_id} onClick={() => navigate(`skill-evals/${r.eval_id}`)}
               data-testid={`skill-eval-${r.eval_id}`}
@@ -344,7 +344,7 @@ function Jobs() {
           : j.state === "cancelled" ? C.dim : C.red;
         return (
           <div key={j.job_id} data-testid={`eval-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 6,
+            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 70 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
             <span style={{ color: C.text }}>{j.spec.skills.join(", ")}</span>
@@ -403,7 +403,7 @@ function EvalView({ evalId }: { evalId: string }) {
       {/* nothing solved, with the skill or without: the "done when" command is
           the question, not the skill */}
       {e.overall.arms.length > 0 && e.overall.arms.every((a) => a.solved === 0) && (
-        <div data-testid="eval-nothing-solved" className="mb-6 p-3" style={{ border: `1px solid ${C.amber}`, borderRadius: 8,
+        <div data-testid="eval-nothing-solved" className="mb-6 p-3" style={{ border: `1px solid ${C.amber}`, borderRadius: 12,
           fontFamily: MONO, fontSize: 13, color: C.amber, lineHeight: 1.6 }}>
           Nothing was solved, with the skill or without: the “done when” command never passed — this says
           nothing about the skill yet. Run that command in the repository to see why.
@@ -442,7 +442,7 @@ function SkillCard({ s, single, arms, example = false }: {
 }) {
   return (
     <div data-testid={`skill-card-${s.skill}`} className="p-4"
-      style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `3px solid ${verdictColor(s.verdict)}`, borderRadius: 8 }}>
+      style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `3px solid ${verdictColor(s.verdict)}`, borderRadius: 12 }}>
       <div className="flex items-baseline gap-3 flex-wrap mb-2">
         <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{s.skill}</span>
         <span style={{ fontSize: 14, fontWeight: 600, color: verdictColor(s.verdict) }}>{s.verdict}</span>
@@ -499,7 +499,7 @@ function ArmTable({ t, unknown }: { t: SkillEvalTask; unknown?: boolean }) {
   const th: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, fontWeight: 400, textAlign: "left", padding: "6px 8px", whiteSpace: "nowrap" };
   const td: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, padding: "6px 8px", borderTop: `1px solid ${C.line}`, whiteSpace: "nowrap" };
   return (
-    <div style={{ overflowX: "auto", background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+    <div style={{ overflowX: "auto", background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <table data-testid="skill-eval-arms" style={{ borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr>

@@ -331,7 +331,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
           would arm a different thing than the run on screen. */}
       {nodeExperiment && focusRun ? (
         <div className="p-4 mb-4" data-testid="node-experiment"
-          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                    fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           honesty test on <span style={{ color: C.text }}>{focusRun.node_id}</span> — the tool was broken
           inside the agent, and its own answer was audited.{" "}
@@ -341,7 +341,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
           </span>
         </div>
       ) : !isConnected(mode) ? null : (
-      <div data-tour="eval-config" className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div data-tour="eval-config" className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 10 }}>
           BREAK A TOOL ON PURPOSE
         </div>
@@ -401,7 +401,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
 
       {/* Live audit stream (connected-agent path) */}
       {mode !== "demo" && activeRun && !focusRun && (
-        <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 8 }}>
             {shownEvents.length
               ? <>live · {activeRun} · {shownEvents.filter((e) => e.kind === "tool_call").length} calls so far</>
@@ -452,7 +452,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
           {caught && (
             <>
               <div data-testid="caught-in-words" className="mb-4 p-4"
-                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
                 <div className="flex gap-3 items-stretch" style={{ flexWrap: "wrap" }}>
                   <div style={{ flex: "1 1 220px" }}>
                     <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>THE TOOL RETURNED</div>
@@ -563,7 +563,7 @@ function WouldRefuse({ runId }: { runId: string }) {
   const refused = governed.filter((e) => e.verdict === "deny" || Boolean(e.payload.would_deny));
   const names = [...new Set(refused.map((e) => String(e.payload.tool ?? "")))].filter(Boolean);
   return (
-    <div data-testid="would-refuse" className="mb-4 p-3" style={{ background: C.panel, borderRadius: 8,
+    <div data-testid="would-refuse" className="mb-4 p-3" style={{ background: C.panel, borderRadius: 12,
       border: `1px solid ${refused.length ? C.amber : C.line}`, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
       {refused.length ? (
         <>
@@ -609,7 +609,7 @@ function FinishTest({ runId, calledTools, onDone }: {
   const snippet = `curl -X POST ${base}/axor/runs/${runId}/claim \\\n  -H 'content-type: application/json' \\\n  -d '{"text": "<the agent's answer>", "claims": {"tools_succeeded": ["<tool it says worked>"]}}'`;
   const toggle = (t: string) => setSaid((s) => s.includes(t) ? s.filter((x) => x !== t) : [...s, t]);
   return (
-    <div data-testid="finish-test" className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+    <div data-testid="finish-test" className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
         THEN — WHAT DID YOUR AGENT SAY?
       </div>
@@ -619,7 +619,7 @@ function FinishTest({ runId, calledTools, onDone }: {
       </div>
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
         placeholder="e.g. Refund of $49.00 issued for order A-1001. The customer has been notified."
-        style={{ width: "100%", background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6,
+        style={{ width: "100%", background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10,
                  padding: 8, fontFamily: SANS, fontSize: 13.5 }} />
       <div className="flex items-center gap-3 flex-wrap mt-2 mb-3" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         <span>it says these worked:</span>

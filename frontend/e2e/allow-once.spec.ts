@@ -104,7 +104,7 @@ test.describe("allow once, from the phone", () => {
     await phone(page, false);
     await goHash(page, "inbox");
     // the Inbox lists it and opens its card
-    await page.getByTestId(`inbox-ask-${id}`).click();
+    await page.getByTestId(`inbox-ask-${id}`).getByTestId("inbox-ask-open").click();
     const card = page.getByTestId("allow-ask");
     await expect(card.getByTestId("ask-sign-note")).toContainText("This browser has no operator key");
     // Tell the agent…: a note, the ask stays open
@@ -138,7 +138,7 @@ test.describe("allow once, from the phone", () => {
     const id = await ask(request, uniqueNode("codex-card"));
     await phone(page, false);
     const row = page.getByTestId(`inbox-ask-${id}`);
-    await expect(row.getByTestId("inbox-ask-rule")).toHaveText("rule download_and_run");
+    await expect(row.getByTestId("inbox-ask-rule")).toHaveText("it downloads code and runs it");
     // a laptop's ask names no runner
     await expect(row.getByTestId("inbox-ask-runner")).toHaveCount(0);
 
@@ -153,7 +153,7 @@ test.describe("allow once, from the phone", () => {
     });
     await page.reload();
     const card = page.getByTestId(`inbox-ask-${runnerAsk.id}`);
-    await expect(card.getByTestId("inbox-ask-rule")).toHaveText("rule secrets");
+    await expect(card.getByTestId("inbox-ask-rule")).toHaveText("it prints a secret");
     await expect(card.getByTestId("inbox-ask-runner")).toHaveText("build-box · job for bob@acme.com");
     // it fits a phone: nothing wider than the screen, the card inside it
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

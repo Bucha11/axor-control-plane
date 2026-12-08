@@ -256,7 +256,7 @@ function CheckReport({ report }: { report: SkillReport }) {
       <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 12, lineHeight: 1.6 }}>
         <span style={{ color: C.green }}>refused</span> — Axor stops it every time · the rest runs if the agent follows the skill
       </div>
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {rows.filter((f) => more || f.severity !== "info").map((f, i) => (
           <div key={`${f.kind}-${f.where}-${i}`} data-testid="skill-finding" className="px-4 py-3"
             style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
@@ -323,7 +323,7 @@ function DryRuns({ open, setOpen }: { open: string | null; setOpen: (node: strin
   return (
     <section data-testid="dry-runs" className="mb-6">
       <div style={label}>DRY RUNS</div>
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {tries.map((n, i) => {
           const t = parseTry(n.node_id);
           const isOpen = open === n.node_id;

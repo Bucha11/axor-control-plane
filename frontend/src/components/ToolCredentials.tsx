@@ -146,7 +146,7 @@ export default function ToolCredentials() {
   const plaintext = enrolled.filter((e) => !e.sealed).length;
 
   return (
-    <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, flex: 1, minWidth: 0 }} data-testid="tool-credentials">
+    <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, flex: 1, minWidth: 0 }} data-testid="tool-credentials">
       <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
         TOOL CREDENTIALS · the agent never holds them
       </div>
@@ -265,7 +265,7 @@ export default function ToolCredentials() {
       </button>
 
       {open && (
-        <div className="mt-2 p-2" style={{ border: `1px solid ${C.line}`, borderRadius: 6 }} data-testid="enrol-form">
+        <div className="mt-2 p-2" style={{ border: `1px solid ${C.line}`, borderRadius: 10 }} data-testid="enrol-form">
           <div className="flex gap-2 mb-2">
             <Field name="tool" value={draft.tool} onChange={(v) => setDraft({ ...draft, tool: v })} />
             <Field name="endpoint" value={draft.endpoint} placeholder="https://api.stripe.com" onChange={(v) => setDraft({ ...draft, endpoint: v })} />

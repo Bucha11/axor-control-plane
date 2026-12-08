@@ -540,7 +540,7 @@ export default function ConfigBuilder() {
           }}
           data-testid="wrap-dropzone"
           className="p-8 flex flex-col items-center gap-3"
-          style={{ background: C.panel, border: `1px dashed ${stage === "analyzing" ? C.steel : C.line}`, borderRadius: 8, cursor: stage === "entry" ? "pointer" : "default" }}>
+          style={{ background: C.panel, border: `1px dashed ${stage === "analyzing" ? C.steel : C.line}`, borderRadius: 12, cursor: stage === "entry" ? "pointer" : "default" }}>
           {stage === "analyzing" ? (
             <><FileCode size={22} color={C.steel} />
               <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.steel }}>reading the code for tools…</span>
@@ -560,7 +560,7 @@ export default function ConfigBuilder() {
           </Tooltip></div>
         )}
         {stage === "entry" && wrapMissing && (
-          <div className="flex items-start gap-2 mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+          <div className="flex items-start gap-2 mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
             <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
             <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
               wrap engine not installed on the backend — the scan needs the{" "}
@@ -570,7 +570,7 @@ export default function ConfigBuilder() {
           </div>
         )}
         {stage === "entry" && scanError && !wrapMissing && (
-          <div className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 6, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+          <div className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
             scan failed: {scanError}
           </div>
         )}
@@ -625,7 +625,7 @@ export default function ConfigBuilder() {
                 add the tools by hand instead
               </button>
             </Tooltip></div>
-            <div className="flex items-start gap-2 mt-6 p-3" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6 }}>
+            <div className="flex items-start gap-2 mt-6 p-3" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}>
               <Terminal size={13} color={C.dim} style={{ marginTop: 1 }} />
               <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, lineHeight: 1.6 }}>
                 Code shouldn't leave your machine? Self-host —{" "}
@@ -658,7 +658,7 @@ export default function ConfigBuilder() {
             : <>Add each of its tools. A tool not listed is refused.</>}
         </div>
         <div data-testid="outside-legend" className="p-3" style={{ marginBottom: 14, background: C.panel2, border: `1px solid ${C.line}`,
-          borderRadius: 6, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.65 }}>
+          borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.65 }}>
           <span style={{ color: C.amber }}>☑ outside text</span> — tick the tools whose answers come from
           outside: web pages, emails, files, anything a stranger could have written. Whatever they return
           is tracked, and if the agent later passes it to a tool that sends, writes or runs code, that
@@ -667,7 +667,7 @@ export default function ConfigBuilder() {
           it, it goes out.</span>
         </div>
         {skipped.length > 0 && (
-          <div className="flex items-start gap-2 mb-5 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+          <div className="flex items-start gap-2 mb-5 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
             <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
             <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
               {skipped.length} file{skipped.length === 1 ? "" : "s"} could not be
@@ -684,7 +684,7 @@ export default function ConfigBuilder() {
 
         {!mayEdit && <div className="mb-3"><RoleNote need="operate" what="change the tool policy" testid="policy-viewer" /></div>}
         <fieldset disabled={!editable} data-testid="policy-tools"
-          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, margin: 0, padding: 0, minWidth: 0 }}>
+          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, margin: 0, padding: 0, minWidth: 0 }}>
           {sinks.map((s, i) => (
             <div key={s.name}>
               <div data-testid={`policy-tool-${s.name}`} className="flex items-center gap-3 px-4 py-3 flex-wrap"
@@ -925,7 +925,7 @@ export default function ConfigBuilder() {
     <Container>
       <button onClick={() => { setStage("build"); setEmitted(false); }} style={{ background: "none", border: "none", color: C.dim, fontFamily: SANS, fontSize: 13, cursor: "pointer", padding: 0, marginBottom: 12 }}>← back to the tools</button>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 20px" }}>What gets let through, and what is refused</h1>
-      <div data-testid="policy-reading" className="p-4 flex flex-col gap-2" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div data-testid="policy-reading" className="p-4 flex flex-col gap-2" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {sinks.map((x) => (
           <div key={x.name} style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>{sayTool(x)}</div>
         ))}
@@ -989,12 +989,12 @@ export default function ConfigBuilder() {
             )}
           </div>
           <Fold label="what is in axor.config.json">
-            <pre style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, padding: 12, fontFamily: MONO, fontSize: 12.5, color: C.mut, overflow: "auto", margin: 0 }}>{JSON.stringify(config, null, 2)}</pre>
+            <pre style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, fontFamily: MONO, fontSize: 12.5, color: C.mut, overflow: "auto", margin: 0 }}>{JSON.stringify(config, null, 2)}</pre>
           </Fold>
         </Fold>
       </div>
       {wrapMissing && (
-        <div className="flex items-start gap-2 mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+        <div className="flex items-start gap-2 mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
           <AlertTriangle size={13} color={C.amber} style={{ marginTop: 1 }} />
           <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
             wrap engine not installed on the backend — tool manifests need the{" "}
@@ -1004,7 +1004,7 @@ export default function ConfigBuilder() {
         </div>
       )}
       {manifestsErr && !wrapMissing && (
-        <div className="mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 6, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+        <div className="mt-3 p-3" style={{ background: C.panel2, border: `1px solid ${C.red}`, borderRadius: 10, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
           manifest build failed: {manifestsErr}
         </div>
       )}

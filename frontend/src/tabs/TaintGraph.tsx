@@ -68,7 +68,7 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
   const short = (ref: string) => (ref.length > 14 ? ref.slice(0, 12) + "…" : ref);
 
   return (
-    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
         provenance · run <span style={{ color: C.steel }}>{runId}</span> · focus{" "}
         <span style={{ color: C.steel }}>{short(current)}</span>

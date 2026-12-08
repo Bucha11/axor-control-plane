@@ -130,7 +130,7 @@ export default function ConfigText({ text, focus, onApply }: {
         </button>
       </div>
       <div style={{ position: "relative", flex: 1, minHeight: 280, border: `1px solid ${error ? C.red : C.line}`,
-                    borderRadius: 6, background: C.panel2, overflow: "hidden" }}>
+                    borderRadius: 10, background: C.panel2, overflow: "hidden" }}>
         <pre ref={back} aria-hidden style={{ ...font, position: "absolute", inset: 0, color: "transparent",
                                              overflow: "hidden", pointerEvents: "none" }}>
           {lines.map((l, i) => {

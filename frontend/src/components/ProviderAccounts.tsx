@@ -98,7 +98,7 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
   }
   return (
     <form data-testid="provider-form" onSubmit={(e) => { e.preventDefault(); if (ready) add.mutate(); }}
-      style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px", display: "flex",
+      style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "8px 10px", display: "flex",
         flexDirection: "column", gap: 8, fontFamily: SANS, fontSize: 13, color: C.mut }}>
       <div role="radiogroup" aria-label="provider" className="flex flex-wrap" style={{ gap: 6 }}>
         {presets.map((p) => (
@@ -176,7 +176,7 @@ function ProviderAccount({ machine, account, preset }: { machine: Machine; accou
   });
   const choosing = (listing || editing) && offered.length > 0;
   return (
-    <div data-testid="provider-account" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "8px 10px",
+    <div data-testid="provider-account" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "8px 10px",
       marginBottom: 6, fontFamily: SANS, fontSize: 13, display: "flex", flexDirection: "column", gap: 6 }}>
       <div className="flex items-center gap-2 flex-wrap" style={{ minWidth: 0 }}>
         <span data-testid="provider-account-name" style={{ color: C.text, fontWeight: 700, overflow: "hidden",

@@ -161,7 +161,7 @@ export default function EvidenceCase({
   const shareOnce = useOneAtATime(share);
 
   return (
-    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
       <div className="p-4" style={{ borderBottom: `1px solid ${C.line}` }}>
         <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT HAPPENED

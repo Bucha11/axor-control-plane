@@ -217,17 +217,17 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto" }}>
-      <h1 style={{ fontSize: 22, fontWeight: 700, margin: "0 0 6px" }}>Incidents</h1>
-      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 16, lineHeight: 1.6 }}>
-        what needs a look: an agent made something up (said a tool worked, said the tests passed when
-        they failed), a dangerous call was let through — and what the rules did refuse; the same call
-        of a session's day is one item with a count. what the rules would have refused in observe
-        mode is kept as a record under its own filter. from your{" "}
+      <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 6px" }}>Incidents</h1>
+      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginBottom: 18, lineHeight: 1.55 }}>
+        The history of what agents did wrong and what the rules refused. Nobody waits on these — what waits
+        for you is in the{" "}
+        <button onClick={() => navigate("inbox")} data-testid="incidents-to-inbox" style={inlineLink}>Inbox</button>.
+        {" "}From your{" "}
         <button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
           style={inlineLink}>connected agents</button>' work
-        {journey === "coding" ? <>. </> : <>, and from{" "}
+        {journey === "coding" ? <>.</> : <>, and from{" "}
           <button onClick={() => navigate("chaos")} data-testid="incidents-from-tests" style={inlineLink}>
-            chaos tests</button>. </>}
+            chaos tests</button>.</>}
       </div>
 
       {incidentParam && all.isSuccess && (
@@ -254,12 +254,12 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
           </div>
           <div className="flex gap-2 flex-wrap">
             {offerExample && <button onClick={() => { connect("demo"); navigate("catch", { auto: "1" }); }}
-              style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.green}`, borderRadius: 6, color: C.green, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.green}`, borderRadius: 10, color: C.green, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
               <Zap size={13} /> test the example agent
             </button>}
             {!isConnected(mode) && (
               <button onClick={() => navigate("connect")}
-                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 6, color: C.steel, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
+                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 10, color: C.steel, fontFamily: SANS, fontSize: 13.5, padding: "7px 14px", cursor: "pointer" }}>
                 connect your agent <ArrowRight size={13} />
               </button>
             )}

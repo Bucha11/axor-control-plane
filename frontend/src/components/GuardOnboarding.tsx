@@ -86,7 +86,7 @@ export const AGENT_NAME_MAX = 128;
 export function Block({ text, id }: { text: string; id: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex items-start gap-2" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
+    <div className="flex items-start gap-2" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" }}>
       <pre data-testid={id} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 13, color: C.text,
                                      whiteSpace: "pre-wrap", lineHeight: 1.6, ...wrapAnywhere }}>{text}</pre>
       <button aria-label="copy" onClick={() => { void navigator.clipboard?.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 1200); }}
@@ -239,7 +239,7 @@ export default function GuardOnboarding() {
           </button>
         )}
       </div>
-      <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }} data-testid="guard-tools">
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 12 }} data-testid="guard-tools">
         {tools.map((t, i) => (
           <div key={t.name} className="px-3 py-2 flex items-center gap-3 flex-wrap" data-testid={`guard-tool-${t.name}`}
             style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
@@ -313,7 +313,7 @@ export default function GuardOnboarding() {
 
       {step(3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
-        <div style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
+        <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
           <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
             The proxy reports into your workspace, so this step needs an account — free, a minute.
           </div>
@@ -375,7 +375,7 @@ export default function GuardOnboarding() {
       <Block id="guard-answer" text={answerSnippet(lang, port || "8401")} />
 
       {step(6, "RUN IT")}
-      <div data-testid="guard-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: SANS, fontSize: 13,
+      <div data-testid="guard-live" className="p-3" style={{ background: C.panel, borderRadius: 12, fontFamily: SANS, fontSize: 13,
         border: `1px solid ${live ? C.green : C.line}` }}>
         {live
           ? <span style={{ color: C.green }}>● {nodeId} reported in — the proxy is guarding it</span>

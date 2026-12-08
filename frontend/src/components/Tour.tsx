@@ -282,7 +282,7 @@ export default function Tour() {
             position: "fixed",
             top: rect.top - 6, left: rect.left - 6,
             width: rect.width + 12, height: rect.height + 12,
-            borderRadius: 8,
+            borderRadius: 12,
             border: `1.5px solid ${C.steel}`,
             boxShadow: "0 0 0 9999px rgba(10,13,16,0.62)",
             transition: "top .25s, left .25s, width .25s, height .25s",

@@ -107,7 +107,7 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
         </span>
       </div>
       {!ee ? (
-        <div className="flex items-center gap-2 p-4" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 8 }}>
+        <div className="flex items-center gap-2 p-4" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 12 }}>
           <Lock size={13} color={C.dim} />
           <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             checks on a schedule, and their history, come with Team —{" "}
@@ -156,7 +156,7 @@ function ScheduleAndHistory({ parseConfig }: { parseConfig: () => Record<string,
             )}
           </div>
           {(history.data ?? []).length > 0 && (
-            <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+            <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
               {(history.data ?? []).map((h, i) => (
                 <div key={i} className="flex items-center gap-3 px-4 py-2"
                   style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 12.5 }}>
@@ -260,7 +260,7 @@ export function LabDeploys() {
         )}
       </div>
       {result?.ok && result.pins_skipped.length > 0 && (
-        <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, letterSpacing: "0.1em", marginBottom: 6 }}>
             PINS LEFT SKIPPED (not replayed — recorded under a kernel this CP will not substitute)
           </div>
@@ -272,7 +272,7 @@ export function LabDeploys() {
         </div>
       )}
       {result && !result.ok && (
-        <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 8 }}>
+        <div className="p-3 mb-3" style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 12 }}>
           <div style={{ fontFamily: SANS, fontSize: 12, color: C.red, letterSpacing: "0.1em", marginBottom: 6 }}>
             PACKAGE REJECTED
           </div>
@@ -284,7 +284,7 @@ export function LabDeploys() {
         </div>
       )}
       {(deploys.data ?? []).length > 0 && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           {(deploys.data ?? []).map((d, i) => (
             <div key={d.package_id} className="flex items-center gap-3 px-4 py-2"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 12.5 }}>
@@ -499,7 +499,7 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
                   <select aria-label={`what ${t} may do`} value={tryAs(t)} disabled={jsonOpen}
                     onChange={(e) => { setTried({ ...tried, [t]: e.target.value as TryAs }); check.reset(); }}
                     style={{ background: C.panel2, border: `1px solid ${tryAs(t) !== policy[t].klass ? C.amber : C.line}`,
-                             borderRadius: 6, color: C.text, fontFamily: SANS, fontSize: 13, padding: "3px 6px" }}>
+                             borderRadius: 10, color: C.text, fontFamily: SANS, fontSize: 13, padding: "3px 6px" }}>
                     {TRY_AS.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                   </select>
                   {tryAs(t) !== policy[t].klass && (
@@ -525,7 +525,7 @@ export default function Regression({ rules: rulesParam }: { rules?: string } = {
         <>
           <textarea value={raw} onChange={(e) => setRaw(e.target.value)} rows={8} spellCheck={false}
             aria-label="rules as JSON" className="w-full"
-            style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+            style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
                      fontFamily: SANS, fontSize: 13.5, padding: 10, resize: "vertical", outline: "none" }} />
           {parseError && <div className="mt-1" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{parseError}</div>}
         </>
@@ -634,7 +634,7 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
       {report.skipped.length > 0 && (
         <div style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
           <div style={{ color: C.amber, marginBottom: 6 }}>Kept, but the run could not be read — not checked:</div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {report.skipped.map((p, i) => (
               <div key={p.run_id} className="px-4 py-2" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
                 <span style={{ color: C.text }}>{caseName(p.run_id, p.label)}</span>
@@ -648,7 +648,7 @@ function Report({ report, open, setOpen, onRemoved, exampleRules }: {
       {!mayUnpin && report.rows.some((r) => !r.demo) && (
         <RoleNote need="operate" what="take a case out of the check" testid="unpin-viewer" />
       )}
-      <div className="mt-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div className="mt-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {report.rows.map((r, i) => {
           const knownRefusal = r.result === "passed" && (r.still_refused?.length ?? 0) > 0;
           const unverified = r.side !== "must_block" && (r.unverifiable?.length ?? 0) > 0;

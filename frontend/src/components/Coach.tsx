@@ -27,7 +27,7 @@ export default function Coach({
       style={{
         background: "rgba(127,168,204,0.06)",
         border: `1px solid ${C.steel}`,
-        borderRadius: 8,
+        borderRadius: 12,
       }}
     >
       <GraduationCap size={15} color={C.steel} style={{ marginTop: 1, flexShrink: 0 }} />

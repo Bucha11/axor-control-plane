@@ -30,7 +30,7 @@ const link: React.CSSProperties = {
   background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.steel,
 };
 const heading: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 };
-const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 };
+const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 const action = (color: string = C.text): React.CSSProperties =>
   btn({ fontSize: 12.5, padding: "4px 10px", color, borderColor: color === C.text ? C.line : color });
 
@@ -138,7 +138,7 @@ export default function SkillList() {
       onCancel={() => setConfirm(null)}
       onOff={(off) => set.mutate({ name: r.name, off })} />
   );
-  const field: React.CSSProperties = { background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+  const field: React.CSSProperties = { background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
     fontFamily: MONO, fontSize: 13, padding: "5px 8px", maxWidth: "100%", minWidth: 0 };
   const repos = pick.repos;
   const host = machine ? machine.host || "this laptop" : "";
@@ -267,7 +267,7 @@ function SkillRow({ r, first, where, may, attempts, runs, jobs, busy, confirm, s
         </div>
       )}
       {md && t && (
-        <pre data-testid={`skill-md-${r.name}`} style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
+        <pre data-testid={`skill-md-${r.name}`} style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
           padding: "10px 12px", margin: "8px 0 0", fontFamily: MONO, fontSize: 12.5, color: C.text,
           whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55 }}>{t.skill_md}</pre>
       )}

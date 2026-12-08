@@ -48,7 +48,7 @@ function machineName(m: Machine): string {
 
 const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
 const field: React.CSSProperties = {
-  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
   fontFamily: SANS, fontSize: 13, padding: "5px 8px", maxWidth: "100%", minWidth: 0,
 };
 
@@ -75,7 +75,7 @@ export function MachinePicker({ pick, testid }: {
           <button key={m.machine_id} data-testid={`${testid}-machine-${m.machine_id}`} disabled={state !== "ready"}
             aria-pressed={on} onClick={() => pick.pick(m.machine_id)}
             style={{ textAlign: "left", background: on ? "rgba(127,168,204,0.08)" : "none",
-              border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 6, padding: "6px 10px",
+              border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 10, padding: "6px 10px",
               cursor: state === "ready" ? "pointer" : "default", fontFamily: SANS, fontSize: 12.5,
               color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
             {state === "ready" ? "● " : "○ "}{machineName(m)}

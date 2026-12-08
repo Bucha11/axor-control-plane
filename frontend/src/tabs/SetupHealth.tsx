@@ -29,7 +29,7 @@ import { isGuestToken, useApp } from "../store";
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
-const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 };
+const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 
 const day = (ts: string) => localTime(ts);
 const ofRuns = (c: [number, number] | null) => (c ? `${c[0]} of ${c[1]}` : "—");
@@ -241,7 +241,7 @@ function SectionFix({ cause }: { cause: SetupHealthCause }) {
       {cause.text && (
         <div style={{ position: "relative" }}>
           <pre data-testid="section-text" style={{
-            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "10px 12px", margin: 0,
+            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px", margin: 0,
             fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap", lineHeight: 1.55,
           }}>{cause.text}</pre>
           <button onClick={() => { void navigator.clipboard?.writeText(cause.text); setCopied(true); }}
@@ -310,7 +310,7 @@ function History({ checks }: { checks: SetupHealthCheck[] }) {
 const ACTIVE = new Set(["queued", "running"]);
 const repoName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const field: React.CSSProperties = {
-  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
+  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
   fontFamily: SANS, fontSize: 13, padding: "4px 8px",
 };
 
@@ -400,7 +400,7 @@ function HealthJobs() {
         const color = j.state === "done" ? C.green : ACTIVE.has(j.state) ? C.steel : j.state === "cancelled" ? C.dim : C.red;
         return (
           <div key={j.job_id} data-testid={`health-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 6,
+            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 64 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>

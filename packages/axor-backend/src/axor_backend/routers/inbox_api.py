@@ -200,9 +200,10 @@ async def inbox(request: Request) -> dict:
     trees_out = await _trees(request)
 
     # what waits, by the agent it is about: Agents marks those "needs you" and
-    # counts them as this total counts them — one definition, made here
+    # counts them as `waiting` counts them — one definition, made here. An
+    # incident is not in it: the agent went on, nobody waits on a person.
     nodes: dict[str, int] = {}
-    for item in [*asks_out, *held_out, *pair_out, *fresh]:
+    for item in [*asks_out, *held_out, *pair_out]:
         node = str(item.get("node_id") or "")
         if node:
             nodes[node] = nodes.get(node, 0) + 1

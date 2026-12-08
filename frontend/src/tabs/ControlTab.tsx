@@ -68,7 +68,7 @@ function ReputationCard({ nodeId }: { nodeId: string }) {
   // A failed read is not "no sentinel": say which it is.
   if (rep.isError) {
     return (
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                     padding: "10px 14px", marginTop: 8, fontFamily: SANS, fontSize: 12.5,
                     color: C.red, lineHeight: 1.7 }}>
         cannot read reputation for {nodeId}: {(rep.error as Error).message}
@@ -82,7 +82,7 @@ function ReputationCard({ nodeId }: { nodeId: string }) {
   // nothing" are opposite facts.
   if (snapshot === null) {
     return (
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                     padding: "10px 14px", marginTop: 8, fontFamily: SANS, fontSize: 12.5,
                     color: C.dim, lineHeight: 1.7 }}>
         No cross-session reputation for <span style={{ color: C.mut }}>{nodeId}</span> —
@@ -98,7 +98,7 @@ function ReputationCard({ nodeId }: { nodeId: string }) {
   const clean = Object.values(snapshot.resource_level).filter((l) => l === "CLEAN").length;
 
   return (
-    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, marginTop: 8 }}>
+    <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, marginTop: 8 }}>
       <div className="flex items-center justify-between px-4 py-2.5"
            style={{ borderBottom: `1px solid ${C.line}` }}>
         <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
@@ -322,7 +322,12 @@ export function ExampleFleet({ compact = false }: { compact?: boolean }) {
   );
 }
 
-export default function ControlTab({ focusNode, build = false }: { focusNode?: string; build?: boolean }) {
+export default function ControlTab({ focusNode, build = false, only }: {
+  focusNode?: string; build?: boolean;
+  /** one side only, whatever the menu: Sessions → Team shows the coding side,
+   *  Agents beside Sessions the production side */
+  only?: "coding" | "production";
+}) {
   const { mode, testBench } = useApp((s) => s.connection);
   const fleet = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
   // once the example fleet is on the plane, offering to load it again is noise
@@ -374,7 +379,7 @@ export default function ControlTab({ focusNode, build = false }: { focusNode?: s
             {examples ? "hide example agents ▴" : "example agents ▾"}
           </button>
           {examples && (
-            <div style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", marginTop: 8 }}>
+            <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
               {/* once the workspace's own agents report the screens hide the
                   examples: loading the fleet then did nothing visible */}
               {!fleetLoaded && !workStarted && <ExampleFleet />}
@@ -390,7 +395,7 @@ export default function ControlTab({ focusNode, build = false }: { focusNode?: s
           {note}.
         </div>
       ))}
-      <ControlBody focusNode={focusNode} testBench={testBench} build={build}
+      <ControlBody focusNode={focusNode} testBench={testBench} build={build} only={only}
         examplesOffered={(noteShown && hasAgents) || codingTeam} />
     </>
   );
@@ -413,7 +418,7 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
         {open ? "try more examples ▴" : "try more examples ▾"}
       </button>
       {open && (
-        <div style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", marginTop: 8 }}>
+        <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
           {/* once the workspace's own agents report the example fleet is
               hidden: loading it then would do nothing visible */}
           {!fleetLoaded && !workStarted && <ExampleFleet />}
@@ -424,8 +429,9 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
   );
 }
 
-function ControlBody({ focusNode, testBench, build, examplesOffered }: {
+function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   focusNode?: string; testBench: boolean; build: boolean; examplesOffered: boolean;
+  only?: "coding" | "production";
 }) {
   const hasTeam = useHasTeam();
   const mine = useMine();
@@ -461,7 +467,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
   const journey = useApp((st) => st.journey);
   const menuAll = useApp((st) => st.menuAll);
   const setMenuAll = useApp((st) => st.setMenuAll);
-  const side = menuAll || !journey || journey === "both" ? null : journey;
+  const side = only ?? (menuAll || !journey || journey === "both" ? null : journey);
   const list = side ? everyone.filter((n) => (side === "coding") === isCodingNode(n)) : everyone;
   // the product's example is no one's production or coding agent: not
   // counted as "not shown" (QA-370)
@@ -698,7 +704,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
         {needs.total > 0 && (
           <button data-testid="needs-you" onClick={() => navigate("inbox")}
             style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
-                     background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
+                     background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 12, padding: "10px 12px",
                      fontFamily: SANS, fontSize: 13.5, color: C.text, margin: "6px 0 12px" }}>
             <Circle size={8} fill={C.amber} color={C.amber} style={{ flexShrink: 0 }} />
             <span data-testid="needs-you-count" style={{ color: C.amber, flex: 1 }}>{needWords(needs.total)}</span>
@@ -759,7 +765,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           const denied = out.reduce((n, e) => n + e.denied, 0);
           return (
             <div className="mt-3" data-testid="traced-node">
-              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                             padding: "10px 14px", fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
                 <span style={{ color: C.text }}>{picked.node_id}</span>
                 {" · "}{picked.kind === "peer" ? "foreign peer — opaque, not ours to steer" : "traced, not reporting"}
@@ -967,7 +973,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
         // opened by an address naming no agent: said, not a fleet with a
         // stray note under it (QA-176)
         <div data-testid="no-such-agent" className="mb-3 p-3"
-          style={{ border: `1px solid ${C.amber}`, borderRadius: 8, fontFamily: SANS, fontSize: 13, color: C.mut }}>
+          style={{ border: `1px solid ${C.amber}`, borderRadius: 12, fontFamily: SANS, fontSize: 13, color: C.mut }}>
           <span style={{ color: C.amber }}>There is no agent “{sel}” on the plane.</span> It may have been removed,
           or the address is mistyped — the agents there are listed below.
         </div>
@@ -995,7 +1001,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
         <button data-testid="needs-you" onClick={() => (needsNodes.length ? open(needsNodes[0].node_id) : navigate("inbox"))}
           title={needsNodes.length ? lookOf.get(needsNodes[0].node_id)?.label : undefined}
           style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", textAlign: "left", cursor: "pointer",
-                   background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 8, padding: "10px 12px",
+                   background: C.panel, border: `1px solid ${C.amber}`, borderRadius: 12, padding: "10px 12px",
                    fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 12, minWidth: 0 }}>
           <Circle size={8} fill={C.amber} color={C.amber} style={{ flexShrink: 0 }} />
           <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -1083,7 +1089,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
 
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
-      <div data-tour="spawn" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+      <div data-tour="spawn" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                                       display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
@@ -1232,7 +1238,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
           {lockedOf(node.node_id) ? (
             <PlanLock nodeId={node.node_id} reasons={lockedOf(node.node_id)!} />
           ) : (<>
-        <div className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           <div className="flex items-center justify-between" style={{ gap: 10 }}>
             {memberOf.get(node.node_id) ? (() => {
               const m = memberOf.get(node.node_id)!;
@@ -1325,7 +1331,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered }: {
 
           {stopped && (
             <div data-testid="stopped-note" className="mb-3 p-3"
-              style={{ border: `1px solid ${C.red}`, borderRadius: 8, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+              style={{ border: `1px solid ${C.red}`, borderRadius: 12, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
               <span style={{ color: C.red }}>Stopped.</span> The agent's running process stays stopped — a stop cannot be
               undone from here while it runs, by design.{mayOperate && <>{" "}To bring it back:{" "}
               <button disabled={command.isPending} onClick={() => send(resumeState())}
@@ -1657,7 +1663,7 @@ function NeedsALook({ nodeId, items }: { nodeId: string; items: IncidentItem[] }
   if (items.length === 0) return null;
   return (
     <div data-testid="agent-needs-a-look" className="mb-4 p-3"
-      style={{ border: `1px solid ${C.red}`, borderRadius: 6, fontFamily: SANS, fontSize: 13 }}>
+      style={{ border: `1px solid ${C.red}`, borderRadius: 10, fontFamily: SANS, fontSize: 13 }}>
       <div style={{ color: C.red, marginBottom: 4 }}>needs a look</div>
       {items.slice(0, 3).map((i) => (
         <div key={i.id} className="flex gap-2" style={{ lineHeight: 1.6 }}>
@@ -1862,7 +1868,7 @@ function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
         </div>
       )}
       {rows.length > 0 && (
-        <div style={{ border: `1px solid ${C.line}`, borderRadius: 6, overflow: "hidden" }}>
+        <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
           {rows.map((r, i) => (
             <RunRow key={r.run_id} run={r} first={i === 0}
               paused={paused} stopped={stopped || hideControls} disabled={disabled} send={send} />
@@ -1969,7 +1975,7 @@ function BrakeOn() {
   if (!brake?.on) return null;
   return (
     <div data-testid="brake-on" className="mb-3 px-3 py-2 flex items-center gap-3 flex-wrap"
-      style={{ border: `1px solid ${C.amber}`, borderRadius: 6, fontFamily: SANS, fontSize: 13, color: C.amber }}>
+      style={{ border: `1px solid ${C.amber}`, borderRadius: 10, fontFamily: SANS, fontSize: 13, color: C.amber }}>
       <span style={{ flex: 1 }}>
         {!solo ? "every coding agent of the team is held"
           : !me || !brake.by || brake.by.toLowerCase() === me ? "every coding agent of yours is held"
@@ -2007,7 +2013,7 @@ function HoldButton() {
 /** A demo node that has left the plane: said, with nothing to command (QA-347). */
 function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
   return (
-    <div className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+    <div className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                                   fontFamily: SANS, fontSize: 13, lineHeight: 1.7 }}>
       <div style={{ color: C.text, fontSize: 14.5 }}>{nodeId}</div>
       <span data-testid="demo-node-left" style={{ color: C.dim }}>
@@ -2083,7 +2089,7 @@ function StatusChips({ all, units, filter, setFilter, example, needsCount }: {
   const chip = (id: Status | "all", label: string, n: number, color: string) => (
     <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id}
       style={{ fontFamily: SANS, fontSize: 13, background: filter === id ? "rgba(127,168,204,0.10)" : "none",
-               border: `1px solid ${filter === id ? C.steel : C.line}`, borderRadius: 6, padding: "4px 10px",
+               border: `1px solid ${filter === id ? C.steel : C.line}`, borderRadius: 10, padding: "4px 10px",
                color: n ? C.text : C.dim, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
       {id !== "all" && <Circle size={7} fill={color} color={color} />}
       {label} <span style={{ color: C.mut }}>{n}</span>
@@ -2116,7 +2122,7 @@ function FleetExampleStory({ onPick, onGraph }: { onPick: (id: string) => void; 
     </div>
   );
   return (
-    <div data-testid="fleet-example-story" style={{ border: `1px solid ${C.line}`, borderRadius: 8,
+    <div data-testid="fleet-example-story" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
       padding: "12px 16px", marginBottom: 18, background: C.panel }}>
       <div className="flex items-center" style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em", marginBottom: 4 }}>
         <span style={{ flex: 1 }}>EXAMPLE · A RESEARCH AGENT AND ITS HELPERS</span>
@@ -2177,7 +2183,7 @@ function CodingExampleStory({ list, treeOf, onPick }: {
     </button>
   );
   return (
-    <div data-testid="coding-example-story" style={{ border: `1px solid ${C.line}`, borderRadius: 8,
+    <div data-testid="coding-example-story" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
       padding: "12px 16px", marginBottom: 18, background: C.panel }}>
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em", marginBottom: 4 }}>
         EXAMPLE · TWO SESSIONS IN ONE REPOSITORY
@@ -2293,7 +2299,7 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
     : "A fourth developer — the free plan keeps three.";
   return (
     <div data-testid="plan-lock-card" className={folded ? "px-4 py-2" : "p-4"} style={{ background: C.panel,
-      border: `1px solid ${folded ? C.line : C.amber}`, borderRadius: 8, fontFamily: SANS, fontSize: 13,
+      border: `1px solid ${folded ? C.line : C.amber}`, borderRadius: 12, fontFamily: SANS, fontSize: 13,
       color: C.mut, lineHeight: 1.7 }}>
       <div className="flex items-center gap-2">
         <span style={{ color: C.text, fontSize: 14.5, flex: 1 }}>{nodeId}</span>
@@ -3002,7 +3008,7 @@ function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: 
                      color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "3px 7px", outline: "none" }} />
         )}
       </div>
-      {open && <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      {open && <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {rows.length === 0 && (
           <div className="p-3" style={{ color: C.dim }}>
             {/* a search with no match is not an empty feed (QA-346) */}
@@ -3126,7 +3132,7 @@ function HealthAndReputation({ node }: { node: NodeInfo }) {
   const unavailable = <span style={{ color: C.dim }}>not available behind the proxy</span>;
   return (
     <div data-testid="agent-health" className="mb-3 p-3"
-      style={{ border: `1px solid ${C.line}`, borderRadius: 8, fontFamily: SANS, fontSize: 12.5 }}>
+      style={{ border: `1px solid ${C.line}`, borderRadius: 12, fontFamily: SANS, fontSize: 12.5 }}>
       {row("health check", p
         ? <span style={{ color: p.verdict === "DRIFT_DETECTED" ? C.red : p.verdict === "CONSISTENT" ? C.green : C.amber }}>
             {p.verdict === "DRIFT_DETECTED" ? "drifted" : p.verdict === "CONSISTENT" ? "answers as it used to" : "not enough to tell"}

@@ -15,7 +15,7 @@ export function MachineCommand({ cmd, testId, connectHint = true, shown = cmd }:
   return (
     <div>
       <div style={{ position: "relative" }}>
-        <pre data-testid={testId} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6,
+        <pre data-testid={testId} style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10,
           padding: "10px 34px 10px 12px", fontFamily: MONO, fontSize: 13, color: C.text, margin: 0,
           whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{shown}</pre>
         <button aria-label="copy" onClick={() => {

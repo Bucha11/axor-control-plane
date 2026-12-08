@@ -135,7 +135,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       {sessionEnded && (
         <div data-testid="session-ended" style={{
           maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
-          border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
+          border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>{typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}</span>
           <button onClick={() => goSignIn()}
@@ -147,7 +147,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       {signedOut && !apiToken && !sessionEnded && busyFor === 0 && !invite && (
         <div data-testid="tab-signed-out" style={{
           maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
-          border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px",
+          border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ flex: 1 }}>this tab is signed out — sign in to see your workspace (each tab signs in on its own)</span>
           <button onClick={() => goSignIn()}
@@ -157,7 +157,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       {busyFor > 0 && !apiToken && !invite && (
         <div data-testid="guest-busy" style={{
           maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
-          border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px", lineHeight: 1.6 }}>
+          border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px", lineHeight: 1.6 }}>
           Too many new visitors from your network right now — the examples open in about{" "}
           {busyFor < 60 ? `${busyFor} s` : "a minute"}, by themselves. Or sign up: an account is not limited.
         </div>
@@ -165,7 +165,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       {moved && (
         <div data-testid="guest-claimed" style={{
           maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.green,
-          border: `1px solid ${C.green}`, borderRadius: 8, padding: "8px 12px",
+          border: `1px solid ${C.green}`, borderRadius: 12, padding: "8px 12px",
           display: "flex", gap: 10, alignItems: "center" }}>
           <span style={{ flex: 1 }}>moved into your account: {moved}</span>
           <button onClick={() => setMoved(null)} style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>ok</button>

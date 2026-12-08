@@ -168,7 +168,7 @@ export function PushPrompt() {
   }
   return (
     <div data-testid="push-prompt" className="flex items-center gap-2 flex-wrap"
-      style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 8,
+      style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 12,
         padding: "8px 10px", marginTop: 12 }}>
       <Bell size={13} color={C.steel} />
       <span style={{ flex: 1, minWidth: 180 }}>know at once when something waits for you</span>

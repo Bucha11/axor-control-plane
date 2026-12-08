@@ -37,7 +37,7 @@ export default function Locked({
       style={{
         background: C.panel,
         border: `1px dashed ${C.line}`,
-        borderRadius: 8,
+        borderRadius: 12,
         padding: 24,
         display: "flex",
         alignItems: "center",

@@ -75,7 +75,7 @@ export function ShowPairCode({ link }: { link: string }) {
 }
 
 const field: React.CSSProperties = {
-  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text, fontFamily: MONO,
+  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text, fontFamily: MONO,
   fontSize: 22, letterSpacing: "0.14em", padding: "8px 10px", textTransform: "uppercase", width: "100%",
   maxWidth: 260,
 };

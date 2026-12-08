@@ -319,7 +319,7 @@ export default function AdapterOnboarding() {
           </label>
           {scanErr && <div style={{ ...hint, color: C.amber, marginTop: 6 }}>{scanErr}</div>}
           {rows.length > 0 && (
-            <div data-testid="adapter-tools" style={{ marginTop: 10, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+            <div data-testid="adapter-tools" style={{ marginTop: 10, border: `1px solid ${C.line}`, borderRadius: 12 }}>
               {rows.map((r, i) => (
                 <div key={r.tool.id} className="px-3 py-2" data-testid={`adapter-tool-${r.tool.id}`}
                   style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
@@ -363,7 +363,7 @@ export default function AdapterOnboarding() {
 
       {step(framework === "claude" ? 2 : 3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
-        <div data-testid="adapter-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
+        <div data-testid="adapter-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
           <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
             Your agent reports into your workspace, so this step needs an account — free, a minute.
             Then its key is one click, right here.
@@ -417,7 +417,7 @@ export default function AdapterOnboarding() {
       </div>
 
       {step(framework === "claude" ? 4 : 5, "RUN IT")}
-      <div data-testid="adapter-live" className="p-3" style={{ background: C.panel, borderRadius: 8, fontFamily: SANS, fontSize: 13,
+      <div data-testid="adapter-live" className="p-3" style={{ background: C.panel, borderRadius: 12, fontFamily: SANS, fontSize: 13,
         border: `1px solid ${live ? C.green : C.line}`, ...wrapAnywhere }}>
         {live
           ? <span style={{ color: C.green }}>● {nodeId} reported in — it is on the plane</span>

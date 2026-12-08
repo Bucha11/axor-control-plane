@@ -160,7 +160,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
       </div>
 
       <div data-testid="search-filters" className="p-4 mb-4"
-        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, display: "grid", gap: 10 }}>
+        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, display: "grid", gap: 10 }}>
         <div className="flex gap-2">
           <span style={label}>when</span>
           <div className="flex gap-1.5 flex-wrap items-center">
@@ -256,7 +256,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
               Nothing matches. Try a wider time, or fewer filters.
             </div>
           ) : (
-            <div data-testid="search-results" style={{ border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+            <div data-testid="search-results" style={{ border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
               {steps.map((s, i) => {
                 const color = s.outcome === "refused" ? C.red
                   : s.outcome === "would_refuse" || s.outcome === "outside" ? C.amber

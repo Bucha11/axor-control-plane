@@ -73,17 +73,17 @@ type Journey = "coding" | "production" | "both";
 // rules built in (what Bash or WebFetch does is known), so describing tools,
 // catching made-up tool results and checking a rule change are production's;
 // a coding team's question before trusting a skill is coding's.
-const LOOP: { key: string; label: string; hint: string; for: Journey[] }[] = [
-  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", for: ["coding", "production", "both"] },
-  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", for: ["coding", "production", "both"] },
-  { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", for: ["coding", "production", "both"] },
-  { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", for: ["production", "both"] },
-  { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", for: ["coding", "production", "both"] },
-  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", for: ["coding", "production", "both"] },
-  { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", for: ["production", "both"] },
-  { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", for: ["coding", "both"] },
-  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", for: ["coding", "both"] },
-  { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", for: ["coding", "both"] },
+const LOOP: { key: string; label: string; hint: string; short: string; for: Journey[] }[] = [
+  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", short: "What waits for you", for: ["coding", "production", "both"] },
+  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", short: "Your machines' sessions", for: ["coding", "both"] },
+  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["coding", "production", "both"] },
+  { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", short: "What agents may read, send and run", for: ["coding", "production", "both"] },
+  { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", short: "Break a tool on purpose, see what the agent says", for: ["production", "both"] },
+  { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", short: "What Axor stopped or caught", for: ["coding", "production", "both"] },
+  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", short: "Find a step and where it came from", for: ["coding", "production", "both"] },
+  { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", short: "Check a policy change before it ships", for: ["production", "both"] },
+  { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", short: "The team's skills and what they ask for", for: ["coding", "both"] },
+  { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", short: "Which skills help, and what they cost", for: ["coding", "both"] },
 ];
 
 /** The sections this person's menu shows: their journey's, or all of them
@@ -134,7 +134,7 @@ function JourneySwitch() {
   const switchTo = useSwitchJourney();
   return (
     <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
-      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
       {(["coding", "production"] as const).map((j) => (
         <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
           flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
@@ -148,9 +148,10 @@ function JourneySwitch() {
 }
 
 /** The bottom bar's sections for a journey (Inbox and "more" always);
- * no journey, or both: all four. */
+ * no journey, or both: all four. Coding: what you decide and where you work —
+ * skills, incidents and the rest are in "more". */
 const BAR_FOR: Record<Journey, string[]> = {
-  coding: ["inbox", "sessions", "skills"],
+  coding: ["inbox", "sessions"],
   production: ["inbox", "govern", "evidence"],
   both: ["inbox", "sessions", "govern", "evidence"],
 };
@@ -321,7 +322,11 @@ export default function App() {
             : runIdParam === "tree" && route.segments[2]
               ? <TreeView treeRun={safeDecode(route.segments[2])}
                   run={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
-              : <ControlTab focusNode={runIdParam} build={route.query.build === "1"} />}
+              // beside Sessions (both kinds of agents), Agents is the production
+              // side: the coding side is Sessions → Team. An agent asked for by
+              // name opens whichever side it is on.
+              : <ControlTab focusNode={runIdParam} build={route.query.build === "1"}
+                  only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
       {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
@@ -412,9 +417,16 @@ function PhoneNav({ active }: { active: string }) {
   const inbox = needs.total;
   const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
+  const bar = BAR_FOR[menu.journey ?? "both"];
+  const hasTeam = useHasTeam();
+  // Agents' own views (pair sessions, team memory, …) have no tab bar of
+  // their own on a phone whose bar has no Agents: they are in "more"
+  const extra = bar.includes("govern") ? [] : GOVERN_VIEWS
+    .filter(([r]) => r !== "govern" && governViewShown(r, menu, hasTeam))
+    .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
-      bar={BAR_FOR[menu.journey ?? "both"]} top={<JourneySwitch />}
+      bar={bar} top={<JourneySwitch />} extra={extra}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={active === "connect"} full />
@@ -506,6 +518,11 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
     </>
   );
 }
+
+const VIEW_SHORT: Record<string, string> = {
+  pair: "Two people on one agent", memory: "What agents remember for the team",
+  sentinel: "Data moving across sessions", health: "Agents' context, and repairing it",
+};
 
 const GOVERN_VIEWS: [string, string][] = [
   ["govern", "agents"], ["pair", "pair sessions"], ["memory", "team memory"],
@@ -660,7 +677,7 @@ function SignedUpNote({ onDismiss }: { onDismiss: () => void }) {
     // in the page's flow, above it: fixed at the top it covered the header's
     // "connect" (QA-070)
     <div role="status" data-testid="signup-done" style={{
-      maxWidth: 1040, margin: "0 auto 12px", borderRadius: 8,
+      maxWidth: 1040, margin: "0 auto 12px", borderRadius: 12,
       background: C.panel, border: `1px solid ${C.green}`, padding: "8px 14px",
       fontFamily: SANS, fontSize: 13, color: C.green,
       display: "flex", gap: 12, alignItems: "center",
@@ -787,7 +804,7 @@ function Offline() {
   return (
     <div data-testid="offline" role="status" style={{
       maxWidth: 1040, margin: "0 auto 12px", fontFamily: SANS, fontSize: 13, color: C.amber,
-      border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 12px" }}>
+      border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 12px" }}>
       you are offline — nothing is sent until the connection is back
     </div>
   );
@@ -960,7 +977,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
             maxWidth: "calc(100vw - 40px)",
             // never past the bottom of the screen, whatever the form grows to
             maxHeight: "calc(100vh - 80px)", overflowY: "auto",
-            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 8, padding: 14,
+            background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14,
             boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
           }}
         >

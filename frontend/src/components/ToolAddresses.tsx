@@ -53,7 +53,7 @@ export function ToolAddresses() {
   const held = q.data?.held ?? [];
   if (held.length === 0) return null;
   return (
-    <div data-testid="tool-addresses" className="mb-5" style={{ border: `1px solid ${C.amber}`, borderRadius: 8 }}>
+    <div data-testid="tool-addresses" className="mb-5" style={{ border: `1px solid ${C.amber}`, borderRadius: 12 }}>
       <div className="px-3 py-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
         the proxy keeps sending these tools' calls to the address it had until an operator signs the new one
       </div>

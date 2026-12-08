@@ -73,7 +73,7 @@ export function AskHost() {
       <form ref={box} role="dialog" className="ask-sheet" aria-modal="true" aria-label="confirm" data-testid="ask"
         onClick={(e) => e.stopPropagation()}
         onSubmit={(e) => { e.preventDefault(); done(req, req.input == null ? "" : text); }}
-        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 18,
+        style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18,
           display: "flex", flexDirection: "column", gap: 12, width: 420, maxWidth: "100%" }}>
         <div style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, lineHeight: 1.6, whiteSpace: "pre-wrap" }}>
           {req.message}

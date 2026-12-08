@@ -64,13 +64,13 @@ export default function CodingPolicy() {
       {q.isError && !d && <ReadFailed what="the team's policy" error={q.error} retry={() => void q.refetch()} />}
       {d && canEdit && <PolicySignature signed={d.signed} />}
       {d && !d.set && (
-        <div data-testid="policy-not-set" className="mb-4 p-3" style={{ border: `1px solid ${C.line}`, borderRadius: 8,
+        <div data-testid="policy-not-set" className="mb-4 p-3" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
           fontFamily: MONO, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           No team policy yet: each repository decides with its own .axor/rules.json, and everything below
           is refused by default. Saving makes this the team's policy.
         </div>
       )}
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {(d?.catalog ?? []).map((r, i) => {
           const allowed = allow.has(r.id) && !r.fixed;
           return (
@@ -183,7 +183,7 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         command (<code>env | grep JWT</code>), <code>*</code> as a wildcard. The rule keeps refusing everything else.
       </div>
       {d.exceptions.length > 0 && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, marginBottom: 10 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 10 }}>
           {d.exceptions.map((e, i) => (
             <div key={i} data-testid="policy-exception" className="flex items-center gap-3 px-4 py-2 flex-wrap"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
@@ -327,7 +327,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
   const current = !!signed?.current;
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
-      style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 8,
+      style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 12,
                fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
       <span style={{ flex: 1, minWidth: 260 }}>
         {current
@@ -399,7 +399,7 @@ function Providers({ canEdit }: { canEdit: boolean }) {
       </div>
       {q.isError && !d && <ReadFailed what="the team's providers" error={q.error} retry={() => void q.refetch()} />}
       {d && (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
           {d.regions.map((r, i) => (
             <div key={r.id} data-testid={`provider-region-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>

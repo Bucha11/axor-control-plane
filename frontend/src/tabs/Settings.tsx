@@ -929,7 +929,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         );
       })}
       {promote && (
-        <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+        <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
           <div style={{ color: C.text, marginBottom: 4 }}>
             As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a fourth developer — the free plan covers three; that is the Coding plan.
           </div>
@@ -991,7 +991,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
             </div>
           )}
           {offer && needsSeat && (
-            <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+            <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
               <div style={{ color: C.text, marginBottom: 4 }}>A fourth developer is on the Coding plan — the free plan covers three.</div>
               <div style={{ color: C.mut, marginBottom: 8 }}>
                 $25 per developer per month — every developer's agents governed, shared skills and team memory.
@@ -1566,7 +1566,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             if (f && vendorKeyPinned === true) void f.text().then((t) => { setLicenseJson(t); license.mutate(t); });
           }}
           className="flex items-center justify-center gap-2 mb-2"
-          style={{ border: `1px dashed ${C.line}`, borderRadius: 6, padding: "14px 10px", cursor: vendorKeyPinned === true ? "pointer" : "default",
+          style={{ border: `1px dashed ${C.line}`, borderRadius: 10, padding: "14px 10px", cursor: vendorKeyPinned === true ? "pointer" : "default",
                    fontFamily: MONO, fontSize: 13, color: C.mut, opacity: vendorKeyPinned === true ? 1 : 0.5 }}>
           <Upload size={13} /> drop the license file here, or click to pick it
           <input type="file" accept=".json,application/json" aria-label="license file" style={{ display: "none" }}
@@ -3146,7 +3146,7 @@ function VaultTokens() {
         );
       })}
       {shown && (
-        <div data-testid="vault-token-shown" className="mt-2 p-2" style={{ border: `1px solid ${C.amber}`, borderRadius: 6, overflowWrap: "anywhere" }}>
+        <div data-testid="vault-token-shown" className="mt-2 p-2" style={{ border: `1px solid ${C.amber}`, borderRadius: 10, overflowWrap: "anywhere" }}>
           <div style={{ color: C.amber }}>shown once — give it to whatever calls the vault, as {shown.header}:</div>
           <div style={{ color: C.text }}>{shown.token}</div>
           <div style={{ color: C.dim }}>for axor-proxy: AXOR_VAULT_{shown.which.toUpperCase()}_TOKEN=…</div>
@@ -3232,7 +3232,7 @@ function FederationVault() {
   return (
     <div className="flex gap-4 mb-4 stack-narrow" data-testid="federation-vault" style={{ alignItems: "stretch" }}>
       {canOwn ? <ToolCredentials /> : (
-        <div data-testid="vault-owner-only" className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="vault-owner-only" className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>TOOL CREDENTIALS</div>
           The workspace owner enrols, rotates and registers the keys for tool credentials. You sign
           your own commands with a key already under custody, beside this.
@@ -3240,7 +3240,7 @@ function FederationVault() {
       )}
       {/* without flex 1 + minWidth 0 the card was as wide as its widest
           line, past the column (QA-041) */}
-      <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, flex: 1, minWidth: 0 }}>
+      <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
           SIGNING COMMANDS TO AGENTS
         </div>
@@ -3353,7 +3353,7 @@ function FederationVault() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+    <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 12 }}>
         {title}
       </div>

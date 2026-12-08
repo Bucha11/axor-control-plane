@@ -39,7 +39,7 @@ export function WrongLaptop({ where, host, testId = "laptop-elsewhere" }: {
   const name = host ? ` (${host})` : "";
   return (
     <div data-testid={testId} role="status" style={{ fontFamily: SANS, fontSize: 13.5, color: C.amber,
-      border: `1px solid ${C.amber}`, borderRadius: 8, padding: "8px 10px", lineHeight: 1.6 }}>
+      border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 10px", lineHeight: 1.6 }}>
       {where === "elsewhere"
         ? <>This laptop{name} is connected to another workspace, so its agents do not show here
           {" "}(nor on your phone signed in here). Reconnect it to this one: </>
@@ -82,7 +82,7 @@ function Qr({ text, size = 220 }: { text: string; size?: number }) {
   return (
     <svg data-testid="pair-phone-qr" role="img" aria-label="pairing code for your phone's camera"
       width={size} height={size} viewBox={`0 0 ${n} ${n}`} shapeRendering="crispEdges"
-      style={{ background: "#fff", borderRadius: 8, display: "block" }}>
+      style={{ background: "#fff", borderRadius: 12, display: "block" }}>
       <path d={path} fill="#000" />
     </svg>
   );

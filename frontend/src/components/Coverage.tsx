@@ -118,7 +118,7 @@ export default function Coverage({ nodeId, refetchMs }: {
   if (facts.length === 0) return null;
 
   return (
-    <div className="mt-3 p-3" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6 }}>
+    <div className="mt-3 p-3" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10 }}>
       <Tooltip content="Every recorded fact that counts toward this node's degradation. Vouching for one discharges it from the level — with your reason, append-only, and revocable as its own event.">
         <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, marginBottom: 8 }}>
           facts behind this node's level

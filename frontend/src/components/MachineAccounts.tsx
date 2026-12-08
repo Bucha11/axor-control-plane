@@ -82,7 +82,7 @@ export function MachineCard({ machine }: { machine: Machine }) {
   return (
     <div data-testid={`machine-accounts-${machine.machine_id}`} style={{ marginBottom: 16 }}>
       <div className="flex items-center gap-2" style={{ marginBottom: 8 }}>
-        <span style={{ width: 7, height: 7, borderRadius: 7, background: machine.online ? C.green : C.dim }} />
+        <span style={{ width: 7, height: 7, borderRadius: 10, background: machine.online ? C.green : C.dim }} />
         <span style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{machine.host || machine.machine_id}</span>
       </div>
       {agents.map((agent) => {
@@ -103,7 +103,7 @@ export function MachineCard({ machine }: { machine: Machine }) {
               const isDefault = a.id === def?.id;
               const folders = draft.folders.filter((f) => f.account === a.id);
               return (
-                <div key={a.id} data-testid="machine-account" style={{ border: `1px solid ${C.line}`, borderRadius: 8,
+                <div key={a.id} data-testid="machine-account" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
                   padding: "8px 10px", marginBottom: 6, display: "flex", flexDirection: "column", gap: 6 }}>
                   <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
                     <input value={draft.accounts[a.id]?.name ?? ""} placeholder={a.name} maxLength={40}

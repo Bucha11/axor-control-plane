@@ -52,7 +52,7 @@ const lines = (v: unknown) => (v === undefined || v === null ? [] : JSON.stringi
 function Diff({ parts, block }: { parts: Part[]; block?: boolean }) {
   return (
     <div style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.6, whiteSpace: block ? "pre" : "pre-wrap",
-                  overflowX: "auto", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6,
+                  overflowX: "auto", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10,
                   padding: "8px 10px" }}>
       {parts.map((p, i) => (
         <span key={i} style={p.kind === "same" ? { color: C.mut }
@@ -182,7 +182,7 @@ export function McpServers() {
         description. Your proxy keeps the approved definitions: in guard mode a changed or new tool is not shown
         to the agent nor called until you approve that change.
       </div>
-      <div style={{ border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {servers.map((s, i) => {
           const key = `${s.node_id}/${s.server}`;
           const st = STATUS[s.status];

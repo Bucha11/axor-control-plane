@@ -107,7 +107,7 @@ export function PolicyNotice() {
     <div data-testid={notice.kind === "stale" ? "policy-stale" : notice.kind === "not_saved" ? "policy-not-saved" : "policy-read-failed"} role="alert"
       className="mb-4 p-3 flex items-center gap-3 flex-wrap"
       style={{ maxWidth: 820, margin: "0 auto 16px", border: `1px solid ${notice.kind === "stale" ? C.amber : C.red}`,
-               borderRadius: 8, fontFamily: SANS, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
+               borderRadius: 12, fontFamily: SANS, fontSize: 13, color: C.text, lineHeight: 1.6 }}>
       <span style={{ flex: 1, minWidth: 260 }}>{notice.words}</span>
       <button data-testid="policy-reload" onClick={reload} style={btn({ fontSize: 12.5, padding: "4px 12px" })}>
         {notice.kind === "read_failed" ? "retry" : "reload"}

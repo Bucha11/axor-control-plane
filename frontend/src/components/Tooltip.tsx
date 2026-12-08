@@ -49,7 +49,7 @@ export default function Tooltip({
             maxWidth: width,
             background: C.panel2,
             border: `1px solid ${C.line}`,
-            borderRadius: 6,
+            borderRadius: 10,
             color: C.text,
             fontFamily: SANS,
             fontSize: 12.5,

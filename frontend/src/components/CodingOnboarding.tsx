@@ -55,7 +55,7 @@ function Block({ text, id, copied, onCopy, unready }: {
 }) {
   return (
     <div className="flex items-start gap-2 mb-2" style={{
-      background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px",
+      background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px",
     }}>
       <pre data-testid={`cmd-${id}`} style={{ margin: 0, flex: 1, fontFamily: MONO, fontSize: 13,
         color: unready ? C.dim : C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{text}</pre>
@@ -138,7 +138,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         cap it from Agents.
       </div>
       <div data-testid="coding-free" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7,
-        border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 12px", marginBottom: 18 }}>
+        border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", marginBottom: 18 }}>
         {paidPlan ? (
           <>
             <span style={{ color: C.green }}>your workspace is on the {paidPlan} plan</span> — Claude Code and
@@ -187,7 +187,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
 
       {step(2, "SET UP YOUR LAPTOP — ONCE, IN A TERMINAL THERE")}
       {needsKey && authOn && !signedIn ? (
-        <div data-testid="coding-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 }}>
+        <div data-testid="coding-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
           <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
             Your agents report into your workspace, so this step needs an account — free,
             a minute. Then the key for your agents is one click, right here.
@@ -195,7 +195,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           <IdentityLogin initialMode="signup" />
         </div>
       ) : watchOnly ? (
-        <div data-testid="coding-viewer" style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 14,
+        <div data-testid="coding-viewer" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14,
           fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
           You joined <span style={{ color: C.text }}>{me.data?.memberships.find((m) => m.org_id === me.data?.active_org)?.name ?? "this workspace"}</span>{" "}
           as a <span style={{ color: C.text }}>viewer</span>: you can watch the team's agents, not connect
@@ -273,7 +273,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
       )}
 
       {step(3, "START A SESSION")}
-      <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 8, fontFamily: SANS, fontSize: 13 }}>
+      <div data-testid="coding-sessions" className="p-3" style={{ background: C.panel, border: `1px solid ${sessions.length ? C.green : C.line}`, borderRadius: 12, fontFamily: SANS, fontSize: 13 }}>
         {sessions.length === 0 ? (
           <span style={{ color: C.mut }}>waiting for the first session — start one from{" "}
             <button onClick={() => navigate("sessions/new")} style={{ background: "none", border: "none", padding: 0,

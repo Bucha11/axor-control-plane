@@ -12,7 +12,7 @@ import { C, MONO, SANS } from "../theme";
 const FOLDED_LINES = 12;
 const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
 const head: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" };
-const box: React.CSSProperties = { border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 12px", minWidth: 0 };
+const box: React.CSSProperties = { border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", minWidth: 0 };
 
 export const lineColor = (l: string) =>
   l.startsWith("+") && !l.startsWith("+++") ? C.green : l.startsWith("-") && !l.startsWith("---") ? C.red
@@ -33,7 +33,7 @@ function Diff({ text }: { text: string }) {
   const shown = all ? lines : lines.slice(0, FOLDED_LINES);
   return (
     <>
-      <pre data-testid="tree-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6,
+      <pre data-testid="tree-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
         padding: "8px 10px", fontFamily: MONO, fontSize: 12.5, margin: "8px 0 0", whiteSpace: "pre-wrap",
         overflowWrap: "anywhere", maxHeight: all ? 520 : undefined, overflowY: all ? "auto" : undefined }}>
         {shown.map((l, i) => <div key={i} style={{ color: lineColor(l) }}>{l || " "}</div>)}

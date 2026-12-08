@@ -666,7 +666,7 @@ export default function Pricing() {
                   textAlign: "center",
                   textDecoration: "none",
                   border: `1px solid ${highlight ? C.steel : C.line}`,
-                  borderRadius: 6,
+                  borderRadius: 10,
                   padding: "8px 12px",
                   fontFamily: SANS,
                   fontSize: 13,

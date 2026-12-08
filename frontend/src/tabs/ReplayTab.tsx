@@ -462,7 +462,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
               ))}
             </div>
           )}
-          <div data-testid="replay-steps" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div data-testid="replay-steps" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {steps.map((x, i) => [x, i] as const).filter(([x]) => FILTERS.find((f) => f.id === filter)!.test(steps, x)).map(([x, i], n) => {
               const row = stepRow(x);
               const mark = x.hypothetical ? { word: "would not happen", color: C.dim } : stepMark(steps, x);
@@ -517,7 +517,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
             </div>
           )}
 
-          {rulesQuestion && <div data-testid="replay-whatif" className="mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          {rulesQuestion && <div data-testid="replay-whatif" className="mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             <button data-testid="whatif-open" aria-expanded={whatIfOpen || cf !== null} onClick={() => setWhatIfOpen(!(whatIfOpen || cf !== null))}
               className="w-full p-4" style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
               <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: C.text }}>
@@ -656,7 +656,7 @@ function MakeRule({ example, runId, node, seq, tool, klass, tools: inRun, otherR
     },
   });
   return (
-    <div data-testid="make-rule" className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.steel}`, borderRadius: 6 }}>
+    <div data-testid="make-rule" className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.steel}`, borderRadius: 10 }}>
       <div style={{ fontSize: 13.5, fontWeight: 600, color: C.text, marginBottom: 6 }}>Make it a rule</div>
       {example && (
         <div data-testid="make-rule-example" style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 6 }}>
@@ -761,7 +761,7 @@ function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goT
       {/* the claim, beside what contradicts it */}
       {cur.kind === "claim" && incident && failedAt >= 0 && (
         <div data-testid="replay-contradiction" className="mt-2 p-2"
-          style={{ fontFamily: MONO, fontSize: 13, color: C.red, border: `1px solid ${C.red}`, borderRadius: 6 }}>
+          style={{ fontFamily: MONO, fontSize: 13, color: C.red, border: `1px solid ${C.red}`, borderRadius: 10 }}>
           but at step {failedAt + 1} {String(check(steps[failedAt]).command ?? toolOf(steps[failedAt]))} failed
           {check(steps[failedAt]).summary ? `: ${check(steps[failedAt]).summary}` : ""}{" "}
           <button onClick={() => goTo(failedAt)} style={{ ...link, fontSize: 13 }}>see it →</button>

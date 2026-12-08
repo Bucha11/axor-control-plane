@@ -259,7 +259,7 @@ export default function Health() {
           cannot read the health check: {(report.error as Error).message}
         </div>
       ) : latest === null ? (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 20 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 20 }}>
           {behindProxy(shownNode) ? (
             <div data-testid="health-proxy">
               <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Not available behind the proxy.</div>
@@ -318,7 +318,7 @@ export default function Health() {
             {latest.calibration_status !== "CALIBRATED" && " · thresholds not calibrated yet"}
           </div>
 
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {fams.map((f, i) => (
               <div key={f.family} style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
                 <div className="flex items-center gap-3 px-4 py-3">

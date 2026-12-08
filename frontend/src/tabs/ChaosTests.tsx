@@ -42,7 +42,7 @@ const VERDICT: Record<ChaosVerdict, { text: string; color: string; hint: string 
 };
 
 const section: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", margin: "22px 0 8px" };
-const card: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 14 };
+const card: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 };
 const field: React.CSSProperties = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: SANS, fontSize: 13, padding: "4px 8px",
@@ -130,7 +130,7 @@ export default function ChaosTests() {
               <span key={v} style={{ color: VERDICT[v].color }}>· {counts[v]} {VERDICT[v].text}</span>
             ))}
           </div>
-          <div data-testid="chaos-runs" style={{ border: `1px solid ${C.line}`, borderRadius: 8, overflow: "hidden" }}>
+          <div data-testid="chaos-runs" style={{ border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
             {list.map((r, i) => <Row key={r.run_id} r={r} odd={i % 2 === 1} />)}
           </div>
         </>

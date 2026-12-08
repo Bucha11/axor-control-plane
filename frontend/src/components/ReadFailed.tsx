@@ -9,7 +9,7 @@ export default function ReadFailed({ what, error, retry }: {
 }) {
   return (
     <div data-testid="read-failed" role="alert" className="flex items-center gap-3 flex-wrap"
-      style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, border: `1px solid ${C.red}`, borderRadius: 8,
+      style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, border: `1px solid ${C.red}`, borderRadius: 12,
                padding: "10px 12px", margin: "0 0 12px", lineHeight: 1.6 }}>
       <span style={{ flex: 1, minWidth: 240 }}>
         could not load {what} — {errorWords((error as Error | null)?.message ?? "the request failed")}

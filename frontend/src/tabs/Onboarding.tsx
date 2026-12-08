@@ -124,7 +124,7 @@ export default function Onboarding() {
             <button key={w.id} data-testid={`way-${w.id}`} onClick={() => choose(w.id)}
               style={{
                 textAlign: "left", cursor: "pointer", background: C.panel, color: C.text,
-                border: `1px solid ${C.line}`, borderRadius: 8, padding: "14px 16px",
+                border: `1px solid ${C.line}`, borderRadius: 12, padding: "14px 16px",
               }}>
               <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{w.title}</div>
               <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5 }}>{w.body}</div>
@@ -251,7 +251,7 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
         ] as [ProdWay, string, string][]).map(([id, title, body]) => (
           <button key={id} onClick={() => setWay(id)} data-testid={`prod-way-${id}`}
             style={{ flex: "1 1 260px", textAlign: "left", cursor: "pointer", background: C.panel, color: C.text,
-                     border: `1px solid ${id === "code" ? C.steel : C.line}`, borderRadius: 8, padding: "14px 16px" }}>
+                     border: `1px solid ${id === "code" ? C.steel : C.line}`, borderRadius: 12, padding: "14px 16px" }}>
             <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{title}</div>
             <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.5 }}>{body}</div>
           </button>
@@ -300,7 +300,7 @@ function ProxyModes({ onWrap, initial }: { onWrap: () => void; initial: ProxyMod
           <button key={id} onClick={() => setMode(id)} data-testid={`proxy-mode-${id}`}
             aria-pressed={mode === id}
             style={{ flex: "1 1 200px", textAlign: "left", cursor: "pointer", background: mode === id ? C.panel : "none",
-                     color: C.text, border: `1px solid ${mode === id ? C.steel : C.line}`, borderRadius: 8,
+                     color: C.text, border: `1px solid ${mode === id ? C.steel : C.line}`, borderRadius: 12,
                      padding: "8px 12px", fontFamily: SANS }}>
             <span style={{ fontSize: 14, fontWeight: 700 }}>{title}</span>
             <span style={{ fontSize: 12, color: C.mut, marginLeft: 8 }}>{body}</span>
@@ -526,7 +526,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 14 }}>The proxy sits in front of these. Your agent's credentials pass through untouched.</div>
 
           {tools.length === 0 ? (
-            <div className="p-8 flex flex-col items-center gap-3" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 8 }}>
+            <div className="p-8 flex flex-col items-center gap-3" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 12 }}>
               {!started && <Tooltip content="Fills in a realistic 3-tool sample (search / report / query) so you can walk the flow without typing endpoints.">
                 <button onClick={() => loadExample(TOOLS)} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13.5 })}>
                   <Plug size={13} /> Load example tools
@@ -551,7 +551,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             </div>
           ) : (
             <>
-              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
                 {tools.map((t, i) => (
                   <div key={t.name} className="px-4 py-3" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
                     <div className="flex items-center gap-3">
@@ -607,7 +607,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             </>
           )}
           {/* MCP, second: most agents' tools are not an MCP server, and the ones that are come with a config to paste. */}
-          <div className="p-3 mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div className="p-3 mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
               OR PASTE AN MCP CLIENT CONFIG
             </div>
@@ -649,7 +649,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
           <div data-testid="test-run-start-proxy" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, margin: "6px 0 8px" }}>
             1 · nothing to download — the proxy reads your tools from this plane, and again when you add one:
           </div>
-          <pre data-testid="test-run-proxy-cmd" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
+          <pre data-testid="test-run-proxy-cmd" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px",
                         fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
 {[
   "uv tool install axor-proxy        # or: pipx install axor-proxy",
@@ -660,7 +660,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
           <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 6 }}>
             running the whole stack with docker compose? its proxy is this one — in .env beside docker-compose.yml:
           </div>
-          <pre data-testid="test-run-compose" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
+          <pre data-testid="test-run-compose" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px",
                         fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
 {[
   "AXOR_PROXY_DEMO=0",
@@ -686,7 +686,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             </div>
           </details>
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 10 }}>2 · in your agent's config, replace each tool's address with these. Nothing else changes.</div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {tools.map((t, i) => {
               const proxied = proxiedUrl(PROXY_PUBLIC_URL, t.name);
               return (
@@ -720,7 +720,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 20 }}>
             A red light now is easy to fix; in the middle of a test it spoils the run.
           </div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {tools.map((t, i) => {
               const st = rowState(t.name);
               const entry = preflight.data?.tools[t.name];
@@ -779,7 +779,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             )}
           </div>
           <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 12, lineHeight: 1.6,
-                        border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
+                        border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" }}>
             the proxy sees your tool traffic to observe it; credentials pass through untouched and are never
             stored, and only observations are kept, never raw bodies. Self-host it to keep every byte on your
             own machines.

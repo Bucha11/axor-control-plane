@@ -303,7 +303,7 @@ export default function Sentinel() {
 
           {selected && (
             <div data-testid="sentinel-why" style={{ marginTop: 14, background: C.panel, border: `1px solid ${C.line}`,
-              borderLeft: `3px solid ${LEVEL_COLOR[snap.resource_level[selected]]}`, borderRadius: 8, padding: "12px 14px" }}>
+              borderLeft: `3px solid ${LEVEL_COLOR[snap.resource_level[selected]]}`, borderRadius: 12, padding: "12px 14px" }}>
               <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 6 }}>
                 {selected} · <span style={{ color: LEVEL_COLOR[snap.resource_level[selected]] }}>
                   {snap.resource_level[selected].toLowerCase()}</span>

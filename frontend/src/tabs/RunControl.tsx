@@ -223,10 +223,11 @@ export default function RunControl({ runId }: { runId: string }) {
       <div className="flex gap-4 stack-narrow" style={{ alignItems: "flex-start" }}>
         {/* live timeline */}
         <div style={{ flex: "1 1 60%", minWidth: 0 }} data-testid="run-timeline">
+          <WhatItDid lines={lines} live={live} />
           <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
             timeline{live ? " · live" : ""}
           </div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {lines.length === 0 && (
               <div className="p-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
                 {events.isLoading ? "loading…" : "no agent steps recorded yet."}
@@ -391,7 +392,7 @@ function ExampleStory({ runId }: { runId: string }) {
   if (!story) return null;
   return (
     <div data-testid="run-example-story" className="p-3 mb-4" style={{ background: C.panel,
-      border: `1px solid ${C.line}`, borderRadius: 8, fontFamily: SANS, fontSize: 13, lineHeight: 1.7 }}>
+      border: `1px solid ${C.line}`, borderRadius: 12, fontFamily: SANS, fontSize: 13, lineHeight: 1.7 }}>
       <div style={{ color: C.steel, fontSize: 12, letterSpacing: "0.06em" }}>{story.title}</div>
       <div style={{ color: C.mut, margin: "2px 0 6px" }}>{story.body}</div>
       <div className="flex gap-4 flex-wrap">
@@ -411,7 +412,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Side({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
+    <div className="p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
                                    fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6 }}>
       <div style={{ color: C.mut, marginBottom: 4 }}>{title}</div>
       {children}
@@ -586,4 +587,26 @@ function sourceWords(sources: string[]): string {
     child_agent: "another agent", memory: "memory", unknown_external: "outside" };
   const words = [...new Set(sources.map((s) => W[s] ?? s))].filter((w) => w !== "outside");
   return words.length ? ` · ${words.join(", ")}` : "";
+}
+
+/** The run in one sentence, before its steps: how many calls, how many the
+ *  rules refused, and whether outside text was in them. */
+function WhatItDid({ lines, live }: { lines: { kind: string; verdict?: string | null }[]; live: boolean }) {
+  const calls = lines.filter((e) => e.kind === "tool_call");
+  if (!calls.length) return null;
+  const refused = calls.filter((e) => e.verdict === "deny").length;
+  const words = [
+    `${live ? "So far it made" : "It made"} ${calls.length} tool call${calls.length === 1 ? "" : "s"}`,
+    refused ? `the rules refused ${refused}` : "the rules refused none",
+  ];
+  return (
+    <div data-testid="run-summary" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14,
+      padding: "12px 14px", marginBottom: 12 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em",
+        textTransform: "uppercase", marginBottom: 4 }}>What it did</div>
+      <div style={{ fontFamily: SANS, fontSize: 15, color: refused ? C.amber : C.text, lineHeight: 1.5 }}>
+        {words.join(" · ")}.
+      </div>
+    </div>
+  );
 }
