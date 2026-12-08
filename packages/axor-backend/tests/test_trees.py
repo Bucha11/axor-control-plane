@@ -96,3 +96,41 @@ async def test_bad_snapshots_are_refused(client: httpx.AsyncClient) -> None:
     assert weird.status_code == 400
     assert (await client.post("/v1/trees/t1", json={**SNAP, "items": {}})).status_code == 400
     assert (await client.get("/v1/trees/nope")).status_code == 404
+
+
+async def test_each_run_of_a_tree_reads_as_a_chat_of_what_it_did(client: httpx.AsyncClient) -> None:
+    """A run of a tree's step is a session of its own, reporting under its node
+    id: its page reads what it was asked, what it said, its calls and its
+    answer — for a run of THIS tree only, and its earlier run that asked its
+    person too."""
+    node = "node_impl0"
+    lines = [("intent", {"role": "developer", "text": "Task: add rate limiting"}),
+             ("intent", {"role": "assistant", "text": "Reading the auth module first."}),
+             ("tool_call", {"tool": "Read", "args": {"file_path": "src/auth.py"}}),
+             ("tool_result", {"tool": "Read", "status": "ok", "preview": "def login(): ..."}),
+             ("claim", {"text": "Added a limiter to login.", "structured": False})]
+    r = await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-r1", "events": [
+        {"schema_version": "1.0", "seq": k, "node_id": node, "kind": kind,
+         "ts": f"2026-12-08T10:00:0{k}+00:00", "causal_root": None, "gate": None,
+         "verdict": "pass" if kind == "tool_call" else None, "payload": payload}
+        for k, (kind, payload) in enumerate(lines)]})
+    assert r.status_code < 300, r.text
+    snap = {**SNAP, "nodes": {**SNAP["nodes"], "impl": {
+        "agent": "claude-code", "count": 1, "runs": [{
+            "index": 0, "node_id": node, "status": "ok",
+            "rounds": [{"node_id": "node_impl0_first", "question": "Redis or memory?",
+                        "answer": "Redis"}]}]}}}
+    assert (await client.post("/v1/trees/tree-chat1", json=snap)).status_code == 204
+
+    got = (await client.get(f"/v1/trees/tree-chat1/runs/{node}/steps")).json()
+    assert [(s["kind"], s.get("role")) for s in got["steps"]] == [
+        ("said", "developer"), ("said", "assistant"), ("tool_call", None),
+        ("tool_result", None), ("claim", None)]
+    assert got["steps"][2]["target"] == "src/auth.py"
+    assert got["steps"][-1]["text"] == "Added a limiter to login."
+    # the run before it, which asked: a run of this tree too (nothing reported: no steps)
+    earlier = await client.get("/v1/trees/tree-chat1/runs/node_impl0_first/steps")
+    assert earlier.status_code == 200 and earlier.json()["steps"] == []
+    # a session that is no run of this tree is not read through it
+    assert (await client.get("/v1/trees/tree-chat1/runs/claude-code-x/steps")).status_code == 404
+    assert (await client.get(f"/v1/trees/tree-none/runs/{node}/steps")).status_code == 404

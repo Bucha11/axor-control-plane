@@ -1,6 +1,6 @@
 // Agent trees: a tree of coding agents (axor-wrap `tree run`) as one screen —
 // planner, readers in parallel, implementer — each node with the agent and model
-// it ran on, each run linked to its own plane node, and the context that flowed
+// it ran on, each run opening as a read-only chat of what it did, and the context that flowed
 // between them: pushed, withheld as untrusted, or cut by an operator. It opens
 // from the tree run's row on Agents; it has no tab of its own.
 //
@@ -10,7 +10,7 @@
 import { askConfirm, askPrompt } from "../components/Ask";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type TreeItem, type TreeNode, type TreeRun } from "../api";
+import { api, type PairStep, type TreeItem, type TreeNode, type TreeNodeRun, type TreeRun } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { useApp } from "../store";
@@ -19,6 +19,7 @@ import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
 import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
 import TreeChanges from "../components/TreeChanges";
+import { StepLine } from "./Pair";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -31,8 +32,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   return <div style={{ maxWidth: 1200, margin: "0 auto" }}>{children}</div>;
 }
 
-/** A tree run's own page, opened from its row on Agents (#/govern/tree/<id>). */
-export default function TreeView({ treeRun }: { treeRun: string }) {
+/** A tree run's own page, opened from its row on Agents (#/govern/tree/<id>);
+ *  with a run of one of its steps (#/govern/tree/<id>/<node id>), that run as
+ *  a read-only chat. */
+export default function TreeView({ treeRun, run }: { treeRun: string; run?: string }) {
   const qc = useQueryClient();
   const [live, setLive] = useState(true);
   const tree = useQuery({
@@ -75,6 +78,9 @@ export default function TreeView({ treeRun }: { treeRun: string }) {
   // "stopping…" and "cut sent" for good (QA-368) — the plane's own word for it
   const example = self?.example === true || t.tree_run.startsWith("tree-example");
   const canCut = t.status === "running" && !!self && !example;
+  // its job waits for the person: after its plan, or on a step's question
+  const needsYou = job?.state === "running" && !!job.progress.waiting && !job.cancel_requested;
+  if (run) return <Shell><StepChat tree={t} nodeId={run} live={live} /></Shell>;
   const light = (ref: string) => {
     setLit(ref);
     document.querySelector(`[data-testid="tree-item-${ref}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -88,8 +94,9 @@ export default function TreeView({ treeRun }: { treeRun: string }) {
       </div>
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>{t.task}</h1>
-        <span data-testid="tree-status" style={{ fontFamily: MONO, fontSize: 12, color: STATUS_COLOR[t.status] ?? C.dim }}>
-          ● {t.quiet ? "stopped reporting" : t.status}
+        <span data-testid="tree-status" style={{ fontFamily: MONO, fontSize: 12,
+          color: needsYou ? C.amber : STATUS_COLOR[t.status] ?? C.dim }}>
+          ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
         </span>
         {t.quiet && (
           <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
@@ -261,6 +268,12 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
         {node.access === "read" && <span style={{ color: C.amber }}>read-only</span>}
         <span style={{ color: C.dim }}>→ {OUT_LABEL[node.out] ?? node.out}</span>
       </div>
+      {node.told && (
+        <div data-testid={`tree-node-told-${name}`} style={{ marginTop: 6, color: C.mut, overflowWrap: "anywhere",
+          whiteSpace: "pre-wrap" }}>
+          <span style={{ color: C.amber }}>your changes to the plan:</span> {node.told}
+        </div>
+      )}
       <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
         {node.runs.length === 0 && <span style={{ color: C.dim }}>waiting</span>}
         {node.runs.map((r) => {
@@ -269,13 +282,15 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
             <div key={r.index} className="flex items-center gap-2 flex-wrap">
               <span style={{ color: STATUS_COLOR[r.status] ?? C.dim }}>●</span>
               {r.node_id ? (
-                <span style={{ color: C.steel, cursor: "pointer" }} title={`${r.node_id} — open it among your agents`}
+                <span style={{ color: C.steel, cursor: "pointer" }} title="open what this step did"
                   data-testid={`tree-run-${name}-${r.index}`}
-                  onClick={() => navigate(`govern/${encodeURIComponent(r.node_id!)}`)}>
+                  onClick={() => openRun(tree, r.node_id!)}>
                   {node.count > 1 ? `${name} ${r.index + 1} of ${node.count}` : name} →
                 </span>
               ) : <span style={{ color: C.mut }}>{node.count > 1 ? `${name} ${r.index + 1} of ${node.count}` : name}</span>}
-              <span style={{ color: C.dim }}>{r.status === "ok" ? "done" : r.status}</span>
+              <span style={{ color: r.status === "needs_you" ? C.amber : C.dim }}>
+                {r.status === "ok" ? "done" : r.status === "needs_you" ? "needs you" : r.status}
+              </span>
               {r.verified !== undefined && (
                 <span style={{ color: C.mut }}>{r.verified} verified · <span style={{ color: r.unverified ? C.amber : C.mut }}>{r.unverified} unverified</span></span>
               )}
@@ -287,7 +302,19 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
                   </span>
                 </Tooltip>
               )}
-              {r.reason && <span style={{ color: C.red }} title={r.reason}>{r.reason.slice(0, 60)}</span>}
+              {r.reason && r.status !== "needs_you" && <span style={{ color: C.red }} title={r.reason}>{r.reason.slice(0, 60)}</span>}
+              {r.status === "needs_you" && r.question && (
+                <span data-testid={`tree-run-question-${name}-${r.index}`} style={{ color: C.amber, width: "100%",
+                  overflowWrap: "anywhere" }}>asks you: {r.question}</span>
+              )}
+              {(r.rounds ?? []).map((q, k) => (
+                <span key={k} data-testid={`tree-run-round-${name}-${r.index}-${k}`}
+                  style={{ color: C.mut, width: "100%", overflowWrap: "anywhere" }}>
+                  {q.node_id
+                    ? <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => openRun(tree, q.node_id)}>asked →</span>
+                    : "asked"} “{q.question}” · you answered “{q.answer}”
+                </span>
+              ))}
               {r.fallback && (
                 <span data-testid={`tree-run-fallback-${name}-${r.index}`} style={{ color: C.amber, overflowWrap: "anywhere" }}>
                   {r.fallback}
@@ -297,6 +324,119 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function openRun(tree: TreeRun, nodeId: string) {
+  navigate(`govern/tree/${encodeURIComponent(tree.tree_run)}/${encodeURIComponent(nodeId)}`);
+}
+
+/** Which step of the tree a run is, and the run itself. */
+function findRun(tree: TreeRun, nodeId: string): { name: string; node: TreeNode; run: TreeNodeRun; round?: number } | null {
+  for (const [name, node] of Object.entries(tree.nodes)) {
+    for (const run of node.runs) {
+      if (run.node_id === nodeId) return { name, node, run };
+      const k = (run.rounds ?? []).findIndex((q) => q.node_id === nodeId);
+      if (k >= 0) return { name, node, run, round: k };
+    }
+  }
+  return null;
+}
+
+/** One run of a tree's step, read like a session's chat: what it was asked,
+ *  what it said on the way, its tool calls and its answer. Read-only: a tree's
+ *  steps run headless — a question it asked is answered where the tree waits. */
+function StepChat({ tree, nodeId, live }: { tree: TreeRun; nodeId: string; live: boolean }) {
+  const found = findRun(tree, nodeId);
+  const steps = useQuery({
+    queryKey: ["tree-run-steps", tree.tree_run, nodeId],
+    queryFn: () => api.treeRunSteps(tree.tree_run, nodeId),
+    refetchInterval: live && found?.round === undefined && found?.run.status === "running" ? LIVE_MS : false,
+  });
+  const title = !found ? nodeId
+    : found.node.count > 1 ? `${found.name} ${found.run.index + 1} of ${found.node.count}` : found.name;
+  const asked = found?.round !== undefined ? found.run.rounds![found.round]
+    : found?.run.status === "needs_you" && found.run.question ? { question: found.run.question, answer: "" } : null;
+  const shown = (steps.data?.steps ?? []).filter((st) => st.kind !== "tool_result" || st.failed || st.check);
+  return (
+    <div data-testid="tree-step-chat">
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6 }}>
+        <span data-testid="tree-step-back" style={{ color: C.steel, cursor: "pointer" }}
+          onClick={() => navigate(`govern/tree/${encodeURIComponent(tree.tree_run)}`)}>← the tree</span>
+        {" · "}{tree.task}
+      </div>
+      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 12 }}>
+        <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>{title}</h1>
+        {found && (
+          <span style={{ fontFamily: MONO, fontSize: 12, color: C.steel }}>
+            {FAMILY[found.node.agent] ?? found.node.agent}{found.node.model ? ` · ${found.node.model}` : ""}
+          </span>
+        )}
+        {found && found.round === undefined && (
+          <span data-testid="tree-step-status" style={{ fontFamily: MONO, fontSize: 12,
+            color: found.run.status === "needs_you" ? C.amber : STATUS_COLOR[found.run.status] ?? C.dim }}>
+            ● {found.run.status === "ok" ? "done" : found.run.status === "needs_you" ? "needs you" : found.run.status}
+          </span>
+        )}
+        {found?.round !== undefined && (
+          <span style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>● an earlier run — it asked you</span>
+        )}
+      </div>
+      <div data-testid="tree-step-feed" className="flex flex-col" style={{ gap: 8, background: C.bg,
+        border: `1px solid ${C.line}`, borderRadius: 10, padding: 14 }}>
+        {steps.isPending && <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>loading…</div>}
+        {steps.isError && (
+          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.red }}>{errorWords((steps.error as Error).message)}</div>
+        )}
+        {steps.isSuccess && shown.length === 0 && (
+          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>nothing reported by this run yet</div>
+        )}
+        {shown.map((st) => <ChatStep key={st.id} s={st} />)}
+        {asked && (
+          <div data-testid="tree-step-asked" style={{ borderLeft: `2px solid ${C.amber}`, padding: "6px 10px",
+            fontSize: 13, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber, marginBottom: 2 }}>asked you</div>
+            {asked.question}
+            {asked.answer && (
+              <div style={{ marginTop: 6 }}>
+                <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>you answered: </span>{asked.answer}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      {found?.run.status === "needs_you" && found.round === undefined && (
+        <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 8 }}>
+          answer it on{" "}
+          <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("inbox")}>the Inbox →</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A step of a run as a chat line: what it was asked and what it said as
+ *  bubbles, the rest (tool calls, a check) as a quiet line. */
+function ChatStep({ s }: { s: PairStep }) {
+  const prompt = (s.kind === "said" && s.role === "developer") || s.kind === "task";
+  const said = (s.kind === "said" && s.role !== "developer") || s.kind === "claim";
+  if (prompt || said) {
+    return (
+      <div style={{ display: "flex", justifyContent: prompt ? "flex-end" : "flex-start" }}>
+        <div data-testid={prompt ? "tree-step-prompt" : "tree-step-said"} style={{
+          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
+          background: prompt ? "rgba(127,168,204,0.16)" : C.panel, color: C.text,
+          border: `1px solid ${prompt ? "rgba(127,168,204,0.35)" : C.line}`,
+          borderRadius: prompt ? "10px 10px 2px 10px" : "10px 10px 10px 2px", padding: "7px 10px",
+          maxHeight: prompt ? 260 : undefined, overflowY: prompt ? "auto" : undefined,
+        }}>{s.text}</div>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="tree-step-tool" style={{ fontFamily: MONO, fontSize: 11.5, padding: "0 6px", overflowWrap: "anywhere" }}>
+      <StepLine s={s} />
     </div>
   );
 }

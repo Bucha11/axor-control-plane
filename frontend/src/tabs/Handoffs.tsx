@@ -71,11 +71,46 @@ function List() {
             <div style={{ fontSize: 13, lineHeight: 1.45, overflowWrap: "anywhere" }}>{h.title || h.id}</div>
             <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 3 }}>
               {name(h.from_node)} · <span style={{ color: STATUS_COLOR[h.status] ?? C.mut }}>{STATUS_WORDS[h.status]}</span>
+              {h.seen > 1 && <span style={{ color: C.amber }}> · {h.seen}×</span>}
+              {h.result?.recurred && <span style={{ color: C.red }}> · came back after the fix</span>}
               <span style={{ color: C.dim }}> · {short(h.updated_ts)}</span>
             </div>
           </button>
         ))}
       </div>
+      <Fields />
+    </div>
+  );
+}
+
+// the field names whose values never leave production (backend pii.py): the
+// defaults always, and the team's own
+function Fields() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["handoff-fields"], queryFn: api.handoffFields });
+  const [text, setText] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (fields: string[]) => api.setHandoffFields(fields),
+    onSuccess: () => { setText(null); void qc.invalidateQueries({ queryKey: ["handoff-fields"] }); },
+  });
+  if (!q.data) return null;
+  const value = text ?? q.data.fields.join(", ");
+  const fields = value.split(/[,\s]+/).map((f) => f.trim()).filter(Boolean);
+  return (
+    <div data-testid="handoff-fields" style={{ marginTop: 28 }}>
+      <div style={label}>FIELDS THAT NEVER LEAVE PRODUCTION</div>
+      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5 }}>
+        emails, phones, cards, IBANs, IPs, tokens and keys are taken out wherever they are, and the value of
+        any of these fields: {q.data.defaults.join(", ")}. Add your own — a customer reference, a free-text note.
+        Check your logs first: <code>python -m axor_wrap.pii logs/*.jsonl</code> shows what would be left.
+      </div>
+      <div className="flex gap-2" style={{ marginTop: 8 }}>
+        <input value={value} onChange={(e) => setText(e.target.value)} placeholder="customer_ref, order_note"
+          style={{ flex: 1, fontFamily: MONO, fontSize: 12, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 6, padding: "5px 8px" }} />
+        <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}>save</button>
+      </div>
+      {save.isError && <div role="alert" style={{ color: C.red, fontFamily: MONO, fontSize: 11.5, marginTop: 6 }}>
+        {errorWords((save.error as Error).message)}</div>}
     </div>
   );
 }
@@ -107,8 +142,15 @@ function One({ id }: { id: string }) {
       <h1 style={{ fontSize: 19, fontWeight: 650, margin: 0, overflowWrap: "anywhere" }}>{h.title || h.id}</h1>
       <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 4 }}>
         from <b style={{ color: C.text }}>{name(h.from_node)}</b> · {short(h.ts)}
-        {h.bundle.count > 1 && <> · <span style={{ color: C.amber }}>{h.bundle.count}×</span></>}
+        {Math.max(h.seen ?? 1, h.bundle.count) > 1 && <> · <span style={{ color: C.amber }}>{Math.max(h.seen ?? 1, h.bundle.count)}×</span>
+          <span> · last {short(h.last_seen_ts ?? h.ts)}</span></>}
       </div>
+      {h.result.recurred && (
+        <div data-testid="handoff-recurred" style={{ ...card, marginTop: 10, borderLeft: `3px solid ${C.red}`, fontSize: 12.5 }}>
+          the same failure came back {short(h.result.recurred.ts)}, after the fix was {h.result.recurred.was} — reopened
+          {h.result.recurred.error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>{h.result.recurred.error}</div>}
+        </div>
+      )}
       <Timeline status={h.status} />
 
       <Decide h={h} act={act} />

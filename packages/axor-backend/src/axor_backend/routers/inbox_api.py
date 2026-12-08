@@ -6,8 +6,9 @@ narrowed to the caller: calls a rule refused that wait for an "allow once",
 held agent messages and pair requests for THEIR
 sessions, the incidents that need a look (one per group, not per call), what
 observe mode would have refused (one quiet line per session and day, not
-counted), and — for an owner or admin — the
-operator keys nobody has vouched for yet. Sessions running on a laptop are not
+counted), the agent trees waiting for
+their owner — after the plan, or on a step's question — and, for an owner or
+admin, the operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
 from __future__ import annotations
@@ -65,6 +66,31 @@ def _may_vouch(principal: Any) -> bool:  # noqa: ANN401
     if getattr(principal, "kind", None) == "user":
         return getattr(principal, "role", None) in ("owner", "admin")
     return principal.may("admin")
+
+
+async def _trees(request: Request) -> list[dict]:
+    """The trees queued from the console that wait for the caller: after
+    their plan, or on a step's question (routers/machines_api) — the jobs the
+    caller may see, as the job list shows them."""
+    from axor_backend.routers.machines_api import MAX_PLAN, _may_steer, _visible
+
+    store = request.app.state.store
+    jobs = await store.list_machine_jobs(state="running", limit=MAX_ITEMS,
+                                         **(await _visible(request) or {}))
+    out = []
+    for j in jobs:
+        p = j.get("progress") or {}
+        if j.get("kind") != "tree_run" or not p.get("waiting") or j.get("cancel_requested") \
+                or not await _may_steer(request, j):
+            continue
+        out.append({"job_id": j["job_id"], "tree_run": str(p.get("tree_run") or ""),
+                    "task": str((j.get("spec") or {}).get("task") or "")[:MAX_TEXT],
+                    "node": p["waiting"], "wait": str(p.get("wait") or ""),
+                    "waits": "question" if p.get("question") else "plan",
+                    **({"question": str(p["question"])[:MAX_PLAN]} if p.get("question")
+                       else {"plan": str(p.get("plan") or "")[:MAX_PLAN]}),
+                    "ts": j["updated_ts"]})
+    return out
 
 
 async def _handoffs(store: Any, principal: Any) -> list[dict]:  # noqa: ANN401
@@ -170,6 +196,8 @@ async def inbox(request: Request) -> dict:
     # message of its thread, a fix to look at — to whoever steers production
     # agents (handoffs.py)
     handoffs_out = await _handoffs(store, principal)
+    # agent trees waiting for their owner's word (routers/machines_api)
+    trees_out = await _trees(request)
 
     # what waits, by the agent it is about: Agents marks those "needs you" and
     # counts them as this total counts them — one definition, made here
@@ -178,6 +206,10 @@ async def inbox(request: Request) -> dict:
         node = str(item.get("node_id") or "")
         if node:
             nodes[node] = nodes.get(node, 0) + 1
+    # a tree waiting for its owner: on the tree's own row
+    for t in trees_out:
+        if t["tree_run"]:
+            nodes[t["tree_run"]] = nodes.get(t["tree_run"], 0) + 1
     return {"asks": asks_out, "held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},
             "observed": observed,
@@ -186,7 +218,8 @@ async def inbox(request: Request) -> dict:
             # whoever may grant exceptions (suggestions.py)
             "suggestions": suggested,
             "handoffs": handoffs_out,
+            "trees": trees_out,
             "nodes": nodes,
             # the observe-mode lines are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
-            + len(suggested) + len(handoffs_out)}
+            + len(suggested) + len(handoffs_out) + len(trees_out)}

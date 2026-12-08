@@ -627,6 +627,11 @@ handoffs = Table(
     Column("taken_by", String(255), nullable=False, server_default=""),
     Column("ts", String(40), nullable=False),
     Column("updated_ts", String(40), nullable=False),
+    # the failure, however often it comes (migration 0054): its error with the
+    # numbers and ids taken out, how many reports it took, the last one
+    Column("fingerprint", String(64), nullable=False, server_default="", index=True),
+    Column("seen", Integer, nullable=False, server_default="1"),
+    Column("last_seen_ts", String(40), nullable=True),
 )
 
 # A call a rule refused that the sidecar asked the session's developer to allow
@@ -2034,15 +2039,49 @@ class Store:
         return {"id": r.id, "from_node": r.from_node, "run_id": r.run_id, "title": r.title,
                 "bundle": r.bundle, "redacted": r.redacted or {}, "status": r.status,
                 "fixer": r.fixer, "result": r.result or {}, "created_by": r.created_by,
-                "taken_by": r.taken_by, "ts": r.ts, "updated_ts": r.updated_ts}
+                "taken_by": r.taken_by, "ts": r.ts, "updated_ts": r.updated_ts,
+                "fingerprint": r.fingerprint, "seen": r.seen or 1,
+                "last_seen_ts": r.last_seen_ts or r.ts}
 
     async def add_handoff(self, handoff_id: str, *, from_node: str, run_id: str, title: str,
-                          bundle: dict, redacted: dict, created_by: str, ts: str) -> None:
+                          bundle: dict, redacted: dict, created_by: str, ts: str,
+                          fingerprint: str = "", seen: int = 1) -> None:
         async with self.engine.begin() as conn:
             await conn.execute(insert(handoffs).values(
                 org_id=current_org_id(), id=handoff_id, from_node=from_node, run_id=run_id,
                 title=title, bundle=bundle, redacted=redacted, status="open",
-                created_by=created_by, ts=ts, updated_ts=ts))
+                created_by=created_by, ts=ts, updated_ts=ts, fingerprint=fingerprint,
+                seen=max(1, seen), last_seen_ts=ts))
+
+    async def handoffs_like(self, from_node: str, fingerprint: str) -> list[dict[str, Any]]:
+        """A production agent's handoffs of one failure, oldest first."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.from_node == from_node,
+                handoffs.c.fingerprint == fingerprint,
+            ).order_by(handoffs.c.ts, handoffs.c.id))).all()
+        return [self._handoff(r) for r in rows]
+
+    async def handoffs_since(self, from_node: str, ts: str) -> int:
+        """How many handoffs a production agent opened since ``ts``."""
+        async with self.engine.connect() as conn:
+            return int((await conn.execute(select(func.count()).select_from(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.from_node == from_node,
+                handoffs.c.ts >= ts))).scalar() or 0)
+
+    async def seen_again(self, handoff_id: str, n: int, ts: str) -> None:
+        """The same failure reported again, ``n`` more times."""
+        async with self.engine.begin() as conn:
+            await conn.execute(update(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id,
+            ).values(seen=handoffs.c.seen + max(1, n), last_seen_ts=ts))
+
+    async def drop_handoff(self, handoff_id: str) -> None:
+        """A handoff opened at the same moment as an older one of the same
+        failure: it is folded into that one."""
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id))
 
     async def get_handoff(self, handoff_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
