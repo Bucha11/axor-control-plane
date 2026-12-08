@@ -17,6 +17,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Step 5: the ask screen.** "{agent} asks to run this", the call, and why Axor stopped it (the rule and where the call's values came from) in one box; Refuse is the first button, Allow once the second, Tell the agent and Pause are links. After an answer: "Next question →" or "Back to Inbox", and the Inbox says what was done.
 - **Step 6: Sessions, mine and the team's.** Sessions opens on yours; with teammates, Mine / Team switches to the team's coding sessions — the coding half of Agents, which in a both-journey workspace now lists only production agents.
 - **Step 7: the other screens.** A session's changes light the next step (branch, then commit, then pull request) and say what to do when the laptop does not answer, with Try again; a run's page opens with "What it did" in one sentence; Incidents says it is the history and points to the Inbox for what waits; corners are 10–12 px across the console.
+- A session that never sent a profile counts by its node id (`claude-code-`, `codex-`, `qwen-code-`): a Codex session is under Sessions → Team, not among production agents (`isCodingNode` in `@axor/client`).
 
 ## 0.7.36 — 2026-12-08
 

@@ -62,7 +62,7 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
 
     test("sessions read as their work, by machine; finished subagents are no rows; old ones folded", async ({ page }) => {
       await plane(page);
-      await goHash(page, "govern");
+      await goHash(page, "sessions/team");
       const list = page.locator('[data-tour="spawn"]');
       // the phone's own topic for the session, then agent · machine · folder
       await expect(page.getByTestId(`agent-name-${WORKING}`)).toHaveText("fix the login redirect");
@@ -81,8 +81,8 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await expect(older).toHaveText("▸ Older (1)");
       // the subagents are no rows of their own
       for (const s of SUBS) await expect(page.getByTestId(`agent-row-${s}`)).toHaveCount(0);
-      // the production agent by its profile's name
-      await expect(page.getByTestId(`agent-row-${PROD}`)).toContainText("Refund copilot");
+      // the production agent is not a session: it is on Agents, by its profile's name
+      await expect(page.getByTestId(`agent-row-${PROD}`)).toHaveCount(0);
       // zeros and heartbeats are not said; nor is any raw id
       await expect(list).not.toContainText("last 24h");
       await expect(list).not.toContainText("quiet");
@@ -96,18 +96,21 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       for (const s of SUBS) await expect(page.getByTestId(`subagent-row-${s}`)).toHaveCount(0);
       const text = await list.innerText();
       for (const raw of RAW) expect(text).not.toContain(raw);
+      await goHash(page, "govern");
+      await expect(page.getByTestId(`agent-row-${PROD}`)).toContainText("Refund copilot");
+      await expect(page.getByTestId(`agent-row-${WORKING}`)).toHaveCount(0);
     });
 
     test("a tap on a session opens it in Sessions", async ({ page }) => {
       await plane(page);
-      await goHash(page, "govern");
+      await goHash(page, "sessions/team");
       await page.getByTestId(`agent-row-${WORKING}`).click();
       await expect(page).toHaveURL(new RegExp(`#/sessions/m-wsl/${encodeURIComponent(SESSION.id)}$`));
     });
 
     test("one the phone has no session for opens its panel; the id only under details", async ({ page }) => {
       await plane(page);
-      await goHash(page, "govern");
+      await goHash(page, "sessions/team");
       await page.getByTestId(`agent-row-${OPEN}`).click();
       await expect(page.getByTestId("agent-panel-name")).toHaveText("“Codex session”");
       await expect(page.getByTestId("agent-panel-where")).toHaveText("Codex · KOMPUTER");

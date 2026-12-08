@@ -127,11 +127,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Inbox</h1>
         {inbox.isFetching && <Loader2 size={14} className="animate-spin" color={C.dim} />}
       </div>
-      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
-        {needs.total > 0
-          ? <span data-testid="needs-you-count" style={{ color: C.amber }}>{needWords(needs.total)}</span>
-          : "nothing waits for you"}
-      </div>
+      {/* nothing waiting is said once, below, with the day's summary */}
+      {needs.total > 0 && (
+        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
+          <span data-testid="needs-you-count" style={{ color: C.amber }}>{needWords(needs.total)}</span>
+        </div>
+      )}
       {said && (
         <div role="status" data-testid="inbox-said" className="flex items-center gap-2" style={{
           fontFamily: SANS, fontSize: 14, color: C.text, background: "rgba(76,195,138,0.10)",

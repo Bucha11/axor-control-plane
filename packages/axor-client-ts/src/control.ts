@@ -9,9 +9,13 @@ export function nextCommandVersion(node: Pick<NodeInfo, "desired">): number {
   return (node.desired?.version ?? 0) + 1;
 }
 
-/** A coding agent (a Claude Code / Codex session, or a tree run's agent). */
-export function isCodingNode(n: Pick<NodeInfo, "profile">): boolean {
-  return n.profile?.kind === "coding" || n.profile?.kind === "tree";
+/** A coding agent (a Claude Code / Codex session, or a tree run's agent). A
+ *  node that never said what it is counts by its id: a session's node id
+ *  starts with its agent (`claude-code-`, `codex-`, `qwen-code-`). */
+export function isCodingNode(n: Pick<NodeInfo, "profile"> & { node_id?: string }): boolean {
+  const kind = n.profile?.kind;
+  if (kind) return kind === "coding" || kind === "tree";
+  return /^(claude-code|codex|qwen-code)-/.test(n.node_id ?? "");
 }
 
 // ── desired-state commands ───────────────────────────────────────────────────

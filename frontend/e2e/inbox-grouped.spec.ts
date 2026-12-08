@@ -9,7 +9,7 @@ import { BACKEND, goHash, uniqueNode } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-test("observe mode is one quiet line, twelve dangerous calls one card ×12, the badge counts 1",
+test("observe mode is one quiet line, twelve dangerous calls one card ×12, nothing on the badge",
   async ({ page, request }) => {
     const node = uniqueNode("claude-code-KOMPUTER");
     const folder = `unity-flow-app-${node.slice(-6)}`;
@@ -39,7 +39,7 @@ test("observe mode is one quiet line, twelve dangerous calls one card ×12, the 
       const items = real.incidents.items.filter((i: { node_id: string }) => i.node_id === node);
       const observed = (real.observed ?? []).filter((o: { node_id: string }) => o.node_id === node);
       await route.fulfill({ json: { ...real, held_messages: [], pair_requests: [], operator_keys: [], observed,
-        incidents: { new: items.length, items }, total: items.length } });
+        incidents: { new: items.length, items }, total: items.length, waiting: 0, to_look: items.length } });
     });
     await goHash(page, "inbox");
 
@@ -51,8 +51,9 @@ test("observe mode is one quiet line, twelve dangerous calls one card ×12, the 
     const line = page.getByTestId("inbox-observed-line");
     await expect(line).toHaveCount(1);
     await expect(line).toContainText(`observe mode: 130 calls would have been refused in ${folder}`);
-    // the badge counts what waits: the one card, not the record
-    await expect(page.getByTestId("bar-badge-inbox")).toHaveText("1");
+    // the badge counts what waits: an incident is to look at, nobody waits on it
+    await expect(page.getByTestId("inbox-to-look")).toContainText("nobody is waiting");
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     // review: the record, grouped, on Incidents
