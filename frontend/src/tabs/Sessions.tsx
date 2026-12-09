@@ -1689,6 +1689,15 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
   );
 }
 
+/** What the laptop answered, in words: a terminal's raw stderr (an older
+ *  laptop sends `wezterm cli`'s own) says what to do instead. */
+export function refusalWords(text: string): string {
+  if (/wezterm/i.test(text) && /failed to connect to|no running wezterm/i.test(text)) {
+    return "WezTerm is not running on this computer — open it, then try again";
+  }
+  return text;
+}
+
 /** Resume: the laptop opens a new pane in the session's folder, with its
  *  account, and runs the agent's own resume — the same session id, so this
  *  screen turns live with its chat. Refused there while its agent still runs. */
@@ -1700,7 +1709,7 @@ function ResumeSession({ machineId, session, blocked }: {
   const [busy, setBusy] = useState(false);
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (frame.type === "result" && !frame.ok && sent && machine === machineId && answers(frame, sent)) {
-      setRefused(frame.error || "the machine did not say why");
+      setRefused(refusalWords(frame.error || "the machine did not say why"));
       setSent(null);
     }
   }), [sent, machineId]);

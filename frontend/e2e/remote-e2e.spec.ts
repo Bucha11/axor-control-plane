@@ -825,7 +825,8 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.goto("/#/sessions");
     const started = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
-      { ...at("C:\\work\\wdc-lite", 60_000), id: "claude-code:a", topic: "WSS-5372", started: started(9, 5) },
+      { ...at("C:\\work\\wdc-lite", 60_000), id: "claude-code:a", topic: "<pasted_content id=\"1\">WSS-5372</pasted_content>",
+        started: started(9, 5) },
       { ...at("C:\\work\\wdc-lite", 180_000), id: "claude-code:b", topic: "Массовые отклики на вакансии",
         started: started(11, 40) }] }));
     const a = page.getByTestId("session-row-claude-code:a"), b = page.getByTestId("session-row-claude-code:b");
@@ -1368,6 +1369,16 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
         error: "it still runs in its tmux pane on this machine — type into it from its screen" }));
       await expect(page.getByTestId("session-resume-refused")).toHaveText(
         "it still runs in its tmux pane on this machine — type into it from its screen");
+      await expect(resume).toBeEnabled();
+      // an older laptop sends WezTerm's own stderr: said in words instead
+      await resume.click();
+      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
+      const again = await opened(plane.sent[plane.sent.length - 1] as never);
+      plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: again.id,
+        error: 'C:\\Program Files\\WezTerm\\wezterm.EXE cli --no-auto-start: 23:06:13.959 ERROR wezterm > '
+          + 'failed to connect to Socket("C:\\Users\\a\\sock"): connecting to C:\\Users\\a\\sock; terminating' }));
+      await expect(page.getByTestId("session-resume-refused")).toHaveText(
+        "WezTerm is not running on this computer — open it, then try again");
       await expect(resume).toBeEnabled();
       // tapped again, it opens: the same row comes back live, with no button
       await resume.click();
