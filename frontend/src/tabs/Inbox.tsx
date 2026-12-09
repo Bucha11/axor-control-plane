@@ -272,7 +272,12 @@ function Today() {
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
-  if (!working.length && !t?.runs) return null;
+  // what happened lately, newest first: what Home would have said, here when
+  // nothing waits (handled ones too — it is a log, not a to-do)
+  const recentQ = useQuery({ queryKey: ["incidents", "recent"], queryFn: () => api.incidents({}),
+                             staleTime: 30_000, retry: false });
+  const recent = (recentQ.data?.items ?? []).slice(0, 4);
+  if (!working.length && !t?.runs && !recent.length) return null;
   const stat = (n: number, words: string) => (
     <div style={{ ...card, padding: "12px 14px", flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 22, fontWeight: 700 }}>{n}</div>
@@ -297,6 +302,8 @@ function Today() {
                   <span style={{ display: "block", fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>{s.topic || sessionTitle(s)}</span>
                   <span style={{ display: "block", fontSize: 13, color: C.dim, marginTop: 2 }}>
                     {AGENT_LABEL[s.agent] ?? s.agent} · {h.host}
+                    {s.started && Date.now() - Date.parse(s.started) > 60_000
+                      ? ` · ${Math.round((Date.now() - Date.parse(s.started)) / 60_000)} min` : ""}
                   </span>
                 </span>
               </button>
@@ -311,6 +318,31 @@ function Today() {
             {stat(t.runs, t.runs === 1 ? "run" : "runs")}
             {stat(t.denied, "stopped by Axor")}
             {stat(t.lies, t.lies === 1 ? "made-up claim" : "made-up claims")}
+          </div>
+        </>
+      )}
+      {recent.length > 0 && (
+        <>
+          <SectionHead testId="inbox-recently" right={
+            <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0,
+              cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>All incidents →</button>}>
+            Recently
+          </SectionHead>
+          <div>
+            {recent.map((i, k) => (
+              <button key={i.id} data-testid="inbox-recent" onClick={() => navigate("evidence", { agent: i.node_id })}
+                className="flex" style={{ width: "100%", gap: 14, background: "none", border: "none", cursor: "pointer",
+                  textAlign: "left", padding: "10px 4px", color: C.text, borderTop: k ? "1px solid #20242D" : "none",
+                  fontFamily: SANS }}>
+                <span style={{ fontSize: 13.5, color: C.dim, flex: "none", width: 44 }}>
+                  {i.ts ? new Date(i.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}
+                </span>
+                <span className="cap-first" style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.4, overflowWrap: "anywhere",
+                  color: i.status === "new" ? C.text : C.mut }}>
+                  {i.kind === "made_up" ? incidentWhat(i.what) : i.what}
+                </span>
+              </button>
+            ))}
           </div>
         </>
       )}
