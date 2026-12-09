@@ -98,6 +98,83 @@ test.describe("allow once, from the phone", () => {
     expect(got.at(-1)!.allow).toEqual(body.allow);
   });
 
+  /** Signed in as ada, an owner; this browser's key was registered when bob
+   *  signed in here before. The plane, as one that signs: an allow by no key
+   *  of this workspace is refused with operator_key_needed (routers/asks_api);
+   *  one signed by ada's key goes on. */
+  async function bobsKeyHere(page: Page, id: number) {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "ada@acme.io",
+        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+    });
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+      user: { user_id: "u1", email: "ada@acme.io" }, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+    const registered: string[] = [];
+    await page.route("**/v1/operators", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const { pubkey } = route.request().postDataJSON() as { pubkey: string };
+      registered.push(pubkey);
+      await route.fulfill({ status: 201, json: { operator_id: `ada@acme.io#${pubkey.slice(0, 8)}` } });
+    });
+    const sent: { operator?: string }[] = [];
+    await page.route(`**/v1/coding/asks/${id}/answer`, async (route) => {
+      const { allow } = route.request().postDataJSON() as { allow: { operator?: string } };
+      sent.push(allow);
+      if (allow.operator?.startsWith("ada@acme.io#")) return route.fallback();
+      await route.fulfill({ status: 403, json: { detail: { code: "operator_key_needed",
+        detail: "the allow is not signed by an operator key of yours in this workspace" } } });
+    });
+    await phone(page, false);
+    const old = await page.evaluate(async () => {
+      const k = await import("/src/opKey.ts");
+      const made = await k.create();
+      await k.setOperatorId(`bob@example.com#${made.pubHex.slice(0, 8)}`);
+      return made.pubHex;
+    });
+    return { registered, sent, old };
+  }
+
+  test("on a phone, another account's key is not used, and the card says where to allow from", async ({ page, request }) => {
+    const id = await ask(request, uniqueNode("codex-stale-phone"));
+    const { registered, sent } = await bobsKeyHere(page, id);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await expect(card.getByTestId("ask-sign-note")).toContainText("This browser has no operator key");
+    await card.getByTestId("ask-allow").click();
+    await expect(card.getByTestId("ask-no-key")).toHaveText(
+      "This browser has no operator key of this workspace — allow from the computer that holds one.");
+    // not the plane's 403 text, and no key is made on a phone
+    await expect(card).not.toContainText("not signed by an operator key");
+    await expect(card.getByTestId("make-key-send")).toHaveCount(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].operator).toBeUndefined();   // never signed as bob
+    expect(registered).toHaveLength(0);
+    await expect(card.getByTestId("ask-allow")).toBeVisible();
+  });
+
+  test("on a computer, one tap makes this account's key in place of another account's and allows", async ({ page, request }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const node = uniqueNode("codex-stale-key");
+    const id = await ask(request, node);
+    const { registered, sent, old } = await bobsKeyHere(page, id);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-allow").click();
+    await expect(card.getByTestId("ask-no-key")).toContainText("This browser has no operator key of this workspace");
+    const make = card.getByTestId("make-key-send");
+    await expect(make).toHaveText("make this browser's operator key and allow");
+    expect(sent[0].operator).toBeUndefined();
+    await make.click();
+    await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
+    // a new key, registered for ada, replaced bob's
+    expect(registered).toHaveLength(1);
+    expect(registered[0]).not.toBe(old);
+    expect(sent.at(-1)!.operator).toBe(`ada@acme.io#${registered[0].slice(0, 8)}`);
+    expect((await notes(request, node)).at(-1)!.allow!.operator).toBe(sent.at(-1)!.operator);
+  });
+
   test("Tell the agent…, Pause and Refuse answer the card; with no key the allow is unsigned", async ({ page, request }) => {
     const node = uniqueNode("codex-refuse");
     const id = await ask(request, node);

@@ -229,8 +229,7 @@ async def _allow_statement(request: Request, store: Any, ask: dict,  # noqa: ANN
         try:
             await operators.verify(request.app.state, store, operator, canonicalize(payload), sig)
         except CommandRejected as exc:
-            raise HTTPException(403, f"the allow is not signed by an operator of this "
-                                     f"workspace: {exc}") from exc
+            raise operators.refusal(exc, "the allow") from exc
     if operator is None and sig is None:
         return {"payload": payload}
     if not isinstance(operator, str) or not isinstance(sig, str):
