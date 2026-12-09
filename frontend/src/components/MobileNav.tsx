@@ -39,7 +39,8 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
   const bar = BAR.filter((b) => has.has(b.key) && keys.includes(b.key));
-  const rest = [...items.filter((i) => !bar.some((b) => b.key === i.key)), ...extra];
+  const sections = items.filter((i) => !bar.some((b) => b.key === i.key));
+  const rest = [...sections, ...extra];
   const moreActive = active === "settings" || rest.some((i) => i.key === active);
 
   useEffect(() => {
@@ -121,12 +122,30 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               </button>
             </div>
             {top}
-            {rest.map((i) => (
+            {sections.map((i) => (
               <SheetItem key={i.key} label={i.label} hint={i.short || i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />
             ))}
             <SheetItem label="Settings" hint="Workspace, keys, alerts, app lock" on={active === "settings"}
               icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
+            {/* Agents' own views: a short group under the sections, one line each */}
+            {extra.length > 0 && (
+              <div data-testid="more-sheet-agents" style={{ padding: "14px 18px 4px" }}>
+                <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim,
+                  textTransform: "uppercase", marginBottom: 4 }}>Agents</div>
+                {extra.map((i) => (
+                  <button key={i.key} aria-label={i.label} title={i.short || i.hint}
+                    aria-current={active === i.key ? "page" : undefined}
+                    onClick={() => { setOpen(false); navigate(i.key); }}
+                    style={{ display: "flex", alignItems: "center", width: "100%", textAlign: "left", cursor: "pointer",
+                      background: "none", border: "none", padding: "9px 0", fontFamily: SANS, fontSize: 15,
+                      color: C.text, fontWeight: active === i.key ? 600 : 400 }}>
+                    <span style={{ flex: 1 }}>{i.label}</span>
+                    <ChevronRight size={15} color="#6B7280" />
+                  </button>
+                ))}
+              </div>
+            )}
             {scope}
           </div>
         </div>
