@@ -36,6 +36,7 @@ import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
 import { sealForRunner } from "../runnerSeal";
+import Busy from "../components/Busy";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -263,7 +264,8 @@ function OperatorKeys() {
                     if (await askConfirm(`Revoke ${k.email || whose(k.operator_id)}'s key${made ? ` made ${made}` : ""}? Machines stop trusting it.`)) {
                       revoke.mutate(k.operator_id);
                     }
-                  }}>revoke</button>
+                  }} disabled={revoke.isPending}>
+                  {revoke.isPending && revoke.variables === k.operator_id ? "revoking…" : "revoke"}</button>
               </div>
               {/* which machines trust it: connect pins the keys the plane lists
                   when it runs (axor-wrap 0.4.7), and a vouch from a key a
@@ -352,13 +354,15 @@ function MachineIds() {
             {r.disputed_by && (
               <div className="flex gap-2 flex-wrap mt-1">
                 {[r.email, r.disputed_by].map((e) => (
-                  <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })} style={small}>it&apos;s {e}</button>
+                  <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })} disabled={set.isPending}
+                    style={small}><Busy on={set.isPending && set.variables?.id === r.developer_id && set.variables.email === e} /> it&apos;s {e}</button>
                 ))}
               </div>
             )}
           </div>
-          <button onClick={() => set.mutate({ id: r.developer_id, email: null })}
-            style={{ ...small, color: C.dim }}>unbind</button>
+          <button onClick={() => set.mutate({ id: r.developer_id, email: null })} disabled={set.isPending}
+            style={{ ...small, color: C.dim }}>
+            {set.isPending && set.variables?.id === r.developer_id && set.variables.email === null ? "unbinding…" : "unbind"}</button>
         </div>
       ))}
     </div>
@@ -609,8 +613,9 @@ function SingleSignOn({ orgId }: { orgId: string }) {
               change
             </button>
             <button onClick={async () => { if (await askConfirm("Turn single sign-on off? People sign in with passwords again.")) remove.mutate(); }}
+              disabled={remove.isPending}
               style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
-              turn off
+              {remove.isPending ? "turning off…" : "turn off"}
             </button>
           </div>
         </div>
@@ -793,8 +798,8 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
             {canChange && !c.members && left.length > 0 && (
               <select value="" aria-label={`let someone ${c.what}`} data-testid={`may-${cap}-add`}
                 onChange={(e) => e.target.value && save.mutate({ [cap]: { people: [...c.people, e.target.value] } })}
-                style={{ ...INPUT_STYLE, width: 150, padding: "1px 4px" }}>
-                <option value="">+ a person…</option>
+                disabled={save.isPending} style={{ ...INPUT_STYLE, width: 150, padding: "1px 4px" }}>
+                <option value="">{save.isPending ? "saving…" : "+ a person…"}</option>
                 {left.map((e) => <option key={e} value={e}>{e}</option>)}
               </select>
             )}
@@ -1029,9 +1034,9 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
                 <div key={i.invite_id} className="flex gap-3" style={{ padding: "2px 0" }}>
                   <span style={{ flex: 1 }}>{i.email ?? "anyone with the link"} · {i.role}</span>
                   <span style={{ color: C.dim }}>until {localDate(i.expires_ts)}</span>
-                  <button type="button" onClick={() => revoke.mutate(i.invite_id)}
+                  <button type="button" onClick={() => revoke.mutate(i.invite_id)} disabled={revoke.isPending}
                     style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.mut, fontFamily: SANS, fontSize: 12.5 }}>
-                    withdraw
+                    {revoke.isPending && revoke.variables === i.invite_id ? "withdrawing…" : "withdraw"}
                   </button>
                 </div>
               ))}
@@ -2236,9 +2241,9 @@ function Seats({ report }: { report: BillingReport }) {
               </button>
             )}
             {admin && f.seat_cap !== null && (
-              <button onClick={() => save.mutate(null)} data-testid="seat-cap-remove"
+              <button onClick={() => save.mutate(null)} data-testid="seat-cap-remove" disabled={save.isPending}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
-                remove
+                {save.isPending && save.variables === null ? "removing…" : "remove"}
               </button>
             )}
           </>
@@ -2799,8 +2804,9 @@ function MyKeys() {
         <div key={k.key_id} className="flex gap-3 items-center" style={{ fontSize: 12.5, marginTop: 4 }}>
           <span style={{ color: C.text }}>{k.key_id}</span>
           <span style={{ color: C.dim }}>{localDate(k.created_ts)}</span>
-          <button onClick={() => revoke.mutate(k.key_id)} style={{ background: "none", border: "none", padding: 0,
-            cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>revoke</button>
+          <button onClick={() => revoke.mutate(k.key_id)} disabled={revoke.isPending} style={{ background: "none", border: "none", padding: 0,
+            cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+            {revoke.isPending && revoke.variables === k.key_id ? "revoking…" : "revoke"}</button>
         </div>
       ))}
     </div>
@@ -3133,14 +3139,20 @@ function VaultTokens() {
                 {/* each cuts off whoever holds the token now: asked first (QA-065) */}
                 <button data-testid={`vault-token-${w}-replace`}
                   onClick={async () => { if (await askConfirm(`Replace the token for ${VAULT_WORDS[w]}? Whatever uses the current one is cut off until it gets the new one.`)) makeOnce(w); }}
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>replace</button>
+                  disabled={make.isPending || drop.isPending}
+                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>
+                  <Busy on={make.isPending && make.variables === w} /> replace</button>
                 <button data-testid={`vault-token-${w}-drop`}
                   onClick={async () => { if (await askConfirm(`Drop the token for ${VAULT_WORDS[w]}? From then on an admin alone may do it.`)) drop.mutate(w); }}
-                  style={btn({ color: C.mut, borderColor: C.line, fontSize: 12, padding: "2px 8px" })}>drop</button>
+                  disabled={make.isPending || drop.isPending}
+                  style={btn({ color: C.mut, borderColor: C.line, fontSize: 12, padding: "2px 8px" })}>
+                  <Busy on={drop.isPending && drop.variables === w} /> drop</button>
               </>
             ) : (
               <button onClick={() => makeOnce(w)} data-testid={`vault-token-${w}-make`}
-                style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>make a token</button>
+                disabled={make.isPending}
+                style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>
+                <Busy on={make.isPending && make.variables === w} /> make a token</button>
             )}
           </div>
         );

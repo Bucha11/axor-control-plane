@@ -17,7 +17,7 @@
 // Machines with `sealed` false keep the plaintext path of protocol v0.1.
 //
 // UI strings are Russian: this feature's audience reads Russian.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -242,9 +242,12 @@ function HostDevices({ machineId, devices, me, send }: {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
   const [sent, setSent] = useState<Record<string, "view" | "none">>({});
+  const [sending, setSending] = useState(false);
   const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
   const lower = async (d: RemoteDevice, to: "view" | "none") => {
+    setSending(true);
     const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
+    setSending(false);
     setAsking(null);
     if (ok) setSent((m) => ({ ...m, [d.id]: to }));
   };
@@ -273,8 +276,9 @@ function HostDevices({ machineId, devices, me, send }: {
                     ? `${name} will only watch: no typing, no new sessions.`
                     : `${name} will no longer see or steer this machine.`}
                 </span>
-                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)}
+                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)} disabled={sending}
                   style={btn({ padding: "1px 8px", fontSize: 12, color: C.red, borderColor: C.red })}>
+                  {sending && <Loader2 size={11} className="animate-spin" />}
                   {ask === "view" ? "view only" : "remove"}
                 </button>
                 <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 12 })}>cancel</button>
@@ -381,6 +385,13 @@ function spawnBlocked(a: Access, phone = false): string | null {
 
 /** How long to wait for the machine's answer to `history`. */
 const HISTORY_WAIT_MS = 20000;
+/** How many chat items (a message, or a run of tool calls) a chat opens with;
+ *  "Show earlier" adds as many again. A long chat drawn whole froze a phone. */
+export const CHAT_SHOWN = 40;
+
+/** Asking for a shown chat's newer part: "updating" while it is asked,
+ *  "failed" (with why) when the answer did not come. */
+type Refresh = { kind: "idle" } | { kind: "updating" } | { kind: "failed"; error: unknown };
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em",
@@ -482,6 +493,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const [detailSession, setDetailSession] = useState<RemoteSession | null>(null);
   const [detailState, setDetailState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [detailError, setDetailError] = useState<unknown>(null);
+  const [refresh, setRefresh] = useState<Refresh>({ kind: "idle" });
   const [reloadTick, setReloadTick] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const hostsRef = useRef<RemoteHost[] | null>(null);
@@ -531,6 +543,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   // a different session (or none) starts from nothing
   useEffect(() => {
     setEvents([]); setScreen(null); setDetailSession(null); setDetailState("idle"); setDetailError(null);
+    setRefresh({ kind: "idle" });
     setCursor(null); chatCursor.current = { key: "", cursor: null };
   }, [machine, session]);
   // whether the open session's machine encrypts: undefined until the host list
@@ -561,7 +574,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       // a sealed machine: show the chat cached here at once, then ask it (the
       // plane has nothing) for what came after the cache's cursor; the answer
       // arrives in the feed as a `chat` frame naming the command
-      if (!openKeyed || openRevoked) { setDetailState("idle"); return; }
+      if (!openKeyed || openRevoked) { setDetailState("idle"); setRefresh({ kind: "idle" }); return; }
       const want = `${machine}/${session}`;
       if (chatCursor.current.key !== want) chatCursor.current = { key: want, cursor: null };
       // from here until the answer, the session's chat frames are held: what
@@ -587,6 +600,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           setDetailState("loading");
         }
         setDetailError(null);
+        // what shows is being brought up to date (once the feed is up, it is asked)
+        setRefresh({ kind: "updating" });
         // asked once the feed is up: an answer posted before its first
         // request would be skipped (the feed starts at "now")
         if (!feedUp) return;
@@ -596,7 +611,11 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         if (!sent) {
           historyWait.current = null;
           flushHeld();
-          if (after) return;      // the cached chat stays
+          if (after) {            // the cached chat stays, said not updated
+            setRefresh({ kind: "failed", error: new Error("could not ask the machine") });
+            return;
+          }
+          setRefresh({ kind: "idle" });
           setDetailError(new Error("could not ask the machine for the history"));
           setDetailState("error");
           return;
@@ -606,12 +625,17 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           if (!live || historyWait.current !== want) return;
           historyWait.current = null;
           flushHeld();
-          if (after) return;      // the cached chat stays
           const h = hostsRef.current?.find((x) => x.machine_id === machine);
+          const why = new Error(h && !h.online ? "the machine is offline" : "the machine sent no history");
+          if (after) {            // the cached chat stays, said not updated
+            setRefresh({ kind: "failed", error: why });
+            return;
+          }
+          setRefresh({ kind: "idle" });
           const s = h?.sessions.find((x) => x.id === session);
           // a session of an unrecognised profile has no chat to send
           if (s && !s.profile) { setDetailState("ready"); return; }
-          setDetailError(new Error(h && !h.online ? "the machine is offline" : "the machine sent no history"));
+          setDetailError(why);
           setDetailState("error");
         }, HISTORY_WAIT_MS);
       })();
@@ -624,6 +648,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     }
     let live = true;
     setDetailState("loading");
+    setRefresh({ kind: "updating" });
     api.remoteSession(machine, session)
       .then((d) => {
         if (!live) return;
@@ -633,8 +658,14 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         setDetailSession(d.session);
         setDetailState("ready");
         setDetailError(null);
+        setRefresh({ kind: "idle" });
       })
-      .catch((e) => { if (live) { setDetailError(e); setDetailState("error"); } });
+      .catch((e) => {
+        if (!live) return;
+        setRefresh({ kind: "idle" });
+        setDetailError(e);
+        setDetailState("error");
+      });
     return () => { live = false; };
   }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, feedUp, send, flushHeld]);
 
@@ -655,6 +686,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
             flushHeld();
             setDetailState("ready");
             setDetailError(null);
+            setRefresh({ kind: "idle" });
           } else {
             applyChat(key, frame);
           }
@@ -696,7 +728,11 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <SessionList hosts={hosts} error={hostsError} retry={loadHosts} openKey={openKey}
       feedDown={feedDown} access={access} send={send} />
   );
-  const right = isNew ? (
+  // the machines are not known yet: "no machine" would be said too soon
+  const hostsLoading = hosts == null && hostsError == null;
+  const right = (isNew || machineOnly) && hostsLoading ? (
+    <Waiting words="looking for your machines…" testId="sessions-hosts-loading" />
+  ) : isNew ? (
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
@@ -705,7 +741,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   ) : openKey ? (
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
-      state={detailState} error={detailError} retry={() => setReloadTick((t) => t + 1)}
+      state={detailState} error={detailError} refresh={refresh} retry={() => setReloadTick((t) => t + 1)}
       send={send} narrow={narrow} access={openAccess}
       onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
@@ -1062,6 +1098,23 @@ function useMyMachines(): Machine[] {
   return (machines.data?.machines ?? []).filter((m) => m.yours);
 }
 
+/** The machines list is still on its way (the same query as useMyMachines). */
+function useMachinesLoading(): boolean {
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
+                              enabled: !guest });
+  return !guest && machines.isPending;
+}
+
+/** A wait said as one line: a spinner and what is waited for. */
+function Waiting({ words, testId }: { words: string; testId?: string }) {
+  return (
+    <span data-testid={testId} className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+      <Loader2 size={13} className="animate-spin" /> {words}
+    </span>
+  );
+}
+
 /** Your machines that run no sessions host: the first axor-wrap builds for
  * Windows say they offer no remote sessions. Shown as they are, not offered
  * for pairing; one that offers them is a host like any other. */
@@ -1181,10 +1234,10 @@ function SessionCost({ id }: { id: string }) {
   );
 }
 
-function SessionView({ machineId, host, session, events, screen, state, error, retry, send, narrow, access, onBack }: {
+function SessionView({ machineId, host, session, events, screen, state, error, refresh, retry, send, narrow, access, onBack }: {
   machineId: string; host: RemoteHost | undefined; session: RemoteSession | null;
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
-  error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
+  error: unknown; refresh: Refresh; retry: () => void; send: SendFn; narrow: boolean; access: Access;
   /** a phone's full screen: the way back sits in the header, as drawn */
   onBack?: () => void;
 }) {
@@ -1268,6 +1321,30 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [events, screen, mode, shown.length]);
+
+  // ── the chat's newest items only; "Show earlier" adds more ───────────────
+  const items = useMemo(() => chatItems(events), [events]);
+  const [showing, setShowing] = useState(CHAT_SHOWN);
+  // what is read up the chat stays in view as new items come: the window grows by them
+  const lastCount = useRef(0);
+  useLayoutEffect(() => {
+    const grew = items.length - lastCount.current;
+    lastCount.current = items.length;
+    if (grew > 0 && !stick.current) setShowing((n) => n + grew);
+  }, [items.length]);
+  // the earlier items open above what is read: it keeps its place on the screen
+  const fromBottom = useRef<number | null>(null);
+  const showEarlier = () => {
+    const el = scroller.current;
+    fromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+    setShowing((n) => n + CHAT_SHOWN);
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && fromBottom.current != null) el.scrollTop = el.scrollHeight - fromBottom.current;
+    fromBottom.current = null;
+  }, [showing]);
+  const earlier = Math.max(0, items.length - showing);
   // and whenever what it holds grows, or its box shrinks, on its own — a font
   // loaded late, a group opened, a prompt card under it: on a phone the chat
   // opened mid-way without it
@@ -1376,6 +1453,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         )}
         <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
           style={tab(mode === "terminal")}>Terminal</button>
+        {refresh.kind === "updating" && events.length > 0 && (
+          <span data-testid="history-updating" className="flex items-center gap-1"
+            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+            <Loader2 size={12} className="animate-spin" /> updating…
+          </span>
+        )}
+        {refresh.kind === "failed" && (
+          <span data-testid="history-not-updated" role="alert" className="flex items-center gap-1 flex-wrap"
+            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+            not updated: {errText(refresh.error)}
+            <button onClick={retry} style={btn({ padding: "1px 8px" })}>retry</button>
+          </span>
+        )}
       </div>
 
       {narrow && changesHere ? (
@@ -1408,8 +1498,14 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
+            {earlier > 0 && (
+              <button data-testid="chat-earlier" onClick={showEarlier}
+                style={btn({ margin: "0 auto 8px", padding: "4px 12px" })}>
+                Show earlier ({earlier})
+              </button>
+            )}
             <div className="flex flex-col" style={{ gap: 12 }}>
-              {chatItems(events).map((it) => Array.isArray(it)
+              {(earlier ? items.slice(earlier) : items).map((it) => Array.isArray(it)
                 ? <ToolRun key={it[0].id} events={it} /> : <EventRow key={it.id} e={it} />)}
               {sessionId && shown.map((p) => (
                 <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
@@ -1503,6 +1599,9 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
   const [asking, setAsking] = useState(false);                   // "delete?" asked
   const [sent, setSent] = useState<{ kind: "rename" | "delete"; cmd: SentCommand } | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  // from the click until the plane takes it; then `sent` waits for the laptop
+  const [sending, setSending] = useState(false);
+  const busy = sending || !!sent;
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (!sent || machine !== machineId || frame.type !== "result" || !answers(frame, sent.cmd)) return;
     setSent(null);
@@ -1512,7 +1611,9 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
   }), [sent, machineId]);
   const go = async (cmd: { type: "rename"; session: string; name: string } | { type: "delete"; session: string }) => {
     setProblem(null);
+    setSending(true);
     const ok = await send(machineId, cmd);
+    setSending(false);
     if (ok) setSent({ kind: cmd.type, cmd: ok });
   };
   const icon: React.CSSProperties = { background: "none", border: "none", padding: 2, cursor: "pointer", color: C.dim,
@@ -1526,8 +1627,8 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
         onSubmit={(e) => { e.preventDefault(); void go({ type: "rename", session: session.id, name: editing.trim() }); }}>
         <input autoFocus value={editing} maxLength={80} onChange={(e) => setEditing(e.target.value)}
           aria-label="session name" data-testid="session-rename-input" style={{ ...field, flex: "1 1 160px" }} />
-        <button type="submit" data-testid="session-rename-save" disabled={!!sent} style={btn({ padding: "4px 10px" })}>
-          {sent ? <Loader2 size={12} className="animate-spin" /> : "Save"}</button>
+        <button type="submit" data-testid="session-rename-save" disabled={busy} style={btn({ padding: "4px 10px" })}>
+          {busy ? <Loader2 size={12} className="animate-spin" /> : "Save"}</button>
         <button type="button" onClick={() => { setEditing(null); setProblem(null); }} style={btn({ padding: "4px 10px" })}>
           Cancel</button>
         {said}
@@ -1543,10 +1644,10 @@ function SessionManage({ machineId, session, send }: { machineId: string; sessio
       {session.status === "ended" && (asking ? (
         <span className="flex items-center gap-1.5" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
           delete from the list?
-          <button data-testid="session-delete-confirm" disabled={!!sent}
+          <button data-testid="session-delete-confirm" disabled={busy}
             onClick={() => void go({ type: "delete", session: session.id })}
             style={btn({ padding: "2px 8px", color: C.red, borderColor: C.red })}>
-            {sent ? <Loader2 size={11} className="animate-spin" /> : "Delete"}</button>
+            {busy ? <Loader2 size={11} className="animate-spin" /> : "Delete"}</button>
           <button onClick={() => setAsking(false)} style={btn({ padding: "2px 8px" })}>Keep</button>
         </span>
       ) : (
@@ -1665,7 +1766,7 @@ function chatItems(events: RemoteEvent[]): (RemoteEvent | RemoteEvent[])[] {
 
 /** A run of tool calls, as drawn: a line with a check per step (its last
  *  three; the count of the rest above them); each call and its result on a click. */
-function ToolRun({ events }: { events: RemoteEvent[] }) {
+const ToolRun = memo(function ToolRun({ events }: { events: RemoteEvent[] }) {
   const [open, setOpen] = useState(false);
   const calls = events.filter((e) => e.role === "tool");
   const failed = events.filter((e) => e.is_error).length;
@@ -1704,9 +1805,10 @@ function ToolRun({ events }: { events: RemoteEvent[] }) {
       )}
     </div>
   );
-}
+// a new frame makes new groups: one holding the same events is drawn again only if they changed
+}, (a, b) => a.events.length === b.events.length && a.events.every((e, i) => e === b.events[i]));
 
-function EventRow({ e }: { e: RemoteEvent }) {
+const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
@@ -1749,7 +1851,7 @@ function EventRow({ e }: { e: RemoteEvent }) {
       )}
     </div>
   );
-}
+});
 
 // ── new session ──────────────────────────────────────────────────────────────
 
@@ -1813,6 +1915,7 @@ function NewSession({ hosts, send, access }: {
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
   const mine = useMyMachines();
   const machine = mine.find((m) => m.machine_id === chosen?.machine_id);
+  const machinesLoading = useMachinesLoading();
   // the repositories the machine reports first (its heartbeat's `repos`), then
   // the folders its sessions ran in that are none of them
   const folders = useMemo(() => {
@@ -1998,7 +2101,10 @@ function NewSession({ hosts, send, access }: {
                   </button>
                 );
               })}
-              {shown.length === 0 && (
+              {shown.length === 0 && machinesLoading && (
+                <Waiting words="loading folders…" testId="new-session-folders-loading" />
+              )}
+              {shown.length === 0 && !machinesLoading && (
                 <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
                   {chosen?.host || "this machine"} reports no repositories yet — they show here once an agent has
                   worked in one there
@@ -2367,6 +2473,8 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
   const h = hosts.find((x) => x.machine_id === machineId);
   const name = machineName(machineId, h?.host || m?.host, mine);
   const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
+  const loading = useMachinesLoading();
+  if (!m && !h && loading) return <Waiting words="loading…" />;
   if (!m && !h) {
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
   }

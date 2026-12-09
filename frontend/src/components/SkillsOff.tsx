@@ -81,7 +81,8 @@ export function TeamSwitch({ name }: { name: string }) {
     return (
       <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
         on for the team ·{" "}
-        <button onClick={() => team.mutate({ name, on: false })} style={link}>take off the team</button>
+        <button onClick={() => team.mutate({ name, on: false })} disabled={team.isPending} style={link}>
+          {team.isPending ? "taking off…" : "take off the team"}</button>
         {unsigned && <span style={{ color: C.amber }}> · {unsigned}</span>}
         {team.error && <span style={{ color: C.red }}> · {(team.error as Error).message}</span>}
       </span>
@@ -163,7 +164,8 @@ export function SkillSwitch({ name }: { name: string }) {
   return (
     <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
       turned off for the team{attempts[name] ? ` · ${attempts[name]} refused` : ""}
-      {mayDecide && <>{" "}·{" "}<button onClick={() => set.mutate({ name, off: false })} style={link}>turn back on</button></>}
+      {mayDecide && <>{" "}·{" "}<button onClick={() => set.mutate({ name, off: false })} disabled={set.isPending} style={link}>
+        {set.isPending ? "turning on…" : "turn back on"}</button></>}
     </span>
   );
 }
