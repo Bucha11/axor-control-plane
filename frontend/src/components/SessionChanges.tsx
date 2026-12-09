@@ -296,6 +296,12 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
               </button>
             )}
           </div>
+          {(acting === "git_identity" || acting === "pull") && (
+            <span data-testid="changes-acting" className="flex items-center gap-2" style={{ ...small, color: C.mut }}>
+              <Loader2 size={12} className="animate-spin" />
+              {acting === "pull" ? "pulling on the laptop…" : "setting your git name on the laptop…"}
+            </span>
+          )}
           {act && (
             <div data-testid="changes-act" role={act.ok ? "status" : "alert"}
               style={{ ...small, color: act.ok ? C.green : C.red }}>

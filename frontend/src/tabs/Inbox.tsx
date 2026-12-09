@@ -27,6 +27,7 @@ import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
 import { AgentAvatar, Dot, Pill, SectionHead } from "../components/Look";
+import Busy from "../components/Busy";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
 
@@ -474,7 +475,7 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
       </div>
       <div className="flex" style={{ gap: 8 }}>
         <button data-testid="inbox-ask-refuse" disabled={refuse.isPending} onClick={() => refuse.mutate()}
-          style={btnPrimary({ flex: 1 })}>Refuse</button>
+          style={btnPrimary({ flex: 1 })}><Busy on={refuse.isPending} /> Refuse</button>
         <button data-testid="inbox-ask-open" onClick={() => navigate(`ask/${a.id}`)}
           style={btnSecondary({ flex: 1 })}>Review</button>
       </div>
@@ -569,9 +570,9 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
       )}
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
         <button data-testid="inbox-suggestion-allow" disabled={decide.isPending} onClick={() => decide.mutate(true)}
-          style={btn({ color: C.green })}>allow for the team</button>
+          style={btn({ color: C.green })}><Busy on={decide.isPending && decide.variables === true} /> allow for the team</button>
         <button data-testid="inbox-suggestion-dismiss" disabled={decide.isPending} onClick={() => decide.mutate(false)}
-          style={btn({ color: C.mut })}>don't offer again</button>
+          style={btn({ color: C.mut })}><Busy on={decide.isPending && decide.variables === false} /> don't offer again</button>
       </div>
       {decide.isError && (
         <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
@@ -613,9 +614,9 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
       )}
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
         <button data-testid="inbox-held-send" disabled={decide.isPending} onClick={() => decide.mutate(true)}
-          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Let through</button>
+          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === true} /> Let through</button>
         <button data-testid="inbox-held-dismiss" disabled={decide.isPending} onClick={() => decide.mutate(false)}
-          style={btn({ padding: "8px 14px" })}>Dismiss</button>
+          style={btn({ padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === false} /> Dismiss</button>
       </div>
       {decide.isError && (
         <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
@@ -648,9 +649,9 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
       </div>
       <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
         <button disabled={decide.isPending} onClick={() => decide.mutate(true)}
-          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Let in</button>
+          style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === true} /> Let in</button>
         <button disabled={decide.isPending} onClick={() => decide.mutate(false)}
-          style={btn({ padding: "8px 14px" })}>Decline</button>
+          style={btn({ padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === false} /> Decline</button>
       </div>
       {decide.isError && (
         <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
@@ -702,7 +703,7 @@ function IncidentRow({ i }: { i: IncidentItem }) {
       <div className="flex items-center" style={{ gap: 18, marginTop: 12, paddingLeft: 18 }}>
         <button data-testid="inbox-incident-settle" disabled={settle.isPending} onClick={() => settle.mutate()}
           style={{ ...btnSecondary({ minHeight: 38, padding: "0 14px", fontSize: 14, borderRadius: 10 }), whiteSpace: "nowrap" }}>
-          Mark as handled</button>
+          <Busy on={settle.isPending} /> Mark as handled</button>
         <button onClick={open} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
           fontFamily: SANS, fontSize: 14.5, color: C.steel }}>What it did</button>
       </div>
@@ -738,7 +739,7 @@ function ObservedLine({ o }: { o: InboxObserved }) {
           fontFamily: SANS, fontSize: 12.5 }}>review →</button>
       <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
         style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim,
-          fontFamily: SANS, fontSize: 12.5, textDecoration: "underline" }}>dismiss</button>
+          fontFamily: SANS, fontSize: 12.5, textDecoration: "underline" }}>{settle.isPending ? "dismissing…" : "dismiss"}</button>
     </div>
   );
 }

@@ -124,6 +124,9 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
   const choices = CAP_CHOICES.map((k) => ({ k, n: budgetCapTarget(k, true, calls) }))
     .filter(({ n }) => cur == null || n < cur);
   const send = (state: Record<string, unknown>, what: string) => command.mutate({ n: node, state, what });
+  // the item clicked wears the spinner until the plane takes it
+  const doing = (what: string) => command.isPending && command.variables?.what === what;
+  const spin = <Loader2 size={11} className="animate-spin" />;
   const item: React.CSSProperties = { background: "none", border: "none", cursor: "pointer", fontFamily: SANS,
     fontSize: 13, color: C.text, padding: "5px 10px", textAlign: "left", display: "flex", alignItems: "center",
     gap: 6, width: "100%" };
@@ -141,28 +144,29 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
             {operable && <>
               <button role="menuitem" data-testid="session-stop" disabled={command.isPending} style={{ ...item, color: C.red }}
                 onClick={async () => { if (await confirmStop(`“${title}”`, false)) send(stopState(), "stop"); }}>
-                <Square size={11} /> Stop
+                {doing("stop") ? spin : <Square size={11} />} Stop
               </button>
               <div data-testid="session-cap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, padding: "6px 10px 2px",
                                                       borderTop: `1px solid ${C.line}`, marginTop: 4 }}>
                 calls limit: <span style={{ color: C.text }}>{cur == null ? "none"
+                  : fleet.isPending ? `${cur.toLocaleString("en-US")} · …`
                   : `${cur.toLocaleString("en-US")} · ${Math.max(0, cur - calls)} left`}</span>
               </div>
               {choices.map(({ k, n }) => (
-                <button key={k} role="menuitem" data-testid={`session-cap-${k}`} disabled={command.isPending} style={item}
+                <button key={k} role="menuitem" data-testid={`session-cap-${k}`} disabled={command.isPending || fleet.isPending} style={item}
                   onClick={async () => {
                     if (cur == null && !await askConfirm(
                       `Cap this session at ${k} more tool call${k === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
                     send(budgetCapState(n), `a call cap of ${n}`);
                   }}>
-                  <Gauge size={11} /> {k} more calls
+                  {doing(`a call cap of ${n}`) ? spin : <Gauge size={11} />} {k} more calls
                 </button>
               ))}
               {cur != null && (
                 <button role="menuitem" data-testid="session-cap-remove" disabled={command.isPending} style={item}
                   title="Takes effect when the agent's process restarts"
                   onClick={() => send(budgetCapState(null), "remove the cap")}>
-                  remove the limit
+                  {doing("remove the cap") && spin} remove the limit
                 </button>
               )}
             </>}

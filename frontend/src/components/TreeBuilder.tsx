@@ -29,6 +29,7 @@ import { MachinePicker, useMachinePick } from "./MachinePicker";
 import { AGENT_LABEL, MODEL, MODELS, OTHER_MODEL as OTHER } from "../agentModels";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import TreeDiagram, { circle, runOrder } from "./TreeDiagram";
+import Busy from "./Busy";
 
 type Agent = TreeNodeSpec["agent"];
 type Out = NonNullable<TreeNodeSpec["out"]>;
@@ -377,6 +378,11 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           );
         })}
       </div>
+      {recipes.isPending && !guest && (
+        <span data-testid="tree-recipes-loading" className="flex items-center gap-2" style={{ ...small, marginTop: 5 }}>
+          <Busy on /> loading recipes…
+        </span>
+      )}
       <div data-testid="tree-recipe-why" style={{ ...small, marginTop: 5, lineHeight: 1.6, overflowWrap: "anywhere" }}>
         {recipeId === AUTO
           ? (!asked ? "picks a recipe once there is a task"
@@ -384,9 +390,9 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
               : "picking…")
           : recipe ? <>{recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
             {!recipe.builtin && (
-              <button data-testid="tree-recipe-delete" onClick={() => drop.mutate(recipe.id)}
+              <button data-testid="tree-recipe-delete" onClick={() => drop.mutate(recipe.id)} disabled={drop.isPending}
                 style={{ background: "none", border: "none", padding: "0 0 0 8px", cursor: "pointer",
-                         fontFamily: SANS, fontSize: 12, color: C.dim }}>delete it</button>
+                         fontFamily: SANS, fontSize: 12, color: C.dim }}>{drop.isPending ? "deleting…" : "delete it"}</button>
             )}</> : ""}
         {customized && <span data-testid="tree-customized" style={{ color: C.amber }}> · customized</span>}
       </div>
@@ -487,7 +493,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
             <button data-testid="tree-save" disabled={!saveName.trim() || problems("t", rows).length > 0 || save.isPending}
               onClick={() => save.mutate()}
               style={btn({ fontSize: 12.5, padding: "5px 12px", opacity: !saveName.trim() ? 0.5 : 1 })}>
-              save as a team recipe
+              <Busy on={save.isPending} /> save as a team recipe
             </button>
             {save.isError && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(save.error as Error).message}</span>}
             {save.isSuccess && !saveName && <span data-testid="tree-saved" style={{ ...small, color: C.green }}>saved — your team sees it in the list</span>}
@@ -774,7 +780,7 @@ export function TreeWait({ jobId, node, question, plan, stopping, bare = false }
           style={bare ? btnPrimary({ flex: 1 })
             : btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13,
                     fontWeight: 700, padding: "5px 14px" })}>
-          {go.isSuccess ? "continuing…" : "Continue"}
+          <Busy on={go.isPending} />{go.isSuccess ? "continuing…" : "Continue"}
         </button>
         {bare && !typing && (
           <button data-testid={`tree-job-change-${jobId}`} onClick={() => setChange(true)} style={btnSecondary({ flex: 1 })}>
@@ -786,7 +792,7 @@ export function TreeWait({ jobId, node, question, plan, stopping, bare = false }
           style={bare ? { background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
             color: C.red, padding: "0 6px" }
             : btn({ color: C.red, borderColor: C.red, fontSize: 13, padding: "5px 14px" })}>
-          {stopping || stop.isSuccess ? "stopping…" : "Stop"}
+          <Busy on={stop.isPending} />{stopping || stop.isSuccess ? "stopping…" : "Stop"}
         </button>
         {(go.isError || stop.isError) && (
           <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
@@ -850,7 +856,9 @@ function TreeJobs() {
             <span style={{ flex: 1 }} />
             {j.state === "queued" && !j.cancel_requested && (
               <button data-testid={`tree-job-cancel-${j.job_id}`} onClick={() => cancel.mutate(j.job_id)}
-                style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px" })}>cancel</button>
+                disabled={cancel.isPending && cancel.variables === j.job_id}
+                style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px" })}>
+                <Busy on={cancel.isPending && cancel.variables === j.job_id} /> cancel</button>
             )}
             {run && (
               <button data-testid={`tree-job-open-${j.job_id}`} onClick={() => navigate(`govern/tree/${encodeURIComponent(run)}`)}

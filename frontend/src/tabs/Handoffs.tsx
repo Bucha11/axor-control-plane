@@ -14,6 +14,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useNodeNames } from "../useNodeName";
+import Busy from "../components/Busy";
 
 const card: React.CSSProperties = {
   background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
@@ -118,7 +119,7 @@ function Fields() {
       <div className="flex gap-2" style={{ marginTop: 8 }}>
         <input value={value} onChange={(e) => setText(e.target.value)} placeholder="customer_ref, order_note"
           style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
-        <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}>save</button>
+        <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}><Busy on={save.isPending} /> save</button>
       </div>
       {save.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 6 }}>
         {errorWords((save.error as Error).message)}</div>}
@@ -290,6 +291,9 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   const [session, setSession] = useState("");
   const [pr, setPr] = useState("");
   const busy = act.isPending;
+  // the button clicked wears the spinner: its act, and the value it sent
+  const doing = (what: string, value?: string) => busy && act.variables?.what === what
+    && (value === undefined || Object.values(act.variables.body).includes(value));
   if (h.status === "open" || h.status === "reopened") {
     return (
       <div style={{ ...card, marginTop: 14, borderColor: "rgba(245,180,74,.45)", background: "#1C1A16" }} data-testid="handoff-decide">
@@ -297,7 +301,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 12 }}>
           <button data-testid="handoff-take-runner" disabled={busy} style={btnPrimary({ flex: "1 1 100%" })}
             onClick={() => act.mutate({ what: "take", body: { fixer: "runner" } })}>
-            Fix on the team's runner
+            <Busy on={doing("take", "runner")} /> Fix on the team's runner
           </button>
           <select value={session} onChange={(e) => setSession(e.target.value)}
             style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}>
@@ -306,12 +310,12 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
           </select>
           {session && (
             <button disabled={busy} style={btnSecondary()} onClick={() => act.mutate({ what: "take", body: { fixer: "session", node_id: session } })}>
-              give it to that session
+              <Busy on={doing("take", "session")} /> give it to that session
             </button>
           )}
           <button disabled={busy} onClick={() => act.mutate({ what: "decline", body: {} })}
             style={{ background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5, color: C.mut }}>
-            Decline
+            {doing("decline") ? "declining…" : "Decline"}
           </button>
         </div>
       </div>
@@ -327,10 +331,10 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
           <input placeholder="pull request link (optional)" value={pr} onChange={(e) => setPr(e.target.value)}
             style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "3px 6px", minWidth: 220 }} />
           {h.status === "fix_proposed" && (
-            <button disabled={busy} style={btn()} onClick={() => act.mutate({ what: "status", body: { status: "merged", pr_url: pr } })}>merged</button>
+            <button disabled={busy} style={btn()} onClick={() => act.mutate({ what: "status", body: { status: "merged", pr_url: pr } })}><Busy on={doing("status", "merged")} /> merged</button>
           )}
           <button data-testid="handoff-deployed" disabled={busy} style={btnPrimary()}
-            onClick={() => act.mutate({ what: "status", body: { status: "deployed", pr_url: pr } })}>deployed</button>
+            onClick={() => act.mutate({ what: "status", body: { status: "deployed", pr_url: pr } })}><Busy on={doing("status", "deployed")} /> deployed</button>
         </div>
       </div>
     );
@@ -362,20 +366,22 @@ function Thread({ h, onDone }: { h: HandoffDetail; onDone: () => void }) {
     <div className="flex flex-col" style={{ gap: 6 }} data-testid="handoff-thread">
       {!shown.length && <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>no messages yet</div>}
       {shown.map((m) => <Message key={m.id} m={m} h={h} name={name}
-        onDecide={(send) => decide.mutate({ note: m.id, send })} busy={decide.isPending} />)}
+        onDecide={(send) => decide.mutate({ note: m.id, send })} busy={decide.isPending}
+        sending={decide.isPending && decide.variables?.note === m.id ? decide.variables.send : undefined} />)}
       {h.status !== "declined" && h.status !== "verified" && (
         <div className="flex gap-2" style={{ marginTop: 6 }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="a word to both sides…"
             style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
-          <button disabled={!text.trim() || say.isPending} style={btn()} onClick={() => say.mutate()}>send</button>
+          <button disabled={!text.trim() || say.isPending} style={btn()} onClick={() => say.mutate()}><Busy on={say.isPending} /> send</button>
         </div>
       )}
     </div>
   );
 }
 
-function Message({ m, h, name, onDecide, busy }: {
+function Message({ m, h, name, onDecide, busy, sending }: {
   m: HandoffMessage; h: HandoffDetail; name: (id: string) => string; onDecide: (send: boolean) => void; busy: boolean;
+  sending?: boolean;   // what was asked for this message, while it is on its way
 }) {
   const who = m.from_node ? name(m.from_node) : m.by;
   const to = m.node_id === h.from_node ? "production agent" : name(m.node_id);
@@ -393,9 +399,9 @@ function Message({ m, h, name, onDecide, busy }: {
         maxHeight: 240, overflow: "auto" }}>{m.text}</div>
       {waiting && (
         <div className="flex items-center gap-3" style={{ marginTop: 12 }}>
-          <button data-testid="handoff-msg-send" disabled={busy} style={btnSecondary({ minHeight: 40, padding: "8px 14px" })} onClick={() => onDecide(true)}>Let it through</button>
+          <button data-testid="handoff-msg-send" disabled={busy} style={btnSecondary({ minHeight: 40, padding: "8px 14px" })} onClick={() => onDecide(true)}><Busy on={sending === true} /> Let it through</button>
           <button disabled={busy} onClick={() => onDecide(false)}
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 15, color: C.steel }}>Dismiss</button>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 15, color: C.steel }}>{sending === false ? "dismissing…" : "Dismiss"}</button>
         </div>
       )}
     </div>
@@ -410,6 +416,11 @@ function Evidence({ id }: { id: string }) {
       <button style={btn({ color: C.mut })} onClick={() => setOpen(!open)} data-testid="handoff-evidence-toggle">
         {open ? "hide" : "show"} the chain on the audit trail
       </button>
+      {open && ev.isPending && (
+        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8 }}>
+          <Busy on /> reading the audit trail…
+        </div>
+      )}
       {open && ev.data && (
         <div style={{ ...card, marginTop: 8, fontFamily: SANS, fontSize: 12.5 }} data-testid="handoff-evidence">
           <div style={{ color: ev.data.chain_ok ? C.green : C.red, marginBottom: 6 }}>

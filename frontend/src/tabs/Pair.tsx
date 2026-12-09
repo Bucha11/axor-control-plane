@@ -18,6 +18,7 @@ import { useMine } from "../team";
 import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
+import Busy from "../components/Busy";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -168,10 +169,11 @@ function PairHome({ node }: { node?: string }) {
                 </span>
                 <button onClick={() => decide.mutate({ id: r.id, accept: true })} disabled={decide.isPending}
                   data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 12.5, padding: "4px 12px" })}>
-                  let them in
+                  <Busy on={decide.isPending && decide.variables?.id === r.id && decide.variables.accept} /> let them in
                 </button>
                 <button onClick={() => decide.mutate({ id: r.id, accept: false })} disabled={decide.isPending}
-                  style={{ ...link, color: C.mut }}>not now</button>
+                  style={{ ...link, color: C.mut }}>
+                  {decide.isPending && decide.variables?.id === r.id && !decide.variables.accept ? "…" : "not now"}</button>
               </div>
             ))}
           </div>
@@ -180,7 +182,12 @@ function PairHome({ node }: { node?: string }) {
 
       <section className="mb-8">
         <div style={label}>PAIR ON YOUR SESSION</div>
-        {yours.length === 0 ? (
+        {nodes.isPending ? (
+          <div data-testid="pair-sessions-loading" className="flex items-center gap-2"
+            style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
+            <Busy on size={13} /> loading your sessions…
+          </div>
+        ) : yours.length === 0 ? (
           <div style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
             None of your sessions is running now — start your agent, and it appears here.
             {!anySessions && !started && guest && <>{" "}
@@ -240,6 +247,7 @@ function PairHome({ node }: { node?: string }) {
                   <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{n.profile?.agent}</span>
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
                     data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 12.5, padding: "4px 12px" })}>
+                    <Busy on={open.isPending && open.variables === n.node_id} />
                     {invite.size ? `start pairing · invite ${invite.size}` : "start pairing"}
                   </button>
                 </div>
@@ -311,6 +319,7 @@ function PairHome({ node }: { node?: string }) {
                   ) : (
                     <button onClick={() => askOnce(n.node_id)} disabled={ask.isPending}
                       data-testid={`pair-ask-${n.node_id}`} style={btn({ fontSize: 12.5, padding: "4px 12px" })}>
+                      <Busy on={ask.isPending && ask.variables === n.node_id} />
                       {r?.status === "declined" ? "ask again" : "ask to pair"}
                     </button>
                   )}
@@ -370,7 +379,9 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
       </div>
       {picking && !withToken && (
         <div data-testid="pair-pick" className="mb-4 px-4 py-3" style={panel}>
-          {others.length === 0 ? (
+          {pairs.isPending ? (
+            <span className="flex items-center gap-2" style={{ fontSize: 14, color: C.mut }}><Busy on /> loading…</span>
+          ) : others.length === 0 ? (
             <span style={{ fontSize: 14, color: C.mut }}>No other pair open that you can see — start one on another session, or open its link once.</span>
           ) : others.map((o) => (
             <button key={o.token} onClick={() => navigate(`pair/${token}`, { with: o.token })}
@@ -585,7 +596,8 @@ function PairPane({ token }: { token: string }) {
               style={btn({ fontSize: 12, padding: "3px 9px" })}>{f.pair.paused ? "resume the agent" : "pause the agent"}</button>
           )}
           {teammate && f.pair.yours !== false && <CopyLink token={token} />}
-          {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} style={{ ...link, color: C.mut }}>end pairing</button>}
+          {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} disabled={end.isPending}
+            style={{ ...link, color: C.mut }}>{end.isPending ? "ending…" : "end pairing"}</button>}
         </div>
         {/* a refused pause is said, not swallowed (QA-501) */}
         {command.error && (
@@ -654,9 +666,12 @@ function PairPane({ token }: { token: string }) {
                 <span className="flex gap-2 items-center flex-wrap">
                   <span style={{ color: C.amber }}>waiting for your OK</span>
                   <button data-testid="pair-held-send" onClick={() => decide.mutate({ id: it.note!.id, send: true })}
-                    style={btn({ fontSize: 12, padding: "1px 8px", color: C.green, borderColor: C.green })}>send to my agent</button>
+                    disabled={decide.isPending}
+                    style={btn({ fontSize: 12, padding: "1px 8px", color: C.green, borderColor: C.green })}>
+                    <Busy on={decide.isPending && decide.variables?.id === it.note!.id && decide.variables.send} /> send to my agent</button>
                   <button data-testid="pair-held-dismiss" onClick={() => decide.mutate({ id: it.note!.id, send: false })}
-                    style={btn({ fontSize: 12, padding: "1px 8px" })}>dismiss</button>
+                    disabled={decide.isPending} style={btn({ fontSize: 12, padding: "1px 8px" })}>
+                    <Busy on={decide.isPending && decide.variables?.id === it.note!.id && !decide.variables.send} /> dismiss</button>
                 </span>
               ) : it.note!.held ? "waiting for its developer's OK"
                 : it.note!.dismissed_ts ? "dismissed by its developer"
@@ -676,7 +691,8 @@ function PairPane({ token }: { token: string }) {
                    fontFamily: "inherit", fontSize: 14.5, padding: "8px 10px", outline: "none", resize: "vertical" }} />
         <div className="flex items-center gap-3 mt-2 flex-wrap">
           <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"
-            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 12.5, padding: "5px 12px" })}>send to the agent</button>
+            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 12.5, padding: "5px 12px" })}>
+            <Busy on={send.isPending} /> send to the agent</button>
           <span style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, flex: 1, minWidth: 200 }}>
             {teammate
               ? "Reaches the agent at its next step, as if the developer said it."

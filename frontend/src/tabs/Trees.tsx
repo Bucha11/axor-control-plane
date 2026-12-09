@@ -22,6 +22,7 @@ import { CUT_NEEDS_REASON } from "../components/CutResult";
 import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
 import TreeChanges from "../components/TreeChanges";
 import { StepLine } from "./Pair";
+import Busy from "../components/Busy";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -195,6 +196,7 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
       </ol>
 
       <ContextItems tree={t} pending={pending} canCut={canCut} lit={lit}
+        cutting={cut.isPending ? cut.variables?.ref ?? null : null}
         onCut={async (ref) => {
           const reason = await askPrompt(`Cut ${ref} so no later node of this tree sees it — reason (recorded):`);
           if (reason != null && !reason.trim()) setError(CUT_NEEDS_REASON);
@@ -240,11 +242,13 @@ function TreeControls({ treeRun, version, paused, stopping }: {
     <span className="flex items-center gap-2" style={{ marginLeft: "auto" }}>
       <button data-testid="tree-pause" onClick={() => send.mutate({ paused: !paused })} disabled={send.isPending}
         style={btn({ fontSize: 12.5, padding: "4px 12px", color: paused ? C.green : C.amber, borderColor: paused ? C.green : C.amber })}>
+        <Busy on={send.isPending && "paused" in (send.variables ?? {})} />
         {paused ? "resume the tree" : "pause the tree"}
       </button>
       <button data-testid="tree-stop" disabled={send.isPending}
         onClick={async () => { if (await askConfirm("Stop this tree? Running nodes end their turn; no further stage starts.")) send.mutate({ stopped: true }); }}
-        style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.red, borderColor: C.red })}>stop the tree</button>
+        style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.red, borderColor: C.red })}>
+        <Busy on={send.isPending && "stopped" in (send.variables ?? {})} /> stop the tree</button>
       {err && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{err}</span>}
     </span>
   );
@@ -483,8 +487,9 @@ function ChatStep({ s }: { s: PairStep }) {
   );
 }
 
-function ContextItems({ tree, pending, canCut, onCut, lit }: {
+function ContextItems({ tree, pending, canCut, onCut, lit, cutting }: {
   tree: TreeRun; pending: Set<string>; canCut: boolean; onCut: (ref: string) => void; lit?: string | null;
+  cutting?: string | null;
 }) {
   const items = useMemo(() => tree.items, [tree.items]);
   if (items.length === 0) return null;
@@ -510,8 +515,8 @@ function ContextItems({ tree, pending, canCut, onCut, lit }: {
                 {!i.excised && pending.has(i.ref) && <span style={{ color: C.amber, fontSize: 13 }}>cut sent</span>}
                 {!i.excised && !pending.has(i.ref) && canCut && (
                   <button onClick={() => onCut(i.ref)} title="remove this item before the next stage reads it"
-                    style={btn({ color: C.mut, fontSize: 13, padding: "4px 10px" })}>
-                    cut
+                    disabled={!!cutting} style={btn({ color: C.mut, fontSize: 13, padding: "4px 10px" })}>
+                    <Busy on={cutting === i.ref} /> cut
                   </button>
                 )}
               </span>

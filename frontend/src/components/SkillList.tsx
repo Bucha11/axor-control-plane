@@ -21,6 +21,7 @@ import { DryRun } from "./DryRun";
 import { MachineLine, useMachinePick } from "./MachinePicker";
 import SetupOnLaptop from "./SetupOnLaptop";
 import RoleNote from "./RoleNote";
+import Busy from "./Busy";
 
 const ACTIVE = new Set(["queued", "running"]);
 const KINDS: SkillJobKind[] = ["skill_check", "skill_try", "skill_share"];
@@ -147,7 +148,13 @@ export default function SkillList() {
     <section data-testid="skill-list" className="mb-8">
       {!may && <div className="mb-3"><RoleNote need="operate" testid="skills-viewer"
         what="turn a skill on or off for the team, or run one on a laptop" /></div>}
-      {may && (guest || mine.length === 0
+      {may && pick.loading && (
+        <div className="mb-3 flex items-center gap-2" data-testid="skills-machines-loading"
+          style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          <Busy on /> looking for your laptops…
+        </div>
+      )}
+      {may && !pick.loading && (guest || mine.length === 0
         ? <div className="mb-4"><SetupOnLaptop for="coding" testId="setup-on-laptop-coding" /></div>
         : <div className="mb-3"><MachineLine pick={pick} testid="skills" what="skills" noRepo /></div>)}
 

@@ -11,6 +11,7 @@ import { isGuestToken, useApp } from "../store";
 import { C, MONO, SANS } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
 import { LaptopElsewhere } from "./PairPhone";
+import Busy from "./Busy";
 
 /** Whether a job of this kind may go to the machine now. */
 function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
@@ -37,7 +38,7 @@ export function useMachinePick(kind: string, repoNeed: RepoNeed = "none") {
   const machine: Machine | undefined = ready.find((m) => m.machine_id === picked) ?? ready[0];
   const repos = repoNeed === "none" ? [] : machine?.repos ?? [];
   const repo = repos.find((r) => r.path === pickedRepo) ?? repos[0];
-  return { kind, guest, mine, machine, pick: setPicked, repoNeed, repos, repo, pickRepo: setPickedRepo,
+  return { kind, guest, mine, machine, loading: !guest && machines.isPending, pick: setPicked, repoNeed, repos, repo, pickRepo: setPickedRepo,
            // all that is needed to queue: a machine, and its repository when the job takes one
            ready: !!machine && (repoNeed !== "required" || !!repo) };
 }
@@ -58,6 +59,13 @@ export function MachinePicker({ pick, testid }: {
   testid: string;      // "tree": tree-machines, tree-machine-<id>, tree-repo, tree-no-machine, tree-setup
 }) {
   const { kind, guest, mine, machine, repoNeed, repos, repo } = pick;
+  if (pick.loading) {
+    return (
+      <span data-testid={`${testid}-loading`} className="flex items-center gap-2" style={small}>
+        <Busy on /> looking for your laptops…
+      </span>
+    );
+  }
   if (guest || mine.length === 0) {
     return (
       <div data-testid={`${testid}-no-machine`}>
