@@ -199,3 +199,10 @@ button, input, select, textarea { font-family: inherit; }
 
 /* a title said in lower case, shown with a capital (its text stays as written) */
 .cap-first::first-letter { text-transform: uppercase; }
+.rows-card > :first-child { border-top: none !important; }
+/* the run's controls stay above the phone's tab bar */
+@media (max-width: 767px) {
+  .run-controls-bar { bottom: calc(58px + 8px + env(safe-area-inset-bottom)) !important; }
+}
+.run-controls-row > * { flex: 1 1 0; min-width: 0; }
+.run-controls-row > * > button { width: 100%; }

@@ -71,7 +71,8 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       // no laptop session here: the agent and machine from its id, open, its last step
       await expect(page.getByTestId(`agent-name-${OPEN}`)).toHaveText("Codex session");
       await expect(page.getByTestId(`agent-where-${OPEN}`)).toHaveText("Codex · KOMPUTER");
-      await expect(page.getByTestId(`row-state-${OPEN}`)).toHaveText(/^open · last step \d\d:\d\d$/);
+      await expect(page.getByTestId(`row-state-${OPEN}`)).toHaveText("open");
+      await expect(page.getByTestId(`agent-row-${OPEN}`)).toContainText(/last step \d\d:\d\d/);
       // grouped by machine, as each named itself
       await expect(page.getByTestId("machine-group-KOMPUTER (WSL)")).toContainText("1 working");
       await expect(page.getByTestId("machine-group-KOMPUTER")).toContainText("1 open");
@@ -90,7 +91,7 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await expect(page.getByTestId("fleet-totals")).toHaveCount(0);
       await older.click();
       await expect(page.getByTestId(`agent-name-${OLD}`)).toHaveText("acme/web");
-      await expect(page.getByTestId(`row-state-${OLD}`)).toHaveText(/^last active \d\d:\d\d$/);
+      await expect(page.getByTestId(`row-state-${OLD}`)).toHaveText(/^last active (\d+ \w+ )?\d\d:\d\d$/);
       // finished subagents, nothing to ask and no flag: no rows under it either
       await expect(page.getByTestId(`subagents-toggle-${OLD}`)).toHaveCount(0);
       for (const s of SUBS) await expect(page.getByTestId(`subagent-row-${s}`)).toHaveCount(0);

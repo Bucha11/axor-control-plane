@@ -236,7 +236,7 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   const row = page.getByTestId("tree-row-tree-example-coding");
   await expect(row).toContainText("Add rate limiting to the auth module");
   // its agents are in its row, never loose beside it
-  await expect(page.locator('[data-tour="spawn"] > [data-testid="agent-row-codex-example-r0"]')).toHaveCount(0);
+  await expect(page.locator('[data-tour="spawn"] > .rows-card > [data-testid="agent-row-codex-example-r0"]')).toHaveCount(0);
   // the two loose sessions are not part of the tree
   await expect(page.getByTestId("agent-row-codex-example-77b0e4d2")).toBeVisible();
   // the counters count rows: the tree is one, not one per agent in it
@@ -244,8 +244,8 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   await page.getByTestId("totals-details").click();
   await expect(page.getByTestId("fleet-count")).toContainText(/\d+ examples?, not counted/);
   await expect.poll(async () => {
-    const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/ }).innerText();
-    const rows = await page.locator('[data-tour="spawn"] > [data-testid^="agent-row-"], [data-tour="spawn"] > [data-testid^="tree-row-"], [data-tour="spawn"] > [data-testid^="developer-row-"]').count();
+    const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/i }).innerText();
+    const rows = await page.locator('[data-tour="spawn"] > .rows-card > [data-testid^="agent-row-"], [data-tour="spawn"] > .rows-card > [data-testid^="tree-row-"], [data-tour="spawn"] > [data-testid^="developer-row-"]').count();
     // sessions other specs left are grouped by machine: their rows, and the
     // ones folded under Older, count too
     const grouped = await page.locator('[data-tour="spawn"] [data-testid^="machine-group-"] [data-testid^="agent-row-"]').count();

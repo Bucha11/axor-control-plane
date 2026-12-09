@@ -16,7 +16,9 @@ const AVATAR: Record<string, { bg: string; fg: string; letters: string }> = {
 };
 
 /** The agent's mark: Cc / Cx / Qw on its colour; a tree of agents gets the tree icon. */
-export function AgentAvatar({ agent, size = 34 }: { agent: AvatarKind | null | undefined; size?: number }) {
+export function AgentAvatar({ agent, size = 34, letters }: {
+  agent: AvatarKind | null | undefined; size?: number; letters?: string;
+}) {
   const key = (agent ?? "").toLowerCase().replace(/\s+/g, "-");
   const a = AVATAR[key] ?? AVATAR[Object.keys(AVATAR).find((k) => key.startsWith(k)) ?? ""];
   const tree = key === "tree";
@@ -26,7 +28,7 @@ export function AgentAvatar({ agent, size = 34 }: { agent: AvatarKind | null | u
       alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: size * 0.37, fontWeight: 600,
       background: a?.bg ?? "#262B36", color: a?.fg ?? "#C9CDD6",
     }}>
-      {tree ? <Network size={size * 0.47} /> : a?.letters ?? (agent ? agent.slice(0, 2).replace(/^./, (c) => c.toUpperCase()) : "·")}
+      {tree ? <Network size={size * 0.47} /> : letters ?? a?.letters ?? (agent ? agent.slice(0, 2).replace(/^./, (c) => c.toUpperCase()) : "·")}
     </span>
   );
 }

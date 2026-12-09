@@ -435,7 +435,13 @@ function MineTeam({ on }: { on: "mine" | "team" }) {
 function TeamSessions() {
   return (
     <div data-testid="sessions-team">
-      <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 14px" }}>Sessions</h1>
+      <div className="flex items-center" style={{ margin: "0 0 14px", gap: 8 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0, flex: 1 }}>Sessions</h1>
+        <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+          style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
+          <Plus size={15} /> New
+        </button>
+      </div>
       <MineTeam on="team" />
       <ControlTab only="coding" />
     </div>
@@ -1910,10 +1916,10 @@ function NewSession({ hosts, send, access }: {
                         border: on ? `6px solid ${C.accent}` : "2px solid #4A5160" }} />
                       <span style={{ flex: 1, minWidth: 0 }}>
                         <button role="radio" aria-checked={on} onClick={() => setRecipeId(r.id)}
-                          data-testid="new-session-recipe"
+                          data-testid="new-session-recipe" className="cap-first"
                           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
                             fontFamily: SANS, fontSize: 15, fontWeight: 500, color: C.text }}>
-                          {r.name.charAt(0).toUpperCase() + r.name.slice(1)}
+                          {r.name}
                         </button>
                         {!on && r.about && (
                           <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,

@@ -456,16 +456,28 @@ function TreeRow({ t }: { t: InboxTree }) {
 
 function HandoffRow({ x }: { x: InboxHandoff }) {
   const { name } = useNodeNames();
+  const open = () => navigate(`handoffs/${x.id}`);
   return (
-    <button data-testid={`inbox-handoff-${x.id}`} onClick={() => navigate(`handoffs/${x.id}`)}
-      style={{ ...card, textAlign: "left", cursor: "pointer", color: C.text }}>
+    <div data-testid={`inbox-handoff-${x.id}`} onClick={open} style={{ ...card, cursor: "pointer", color: C.text }}>
       <CardHead agent="production" title={x.title || x.id}
         meta={<><span>{name(x.node_id)}</span>{sep}<span style={{ color: C.amber }}>{HANDOFF_WAITS[x.waits]}</span>
-          {x.held > 1 && <span>({x.held})</span>}{sep}<span style={{ color: C.dim }}>{when(x.ts)}</span></>}
-        right={<ChevronRight size={16} color={C.dim} style={{ marginTop: 9 }} />} />
-    </button>
+          {x.held > 1 && <span>({x.held})</span>}{sep}<span style={{ color: C.dim }}>{when(x.ts)}</span></>} />
+      {/* as drawn: what to do, and the whole story a tap away */}
+      <div className="flex" style={{ gap: 8, marginTop: 12, paddingLeft: 46 }}>
+        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnPrimary({ minHeight: 38, padding: "7px 14px", fontSize: 14.5 })}>
+          {HANDOFF_ACT[x.waits]}
+        </button>
+        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnSecondary({ minHeight: 38, padding: "7px 14px", fontSize: 14.5 })}>
+          Details
+        </button>
+      </div>
+    </div>
   );
 }
+
+const HANDOFF_ACT: Record<InboxHandoff["waits"], string> = {
+  fixer: "Choose who fixes", message: "Read the message", fix: "Look at the fix",
+};
 
 const SUGGEST_WHAT: Record<InboxSuggestion["kind"], string> = {
   host: "allow sending to", source: "trust pages from", path: "allow the path", command: "allow exactly",
