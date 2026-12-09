@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **What finished while you were away: the Inbox's Finished.** Under "To look at" (not counted as waiting), the sessions on your machines that finished a task since you last opened their chat in this browser, newest first, with how long ago. A tap opens the session, and that takes it off; it comes back when the session finishes another task. What was opened is kept in this browser. It needs axor-wrap with the session's `finished` time (laptops on an older one show none).
+- **A session's chat says when its turn is over:** "✓ Done · 3 min ago" under the last message while the session is done; gone once it works again.
+- **A push when a session finishes its task.** The plane relays the laptop's new notice kind `session_done` ("a session finished its task" until the device opens the sealed "Done · <session>"), at normal urgency.
+
 ## 0.7.37 — 2026-12-08
 
 ### Changed

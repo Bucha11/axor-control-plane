@@ -205,6 +205,8 @@ def test_requests_name_who_asks_and_open_that_request() -> None:
     note = push_text.session_notice("session_permission", "ada-laptop", "m-laptop")
     assert (note["title"], note["body"], note["url"]) == (
         "ada-laptop", "a session asks for permission", "/#/sessions/m-laptop")
+    done = push_text.session_notice("session_done", "ada-laptop", "m-laptop")
+    assert (done["kind"], done["body"]) == ("session_done", "a session finished its task")
 
 
 def test_a_quote_is_one_line_and_cut() -> None:

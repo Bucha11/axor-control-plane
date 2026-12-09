@@ -17,7 +17,7 @@ import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
-import { usePrompt, useRemote, type WaitingSession } from "../remoteStore";
+import { useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -94,6 +94,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const inbox = useInbox();
   const needs = useNeedsYou();
   const waiting = needs.sessions;
+  const finished = useFinishedSessions();
   const d: InboxData | undefined = inbox.data;
 
   // on focus too: the phone came back from the lock screen or another app
@@ -119,7 +120,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const loading = inbox.isPending && !waiting.length;
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
-  const looks = suggested.length + incidents.items.length + observed.length;
+  const looks = finished.length + suggested.length + incidents.items.length + observed.length;
 
   return (
     <div data-testid="inbox" style={{ maxWidth: 720, margin: "0 auto" }}>
@@ -255,6 +256,15 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </div>
       )}
 
+      {finished.length > 0 && (
+        <>
+          <div style={section}>Finished <Count n={finished.length} color={C.green} /></div>
+          <div className="flex flex-col" style={{ gap: 10 }} data-testid="inbox-finished">
+            {finished.map((w) => <FinishedRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
+          </div>
+        </>
+      )}
+
       {suggested.length > 0 && (
         <>
           <div style={section}>Keeps getting refused — allow for the team? <Count n={suggested.length} /></div>
@@ -382,6 +392,30 @@ function WaitingRow({ w }: { w: WaitingSession }) {
         <div data-testid="inbox-session-asks" style={{ marginTop: 5, fontFamily: SANS, fontSize: 13, color: C.text,
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{asks}</div>
       )}
+    </button>
+  );
+}
+
+/** A session that finished its task since its chat was last opened here:
+ *  opening it takes it off. */
+function FinishedRow({ w }: { w: WaitingSession }) {
+  const s = w.session;
+  return (
+    <button data-testid={`inbox-finished-${s.id}`}
+      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer" }}>
+      <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
+        <span style={{ color: C.green }}>✓</span>
+        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
+        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, flexShrink: 0 }}>{when(s.finished)}</span>
+      </div>
+      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5, fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+        <span>{w.host}</span>
+        <span style={{ color: C.dim }}>·</span>
+        <span>{AGENT_LABEL[s.agent] ?? s.agent}</span>
+        <ProfileChip s={s} />
+      </div>
     </button>
   );
 }

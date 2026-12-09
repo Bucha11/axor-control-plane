@@ -49,11 +49,13 @@ interface RemoteState {
   pending: Record<string, PendingText[]>;
   /** what each session's pane asks its person now, per "<machine>/<session>" (components/PromptCard.tsx) */
   prompts: Record<string, RemotePrompt>;
+  /** per "<machine>/<session>": its `finished` when its chat was last open here */
+  opened: Record<string, string>;
 }
 
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
-  syncEpoch: 0, pending: {}, prompts: {},
+  syncEpoch: 0, pending: {}, prompts: {}, opened: loadOpened(),
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -560,4 +562,58 @@ export function useWaitingSessions(): WaitingSession[] {
   const hosts = useRemote((s) => s.hosts);
   const revoked = useRemote((s) => s.revoked);
   return waitingSessions(hosts, revoked);
+}
+
+// ── what finished since the person last looked ──────────────────────────────
+
+// Kept in this browser: the session's own `finished` (the laptop's clock, so a
+// phone whose clock is off does not matter) as it was when its chat was open.
+const OPENED_KEY = "axor-sessions-opened";
+const OPENED_MAX = 300;
+
+function loadOpened(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPENED_KEY) ?? "{}") as unknown;
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, string>;
+  } catch { /* no storage, or not ours */ }
+  return {};
+}
+
+/** The session's chat is open here: what it finished so far is seen. */
+export function markOpened(machineId: string, session: string, finished: string | undefined): void {
+  const key = `${machineId}/${session}`;
+  const at = finished ?? "";
+  if (useRemote.getState().opened[key] === at) return;
+  useRemote.setState((st) => {
+    const { [key]: _, ...rest } = st.opened;
+    const keys = Object.keys(rest);
+    for (const k of keys.slice(0, Math.max(0, keys.length + 1 - OPENED_MAX))) delete rest[k];
+    const opened = { ...rest, [key]: at };
+    try { localStorage.setItem(OPENED_KEY, JSON.stringify(opened)); } catch { /* no storage */ }
+    return { opened };
+  });
+}
+
+/** Sessions that finished a task since their chat was last opened here (or
+ *  never opened here): to look at, nobody waits. Newest first. */
+export function finishedSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>,
+  opened: Record<string, string>): WaitingSession[] {
+  const out: WaitingSession[] = [];
+  for (const h of hosts ?? []) {
+    if (revoked[h.machine_id]) continue;
+    for (const s of h.sessions) {
+      if (s.status !== "done" || !s.finished) continue;
+      const seen = opened[`${h.machine_id}/${s.id}`];
+      if (seen && s.finished <= seen) continue;
+      out.push({ machineId: h.machine_id, host: h.host || h.machine_id, session: s });
+    }
+  }
+  return out.sort((a, b) => (b.session.finished ?? "").localeCompare(a.session.finished ?? ""));
+}
+
+export function useFinishedSessions(): WaitingSession[] {
+  const hosts = useRemote((s) => s.hosts);
+  const revoked = useRemote((s) => s.revoked);
+  const opened = useRemote((s) => s.opened);
+  return finishedSessions(hosts, revoked, opened);
 }
