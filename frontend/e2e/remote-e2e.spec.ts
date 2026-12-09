@@ -730,11 +730,9 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
         model: "deepseek-pro" },
       { ...at("C:\\home-app", 2000), session_id: "s-home", provider_id: "anthropic", region: "global" }] }));
     const api = page.getByTestId("session-row-api");
-    await expect(api.getByTestId("data-residency")).toHaveText("data: CN");
     await expect(api.getByTestId("session-cost")).toHaveText("$0.42");
-    await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toBeVisible();
-    // the usual global provider says nothing: only a region worth a look wears a badge
-    await expect(page.getByTestId("session-row-home-app").getByTestId("data-residency")).toHaveCount(0);
+    // where a provider keeps data is the policy screen's business, not a chip on every session
+    await expect(page.getByTestId("data-residency")).toHaveCount(0);
     await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toHaveText("price unknown");
     await expect(page.getByTestId("provider-cost")).toHaveCount(2);
     await expect(page.getByTestId("provider-cost").first()).toContainText("DeepSeek");
@@ -743,11 +741,11 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await api.click();
     const view = page.getByTestId("session-view");
-    await expect(view.getByTestId("data-residency")).toHaveText("data: CN");
     await expect(view.getByTestId("session-cost")).toHaveText("$0.42");
+    await expect(view.getByTestId("data-residency")).toHaveCount(0);
   });
 
-  test("Qwen Code turned off: its own sign-in is not offered; a Qwen Code session wears its data region", async ({ page }) => {
+  test("Qwen Code turned off: its own sign-in is not offered; a Qwen Code session is listed", async ({ page }) => {
     const words = "Qwen is turned off by your team's policy";
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
@@ -765,7 +763,8 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
       { ...at("C:\\work\\api", 1000), session_id: "s-qwen", agent: "qwen-code", provider_id: "qwen-cn", region: "cn",
         provider: "Qwen (China)", model: "qwen3-coder-plus" }] }));
-    await expect(page.getByTestId("session-row-api").getByTestId("data-residency")).toHaveText("data: CN");
+    await expect(page.getByTestId("session-row-api")).toBeVisible();
+    await expect(page.getByTestId("data-residency")).toHaveCount(0);
   });
 
   test("each session wears its account, in the list and in the session", async ({ page }) => {

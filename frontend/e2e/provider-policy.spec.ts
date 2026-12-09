@@ -94,7 +94,6 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await page.getByTestId("developer-toggle-dev-ds").click();
       await page.getByTestId("agent-row-claude-code-ds").click();
       let panel = page.getByTestId("agent-panel");
-      await expect(panel.getByTestId("data-residency")).toHaveText("data: CN");
       await expect(panel.getByTestId("agent-cost")).toHaveText("$0.42");
       await fits(page, viewport.width);
       await goHash(page, "govern");
@@ -102,7 +101,6 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await page.getByTestId("developer-toggle-dev-odd").click();
       await page.getByTestId("agent-row-claude-code-odd").click();
       panel = page.getByTestId("agent-panel");
-      await expect(panel.getByTestId("data-residency")).toHaveText("region unknown");
       await expect(panel.getByTestId("agent-cost")).toHaveText("price unknown");
     });
   });

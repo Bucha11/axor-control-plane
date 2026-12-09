@@ -11,11 +11,6 @@ export function regionColor(region: Region | "" | undefined): string {
   return region === "cn" ? C.amber : region === "local" ? C.green : C.dim;
 }
 
-/** A region worth saying beside a session: the usual global provider says nothing; China, local and unknown do. */
-export function regionWorthSaying(region: Region | "" | undefined): boolean {
-  return region !== "global";
-}
-
 /** "data: CN" — where the provider keeps what is sent to it; "region unknown" for an address that does not say. */
 export function RegionBadge({ region, testid = "data-residency" }: { region: Region | "" | undefined; testid?: string }) {
   const color = regionColor(region);

@@ -20,7 +20,7 @@ import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
 import { C, MONO, btn, SANS } from "../theme";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
-import { RegionBadge, costWords, regionWorthSaying } from "../components/Residency";
+import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
 import { incidentWhat, useExamplesAsked } from "./Evidence";
 import Tooltip from "../components/Tooltip";
@@ -1333,7 +1333,6 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
             {node.profile?.kind === "coding"
               ? <>{FAMILY_LABEL[node.profile.agent] ?? (node.profile.agent || "coding agent")} session
                   {node.profile.backend ? <> on <span data-testid="agent-backend" style={{ color: C.text }}>{node.profile.backend}</span></> : null}
-                  {node.profile.provider && regionWorthSaying(node.profile.region) ? <> <RegionBadge region={node.profile.region} /></> : null}
                   {node.profile.cost ? <> · <span data-testid="agent-cost" style={{ color: node.profile.cost.usd === null ? C.amber : C.text }}>
                     {costWords(node.profile.cost)}</span></> : null}
                   {node.profile.runner
