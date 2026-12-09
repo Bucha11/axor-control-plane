@@ -1231,6 +1231,42 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByText("loading…")).toHaveCount(0);
   });
 
+  test("while the agent works: the call with no result spins, and the chat's last line says what it ran and since when", async ({ page }) => {
+    const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Read", is_error: false, ts: "" });
+    const plane = await mockPlane(page, sealedHost());
+    await storeKeys(page);
+    await seedChat(page, [{ ...said("u1", "fix the test"), role: "user" },
+      tool("t1", "tool", "Read: src/a.ts"), tool("r1", "tool_result", "ok"),
+      tool("t2", "tool", "Read: src/app.ts")], "100:aaaa");
+    await page.goto(`/#/sessions/${M}/s1`);
+    const asked = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [], cursor: "100:aaaa", id: asked!.id }));
+    const working = (more: Record<string, unknown> = {}) => sealed({ type: "sessions", terminals: ["tmux"],
+      sessions: [{ ...session("s1", "working"), last_tool: "Read: src/app.ts",
+        updated: new Date(Date.now() - 125_000).toISOString(), ...more }] });
+    plane.feed.push(await working());
+
+    // the first call is done, the second runs now
+    const run = page.getByTestId("event-tools");
+    await expect(run.getByTestId("tool-step-done")).toHaveCount(1);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(1);
+    const line = page.getByTestId("session-working");
+    await expect(line).toHaveText("working· Read: src/app.ts· 2 min");
+
+    // its result comes: done too; the line stays while the agent works
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [tool("r2", "tool_result", "ok")], cursor: "200:bbbb" }));
+    await expect(run.getByTestId("tool-step-done")).toHaveCount(2);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
+    await expect(line).toBeVisible();
+
+    // a call with no result while the session is no longer working is not "running"; the line is gone
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [tool("t3", "tool", "Bash: pytest")], cursor: "300:cccc" }));
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(1);
+    plane.feed.push(await working({ status: "done" }));
+    await expect(line).toHaveCount(0);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
+  });
+
   test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {
     // 1000 events, as many as the phone keeps: messages and runs of tool calls
     const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Bash", is_error: false, ts: "" });

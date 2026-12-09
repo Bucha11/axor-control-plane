@@ -1302,6 +1302,15 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const canChanges = access.kind === "paired" && known;
   const changesHere = canChanges && (narrow ? mode === "changes" : side);
 
+  // while the agent works, the chat's last line says so: what it ran last, and
+  // since when once that is a while — read again each 30 s
+  const working = session?.status === "working";
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [working]);
+
   // the screen is streamed only while the terminal view is open
   const watching = mode === "terminal" && canWatch && !!sessionId;
   useEffect(() => {
@@ -1505,8 +1514,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               </button>
             )}
             <div className="flex flex-col" style={{ gap: 12 }}>
-              {(earlier ? items.slice(earlier) : items).map((it) => Array.isArray(it)
-                ? <ToolRun key={it[0].id} events={it} /> : <EventRow key={it.id} e={it} />)}
+              {(earlier ? items.slice(earlier) : items).map((it, i, all) => Array.isArray(it)
+                ? <ToolRun key={it[0].id} events={it} running={working && i === all.length - 1} />
+                : <EventRow key={it.id} e={it} />)}
               {sessionId && shown.map((p) => (
                 <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
                   working={session.status === "working"} silentFor={now - p.at}
@@ -1514,6 +1524,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                   retry={() => { setNow(Date.now()); void sendText(machineId, sessionId, p.text, p.before, p.key); }}
                   dismiss={() => dropPending(machineId, sessionId, [p.key])} />
               ))}
+              {/* a message on its way says the agent's state on its own row */}
+              {working && shown.length === 0 && <WorkingLine session={session} now={now} />}
             </div>
           </>
         ) : (
@@ -1766,7 +1778,11 @@ function chatItems(events: RemoteEvent[]): (RemoteEvent | RemoteEvent[])[] {
 
 /** A run of tool calls, as drawn: a line with a check per step (its last
  *  three; the count of the rest above them); each call and its result on a click. */
-const ToolRun = memo(function ToolRun({ events }: { events: RemoteEvent[] }) {
+const ToolRun = memo(function ToolRun({ events, running = false }: {
+  events: RemoteEvent[];
+  /** the chat's last run while the session works: its calls with no result yet run now */
+  running?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const calls = events.filter((e) => e.role === "tool");
   const failed = events.filter((e) => e.is_error).length;
@@ -1778,7 +1794,10 @@ const ToolRun = memo(function ToolRun({ events }: { events: RemoteEvent[] }) {
     return { id: c.id, line: c.text.split("\n", 1)[0] || (c.is_error ? "error" : "result"),
       bad: c.is_error || (result?.role === "tool_result" && result.is_error) };
   });
-  const shown = steps.slice(-3);
+  // calls with no result yet are the last ones (results follow their calls in order)
+  const results = events.filter((e) => e.role === "tool_result").length;
+  const runningFrom = running && calls.length ? Math.min(calls.length, results) : steps.length;
+  const shown = steps.map((st, i) => ({ ...st, now: i >= runningFrom })).slice(-3);
   const line: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0,
     fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: C.mut };
   return (
@@ -1792,8 +1811,9 @@ const ToolRun = memo(function ToolRun({ events }: { events: RemoteEvent[] }) {
         </span>
         {!open && shown.map((st) => (
           <span key={st.id} style={line}>
-            {st.bad ? <X size={13} color={C.red} style={{ flex: "none" }} />
-              : <Check size={13} color={C.green} style={{ flex: "none" }} />}
+            {st.now ? <Loader2 data-testid="tool-step-running" size={13} color={C.mut} className="animate-spin" style={{ flex: "none" }} />
+              : st.bad ? <X size={13} color={C.red} style={{ flex: "none" }} />
+              : <Check data-testid="tool-step-done" size={13} color={C.green} style={{ flex: "none" }} />}
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{st.line}</span>
           </span>
         ))}
@@ -1806,7 +1826,29 @@ const ToolRun = memo(function ToolRun({ events }: { events: RemoteEvent[] }) {
     </div>
   );
 // a new frame makes new groups: one holding the same events is drawn again only if they changed
-}, (a, b) => a.events.length === b.events.length && a.events.every((e, i) => e === b.events[i]));
+}, (a, b) => a.running === b.running && a.events.length === b.events.length
+  && a.events.every((e, i) => e === b.events[i]));
+
+/** The chat's last line while the agent works: a spinner, what it ran last,
+ *  and how long ago the session last moved once that is over 30 s. */
+function WorkingLine({ session, now }: { session: RemoteSession; now: number }) {
+  const at = session.updated ? Date.parse(session.updated) : NaN;
+  const sec = isNaN(at) ? 0 : Math.max(0, (now - at) / 1000);
+  const since = sec < 30 ? "" : sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.floor(sec / 60)} min`
+    : `${Math.floor(sec / 3600)} h`;
+  return (
+    <div data-testid="session-working" className="flex items-center" style={{ gap: 6, minWidth: 0,
+      fontFamily: SANS, fontSize: 13.5, color: C.mut, padding: "0 2px" }}>
+      <Loader2 size={13} className="animate-spin" style={{ flex: "none" }} />
+      <span style={{ flex: "none" }}>working</span>
+      {session.last_tool && (
+        <span style={{ color: C.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          · {session.last_tool}</span>
+      )}
+      {since && <span style={{ flex: "none", color: C.dim }}>· {since}</span>}
+    </div>
+  );
+}
 
 const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
