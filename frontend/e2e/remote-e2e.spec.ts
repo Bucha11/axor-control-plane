@@ -53,7 +53,10 @@ const ACCOUNTS = [
 // where the screenshots go, when asked for
 const SHOTS = process.env.AXOR_SHOTS;
 
-interface Plane { host: Record<string, unknown>; feed: unknown[]; sent: { type: string; [k: string]: unknown }[] }
+interface Plane {
+  host: Record<string, unknown>; feed: unknown[]; sent: { type: string; [k: string]: unknown }[];
+  failSends?: boolean;    // the plane refuses every command (503)
+}
 
 /** The plane's remote routes: one host, a feed fed from `feed`, sends recorded. */
 async function mockPlane(page: Page, host: Record<string, unknown>): Promise<Plane> {
@@ -61,6 +64,7 @@ async function mockPlane(page: Page, host: Record<string, unknown>): Promise<Pla
   let seq = 0;
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host] } }));
   await page.route("**/v1/remote/hosts/*/send", (r) => {
+    if (plane.failSends) return r.fulfill({ status: 503, json: { detail: "the plane is busy" } });
     plane.sent.push(JSON.parse(r.request().postData()!));
     return r.fulfill({ json: { seq: ++seq } });
   });
@@ -1184,6 +1188,128 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await page.getByTestId("forget-key").click();
     await expect(page.getByTestId("host-unpaired")).toBeVisible();
     await expect.poll(() => cachedChat(page)).toBeNull();
+  });
+
+  /** A chat cached on this device for s1, as saveChat keeps it (with the session as last listed). */
+  const seedChat = (page: Page, events: unknown[], cursor: string) => page.evaluate(({ slot, dev, events, cursor, s }) =>
+    new Promise<void>((done) => {
+      const req = indexedDB.open("axor-remote", 1);
+      req.onsuccess = () => {
+        const t = req.result.transaction("keys", "readwrite");
+        t.objectStore("keys").put({ deviceId: dev, events, cursor, session: s }, slot);
+        t.oncomplete = () => { req.result.close(); done(); };
+      };
+    }), { slot: `chat:${M}|s1`, dev: DEV, events, cursor, s: session("s1", "working") });
+  const sealedHost = () => ({ machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+    terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+
+  test("a cached chat says it is updating while the laptop is asked; not updated, with retry, when the ask fails", async ({ page }) => {
+    const plane = await mockPlane(page, sealedHost());
+    await storeKeys(page);
+    await seedChat(page, [said("e1", "one"), said("e2", "two")], "100:aaaa");
+
+    // the plane refuses the ask: the cached chat stays, said not updated
+    plane.failSends = true;
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two"]);
+    await expect(page.getByTestId("history-not-updated")).toContainText("not updated");
+    await expect(page.getByTestId("history-updating")).toHaveCount(0);
+
+    // retry: "updating…" while the laptop is asked, gone with its answer
+    plane.failSends = false;
+    const before = plane.sent.length;
+    await page.getByTestId("history-not-updated").getByRole("button", { name: "retry" }).click();
+    await expect(page.getByTestId("history-updating")).toBeVisible();
+    await expect(page.getByTestId("history-not-updated")).toHaveCount(0);
+    const asked = await history(plane, before);
+    expect(asked).toMatchObject({ type: "history", session: "s1", after: "100:aaaa" });
+    await expect(page.getByTestId("history-updating")).toBeVisible();
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e3", "three")], cursor: "300:cccc",
+      id: asked!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two", "three"]);
+    await expect(page.getByTestId("history-updating")).toHaveCount(0);
+    await expect(page.getByText("loading…")).toHaveCount(0);
+  });
+
+  test("while the agent works: the call with no result spins, and the chat's last line says what it ran and since when", async ({ page }) => {
+    const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Read", is_error: false, ts: "" });
+    const plane = await mockPlane(page, sealedHost());
+    await storeKeys(page);
+    await seedChat(page, [{ ...said("u1", "fix the test"), role: "user" },
+      tool("t1", "tool", "Read: src/a.ts"), tool("r1", "tool_result", "ok"),
+      tool("t2", "tool", "Read: src/app.ts")], "100:aaaa");
+    await page.goto(`/#/sessions/${M}/s1`);
+    const asked = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [], cursor: "100:aaaa", id: asked!.id }));
+    const working = (more: Record<string, unknown> = {}) => sealed({ type: "sessions", terminals: ["tmux"],
+      sessions: [{ ...session("s1", "working"), last_tool: "Read: src/app.ts",
+        updated: new Date(Date.now() - 125_000).toISOString(), ...more }] });
+    plane.feed.push(await working());
+
+    // the first call is done, the second runs now
+    const run = page.getByTestId("event-tools");
+    await expect(run.getByTestId("tool-step-done")).toHaveCount(1);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(1);
+    const line = page.getByTestId("session-working");
+    await expect(line).toHaveText("working· Read: src/app.ts· 2 min");
+
+    // its result comes: done too; the line stays while the agent works
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [tool("r2", "tool_result", "ok")], cursor: "200:bbbb" }));
+    await expect(run.getByTestId("tool-step-done")).toHaveCount(2);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
+    await expect(line).toBeVisible();
+
+    // a call with no result while the session is no longer working is not "running"; the line is gone
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [tool("t3", "tool", "Bash: pytest")], cursor: "300:cccc" }));
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(1);
+    plane.feed.push(await working({ status: "done" }));
+    await expect(line).toHaveCount(0);
+    await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
+  });
+
+  test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {
+    // 1000 events, as many as the phone keeps: messages and runs of tool calls
+    const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Bash", is_error: false, ts: "" });
+    const events: unknown[] = [];
+    for (let i = 0; events.length < 999; i++) {
+      events.push({ ...said(`u${i}`, `question ${i}`), role: "user" });
+      events.push(said(`a${i}`, `answer ${i}\n${"a long line of the agent's answer, with words. ".repeat(12)}`));
+      for (let k = 0; k < 3; k++) {
+        events.push(tool(`t${i}-${k}`, "tool", `Bash: grep -n thing file${k}`), tool(`r${i}-${k}`, "tool_result", "file:1: thing\n".repeat(10)));
+      }
+    }
+    events.push(said("last", "the newest message"));
+    const plane = await mockPlane(page, sealedHost());
+    await storeKeys(page);
+    await seedChat(page, events, "100:aaaa");
+
+    // under a phone's CPU: the newest message is there within the budget
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    const t0 = Date.now();
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("event-assistant").last()).toHaveText("the newest message", { timeout: 15_000 });
+    expect(Date.now() - t0).toBeLessThan(10_000);
+    await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+
+    // only the newest 40 items are drawn, at the bottom; tool calls folded
+    const chat = page.getByTestId("session-chat");
+    const items = chat.locator("[data-testid=event-user], [data-testid=event-assistant], [data-testid=event-tools]");
+    await expect(items).toHaveCount(40);
+    await expect(chat.getByTestId("event-tool")).toHaveCount(0);
+    const atBottom = () => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4);
+    await expect.poll(atBottom).toBe(true);
+    const earlier = page.getByTestId("chat-earlier");
+    await expect(earlier).toHaveText(/Show earlier \(\d+\)/);
+
+    // Show earlier: 40 more above; what was first stays where it was on the screen
+    await earlier.scrollIntoViewIfNeeded();
+    const first = (await items.first().elementHandle())!;
+    const y = (await first.boundingBox())!.y;
+    await earlier.click();
+    await expect(items).toHaveCount(80);
+    expect(Math.abs((await first.boundingBox())!.y - y)).toBeLessThan(40);
   });
 });
 
