@@ -268,26 +268,35 @@ export function resetRemote(): void {
   useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {}, prompts: {} });
 }
 
+/** A topic as it reads: markup a client wraps around a paste
+ *  ("<pasted_content …>…</pasted_content>") left out, its text kept. An older
+ *  laptop still sends it in; a newer one leaves it out itself. */
+export function untagged(topic: string): string {
+  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ").replace(/\s+/g, " ").trim();
+}
+
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
 function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): void {
   switch (frame.type) {
-    case "sessions":
+    case "sessions": {
+      const sessions = frame.sessions.map((x) => (x.topic ? { ...x, topic: untagged(x.topic) } : x));
       useRemote.setState((st) => {
         const list = st.hosts ?? [];
         const i = list.findIndex((h) => h.machine_id === machineId);
         if (i < 0) {
           return { hosts: [...list, { machine_id: machineId, host: machineId, online: true,
-            last_seen: new Date().toISOString(), sessions: frame.sessions,
+            last_seen: new Date().toISOString(), sessions,
             terminals: frame.terminals ?? [], ...(viaSeal ? { sealed: true } : {}) }] };
         }
         const next = [...list];
         // a frame from the host means it is up right now
-        next[i] = { ...next[i], online: true, sessions: frame.sessions,
+        next[i] = { ...next[i], online: true, sessions,
           terminals: frame.terminals ?? next[i].terminals, ...(viaSeal ? { sealed: true } : {}) };
         return { hosts: next };
       });
       dropGonePrompts(machineId, frame.sessions);
       break;
+    }
     case "prompt": {
       const { type: _, ...prompt } = frame;
       useRemote.setState((st) => ({ prompts: { ...st.prompts, [chatKey(machineId, prompt.session)]: prompt } }));
