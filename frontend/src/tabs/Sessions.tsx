@@ -53,6 +53,7 @@ import type { PairLink } from "../remoteCryptoCore";
 import { PausedBadge, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
+import { machineName } from "../machineName";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { fromNodes, toSpec } from "../components/TreeBuilder";
 
@@ -898,7 +899,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
                 {h.online && backLately(machine) && (
                   <span style={{ color: C.dim }}>· <span data-testid="host-back">back</span></span>
                 )}</>}>
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{h.host || h.machine_id}</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machineName(h.machine_id, h.host, mine)}</span>
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
                   style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· encrypted</span>
@@ -958,7 +959,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         <div key={m.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-no-remote-${m.machine_id}`}>
           <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
             <span style={{ width: 7, height: 7, borderRadius: 10, background: m.online ? C.green : C.dim }} />
-            <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{m.host || m.machine_id}</span>
+            <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{machineName(m.machine_id, m.host, mine)}</span>
             {!m.online && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>offline</span>}
           </div>
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15, lineHeight: 1.6 }}>
@@ -980,6 +981,7 @@ function EndedSessions({ ended, many, openKey }: {
   ended: { h: RemoteHost; s: RemoteSession }[]; many: boolean;
   openKey: { machine: string; session: string } | null;
 }) {
+  const mine = useMyMachines();
   const holdsOpen = ended.some(({ h, s }) => openKey?.machine === h.machine_id && openKey.session === s.id);
   const [open, setOpen] = useState(holdsOpen);
   useEffect(() => { if (holdsOpen) setOpen(true); }, [holdsOpen]);
@@ -1016,7 +1018,7 @@ function EndedSessions({ ended, many, openKey }: {
                     {s.cwd || sessionTitle(s)}
                   </span>
                   <span data-testid="ended-agent" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim,
-                    whiteSpace: "nowrap", flexShrink: 0 }}>{agentWords(s)}{many ? ` · ${h.host || h.machine_id}` : ""}</span>
+                    whiteSpace: "nowrap", flexShrink: 0 }}>{agentWords(s)}{many ? ` · ${machineName(h.machine_id, h.host, mine)}` : ""}</span>
                 </div>
               </button>
             );
@@ -1800,7 +1802,8 @@ function NewSession({ hosts, send, access }: {
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
-  const machine = useMyMachines().find((m) => m.machine_id === chosen?.machine_id);
+  const mine = useMyMachines();
+  const machine = mine.find((m) => m.machine_id === chosen?.machine_id);
   // the repositories the machine reports first (its heartbeat's `repos`), then
   // the folders its sessions ran in that are none of them
   const folders = useMemo(() => {
@@ -1898,7 +1901,7 @@ function NewSession({ hosts, send, access }: {
             <span style={lbl}>Where</span>
             <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)}
               style={{ ...field, borderRadius: 12, padding: "11px 12px", fontSize: 15 }}>
-              {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{h.host || h.machine_id}</option>)}
+              {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{machineName(h.machine_id, h.host, mine)}</option>)}
             </select>
           </label>
           {recipes.length > 0 && (
@@ -2350,9 +2353,10 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
 /** One machine (#/sessions/<machine>, where a "went quiet" push lands): gone
  *  quiet — when it was last seen and what wakes it; back — its sessions. */
 function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHost[] }) {
-  const m = useMyMachines().find((x) => x.machine_id === machineId);
+  const mine = useMyMachines();
+  const m = mine.find((x) => x.machine_id === machineId);
   const h = hosts.find((x) => x.machine_id === machineId);
-  const name = h?.host || m?.host || machineId;
+  const name = machineName(machineId, h?.host || m?.host, mine);
   const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   if (!m && !h) {
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
