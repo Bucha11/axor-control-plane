@@ -12,6 +12,8 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
+import RouteBuilder from "./tabs/RouteBuilder";
+import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
@@ -319,6 +321,13 @@ export default function App() {
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
+            : runIdParam === "swarm" && route.segments[2] === "new"
+              ? <RouteBuilder from={route.query.from} task={route.query.task} />
+            : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
+              ? <SwarmReport id={safeDecode(route.segments[2])} />
+            : runIdParam === "swarm" && route.segments[2]
+              ? <SwarmRunView key={route.segments[2]} id={safeDecode(route.segments[2])} gate={route.query.gate} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]

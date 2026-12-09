@@ -5,6 +5,19 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Swarms and their route of gates, as example screens** (docs/ui-swarm-route-v0.1.md). The plane does not run swarms yet: Agents lists example swarm runs (hideable), and every screen says it is an example and that nothing done there leaves the device.
+  - **The run:** the route as stations — a passed gate is a dot with a name, the leg in flight is half-filled, a gate with a problem gets its one line (an agent said passed and the check says no; done but a node does not know; off course; a shared wrong belief and where it came from; not checked, which never counts as passed). On a phone the route runs top to bottom.
+  - **A gate's card:** what the world showed (with a link to Replay) beside what the agents understand (question × node, a clean copy's answer beside an ambiguous one), the conclusion, what was done on its own, the gate summary passed on. "Find the cause" lists the context pieces to cut; the operator's own configuration cannot be cut.
+  - **Variants** of the leg in flight, a dropped one folded into its reason; a node shows only what differs from normal: its attempt, stop phases, its lease, another machine, another developer's seat, a file shared with another node.
+  - **Actions** ask for a reason and mark the run "with a person's hand". A stop not confirmed by every node is said, never shown as stopped.
+  - **The route builder** (New swarm): a template, the lead's draft (each gate accepted by hand, no questions to the agents) or from scratch; a gate checks the world from a menu and may ask the agents typed questions they never see. "Check the route" flags a gate that holds before the start, a gate with no world check, a question the task shows, a budget above the Policy's ceiling. A phone starts from a template only.
+  - **The report** (spent per leg, spent on dropped work, what the checks cost) and **the comparison** (one agent / a swarm / a swarm with a route), which gives no conclusion under 20 tasks a way and says so when the route costs more.
+  - **The Inbox** shows a swarm's decisions once an example run was opened: a lead's route change says when the lead read outside content.
+
 ## 0.7.38 — 2026-12-09
 
 ### Added
