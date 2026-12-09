@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type Machine } from "../api";
+import { machineName } from "../machineName";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, SANS } from "../theme";
 import SetupOnLaptop from "./SetupOnLaptop";
@@ -41,9 +42,9 @@ export function useMachinePick(kind: string, repoNeed: RepoNeed = "none") {
            ready: !!machine && (repoNeed !== "required" || !!repo) };
 }
 
-/** A machine as the picker names it: a team runner says so. */
-function machineName(m: Machine): string {
-  return `${m.host || m.machine_id}${m.team ? " · team runner" : ""}`;
+/** A machine as the picker names it: its system beside a twin's name; a team runner says so. */
+function pickerName(m: Machine, all: Machine[]): string {
+  return `${machineName(m.machine_id, m.host, all)}${m.team ? " · team runner" : ""}`;
 }
 
 const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
@@ -78,7 +79,7 @@ export function MachinePicker({ pick, testid }: {
               border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 10, padding: "6px 10px",
               cursor: state === "ready" ? "pointer" : "default", fontFamily: SANS, fontSize: 12.5,
               color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
-            {state === "ready" ? "● " : "○ "}{machineName(m)}
+            {state === "ready" ? "● " : "○ "}{pickerName(m, pick.mine)}
             {!m.repos?.length && m.repo_label ? ` · ${m.repo_label}` : ""}
             {state === "offline" && <span> — the laptop is asleep or off</span>}
             {state === "old" && <span> — can&apos;t run this</span>}
@@ -122,7 +123,7 @@ export function MachineLine({ pick, testid, what, children, always = false, noRe
       <div data-testid={`${testid}-not-ready`} className="flex flex-col gap-1" style={{ ...small, lineHeight: 1.6 }}>
         {mine.map((m) => (
           <div key={m.machine_id} style={{ overflowWrap: "anywhere" }}>
-            {machineName(m)} {workerState(m, kind) === "offline" ? "— the laptop is asleep or off"
+            {pickerName(m, pick.mine)} {workerState(m, kind) === "offline" ? "— the laptop is asleep or off"
               : "can't run this"}
           </div>
         ))}
@@ -136,9 +137,9 @@ export function MachineLine({ pick, testid, what, children, always = false, noRe
       {ready.length > 1 ? (
         <select data-testid={`${testid}-machine`} aria-label="laptop" value={machine.machine_id} style={field}
           onChange={(e) => pick.pick(e.target.value)}>
-          {ready.map((m) => <option key={m.machine_id} value={m.machine_id}>{machineName(m)}</option>)}
+          {ready.map((m) => <option key={m.machine_id} value={m.machine_id}>{pickerName(m, pick.mine)}</option>)}
         </select>
-      ) : <span style={{ color: C.mut }}>{machineName(machine)}</span>}{" "}
+      ) : <span style={{ color: C.mut }}>{pickerName(machine, pick.mine)}</span>}{" "}
       {repos.length > 1 ? (
         <>· <select data-testid={`${testid}-repo`} aria-label="repository" value={repo?.path ?? ""} style={field}
           onChange={(e) => pick.pickRepo(e.target.value)}>
