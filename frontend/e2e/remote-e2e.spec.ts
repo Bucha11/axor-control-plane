@@ -732,7 +732,9 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     const api = page.getByTestId("session-row-api");
     await expect(api.getByTestId("data-residency")).toHaveText("data: CN");
     await expect(api.getByTestId("session-cost")).toHaveText("$0.42");
-    await expect(page.getByTestId("session-row-home-app").getByTestId("data-residency")).toHaveText("data: global");
+    await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toBeVisible();
+    // the usual global provider says nothing: only a region worth a look wears a badge
+    await expect(page.getByTestId("session-row-home-app").getByTestId("data-residency")).toHaveCount(0);
     await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toHaveText("price unknown");
     await expect(page.getByTestId("provider-cost")).toHaveCount(2);
     await expect(page.getByTestId("provider-cost").first()).toContainText("DeepSeek");

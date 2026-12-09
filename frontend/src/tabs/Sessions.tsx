@@ -33,7 +33,7 @@ import {
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { ProviderCosts, RegionBadge, costWords, useSessionCosts } from "../components/Residency";
+import { ProviderCosts, RegionBadge, costWords, regionWorthSaying, useSessionCosts } from "../components/Residency";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
 import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
@@ -1176,7 +1176,8 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
   const cost = useSessionCosts().get(s.session_id);
   const meta: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" };
   const dot = <span style={{ color: C.dim }}>·</span>;
-  const region = (s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined;
+  const region = (s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined
+    && regionWorthSaying(s.region);
   const profile = s.profile !== IMPLICIT_PROFILE;
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
@@ -1247,6 +1248,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
   const account = session ? sessionAccount(machine, session) : undefined;
+  const viewRegion = !!session && (session.agent === "claude-code" || session.agent === "qwen-code")
+    && session.provider_id !== undefined && regionWorthSaying(session.region);
   const nodes = useNodes();
   const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
@@ -1457,10 +1460,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <SessionMoreMenu session={session} title={sessionTitle(session)} />
       </div>
       {/* what only some sessions have: another provider, a cost, an account, a profile */}
-      {(((session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined)
-        || account || session.profile !== IMPLICIT_PROFILE) && (
+      {(viewRegion || account || session.profile !== IMPLICIT_PROFILE) && (
         <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 8 }}>
-          {(session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined && <RegionBadge region={session.region} />}
+          {viewRegion && <RegionBadge region={session.region} />}
           <SessionCost id={session.session_id} />
           {account && <AccountBadge account={account} />}
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
