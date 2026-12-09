@@ -4,11 +4,11 @@ import { askConfirm, askPrompt } from "../components/Ask";
 import { refusalWords } from "../refusal";
 import { useHasScope, useHasTeam, useMay, useMine } from "../team";
 import RoleNote from "../components/RoleNote";
-import { useEffect, useRef, useState } from "react";
+import { isValidElement, useEffect, useRef, useState } from "react";
 import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
+import { ChevronDown, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
 import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun, type LockReason, type TreeSummary } from "../api";
 import { describeAck } from "./RunControl";
 import Coverage from "../components/Coverage";
@@ -19,6 +19,7 @@ import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
 import { C, MONO, btn, SANS } from "../theme";
+import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { RegionBadge, costWords } from "../components/Residency";
 import Coach from "../components/Coach";
 import { incidentWhat, useExamplesAsked } from "./Evidence";
@@ -980,7 +981,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       )}
       {/* the page's controls in one row: how to look, a new tree run, the brake */}
       <div className="flex items-center gap-2 flex-wrap" data-testid="agents-header" style={{ marginBottom: 10 }}>
-        <h1 style={{ fontSize: 19, fontWeight: 650, margin: 0, flex: 1 }}>Agents</h1>
+        {/* on Sessions → Team the page's own title stands above: no second one */}
+        {only === "coding" ? <span style={{ flex: 1 }} />
+          : <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.01em", margin: 0, flex: 1 }}>Agents</h1>}
         {graphable && <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {(["list", "graph"] as const).map((l) => (
             <button key={l} onClick={() => setLens(l)} aria-pressed={lens === l}
@@ -1015,8 +1018,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
           </span>
           <span style={{ color: C.steel, flexShrink: 0 }}>{needsNodes.length ? "open →" : "Inbox →"}</span>
         </button>
-      ) : (
-        <div data-testid="agents-calm" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, marginBottom: 12 }}>
+      ) : only === "coding" ? null : (
+        <div data-testid="agents-calm" style={{ fontFamily: SANS, fontSize: 15, color: C.mut, margin: "-4px 0 16px" }}>
           {(heldStopped + heldPaused) > 0
             ? <>nothing needs you — {[heldStopped ? `${heldStopped} stopped` : "", heldPaused ? `${heldPaused} paused` : ""]
                 .filter(Boolean).join(", ")} by an operator</>
@@ -1025,6 +1028,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
             : <>all agents idle · nothing needs you</>}
         </div>
       )}
+      {only !== "coding" && <>
       <StatusChips all={units.length} units={chipUnits} filter={filter} setFilter={setFilter} example={exampleOnly}
         needsCount={exampleOnly ? undefined : listedItems} />
       <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 16 }}>
@@ -1066,6 +1070,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
           </div>
         )}
       </div>
+      </>}
 
       {builder}
       {view === "graph" && topoData && (
@@ -1089,10 +1094,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
-      <div data-tour="spawn" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
-                                      display: view === "graph" ? "none" : "block" }}>
+      <div data-tour="spawn" style={{ display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
-          <div className="px-4 py-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          <div className="px-4 py-3" style={{ ...rowsCard, fontFamily: SANS, fontSize: 13, color: C.dim }}>
             no agents {filter === "all" ? "" : `in “${STATUS_LABEL[filter as Status]}”`}
           </div>
         )}
@@ -1217,7 +1221,22 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
               </TreeGroupRow>,
             );
           }
-          return out;
+          // as drawn: a person's or a machine's group stands alone under its
+          // head; the rows between groups share one card
+          const blocks: React.ReactNode[] = [];
+          let run: React.ReactNode[] = [];
+          const flush = () => {
+            if (run.length) blocks.push(
+              <div key={`card-${blocks.length}`} className="rows-card"
+                style={{ ...rowsCard, marginTop: blocks.length ? 18 : 0 }}>{run}</div>);
+            run = [];
+          };
+          for (const el of out) {
+            const grouped = isValidElement(el) && (el.type === DeveloperRow || el.type === MachineGroup);
+            if (grouped) { flush(); blocks.push(el); } else run.push(el);
+          }
+          flush();
+          return blocks;
         })()}
       </div>
       {!examplesOffered && <MoreExamples nodes={nodes.data ?? []} />}
@@ -2086,23 +2105,24 @@ function StatusChips({ all, units, filter, setFilter, example, needsCount }: {
 }) {
   const count = (s: Status) => s === "needs_you" && needsCount !== undefined ? needsCount
     : units.filter((st) => st.includes(s)).length;
-  const chip = (id: Status | "all", label: string, n: number, color: string) => (
-    <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id}
-      style={{ fontFamily: SANS, fontSize: 13, background: filter === id ? "rgba(127,168,204,0.10)" : "none",
-               border: `1px solid ${filter === id ? C.steel : C.line}`, borderRadius: 10, padding: "4px 10px",
-               color: n ? C.text : C.dim, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 }}>
-      {id !== "all" && <Circle size={7} fill={color} color={color} />}
-      {label} <span style={{ color: C.mut }}>{n}</span>
+  // the drawn segmented control: one row, the picked one lit
+  const chip = (id: Status | "all", label: string, n: number) => (
+    <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id} aria-label={`${label} ${n}`}
+      style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14, fontWeight: filter === id ? 600 : 400,
+               background: filter === id ? "#2A2F3A" : "none", border: "none", borderRadius: 9, padding: "8px 10px",
+               color: filter === id ? C.text : n ? C.mut : C.dim, cursor: "pointer", whiteSpace: "nowrap" }}>
+      {label.charAt(0).toUpperCase() + label.slice(1)} {n}
     </button>
   );
   // a state that counts nothing is no filter to offer (the one in use stays,
   // so it can be left)
   return (
-    <div className="chips-narrow flex gap-2 flex-wrap mb-2" data-testid="status-chips">
-      {chip("all", example ? "all examples" : "all", all, C.text)}
+    <div className="chips-narrow flex flex-wrap" data-testid="status-chips"
+      style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 3, gap: 2, marginBottom: 12 }}>
+      {chip("all", example ? "all examples" : "all", all)}
       {(["needs_you", "running", "paused", "stopped", "idle"] as Status[])
         .filter((s) => count(s) > 0 || filter === s)
-        .map((s) => chip(s, example ? `example ${STATUS_LABEL[s]}` : STATUS_LABEL[s], count(s), STATUS_COLOR[s]))}
+        .map((s) => chip(s, example ? `example ${STATUS_LABEL[s]}` : STATUS_LABEL[s], count(s)))}
     </div>
   );
 }
@@ -2402,7 +2422,8 @@ function DeveloperRow({ developer, sessions, rows, states, st, first, holdsSel, 
   const incidents = looks.length + looks.reduce((a, l) => a + l.more, 0);
   const toggle = () => setOpen(!open);
   return (
-    <div data-testid={`developer-row-${developer}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
+    <div data-testid={`developer-row-${developer}`} style={{ marginTop: first ? 0 : 18 }}>
+      {/* the drawn group head: the person, and what their sessions do now */}
       <div role="button" tabIndex={0} aria-expanded={open} data-testid={`developer-toggle-${developer}`}
         onClick={toggle}
         onKeyDown={(e) => {
@@ -2410,15 +2431,16 @@ function DeveloperRow({ developer, sessions, rows, states, st, first, holdsSel, 
           e.preventDefault();
           toggle();
         }}
-        className="px-3 py-3 flex items-center gap-2" style={{ cursor: "pointer", minWidth: 0 }}>
-        <Circle size={8} fill={color} color={color} style={{ flexShrink: 0 }} />
-        <span title={developer} style={{ fontFamily: SANS, fontSize: 14, color: C.text, flex: 1, minWidth: 0,
+        className="flex items-center gap-2" style={{ cursor: "pointer", minWidth: 0, padding: "2px 4px", marginBottom: 10 }}>
+        {p === "needs_you" && <Dot color={color} size={7} />}
+        <span title={developer} style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em",
+                                         textTransform: "uppercase", color: C.dim, flex: 1, minWidth: 0,
                                          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {developer}
         </span>
         {/* what their sessions do now — not a heartbeat's "last active 3s ago" */}
         <span data-testid={`developer-doing-${developer}`}
-          style={{ fontFamily: SANS, fontSize: 12, color: C.mut, whiteSpace: "nowrap" }}>
+          style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, whiteSpace: "nowrap" }}>
           <StateCounts states={states} />
         </span>
         {/* what needs a look, from any of the sessions: how many, said in words,
@@ -2430,35 +2452,34 @@ function DeveloperRow({ developer, sessions, rows, states, st, first, holdsSel, 
               const one = new Set(looks.map((l) => l.node)).size === 1;
               navigate("evidence", one ? { agent: looks[0].node } : {});
             }}
-            style={{ fontFamily: SANS, fontSize: 12, color: C.amber, background: "none", border: "none",
-                     padding: 0, cursor: "pointer", whiteSpace: "nowrap" }}>
-            {incidents} incident{incidents === 1 ? "" : "s"} →
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+            <Pill tone="red">{incidents} incident{incidents === 1 ? "" : "s"} →</Pill>
           </button>
         )}
-        <span aria-hidden="true" style={{ fontFamily: SANS, fontSize: 12.5, color: C.steel }}>{open ? "▾" : "▸"}</span>
+        <ChevronDown size={15} color={C.dim} aria-hidden="true"
+          style={{ flex: "none", transform: open ? "none" : "rotate(-90deg)", transition: "transform .15s" }} />
       </div>
       {/* past the free plan, the developer is: said on their row, folded or not */}
-      {locked && <div style={{ margin: "-6px 0 8px 30px" }}><LockChip reasons={locked} /></div>}
+      {locked && <div style={{ margin: "-4px 0 10px 4px" }}><LockChip reasons={locked} /></div>}
       {open && (
         <>
+          {(sum("calls") > 0 || tainted > 0 || denied > 0 || looks.length > 0 || sessions.some((n) => attention(n).length)) && (
           <div className="flex gap-2 flex-wrap items-center" data-testid={`developer-more-${developer}`}
-            style={{ fontFamily: SANS, fontSize: 12, color: C.mut, margin: "-4px 12px 8px 30px" }}>
-            <span style={{ color: C.dim }}>{agents}</span>
-            <span>{sessions.length} session{sessions.length === 1 ? "" : "s"}{sum("calls") > 0 ? ` · last 24h: ${sum("calls")} calls` : ""}</span>
+            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, margin: "-4px 4px 10px" }}>
+            {sum("calls") > 0 && <span>last 24h: {sum("calls")} calls</span>}
             {tainted > 0 && <span>{tainted} answer{tainted === 1 ? "" : "s"} from outside text</span>}
             {denied > 0 && <span style={{ color: C.red }}>{denied} refused</span>}
             {looks.length > 0 && <span style={{ color: C.dim }}>latest: {looks[0].label}</span>}
             {[...new Map(sessions.flatMap((n) => attention(n)).map((a) => [a.label, a])).values()].map((a) => (
               <button key={a.label}
                 onClick={() => { if (a.route) navigate(a.route); }}
-                style={{ fontFamily: SANS, fontSize: 12, color: a.color, background: "none",
-                         border: `1px solid ${a.color}`, borderRadius: 20, padding: "1px 8px",
-                         cursor: a.route ? "pointer" : "default" }}>
-                {a.label}{a.route ? " →" : ""}
+                style={{ background: "none", border: "none", padding: 0, cursor: a.route ? "pointer" : "default" }}>
+                <Pill tone={a.color === C.red ? "red" : "amber"}>{a.label}{a.route ? " →" : ""}</Pill>
               </button>
             ))}
           </div>
-          <div style={{ marginLeft: 22, borderLeft: `1px solid ${C.line}` }}>{children}</div>
+          )}
+          <div className="rows-card" style={rowsCard}>{children}</div>
         </>
       )}
     </div>
@@ -2593,13 +2614,12 @@ function MachineGroup({ machine, states, first, children }: {
   machine: string; states: SessionState[]; first: boolean; children: React.ReactNode;
 }) {
   return (
-    <div data-testid={`machine-group-${machine}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
-      <div className="px-4 flex items-center gap-2" style={{ paddingTop: 10, fontFamily: SANS, fontSize: 12 }}>
-        <span data-testid="machine-group-name" style={{ color: C.dim, letterSpacing: "0.06em", flex: 1, minWidth: 0,
-          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machine.toUpperCase()}</span>
-        <span style={{ whiteSpace: "nowrap" }}><StateCounts states={states} /></span>
-      </div>
-      {children}
+    <div data-testid={`machine-group-${machine}`} style={{ marginTop: first ? 0 : 18 }}>
+      <SectionHead right={<StateCounts states={states} />} style={{ margin: "0 0 10px", padding: "2px 4px" }}>
+        <span data-testid="machine-group-name" style={{ overflow: "hidden", textOverflow: "ellipsis",
+          whiteSpace: "nowrap" }}>{machine.toUpperCase()}</span>
+      </SectionHead>
+      <div className="rows-card" style={rowsCard}>{children}</div>
     </div>
   );
 }
@@ -2612,7 +2632,7 @@ function OlderFold({ group, count, first, holdsSel, children }: {
   const [stored, setOpen] = useFold(`older:${group}`, false);
   const open = stored || holdsSel;
   return (
-    <div data-testid={`older-${group}`} style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
+    <div data-testid={`older-${group}`} style={{ borderTop: first ? "none" : rowLine }}>
       <button data-testid={`older-toggle-${group}`} aria-expanded={open} onClick={() => setOpen(!open)}
         className="px-4 py-2" style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS,
                                        fontSize: 12, color: C.steel, width: "100%", textAlign: "left" }}>
@@ -2692,113 +2712,125 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
       </div>
     );
   }
+  // the drawn row: the agent's mark, what it is and a line under it, and
+  // where it stands as a pill on the right
+  const held = p === "stopped" || p === "paused";
+  const [stateHead, ...stateTail] = (state?.word ?? "").split(" · ");
+  const name = member ? member.label : label?.coding ? label.name : n.profile?.title || n.node_id;
+  const avatar = label?.coding ? (n.profile?.agent || familyOf(n.node_id) || "claude-code") : "production";
+  const pillLink = (tone: Tone, text: React.ReactNode, go: () => void, testId?: string) => (
+    <button data-testid={testId} onClick={(e) => { e.stopPropagation(); go(); }}
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
+      <Pill tone={tone}>{text}</Pill>
+    </button>
+  );
   return (
-    <div onClick={onPick} className="px-4 py-3" data-testid={`agent-row-${n.node_id}`}
-      style={{ cursor: "pointer", borderTop: first ? "none" : `1px solid ${C.line}`,
-               background: selected ? "rgba(127,168,204,0.05)" : "transparent" }}>
-      <div className="flex items-center gap-2.5 flex-wrap">
-        <Circle size={8} fill={color} color={color} />
+    <div onClick={onPick} data-testid={`agent-row-${n.node_id}`}
+      style={{ cursor: "pointer", borderTop: first ? "none" : rowLine, padding: "13px 16px",
+               display: "flex", alignItems: "center", gap: 12, fontFamily: SANS,
+               background: selected ? "rgba(124,156,255,0.06)" : "transparent" }}>
+      <AgentAvatar agent={avatar} letters={label?.coding ? undefined : initials(name)} />
+      <div style={{ flex: 1, minWidth: 0 }}>
         {member ? (
-          <span style={{ fontFamily: SANS, fontSize: 14, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}
-            title={n.node_id}>
+          <span style={{ display: "block", fontSize: 15, fontWeight: 500, color: locked ? C.mut : C.text }} title={n.node_id}>
             {member.label}
-            <span style={{ fontSize: 12, color: C.dim }}> · {member.agent || n.profile?.agent || "agent"}</span>
+            <span style={{ fontSize: 13, fontWeight: 400, color: C.dim }}> · {member.agent || n.profile?.agent || "agent"}</span>
           </span>
         ) : label?.coding ? (
           // what it works on; agent · machine · folder under it — never its id
-          <span style={{ flex: 1, minWidth: 120 }}>
+          <>
             <span data-testid={`agent-name-${n.node_id}`}
-              style={{ display: "block", fontSize: 13.5, color: locked ? C.mut : C.text, overflowWrap: "anywhere" }}>
+              style={{ display: "block", fontSize: 15, fontWeight: 500, color: locked ? C.mut : C.text, overflowWrap: "anywhere" }}>
               {label.name}
             </span>
             <span data-testid={`agent-where-${n.node_id}`}
-              style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>{detailWords(label)}</span>
-          </span>
-        ) : n.profile?.title ? (
-          <span style={{ fontSize: 13.5, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}>
-            {n.profile.title}
-            <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}> · {n.node_id}</span>
-          </span>
+              style={{ display: "block", fontSize: 13, color: C.mut }}>{detailWords(label)}</span>
+          </>
         ) : (
-          <span className="ellipsis-narrow" title={n.node_id}
-            style={{ fontFamily: SANS, fontSize: 14.5, color: locked ? C.mut : C.text, flex: 1, minWidth: 120 }}>{n.node_id}</span>
+          <span className={n.profile?.title ? undefined : "ellipsis-narrow"} title={n.node_id}
+            style={{ display: "block", fontSize: 15, fontWeight: 500, color: locked ? C.mut : C.text, overflowWrap: "anywhere" }}>
+            {name}
+          </span>
         )}
+        {locked ? (!folded && (
+          <div style={{ fontSize: 13, color: C.dim, marginTop: 2 }}>
+            {locked.includes("governed_node")
+              ? "protected: its calls are checked · operated on Team Workspace"
+              : "protected by its hooks · shown and operated on the Coding plan"}
+          </div>
+        )) : (
+        <div className="flex flex-wrap" style={{ fontSize: 13, color: C.mut, marginTop: 2, columnGap: 6 }}>
+          {row?.active_run ? (
+            <span style={{ color: C.green, cursor: "pointer" }}
+              onClick={(e) => { e.stopPropagation(); navigate(`govern/run/${encodeURIComponent(row.active_run!)}`); }}>
+              {row.current_tool ? `${row.current_tool} · ` : ""}open the run →
+            </span>
+          ) : state && !held ? (
+            stateTail.length > 0 && <span>{stateTail.join(" · ")}</span>
+          ) : member && member.status && member.status !== "running" ? (
+            <span>{lastActive(row?.last_ts ?? n.reported?.updated_ts)}</span>
+          ) : (
+            <span>last active {lastActive(row?.last_ts ?? n.reported?.updated_ts)}</span>
+          )}
+          {/* the day's figures when there are any: zeros are noise */}
+          {row && (row.runs > 0 || row.calls > 0) && (
+            <span>· {row.calls.toLocaleString("en-US")} call{row.calls === 1 ? "" : "s"} today</span>
+          )}
+          {/* its budget, and an agent gone quiet: what a phone's list must say
+              without opening the agent (mobile-app-v0.2 §9) */}
+          {typeof n.desired?.state.budget_cap_calls === "number" && (
+            <span data-testid={`row-budget-${n.node_id}`}>
+              {/* "capped at 5": neither "5 calls" nor "budget cap", which the panel says */}
+              · capped at {(n.desired.state.budget_cap_calls as number).toLocaleString("en-US")}
+              {n.reported?.budget_remaining != null ? ` · ${n.reported.budget_remaining} left` : ""}
+            </span>
+          )}
+          {/* a production agent heartbeats while it runs: silence is news. A
+              coding session's goes silent when it ends or its folder idles —
+              its state above says so */}
+          {!state && !n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
+            && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS && (
+            <span data-testid={`row-quiet-${n.node_id}`} style={{ color: C.amber }}>
+              · quiet · last heartbeat {lastActive(n.reported.updated_ts)}
+            </span>
+          )}
+          {row && row.tainted > 0 && <span>· {row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
+          {row && row.denied > 0 && <span style={{ color: C.red }}>· {row.denied} refused</span>}
+        </div>
+        )}
+      </div>
+      <div className="flex flex-col items-end" style={{ gap: 6, flex: "none", maxWidth: "45%" }}>
         {n.example && (
           // the product's example beside your own agents reads as yours
           // without it (QA-344)
-          <span data-testid={`example-badge-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: C.steel,
-            border: `1px solid ${C.line}`, borderRadius: 20, padding: "1px 8px" }}>example</span>
+          <Pill tone="blue" testId={`example-badge-${n.node_id}`}>example</Pill>
         )}
         {locked && <LockChip reasons={locked} />}
+        {!locked && look && pillLink("red", <>{look.label}{look.more ? ` · ${look.more} more` : ""} →</>,
+          () => navigate("evidence", { agent: n.node_id }), `agent-look-${n.node_id}`)}
         {!locked && attention(n).map((a) => (
-          <button key={a.label}
-            onClick={(e) => { if (a.route) { e.stopPropagation(); navigate(a.route); } }}
-            style={{ fontFamily: SANS, fontSize: 12, color: a.color, background: "none",
-                     border: `1px solid ${a.color}`, borderRadius: 20, padding: "1px 8px",
-                     cursor: a.route ? "pointer" : "default" }}>
-            {a.label}{a.route ? " →" : ""}
-          </button>
+          <span key={a.label}>{a.route ? pillLink(a.color === C.red ? "red" : "amber", <>{a.label} →</>, () => navigate(a.route!))
+            : <Pill tone={a.color === C.red ? "red" : "amber"}>{a.label}</Pill>}</span>
         ))}
-        {!locked && look && (
-          <button data-testid={`agent-look-${n.node_id}`}
-            onClick={(e) => { e.stopPropagation(); navigate("evidence", { agent: n.node_id }); }}
-            style={{ fontFamily: SANS, fontSize: 12, color: C.red, background: "none", border: `1px solid ${C.red}`,
-                     borderRadius: 20, padding: "1px 8px", cursor: "pointer" }}>
-            {look.label}{look.more ? ` · ${look.more} more` : ""} →
-          </button>
-        )}
+        {!locked && (row?.active_run ? <Pill tone="green">{state ? "working" : "running"}</Pill>
+          : state && !held ? <Pill tone={TONE_PILL[state.tone]} testId={`row-state-${n.node_id}`}
+              style={state.tone === "open" || state.tone === "ended" ? { fontWeight: 400 } : undefined}>{stateHead}</Pill>
+          : member && member.status && member.status !== "running"
+            ? <Pill tone={member.status === "ok" ? "gray" : "red"}>{member.status === "ok" ? "done" : member.status}</Pill>
+          : p === "idle" && !look ? <span title="idle" style={{ padding: 4 }}><Dot color={C.green} /></span>
+          : p !== "idle" && !attention(n).some((a) => a.label === STATUS_LABEL[p])
+            && <Pill tone={STATUS_PILL[p]}>{STATUS_LABEL[p]}</Pill>)}
       </div>
-      {locked ? (!folded && (
-        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 4, marginLeft: 18 }}>
-          {locked.includes("governed_node")
-            ? "protected: its calls are checked · operated on Team Workspace"
-            : "protected by its hooks · shown and operated on the Coding plan"}
-        </div>
-      )) : (
-      <div className="flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12, color: C.mut, marginTop: 4, marginLeft: 18 }}>
-        {row?.active_run ? (
-          <span style={{ color: C.green, cursor: "pointer" }}
-            onClick={(e) => { e.stopPropagation(); navigate(`govern/run/${encodeURIComponent(row.active_run!)}`); }}>
-            ● {state ? "working" : "running"}{row.current_tool ? ` · ${row.current_tool}` : ""} →
-          </span>
-        ) : state && p !== "stopped" && p !== "paused" ? (
-          <span data-testid={`row-state-${n.node_id}`} style={{ color: TONE_COLOR[state.tone] }}>{state.word}</span>
-        ) : member && member.status && member.status !== "running" ? (
-          <span style={{ color: member.status === "ok" ? C.mut : C.red }}>
-            {member.status === "ok" ? "done" : member.status} · {lastActive(row?.last_ts ?? n.reported?.updated_ts)}
-          </span>
-        ) : (
-          <span>{STATUS_LABEL[p]} · last active {lastActive(row?.last_ts ?? n.reported?.updated_ts)}</span>
-        )}
-        {/* the day's figures when there are any: zeros are noise */}
-        {row && (row.runs > 0 || row.calls > 0) && (
-          <span>last 24h: {row.runs} run{row.runs === 1 ? "" : "s"} · {row.calls} call{row.calls === 1 ? "" : "s"}</span>
-        )}
-        {/* its budget, and an agent gone quiet: what a phone's list must say
-            without opening the agent (mobile-app-v0.2 §9) */}
-        {typeof n.desired?.state.budget_cap_calls === "number" && (
-          <span data-testid={`row-budget-${n.node_id}`}>
-            {/* "capped at 5": neither "5 calls" nor "budget cap", which the panel says */}
-            capped at {(n.desired.state.budget_cap_calls as number).toLocaleString("en-US")}
-            {n.reported?.budget_remaining != null ? ` · ${n.reported.budget_remaining} left` : ""}
-          </span>
-        )}
-        {/* a production agent heartbeats while it runs: silence is news. A
-            coding session's goes silent when it ends or its folder idles —
-            its state above says so */}
-        {!state && !n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
-          && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS && (
-          <span data-testid={`row-quiet-${n.node_id}`} style={{ color: C.amber }}>
-            quiet · last heartbeat {lastActive(n.reported.updated_ts)}
-          </span>
-        )}
-        {row && row.tainted > 0 && <span>{row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
-        {row && row.denied > 0 && <span style={{ color: C.red }}>{row.denied} refused</span>}
-      </div>
-      )}
     </div>
   );
 }
+
+const TONE_PILL: Record<SessionTone, Tone> = { asks: "amber", working: "green", open: "gray", ended: "gray" };
+const STATUS_PILL: Record<Status, Tone> = { needs_you: "amber", running: "green", paused: "amber", stopped: "red", idle: "gray" };
+const initials = (s: string) => {
+  const w = s.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  return (w.charAt(0).toUpperCase() + (w.charAt(1) || "").toLowerCase()) || "·";
+};
 
 function FleetSidebar({ list, statuses, rows, sel, onPick }: {
   list: NodeInfo[]; statuses: Map<string, Status[]>; rows: Map<string, FleetRow>;

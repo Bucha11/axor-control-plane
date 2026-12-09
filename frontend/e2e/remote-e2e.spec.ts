@@ -463,6 +463,24 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\projects\\unity-flow-app" });
   });
 
+  test("Windows and WSL on one laptop share its name: the machine list says which is which", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    const wsl = "m-wsl";
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host, { ...host, machine_id: wsl }] } }));
+    const both = machines([{ path: "C:\\projects\\unity-flow-app", label: "unity-flow-app", skills: [] }]);
+    both.machines.push({ ...both.machines[0], machine_id: wsl, platform: "linux",
+      repos: [{ path: "/home/me/work/axor-api", label: "axor-api", skills: [] }] });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: both }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    const pick = page.getByTestId("new-session").locator("select").first();
+    await expect(pick.locator("option")).toHaveText(["KOMPUTER · Windows", "KOMPUTER · Linux"]);
+    await expect(page.getByTestId("new-session-folders")).toContainText("unity-flow-app");
+    await pick.selectOption(wsl);
+    await expect(page.getByTestId("new-session-folders")).toContainText("axor-api");
+    await expect(page.getByTestId("new-session-folders")).not.toContainText("unity-flow-app");
+  });
+
   test("a new folder by a plain name, made by the laptop; a name it cannot make is said and not sent", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
@@ -970,6 +988,30 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two", "three", "four"]);
     await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "400:dddd" });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
+  });
+
+  test("a resume rereads the transcript's tail: what came before it stays; a rewritten one replaces", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "ended")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const n = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => said(`e${from + i}`, `m${from + i}`));
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: n(1, 6), reset: true, cursor: "10:aaaa", id: first!.id }));
+    const said$ = page.getByTestId("event-assistant");
+    await expect(said$).toHaveText(["m1", "m2", "m3", "m4", "m5", "m6"]);
+
+    // resumed: the laptop sends the tail it can fit, from m4 on, and what is new
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: n(4, 8), reset: true, cursor: "20:bbbb" }));
+    await expect(said$).toHaveText(["m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8"]);
+
+    // a transcript rewritten (none of it shown here): it replaces
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("x1", "fresh")], reset: true, cursor: "1:cccc" }));
+    await expect(said$).toHaveText(["fresh"]);
   });
 
   test("opened — and reopened cold — the chat is at its newest message; tool calls fold into one line; no key buttons", async ({ page }) => {

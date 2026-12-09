@@ -20,7 +20,8 @@ import { api, EvidenceCaseDto, IncidentItem, IncidentKind, IncidentStatus } from
 import type { NodeInfo } from "../api";
 import { navigate } from "../router";
 import { isConnected, useApp } from "../store";
-import { C, MONO, SANS } from "../theme";
+import { C, MONO, SANS, btnSecondary } from "../theme";
+import { Dot, Pill, SectionHead } from "../components/Look";
 import { useCanAdmin, useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 import { errorWords } from "../refusal";
@@ -162,13 +163,17 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   // count counts (it said 2 while this listed 1: QA-040)
   // `?kind=` — the Inbox's observe-mode line opens on its record
   const [kind, setKind] = useState(KIND_CHIPS.find(([k]) => k && k === kindParam)?.[0] ?? KIND_CHIPS[0][0]);
-  const [status, setStatus] = useState("new");
+  const [status, setStatus] = useState<"new" | "handled" | "">("new");
+  // the kinds and the session behind "Filters": open when a link narrowed them
+  const [filtersOpen, setFiltersOpen] = useState(!!agentParam || !!kindParam);
   // `?agent=` — arriving from an agent's row in Agents
   const [agent, setAgent] = useState(agentParam ?? "");
   const examples = useExamplesAsked();
   const feed = useQuery({
     queryKey: ["incidents", kind, status, agent, examples],
-    queryFn: () => api.incidents({ kind, status, agent, examples }),
+    // "handled": everything that is no longer new, read whole and narrowed here
+    queryFn: () => api.incidents({ kind, status: status === "handled" ? "" : status, agent, examples })
+      .then((d) => (status === "handled" ? { ...d, items: d.items.filter((i) => i.status !== "new") } : d)),
   });
   const all = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }) });
   // each chip counts what its list holds under the status and session picked:
@@ -176,7 +181,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   // empty list
   const counted = useQuery({
     queryKey: ["incidents", "counts", status, agent, examples],
-    queryFn: () => api.incidents({ status, agent, examples }),
+    queryFn: () => api.incidents({ status: status === "handled" ? "" : status, agent, examples }),
   });
   const agents = [...new Set((all.data?.items ?? []).map((i) => i.node_id))].sort();
   // who and what: a coding session reads as its developer and its first request
@@ -211,16 +216,27 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
     return kind ? ["coding", "tree"].includes(String(kind)) : journey === "coding";
   };
   const nothingAtAll = all.isSuccess && all.data.items.length === 0;
+  const filtersOn = kind !== KIND_CHIPS[0][0] || !!agent;
+  const newCount = all.data?.needs_a_look ?? 0;
   // the example agent is a production one (a support bot whose search breaks):
   // nothing a coding workspace's agents do, so it is not offered there
   const offerExample = !useWorkStarted() && journey !== "coding";
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto" }}>
-      <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 6px" }}>Incidents</h1>
-      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginBottom: 18, lineHeight: 1.55 }}>
-        The history of what agents did wrong and what the rules refused. Nobody waits on these — what waits
-        for you is in the{" "}
+      <div className="flex items-center justify-between" style={{ gap: 10 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Incidents</h1>
+        {!nothingAtAll && (
+          <button data-testid="incident-filters-toggle" aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen(!filtersOpen)}
+            style={btnSecondary({ minHeight: 36, padding: "0 14px", fontSize: 14, borderRadius: 10,
+              ...(filtersOn ? { borderColor: C.accent, color: C.text } : {}) })}>
+            Filters{filtersOn ? " ·" : ""}
+          </button>
+        )}
+      </div>
+      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, margin: "4px 0 16px", lineHeight: 1.5 }}>
+        What Axor stopped or caught. Nobody waits on these — what waits for you is in the{" "}
         <button onClick={() => navigate("inbox")} data-testid="incidents-to-inbox" style={inlineLink}>Inbox</button>.
         {" "}From your{" "}
         <button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
@@ -267,7 +283,23 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
         </div>
       ) : (
         <>
-          <div data-testid="incident-filters" className="flex flex-col gap-2 mb-4">
+          {/* as drawn: what to look at, what was handled, everything */}
+          <div role="group" aria-label="incident status" data-testid="incident-status-switch"
+            style={{ display: "flex", background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 3,
+              gap: 3, marginBottom: 12 }}>
+            {([["new", "To look at"], ["handled", "Handled"], ["", "All"]] as const).map(([st, label]) => (
+              <button key={label} aria-pressed={status === st} onClick={() => setStatus(st)}
+                style={{ flex: 1, border: "none", borderRadius: 9, padding: "7px 0", cursor: "pointer", fontFamily: SANS,
+                  fontSize: 13.5, background: status === st ? "#2A2F3A" : "none", color: status === st ? C.text : C.mut,
+                  fontWeight: status === st ? 600 : 400 }}>
+                {label}
+                {st === "new" && newCount > 0 ? ` ${newCount}` : ""}
+              </button>
+            ))}
+          </div>
+          {filtersOpen && (
+          <div data-testid="incident-filters" className="flex flex-col gap-2 mb-4"
+            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12 }}>
             <div className="flex gap-1.5 flex-wrap">
               {KIND_CHIPS.map(([k, label]) => (
                 <button key={label} onClick={() => setKind(k)} style={chip(kind === k)}>
@@ -277,14 +309,12 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
               ))}
             </div>
             <div className="flex gap-1.5 flex-wrap items-center">
-              <button onClick={() => setStatus("new")} style={chip(status === "new")}>new</button>
-              <button onClick={() => setStatus("")} style={chip(status === "")}>any status</button>
               {/* one session picked (an Inbox link narrows to it) reads as a
                   filter that is on, with a way back to all of them */}
               <select aria-label="agent" className="incident-agent" value={agent} onChange={(e) => setAgent(e.target.value)}
-                style={{ background: agent ? "rgba(127,168,204,0.12)" : C.panel2,
-                         border: `1px solid ${agent ? C.steel : C.line}`, borderRadius: 5, color: agent ? C.steel : C.text,
-                         fontFamily: SANS, fontSize: 12.5, padding: "3px 6px", marginLeft: 6, maxWidth: 220 }}>
+                style={{ background: agent ? "rgba(124,156,255,0.10)" : C.bg,
+                         border: `1px solid ${agent ? C.accent : C.line}`, borderRadius: 10, color: C.text,
+                         fontFamily: SANS, fontSize: 13.5, padding: "6px 8px", maxWidth: "100%" }}>
                 <option value="">all sessions</option>
                 {agents.map((a) => <option key={a} value={a}>{labelOf(a)}</option>)}
                 {/* asked for by link but not one of them: shown as asked, not
@@ -300,6 +330,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
               )}
             </div>
           </div>
+          )}
           {feed.isPending ? (
             <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div>
           ) : feed.isError ? (
@@ -310,11 +341,15 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
               <button onClick={() => { setStatus(""); setKind(""); setAgent(""); }} style={inlineLink}>show everything</button>
             </div>
           ) : (
-            <div className="flex flex-col gap-2" data-testid="evidence-list">
+            <div className="flex flex-col gap-3" data-testid="evidence-list">
               <RefusalSummary items={listed} developerOf={developerOf} isSession={isSession}
                 cause={cause} setCause={setCause} />
               {!mayMark && <RoleNote need="operate" what="mark incidents" testid="incidents-viewer" />}
-              {items.map((i) => <Item key={i.id} item={i} who={labelOf(i.node_id)} />)}
+              {/* flat: the cards stay the list's own children, the day heads between them */}
+              {byDay(items).flatMap(([day, list]) => [
+                ...(day ? [<SectionHead key={`day-${day}`} style={{ margin: "10px 0 0" }}>{day}</SectionHead>] : []),
+                ...list.map((i) => <Item key={i.id} item={i} who={labelOf(i.node_id)} />),
+              ])}
             </div>
           )}
         </>
@@ -350,8 +385,10 @@ function StatusPick({ item }: { item: IncidentItem }) {
     <span className="inline-flex flex-col items-end gap-1">
     <select aria-label={`status of ${item.id}`} value={item.status} data-testid="incident-status"
       onChange={(e) => set.mutate(e.target.value as IncidentStatus)}
-      style={{ background: C.panel2, border: `1px solid ${item.status === "new" ? C.steel : C.line}`, borderRadius: 5,
-               color: item.status === "new" ? C.steel : C.mut, fontFamily: SANS, fontSize: 12.5, padding: "3px 6px" }}>
+      style={{ background: item.status === "new" ? "transparent" : "rgba(76,195,138,.12)",
+               border: item.status === "new" ? "1px solid #343A47" : "1px solid transparent", borderRadius: 10,
+               color: item.status === "new" ? C.text : C.green, fontFamily: SANS, fontSize: 13.5,
+               fontWeight: item.status === "new" ? 500 : 600, padding: "7px 10px" }}>
       {(Object.keys(STATUS_WORDS) as IncidentStatus[])
         // a refusal already is a rule at work: keeping it or making one is not its question
         .filter((st) => !(item.kind === "refused" || brokenOnPurpose(item)) || st === item.status
@@ -368,6 +405,21 @@ function StatusPick({ item }: { item: IncidentItem }) {
   );
 }
 
+/** The list by when: today's without a head, then this week's, then older. */
+function byDay(items: IncidentItem[]): [string, IncidentItem[]][] {
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const week = start.getTime() - 6 * 86_400_000;
+  const out: [string, IncidentItem[]][] = [["", []], ["Earlier this week", []], ["Older", []]];
+  for (const i of items) {
+    const t = i.ts ? new Date(i.ts).getTime() : NaN;
+    out[Number.isNaN(t) || t >= start.getTime() ? 0 : t >= week ? 1 : 2][1].push(i);
+  }
+  // nothing today: the first group needs no head either
+  const kept = out.filter(([, l]) => l.length);
+  if (kept.length && kept[0][0] && !out[0][1].length) kept[0] = ["", kept[0][1]];
+  return kept;
+}
+
 function Item({ item, who }: { item: IncidentItem; who?: string }) {
   if (item.kind === "memory_worse") return <MemoryWorse item={item} />;
   const color = KIND_COLOR[item.kind];
@@ -382,21 +434,30 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
       : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).join(", ")} — would have been refused${times}`
         : `${item.what} — refused${times}`;
   const c = item.case;
+  const from = source(item.scenario, (c?.fault_attribution ?? [])
+    .some((a) => a.fault_mode && !a.fault_mode.startsWith("observed_")));
   const fault = c?.fault_attribution?.[0];
   const check = c ? checkOf(c) : null;
   return (
     <div data-testid={item.kind === "made_up" ? "evidence-row" : "incident-row"} data-kind={item.kind} data-cause={item.cause}
-      style={{ background: C.panel, border: `1px solid ${C.line}`, borderLeft: `3px solid ${color}`, borderRadius: 10, padding: 14 }}>
-      <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
-        <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, fontWeight: 700, color }}>
-          {item.kind !== "refused" && <AlertTriangle size={13} />}
-          {title}
-        </span>
-        <span data-testid="incident-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
-          {item.count > 1 && item.first_ts && item.first_ts !== item.ts
-            ? `first ${when(item.first_ts)} · last ${when(item.ts)}` : when(item.ts)}
-        </span>
+      style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
+        opacity: item.status === "new" ? 1 : 0.85 }}>
+      {/* as drawn: a dot of the kind's colour, what happened, who and when under it */}
+      <div className="flex items-start" style={{ gap: 10, marginBottom: 10 }}>
+        <span style={{ marginTop: 6 }}><Dot color={color === C.dim ? C.red : color} /></span>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: C.text,
+            overflowWrap: "anywhere" }} className="cap-first">{title}</div>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 2, overflowWrap: "anywhere" }}>
+            {who && who !== item.node_id ? who : <>agent {item.node_id}</>}
+            {from !== "live work" && <> · {from}</>}
+            {" · "}<span data-testid="incident-when">
+              {item.count > 1 && item.first_ts && item.first_ts !== item.ts
+                ? `first ${when(item.first_ts)} · last ${when(item.ts)}` : when(item.ts)}</span>
+          </div>
+        </div>
       </div>
+      <div style={{ paddingLeft: 18 }}>
       {c ? (
         // on a phone the two sides go one under the other (.stack-narrow)
         <div className="stack-narrow" data-testid="incident-sides"
@@ -422,8 +483,8 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
       ) : (
         <div style={{ marginBottom: 10 }}>
           {item.detail && (
-            <div style={{ fontFamily: SANS, fontSize: 13, color: C.text, background: C.panel2, borderRadius: 4,
-                          padding: "5px 8px", overflowWrap: "anywhere" }}>{item.detail}</div>
+            <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, background: C.bg, border: "1px solid #232733",
+                          borderRadius: 10, padding: "8px 10px", overflowWrap: "anywhere" }}>{item.detail}</div>
           )}
           {item.kind === "workaround" && item.text && (
             <div data-testid="incident-said" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 5,
@@ -446,12 +507,12 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
           )}
         </div>
       )}
-      <div className="flex items-center justify-between flex-wrap" style={{ gap: 8 }}>
-        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
-          {who && who !== item.node_id ? who : <>agent {item.node_id}</>} · {source(item.scenario, (item.case?.fault_attribution ?? [])
-            .some((a) => a.fault_mode && !a.fault_mode.startsWith("observed_")))}
-          {item.origin && <span data-testid="incident-origin"> · {ORIGIN_WORDS[item.origin] ?? item.origin}</span>}
-        </span>
+      {item.origin && (
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 10 }}>
+          <span data-testid="incident-origin">{ORIGIN_WORDS[item.origin] ?? item.origin}</span>
+        </div>
+      )}
+      <div className="flex items-center flex-wrap" style={{ gap: 12 }}>
         {/* at 390 the buttons wrap whole inside the card, never past its edge (QA-104) */}
         <span className="incident-actions flex gap-2 items-center flex-wrap" data-testid="incident-actions" style={{ minWidth: 0, maxWidth: "100%" }}>
           <StatusPick item={item} />
@@ -459,14 +520,15 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
             <button onClick={() => navigate(`catch/${encodeURIComponent(item.run_id)}`)} style={{ ...small, whiteSpace: "nowrap" }}>details</button>
           )}
           <button onClick={toStep}
-            style={{ ...small, display: "flex", alignItems: "center", gap: 5, border: `1px solid ${C.steel}`, color: C.steel,
-                     whiteSpace: "nowrap" }}>
-            <Play size={11} /> {item.kind === "dangerous" ? "where it came from" : "replay it"}
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex",
+                     alignItems: "center", gap: 5, color: C.steel, fontFamily: SANS, fontSize: 14, whiteSpace: "nowrap" }}>
+            <Play size={12} /> {item.kind === "dangerous" ? "Where it came from" : "What it did"}
           </button>
         </span>
       </div>
       {item.kind === "refused" && <AllowExactly item={item} />}
       {(item.kind === "dangerous" || item.kind === "would_refuse") && <Mute item={item} />}
+      </div>
     </div>
   );
 }

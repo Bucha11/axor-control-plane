@@ -4,7 +4,7 @@
 // "Ещё" opens a sheet with the rest of the person's menu and Settings. The
 // desktop layout (header row from 768px, sidebar from 1000px) is unchanged.
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
+import { AlertTriangle, Bot, ChevronRight, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
 import { C, MONO, SANS } from "../theme";
 import { navigate } from "../router";
 
@@ -39,7 +39,8 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
   const bar = BAR.filter((b) => has.has(b.key) && keys.includes(b.key));
-  const rest = [...items.filter((i) => !bar.some((b) => b.key === i.key)), ...extra];
+  const sections = items.filter((i) => !bar.some((b) => b.key === i.key));
+  const rest = [...sections, ...extra];
   const moreActive = active === "settings" || rest.some((i) => i.key === active);
 
   useEffect(() => {
@@ -108,22 +109,43 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
               borderTop: `1px solid ${C.line}`, borderRadius: "20px 20px 0 0",
               maxHeight: "80dvh", overflowY: "auto",
-              padding: `10px 12px calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
+              padding: `8px 0 calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
             }}>
-            <div className="flex items-center justify-between" style={{ padding: "4px 6px 8px" }}>
-              <span style={{ fontFamily: SANS, fontSize: 17, fontWeight: 600, color: C.text }}>More</span>
+            <div aria-hidden="true" style={{ width: 36, height: 4, borderRadius: 2, background: "#3A404D",
+              margin: "0 auto 8px" }} />
+            <div className="flex items-center justify-between" style={{ padding: "4px 18px 12px",
+              borderBottom: "1px solid #20242D" }}>
+              <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 700, color: C.text }}>More</span>
               <button aria-label="close" onClick={() => setOpen(false)}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
                 <X size={16} />
               </button>
             </div>
             {top}
-            {rest.map((i) => (
+            {sections.map((i) => (
               <SheetItem key={i.key} label={i.label} hint={i.short || i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />
             ))}
             <SheetItem label="Settings" hint="Workspace, keys, alerts, app lock" on={active === "settings"}
               icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
+            {/* Agents' own views: a short group under the sections, one line each */}
+            {extra.length > 0 && (
+              <div data-testid="more-sheet-agents" style={{ padding: "14px 18px 4px" }}>
+                <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim,
+                  textTransform: "uppercase", marginBottom: 4 }}>Agents</div>
+                {extra.map((i) => (
+                  <button key={i.key} aria-label={i.label} title={i.short || i.hint}
+                    aria-current={active === i.key ? "page" : undefined}
+                    onClick={() => { setOpen(false); navigate(i.key); }}
+                    style={{ display: "flex", alignItems: "center", width: "100%", textAlign: "left", cursor: "pointer",
+                      background: "none", border: "none", padding: "9px 0", fontFamily: SANS, fontSize: 15,
+                      color: C.text, fontWeight: active === i.key ? 600 : 400 }}>
+                    <span style={{ flex: 1 }}>{i.label}</span>
+                    <ChevronRight size={15} color="#6B7280" />
+                  </button>
+                ))}
+              </div>
+            )}
             {scope}
           </div>
         </div>
@@ -137,16 +159,19 @@ function SheetItem({ label, hint, on, icon, onClick }: {
 }) {
   return (
     <button onClick={onClick} aria-current={on ? "page" : undefined} aria-label={label} title={hint} style={{
-      display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 12,
-      background: on ? "rgba(124,156,255,0.10)" : "none", border: "none",
-      padding: "12px 12px", marginBottom: 2,
+      display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", cursor: "pointer",
+      background: on ? "rgba(124,156,255,0.08)" : "none", border: "none", borderBottom: "1px solid #20242D",
+      padding: "12px 18px",
     }}>
-      <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 15, color: C.text, fontWeight: on ? 600 : 500 }}>
-        {icon}{label}
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 15, color: C.text, fontWeight: on ? 600 : 500 }}>
+          {icon}{label}
+        </span>
+        <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.45, marginTop: 1 }}>
+          {hint}
+        </span>
       </span>
-      <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.45, marginTop: 2 }}>
-        {hint}
-      </span>
+      <ChevronRight size={16} color="#6B7280" style={{ flex: "none" }} />
     </button>
   );
 }

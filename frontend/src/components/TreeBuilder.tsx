@@ -20,7 +20,7 @@ import {
 import { accountsOf } from "../accounts";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
 import { useScopes } from "../team";
 import RoleNote from "./RoleNote";
@@ -727,11 +727,15 @@ export function TreeJobDetail({ job }: { job: MachineJob }) {
  *  the plan, what to change in it (optional) and Continue — or on a step's
  *  question — the question, the answer and Continue. Stop ends the tree.
  *  Here and in the Inbox. */
-export function TreeWait({ jobId, node, question, plan, stopping }: {
-  jobId: string; node: string; question?: string; plan?: string; stopping: boolean;
+/** A tree that waits on its owner: Continue (with what to change, or the
+ *  answer to its question) or Stop. `bare`: in a card that already says what
+ *  waits (the Inbox) — no frame and no plan, the drawn two buttons. */
+export function TreeWait({ jobId, node, question, plan, stopping, bare = false }: {
+  jobId: string; node: string; question?: string; plan?: string; stopping: boolean; bare?: boolean;
 }) {
   const qc = useQueryClient();
   const [text, setText] = useState("");
+  const [change, setChange] = useState(false);
   const done = () => {
     void qc.invalidateQueries({ queryKey: ["machine-jobs"] });
     void qc.invalidateQueries({ queryKey: ["inbox"] });
@@ -739,36 +743,49 @@ export function TreeWait({ jobId, node, question, plan, stopping }: {
   const go = useMutation({ mutationFn: () => api.continueMachineJob(jobId, text.trim()), onSuccess: done });
   const stop = useMutation({ mutationFn: () => api.cancelMachineJob(jobId), onSuccess: done });
   const asks = !!question;
+  const typing = asks || !bare || change;
   return (
-    <div data-testid={`tree-job-waiting-${jobId}`} style={{ width: "100%", border: `1px solid ${C.amber}`,
-      borderRadius: 10, padding: "8px 10px", marginTop: 4 }}>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 6 }}>
-        {asks ? `${node} asks you — the run waits for your answer` : "the plan is ready — the run waits for you"}
-      </div>
-      {(asks ? question : plan) && (
+    <div data-testid={`tree-job-waiting-${jobId}`} style={bare ? { width: "100%" } : { width: "100%",
+      border: `1px solid ${C.amber}`, borderRadius: 10, padding: "8px 10px", marginTop: 4 }}>
+      {!bare && (
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 6 }}>
+          {asks ? `${node} asks you — the run waits for your answer` : "the plan is ready — the run waits for you"}
+        </div>
+      )}
+      {(asks ? question : bare ? "" : plan) && (
         <pre data-testid={asks ? `tree-job-question-${jobId}` : `tree-job-plan-${jobId}`}
-          style={{ fontFamily: asks ? "inherit" : MONO, fontSize: asks ? 13 : 11, color: C.text,
-            whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0 0 8px", maxHeight: 220, overflowY: "auto" }}>
+          style={{ fontFamily: asks ? "inherit" : MONO, fontSize: asks ? 14 : 11, color: C.text,
+            whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: "0 0 10px", maxHeight: 220, overflowY: "auto" }}>
           {asks ? question : plan}
         </pre>
       )}
-      <textarea data-testid={`tree-job-text-${jobId}`} value={text} onChange={(e) => setText(e.target.value)}
-        rows={asks ? 3 : 2} maxLength={4000} disabled={go.isSuccess}
-        placeholder={asks ? "Your answer" : "What to change (optional) — the build steps follow it"}
-        style={{ width: "100%", boxSizing: "border-box", fontFamily: SANS, fontSize: 13.5, color: C.text,
-          background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "6px 8px", marginBottom: 8,
-          resize: "vertical" }} />
+      {typing && (
+        <textarea data-testid={`tree-job-text-${jobId}`} value={text} onChange={(e) => setText(e.target.value)}
+          rows={asks ? 3 : 2} maxLength={4000} disabled={go.isSuccess} autoFocus={bare && change}
+          placeholder={asks ? "Your answer" : "What to change (optional) — the build steps follow it"}
+          style={{ width: "100%", boxSizing: "border-box", fontFamily: SANS, fontSize: bare ? 15 : 13.5, color: C.text,
+            background: C.bg, border: `1px solid ${C.line}`, borderRadius: bare ? 12 : 5,
+            padding: bare ? "10px 12px" : "6px 8px", marginBottom: bare ? 10 : 8, resize: "vertical" }} />
+      )}
       <div className="flex items-center gap-2 flex-wrap">
         <button data-testid={`tree-job-continue-${jobId}`}
           disabled={go.isPending || go.isSuccess || stopping || (asks && !text.trim())}
           onClick={() => go.mutate()}
-          style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13,
-                       fontWeight: 700, padding: "5px 14px" })}>
+          style={bare ? btnPrimary({ flex: 1 })
+            : btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13,
+                    fontWeight: 700, padding: "5px 14px" })}>
           {go.isSuccess ? "continuing…" : "Continue"}
         </button>
+        {bare && !typing && (
+          <button data-testid={`tree-job-change-${jobId}`} onClick={() => setChange(true)} style={btnSecondary({ flex: 1 })}>
+            Change the plan
+          </button>
+        )}
         <button data-testid={`tree-job-stop-${jobId}`} disabled={stop.isPending || stopping}
           onClick={() => stop.mutate()}
-          style={btn({ color: C.red, borderColor: C.red, fontSize: 13, padding: "5px 14px" })}>
+          style={bare ? { background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
+            color: C.red, padding: "0 6px" }
+            : btn({ color: C.red, borderColor: C.red, fontSize: 13, padding: "5px 14px" })}>
           {stopping || stop.isSuccess ? "stopping…" : "Stop"}
         </button>
         {(go.isError || stop.isError) && (

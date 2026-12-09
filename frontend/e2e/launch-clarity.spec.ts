@@ -44,11 +44,11 @@ test.describe("with only the example, header, chips and Inbox say the same thing
     await expect(calm).not.toContainText("running");
     await expect(page.getByTestId("needs-you")).toHaveCount(0);
     const chips = page.getByTestId("status-chips");
-    await expect(chips.getByRole("button", { name: /^example needs you\s*1$/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^example running\s*1$/ })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^example needs you\s*1$/i })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^example running\s*1$/i })).toBeVisible();
     // never a bare "needs you 1" beside "nothing needs you"
-    await expect(chips.getByRole("button", { name: /^needs you/ })).toHaveCount(0);
-    await expect(chips.getByRole("button", { name: /^running/ })).toHaveCount(0);
+    await expect(chips.getByRole("button", { name: /^needs you/i })).toHaveCount(0);
+    await expect(chips.getByRole("button", { name: /^running/i })).toHaveCount(0);
     await goHash(page, "inbox");
     await expect(page.getByTestId("inbox-empty")).toHaveText("Nothing waits for you");
   });

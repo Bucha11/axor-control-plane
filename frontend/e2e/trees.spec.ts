@@ -191,11 +191,13 @@ test.describe("agent trees", () => {
       await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
       await setConnection(page, { mode: "adapter" });
       await goHash(page, "govern");
-      await expect(page.getByRole("tab", { name: "team memory" })).toBeVisible();
-      await expect(page.getByRole("tab", { name: "agent trees" })).toHaveCount(0);
+      // on a phone Agents' own views are in More, not a tab row; trees are none of them
+      await page.getByTestId("bar-more").click();
+      await expect(page.getByText("Team memory", { exact: true })).toBeVisible();
+      await expect(page.getByText("Agent trees", { exact: true })).toHaveCount(0);
       await goHash(page, `govern/tree/${tree}`);
       await expect(page.getByTestId("tree-status")).toBeVisible();
-      await expect(page.getByRole("tab", { name: "agents", exact: true })).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId("bar-govern")).toHaveAttribute("aria-current", "page");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
   });

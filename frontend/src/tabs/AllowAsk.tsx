@@ -7,7 +7,8 @@
 // once, and repeats the call when it is told it may.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
+import { AgentAvatar } from "../components/Look";
 import { api, ApiError } from "../api";
 import type { AllowAsk as Ask } from "../api";
 import * as opKey from "../opKey";
@@ -132,8 +133,24 @@ export default function AllowAsk({ id }: { id: number }) {
   const agent = AGENT_LABEL[a.agent as keyof typeof AGENT_LABEL] ?? (a.agent || describe(a.node_id).agent || "The agent");
   // the plane says where by the node's id when it knows nothing better: said in words here
   const where = a.where === a.node_id ? name(a.node_id, a.title) : a.where;
+  const asks = inbox.data?.asks ?? [];
+  const at = asks.findIndex((x) => x.id === id);
+  const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 12, minWidth: 0,
+    fontFamily: SANS, fontSize: 14, padding: "5px 0" };
+  const key: React.CSSProperties = { color: C.dim, width: 84, flex: "none" };
   return (
     <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }}>
+      <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
+        <button onClick={() => navigate("inbox")} style={{ display: "flex", alignItems: "center", gap: 4,
+          background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS, fontSize: 15,
+          color: C.mut }}>
+          <ChevronLeft size={20} /> Inbox
+        </button>
+        {open_ && at >= 0 && asks.length > 1 && (
+          <span data-testid="ask-position" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+            {at + 1} of {asks.length}</span>
+        )}
+      </div>
       {open_ && (
         <span data-testid="ask-waits" style={{ display: "inline-block", fontFamily: SANS, fontSize: 12.5, fontWeight: 600,
           color: C.amber, background: "rgba(245,180,74,0.12)", padding: "5px 10px", borderRadius: 999, marginBottom: 12 }}>
@@ -141,30 +158,47 @@ export default function AllowAsk({ id }: { id: number }) {
         </span>
       )}
       <h1 style={{ fontSize: 26, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
-        {open_ ? `${agent} asks to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
+        {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
       </h1>
-      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 6, overflowWrap: "anywhere" }}>
-        {agent} · {where}
-        {a.ts ? ` · ${clock(a.ts)}` : ""}
-        {a.runner && (
-          <div data-testid="ask-runner">team runner {a.runner}{a.asked_for ? ` · a job for ${a.asked_for}` : ""}</div>
-        )}
+
+      {/* who asks and where, as drawn: the agent's card with the call in it */}
+      <div style={{ marginTop: 16, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16 }}>
+        <div className="flex items-center" style={{ gap: 12, padding: "12px 16px", borderBottom: "1px solid #20242D" }}>
+          <AgentAvatar agent={a.agent || describe(a.node_id).agent} />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>
+              {agent} · {where}</div>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1 }}>
+              {a.ts ? `asked at ${clock(a.ts)}` : ""}</div>
+          </div>
+        </div>
+        <div style={{ padding: "8px 16px 12px" }}>
+          {a.runner && (
+            <div style={row}><span style={key}>Runner</span>
+              <span data-testid="ask-runner" style={{ overflowWrap: "anywhere", minWidth: 0 }}>
+                team runner {a.runner}{a.asked_for ? ` · a job for ${a.asked_for}` : ""}</span></div>
+          )}
+          <div style={{ ...row, alignItems: "flex-start" }}><span style={{ ...key, paddingTop: 8 }}>Command</span>
+            <pre data-testid="ask-command" style={{
+              margin: 0, flex: 1, minWidth: 0, background: C.bg, border: "1px solid #232733", borderRadius: 10,
+              padding: "8px 10px", fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap",
+              overflowWrap: "anywhere" }}>{a.detail}</pre>
+          </div>
+        </div>
       </div>
 
-      <div style={label}>The call</div>
-      <pre data-testid="ask-command" style={{
-        margin: 0, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "12px 14px",
-        fontFamily: MONO, fontSize: 14, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
-      }}>{a.detail}</pre>
-
-      <div style={{ marginTop: 14, background: "rgba(242,112,106,0.08)", border: "1px solid rgba(242,112,106,0.25)",
-        borderRadius: 14, padding: "12px 14px" }}>
-        <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
-        <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
-          it {a.rule_what || a.rule} <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
-        </div>
-        <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
-          {cameFrom(a.sources)}
+      <div className="flex items-start" style={{ gap: 12, marginTop: 14, background: "rgba(242,112,106,0.08)",
+        border: "1px solid rgba(242,112,106,0.25)", borderRadius: 16, padding: "14px 16px" }}>
+        <TriangleAlert size={20} color={C.red} style={{ flex: "none", marginTop: 1 }} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
+          <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
+            {a.rule_what ? a.rule_what.charAt(0).toUpperCase() + a.rule_what.slice(1) : a.rule}
+            {" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
+          </div>
+          <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
+            {cameFrom(a.sources)}
+          </div>
         </div>
       </div>
 
@@ -179,7 +213,7 @@ export default function AllowAsk({ id }: { id: number }) {
 
       {open_ && (
         <>
-          <div className="flex flex-col" style={{ gap: 10, marginTop: 20 }}>
+          <div className="flex flex-col" style={{ gap: 10, marginTop: 28 }}>
             <button data-testid="ask-refuse" disabled={busy} onClick={() => setOpen(open === "refuse" ? "" : "refuse")}
               style={btnPrimary({ minHeight: 50, fontSize: 16 })}>Refuse</button>
             <button data-testid="ask-allow" disabled={busy} onClick={() => allow.mutate(a)}
@@ -189,7 +223,7 @@ export default function AllowAsk({ id }: { id: number }) {
             <button data-testid="ask-tell" disabled={busy} onClick={() => setOpen(open === "tell" ? "" : "tell")}
               style={{ ...link, color: C.steel }}>Tell the agent…</button>
             <button data-testid="ask-pause" disabled={busy || a.hold.paused} onClick={() => pause.mutate(a)}
-              style={{ ...link, color: C.mut }}>{a.hold.paused ? "Paused" : "Pause"}</button>
+              style={{ ...link, color: C.mut }}>{a.hold.paused ? "Paused" : "Pause session"}</button>
           </div>
           {open && (
             <div className="flex flex-col" style={{ gap: 8, marginTop: 10 }}>
@@ -226,9 +260,7 @@ export default function AllowAsk({ id }: { id: number }) {
           style={btnPrimary({ marginTop: 20, width: "100%" })}>
           {next ? "Next question →" : "Back to Inbox"}
         </button>
-      ) : (
-        <button onClick={() => navigate("inbox")} style={{ ...btn({ color: C.steel }), marginTop: 20 }}>← Inbox</button>
-      )}
+      ) : null}
     </div>
   );
 }

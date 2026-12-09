@@ -62,7 +62,7 @@ test.describe("needs you: one count everywhere", () => {
     await laptopPlane(page, { sessions: [session("permission")], nodes: [node()], asks: 1 });
     await goHash(page, "govern");
     await expect(page.getByTestId("needs-you-count")).toHaveText("2 need you");
-    await expect(page.getByTestId("status-chips").getByRole("button", { name: /^needs you\s*2$/ })).toBeVisible();
+    await expect(page.getByTestId("status-chips").getByRole("button", { name: /^needs you\s*2$/i })).toBeVisible();
     await expect(page.getByTestId(`agent-row-${NODE}`)).toBeVisible();
     await expect(page.getByTestId("bar-badge-inbox")).toHaveText("2");
     await goHash(page, "inbox");

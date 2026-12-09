@@ -111,7 +111,7 @@ test.describe("control", () => {
     // a state that counts nothing is not offered as a filter, and no
     // sentence under the chips explains them
     const chips = page.getByTestId("status-chips").getByRole("button");
-    await expect(chips.first()).toHaveText(/^all/);
+    await expect(chips.first()).toHaveText(/^all/i);
     for (const text of await chips.allInnerTexts()) expect(text).not.toMatch(/\s0$/);
     await expect(page.getByText("counted in its state too")).toHaveCount(0);
   });
@@ -501,7 +501,7 @@ test.describe("cross-session reputation", () => {
     await page.getByTestId("node-runs").getByText("open →").first().click();
 
     const timeline = page.getByTestId("run-timeline");
-    await expect(page.getByText("● done")).toBeVisible();
+    await expect(page.getByTestId("run-status")).toHaveText("done");
     await expect(timeline.getByText("→ fetch")).toBeVisible();
     await expect(timeline.getByText(/text from outside · a web page/)).toBeVisible();
     await expect(timeline.getByText("↳ its text came from the fetch result — text from outside")).toBeVisible();
@@ -566,13 +566,15 @@ test.describe("cross-session reputation", () => {
     await expect(page.getByTestId(`agent-row-${busy}`)).toBeVisible();
 
     // running: the busy agent, on what it is doing now
-    await page.getByTestId("status-chips").getByRole("button", { name: /^running/ }).click();
-    await expect(page.getByText(new RegExp(`running · slow_search`)).first()).toBeVisible();
+    await page.getByTestId("status-chips").getByRole("button", { name: /^running/i }).click();
+    await expect(page.getByTestId(`agent-row-${busy}`)).toContainText("slow_search");
+    await expect(page.getByTestId(`agent-row-${busy}`)).toContainText("running");
     await expect(page.getByTestId(`agent-row-${held}`)).toHaveCount(0);
 
     // paused: the held one
-    await page.getByTestId("status-chips").getByRole("button", { name: /^paused/ }).click();
-    await expect(page.getByText(/paused · last active/).first()).toBeVisible();
+    await page.getByTestId("status-chips").getByRole("button", { name: /^paused/i }).click();
+    await expect(page.getByTestId(`agent-row-${held}`)).toContainText("paused");
+    await expect(page.getByTestId(`agent-row-${held}`)).toContainText("last active");
 
     // the activity feed carries the call; clicking it opens that run
     const feed = page.getByTestId("fleet-activity");
