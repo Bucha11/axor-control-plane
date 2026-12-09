@@ -250,7 +250,7 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await expect(page.getByTestId("needs-you")).not.toContainText("2 agents");
     // the "needs you" chip counts what the row on top counts, and filters to it
     const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });
-    await expect(needs).toHaveText(/needs you\s*1$/);
+    await expect(needs).toHaveText(/needs you\s*1$/i);
     await needs.click();
     await expect(page.getByTestId(`agent-row-${own}`)).toBeVisible();
     await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);

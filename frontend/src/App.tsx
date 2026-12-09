@@ -49,6 +49,7 @@ import { McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
+import { AgentsOnline } from "./components/Look";
 import Pricing from "./tabs/Pricing";
 import CodingPolicy from "./tabs/CodingPolicy";
 import Skills from "./tabs/Skills";
@@ -254,7 +255,7 @@ export default function App() {
   const bottomBar = narrow && !firstVisit;
   const governView = ["health", "sentinel", "pair", "memory"].includes(head) ? head : "govern";
   const header = (
-    <div className="app-header" style={{ maxWidth: 1200, margin: "0 auto 36px" }}>
+    <div className="app-header" style={{ maxWidth: 1200, margin: bottomBar ? "0 auto 18px" : "0 auto 36px" }}>
       <div className="app-header-left">
         <button
           className="app-logo"
@@ -280,6 +281,7 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
+        {bottomBar && <AgentsOnline />}
         <AccountButton onSignedUp={signedUp} />
       </div>
     </div>
@@ -312,7 +314,7 @@ export default function App() {
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {!sidebar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam))} />}
+          {!sidebar && !bottomBar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam))} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
@@ -420,8 +422,8 @@ function PhoneNav({ active }: { active: string }) {
   const bar = BAR_FOR[menu.journey ?? "both"];
   const hasTeam = useHasTeam();
   // Agents' own views (pair sessions, team memory, …) have no tab bar of
-  // their own on a phone whose bar has no Agents: they are in "more"
-  const extra = bar.includes("govern") ? [] : GOVERN_VIEWS
+  // their own on a phone: they are in "more"
+  const extra = GOVERN_VIEWS
     .filter(([r]) => r !== "govern" && governViewShown(r, menu, hasTeam))
     .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
   return (

@@ -71,10 +71,10 @@ test.describe("Agents on a 390px phone", () => {
     await plane(page);
     await goHash(page, "govern");
     const chips = page.getByTestId("status-chips");
-    await expect(chips.getByRole("button", { name: /^all/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /needs you/ })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^idle/ })).toBeVisible();
-    for (const zero of [/^running/, /^paused/, /^stopped/]) await expect(chips.getByRole("button", { name: zero })).toHaveCount(0);
+    await expect(chips.getByRole("button", { name: /^all/i })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /needs you/i })).toBeVisible();
+    await expect(chips.getByRole("button", { name: /^idle/i })).toBeVisible();
+    for (const zero of [/^running/i, /^paused/i, /^stopped/i]) await expect(chips.getByRole("button", { name: zero })).toHaveCount(0);
     await expect(page.getByText("an agent that needs you is counted in its state too")).toHaveCount(0);
   });
 

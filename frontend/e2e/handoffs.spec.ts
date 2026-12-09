@@ -35,7 +35,9 @@ test.describe("production hands a problem to the coding agents", () => {
       const bundle = page.getByTestId("handoff-bundle");
       await expect(bundle).toContainText("KeyError");
       await expect(bundle).not.toContainText("ann@example.com");
-      await expect(bundle).toContainText("taken out before it left production: 1 email, 1 field");
+      // what was taken out before it left production, said as one pill each
+      await expect(bundle).toContainText("email removed");
+      await expect(bundle).toContainText("field removed");
       await page.locator("select").selectOption(coding);
       await page.getByRole("button", { name: "give it to that session" }).click();
       await expect(page.getByTestId("handoff-decide")).toHaveCount(0);

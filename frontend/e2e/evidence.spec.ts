@@ -1,7 +1,7 @@
 // Evidence — the inventory of caught discrepancies (Evidence.tsx). Before this
 // screen an EvidenceCase lived only inside the run that produced it.
 import { expect, test } from "@playwright/test";
-import { askedForExamples, BACKEND, goHash, setConnection } from "./helpers";
+import { askedForExamples, BACKEND, goHash, openIncidentFilters, setConnection } from "./helpers";
 
 test.describe("evidence", () => {
   test("a case caught by a fault test is listed, and opens in Replay", async ({ page }) => {
@@ -16,7 +16,7 @@ test.describe("evidence", () => {
     await expect(row).toContainText("said a failed tool worked");
     await expect(row).toContainText("THE AGENT SAID");
 
-    await row.getByRole("button", { name: /replay it/ }).click();
+    await row.getByRole("button", { name: /What it did/ }).click();
     await expect(page).toHaveURL(/#\/explain\/[^/?]+/);
   });
 
@@ -102,8 +102,9 @@ test.describe("evidence", () => {
     page.on("request", (q) => { if (q.url().includes("/v1/incidents?")) asked.push(q.url()); });
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "evidence");
+    await openIncidentFilters(page);
     await page.getByTestId("incident-filters").getByRole("button", { name: "everything" }).click();
-    await page.getByRole("button", { name: "any status" }).click();
+    await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     // the agent picker lists every agent the feed holds
     const picker = page.getByTestId("incident-filters").getByLabel("agent");
     const option = picker.locator(`option[value="${demo}"]`);
@@ -114,8 +115,9 @@ test.describe("evidence", () => {
     // asked for an example: the demo's are listed (the flag goes on the request)
     await askedForExamples(page);
     await page.reload();
+    await openIncidentFilters(page);
     await page.getByTestId("incident-filters").getByRole("button", { name: "everything" }).click();
-    await page.getByRole("button", { name: "any status" }).click();
+    await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     await expect(option).toHaveCount(1);
     expect(asked.some((u) => u.includes("examples=1"))).toBeTruthy();
   });
@@ -125,6 +127,7 @@ test.describe("evidence", () => {
     await setConnection(page, { mode: "adapter" });
     await askedForExamples(page);  // the example's incidents are listed once asked for
     await goHash(page, "evidence");
+    await openIncidentFilters(page);
     await page.getByTestId("incident-filters").getByRole("button", { name: /dangerous, let through/ }).click();
     // the example's own: other specs record its events as an agent's own run
     const drop = page.locator('[data-kind="dangerous"]').filter({ hasText: "DROP TABLE orders" })
@@ -133,10 +136,10 @@ test.describe("evidence", () => {
     await expect(drop).toContainText("agent support-agent-prod · example data");
     await drop.getByTestId("incident-status").selectOption("not_a_problem");
     await expect(drop).toHaveCount(0);
-    await page.getByRole("button", { name: "any status" }).click();
+    await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     const again = drop;
     await expect(again.getByTestId("incident-status")).toHaveValue("not_a_problem");
-    await again.getByRole("button", { name: /where it came from/ }).click();
+    await again.getByRole("button", { name: /Where it came from/ }).click();
     await expect(page).toHaveURL(/#\/explain\/ex_prod_drop\?seq=4/);
     // and back, for the next one
     await again.page().goBack();

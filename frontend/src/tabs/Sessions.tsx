@@ -18,7 +18,7 @@
 //
 // UI strings are Russian: this feature's audience reads Russian.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
@@ -54,6 +54,7 @@ import { PausedBadge, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, use
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
 import { machineName } from "../machineName";
+import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { fromNodes, toSpec } from "../components/TreeBuilder";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
@@ -381,6 +382,13 @@ const field: React.CSSProperties = {
   fontFamily: SANS, fontSize: 14, padding: "8px 10px", outline: "none",
 };
 
+/** a tab of the session's screen, underlined when on */
+function tab(on: boolean): React.CSSProperties {
+  return { background: "none", border: "none", borderBottom: `2px solid ${on ? C.accent : "transparent"}`,
+    marginBottom: -1, padding: "8px 0 10px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5,
+    fontWeight: on ? 600 : 500, color: on ? C.text : C.mut };
+}
+
 function chip(on: boolean, color: string = C.steel): React.CSSProperties {
   return {
     background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? color : C.line}`,
@@ -428,7 +436,13 @@ function MineTeam({ on }: { on: "mine" | "team" }) {
 function TeamSessions() {
   return (
     <div data-testid="sessions-team">
-      <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 14px" }}>Sessions</h1>
+      <div className="flex items-center" style={{ margin: "0 0 14px", gap: 8 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0, flex: 1 }}>Sessions</h1>
+        <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+          style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
+          <Plus size={15} /> New
+        </button>
+      </div>
       <MineTeam on="team" />
       <ControlTab only="coding" />
     </div>
@@ -683,8 +697,12 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
       state={detailState} error={detailError} retry={() => setReloadTick((t) => t + 1)}
-      send={send} narrow={narrow} access={openAccess} />
+      send={send} narrow={narrow} access={openAccess}
+      onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
+  // the open session's header has its own way back (SessionView): not a second one
+  const backInHeader = !!openKey && !isNew && !isPairPhone && !machineOnly && !!openSession
+    && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
 
@@ -697,10 +715,14 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           <div data-testid="sessions-fullscreen" style={{ position: "fixed", inset: 0, zIndex: 50,
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
-            <button onClick={() => navigate("sessions")} data-testid="sessions-back"
-              style={btn({ alignSelf: "flex-start", marginBottom: 10, padding: "4px 10px" })}>
-              <ArrowLeft size={13} /> back to the list
-            </button>
+            {!backInHeader && (
+              <button onClick={() => navigate("sessions")} data-testid="sessions-back"
+                style={{ alignSelf: "flex-start", marginBottom: 12, display: "flex", alignItems: "center", gap: 4,
+                  background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS,
+                  fontSize: 15, color: C.mut }}>
+                <ChevronLeft size={20} /> Sessions
+              </button>
+            )}
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{right}</div>
           </div>
         ) : list
@@ -792,9 +814,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               <Smartphone size={13} /> Pair a phone
             </button>
           )}
-          <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
-            style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14 })}>
-            <Plus size={15} /> New session
+          <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+            style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
+            <Plus size={15} /> New
           </button>
         </div>
       </div>
@@ -872,18 +894,17 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
-            <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 10, background: h.online ? C.green : C.dim }} />
-              <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{machineName(h.machine_id, h.host, mine)}</span>
-              {!h.online && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>offline</span>}
-              {h.online && backLately(machine) && (
-                <span data-testid="host-back" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>back</span>
-              )}
+            <SectionHead style={{ margin: "4px 0 8px" }} rightColor={h.online ? C.green : C.dim}
+              right={<><Dot color={h.online ? C.green : C.dim} size={7} />{h.online ? "online" : "offline"}
+                {h.online && backLately(machine) && (
+                  <span style={{ color: C.dim }}>· <span data-testid="host-back">back</span></span>
+                )}</>}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machineName(h.machine_id, h.host, mine)}</span>
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
-                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>· encrypted</span>
+                  style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· encrypted</span>
               )}
-            </div>
+            </SectionHead>
             {a.kind === "paired" && (
               <div data-testid="host-rights" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, paddingLeft: 15,
                 marginBottom: 6, lineHeight: 1.5 }}>
@@ -923,14 +944,14 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
                   : h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
-            <div className="flex flex-col" style={{ gap: 4 }}>
-              {!blocked && shown.map((s) => (
-                <SessionRow key={s.id} s={s} offline={!h.online} account={sessionAccount(machine, s)}
+            {!blocked && shown.length > 0 && <div style={rowsCard}>
+              {shown.map((s, i) => (<div key={s.id} style={i ? { borderTop: rowLine } : undefined}>
+                <SessionRow s={s} offline={!h.online} account={sessionAccount(machine, s)}
                   paused={isPaused(nodeOf(nodes, s))}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
-              ))}
-            </div>
+              </div>))}
+            </div>}
           </div>
         );
       })}
@@ -1076,53 +1097,64 @@ export function AccountBadge({ account }: { account: Pick<Account, "label" | "co
   );
 }
 
+/** The session's state as the drawn screens show it: a soft pill. */
 export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
-  const loud = asksPerson(status);
-  return (
-    <span data-testid="session-status" style={{
-      fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
-      color: loud ? C.bg : st.color, background: loud ? st.color : "none",
-      border: `1px solid ${st.color}`, fontWeight: loud ? 700 : 400,
-    }}>{st.label}</span>
-  );
+  const tone: Tone = status === "working" ? "green" : status === "permission" ? "red"
+    : asksPerson(status) ? "amber" : "gray";
+  // done / ended stay quiet: a plain grey word, no weight
+  return <Pill tone={tone} testId="session-status" style={tone === "gray" ? { fontWeight: 400 } : undefined}>{st.label}</Pill>;
 }
 
+/** One session in its machine's card, as drawn: the agent's mark, what it
+ *  works on with the folder · agent · when under it, its state on the right. */
 function SessionRow({ s, offline, active, onOpen, account, paused }: {
   s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
 }) {
   const cost = useSessionCosts().get(s.session_id);
+  const meta: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" };
+  const dot = <span style={{ color: C.dim }}>·</span>;
+  const region = (s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined;
+  const profile = s.profile !== IMPLICIT_PROFILE;
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
+      className="session-row"
       style={{
-        display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-        background: active ? "rgba(127,168,204,0.10)" : C.panel, borderRadius: 12, padding: "9px 11px",
-        border: `1px solid ${active ? C.steel : C.line}`, opacity: offline ? 0.6 : 1,
+        display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer",
+        background: active ? "rgba(124,156,255,0.08)" : "none", border: "none", padding: "12px 16px",
+        boxShadow: active ? `inset 3px 0 0 ${C.steel}` : "none", opacity: offline ? 0.6 : 1, color: C.text,
       }}>
-      <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, overflow: "hidden",
-          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
+      <AgentAvatar agent={s.agent} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          color: s.status === "ended" ? C.mut : C.text }}>
+          {s.topic ? <span data-testid="session-topic">{s.topic}</span> : sessionTitle(s)}
+        </span>
+        <span className="flex items-center flex-wrap" style={{ gap: "0 6px", marginTop: 2, minWidth: 0 }}>
+          {s.topic && <span style={{ ...meta, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{sessionTitle(s)}</span>}
+          {s.topic && dot}
+          <span data-testid="session-backend" style={meta}>{agentWords(s)}</span>
+          {dot}
+          <span data-testid="session-when" style={{ ...meta, color: C.dim, fontSize: 12.5 }}>{sessionWhen(s)}</span>
+          {cost && <>{dot}<span data-testid="session-cost" style={{ ...meta,
+            color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span></>}
+          {s.last_tool && <>{dot}<span style={{ ...meta, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
+            maxWidth: "100%" }}>{s.last_tool}</span></>}
+          {offline && <>{dot}<span style={{ ...meta, color: C.dim }}>offline</span></>}
+        </span>
+        {(region || account || profile) && (
+          <span className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 5 }}>
+            {region && <RegionBadge region={s.region} />}
+            {account && <AccountBadge account={account} />}
+            {profile && <ProfileChip s={s} />}
+          </span>
+        )}
+      </span>
+      <span className="flex items-center" style={{ gap: 6, flex: "none" }}>
         {paused && <PausedBadge />}
         <StatusBadge status={s.status} />
-      </div>
-      <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
-        <span data-testid="session-topic" style={{ fontFamily: SANS, fontSize: 13, color: C.text, overflow: "hidden",
-          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic}</span>
-        <span data-testid="session-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
-          whiteSpace: "nowrap", flexShrink: 0 }}>{sessionWhen(s)}</span>
-      </div>
-      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
-        <span data-testid="session-backend" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{agentWords(s)}</span>
-        {(s.agent === "claude-code" || s.agent === "qwen-code") && s.provider_id !== undefined && <RegionBadge region={s.region} />}
-        {cost && <span data-testid="session-cost" style={{ fontFamily: SANS, fontSize: 12.5,
-          color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span>}
-        {account && <AccountBadge account={account} />}
-        {!(account && s.profile === IMPLICIT_PROFILE) && <ProfileChip s={s} />}
-        {s.last_tool && (
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>· {s.last_tool}</span>
-        )}
-        {offline && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>· offline</span>}
-      </div>
+      </span>
     </button>
   );
 }
@@ -1140,10 +1172,12 @@ function SessionCost({ id }: { id: string }) {
   );
 }
 
-function SessionView({ machineId, host, session, events, screen, state, error, retry, send, narrow, access }: {
+function SessionView({ machineId, host, session, events, screen, state, error, retry, send, narrow, access, onBack }: {
   machineId: string; host: RemoteHost | undefined; session: RemoteSession | null;
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
   error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
+  /** a phone's full screen: the way back sits in the header, as drawn */
+  onBack?: () => void;
 }) {
   // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
   const [mode, setMode] = useState<"chat" | "terminal" | "changes">("chat");
@@ -1283,39 +1317,56 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
   const view = (
     <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}>
-      {/* header */}
-      <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700 }}>
-            {sessionTitle(session)}</span>
-          {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
-          <StatusBadge status={session.status} />
-          {sessionPaused && <PausedBadge />}
-          <SessionPauseButton session={session} />
-          <SessionMoreMenu session={session} title={sessionTitle(session)} />
-          <span style={{ flex: 1 }} />
-          <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
-            <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
-            <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
-              style={chip(mode === "terminal")}>Terminal</button>
-            {canChanges && (
-              <button data-testid="session-changes-tab" aria-pressed={changesHere} style={chip(changesHere)}
-                onClick={() => (narrow ? setMode("changes") : setSide(!side))}>Changes</button>
-            )}
+      {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
+      <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
+        {onBack && (
+          <button onClick={onBack} data-testid="sessions-back" aria-label="back to the list" title="Back to the list"
+            style={{ background: "none", border: "none", padding: "4px 2px", marginLeft: -4, cursor: "pointer",
+              color: C.mut, display: "flex", flex: "none" }}>
+            <ChevronLeft size={22} />
+          </button>
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="flex items-center" style={{ gap: 6, minWidth: 0 }}>
+            <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 16, color: C.text, fontWeight: 600,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+              {sessionTitle(session)}</span>
+            {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
+          </div>
+          <div className="flex items-center" style={{ gap: 5, marginTop: 2, fontFamily: SANS, fontSize: 12.5,
+            color: C.mut, minWidth: 0, whiteSpace: "nowrap" }}>
+            <span data-testid="session-backend">{agentWords(session)}</span>
+            <span style={{ color: C.dim }}>·</span>
+            <span>{host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
+            <span style={{ color: C.dim }}>·</span>
+            <span title={session.cwd} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {session.topic ? `${session.topic} · ` : ""}{session.cwd}</span>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
-          <span data-testid="session-backend" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{agentWords(session)}</span>
+        {sessionPaused && <PausedBadge />}
+        <StatusBadge status={session.status} />
+        <SessionPauseButton session={session} />
+        <SessionMoreMenu session={session} title={sessionTitle(session)} />
+      </div>
+      {/* what only some sessions have: another provider, a cost, an account, a profile */}
+      {(((session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined)
+        || account || session.profile !== IMPLICIT_PROFILE) && (
+        <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 8 }}>
           {(session.agent === "claude-code" || session.agent === "qwen-code") && session.provider_id !== undefined && <RegionBadge region={session.region} />}
           <SessionCost id={session.session_id} />
           {account && <AccountBadge account={account} />}
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
-          <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
-            {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}
-          </span>
-          <span title={session.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, overflow: "hidden",
-            textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{session.cwd}</span>
         </div>
+      )}
+      <div role="group" aria-label="view mode" className="flex" style={{ gap: 22, borderBottom: `1px solid ${C.line}`,
+        marginBottom: 12, marginLeft: narrow ? -12 : 0, marginRight: narrow ? -12 : 0, padding: narrow ? "0 16px" : 0 }}>
+        <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={tab(mode === "chat")}>Chat</button>
+        {canChanges && (
+          <button data-testid="session-changes-tab" aria-pressed={changesHere} style={tab(changesHere)}
+            onClick={() => (narrow ? setMode(changesHere ? "chat" : "changes") : setSide(!side))}>Changes</button>
+        )}
+        <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
+          style={tab(mode === "terminal")}>Terminal</button>
       </div>
 
       {narrow && changesHere ? (
@@ -1348,7 +1399,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
-            <div className="flex flex-col" style={{ gap: 6 }}>
+            <div className="flex flex-col" style={{ gap: 12 }}>
               {chatItems(events).map((it) => Array.isArray(it)
                 ? <ToolRun key={it[0].id} events={it} /> : <EventRow key={it.id} e={it} />)}
               {sessionId && shown.map((p) => (
@@ -1387,7 +1438,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
 
       {/* input */}
-      <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 8 }}>
+      <div style={{ paddingTop: 10, marginTop: 4 }}>
         {readOnlyWhy && (
           <div data-testid="session-readonly" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
             {readOnlyWhy}
@@ -1398,24 +1449,26 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
               : spawnBlocked(access, phone)} />
         )}
-        <div className="flex items-end" style={{ gap: 6 }}>
+        <div className="flex items-end" style={{ gap: 8 }}>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
             placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
               : "Message the agent") : "input unavailable"}
-            rows={narrow ? 2 : 3} maxLength={8000}
+            rows={narrow ? 1 : 2} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
                 submit();
               }
             }}
-            style={{ ...field, resize: "vertical", flex: 1, opacity: canDrive ? 1 : 0.5 }} />
-          <button data-testid="session-send" onClick={submit}
+            style={{ ...field, resize: "none", flex: 1, opacity: canDrive ? 1 : 0.5, borderRadius: 24,
+              padding: "13px 18px", fontSize: 15, minHeight: 48, maxHeight: 160, lineHeight: 1.4 }} />
+          <button data-testid="session-send" onClick={submit} aria-label="Send" title="Send"
             disabled={!canDrive || !text.trim()}
-            style={btnPrimary({ background: C.accent, minHeight: 44, padding: "8px 16px",
-              opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
-            Send
+            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
+              background: C.accent, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center",
+              marginBottom: 1, opacity: !canDrive || !text.trim() ? 0.4 : 1 }}>
+            <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
       </div>
@@ -1573,10 +1626,10 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
   return (
     <div data-testid="event-pending" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
       <div data-testid="event-pending-text" style={{
-        maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14.5,
-        background: "rgba(127,168,204,0.10)", color: C.text, opacity: failed ? 1 : 0.8,
-        border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(127,168,204,0.35)"}`,
-        borderRadius: "10px 10px 2px 10px", padding: "7px 10px",
+        maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
+        background: "#26304A", color: C.text, opacity: failed ? 1 : 0.7,
+        border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(124,156,255,0.35)"}`,
+        borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
       }}>{p.text}</div>
       <div className="flex items-center" style={{ gap: 8, fontFamily: SANS, fontSize: 12.5, maxWidth: "85%" }}>
         <span data-testid="event-pending-state" style={{ color: failed ? C.red : silent ? C.amber : C.dim }}>{note}</span>
@@ -1601,26 +1654,42 @@ function chatItems(events: RemoteEvent[]): (RemoteEvent | RemoteEvent[])[] {
   return out;
 }
 
-/** A run of tool calls: one line ("3 tool calls · the last one"), each call
- *  and result shown on a click. */
+/** A run of tool calls, as drawn: a line with a check per step (its last
+ *  three; the count of the rest above them); each call and its result on a click. */
 function ToolRun({ events }: { events: RemoteEvent[] }) {
   const [open, setOpen] = useState(false);
   const calls = events.filter((e) => e.role === "tool");
   const failed = events.filter((e) => e.is_error).length;
-  const last = (calls[calls.length - 1] ?? events[events.length - 1]).text.split("\n", 1)[0];
   const n = calls.length || events.length;
+  // each call and whether its result came back as an error
+  const steps = (calls.length ? calls : events).map((c) => {
+    const at = events.indexOf(c);
+    const result = events.slice(at + 1).find((e) => e.role === "tool_result" || e.role === "tool");
+    return { id: c.id, line: c.text.split("\n", 1)[0] || (c.is_error ? "error" : "result"),
+      bad: c.is_error || (result?.role === "tool_result" && result.is_error) };
+  });
+  const shown = steps.slice(-3);
+  const line: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0,
+    fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: C.mut };
   return (
-    <div data-testid="event-tools" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
-      <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
-        style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: "none",
-          border: "none", padding: "2px 6px", cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 13, minWidth: 0 }}>
-        {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-        <span style={{ flexShrink: 0, color: C.mut }}>{n} tool call{n === 1 ? "" : "s"}</span>
-        {failed > 0 && <span style={{ flexShrink: 0, color: C.red }}>· {failed} failed</span>}
-        {!open && <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>· {last}</span>}
+    <div data-testid="event-tools">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title={open ? "Hide the calls" : "Show each call"}
+        style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+          padding: "0 2px", cursor: "pointer", minWidth: 0 }}>
+        <span style={{ ...line, color: C.dim, fontSize: 12.5 }}>
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {n} tool call{n === 1 ? "" : "s"}{failed > 0 && <span style={{ color: C.red }}>· {failed} failed</span>}
+        </span>
+        {!open && shown.map((st) => (
+          <span key={st.id} style={line}>
+            {st.bad ? <X size={13} color={C.red} style={{ flex: "none" }} />
+              : <Check size={13} color={C.green} style={{ flex: "none" }} />}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{st.line}</span>
+          </span>
+        ))}
       </button>
       {open && (
-        <div className="flex flex-col" style={{ gap: 2, marginLeft: 10, borderLeft: `1px solid ${C.line}`, paddingLeft: 4 }}>
+        <div className="flex flex-col" style={{ gap: 2, marginLeft: 8, borderLeft: `1px solid ${C.line}`, paddingLeft: 4 }}>
           {events.map((e) => <EventRow key={e.id} e={e} />)}
         </div>
       )}
@@ -1633,12 +1702,17 @@ function EventRow({ e }: { e: RemoteEvent }) {
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
     return (
+      // as drawn: the person's words in a bubble on the right, the agent's as plain text
       <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
-        <div data-testid={`event-${e.role}`} style={{
-          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14.5,
-          background: mine ? "rgba(127,168,204,0.16)" : C.panel, color: e.is_error ? C.red : C.text,
-          border: `1px solid ${e.is_error ? C.red : mine ? "rgba(127,168,204,0.35)" : C.line}`,
-          borderRadius: mine ? "10px 10px 2px 10px" : "10px 10px 10px 2px", padding: "7px 10px",
+        <div data-testid={`event-${e.role}`} style={mine ? {
+          maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
+          background: "#26304A", color: e.is_error ? C.red : C.text,
+          border: e.is_error ? `1px solid ${C.red}` : "none",
+          borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
+        } : {
+          whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
+          color: e.is_error ? C.red : C.text, padding: "0 2px",
+          ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
         }}>{e.text}</div>
       </div>
     );
@@ -1807,48 +1881,83 @@ function NewSession({ hosts, send, access }: {
     }
   };
 
-  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
+  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 };
+  const lbl: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, margin: "0 0 0 2px" };
   return (
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
-      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
+      <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 16px" }}>New session</h1>
       {online.length === 0 ? (
         <NoMachineOnline hosts={hosts} />
       ) : (
         <>
           <label style={row}>
-            <span style={label}>MACHINE</span>
-            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)} style={field}>
+            <span style={lbl}>What should it do?</span>
+            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
+              style={{ ...field, resize: "vertical", borderRadius: 14, padding: "12px 14px", fontSize: 15, lineHeight: 1.45 }}
+              data-testid="new-session-prompt" />
+          </label>
+          <label style={row}>
+            <span style={lbl}>Where</span>
+            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)}
+              style={{ ...field, borderRadius: 12, padding: "11px 12px", fontSize: 15 }}>
               {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{machineName(h.machine_id, h.host, mine)}</option>)}
             </select>
           </label>
           {recipes.length > 0 && (
             <div style={row}>
-              <span style={label}>RECIPE</span>
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="recipe"
-                data-testid="new-session-recipes">
-                {[{ id: "", name: "one agent" }, ...recipes].map((r) => (
-                  <button key={r.id} role="radio" aria-checked={r.id === (recipe?.id ?? "")}
-                    onClick={() => setRecipeId(r.id)} data-testid="new-session-recipe" style={chip(r.id === (recipe?.id ?? ""))}>
-                    {r.name}
-                  </button>
-                ))}
+              <span style={lbl}>How</span>
+              <div role="radiogroup" aria-label="recipe" data-testid="new-session-recipes" style={rowsCard}>
+                {[{ id: "", name: "one agent", about: "One session you can chat with" }, ...recipes].map((r, i) => {
+                  const on = r.id === (recipe?.id ?? "");
+                  return (
+                    <div key={r.id} onClick={() => setRecipeId(r.id)}
+                      style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", cursor: "pointer",
+                        borderTop: i ? rowLine : "none", background: on ? "rgba(124,156,255,0.06)" : "none" }}>
+                      <span aria-hidden="true" style={{ width: 20, height: 20, flex: "none", borderRadius: "50%",
+                        marginTop: 1, boxSizing: "border-box",
+                        border: on ? `6px solid ${C.accent}` : "2px solid #4A5160" }} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <button role="radio" aria-checked={on} onClick={() => setRecipeId(r.id)}
+                          data-testid="new-session-recipe" className="cap-first"
+                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
+                            fontFamily: SANS, fontSize: 15, fontWeight: 500, color: C.text }}>
+                          {r.name}
+                        </button>
+                        {!on && r.about && (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                            overflowWrap: "anywhere" }}>{r.about}</span>
+                        )}
+                        {on && (r.id === "" ? (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1 }}>
+                            {r.about}</span>
+                        ) : recipe && (
+                          <span data-testid="new-session-recipe-about"
+                            style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                              overflowWrap: "anywhere" }}>
+                            {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
+                            {recipe.mixed && !recipesQ.data?.mixed_ok
+                              && " · Claude Code and Codex in one tree is the paid plan"}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-              {recipe && (
-                <span data-testid="new-session-recipe-about"
-                  style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-                  {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
-                  {recipe.mixed && !recipesQ.data?.mixed_ok
-                    && " · Claude Code and Codex in one tree is the paid plan"}
-                </span>
-              )}
             </div>
           )}
           {!recipe && <div style={row}>
-            <span style={label}>AGENT</span>
-            <div className="flex gap-1.5" role="group" aria-label="agent">
+            <span style={lbl}>Agent</span>
+            <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
+              border: `1px solid ${C.line}`, borderRadius: 12 }}>
               {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
-                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
-                  {AGENT_LABEL[a]}
+                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a}
+                  style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+                    border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
+                    background: agent === a ? "#2A2F3A" : "none", color: agent === a ? C.text : C.mut,
+                    fontWeight: agent === a ? 600 : 400 }}>
+                  <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
                 </button>
               ))}
             </div>
@@ -1858,22 +1967,25 @@ function NewSession({ hosts, send, access }: {
               </span>
             )}
           </div>}
-          <div style={row}>
-            <span style={label}>WHERE</span>
+          <div style={{ ...row, marginTop: -4 }}>
             <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
-              style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 236, overflowY: "auto" }}>
-              {shown.map((f) => {
+              style={{ ...rowsCard, display: "flex", flexDirection: "column", maxHeight: 236, overflowY: "auto",
+                ...(shown.length ? {} : { border: "none", background: "none" }) }}>
+              {shown.map((f, i) => {
                 const on = f.path === where;
                 return (
                   <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
                     data-testid="new-session-folder" title={f.path}
-                    style={{ ...chip(on), borderRadius: 10, padding: "6px 10px", textAlign: "left", minWidth: 0,
-                      display: "flex", flexDirection: "column", gap: 1 }}>
-                    <span style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
-                      {f.label}
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", minWidth: 0,
+                      background: on ? "rgba(124,156,255,0.08)" : "none", border: "none",
+                      borderTop: i ? rowLine : "none", padding: "10px 14px", cursor: "pointer", color: C.text }}>
+                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+                      <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: on ? 600 : 400, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.label}</span>
+                      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.path}</span>
                     </span>
-                    <span style={{ fontSize: 12, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
-                      maxWidth: "100%" }}>{f.path}</span>
+                    {on && <Check size={16} color={C.accent} style={{ flex: "none" }} />}
                   </button>
                 );
               })}
@@ -1887,9 +1999,10 @@ function NewSession({ hosts, send, access }: {
             {/* a new folder is its own choice, never what an unpicked form falls back to */}
             <button role="radio" aria-checked={where === NEW_FOLDER} onClick={() => setFolder(NEW_FOLDER)}
               data-testid="new-session-new-folder"
-              style={{ ...chip(where === NEW_FOLDER), borderRadius: 10, padding: "6px 10px", textAlign: "left",
-                borderStyle: "dashed", alignSelf: "flex-start" }}>
-              <Plus size={12} style={{ verticalAlign: -2 }} /> new folder…
+              style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", textAlign: "left",
+                alignSelf: "flex-start", fontFamily: SANS, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6,
+                color: where === NEW_FOLDER ? C.text : C.steel, fontWeight: where === NEW_FOLDER ? 600 : 400 }}>
+              <Plus size={15} /> new folder…
             </button>
             {where === null && (
               <span data-testid="new-session-folder-pick" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
@@ -1911,7 +2024,7 @@ function NewSession({ hosts, send, access }: {
           </div>
           {!recipe && accounts.length > 1 && account && (
             <div style={row}>
-              <span style={label}>ACCOUNT</span>
+              <span style={lbl}>Account</span>
               <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="account"
                 data-testid="new-session-accounts">
                 {accounts.map((a) => (
@@ -1948,7 +2061,7 @@ function NewSession({ hosts, send, access }: {
           )}
           {!recipe && terminals.length > 1 && (
             <label style={row}>
-              <span style={label}>TERMINAL</span>
+              <span style={lbl}>Terminal</span>
               <select value={asTerminal ?? ""} onChange={(e) => setTerminal(e.target.value)} style={field}
                 data-testid="new-session-terminal">
                 <option value="">the usual one</option>
@@ -1956,13 +2069,6 @@ function NewSession({ hosts, send, access }: {
               </select>
             </label>
           )}
-          <label style={row}>
-            <span style={label}>{recipe ? "TASK" : "PROMPT"}</span>
-            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
-              style={{ ...field, resize: "vertical" }}
-              data-testid="new-session-prompt" />
-          </label>
           {blocked && chosen && access(chosen).kind === "unpaired" ? (
             <Unpaired machineId={chosen.machine_id} testId="new-session-blocked"
               style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
@@ -1972,13 +2078,12 @@ function NewSession({ hosts, send, access }: {
               {blocked}
             </div>
           )}
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
             <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
-              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
+              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5,
                 opacity: folderWrong || blocked ? 0.4 : 1 })}>
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Start
+              {busy && <Loader2 size={14} className="animate-spin" />} Start
             </button>
-            <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
           <LaunchRules testId="new-session-rules" />
           {refused && (
