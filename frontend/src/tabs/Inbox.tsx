@@ -10,6 +10,7 @@
 // without the route (404) still shows the laptop sessions.
 //
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
+import { SwarmInbox } from "./Swarm";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2 } from "lucide-react";
@@ -172,6 +173,8 @@ export default function Inbox({ item }: { item?: string } = {}) {
           </div>
         </>
       )}
+
+      <SwarmInbox />
 
       {asks.length > 0 && (
         <>
