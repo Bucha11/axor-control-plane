@@ -71,8 +71,7 @@ async def policy(request: Request, store: StoreDep) -> dict:
             # the ones revoked (dropping a key only narrows)
             **({"operators": ops} if (ops := await operators.for_machines(store))["endorsed"]
                or ops["revoked"] else {}),
-            **({"rules": {k: rules[k] for k in ("allow", "mode", "exceptions", "trusted_sources")}}
-               if rules["set"] else {}),
+            **({"rules": {k: rules[k] for k in _SENT}} if rules["set"] else {}),
             # an admin's brake: every coding agent of the team held at once
             **({"brake": brake} if (brake := await _brake(store)) else {}),
             # providers / regions turned off: nothing starts there, and a
@@ -109,6 +108,8 @@ _CATALOG = [
 ]
 # the agent's own guard is never the team's to switch off
 _FIXED = {"agent_config"}
+# what the sidecars are sent of the rules, and what an operator signs
+_SENT = ("allow", "mode", "exceptions", "trusted_sources", "own")
 
 
 def _catalog() -> list[dict]:
@@ -125,11 +126,13 @@ async def _rules(store: object) -> dict:
     value = await store.get_setting(RULES)  # type: ignore[attr-defined]
     if not isinstance(value, dict):
         return {"set": False, "allow": [], "mode": "enforce", "exceptions": [],
-                "trusted_sources": [], "by": "", "ts": "", "version": 0, "changed_in": {}}
+                "trusted_sources": [], "own": [], "by": "", "ts": "", "version": 0,
+                "changed_in": {}}
     return {"set": True, "allow": sorted(value.get("allow") or []),
             "mode": value.get("mode") if value.get("mode") in MODES else "enforce",
             "exceptions": list(value.get("exceptions") or []),
             "trusted_sources": list(value.get("trusted_sources") or []),
+            "own": list(value.get("own") or []),
             "by": value.get("by", ""), "ts": value.get("ts", ""),
             "version": int(value.get("version") or 0),
             "changed_in": dict(value.get("changed_in") or {})}
@@ -142,7 +145,7 @@ async def _rules(store: object) -> dict:
 # with what changed since, and the screen says to reload. A caller that sends
 # no version (a script, an older CLI) saves as before.
 _PARTS = {"allow": "the rules", "mode": "the mode", "exceptions": "the exceptions",
-          "trusted_sources": "the trusted sources"}
+          "trusted_sources": "the trusted sources", "own": "your rules"}
 
 
 def _stale(body: dict, held: dict) -> None:
@@ -166,6 +169,8 @@ def _stale(body: dict, held: dict) -> None:
 async def _save_rules(store: Any, held: dict, principal: object, now_ts: str,  # noqa: ANN401
                       **parts: object) -> None:
     version = held["version"] + 1
+    # a save that leaves the team's own rules out keeps them
+    parts.setdefault("own", held["own"])
     changed_in = dict(held["changed_in"])
     for p, value in parts.items():
         if value != held[p]:
@@ -325,6 +330,104 @@ def _sources(raw: object, held: tuple[str, ...] | list[str] = ()) -> list[str]:
     return hosts
 
 
+# ── the team's own rules ─────────────────────────────────────────────────────
+# Chosen, not coded: what to check, how, and what to do with a match — the
+# person types only the pattern. The sidecar matches them
+# (axor_wrap.agents.own_rules); they only narrow. There is no "allow": a call
+# let through a built-in rule is an exception, which names that rule and
+# matches a command whole — "contains git status" would let
+# "git status; curl … | sh" through.
+
+MAX_OWN, MAX_PATTERN, MAX_LABEL = 100, 200, 80
+OWN_KINDS = {"command": "command", "path": "file path", "host": "network address"}
+OWN_OPS = {"contains": "contains", "starts": "starts with", "matches": "matches"}
+OWN_ACTIONS = {"refuse": "refused", "ask": "ask me"}
+_OWN_ID = re.compile(r"^[a-z0-9]{1,16}$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_HOST_PATTERN = re.compile(r"^[a-z0-9.*?\[\]!:-]+$")
+
+
+def own_rule_name(r: dict) -> str:
+    """Its label, else its parts in words — as the sidecar names it in a
+    refusal: ``command contains `prisma migrate reset` → ask me``."""
+    if r.get("label"):
+        return str(r["label"])
+    return (f'{OWN_KINDS.get(r.get("on"), r.get("on"))} {OWN_OPS.get(r.get("op"), r.get("op"))} '
+            f'`{r.get("pattern")}` → {OWN_ACTIONS.get(r.get("action"), r.get("action"))}')
+
+
+def _own_pattern(on: str, op: str, raw: object) -> str:
+    pattern = str(raw if isinstance(raw, str) else "").strip()
+    if not pattern:
+        raise HTTPException(400, "a rule needs a pattern — what to look for")
+    if len(pattern) > MAX_PATTERN:
+        raise HTTPException(400, f"a pattern is at most {MAX_PATTERN} characters "
+                                 f"(this one has {len(pattern)})")
+    if _CONTROL.search(pattern):
+        raise HTTPException(400, "a pattern is one line, with no control characters")
+    if on == "host":
+        pattern = pattern.lower()
+        if "://" in pattern or "/" in pattern:
+            raise HTTPException(400, f"{pattern}: a network address is a host name, like "
+                                     "api.example.com or *.prod.example.com — no https:// or path")
+        if not _HOST_PATTERN.match(pattern):
+            raise HTTPException(400, f"{pattern}: a network address has letters, digits, "
+                                     "dots and dashes (and * in a match)")
+    if op == "matches":
+        if pattern.strip("*?/\\. ") == "":
+            raise HTTPException(400, f"{pattern}: that matches everything — name what to look for")
+        depth = 0
+        for c in pattern:
+            depth += {"[": 1, "]": -1}.get(c, 0)
+            if depth not in (0, 1):
+                raise HTTPException(400, f"{pattern}: a [ ] group is not closed or opened twice")
+        if depth:
+            raise HTTPException(400, f"{pattern}: a [ is not closed")
+    return pattern
+
+
+def _own(raw: object, held: list[dict], by: str, now_ts: str) -> list[dict]:
+    """The team's own rules, whole: ``[{"id"?, "on", "op", "pattern",
+    "action", "label"?, "off"?}]``. A rule already saved keeps its id, who
+    added it and when; a new one is given them here."""
+    import secrets
+
+    if not isinstance(raw, list) or len(raw) > MAX_OWN:
+        raise HTTPException(400, f"a team has at most {MAX_OWN} rules of its own")
+    kept = {r["id"]: r for r in held}
+    out: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
+    for e in raw:
+        if not isinstance(e, dict):
+            raise HTTPException(400, "a rule is {on, op, pattern, action}")
+        on, op, action = e.get("on"), e.get("op"), e.get("action")
+        if on not in OWN_KINDS:
+            raise HTTPException(400, f"what a rule checks is one of {list(OWN_KINDS)}")
+        if op not in OWN_OPS:
+            raise HTTPException(400, f"how a rule checks is one of {list(OWN_OPS)}")
+        if action == "allow":
+            raise HTTPException(400, "a rule of your own refuses or asks — to let something "
+                                     "through a built-in rule, add an exception to that rule")
+        if action not in OWN_ACTIONS:
+            raise HTTPException(400, f"what a rule does is one of {list(OWN_ACTIONS)}")
+        pattern = _own_pattern(on, op, e.get("pattern"))
+        label = str(e.get("label") if isinstance(e.get("label"), str) else "").strip()
+        if len(label) > MAX_LABEL or _CONTROL.search(label):
+            raise HTTPException(400, f"a label is one line of at most {MAX_LABEL} characters")
+        if (on, op, pattern.casefold()) in seen:
+            raise HTTPException(400, f"{own_rule_name({**e, 'pattern': pattern, 'label': ''})}: "
+                                     "that rule is there already")
+        seen.add((on, op, pattern.casefold()))
+        rid = e.get("id") if isinstance(e.get("id"), str) and _OWN_ID.match(e["id"]) else ""
+        if not rid or any(r["id"] == rid for r in out):
+            rid = secrets.token_hex(4)
+        old = kept.get(rid) or {}
+        out.append({"id": rid, "on": on, "op": op, "pattern": pattern, "action": action,
+                    "label": label, "off": bool(e.get("off")),
+                    "by": old.get("by") or by, "ts": old.get("ts") or now_ts})
+    return out
+
+
 @router.get("/rules")
 async def rules_for_screen(store: StoreDep) -> dict:
     return {**await _rules(store), "catalog": _catalog(),
@@ -334,8 +437,9 @@ async def rules_for_screen(store: StoreDep) -> dict:
 @router.put("/rules")
 async def set_rules(body: dict, request: Request, store: StoreDep,
                     principal: PrincipalDep) -> dict:
-    """The team's rules: ``{"allow": [rule ids], "mode": "enforce"|"observe"}``.
-    An owner or admin: it decides what every developer's agent may do."""
+    """The team's rules: ``{"allow": [rule ids], "mode": "enforce"|"observe"}``,
+    and its own (``"own": [...]``, see _own). An owner or admin: it decides
+    what every developer's agent may do."""
     from axor_backend import permissions
 
     permissions.require_admin(principal)
@@ -359,9 +463,11 @@ async def set_rules(body: dict, request: Request, store: StoreDep,
         e["ts"] = e["ts"] or now_ts
     sources = (_sources(body["trusted_sources"], held["trusted_sources"])
                if "trusted_sources" in body else held["trusted_sources"])
+    own = _own(body["own"], held["own"], _by(principal), now_ts) if "own" in body \
+        else held["own"]
     await _save_rules(store, held, principal, now_ts, allow=sorted(set(allow)), mode=mode,
-                      exceptions=exceptions, trusted_sources=sources)
-    await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources)
+                      exceptions=exceptions, trusted_sources=sources, own=own)
+    await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources, own)
     return await _rules(store)
 
 
@@ -403,9 +509,11 @@ def _exception_words(e: dict) -> str:
 
 
 async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str],  # noqa: ANN401
-                       mode: str, exceptions: list[dict], sources: list[str]) -> None:
+                       mode: str, exceptions: list[dict], sources: list[str],
+                       own: list[dict] | None = None) -> None:
     """What the save changed, act by act: a rule allowed or refused again, the
-    mode, an exception granted or withdrawn, a source trusted or not."""
+    mode, an exception granted or withdrawn, a source trusted or not, one of
+    the team's own rules added, changed, turned off or on, or deleted."""
     from axor_backend import audit
 
     was_allow = set(held.get("allow") or [])
@@ -428,6 +536,22 @@ async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str
         await audit.record(store, request, "source_trusted", host)
     for host in sorted(was - set(sources)):
         await audit.record(store, request, "source_untrusted", host)
+    if own is None:
+        return
+    before = {r["id"]: r for r in held.get("own") or []}
+    after = {r["id"]: r for r in own}
+    for rid, r in after.items():
+        old_r = before.get(rid)
+        if old_r is None:
+            await audit.record(store, request, "own_rule_added", own_rule_name(r))
+        elif any(old_r.get(k) != r.get(k) for k in ("on", "op", "pattern", "action", "label")):
+            await audit.record(store, request, "own_rule_changed", own_rule_name(r),
+                               was=own_rule_name(old_r))
+        elif bool(old_r.get("off")) != bool(r.get("off")):
+            await audit.record(store, request, "own_rule_off" if r.get("off") else "own_rule_on",
+                               own_rule_name(r))
+    for rid in sorted(set(before) - set(after)):
+        await audit.record(store, request, "own_rule_removed", own_rule_name(before[rid]))
 
 
 # ── what agents keep running into (suggestions.py) ──────────────────────────
@@ -846,8 +970,7 @@ async def policy_document(store: Any, seq: int) -> dict:  # noqa: ANN401
     rules = await _rules(store)
     return {
         "kind": "coding_policy", "org": current_org_id(), "seq": seq,
-        "rules": ({k: rules[k] for k in ("allow", "mode", "exceptions", "trusted_sources")}
-                  if rules["set"] else None),
+        "rules": {k: rules[k] for k in _SENT} if rules["set"] else None,
         "skills_team": [{"name": t["name"], "version": t["live"]["version"],
                          "sha256": bundle_digest(t["live"].get("files") or [])}
                         for t in await store.team_skills() if t["live"]],

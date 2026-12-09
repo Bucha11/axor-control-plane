@@ -262,9 +262,16 @@ export interface CodingException {
   /** sends_out only: every place the line sends to is this host */
   host?: string; note?: string; by?: string; ts?: string;
 }
+/** One of the team's own rules: what it checks, how, and what a match does
+ *  (refused, or the developer asked to allow it once) — never an allow. */
+export interface OwnRule {
+  id?: string; on: "command" | "path" | "host"; op: "contains" | "starts" | "matches";
+  pattern: string; action: "refuse" | "ask"; label?: string; off?: boolean; by?: string; ts?: string;
+}
 export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
   exceptions: CodingException[]; trusted_sources: string[];
+  own: OwnRule[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];

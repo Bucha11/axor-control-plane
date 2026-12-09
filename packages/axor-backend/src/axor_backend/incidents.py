@@ -68,6 +68,8 @@ def dangerous(step: dict[str, Any]) -> str | None:
 
 MUTED = "muted_incidents"
 _RULE = re.compile(r"rule '?([a-z_]+)'?")
+# the team's own rule, by the name the sidecar gives it (axor_wrap.agents.own_rules)
+_OWN_RULE = re.compile(r"your team's rule \"(.+?)\" \(rule 'own_rule'\)")
 
 
 def cause_of(reason: str) -> tuple[str, str]:
@@ -77,6 +79,8 @@ def cause_of(reason: str) -> tuple[str, str]:
     low = text.lower()
     if "skill_scripts" in low or "inside a script" in low:
         return "skill_scripts", "a skill's script"
+    if m := _OWN_RULE.search(text):
+        return f"own_rule:{m.group(1)}"[:120], f"your rule {m.group(1)}"
     if (m := _RULE.search(text)) and "skill" not in m.group(1):
         return m.group(1), f"rule {m.group(1)}"
     if "skill" in low and "turned off" in low:

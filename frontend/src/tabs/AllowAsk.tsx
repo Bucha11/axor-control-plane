@@ -194,7 +194,8 @@ export default function AllowAsk({ id }: { id: number }) {
           <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
           <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
             {a.rule_what ? a.rule_what.charAt(0).toUpperCase() + a.rule_what.slice(1) : a.rule}
-            {" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
+            {/* the team's own rule: its name is in rule_what (axor_wrap.agents.own_rules) */}
+            {a.rule !== "own_rule" && <>{" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span></>}
           </div>
           <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
             {cameFrom(a.sources)}
