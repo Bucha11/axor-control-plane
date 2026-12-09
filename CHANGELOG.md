@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Resume keeps the chat's earlier messages.** A resumed session (or a laptop daemon that restarted) sends its transcript's tail again as a reset, cut to what fits one frame; the phone replaced the whole chat with it, so a long session showed only its last few messages. Where the tail begins inside what the phone shows, what came before it now stays; a rewritten transcript still replaces it.
+
 ## 0.7.37 — 2026-12-08
 
 ### Changed
