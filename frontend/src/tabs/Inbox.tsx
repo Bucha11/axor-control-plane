@@ -25,8 +25,8 @@ import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { incidentWhat } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
-import { AGENT_LABEL, StatusBadge, sessionTitle } from "./Sessions";
-import { AgentAvatar, Dot, SectionHead } from "../components/Look";
+import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
+import { AgentAvatar, Dot, Pill, SectionHead } from "../components/Look";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
 
@@ -234,8 +234,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
 
       {finished.length > 0 && (
         <>
-          <div style={section}>Finished <Count n={finished.length} color={C.green} /></div>
-          <div className="flex flex-col" style={{ gap: 10 }} data-testid="inbox-finished">
+          <div style={group} data-testid="inbox-finished">
             {finished.map((w) => <FinishedRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
           </div>
         </>
@@ -425,19 +424,11 @@ function FinishedRow({ w }: { w: WaitingSession }) {
   return (
     <button data-testid={`inbox-finished-${s.id}`}
       onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
-      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer" }}>
-      <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-        <span style={{ color: C.green }}>✓</span>
-        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, overflow: "hidden",
-          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
-        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, flexShrink: 0 }}>{when(s.finished)}</span>
-      </div>
-      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5, fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
-        <span>{w.host}</span>
-        <span style={{ color: C.dim }}>·</span>
-        <span>{AGENT_LABEL[s.agent] ?? s.agent}</span>
-        <ProfileChip s={s} />
-      </div>
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
+      <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
+        meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
+          <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
+        right={<Pill tone="green">✓ done</Pill>} />
     </button>
   );
 }
