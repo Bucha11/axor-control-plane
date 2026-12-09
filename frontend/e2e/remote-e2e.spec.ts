@@ -463,6 +463,24 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\projects\\unity-flow-app" });
   });
 
+  test("Windows and WSL on one laptop share its name: the machine list says which is which", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    const wsl = "m-wsl";
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host, { ...host, machine_id: wsl }] } }));
+    const both = machines([{ path: "C:\\projects\\unity-flow-app", label: "unity-flow-app", skills: [] }]);
+    both.machines.push({ ...both.machines[0], machine_id: wsl, platform: "linux",
+      repos: [{ path: "/home/me/work/axor-api", label: "axor-api", skills: [] }] });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: both }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    const pick = page.getByTestId("new-session").locator("select").first();
+    await expect(pick.locator("option")).toHaveText(["KOMPUTER · Windows", "KOMPUTER · Linux"]);
+    await expect(page.getByTestId("new-session-folders")).toContainText("unity-flow-app");
+    await pick.selectOption(wsl);
+    await expect(page.getByTestId("new-session-folders")).toContainText("axor-api");
+    await expect(page.getByTestId("new-session-folders")).not.toContainText("unity-flow-app");
+  });
+
   test("a new folder by a plain name, made by the laptop; a name it cannot make is said and not sent", async ({ page }) => {
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([

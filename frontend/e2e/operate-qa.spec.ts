@@ -433,7 +433,7 @@ test.describe("layout at 390 and 1366 (QA-104, QA-106, QA-107)", () => {
     await goHash(page, "evidence");
     const card = page.getByTestId("evidence-list").locator(":scope > [data-kind]").first();
     await expect(card).toBeVisible();
-    const replay = card.getByRole("button", { name: /replay it|where it came from/ });
+    const replay = card.getByRole("button", { name: /What it did|Where it came from/ });
     const c = (await card.boundingBox())!;
     const b = (await replay.boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width - 8);

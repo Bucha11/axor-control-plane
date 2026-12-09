@@ -4,7 +4,7 @@
 // the workspace's new items whatever the session picked; the dangerous call was
 // another session's. Opened again from the menu, the page kept that session.
 import { expect, test } from "@playwright/test";
-import { BACKEND, goHash, uniqueNode } from "./helpers";
+import { BACKEND, goHash, openIncidentFilters, uniqueNode } from "./helpers";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -63,6 +63,9 @@ test("each chip counts what its list shows under the session picked; the menu op
     await picker.selectOption(quiet);
     await page.evaluate(() => { window.location.hash = "#/evidence"; });
     await expect(page).toHaveURL(/#\/evidence$/);
+    // opened from the menu, the filters are folded: nothing narrows the list
+    await expect(page.getByTestId("incident-filters-toggle")).toHaveText("Filters");
+    await openIncidentFilters(page);
     await expect(picker).toHaveValue("");
     await expect(page.getByTestId("incident-agent-clear")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

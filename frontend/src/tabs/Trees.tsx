@@ -15,6 +15,8 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { useApp } from "../store";
 import { C, MONO, btn, SANS } from "../theme";
+import { ChevronLeft } from "lucide-react";
+import { Pill, SectionHead, rowLine, type Tone } from "../components/Look";
 import Tooltip from "../components/Tooltip";
 import { CUT_NEEDS_REASON } from "../components/CutResult";
 import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
@@ -32,6 +34,7 @@ type StageState = "done" | "now" | "you" | "failed" | "next";
 const STAGE_WORDS: Record<StageState, string> = {
   done: "done", now: "working", you: "needs you", failed: "failed", next: "next",
 };
+const STAGE_PILL: Record<StageState, Tone> = { done: "green", now: "blue", you: "amber", failed: "red", next: "gray" };
 const STAGE_COLOR: Record<StageState, string> = {
   done: C.green, now: C.accent, you: C.amber, failed: C.red, next: C.dim,
 };
@@ -44,28 +47,6 @@ function stageState(t: TreeRun, stage: string[]): StageState {
   if (runs.some((r) => ["failed", "denied", "stopped"].includes(r.status))) return "failed";
   if (runs.length && runs.every((r) => ["done", "ok"].includes(r.status))) return "done";
   return "next";
-}
-
-/** The tree's stages in one line: which are done, which works now, which
- *  waits for you, what comes next. */
-function StageBar({ tree }: { tree: TreeRun }) {
-  if (tree.stages.length < 2) return null;
-  return (
-    <ol data-testid="tree-progress" aria-label="stages" style={{ display: "flex", gap: 6, listStyle: "none",
-      padding: 0, margin: "0 0 16px", flexWrap: "wrap" }}>
-      {tree.stages.map((stage, k) => {
-        const st = stageState(tree, stage);
-        return (
-          <li key={k} data-state={st} style={{ flex: "1 1 120px", minWidth: 0 }}>
-            <div style={{ height: 4, borderRadius: 4, background: st === "next" ? C.line : STAGE_COLOR[st], marginBottom: 6 }} />
-            <div style={{ fontFamily: SANS, fontSize: 13, color: st === "next" ? C.dim : C.text, fontWeight: 600,
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{stage.join(", ")}</div>
-            <div style={{ fontFamily: SANS, fontSize: 12, color: STAGE_COLOR[st] }}>{STAGE_WORDS[st]}</div>
-          </li>
-        );
-      })}
-    </ol>
-  );
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -128,16 +109,21 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
 
   return (
     <Shell>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
-        <span data-testid="tree-back" style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("govern")}>← agents</span>
-        {" · "}{t.tree_run}
+      <div className="flex items-center" style={{ marginBottom: 12, gap: 8 }}>
+        <button data-testid="tree-back" onClick={() => navigate("govern")}
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
+                   cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
+          <ChevronLeft size={20} color={C.mut} /> Agents
+        </button>
+        <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
       </div>
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
-        <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.25, margin: 0 }}>{t.task}</h1>
-        <span data-testid="tree-status" style={{ fontFamily: SANS, fontSize: 13.5,
-          color: needsYou ? C.amber : STATUS_COLOR[t.status] ?? C.dim }}>
+        <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.25, margin: 0, width: "100%" }}>{t.task}</h1>
+        <Pill testId="tree-status" tone={needsYou ? "amber" : t.status === "running" ? "green"
+          : ["failed", "denied", "stopped"].includes(t.status) ? "red" : "gray"}>
           ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
-        </span>
+        </Pill>
         {t.quiet && (
           <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
             nothing from it since {new Date(t.updated_ts).toLocaleTimeString()} — its process ended without a last word
@@ -186,18 +172,27 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
         </div>
       )}
 
-      <StageBar tree={t} />
-      <div className="flex gap-3" style={{ alignItems: "stretch", overflowX: "auto", marginBottom: 22 }}>
-        {t.stages.map((stage, k) => (
-          <div key={k} style={{ minWidth: 240, flex: 1 }}>
-            <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, color: C.dim, letterSpacing: "0.08em",
-              textTransform: "uppercase", marginBottom: 6 }}>
-              Stage {k + 1} · {STAGE_WORDS[stageState(t, stage)]}
-            </div>
-            {stage.map((name) => <NodeCard key={name} name={name} node={t.nodes[name]} tree={t} />)}
-          </div>
-        ))}
-      </div>
+      {/* the drawn stepper: each stage a number on a line, its agents' cards beside it */}
+      <ol data-testid="tree-progress" aria-label="stages" style={{ listStyle: "none", padding: 0, margin: "0 0 22px" }}>
+        {t.stages.map((stage, k) => {
+          const st = stageState(t, stage);
+          const last = k === t.stages.length - 1;
+          return (
+            <li key={k} data-state={st} className="flex" style={{ gap: 12 }}>
+              <div className="flex flex-col items-center" style={{ flex: "none", width: 30 }}>
+                <span aria-label={`stage ${k + 1} · ${STAGE_WORDS[st]}`} style={{ width: 30, height: 30, borderRadius: "50%",
+                  display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13,
+                  fontWeight: 600, color: st === "next" ? C.mut : C.text, background: C.bg,
+                  border: `2px solid ${st === "next" ? "#343A47" : STAGE_COLOR[st]}` }}>{k + 1}</span>
+                {!last && <span aria-hidden="true" style={{ flex: 1, width: 2, background: "#262B36", marginTop: 4, minHeight: 12 }} />}
+              </div>
+              <div style={{ flex: 1, minWidth: 0, paddingBottom: last ? 0 : 12 }}>
+                {stage.map((name) => <NodeCard key={name} name={name} node={t.nodes[name]} tree={t} state={st} />)}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
 
       <ContextItems tree={t} pending={pending} canCut={canCut} lit={lit}
         onCut={async (ref) => {
@@ -296,19 +291,24 @@ function ExampleIntro({ tree, onLight }: { tree: TreeRun; onLight: (ref: string)
   );
 }
 
-function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: TreeRun }) {
+function NodeCard({ name, node, tree, state }: { name: string; node?: TreeNode; tree: TreeRun; state: StageState }) {
   if (!node) return null;
   return (
     <div data-testid={`tree-node-${name}`} style={{
-      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 10, marginBottom: 8,
-      fontFamily: SANS, fontSize: 13,
+      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 14px", marginBottom: 8,
+      fontFamily: SANS, fontSize: 13.5,
     }}>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ color: C.text, fontWeight: 600 }}>{name}</span>
-        <span style={{ color: C.steel }}>{node.agent}{node.model ? `/${node.model}` : ""}</span>
-        {node.count > 1 && <span style={{ color: C.mut }}>×{node.count}</span>}
-        {node.access === "read" && <span style={{ color: C.amber }}>read-only</span>}
-        <span style={{ color: C.dim }}>→ {OUT_LABEL[node.out] ?? node.out}</span>
+      <div className="flex items-center gap-2">
+        <span style={{ color: C.text, fontWeight: 600, fontSize: 15, flex: 1, minWidth: 0 }} className="cap-first">{name}</span>
+        <Pill tone={STAGE_PILL[state]} style={state === "next" || state === "done" ? { fontWeight: state === "done" ? 600 : 400 } : undefined}>
+          {state === "next" ? "waits" : STAGE_WORDS[state]}
+        </Pill>
+      </div>
+      <div style={{ color: C.mut, marginTop: 2, overflowWrap: "anywhere" }}>
+        {node.agent}{node.model ? `/${node.model}` : ""}
+        {node.count > 1 && <> ×{node.count}</>}
+        {node.access === "read" && <span style={{ color: C.amber }}> · read-only</span>}
+        <span style={{ color: C.dim }}> · {OUT_LABEL[node.out] ?? node.out}</span>
       </div>
       {node.told && (
         <div data-testid={`tree-node-told-${name}`} style={{ marginTop: 6, color: C.mut, overflowWrap: "anywhere",
@@ -316,8 +316,8 @@ function NodeCard({ name, node, tree }: { name: string; node?: TreeNode; tree: T
           <span style={{ color: C.amber }}>your changes to the plan:</span> {node.told}
         </div>
       )}
-      <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 3 }}>
-        {node.runs.length === 0 && <span style={{ color: C.dim }}>waiting</span>}
+      <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 4 }}>
+        {node.runs.length === 0 && null}
         {node.runs.map((r) => {
           const flow = tree.flow[`${name}#${r.index}`];
           return (
@@ -490,47 +490,41 @@ function ContextItems({ tree, pending, canCut, onCut, lit }: {
   if (items.length === 0) return null;
   return (
     <div>
-      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 2 }}>
-        WHAT EACH STAGE PASSED ON
-      </div>
-      <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 8 }}>
+      <SectionHead style={{ margin: "6px 0 4px" }}>What each stage passed on</SectionHead>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, margin: "0 4px 10px" }}>
         the next stage reads these · a finding is verified when its agent actually opened the file it cites
         {canCut ? " · cut an item to keep it from every stage after" : ""}
       </div>
-      <table data-testid="tree-items" style={{ width: "100%", borderCollapse: "collapse", fontFamily: SANS, fontSize: 13 }}>
-        <tbody>
-          {items.map((i: TreeItem) => (
-            <tr key={i.ref} data-testid={`tree-item-${i.ref}`} style={{ borderBottom: `1px solid ${C.line}`,
-              opacity: i.excised ? 0.5 : 1, background: lit === i.ref ? "rgba(127,168,204,0.10)" : "transparent",
-              transition: "background 0.3s" }}>
-              <td style={{ padding: "5px 6px", color: C.steel, whiteSpace: "nowrap" }}>{i.ref}</td>
-              <td style={{ padding: "5px 6px", whiteSpace: "nowrap" }}>
-                {i.excised ? <span style={{ color: C.dim }}>cut</span>
-                  : i.untrusted ? <span style={{ color: C.amber }}>withheld · untrusted</span>
-                    : i.kind === "finding" ? (i.verified
-                      ? <span style={{ color: C.green }}>verified</span>
-                      : <span style={{ color: C.amber }}>unverified</span>)
-                      : <span style={{ color: C.dim }}>{i.kind}</span>}
-              </td>
-              <td style={{ padding: "5px 6px", color: C.text, textDecoration: i.excised ? "line-through" : "none",
-                           overflowWrap: "anywhere" }}>
-                {/* the status column says verified; the tag repeated in the text read
-                    oddly beside "untrusted" */}
-                {i.headline.split("\n")[0].replace(/^\[verified\]\s*/i, "")}
-              </td>
-              <td style={{ padding: "5px 6px", textAlign: "right", whiteSpace: "nowrap" }}>
-                {!i.excised && pending.has(i.ref) && <span style={{ color: C.amber }}>cut sent</span>}
+      <div data-testid="tree-items" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" }}>
+        {items.map((i: TreeItem, k: number) => (
+          <div key={i.ref} data-testid={`tree-item-${i.ref}`} style={{ borderTop: k ? rowLine : "none", padding: "12px 14px",
+            opacity: i.excised ? 0.5 : 1, background: lit === i.ref ? "rgba(124,156,255,0.10)" : "transparent",
+            transition: "background 0.3s", fontFamily: SANS }}>
+            <div className="flex items-center" style={{ gap: 8 }}>
+              <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.steel }}>{i.ref}</span>
+              {i.excised ? <Pill tone="gray">cut</Pill>
+                : i.untrusted ? <Pill tone="amber">withheld · untrusted</Pill>
+                  : i.kind === "finding" ? (i.verified ? <Pill tone="green">verified</Pill> : <Pill tone="amber">unverified</Pill>)
+                    : <Pill tone="gray" style={{ fontWeight: 400 }}>{i.kind}</Pill>}
+              <span style={{ marginLeft: "auto" }}>
+                {!i.excised && pending.has(i.ref) && <span style={{ color: C.amber, fontSize: 13 }}>cut sent</span>}
                 {!i.excised && !pending.has(i.ref) && canCut && (
                   <button onClick={() => onCut(i.ref)} title="remove this item before the next stage reads it"
-                    style={btn({ color: C.dim, fontSize: 12, padding: "2px 8px" })}>
+                    style={btn({ color: C.mut, fontSize: 13, padding: "4px 10px" })}>
                     cut
                   </button>
                 )}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </span>
+            </div>
+            <div style={{ fontSize: 14, color: C.text, marginTop: 6, textDecoration: i.excised ? "line-through" : "none",
+                          overflowWrap: "anywhere", whiteSpace: "pre-wrap" }}>
+              {/* the status pill says verified; the tag repeated in the text read
+                  oddly beside "untrusted" */}
+              {i.headline.split("\n")[0].replace(/^\[verified\]\s*/i, "")}
+            </div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

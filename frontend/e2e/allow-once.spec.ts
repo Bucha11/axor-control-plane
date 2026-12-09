@@ -68,7 +68,7 @@ test.describe("allow once, from the phone", () => {
     await page.goto(await pushUrl(page, id));
     const card = page.getByTestId("allow-ask");
     await expect(card.getByTestId("ask-command")).toHaveText(CMD);
-    await expect(card.getByTestId("ask-rule")).toContainText("downloads code and runs it");
+    await expect(card.getByTestId("ask-rule")).toContainText("Downloads code and runs it");
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
     await expect(card.getByTestId("ask-sign-note")).toContainText("signed with this browser's operator key");
     for (const b of ["ask-allow", "ask-refuse", "ask-pause", "ask-tell"]) await expect(card.getByTestId(b)).toBeVisible();
@@ -138,7 +138,7 @@ test.describe("allow once, from the phone", () => {
     const id = await ask(request, uniqueNode("codex-card"));
     await phone(page, false);
     const row = page.getByTestId(`inbox-ask-${id}`);
-    await expect(row.getByTestId("inbox-ask-rule")).toHaveText("it downloads code and runs it");
+    await expect(row.getByTestId("inbox-ask-rule")).toHaveText("Downloads code and runs it");
     // a laptop's ask names no runner
     await expect(row.getByTestId("inbox-ask-runner")).toHaveCount(0);
 
@@ -153,7 +153,7 @@ test.describe("allow once, from the phone", () => {
     });
     await page.reload();
     const card = page.getByTestId(`inbox-ask-${runnerAsk.id}`);
-    await expect(card.getByTestId("inbox-ask-rule")).toHaveText("it prints a secret");
+    await expect(card.getByTestId("inbox-ask-rule")).toHaveText("Prints a secret");
     await expect(card.getByTestId("inbox-ask-runner")).toHaveText("build-box · job for bob@acme.com");
     // it fits a phone: nothing wider than the screen, the card inside it
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -171,7 +171,7 @@ test.describe("allow once, from the phone", () => {
     await phone(page, true);
     await page.goto(await pushUrl(page, id));
     const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-rule")).toContainText("it is built from text that came from outside");
+    await expect(card.getByTestId("ask-rule")).toContainText("Is built from text that came from outside");
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
     await card.getByTestId("ask-allow").click();
     await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
