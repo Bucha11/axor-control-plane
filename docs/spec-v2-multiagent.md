@@ -11,9 +11,10 @@ The single-agent system is **built and running**. This document specifies the mu
 4. Multi-Agent Runtime Model
 5. Federation Vault
 6. Protocol Delta (control-plane protocol → v0.2)
+7. Multi-Operator Federation (org, seats, production)
 
 ## v2 in one breath
-A federation is a keyset boundary. Inside it, labels are data and travel with values; across it, foreign labels are claims and are re-derived (Ch.1). Governance delta stops being one number — local integrity, boundary containment, systemic outcome are three measurements, and only event-grounded ones (containment) may be headlined (Ch.2). The EvidenceCase gains a causal_subgraph but stays one-case-per-discrepancy, and a size-1 subgraph is exactly the v0.13 object (Ch.3). At runtime there is no shared governance state: labels ride in message envelopes, gates run locally on both ends of every edge, spawn narrows, death is a fact — and silence is not death: attempts are fenced, effect authority across hosts is leased, and a stop is claimed only as far as nodes report it (Ch.4). A federation has two kinds of secret under opposite rules — tool creds dispensed, operator keys signed-not-surrendered, one wall between (Ch.5). The wire adds JCS-canonicalized signatures and a `context_excision` one-shot (Ch.6).
+A federation is a keyset boundary. Inside it, labels are data and travel with values; across it, foreign labels are claims and are re-derived (Ch.1). Governance delta stops being one number — local integrity, boundary containment, systemic outcome are three measurements, and only event-grounded ones (containment) may be headlined (Ch.2). The EvidenceCase gains a causal_subgraph but stays one-case-per-discrepancy, and a size-1 subgraph is exactly the v0.13 object (Ch.3). At runtime there is no shared governance state: labels ride in message envelopes, gates run locally on both ends of every edge, spawn narrows, death is a fact — and silence is not death: attempts are fenced, effect authority across hosts is leased, and a stop is claimed only as far as nodes report it (Ch.4). A federation has two kinds of secret under opposite rules — tool creds dispensed, operator keys signed-not-surrendered, one wall between (Ch.5). The wire adds JCS-canonicalized signatures and a `context_excision` one-shot (Ch.6). An organization is not a federation but the authority above many — developers' seats and production teams — that certifies, sets ceilings and narrows, and never widens, injects or grants label authority; seat-to-seat work is inter-federation (Ch.7).
 
 ## Invariants inherited from v0.13 (unchanged, load-bearing)
 - EvidenceCase is the primary artifact; quiet-until-wrong.
@@ -472,9 +473,109 @@ Not implemented in v0.2; shapes reserved so nothing here has to move when inter-
 
 | Item | Decision |
 |---|---|
-| Multi-operator keyset format | **Blocked on team features** — intentionally parked, not open. Single-operator keyset (list of one) ships; format extension lands with the attestation policy hook (spec decision #8). |
+| Multi-operator keyset format | ~~Blocked on team features~~ **Unparked by Ch.7** now that seats, SSO/SCIM roles and the audit trail ship: a pinned org root plus per-federation certificates (Ch.7 §2). Single-operator deployments keep the list-of-one keyset unchanged. |
 | Heartbeat T=10s, stale=3T | **Verify-by-experiment**: criterion — first live adapter run; stale false-positive rate < 1/day per node on a healthy link, else raise T. |
 | Demo composition | **Single-graph demo confirmed; split-screen governed/ungoverned demoted to the landing's second screen.** Single-agent split demoted; two-tree containment is the hero for trees. This is how the running §7 comparison is presented at tree scale. |
+
+
+---
+
+# Chapter 7 — Multi-Operator Federation (org, seats, production)
+
+*Status: specified, not implemented.* Unparks v2-17.
+
+Chapters 1–6 assume one operator: one keyset, one config, one person or team whose signature moves a node. The product no longer looks like that. An organization runs **coding agents on its developers' machines** (seats: Claude Code / Codex through `axor-wrap`, swarms and subagents per developer) and **production agents** (governed nodes under a platform team). It wants one place to set policy over all of them, see what they did, and stop them — and it wants developers' swarms to hand each other work.
+
+The tempting design is one federation for the whole org, keys of the org admin on every machine. Ch.1 already rules it out: label authority means *we govern that node's runtime*, and an org does not govern the runtime integrity of a developer's laptop. One compromised laptop holding the org keyset could mint carried labels that every other node trusts — the transitive compromise v2-2 exists to prevent. This chapter is the alternative: **the org is not a federation; it is the authority above federations.**
+
+## 0. What the org gets, and what it never gets
+
+| The org can | The org cannot |
+|---|---|
+| set ceilings every node's local config is intersected with (capabilities, budgets, models, tools, hosts) | widen any node beyond its own local config |
+| narrow any node or set of nodes at any time: stop, pause, budget down, revoke a capability | inject into, excise from, or spawn work on a node it does not operate |
+| see topology, governance events, budgets and EvidenceCases across the org | read prompts, tool bodies or context by default (§5) |
+| certify which federation belongs to which seat or team, and revoke that | grant label authority across federations — certification is identity, not authority |
+| require attestation (kernel + config hash) before a federation's peers get any discount | make a foreign federation's labels carry intact |
+
+The asymmetry is the whole chapter: **everything the org can do narrows; everything that widens stays with the operator who runs the node.** An org console that can make every developer's agent *do* something is a fleet-wide command-and-control channel; one that can only make them do *less* is a governance plane.
+
+## 1. Three levels
+
+```
+org root (org CA key, custodied — Ch.5 §2: signs, never surrenders)
+ ├─ seat federations   — one per developer machine by default; the developer is its operator
+ │     └─ swarm nodes (coding agents, subagents, remote_spawn children on the same seat)
+ └─ production federations — one per platform team / environment; that team is its operator
+       └─ governed nodes
+```
+
+- **A federation keeps exactly its Ch.1 meaning**: one keyset, one operator, labels carried intact inside. A seat federation's operator is the developer; a production federation's is the team that deploys it.
+- **Seat federation = one machine by default.** A developer who runs one swarm across their laptop and their own cloud VM may join those machines into one federation (enrollment of each machine signed by the developer *and* certified by the org, §2). Joining is explicit because it is a trust decision: after it, a compromise of either machine is a compromise of both machines' labels.
+- **The org root is not a federation member** and runs no nodes. It certifies, sets ceilings and signs narrowing commands.
+
+## 2. Keys and enrollment
+
+- **The only key pinned at install is the org root's public key** (installer, MDM profile or `axor-wrap` setup). This keeps protocol §6's rule — pubkeys are never *trusted because they arrived* over a channel — with a chain: certificates may arrive over any channel because each is verified against the pinned root.
+- **Federation certificate**: `{federation_pubkey, kind: seat|production, operator: <SSO subject or team id>, machines: [...], role, not_after}`, signed by the org root. Short-lived (default 30 days), renewed while the seat is active in SCIM.
+- **Operator keys stay per federation** (protocol §6): a developer's own key moves their own seat's nodes; a platform team's keys move theirs. The org admin key is a *separate* key, certified by the root with role `org_admin`, and accepted by a node only for the narrowing command set (§4).
+- **Revocation** is a root-signed list with a freshness bound. A node that cannot obtain a list fresher than the bound treats every *other* federation as uncertified (L0, Ch.1 §2) — it fails closed for trust between federations and keeps running under its local config. Losing the org never stops a developer's own agents; it stops them trusting other developers' agents.
+- **Offboarding** (SCIM deprovision) revokes the seat's certificate. Peers drop it to L0 at the next list; its own nodes keep their local config, and the org's narrowing commands still apply to them until the developer's machine stops running `axor-wrap` — the org cannot reach a machine that has left, and the spec does not pretend otherwise.
+
+## 3. Policy: ceilings, intersected locally
+
+- **Org policy is a signed document** (root or `org_admin`), scoped by selector: all seats, a team's seats, a production federation, a node glob. It states ceilings: capability table, budget caps, allowed models and tools, `remote_spawn` host selectors, effect-lease requirement for cross-host edges (Ch.4 §4c), required attestation.
+- **Effective posture = local config ∩ every applicable org policy.** Computed by the adapter, the same way it enforces `budget_cap` as decrease-only (protocol §3). A policy that would widen a node relative to its local config is a no-op on that key, reported `rejected_widening`. A compromised backend serving a forged or stale policy can at most fail to narrow — it cannot widen, because the ceiling only ever subtracts and it is verified against the pinned root.
+- **Widening is the operator's alone, within the ceiling.** A developer can grant their swarm a tool if their local config does and the org ceiling permits it. Neither side can widen alone: the org cannot make a developer's agent use a tool their config omits; the developer cannot exceed the org ceiling.
+
+## 4. Org commands — narrowing only, quorum above a threshold
+
+- **The org command set is closed**: `stop`, `pause`, `budget_cap` (down), `revoke_capability`, `policy` (§3), `fence` on an assignment (Ch.4 §4a). Not in it: `pending_injection`, `pending_excision`, spawn, resume, budget up, `breaker_reset`. A node rejects any other command signed only by an org key (`sig_role_insufficient`).
+- **Blast-radius quorum.** A narrowing command whose selector reaches more than one federation, or more than a configured node count (default 10), needs signatures from two distinct `org_admin` keys. A single leaked admin key can stop one developer's swarm, not the company's. Thresholds are org policy, signed by the root; lowering the quorum below 2 is itself a quorum command.
+- **Transparency to the operator.** Every org command applied to a seat is shown to that seat's developer (the `axor-wrap` host surface and the Sessions tab) with the signers and the reason. Governance a developer cannot see is surveillance, and it also hides a compromised admin key.
+- **Cross-federation cascade is fan-out, not propagation.** Ch.4 §6's cascade runs down spawn edges inside one federation. An org-wide stop is delivered to each federation root separately; each cascades within itself. Stop status aggregates per Ch.4 §4b: any unreachable federation makes the org-level status `unknown`, listed by seat.
+
+## 5. Visibility
+
+- **The org sees governance, not content, by default.** Topology, gate verdicts, budgets, stop phases, EvidenceCases (whose evidence already excludes raw bodies) and the audit trail. Prompts, tool inputs and context stay with the seat.
+- **Content access is a policy, audited per read.** An org that needs it (incident response, regulated work) turns it on per selector; each read is an audit event the seat's developer can see.
+- **Precondition: end-to-end encryption on remote sessions.** The remote-sessions prototype (`docs/remote-sessions-protocol-v0.1.md`) relays content through the plane in clear. Multi-operator content flows must not ship on that path; they wait for its E2E phase (1.2).
+
+## 6. Between seats: inter-federation, with an org-certified level
+
+Developer A's swarm asking developer B's swarm for work, or reading what it found, crosses a federation boundary. Ch.1 §2 applies unchanged, with one addition to the ladder:
+
+- **`org_peer`**: a peer whose federation certificate chains to our pinned root and is not revoked. It is at least L1 (identity verified, so reputation accrues to a stable seat). With `governance_attested` (kernel + config hash) and an org policy that names the discount, it can reach the L2 discount band. **Never label authority** (v2-2): a certified colleague's agent can still be prompt-injected.
+- **Work goes to the target, never into it.** A seat's `remote_spawn` selector covers only its own federation's machines. Asking another seat for work is a message to that seat's coordinator, which admits it under *its* operator's config and the org ceiling, and may refuse. Nobody places a process on someone else's machine.
+- **Shared org memory and skills are an inter-federation source.** Anything a seat writes to a store other seats read is stored with its origin federation and labels; reading it re-derives taint per the reader's ladder for that origin. A shared store must not be a laundering path — writing a tainted finding and reading it back from "the org" must not make it clean. Skills (executable instructions) from another federation are critical-sink inputs: discounts never apply (v2-3).
+- **The EvidenceCase crosses seats like any inter case** (Ch.3 §5): the foreign seat is one opaque node to the reader, and the org — which sees both seats' governance events — can open the joined view. Who-lied-first across two developers is visible to the org, not to either developer about the other.
+
+## 7. Production federations
+
+The same model, different operators: a platform team runs production federations; the org sets ceilings over them; seats and production federations are peers to each other at `org_peer` at most. A coding agent's output reaching production (a merged change, a config push) is an inter-federation edge from a seat to production — the production side's gates judge it, not the seat's. This is where coding-agent governance and production governance meet in one product: the same evidence follows a fabricated "tests passed" from a seat into the deploy it unlocked.
+
+## 8. Failure modes
+
+| Failure | Effect | Because |
+|---|---|---|
+| Org root key compromised | attacker can certify rogue federations (they get `org_peer`, never label authority) and sign narrowing commands; cannot widen any node, inject, or read content | §0 asymmetry, §3 local intersection; root custody is Ch.5's signing custody |
+| One `org_admin` key leaked | can narrow one federation, or ≤ threshold nodes; every use is visible to the affected developer | §4 quorum, transparency |
+| Developer laptop compromised | that seat's labels are untrustworthy; other seats see it as `org_peer` at most, so its claims are tainted on arrival | §1 federation per machine, §6 |
+| Malicious developer posts poisoned findings to shared memory | readers re-derive taint by origin; skills from it never get a discount | §6 shared stores |
+| Plane compromised | can withhold or delay commands and policies; cannot forge either, cannot widen, cannot read content once E2E ships | protocol §6, §3 here, §5 |
+| Org unreachable | developers' agents run under local config; trust between federations falls to L0 after the revocation-list bound | §2 freshness |
+| Offboarded developer's machine keeps running | peers drop it to L0; the org can narrow it only while `axor-wrap` still reaches the plane | §2 offboarding, stated as a limit |
+
+## 9. Decisions & open
+
+- **The org is the authority above federations, not a federation** — certifies, sets ceilings, narrows; never grants label authority, never widens, never injects.
+- **Federation per seat machine by default**; joining machines is an explicit, doubly-signed trust decision.
+- **One pinned key (org root), everything else chained**; revocation fails closed for cross-federation trust only.
+- **Org commands are a closed narrowing set with a quorum above a blast-radius threshold**, visible to the affected developer.
+- Open [verify-by-design]: revocation-list freshness bound (lean: 24 h) against SCIM deprovision latency and offline laptops.
+- Open [verify-by-design]: quorum threshold defaults (lean: > 1 federation or > 10 nodes) — measure how often a real org issues fleet-wide stops before fixing them.
+- Open [verify-by-design]: the shared-memory store — per-entry origin + labels, re-derived on read; confirm no path (export/import, summarization by an agent) strips origin. An agent summarizing tainted entries produces a value derived from them, so the kernel's ordinary propagation already covers it; a *human* copying text does not, and is out of scope.
+- Open [dependency]: remote-sessions E2E (phase 1.2) before any content-visibility policy ships.
 
 
 ---
@@ -501,13 +602,18 @@ Resolved during v2 drafting. Chapter references use the v2 numbering above.
 | v2-14 | Two secrets, one wall (Ch.5) | Tool creds: federation-scoped, dispensed, fail-closed, per-node scope. Operator keys: custodied, signed-not-surrendered, pubkeys pinned in config. Separate backends — never one store. |
 | v2-15 | Canonicalization (Ch.6) | JCS (RFC 8785); test-vector file gates any signing implementation in CI. |
 | v2-16 | Excision command (Ch.6) | `context_excision` one-shot: LWW-pending, at-most-once by id, provenance-guarded (atomic), not test-bench-gated, marks runs `intervened`. |
-| v2-17 | Multi-operator keyset (Ch.6) | Parked, blocked on team features. |
+| v2-17 | Multi-operator keyset (Ch.6) | ~~Parked, blocked on team features.~~ Unparked: resolved by Ch.7 §2 (pinned org root, per-federation certificates). |
 | v2-18 | Demo composition (Ch.6) | Two-tree containment is the multi-agent hero; single-agent split demoted. Reflects how the shipped §7 comparison is presented for trees. |
 | v2-19 | Attempts and fencing (Ch.4 §4a) | Spawn edges carry `{task_id, attempt, epoch}`. Fencing is a parent-side trace fact; a fenced attempt's result is admitted as `orphan`-tainted evidence and never settles the task; a new attempt needs the previous one settled or fenced. Fencing is not stopping. |
 | v2-20 | Endings and stop claims (Ch.4 §4b) | settled / ended / destroyed are separate facts with separate evidence. Stop phases `requested → applied → drained → exited`; subtree status is the minimum over members, `unknown` if any is stale. Silence never proves exit. |
 | v2-21 | Effect lease (Ch.4 §4c) | Effect authority on a lease-bound node expires without renewal; durations on monotonic clocks, no wall-clock sync; leases narrow down the tree. Default on for `remote_spawn` edges, off on one host (running behavior unchanged). |
 | v2-22 | Recovery and breaker (Ch.4 §4d) | Automatic fencing of a silent attempt only after its lease has provably expired; otherwise a signed operator command. Per-task breaker at 3 consecutive result-less attempts, in the trace, reset only by a signed operator fact. Reported failure settles as failed and does not trip the breaker. |
 | v2-23 | Remote placement (Ch.4 §3) | `remote_spawn(host_selector)` is a capability, non-delegable by default; workers ask their parent to place work elsewhere. |
+| v2-24 | Org is not a federation (Ch.7 §0–§1) | The org certifies, sets ceilings and narrows; it never widens, injects, spawns on a node it does not operate, or grants label authority. Seats (one federation per developer machine by default) and production teams are the federations. |
+| v2-25 | Keys (Ch.7 §2) | Only the org root pubkey is pinned; federation certificates chain to it, short-lived, revocable; stale revocation list → other federations fall to L0, own nodes keep running. |
+| v2-26 | Policy (Ch.7 §3) | Effective posture = local config ∩ org ceilings, computed in the adapter; widening relative to local config is a reported no-op. |
+| v2-27 | Org commands (Ch.7 §4) | Closed narrowing set; two `org_admin` signatures above a blast-radius threshold; every applied org command shown to the affected developer; org-wide stop is fan-out to federation roots. |
+| v2-28 | Between seats (Ch.7 §6) | `org_peer` = certified identity (≥ L1, up to the L2 band with attestation and policy), never label authority; work is requested from the target seat, never placed on it; shared memory re-derives taint by origin; skills from another federation get no discount. |
 
 ## Open — verify by experiment or design
 - Containment denominator on fan-out (Ch.2): reach = union of edges ungoverned taint touched. [design]
@@ -516,6 +622,9 @@ Resolved during v2 drafting. Chapter references use the v2 numbering above.
 - N outbound plane connections for 100+ node trees (Ch.4): optional per-host telemetry aggregator, command path stays per-node. [experiment]
 - Lease `ttl` / `grace` on cross-host edges (Ch.4 §4c): spurious expiry < 1/day per node on a healthy link; grace bounded by the slowest wired effect tool. [experiment]
 - `drained` and `destroyed` claimability per adapter framework (Ch.4 §4b): where in-flight calls or process exit cannot be observed, the phase is not shown. [design]
+- Revocation-list freshness bound and org-command quorum thresholds (Ch.7 §2, §4). [design]
+- Shared org memory: no path strips origin labels (Ch.7 §6). [design]
+- Remote-sessions E2E before any org content-visibility policy (Ch.7 §5). [dependency]
 - Signing-custody latency on command path (Ch.5): confirm off the enforcement path entirely. [design]
 - HSM vs software-KMS custody backend at self-hosted tier (Ch.5): pluggable, posture per deployment. [decision-pending]
 - ~~Kùzu single-writer~~ (closed: the stored graph was removed — value refs repeat across runs); TS typegen, heartbeat cadence: carried from architecture v0.1. [experiment]
@@ -531,3 +640,4 @@ The single-agent runtime is in production; the multi-agent layer is new code on 
 4. **Inter-federation** (Ch.1) — peer keysets, trust levels, attestation. Greenfield; touches no running path until an inter edge exists.
 5. **Federation vault** (Ch.5) — federation-scoped tool creds + walled signing custody.
 6. **Protocol v0.2** (Ch.6) — JCS + context_excision, additive to the running wire.
+7. **Multi-operator federation** (Ch.7) — after inter-federation (step 4), which it extends with `org_peer`. Order inside: org root + certificates + revocation (§2) → policy intersection (§3) → closed org command set with quorum and operator transparency (§4) → shared-memory origin labels (§6). Content visibility (§5) waits for remote-sessions E2E. A single-operator deployment has no org root and behaves exactly as before.
