@@ -1268,6 +1268,8 @@ export interface RemoteSession {
   topic?: string;
   started?: string;
   updated: string;
+  /** when it last finished a task (a turn of work that ended), "" or absent: never */
+  finished?: string;
   /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
   prompt?: string;
 }

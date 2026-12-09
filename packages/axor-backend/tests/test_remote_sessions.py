@@ -229,12 +229,14 @@ async def test_a_sessions_topic_and_start_pass_through_bounded(
     me, key = await _developer(client, priv, "ada")
     await _machine(client, key)
     assert (await _up(client, key, [{"type": "sessions", "sessions": [
-        {**SESSION, "topic": "WSS-5372 " + "x" * 500, "started": "2026-12-04T09:00:00Z"}]}])
+        {**SESSION, "topic": "WSS-5372 " + "x" * 500, "started": "2026-12-04T09:00:00Z",
+         "finished": "2026-12-04T09:30:00Z"}]}])
             ).status_code == 200
     (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
     (s,) = host["sessions"]
     assert s["topic"].startswith("WSS-5372 ") and len(s["topic"]) <= 120
     assert s["started"] == "2026-12-04T09:00:00Z"
+    assert s["finished"] == "2026-12-04T09:30:00Z"
 
 
 async def test_a_machine_that_only_heartbeats_shows_as_offline(

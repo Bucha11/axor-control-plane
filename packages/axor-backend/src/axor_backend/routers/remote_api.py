@@ -199,6 +199,8 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "topic": _str(raw.get("topic"), 120),
         "started": _str(raw.get("started"), 40),
         "updated": _str(raw.get("updated"), 40),
+        # when it last finished a task (a turn of work that ended), "" never
+        "finished": _str(raw.get("finished"), 40),
     }
 
 

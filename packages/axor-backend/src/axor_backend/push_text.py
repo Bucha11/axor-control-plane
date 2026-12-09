@@ -171,7 +171,8 @@ def alert(trigger: str, node_id: str, payload: dict[str, Any],
 
 # ── a person's own: their sessions, their requests, their machines ───────────
 SESSION_WORDS = {"session_waiting": "a session waits for you",
-                 "session_permission": "a session asks for permission"}
+                 "session_permission": "a session asks for permission",
+                 "session_done": "a session finished its task"}
 
 
 def session_notice(kind: str, host: str, machine_id: str) -> dict[str, Any]:
