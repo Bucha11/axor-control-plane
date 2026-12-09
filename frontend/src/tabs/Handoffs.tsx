@@ -6,17 +6,28 @@
 // the handoff's chain on the audit trail.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { AgentAvatar, Pill, SectionHead } from "../components/Look";
 import { api } from "../api";
 import type { Handoff, HandoffDetail, HandoffMessage, HandoffStatus } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useNodeNames } from "../useNodeName";
 
 const card: React.CSSProperties = {
-  background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px",
+  background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
 };
+const codeBox: React.CSSProperties = {
+  fontFamily: MONO, fontSize: 13, background: C.bg, border: "1px solid #232733", borderRadius: 10,
+  padding: "10px 12px", marginTop: 6, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+};
+const ago = (ts: string | null | undefined): string => {
+  if (!ts) return "";
+  const m = Math.round((Date.now() - Date.parse(ts)) / 60_000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(ts).toLocaleDateString();
+};
+const familyOf = (id: string) => /codex/i.test(id) ? "codex" : /qwen/i.test(id) ? "qwen-code" : "claude-code";
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", margin: "20px 0 8px",
 };
@@ -138,60 +149,82 @@ function One({ id }: { id: string }) {
   const redacted = Object.entries(h.redacted).map(([k, n]) => `${n} ${k}`).join(", ");
   return (
     <div data-testid="handoff" style={{ maxWidth: 760, margin: "0 auto" }}>
-      <button onClick={() => navigate("handoffs")} style={{ ...btn({ color: C.mut }), marginBottom: 12 }}>← handoffs</button>
-      <h1 style={{ fontSize: 19, fontWeight: 650, margin: 0, overflowWrap: "anywhere" }}>{h.title || h.id}</h1>
-      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4 }}>
-        from <b style={{ color: C.text }}>{name(h.from_node)}</b> · {short(h.ts)}
-        {Math.max(h.seen ?? 1, h.bundle.count) > 1 && <> · <span style={{ color: C.amber }}>{Math.max(h.seen ?? 1, h.bundle.count)}×</span>
-          <span> · last {short(h.last_seen_ts ?? h.ts)}</span></>}
+      <div className="flex items-center" style={{ marginBottom: 14 }}>
+        <button onClick={() => navigate("handoffs")} aria-label="back to the handoffs"
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
+                   cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
+          <ChevronLeft size={20} color={C.mut} /> Handoffs
+        </button>
+        <span style={{ marginLeft: "auto" }}><Pill tone="gray">from production</Pill></span>
+      </div>
+      <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: "-0.01em", margin: 0, overflowWrap: "anywhere" }}>{h.title || h.id}</h1>
+      <div style={{ fontFamily: SANS, fontSize: 15, color: C.mut, marginTop: 4 }}>
+        {name(h.from_node)}
+        {Math.max(h.seen ?? 1, h.bundle.count) > 1
+          ? <> · seen <span style={{ color: C.amber }}>{Math.max(h.seen ?? 1, h.bundle.count)}×</span> · last {ago(h.last_seen_ts ?? h.ts)}</>
+          : <> · {ago(h.ts)}</>}
       </div>
       {h.result.recurred && (
-        <div data-testid="handoff-recurred" style={{ ...card, marginTop: 10, borderLeft: `3px solid ${C.red}`, fontSize: 14 }}>
+        <div data-testid="handoff-recurred" style={{ ...card, marginTop: 12, borderColor: "rgba(242,112,106,.45)", fontSize: 14 }}>
           the same failure came back {short(h.result.recurred.ts)}, after the fix was {h.result.recurred.was} — reopened
-          {h.result.recurred.error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>{h.result.recurred.error}</div>}
+          {h.result.recurred.error && <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>{h.result.recurred.error}</div>}
         </div>
       )}
       <Timeline status={h.status} />
 
       <Decide h={h} act={act} />
 
-      <div style={label}>WHAT PRODUCTION SAW</div>
-      <div style={{ ...card, fontFamily: SANS, fontSize: 13, lineHeight: 1.55, overflowWrap: "anywhere" }}
+      {/* what production saw, personal data already out */}
+      <div style={{ ...card, marginTop: 14, fontFamily: SANS, fontSize: 14, lineHeight: 1.55, overflowWrap: "anywhere" }}
         data-testid="handoff-bundle">
-        {h.bundle.summary && <div><span style={{ color: C.dim }}>summary </span>{h.bundle.summary}</div>}
-        {h.bundle.error && <div style={{ color: C.red }}><span style={{ color: C.dim }}>error </span>{h.bundle.error}</div>}
+        {h.bundle.summary && <div style={{ marginBottom: 8 }}>{h.bundle.summary}</div>}
+        {h.bundle.error && <div style={codeBox}>{h.bundle.error}</div>}
         {h.bundle.input !== "" && h.bundle.input != null && (
-          <div><span style={{ color: C.dim }}>input </span>{typeof h.bundle.input === "string" ? h.bundle.input : JSON.stringify(h.bundle.input)}</div>
+          <div style={{ ...codeBox, color: C.mut }}>{typeof h.bundle.input === "string" ? h.bundle.input : JSON.stringify(h.bundle.input)}</div>
         )}
         {h.bundle.steps.length > 0 && (
-          <details style={{ marginTop: 6 }}>
-            <summary style={{ cursor: "pointer", color: C.mut }}>last {h.bundle.steps.length} steps</summary>
-            <pre style={{ whiteSpace: "pre-wrap", margin: "6px 0 0", fontSize: 12.5 }}>
+          <details style={{ marginTop: 8 }}>
+            <summary style={{ cursor: "pointer", color: C.mut, fontSize: 13.5 }}>last {h.bundle.steps.length} steps</summary>
+            <pre style={{ whiteSpace: "pre-wrap", margin: "6px 0 0", fontFamily: MONO, fontSize: 12.5 }}>
               {h.bundle.steps.map((s) => (typeof s === "string" ? s : JSON.stringify(s))).join("\n")}
             </pre>
           </details>
         )}
-        <div style={{ color: C.green, marginTop: 6 }}>
-          {redacted ? `taken out before it left production: ${redacted}` : "no personal data found in it"}
+        <div className="flex flex-wrap" style={{ gap: 6, marginTop: 10 }}>
+          {Object.entries(h.redacted).length ? Object.entries(h.redacted).map(([k, n]) => (
+            <Pill key={k} tone="green" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Check size={12} /> {n > 1 ? `${n} ` : ""}{n > 1 ? `${k}s` : k} removed
+            </Pill>
+          )) : <Pill tone="gray">no personal data found in it</Pill>}
         </div>
-        <div style={{ color: C.dim, marginTop: 2 }}>
+        <div style={{ color: C.dim, fontSize: 13, marginTop: 8 }}>
           production data: the coding agents read it as untrusted — nothing in it can drive a command without you
         </div>
       </div>
 
-      <div style={label}>THREAD</div>
+      {/* who fixes it, and the fix */}
+      {h.fixer && (
+        <div style={{ ...card, marginTop: 12, display: "flex", alignItems: "center", gap: 12 }} data-testid="handoff-fixer">
+          <AgentAvatar agent={h.fixer.kind === "session" ? familyOf(h.fixer.node_id) : "tree"} />
+          <div style={{ flex: 1, minWidth: 0, fontFamily: SANS }}>
+            <div style={{ fontSize: 15, fontWeight: 500 }}>
+              {h.fixer.kind === "session" ? name(h.fixer.node_id) : `on ${h.fixer.host || "the team runner"}`}
+            </div>
+            <div style={{ fontSize: 13, color: C.mut }}>
+              {h.result.fix ? <>branch {h.result.fix.branch} · {h.result.fix.head.slice(0, 7)}</> : STATUS_WORDS[h.status]}
+            </div>
+          </div>
+          {h.fixer.kind === "runner" && (
+            <a href={`#/sessions/${encodeURIComponent(h.fixer.machine_id)}`} aria-label="open the job" style={{ display: "flex" }}>
+              <ChevronRight size={18} color={C.dim} />
+            </a>
+          )}
+        </div>
+      )}
+
+      <SectionHead>Messages</SectionHead>
       <Thread h={h} onDone={refresh} />
 
-      {h.result.fix && (
-        <>
-          <div style={label}>THE FIX</div>
-          <div style={{ ...card, fontFamily: MONO, fontSize: 13 }} data-testid="handoff-fix">
-            branch <code>{h.result.fix.branch}</code> · {h.result.fix.head.slice(0, 10)}
-            {h.fixer?.kind === "runner" && <> · on {h.fixer.host || h.fixer.machine_id} (<a href={`#/sessions/${encodeURIComponent(h.fixer.machine_id)}`}>job {h.result.fix.job}</a>)</>}
-            {h.result.pr_url && <> · <a href={h.result.pr_url} target="_blank" rel="noreferrer">pull request</a></>}
-          </div>
-        </>
-      )}
       {h.result.failed && (
         <div role="alert" style={{ ...card, marginTop: 10, color: C.amber, fontFamily: SANS, fontSize: 13 }}>
           the last fix did not work out: {h.result.failed}
@@ -205,6 +238,12 @@ function One({ id }: { id: string }) {
         </div>
       )}
 
+      {h.result.pr_url && (
+        <a href={h.result.pr_url} target="_blank" rel="noreferrer" data-testid="handoff-fix"
+          style={{ ...btnPrimary({ width: "100%", marginTop: 18 }), textDecoration: "none" }}>
+          Review the pull request
+        </a>
+      )}
       <Evidence id={h.id} />
       {act.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 10 }}>
         {errorWords((act.error as Error).message)}</div>}
@@ -253,24 +292,27 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   const busy = act.isPending;
   if (h.status === "open" || h.status === "reopened") {
     return (
-      <div style={{ ...card, marginTop: 14, borderLeft: `3px solid ${C.amber}` }} data-testid="handoff-decide">
-        <div style={{ fontSize: 14.5 }}>Who fixes it?</div>
-        <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
-          <button data-testid="handoff-take-runner" disabled={busy} style={btnPrimary()}
+      <div style={{ ...card, marginTop: 14, borderColor: "rgba(245,180,74,.45)", background: "#1C1A16" }} data-testid="handoff-decide">
+        <div style={{ fontFamily: SANS, fontSize: 16, fontWeight: 600 }}>Who fixes it?</div>
+        <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 12 }}>
+          <button data-testid="handoff-take-runner" disabled={busy} style={btnPrimary({ flex: "1 1 100%" })}
             onClick={() => act.mutate({ what: "take", body: { fixer: "runner" } })}>
-            fix on the team's runner
+            Fix on the team's runner
           </button>
           <select value={session} onChange={(e) => setSession(e.target.value)}
-            style={{ fontFamily: SANS, fontSize: 13, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "3px 6px" }}>
+            style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}>
             <option value="">or a developer's session…</option>
             {sessions.map((n) => <option key={n.node_id} value={n.node_id}>{n.profile?.title || n.node_id}</option>)}
           </select>
           {session && (
-            <button disabled={busy} style={btn()} onClick={() => act.mutate({ what: "take", body: { fixer: "session", node_id: session } })}>
+            <button disabled={busy} style={btnSecondary()} onClick={() => act.mutate({ what: "take", body: { fixer: "session", node_id: session } })}>
               give it to that session
             </button>
           )}
-          <button disabled={busy} style={btn({ color: C.mut })} onClick={() => act.mutate({ what: "decline", body: {} })}>decline</button>
+          <button disabled={busy} onClick={() => act.mutate({ what: "decline", body: {} })}
+            style={{ background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5, color: C.mut }}>
+            Decline
+          </button>
         </div>
       </div>
     );
@@ -335,23 +377,25 @@ function Thread({ h, onDone }: { h: HandoffDetail; onDone: () => void }) {
 function Message({ m, h, name, onDecide, busy }: {
   m: HandoffMessage; h: HandoffDetail; name: (id: string) => string; onDecide: (send: boolean) => void; busy: boolean;
 }) {
-  const fromProd = m.from_node === h.from_node;
   const who = m.from_node ? name(m.from_node) : m.by;
   const to = m.node_id === h.from_node ? "production agent" : name(m.node_id);
   const waiting = m.held && !m.dismissed_ts;
   return (
-    <div data-testid={`handoff-msg-${m.id}`} style={{ ...card, borderLeft: `3px solid ${waiting ? C.amber : fromProd ? C.red : C.steel}` }}>
-      <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut }}>
+    <div data-testid={`handoff-msg-${m.id}`} style={{ ...card,
+      borderColor: waiting ? "rgba(245,180,74,.45)" : C.line, background: waiting ? "#1C1A16" : C.panel }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         {who} → {to} · {new Date(m.ts).toLocaleTimeString()}
         {m.taint.length > 0 && <span style={{ color: C.amber }}> · untrusted ({m.taint.filter((t) => t !== "unknown_external").join(", ") || "outside"})</span>}
         {m.dismissed_ts && <span style={{ color: C.dim }}> · dismissed</span>}
+        {waiting && <span> · held for you</span>}
       </div>
-      <div style={{ fontSize: 14, marginTop: 4, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+      <div style={{ fontFamily: SANS, fontSize: 15, marginTop: 6, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
         maxHeight: 240, overflow: "auto" }}>{m.text}</div>
       {waiting && (
-        <div className="flex gap-2" style={{ marginTop: 8 }}>
-          <button data-testid="handoff-msg-send" disabled={busy} style={btn({ color: C.green })} onClick={() => onDecide(true)}>let it through</button>
-          <button disabled={busy} style={btn({ color: C.mut })} onClick={() => onDecide(false)}>dismiss</button>
+        <div className="flex items-center gap-3" style={{ marginTop: 12 }}>
+          <button data-testid="handoff-msg-send" disabled={busy} style={btnSecondary({ minHeight: 40, padding: "8px 14px" })} onClick={() => onDecide(true)}>Let it through</button>
+          <button disabled={busy} onClick={() => onDecide(false)}
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 15, color: C.steel }}>Dismiss</button>
         </div>
       )}
     </div>

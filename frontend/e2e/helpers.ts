@@ -199,3 +199,11 @@ export async function openSideMore(page: import("@playwright/test").Page): Promi
   const more = page.getByTestId("side-more");
   if (await more.count() && (await more.getAttribute("aria-expanded")) === "false") await more.click();
 }
+
+/** Incidents: the kinds and the session picker sit behind "Filters". */
+export async function openIncidentFilters(page: Page): Promise<void> {
+  const filters = page.getByTestId("incident-filters");
+  if (await filters.isVisible()) return;
+  await page.getByTestId("incident-filters-toggle").click();
+  await filters.waitFor();
+}

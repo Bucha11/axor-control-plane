@@ -77,12 +77,12 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
   const [open, setOpen] = useState(false);
   const lines = f.diff ? f.diff.replace(/\n$/, "").split("\n") : [];
   return (
-    <li data-testid="changes-file" data-path={f.path} style={{ border: `1px solid ${C.line}`, borderRadius: 10,
-      padding: "6px 8px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1 }}>
+    <li data-testid="changes-file" data-path={f.path} style={{ borderTop: "1px solid #20242D",
+      padding: "11px 14px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1, background: open ? "#1C2029" : "none" }}>
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid="changes-file-toggle"
           style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, background: "none",
-            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 13,
+            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: MONO, fontSize: 13.5,
             color: C.text }}>
           {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
@@ -105,10 +105,12 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
           not shown: the diff is past what one answer carries — see it on the laptop
         </div>
       ) : lines.length > 0 && (
-        <pre data-testid="changes-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
-          padding: "6px 8px", fontFamily: MONO, fontSize: 12.5, margin: "6px 0 0", whiteSpace: "pre-wrap",
+        <pre data-testid="changes-diff" style={{ background: C.bg, border: "1px solid #232733", borderRadius: 12,
+          padding: "6px 0", fontFamily: MONO, fontSize: 12.5, lineHeight: 1.6, margin: "10px 0 0", whiteSpace: "pre-wrap",
           overflowWrap: "anywhere", wordBreak: "break-word", maxWidth: "100%" }}>
-          {lines.map((l, i) => <div key={i} style={{ color: lineColor(l) }}>{l || " "}</div>)}
+          {lines.map((l, i) => <div key={i} style={{ color: lineColor(l), padding: "0 12px",
+            background: l.startsWith("+") && !l.startsWith("+++") ? "rgba(76,195,138,0.10)"
+              : l.startsWith("-") && !l.startsWith("---") ? "rgba(242,112,106,0.10)" : "none" }}>{l || " "}</div>)}
         </pre>
       ))}
     </li>
@@ -246,7 +248,9 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
             {files.length} {files.length === 1 ? "file" : "files"} · <Counts added={added} removed={removed} />
             {" · "}{seen} of {files.length} viewed
           </div>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column",
+            background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" }}
+            className="changes-files">
             {files.map((f) => (
               <FileDiff key={`${f.path}\0${hashOf(f)}`} f={f} viewed={viewed[f.path] === hashOf(f)}
                 onViewed={(on) => mark(f, on)} />
