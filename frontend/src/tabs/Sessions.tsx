@@ -131,6 +131,15 @@ function sessionWhen(s: RemoteSession): string {
 }
 
 /** Append events not seen yet (by id), keeping arrival order. */
+/** A reset's events: the transcript's tail, read again (a resume, the
+ *  laptop's daemon restarted). Where the tail begins inside what is shown,
+ *  what came before it stays — the tail is only the newest that fit in one
+ *  frame; where it does not (the file was rewritten, or a gap), it replaces. */
+function resetEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[] {
+  const at = incoming.length ? prev.findIndex((e) => e.id === incoming[0].id) : -1;
+  return mergeEvents(at >= 0 ? prev.slice(0, at) : [], incoming);
+}
+
 function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[] {
   if (!incoming.length) return prev;
   const seen = new Set(prev.map((e) => e.id));
@@ -534,7 +543,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   // a chat frame of the open session: a reset replaces, others add; the cursor
   // is the last frame's (one sealed earlier may be behind: asked again, merged)
   const applyChat = useCallback((key: string, frame: Extract<RemoteFrame, { type: "chat" }>) => {
-    setEvents((prev) => (frame.reset ? mergeEvents([], frame.events) : mergeEvents(prev, frame.events)));
+    setEvents((prev) => (frame.reset ? resetEvents(prev, frame.events) : mergeEvents(prev, frame.events)));
     if (chatCursor.current.key === key && frame.cursor !== undefined) {
       chatCursor.current.cursor = frame.cursor;
       setCursor(frame.cursor);

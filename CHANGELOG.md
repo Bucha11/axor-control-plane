@@ -10,6 +10,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **Two machines with one name are told apart.** Windows and WSL on one laptop both report the PC's name, so New session offered the same name twice and the first was Windows — its folders, never WSL's. Where another of your machines has the same name, the machine says its system beside it ("MY-PC · Windows", "MY-PC · Linux"): New session's machine list, the Sessions list, ended sessions, a machine's page and the job and tree machine pickers.
+- **Resume keeps the chat's earlier messages.** A resumed session (or a laptop daemon that restarted) sends its transcript's tail again as a reset, cut to what fits one frame; the phone replaced the whole chat with it, so a long session showed only its last few messages. Where the tail begins inside what the phone shows, what came before it now stays; a rewritten transcript still replaces it.
 
 ## 0.7.37 — 2026-12-08
 
