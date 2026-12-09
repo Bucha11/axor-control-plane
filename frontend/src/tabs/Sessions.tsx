@@ -29,7 +29,7 @@ import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingText, PENDING_WINDOW_MS, dropPending, forgetRemoteKey,
-  loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
+  loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -1274,6 +1274,19 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const silent = shown.filter((p) => p.state === "sending" && now - p.at >= SILENT_MS).length;
   const minute = Math.floor(now / 60_000);
   useEffect(() => { if (silent) loadRemoteHosts(); }, [silent, minute]);
+  // its chat is open: what it finished so far is seen (the Inbox's Finished)
+  const finished = session?.finished;
+  const readable = access.kind === "plain" || access.kind === "paired";
+  useEffect(() => {
+    if (sessionId && readable) markOpened(machineId, sessionId, finished);
+  }, [machineId, sessionId, finished, readable]);
+  // its turn is over: said at the end of the chat, and how long ago kept current
+  const doneLine = session?.status === "done" && events.length > 0;
+  useEffect(() => {
+    if (!doneLine) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [doneLine]);
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
@@ -1526,6 +1539,12 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               ))}
               {/* a message on its way says the agent's state on its own row */}
               {working && shown.length === 0 && <WorkingLine session={session} now={now} />}
+              {doneLine && shown.length === 0 && (
+                <div data-testid="session-done" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim,
+                  textAlign: "center", padding: "6px 0 2px" }}>
+                  <span style={{ color: C.green }}>✓</span> Done · {seenAgo(session.finished || session.updated, now)}
+                </div>
+              )}
             </div>
           </>
         ) : (
@@ -2432,10 +2451,10 @@ function folderSessionWords(s: RemoteFolderSession): string {
 }
 
 /** "12 min ago", "3 h ago": when a machine was last heard from. */
-function seenAgo(ts: string): string {
+function seenAgo(ts: string, now = Date.now()): string {
   const t = new Date(ts).getTime();
   if (Number.isNaN(t)) return "a while ago";
-  const m = Math.round((Date.now() - t) / 60_000);
+  const m = Math.round((now - t) / 60_000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
   const h = Math.round(m / 60);

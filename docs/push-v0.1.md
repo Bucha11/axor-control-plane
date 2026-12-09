@@ -46,7 +46,7 @@ worker в браузере. Плейн и push-сервис (Google, Apple, Mozi
 - `PUT …/push/devices/{id}` `{"topics": [...], "label"?}`.
 - `POST …/test` → push `kind: "test"`.
 - `POST /v1/remote/hosts/{machine}/notify` (ноутбук) тело
-  `{"device": "d-…", "kind": "session_waiting" | "session_permission", "tag": "<≤64>", "sealed": {"n", "nonce", "ct"}}`.
+  `{"device": "d-…", "kind": "session_waiting" | "session_permission" | "session_done", "tag": "<≤64>", "sealed": {"n", "nonce", "ct"}}`.
 
 Подписка, на которую push-сервис ответил 404/410, удаляется. Прочие отказы:
 до 3 попыток с паузой, затем запись в dead letters.

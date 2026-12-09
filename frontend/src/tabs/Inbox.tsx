@@ -17,7 +17,7 @@ import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
-import { usePrompt, useRemote, type WaitingSession } from "../remoteStore";
+import { useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -25,8 +25,8 @@ import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { incidentWhat } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
-import { AGENT_LABEL, StatusBadge, sessionTitle } from "./Sessions";
-import { AgentAvatar, Dot, SectionHead } from "../components/Look";
+import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
+import { AgentAvatar, Dot, Pill, SectionHead } from "../components/Look";
 import Busy from "../components/Busy";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
@@ -82,6 +82,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const inbox = useInbox();
   const needs = useNeedsYou();
   const waiting = needs.sessions;
+  const finished = useFinishedSessions();
   const d: InboxData | undefined = inbox.data;
 
   // on focus too: the phone came back from the lock screen or another app
@@ -107,7 +108,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const loading = inbox.isPending && !waiting.length;
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
-  const looks = suggested.length + incidents.items.length + observed.length;
+  const looks = finished.length + suggested.length + incidents.items.length + observed.length;
 
   return (
     <div data-testid="inbox" style={{ maxWidth: 720, margin: "0 auto" }}>
@@ -230,6 +231,14 @@ export default function Inbox({ item }: { item?: string } = {}) {
 
       {looks > 0 && (
         <SectionHead testId="inbox-to-look" right="nobody is waiting" style={{ marginTop: 22 }}>To look at</SectionHead>
+      )}
+
+      {finished.length > 0 && (
+        <>
+          <div style={group} data-testid="inbox-finished">
+            {finished.map((w) => <FinishedRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
+          </div>
+        </>
       )}
 
       {suggested.length > 0 && (
@@ -405,6 +414,22 @@ function WaitingRow({ w }: { w: WaitingSession }) {
           background: C.bg, border: "1px solid #232733", borderRadius: 10, padding: "9px 12px",
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{asks}</div>
       )}
+    </button>
+  );
+}
+
+/** A session that finished its task since its chat was last opened here:
+ *  opening it takes it off. */
+function FinishedRow({ w }: { w: WaitingSession }) {
+  const s = w.session;
+  return (
+    <button data-testid={`inbox-finished-${s.id}`}
+      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
+      <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
+        meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
+          <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
+        right={<Pill tone="green">✓ done</Pill>} />
     </button>
   );
 }

@@ -7,6 +7,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Added
+
+- **What finished while you were away: the Inbox's Finished.** Under "To look at" (not counted as waiting), the sessions on your machines that finished a task since you last opened their chat in this browser, newest first, with how long ago. A tap opens the session, and that takes it off; it comes back when the session finishes another task. What was opened is kept in this browser. It needs axor-wrap with the session's `finished` time (laptops on an older one show none).
+- **A session's chat says when its turn is over:** "✓ Done · 3 min ago" under the last message while the session is done; gone once it works again.
+- **A push when a session finishes its task.** The plane relays the laptop's new notice kind `session_done` ("a session finished its task" until the device opens the sealed "Done · <session>"), at normal urgency.
+
 ### Fixed
 
 - **Two machines with one name are told apart.** Windows and WSL on one laptop both report the PC's name, so New session offered the same name twice and the first was Windows — its folders, never WSL's. Where another of your machines has the same name, the machine says its system beside it ("MY-PC · Windows", "MY-PC · Linux"): New session's machine list, the Sessions list, ended sessions, a machine's page and the job and tree machine pickers.

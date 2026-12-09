@@ -206,6 +206,17 @@ async def test_a_sealed_session_notice_reaches_only_the_paired_browser(
     msg = paired.open(body)
     assert msg["sealed"] == {"machine_id": "m-laptop", "to": "d-0123456789abcdef", **sealed}
     assert "secret" not in json.dumps(msg)                          # the plane only relays
+    # a finished task goes as itself, not urgent; a kind the plane does not know is refused
+    service.got.clear()
+    assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=key, json={
+        "device": "d-0123456789abcdef", "kind": "session_done", "tag": "s:1",
+        "sealed": {**sealed, "n": 8}})).status_code == 202
+    await _app(client).state.push.drain()
+    ((_, body, headers),) = service.got
+    assert headers["Urgency"] == "normal" and paired.open(body)["kind"] == "session_done"
+    assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=key, json={
+        "device": "d-0123456789abcdef", "kind": "session_gone", "sealed": sealed})
+    ).status_code == 400
     # a device the laptop did not pair is refused; a person cannot ask for this
     assert (await client.post("/v1/remote/hosts/m-laptop/notify", headers=key, json={
         "device": "d-fedcba9876543210", "kind": "session_waiting", "sealed": sealed})
