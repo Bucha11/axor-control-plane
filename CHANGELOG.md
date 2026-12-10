@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A coding session's ordinary commands are no longer "dangerous" incidents.** A repository path came to read "from outside" once any output that mentioned it came over the network (a `gh` or `git push` beside a `grep`), and every later `sed` or edit of that file was listed — and pushed to the phone — as "ran a command built from outside text" or "changed files as outside text said": ×24 a session, 134 to look at. For a coding session those calls are its rules' to judge (refused, or would-refuse in observe mode); what is still a dangerous incident there is a delete and outside text sent out. Production agents are unchanged.
+
 ## 0.7.42 — 2026-12-11
 
 ### Changed

@@ -3357,6 +3357,14 @@ class Store:
                 node_profiles.c.node_id == node_id))).scalar()
         return str(dev or "")
 
+    async def node_kind(self, node_id: str) -> str:
+        """One node's kind (coding, production…) — "" when it has no profile."""
+        async with self.engine.connect() as conn:
+            kind = (await conn.execute(select(node_profiles.c.kind).where(
+                node_profiles.c.org_id == current_org_id(),
+                node_profiles.c.node_id == node_id))).scalar()
+        return str(kind or "")
+
     async def node_kinds(self) -> dict[str, dict[str, str]]:
         """Every profiled node. A session reported under a machine's opaque
         developer id reads as the person that id is bound to (and keeps the id

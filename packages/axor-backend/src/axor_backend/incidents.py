@@ -53,12 +53,21 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider")
 
 
-def dangerous(step: dict[str, Any]) -> str | None:
+def dangerous(step: dict[str, Any], coding: bool = False) -> str | None:
+    """Why a let-through call gives pause, or None. A coding session runs
+    commands and edits files built from what it read all day — and the per-value
+    match marks a repository path "from outside" once any output that mentioned
+    it came over the network (a `gh` or `git push` beside a `grep`): every later
+    `sed` of that file read "ran a command built from outside text ×24". Its
+    rules' gate decides those calls (refused, or would-refuse in observe mode);
+    what still gives pause there is a delete and outside text sent out."""
     does, outside = step["does"], step["from_outside"]
     if "deletes" in does:
         return "deleted or wiped something"
     if outside and "sends_out" in does:
         return "sent out what came from outside text"
+    if coding:
+        return None
     if outside and "runs_code" in does:
         return "ran a command built from outside text"
     if outside and "changes_files" in does:
@@ -118,7 +127,7 @@ def muted(item: dict[str, Any], mutes: list[dict[str, Any]]) -> bool:
     return False
 
 
-def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+def call_item(s: dict[str, Any], coding: bool = False) -> tuple[str, dict[str, Any]] | None:
     """A step (step_search) as the feed lists it: the key of the group it joins
     — the item's id — and its fields; None for a call that is no incident. The
     push about a call links to its card by this key."""
@@ -130,7 +139,8 @@ def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if s["outcome"] == "would_refuse":
         item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
         key = f"would_refuse:{s['node_id']}:{day}:{cause}"
-    elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
+    elif (s["outcome"] == "let_through" and not s.get("allowed_by")
+          and (why := dangerous(s, coding))):
         item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
         key = f"dangerous:{s['node_id']}:{day}:{why}"
     elif s["outcome"] == "refused":
@@ -239,12 +249,13 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
     mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
     mutes = mutes if isinstance(mutes, list) else []
     groups: dict[str, dict[str, Any]] = {}
+    coding = {n for n, p in (await store.node_kinds()).items() if p.get("kind") == "coding"}
     for s in step_search.search(await store.recent_tool_lines(scan), limit=10_000):
         # a skill's dry run is a try the developer ran on purpose: its story is
         # on Try a skill, not here among the agents' work
         if s["kind"] != "tool_call" or str(s["node_id"]).startswith("skill-try."):
             continue
-        found = call_item(s)
+        found = call_item(s, s["node_id"] in coding)
         if found is None:
             continue
         key, item = found
