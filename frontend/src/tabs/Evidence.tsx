@@ -240,8 +240,14 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
         What Axor stopped or caught. Nobody waits on these — what waits for you is in the{" "}
         <button onClick={() => navigate("inbox")} data-testid="incidents-to-inbox" style={inlineLink}>Inbox</button>.
         {" "}From your{" "}
-        <button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
-          style={inlineLink}>connected agents</button>' work
+        {/* coding: the work is the sessions (Agents is not on that menu) */}
+        {journey === "coding" ? (
+          <button onClick={() => navigate(isConnected(mode) ? "sessions" : "connect")} data-testid="incidents-from-agents"
+            style={inlineLink}>sessions</button>
+        ) : (
+          <><button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
+            style={inlineLink}>connected agents</button>' work</>
+        )}
         {journey === "coding" ? <>.</> : <>, and from{" "}
           <button onClick={() => navigate("chaos")} data-testid="incidents-from-tests" style={inlineLink}>
             chaos tests</button>.</>}

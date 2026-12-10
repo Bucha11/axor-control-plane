@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A coding workspace's last ways to Agents lead to Sessions.** Incidents said its work came from your "connected agents" (a link to Agents, which the coding menu no longer lists); it now says "sessions" and opens Sessions. A viewer's "watch the team's agents" is "watch the team's sessions" (Sessions → Team), and Connect's "build a tree" opens the new tree run form on Sessions.
+
 ## 0.7.41 — 2026-12-11
 
 ### Changed
