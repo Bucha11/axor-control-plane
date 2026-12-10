@@ -3,7 +3,7 @@
 // Sessions' header, the tree runs in its list. Its old address lands on
 // Sessions → Team. Production agents and both kinds keep Agents.
 import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, goHash, openSideMore, seedNode, uniqueNode } from "./helpers";
+import { goHash, openSideMore } from "./helpers";
 
 const now = () => new Date().toISOString();
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code"],
@@ -53,13 +53,15 @@ test.describe("coding: no Agents", () => {
     await expect(sheet.getByText("Team memory", { exact: true })).toBeVisible();
   });
 
-  test("#/govern lands on Sessions → Team; ?build=1 on the new tree run form", async ({ page, request }) => {
-    const tree = uniqueNode("tree");
-    await seedNode(request, tree);
-    expect((await request.post(`${BACKEND}/v1/trees/${tree}`, { data: {
-      task: "a seeded tree", status: "done", stages: [["impl"]], items: [], flow: {}, excised: [],
+  test("#/govern lands on Sessions → Team; ?build=1 on the new tree run form", async ({ page }) => {
+    // the tree's page answered here: a tree on the shared plane would be
+    // counted by the specs after this one
+    const tree = "tree-run-live";
+    await page.route(`**/v1/trees/${tree}`, (r) => r.fulfill({ json: {
+      tree_run: tree, updated_ts: now(), task: "add rate limiting", status: "done", stages: [["impl"]],
+      items: [], flow: {}, excised: [],
       nodes: { impl: { agent: "claude-code", model: "claude-opus-5-5", count: 1, access: "write", out: "text",
-                       after: [], runs: [] } } } })).status()).toBe(204);
+                       after: [], runs: [] } } } }));
     await as(page, "coding");
     await laptop(page);
     await goHash(page, "govern");
