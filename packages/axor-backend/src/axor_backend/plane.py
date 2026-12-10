@@ -339,11 +339,15 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
 # plane pins a released core that predates it. The rule is the same one:
 # the subtree is as far as its least-far node, and a node that is silent, or
 # that never said, makes the whole answer `unknown` — never "drained".
-STOP_PHASES = ("running", "applied", "drained")
+STOP_PHASES = ("running", "applied", "drained", "exited")
+# A node reports these about itself. ``exited`` (plan L5) only ever comes from
+# whoever supervised its process — a parent's ``node_exited`` trace line —
+# never from the node: a node claiming it would make its silence look final.
+_HEARTBEAT_PHASES = ("running", "applied", "drained")
 
 
 def _stop_phase(value: object) -> str | None:
-    return value if value in STOP_PHASES else None
+    return value if value in _HEARTBEAT_PHASES else None
 
 
 def subtree_stop_status(
@@ -354,7 +358,10 @@ def subtree_stop_status(
         return "unknown"
     ranks = []
     for phase, age in nodes.values():
-        if phase not in STOP_PHASES or age is None or age > stale_after:
+        if phase not in STOP_PHASES:
+            return "unknown"
+        # an observed exit is silent by nature: not staleness
+        if phase != "exited" and (age is None or age > stale_after):
             return "unknown"
         ranks.append(STOP_PHASES.index(phase))
     return STOP_PHASES[min(ranks)]
@@ -609,6 +616,12 @@ async def _fold_reported(
     heartbeats = [ln for ln in lines if ln.get("kind") == "heartbeat"]
     if any(ln.get("kind") == "operator_intervention" for ln in lines):
         await ctx.store.mark_intervened(run_id)
+    for ln in lines:
+        if ln.get("kind") == "node_exited":
+            # plan L5: the parent's runner saw its child's process end
+            child = str((ln.get("payload") or {}).get("child_node_id") or "")
+            if child and child != node_id:
+                await ctx.store.mark_exited(child, now())
     if not heartbeats:
         return
 

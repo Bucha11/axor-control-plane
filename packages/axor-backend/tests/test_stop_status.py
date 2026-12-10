@@ -76,3 +76,25 @@ def test_a_silent_node_is_unknown_never_drained() -> None:
     assert subtree_stop_status({"a": ("drained", 1.0), "b": ("running", 2.0)}, 30) == "running"
     assert subtree_stop_status({}, 30) == "unknown"
     assert subtree_stop_status({"a": ("bogus", 1.0)}, 30) == "unknown"
+
+
+async def test_a_supervised_exit_is_final_and_a_node_cannot_claim_one(
+        client: httpx.AsyncClient) -> None:
+    await _tree(client)
+    for node in ("lead", "w1", "w2"):
+        await _beat(client, node, "drained")
+    await _beat(client, "w1a", "exited")             # its own claim: not taken
+    assert (await client.get("/v1/plane/lead/stop-status")).json()["status"] == "unknown"
+    # the parent's runner saw the process end
+    r = await client.post("/v1/plane/w1/telemetry", json={"run_id": "r_exit", "events": [
+        # plane telemetry: no schema_version, as the adapter sends it
+        {"seq": 0, "node_id": "w1", "kind": "node_exited",
+         "ts": "t", "causal_root": None, "gate": None, "verdict": None,
+         "payload": {"child_node_id": "w1a", "returncode": 0, "observed_by": "runner"}}]})
+    assert r.status_code == 202, r.text
+    body = (await client.get("/v1/plane/lead/stop-status")).json()
+    assert body["nodes"]["w1a"]["stop_phase"] == "exited" and body["status"] == "drained"
+
+
+def test_an_exited_node_is_not_stale() -> None:
+    assert subtree_stop_status({"a": ("exited", 10**6), "b": ("drained", 1.0)}, 30) == "drained"

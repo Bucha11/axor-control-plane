@@ -2525,6 +2525,29 @@ class Store:
             if is_real_node(node_id) and not await self.get_setting(WORK_STARTED):
                 await self.set_setting(WORK_STARTED, ts)
 
+    async def mark_exited(self, node_id: str, ts: str) -> None:
+        """Plan L5: a supervisor saw the node's process exit. Its last level
+        and version stay; a heartbeat after this (it was not gone after all)
+        overwrites the phase like any other report."""
+        async with self.engine.begin() as conn:
+            row = (await conn.execute(
+                select(reported_state.c.node_id).where(
+                    reported_state.c.node_id == node_id,
+                    reported_state.c.org_id == current_org_id(),
+                )
+            )).first()
+            if row is None:
+                await conn.execute(insert(reported_state).values(
+                    node_id=node_id, org_id=current_org_id(), applied_version=0,
+                    level="NORMAL", budget_remaining=None, updated_ts=ts,
+                    stop_phase="exited"))
+            else:
+                await conn.execute(
+                    update(reported_state).where(
+                        reported_state.c.node_id == node_id,
+                        reported_state.c.org_id == current_org_id(),
+                    ).values(stop_phase="exited", updated_ts=ts))
+
     async def get_reported(self, node_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
             row = (await conn.execute(
