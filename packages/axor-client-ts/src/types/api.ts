@@ -1367,6 +1367,10 @@ export type RemoteSealedOnlyCommand =
   /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
    *  (an option that leads to typing); refused when the pane shows another dialog */
   | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
+  /** control rights: one piece of a file attached to a message, `data` base64 of the bytes
+   *  from `offset`; pieces go one at a time, each answered by a `result` before the next */
+  | { type: "upload"; session: string; upload: string; name: string; size: number; offset: number;
+      data: string }
   /** control rights: let through, once, the call this session was refused and asked
    *  about — the laptop's sidecar checks tool, hash and the command shown against its
    *  own ask; no operator key: the laptop trusts the device it paired */
@@ -1447,7 +1451,9 @@ export type RemoteFrame =
   | { type: "screen"; session: string; text: string }
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
-  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
+  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string;
+      /** a message with files: the text the laptop typed, paths and all */
+      typed?: string }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1461,7 +1467,9 @@ export type RemoteKey =
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
 
 export type RemoteCommand =
-  | { type: "text"; session: string; text: string; submit: boolean }
+  /** `files`: upload ids of files sent before it (sealed only); the laptop types
+   *  their paths after the text, and says what it typed in the result's `typed` */
+  | { type: "text"; session: string; text: string; submit: boolean; files?: string[] }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
   /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */

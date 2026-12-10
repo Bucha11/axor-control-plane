@@ -1206,6 +1206,96 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-pending")).toHaveCount(1);
   });
 
+  test("files attached to a message go sealed in pieces, and the laptop's paths match the transcript", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "on it")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["on it"]);
+    const commands = async (from: number, type: string) => {
+      const out = [];
+      for (const b of plane.sent.slice(from)) {
+        const c = await opened(b as never);
+        if (c.type === type) out.push(c);
+      }
+      return out;
+    };
+
+    // a photo, a log that takes two pieces, and one too large to go
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const log = Buffer.alloc(400 * 1024, 0x61);
+    await page.getByTestId("session-attach-input").setInputFiles([
+      { name: "shot.png", mimeType: "image/png", buffer: png },
+      { name: "log.txt", mimeType: "text/plain", buffer: log },
+      { name: "huge.mov", mimeType: "video/quicktime", buffer: Buffer.alloc(20 * 1024 * 1024 + 1) },
+    ]);
+    const chips = page.getByTestId("session-attachment");
+    await expect(chips).toHaveCount(3);
+    await expect(chips.nth(0).locator("img")).toHaveCount(1);              // an image shows itself
+    await expect(chips.nth(2).getByTestId("session-attachment-error")).toHaveText("too large — 20 MB at most");
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-attach-390.png` });
+
+    const before = plane.sent.length;
+    await page.getByTestId("session-input").fill("what broke?");
+    await page.getByTestId("session-send").click();
+    await expect(chips).toHaveCount(0);
+    const bubble = page.getByTestId("event-pending");
+    await expect(bubble.getByTestId("event-pending-file")).toHaveText([/shot\.png/, /log\.txt/]);
+    await expect(bubble.getByTestId("event-pending-state")).toHaveText("sending 2 files · 0%");
+
+    // each piece is answered before the next goes
+    for (let i = 1; i <= 3; i++) {
+      await expect.poll(async () => (await commands(before, "upload")).length).toBe(i);
+      const up = (await commands(before, "upload"))[i - 1];
+      plane.feed.push(await sealed({ type: "result", ref: i, ok: true, error: null, id: up.id }));
+    }
+    const ups = await commands(before, "upload");
+    expect(ups.map((u) => [u.name, u.size, u.offset])).toEqual([
+      ["shot.png", png.length, 0], ["log.txt", log.length, 0], ["log.txt", log.length, 384 * 1024]]);
+    expect(Buffer.from(ups[0].data as string, "base64")).toEqual(png);
+    expect(ups[1].upload).toBe(ups[2].upload);
+    expect(ups[0].session).toBe("s1");
+    // nothing of the files in the clear: the plane saw sealed envelopes only
+    expect(plane.sent.slice(before).every((b) => b.type === "sealed")).toBe(true);
+
+    await expect.poll(async () => (await commands(before, "text")).length).toBe(1);
+    const [cmd] = await commands(before, "text");
+    expect(cmd).toMatchObject({ session: "s1", text: "what broke?", submit: true, files: [ups[0].upload, ups[1].upload] });
+    const typed = "what broke?\n\nAttached files:\n/home/me/.axor/uploads/claude-code_s1/shot.png\n"
+      + "/home/me/.axor/uploads/claude-code_s1/log.txt";
+    plane.feed.push(await sealed({ type: "result", ref: 4, ok: true, error: null, id: cmd.id, typed }));
+    await expect(bubble.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
+
+    // the transcript has what the laptop typed: the real bubble, its files as chips
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "200:bbbb", events: [
+      { id: "u1", role: "user", text: typed, tool: "", is_error: false, ts: new Date().toISOString() }] }));
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    const mine = page.getByTestId("event-user");
+    await expect(mine).toHaveCount(1);
+    await expect(mine.getByTestId("event-user-file")).toHaveText(["shot.png", "log.txt"]);
+    await expect(mine).not.toContainText(".axor/uploads");
+
+    // refused on the laptop: said on the file's chip and the bubble
+    const again = plane.sent.length;
+    await page.getByTestId("session-attach-input").setInputFiles([{ name: "shot.png", mimeType: "image/png", buffer: png }]);
+    await page.getByTestId("session-send").click();
+    await expect.poll(async () => (await commands(again, "upload")).length).toBe(1);
+    const [up] = await commands(again, "upload");
+    plane.feed.push(await sealed({ type: "result", ref: 5, ok: false, id: up.id,
+      error: "the laptop could not save the file: No space left on device" }));
+    const refused = page.getByTestId("event-pending");
+    await expect(refused.getByTestId("event-pending-file-error"))
+      .toHaveText("the laptop could not save the file: No space left on device");
+    await expect(refused.getByTestId("event-pending-state")).toContainText("not sent: shot.png:");
+    expect(await commands(again, "text")).toHaveLength(0);
+  });
+
   test("forgetting the machine's key takes its cached chats with it", async ({ page }) => {
     await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
       terminals: ["tmux"], sealed: true, devices: [{ ...listed[0], id: "d-someone-else" }], sessions: [] });
