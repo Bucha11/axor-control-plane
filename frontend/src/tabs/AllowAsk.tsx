@@ -25,7 +25,6 @@ import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
 import { PAIR_HINT, sendToLaptop, usePairedSession } from "../pairedControl";
-import { useOnPhone } from "../components/SetupOnLaptop";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
