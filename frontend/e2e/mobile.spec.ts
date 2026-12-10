@@ -196,8 +196,9 @@ test.describe("on a phone", () => {
     await held.getByTestId("inbox-held-send").click();
     await expect(page.getByTestId("inbox-held-row")).toHaveCount(0);
     expect(decided).toEqual({ send: true });
+    // the call itself, its step lit in its run — not the list of every incident
     await page.getByTestId("inbox-incident").click();
-    await expect(page).toHaveURL(/#\/evidence\?agent=n-api$/);
+    await expect(page).toHaveURL(/#\/explain\/r\?.*seq=1/);
   });
 
   test("Inbox: a plane without /v1/inbox still opens (laptop sessions only)", async ({ page }) => {

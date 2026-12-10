@@ -13,6 +13,16 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **An incident is marked with one button, and the page says what happened.** Its status was a menu — new, looked at, kept as a test, made a rule, not a problem — where "kept as a test" made no test and "made a rule" no rule (they only labelled it), and whatever was picked the card just left To look at without a word. Now one button, Mark as handled: it spins until the list is read again, then the page says which incident was marked and that it is under Handled, with Undo. A handled one reads "handled" and offers "back to new". "Not a problem — don't flag this again" is unchanged.
 - **A coding workspace's Replay no longer offers keeping a run as a test.** A kept test is checked on Safe to ship?, which a coding menu does not have: "normal work — must keep passing" ended in "check it in Safe to ship? →", a page that workspace never shows. Production and both keep it.
 
+## 0.7.42 — 2026-12-11
+
+### Changed
+
+- **The Inbox lists what to look at once, and a tap opens the call.** "Recently" (a log of the last incidents, handled ones and observe mode's records too) sat above "To look at" and listed the same ones again; a tap on either opened the list of every incident. Recently is gone: each card under To look at now says how it ended, the call itself and why, and a tap (or "What it did") opens that call, its step lit in its run. What observe mode only recorded stays one quiet line.
+
+### Fixed
+
+- **An Inbox button spins until its card is gone.** "Mark as handled", Refuse, a rule's suggestion, a held message and a pairing request stopped spinning when the plane answered, and the card went a second later, when the Inbox was read again; now they spin until it is.
+
 ## 0.7.41 — 2026-12-11
 
 ### Changed
