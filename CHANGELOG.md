@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **The Inbox's "Recently" says what happened, not only the tool.** A row read just "Bash" or "Mcp__claude-in-chrome__navigate". Each now says how it ended ("Bash — refused", "… — would have been refused ×3"), the call itself on one line (its command, address or path), and why and where (the refusal's cause, the session). An MCP tool reads by its connector and name ("claude-in-chrome · navigate") here and on Incidents.
+
 ## 0.7.39 — 2026-12-10
 
 ### Added

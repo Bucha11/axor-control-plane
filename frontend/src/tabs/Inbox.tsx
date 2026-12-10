@@ -20,9 +20,9 @@ import { TreeWait } from "../components/TreeBuilder";
 import { useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
-import { errorWords } from "../refusal";
+import { errorWords, refusalWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
-import { incidentWhat } from "./Evidence";
+import { incidentTitle, incidentWhat } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
@@ -287,6 +287,7 @@ function Today() {
   const recentQ = useQuery({ queryKey: ["incidents", "recent"], queryFn: () => api.incidents({}),
                              staleTime: 30_000, retry: false });
   const recent = (recentQ.data?.items ?? []).slice(0, 4);
+  const { name } = useNodeNames();
   if (!working.length && !t?.runs && !recent.length) return null;
   const stat = (n: number, words: string) => (
     <div style={{ ...card, padding: "12px 14px", flex: 1, minWidth: 0 }}>
@@ -347,16 +348,33 @@ function Today() {
                 <span style={{ fontSize: 13.5, color: C.dim, flex: "none", width: 44 }}>
                   {i.ts ? new Date(i.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}
                 </span>
-                <span className="cap-first" style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.4, overflowWrap: "anywhere",
-                  color: i.status === "new" ? C.text : C.mut }}>
-                  {i.kind === "made_up" ? incidentWhat(i.what) : i.what}
-                </span>
+                <RecentWhat i={i} where={name(i.node_id)} />
               </button>
             ))}
           </div>
         </>
       )}
     </div>
+  );
+}
+
+/** A recent incident: what happened and how it ended, the call itself (its
+ *  command, address or path), and why and where — not the tool's name alone. */
+function RecentWhat({ i, where }: { i: IncidentItem; where: string }) {
+  const call = (i.target?.command || i.target?.path || i.detail || "").split("\n")[0].trim();
+  const why = i.cause_words || (i.reason ? refusalWords(i.reason) : "");
+  const line: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  return (
+    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+      <span className="cap-first" style={{ fontSize: 14.5, lineHeight: 1.4, overflowWrap: "anywhere",
+        color: i.status === "new" ? C.text : C.mut }}>{incidentTitle(i)}</span>
+      {call && call !== i.what && (
+        <span data-testid="inbox-recent-call" style={{ ...line, fontFamily: MONO, fontSize: 12.5, color: C.mut }}>{call}</span>
+      )}
+      <span data-testid="inbox-recent-where" style={{ ...line, fontSize: 12.5, color: C.dim }}>
+        {[why, where].filter(Boolean).join(" · ")}
+      </span>
+    </span>
   );
 }
 
