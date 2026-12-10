@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gauge, Loader2, MoreHorizontal, Pause, Play, Square } from "lucide-react";
-import { budgetCapState, budgetCapTarget, currentBudgetCap, nextCommandVersion, pauseState, stopState } from "@axor/client";
+import { budgetCapState, budgetCapTarget, nextCommandVersion, nodeBudgetCap, nodePaused, nodeStopped, pauseState,
+         stopState } from "@axor/client";
 import { api, ApiError } from "../api";
 import type { NodeInfo, RemoteSession } from "../api";
 import { sessionNode } from "../needsYou";
@@ -17,6 +18,7 @@ import { navigate } from "../router";
 import { confirmStop } from "../tabs/ControlTab";
 import { askConfirm } from "./Ask";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
+import { commandViaPairing, sendToLaptop, usePairedSession } from "../pairedControl";
 
 /** Every agent node, polled: what each laptop session reports as. */
 export function useNodes(): NodeInfo[] {
@@ -31,8 +33,9 @@ export function nodeOf(nodes: NodeInfo[], s: Pick<RemoteSession, "agent" | "sess
   return id ? nodes.find((n) => n.node_id === id) : undefined;
 }
 
+/** Paused by an operator's command or from a device paired with the laptop. */
 export function isPaused(n: NodeInfo | undefined): boolean {
-  return n?.desired?.state.paused === true;
+  return nodePaused(n);
 }
 
 /** "paused", on a session's row and in its header. */
@@ -55,7 +58,9 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
   const [err, setErr] = useState<Error | null>(null);
   const paused = isPaused(node);
   const command = useMutation({
-    mutationFn: (n: NodeInfo) => api.command(n.node_id, nextCommandVersion(n), pauseState(!isPaused(n))),
+    // on a laptop this browser is paired with: sent there, no operator key (pairedControl.ts)
+    mutationFn: async (n: NodeInfo) => (await commandViaPairing(n, pauseState(!isPaused(n)))
+      ? undefined : api.command(n.node_id, nextCommandVersion(n), pauseState(!isPaused(n)))),
     onMutate: () => setErr(null),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["nodes"] }),
     onError: (e: Error) => {
@@ -65,7 +70,7 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
     },
   });
   if (!node || node.example || !mayOperate || (!mine(node.profile?.developer) && !canAdmin)) return null;
-  if (node.desired?.state.stopped === true) return null;
+  if (nodeStopped(node)) return null;
   // only while the session is live: a done or ended one has nothing to hold
   if (!LIVE.includes(session.status)) return null;
   return (
@@ -104,9 +109,18 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<{ e: Error; what: string; again: () => void } | null>(null);
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, enabled: open && !!node });
+  // a laptop this browser is paired with takes Stop and the limit from it (pairedControl.ts)
+  const paired = usePairedSession(node?.node_id);
   const command = useMutation({
-    mutationFn: ({ n, state }: { n: NodeInfo; state: Record<string, unknown>; what: string }) =>
-      api.command(n.node_id, nextCommandVersion(n), state),
+    mutationFn: async ({ n, state, more }: { n: NodeInfo; state: Record<string, unknown>; what: string;
+                                             more?: number | null }) => {
+      if (paired && more !== undefined) {
+        await sendToLaptop(paired.machineId, { type: "cap", session: paired.session.id, more });
+        return;
+      }
+      if (await commandViaPairing(n, state)) return;
+      return api.command(n.node_id, nextCommandVersion(n), state);
+    },
     onMutate: () => setErr(null),
     onSuccess: () => { setOpen(false); void qc.invalidateQueries({ queryKey: ["nodes"] }); },
     onError: (e: Error, vars) => {
@@ -115,15 +129,16 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
     },
   });
   if (!node || node.example) return null;
-  const stopped = node.desired?.state.stopped === true;
+  const stopped = nodeStopped(node);
   // as the agent page: operate scope, and a teammate's session only for whoever may stop others
   const operable = mayOperate && (mine(node.profile?.developer) || canAdmin) && !stopped;
-  const cur = currentBudgetCap(node.desired);
+  const cur = nodeBudgetCap(node);
   const calls = fleet.data?.nodes.find((r) => r.node_id === node.node_id)?.calls ?? 0;
   // while it runs a cap can only be lowered: no choice above the one it has
   const choices = CAP_CHOICES.map((k) => ({ k, n: budgetCapTarget(k, true, calls) }))
     .filter(({ n }) => cur == null || n < cur);
-  const send = (state: Record<string, unknown>, what: string) => command.mutate({ n: node, state, what });
+  const send = (state: Record<string, unknown>, what: string, more?: number | null) =>
+    command.mutate({ n: node, state, what, more });
   // the item clicked wears the spinner until the plane takes it
   const doing = (what: string) => command.isPending && command.variables?.what === what;
   const spin = <Loader2 size={11} className="animate-spin" />;
@@ -157,7 +172,7 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
                   onClick={async () => {
                     if (cur == null && !await askConfirm(
                       `Cap this session at ${k} more tool call${k === 1 ? "" : "s"}?\n\nWhile it runs the cap can only be lowered, never raised: when it is spent every call is refused (429) until you remove the cap and restart the agent.`)) return;
-                    send(budgetCapState(n), `a call cap of ${n}`);
+                    send(budgetCapState(n), `a call cap of ${n}`, k);
                   }}>
                   {doing(`a call cap of ${n}`) ? spin : <Gauge size={11} />} {k} more calls
                 </button>
@@ -165,7 +180,7 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
               {cur != null && (
                 <button role="menuitem" data-testid="session-cap-remove" disabled={command.isPending} style={item}
                   title="Takes effect when the agent's process restarts"
-                  onClick={() => send(budgetCapState(null), "remove the cap")}>
+                  onClick={() => send(budgetCapState(null), "remove the cap", null)}>
                   {doing("remove the cap") && spin} remove the limit
                 </button>
               )}

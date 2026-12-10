@@ -1,12 +1,15 @@
 // A command the plane refused for want of an operator key: for an owner or
 // admin, this browser's key is made right here and the command sent — on a
 // new workspace pause, stop and cap otherwise sent people to Settings, or (the
-// pair pane) said nothing at all (QA-501).
+// pair pane) said nothing at all (QA-501). On a phone no key is offered: its
+// pairing with the laptop is the path (pairedControl.ts), said in one line.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
 import { useCanAdmin } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
+import { useOnPhone } from "./SetupOnLaptop";
+import { PAIR_HINT } from "../pairedControl";
 
 /** Whether a refusal is the one this offers to fix. */
 export function needsKey(e: unknown): boolean {
@@ -18,6 +21,11 @@ export default function MakeKeyAndSend({ what, send, label }: { what: string; se
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // on a phone the path is its pairing with the laptop, not a key kept in it
+  const phone = useOnPhone();
+  if (phone) {
+    return <span data-testid="pair-hint" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}> {PAIR_HINT}</span>;
+  }
   if (!admin) return null;
   const go = async () => {
     setBusy(true);

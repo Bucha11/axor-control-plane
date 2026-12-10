@@ -1,10 +1,12 @@
 // A call a rule refused, asked of its developer (routers/asks_api): the card a
 // push opens (#/ask/<id>). The whole call, the rule, where its values came from
 // — and the answers: Allow once (exactly this call, this session, once, for 15
-// minutes, signed with this browser's operator key), Refuse (a note with the
-// reason), Pause (the session, through the signed command door), Tell the
-// agent… (a note). The hook could not wait for this: the agent was refused at
-// once, and repeats the call when it is told it may.
+// minutes), Refuse (a note with the reason), Pause (the session), Tell the
+// agent… (a note). Allow once and Pause go sealed to the laptop when this
+// browser is paired with it with control (pairedControl.ts) — no operator key;
+// otherwise they are signed with this browser's operator key, as before. The
+// hook could not wait for this: the agent was refused at once, and repeats the
+// call when it is told it may.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
@@ -20,6 +22,8 @@ import { useInbox } from "../needsYou";
 import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
+import { PAIR_HINT, sendToLaptop, usePairedSession } from "../pairedControl";
+import { useOnPhone } from "../components/SetupOnLaptop";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
@@ -67,6 +71,9 @@ export default function AllowAsk({ id }: { id: number }) {
   const [said, setSaid] = useState("");
   const inbox = useInbox(false);
   const { name, describe } = useNodeNames();
+  // the laptop this session runs on, when this browser drives it: answered there
+  const paired = usePairedSession(q.data?.node_id);
+  const phone = useOnPhone();
   // after the answer: the next ask that waits, else back to the Inbox
   const next = (inbox.data?.asks ?? []).find((x) => x.id !== id);
   const done = (words: string, final = false) => {
@@ -78,9 +85,16 @@ export default function AllowAsk({ id }: { id: number }) {
     void qc.invalidateQueries({ queryKey: ["inbox"] });
   };
   const allow = useMutation({
-    mutationFn: (a: Ask) => api.allowOnce(a),
+    mutationFn: async (a: Ask) => {
+      if (!paired) return api.allowOnce(a);
+      await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
+        tool: a.tool, args_hash: a.args_hash, detail: a.detail });
+      return { id: a.id, status: "allowed", signed: false, paired: true };
+    },
     onMutate: () => setSaid(""),
-    onSuccess: (out) => done(out.signed
+    onSuccess: (out) => done("paired" in out
+      ? "allowed once from this device — the agent is told to repeat the call"
+      : out.signed
       ? "allowed once, signed — the agent is told to repeat the call"
       : "allowed once, not signed — laptops connected with operator keys ignore it", true),
   });
@@ -92,7 +106,10 @@ export default function AllowAsk({ id }: { id: number }) {
       out.status === "refused"),
   });
   const pause = useMutation({
-    mutationFn: (a: Ask) => api.pauseForAsk(a),
+    mutationFn: async (a: Ask) => {
+      if (!paired) return api.pauseForAsk(a);
+      await sendToLaptop(paired.machineId, { type: "hold", session: paired.session.id, state: "paused", ask: a.id });
+    },
     onMutate: () => setSaid(""),
     onSuccess: () => done("paused — the agent waits until you resume it"),
   });
@@ -238,8 +255,11 @@ export default function AllowAsk({ id }: { id: number }) {
             </div>
           )}
           <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5, marginTop: 10 }}>
-            {canSign
+            {paired
+              ? `Allow once lets exactly this call through, in this session, once, for 15 minutes — sent to ${paired.host || "the laptop"}, which this device is paired with.`
+              : canSign
               ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
+              : phone ? PAIR_HINT
               : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
           </div>
         </>

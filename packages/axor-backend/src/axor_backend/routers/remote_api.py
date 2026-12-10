@@ -55,6 +55,14 @@ WSL_INTEROP = "WSL can't reach Windows — run wsl --shutdown on the laptop, the
 ROLES = ("user", "assistant", "tool", "tool_result")
 # what a laptop reports doing for a paired device, in an `audit` frame
 AUDITED_ACTS = ("commit", "pr", "git_identity", "branch", "pull")
+# what a laptop reports doing to a session's agent for a paired device with
+# control, in a `control` frame: the device's sealed command authorized it on
+# the laptop, with no operator key — the plane only records the outcome
+CONTROL_ACTS = ("allow_once", "pause", "resume", "stop", "cap", "uncap")
+HELD_STATES = {"pause": "paused", "resume": "running", "stop": "stopped"}
+_NODE = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
+# the browser's allow is good this long (routers/asks_api); the laptop's too
+DEVICE_ALLOW_MINUTES = 15
 
 
 def _pairings(request: Request) -> Pairings:
@@ -271,6 +279,17 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
             raise HTTPException(400, f"an audit frame is {{act: {' | '.join(AUDITED_ACTS)}, "
                                      "ok: bool, device}")
         return {"type": "audit", "act": raw["act"], "ok": raw["ok"], "device": device}
+    if kind == "control":
+        device, node, ask, cap = raw.get("device"), raw.get("node"), raw.get("ask"), raw.get("cap")
+        if raw.get("act") not in CONTROL_ACTS or not isinstance(device, str) \
+                or not _DEVICE.match(device) or not isinstance(node, str) \
+                or not _NODE.match(node) \
+                or not (ask is None or (isinstance(ask, int) and not isinstance(ask, bool))) \
+                or not (cap is None or (isinstance(cap, int) and not isinstance(cap, bool))):
+            raise HTTPException(400, f"a control frame is {{act: {' | '.join(CONTROL_ACTS)}, "
+                                     "node, device, label, ask?, cap?}")
+        return {"type": "control", "act": raw["act"], "node": node, "device": device,
+                "label": _str(raw.get("label"), 60) or device, "ask": ask, "cap": cap}
     if kind == "result":
         ref = raw.get("ref")
         if not isinstance(ref, int):
@@ -278,7 +297,7 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         return {"type": "result", "ref": ref, "ok": bool(raw.get("ok")),
                 "error": _str(raw.get("error"), 500) or None}
     raise HTTPException(400, "frame type is one of sessions, chat, screen, result, "
-                             "sealed, devices, audit")
+                             "sealed, devices, audit, control")
 
 
 @router.post("/hosts/{machine_id}/up")
@@ -290,7 +309,8 @@ async def up(machine_id: str, request: Request) -> dict:
         raise HTTPException(400, f"`frames` is a list of at most {MAX_FRAMES}")
     checked = [_frame(f) for f in frames]
     acts = [f for f in checked if f["type"] == "audit"]
-    checked = [f for f in checked if f["type"] != "audit"]
+    controls = [f for f in checked if f["type"] == "control"]
+    checked = [f for f in checked if f["type"] not in ("audit", "control")]
     store = request.app.state.store
     machine = await store.get_machine(machine_id) or {}
     # Whether it encrypts is the machine's word, kept with its record: a
@@ -315,7 +335,59 @@ async def up(machine_id: str, request: Request) -> dict:
             # written by the laptop's key: who asked is the sealed send's own row
             await audit.record(store, request, f"remote_{act['act']}", machine_id,
                                device=act["device"], ok=act["ok"])
-    return {"accepted": accepted + len(acts), "boot": hub.boot}
+    # the laptop's person, by the email their personal key carries
+    email = str(getattr(getattr(request.state, "principal", None), "email", None) or "")
+    for control in controls:
+        await _control(request, store, machine_id, email, control)
+    return {"accepted": accepted + len(acts) + len(controls), "boot": hub.boot}
+
+
+async def _control(request: Request, store: Any, machine_id: str, email: str,  # noqa: ANN401
+                   c: dict[str, Any]) -> None:
+    """What the laptop did for a paired device with control — an allow once,
+    a pause, a stop, a calls limit — kept so the Inbox, Agents and the audit
+    say it: the ask answered, the session held. Only a node of the machine's
+    own person (or one that names nobody); the plane cannot make the laptop
+    do any of it, so a false record changes what is shown, never the agent."""
+    from datetime import UTC, datetime, timedelta
+
+    from axor_backend import audit
+    from axor_backend.routers.pair_api import wake
+
+    profile = (await store.node_kinds()).get(c["node"])
+    developer = str((profile or {}).get("developer") or "").lower()
+    if profile is None or ("@" in developer and developer != email.lower()):
+        return
+    now = datetime.now(UTC)
+    by = f"{c['label']} (paired device)"
+    said = {"via": "paired_device", "device": c["device"], "device_label": c["label"],
+            "machine": machine_id}
+    ask = await store.ask(c["ask"]) if c["ask"] is not None else None
+    if ask is not None and ask["node_id"] != c["node"]:
+        ask = None
+    if c["act"] == "allow_once":
+        if ask is not None:
+            expires = (now + timedelta(minutes=DEVICE_ALLOW_MINUTES)).isoformat()
+            await store.answer_ask(ask["id"], "allowed", by, now.isoformat(), expires_ts=expires)
+        await audit.record(store, request, "allow_once", c["node"], who=by,
+                           **({"ask": ask["id"], "rule": ask["rule"],
+                               "call": audit.first_words(ask["detail"])} if ask else {}),
+                           signed=False, **said)
+    else:
+        held = dict(profile.get("held") or {})
+        if c["act"] in HELD_STATES:
+            held["state"] = HELD_STATES[c["act"]]
+        else:
+            held["cap"] = c["cap"] if c["act"] == "cap" else None
+        held.update(by=c["label"], device=c["device"], ts=now.isoformat())
+        await store.set_node_held(c["node"], held)
+        act = {"cap": "budget", "uncap": "budget"}.get(c["act"], c["act"])
+        await audit.record(store, request, act, c["node"], who=by,
+                           **({"calls": c["cap"]} if act == "budget" else {}), **said)
+        if c["act"] == "pause" and ask is not None:
+            await audit.record(store, request, "ask_paused", c["node"], who=by, ask=ask["id"],
+                               call=audit.first_words(ask["detail"]), **said)
+    wake(request, c["node"])
 
 
 @router.get("/hosts/{machine_id}/inbox")

@@ -436,6 +436,10 @@ node_profiles = Table(
     Column("region", String(10), nullable=False, server_default=""),
     Column("session", String(128), nullable=False, server_default=""),
     Column("usage", _JSON, nullable=True),
+    # what a device paired with the laptop did to it (migration 0055):
+    # {state: paused | stopped | running, cap, by, device, ts} — never the
+    # node's desired state, which is what an operator signed
+    Column("held", _JSON, nullable=True),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -3373,8 +3377,18 @@ class Store:
                             **({"backend": r.backend} if r.backend else {}),
                             **({"provider": r.provider, "region": r.region} if r.provider else {}),
                             **({"session": r.session} if r.session else {}),
-                            **({"usage": r.usage} if r.usage else {})}
+                            **({"usage": r.usage} if r.usage else {}),
+                            **({"held": r.held} if r.held else {})}
                 for r in rows}
+
+    async def set_node_held(self, node_id: str, held: dict[str, Any]) -> bool:
+        """What a paired device did to a coding session, as its laptop said
+        (routers/remote_api). False when the node has no profile."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(update(node_profiles).where(
+                node_profiles.c.org_id == current_org_id(), node_profiles.c.node_id == node_id,
+            ).values(held=held))
+        return bool(done.rowcount)
 
     async def set_node_usage(self, node_id: str, session: str, provider: str, region: str,
                              usage: dict[str, Any]) -> bool:

@@ -116,8 +116,9 @@ test.describe("Settings · workspace security", () => {
     await goHash(page, "settings?tab=workspace");
     const keys = page.getByTestId("operator-keys");
     await keys.getByTestId("op-keys-open").click();
-    await expect(keys.getByTestId("op-key-on-computer")).toHaveText(
-      "make a key on your computer — it stays in the browser that makes it");
+    // on a phone, pairing with the laptop is the path, not a key
+    await expect(keys.getByTestId("op-key-on-computer")).toContainText(
+      "no key on a phone: pair it with your laptop");
     await expect(keys.getByTestId("op-key-make")).toHaveCount(0);
     await expect(page.getByTestId("machine-ids")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

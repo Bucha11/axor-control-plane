@@ -106,7 +106,9 @@ test.describe("allow once, from the phone", () => {
     // the Inbox lists it and opens its card
     await page.getByTestId(`inbox-ask-${id}`).getByTestId("inbox-ask-open").click();
     const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-sign-note")).toContainText("This browser has no operator key");
+    // a phone with neither a key nor a pairing: one line, what to do
+    await expect(card.getByTestId("ask-sign-note")).toHaveText(
+      "To do this from your phone, pair it with the laptop: on the laptop, open Sessions and press Pair a phone.");
     // Tell the agent…: a note, the ask stays open
     await card.getByTestId("ask-tell").click();
     await card.getByTestId("ask-text").fill("use tools/install.sh from the repo instead");

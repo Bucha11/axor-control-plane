@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Approve from the phone with no operator key.** On a phone (or any browser) paired with the laptop a session runs on, with control, the ask card's Allow once and Pause, and the session's Pause / Resume, ⋯ Stop and calls limit, go sealed to that laptop. The laptop carries them out with no operator key and reports the outcome. The plane marks the ask allowed by "<device> (paired device)", shows the session paused, stopped or limited on Sessions and Agents (kept apart from the operator-signed desired state), and audits it with `via: paired_device` and the device's label. The plane cannot forge or replay such a command. Agents on no paired machine (production agents, team runners) still take an operator key.
+- **On a phone, pairing is the path.** With neither a pairing nor an operator key, the ask card says in one line what to do: pair this phone with the laptop. The "make this browser's operator key" offers on pause, the pair screen and Agents become that line on a phone, and Settings says it too.
+- **The laptop reports what it did for a paired device in a `control` frame:** `allow_once`, `pause`, `resume`, `stop`, `cap`, `uncap`. It is recorded only for the laptop's own person's sessions. Migration 0055 adds `node_profiles.held`.
+
 ## 0.7.38 — 2026-12-09
 
 ### Added
