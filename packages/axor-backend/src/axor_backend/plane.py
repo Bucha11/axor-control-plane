@@ -334,6 +334,70 @@ async def cascade_stop(node_id: str, request: Request, body: dict | None = None)
     return {"stopped": stopped, "count": len(stopped), "mode": "bfs_fallback"}
 
 
+# L3 (swarm plan phase 4): a stop is three phases, not a bit. The order is the
+# kernel's (axor_core.kernel.control.STOP_PHASES); restated here because the
+# plane pins a released core that predates it. The rule is the same one:
+# the subtree is as far as its least-far node, and a node that is silent, or
+# that never said, makes the whole answer `unknown` — never "drained".
+STOP_PHASES = ("running", "applied", "drained")
+
+
+def _stop_phase(value: object) -> str | None:
+    return value if value in STOP_PHASES else None
+
+
+def subtree_stop_status(
+    nodes: dict[str, tuple[str | None, float | None]], stale_after: float,
+) -> str:
+    """nodes: id -> (reported phase, seconds since its last heartbeat)."""
+    if not nodes:
+        return "unknown"
+    ranks = []
+    for phase, age in nodes.values():
+        if phase not in STOP_PHASES or age is None or age > stale_after:
+            return "unknown"
+        ranks.append(STOP_PHASES.index(phase))
+    return STOP_PHASES[min(ranks)]
+
+
+@router.get("/{node_id}/stop-status")
+async def stop_status(request: Request, node_id: str) -> dict:
+    """How far a stop has got below `node_id`: running | applied | drained |
+    unknown. The subtree comes from traced delegation edges (node_spawned),
+    the phases from each node's last heartbeat."""
+    from datetime import UTC, datetime
+
+    from axor_backend.monitor import STALE_AFTER, _parse_ts
+
+    ctx = _ctx(request)
+    children: dict[str, set[str]] = {}
+    for line in await ctx.store.topology_events():
+        if line["kind"] != "node_spawned":
+            continue
+        p = line.get("payload") or {}
+        parent, child = p.get("parent_id") or line["node_id"], p.get("child_id", "")
+        if parent and child:
+            children.setdefault(parent, set()).add(child)
+    subtree, frontier = {node_id}, [node_id]
+    while frontier:
+        nxt = [c for n in frontier for c in children.get(n, ()) if c not in subtree]
+        subtree.update(nxt)
+        frontier = nxt
+    reported = await ctx.store.all_reported()
+    now_dt = datetime.now(UTC)
+    nodes: dict[str, dict] = {}
+    for nid in sorted(subtree):
+        row = reported.get(nid) or {}
+        ts = _parse_ts(row.get("updated_ts") or "")
+        age = (now_dt - ts).total_seconds() if ts else None
+        nodes[nid] = {"stop_phase": row.get("stop_phase"), "age_s": age,
+                      "stale": age is None or age > STALE_AFTER}
+    status = subtree_stop_status(
+        {n: (v["stop_phase"], v["age_s"]) for n, v in nodes.items()}, STALE_AFTER,
+    )
+    return {"node_id": node_id, "status": status, "nodes": nodes}
+
+
 @router.get("/{node_id}/desired")
 async def desired_stream(node_id: str, request: Request) -> EventSourceResponse:
     ctx = _ctx(request)
@@ -564,6 +628,7 @@ async def _fold_reported(
         level=str(last.get("level", "NORMAL")),
         budget_remaining=last.get("budget_remaining"),
         ts=now(),
+        stop_phase=_stop_phase(last.get("stop_phase")),
     )
     # Broadcast what was STORED, so a live panel and a reload agree.
     ctx.broadcast.publish(

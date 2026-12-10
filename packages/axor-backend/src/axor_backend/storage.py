@@ -141,6 +141,10 @@ reported_state = Table(
     # has not spoken since". It lives here rather than in the monitor's memory
     # because a restart must not be a reason to page again — see monitor.py.
     Column("stale_notified", String(40), nullable=True),
+    # How far a stop has got on this node (migration 0045): running | applied
+    # (stopped, an intent still in flight) | drained. Null from adapters that
+    # predate it — which the stop status reads as `unknown`, never as drained.
+    Column("stop_phase", String(16), nullable=True),
     Column("org_id", String(64), nullable=False, server_default=PUBLIC_ORG),
     PrimaryKeyConstraint("org_id", "node_id"),
 )
@@ -2481,7 +2485,7 @@ class Store:
 
     async def upsert_reported(
         self, node_id: str, applied_version: int, level: str,
-        budget_remaining: int | None, ts: str,
+        budget_remaining: int | None, ts: str, stop_phase: str | None = None,
     ) -> None:
         async with self.engine.begin() as conn:
             row = (await conn.execute(
@@ -2494,6 +2498,7 @@ class Store:
             values = {
                 "applied_version": applied_version, "level": level,
                 "budget_remaining": budget_remaining, "updated_ts": ts,
+                "stop_phase": stop_phase,
                 # The node spoke, so whatever silence was reported is over: this
                 # IS the re-arm the stale monitor's edge detection needs, and
                 # doing it in the same write means there is no window where a
@@ -2533,6 +2538,7 @@ class Store:
         return {
             "applied_version": row.applied_version, "level": row.level,
             "budget_remaining": row.budget_remaining, "updated_ts": row.updated_ts,
+            "stop_phase": row.stop_phase,
         }
 
     async def list_reported(self) -> list[dict[str, Any]]:
@@ -2601,6 +2607,7 @@ class Store:
                 "applied_version": r.applied_version, "level": r.level,
                 "budget_remaining": r.budget_remaining,
                 "updated_ts": r.updated_ts,
+                "stop_phase": r.stop_phase,
             }
             for r in rows
         }

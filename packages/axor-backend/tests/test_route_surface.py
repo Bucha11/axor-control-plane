@@ -315,6 +315,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/plane/{node_id}/reputation"): "ingest",
     ("GET", "/v1/plane/{node_id}/reputation"): "read",
     ("GET", "/v1/plane/{node_id}/coverage"): "read",
+    ("GET", "/v1/plane/{node_id}/stop-status"): "read",
     # The console's views of agent work: a node's runs, the acks its own
     # telemetry carried, the fleet over a day, the newest events across it.
     ("GET", "/v1/plane/{node_id}/runs"): "read",
