@@ -305,6 +305,20 @@ test.describe("a session's changes on a phone", () => {
     expect(await fits(page)).toBeLessThanOrEqual(390);
   });
 
+  test("nothing changed and no commit of its own: it says so, and offers no commit, branch or PR", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    // a branch merged long ago, 5 behind its base, the session touched no file
+    await openChanges(page, plane, [], { branch: "fix/old-auth", base: "origin/master", ahead: 0, behind: 5,
+      last_commit: { sha: "16e4fd7", subject: "fix: an old one" } });
+    await expect(page.getByTestId("changes-none"))
+      .toContainText("Nothing changed here: no file differs, and fix/old-auth has no commit that origin/master lacks");
+    await expect(page.getByTestId("changes-actions")).toHaveCount(0);
+    await expect(page.getByTestId("changes-pr")).toHaveCount(0);
+    await expect(page.getByTestId("changes-next")).toHaveCount(0);
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+  });
+
   test("a view-only device reads the changes but is offered no commit or PR", async ({ page }) => {
     const plane = await mockPlane(page, "view");
     await storeKeys(page);
