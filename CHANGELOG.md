@@ -12,6 +12,14 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **What observe mode recorded is one line in the Inbox.** A line per session and day read "observe mode: 1 call would have been refused in repo" thirty times down the page; now one line sums every session's ("observe mode: 74 calls would have been refused in acme/api", or "across 12 sessions"), its review opens them on Incidents, its dismiss settles them all.
 - **A finished session comes off the Inbox without opening it.** Each "done" card has a seen button (×), and on a phone a swipe left does the same; opening it still takes it off too.
 
+## 0.7.43 — 2026-12-11
+
+### Fixed
+
+- **A coding workspace's last ways to Agents lead to Sessions.** Incidents said its work came from your "connected agents" (a link to Agents, which the coding menu no longer lists); it now says "sessions" and opens Sessions. A viewer's "watch the team's agents" is "watch the team's sessions" (Sessions → Team), and Connect's "build a tree" opens the new tree run form on Sessions.
+- **An incident is marked with one button, and the page says what happened.** Its status was a menu — new, looked at, kept as a test, made a rule, not a problem — where "kept as a test" made no test and "made a rule" no rule (they only labelled it), and whatever was picked the card just left To look at without a word. Now one button, Mark as handled: it spins until the list is read again, then the page says which incident was marked and that it is under Handled, with Undo. A handled one reads "handled" and offers "back to new". "Not a problem — don't flag this again" is unchanged.
+- **A coding workspace's Replay no longer offers keeping a run as a test.** A kept test is checked on Safe to ship?, which a coding menu does not have: "normal work — must keep passing" ended in "check it in Safe to ship? →", a page that workspace never shows. Production and both keep it.
+
 ## 0.7.42 — 2026-12-11
 
 ### Changed
