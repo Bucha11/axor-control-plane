@@ -57,4 +57,14 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   expect(signed.doc).toMatchObject({ command: "pause", selector: { lane: "answers" }, reason: "load test on main" });
   expect(verifies("axor-swarm-command\n", signed)).toBe(true);
   expect(verifies("axor-swarm-spec\n", signed)).toBe(false);   // a command is not a spec
+
+  // a quarantined lane shows it, and lifting it is a resume that says so
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { lanes: { answers: { agents: 2, tokens: 10, levels: { NORMAL: 2 }, slots: 2, replicas: 2, tripped: [], quarantined: true } } },
+  });
+  await page.getByRole("button", { name: "lift quarantine" }).click();
+  await answerAsk(page, "reviewed its last PRs");
+  await expect(page.getByText("sent: lift the quarantine on lane answers")).toBeVisible();
+  const mail2 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
+  expect(mail2.messages[1].body.signed.doc).toMatchObject({ command: "resume", lift: "quarantine", selector: { lane: "answers" } });
 });

@@ -918,6 +918,7 @@ export interface SwarmSummary { swarm: string; spec_version: number; updated_ts:
 export interface SwarmLane {
   agents: number; tokens: number; levels: Record<string, number>;
   slots?: number; replicas?: number; tripped?: string[];
+  quarantined?: boolean; paused?: boolean;
 }
 export interface SwarmSlot { agent: string | null; host: string | null; attempt: number; live: boolean }
 export interface SwarmEntry { kind: string; ts?: string; [key: string]: unknown }

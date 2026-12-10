@@ -222,7 +222,11 @@ function LaneRow({ name, lane, ask }: {
   };
   return (
     <tr>
-      <td style={{ ...cell, color: C.text }}>{name}</td>
+      <td style={{ ...cell, color: C.text }}>
+        {name}
+        {lane.quarantined ? <span style={{ color: C.red, marginLeft: 6 }}>quarantined</span> : null}
+        {lane.paused ? <span style={{ color: C.amber, marginLeft: 6 }}>paused</span> : null}
+      </td>
       <td style={{ ...cell, color: short ? C.amber : C.text }}>{lane.slots ?? 0} / {lane.replicas ?? 0}</td>
       <td style={cell}>{lane.agents}</td>
       <td style={cell}>{lane.tokens.toLocaleString()}</td>
@@ -242,7 +246,9 @@ function LaneRow({ name, lane, ask }: {
           <button style={small()} onClick={() => void ask(`resume lane ${name}`, "resume", { selector: sel })}>resume</button>
           <button style={small()} onClick={() => void ask(`drain lane ${name}: finish current work, start nothing new`, "drain", { selector: sel })}>drain</button>
           <button style={small()} onClick={() => void ask(`recycle every agent of lane ${name}`, "recycle", { selector: sel })}>recycle</button>
-          <button style={small()} onClick={() => void ask(`quarantine lane ${name}: no new PRs, no bus writes`, "quarantine", { selector: sel })}>quarantine</button>
+          {lane.quarantined
+            ? <button style={small()} onClick={() => void ask(`lift the quarantine on lane ${name}: its agents may open PRs again`, "resume", { selector: sel, lift: "quarantine" })}>lift quarantine</button>
+            : <button style={small()} onClick={() => void ask(`quarantine lane ${name}: no new PRs, no bus writes`, "quarantine", { selector: sel })}>quarantine</button>}
           <button style={small()} onClick={() => void scale()}>scale down</button>
           <button style={small({ color: C.red })} onClick={() => void ask(`stop lane ${name}`, "stop", { selector: sel })}>stop</button>
         </span>
@@ -258,6 +264,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
     : kind === "breaker" ? `lane ${String(rest.lane)}: ${String(rest.breaker)} at ${String(rest.value)} `
       + `(threshold ${String(rest.threshold)}) — the lane opens no new attempts until you lift it`
       : kind === "signer_refused" ? `your signer refused: ${String(rest.reason)}`
+      : kind === "review_short" ? `PR ${String(rest.pr)} waits on reviews: ${String(rest.reason)}`
         : kind === "revert_proposal" ? `${String(rest.reason)} — merge of ${String(rest.pr)} (${String(rest.sha).slice(0, 10)})`
           : kind === "gate_result" ? `gate refused ${String(rest.pr)}: ${String(rest.refusal)}`
             : kind === "milestone" ? `held-out milestone at ${String(rest.sha).slice(0, 10)}: ${String(rest.score)}`
