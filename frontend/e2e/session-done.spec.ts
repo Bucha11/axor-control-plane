@@ -113,7 +113,7 @@ test.describe("a session that finished its task", () => {
     ] }));
 
     const finished = page.getByTestId("inbox-finished");
-    await expect(finished.getByRole("button")).toHaveCount(1);
+    await expect(finished.locator('[data-testid^="inbox-finished-s"]:not([data-testid*="seen"])')).toHaveCount(1);
     await expect(page.getByTestId("inbox-finished-s1")).toContainText("api");
     await expect(page.getByTestId("inbox-finished-s1")).toContainText("2 min ago");
     await expect(page.getByTestId("inbox-to-look")).toBeVisible();
@@ -136,6 +136,29 @@ test.describe("a session that finished its task", () => {
     await waitFor(plane, "sync", before);
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [done] }));
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("seen, or a swipe left, takes a finished one off without opening it", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [
+      session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))] }));
+    await expect(page.getByTestId("inbox-finished-s1")).toBeVisible();
+    await page.getByTestId("inbox-finished-seen-s1").click();
+    await expect(page.getByTestId("inbox-finished-s1")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);                     // not opened
+    // a swipe left on the other
+    const row = page.getByTestId("inbox-finished-s4");
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await row.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: box.x + 300, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 150, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 60, clientY: y }] });
+    await row.dispatchEvent("touchend", { touches: [] });
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);
   });
 
   test("its chat ends with a quiet Done, gone once it works again", async ({ page }) => {
