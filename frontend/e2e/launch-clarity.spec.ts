@@ -92,7 +92,7 @@ test.describe("New session with no laptop online is no dead end", () => {
     await expect(page.getByTestId("new-session-last-seen")).toContainText("WIN-DESK was last seen 30 min ago");
     await expect(page.getByTestId("new-session-start-cmd")).toHaveText("schtasks /Run /TN axor-wrap");
     await page.getByTestId("new-session-tree").click();
-    await expect(page).toHaveURL(/#\/govern\?build=1/);
+    await expect(page).toHaveURL(/#\/sessions\/tree-new$/);
     await expect(page.getByTestId("tree-builder")).toBeVisible();
   });
 

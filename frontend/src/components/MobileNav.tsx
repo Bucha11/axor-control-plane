@@ -21,7 +21,7 @@ const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, bar: keys, top, scope, extra = [] }: {
+export default function MobileNav({ items, active, badges, bar: keys, top, scope, extra = [], extraTitle = "Agents" }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
@@ -35,6 +35,8 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   scope?: React.ReactNode;
   /** more places for the sheet, after the menu's sections (Agents' own views) */
   extra?: NavItem[];
+  /** their group's heading: Agents — or Sessions, a coding menu having no Agents */
+  extraTitle?: string;
 }) {
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
@@ -132,7 +134,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
             {extra.length > 0 && (
               <div data-testid="more-sheet-agents" style={{ padding: "14px 18px 4px" }}>
                 <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim,
-                  textTransform: "uppercase", marginBottom: 4 }}>Agents</div>
+                  textTransform: "uppercase", marginBottom: 4 }}>{extraTitle}</div>
                 {extra.map((i) => (
                   <button key={i.key} aria-label={i.label} title={i.short || i.hint}
                     aria-current={active === i.key ? "page" : undefined}

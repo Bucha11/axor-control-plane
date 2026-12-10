@@ -172,16 +172,18 @@ test("with no laptop of yours, the builder shows the one setup block", async ({ 
   await expect(page.getByTestId("tree-run")).toBeDisabled();
 });
 
-test("Connect → coding leads to the builder on Agents, not to YAML", async ({ page }) => {
+test("Connect → coding leads to the builder on Sessions, not to YAML", async ({ page }) => {
+  await stub(page);
   await goHash(page, "connect?for=coding");
   await expect(page.getByTestId("cmd-tree")).toHaveCount(0);
   await page.getByTestId("coding-build-tree").click();
-  await expect(page).toHaveURL(/#\/govern\?build=1$/);
+  // a coding menu has no Agents: the form opens on Sessions
+  await expect(page).toHaveURL(/#\/sessions\/tree-new$/);
   await expect(page.getByTestId("tree-builder")).toBeVisible();
   await page.getByTestId("tree-builder-close").click();
-  await expect(page).toHaveURL(/#\/govern$/);
+  await expect(page).toHaveURL(/#\/sessions$/);
   await expect(page.getByTestId("tree-builder")).toHaveCount(0);
-  await page.getByTestId("agents-new-tree").click();
+  await page.getByTestId("sessions-new-tree").click();
   await expect(page.getByTestId("tree-builder")).toBeVisible();
 });
 

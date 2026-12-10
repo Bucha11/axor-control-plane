@@ -325,7 +325,8 @@ function Today() {
         <>
           <SectionHead>Last 24 hours</SectionHead>
           <div className="flex" style={{ gap: 10 }}>
-            {stat(t.runs, t.runs === 1 ? "run" : "runs")}
+            {/* the calls too, as Agents' "last 24h" line said them */}
+            {stat(t.runs, `${t.runs === 1 ? "run" : "runs"} · ${t.calls} call${t.calls === 1 ? "" : "s"}`)}
             {stat(t.denied, "stopped by Axor")}
             {stat(t.lies, t.lies === 1 ? "made-up claim" : "made-up claims")}
           </div>

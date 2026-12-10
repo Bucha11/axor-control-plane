@@ -560,7 +560,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
     ![t.tree_run, ...(t.members ?? [])].some((id) => listedIds.has(id) || hiddenIds.has(id)));
   const laptops = useMachinePick("tree_run");
   const newTree = side !== "production" && (
-    <button data-testid="agents-new-tree" onClick={() => navigate("govern", { build: 1 })}
+    // on Sessions → Team the form opens on Sessions, beside the list
+    <button data-testid="agents-new-tree"
+      onClick={() => (only === "coding" ? navigate("sessions/tree-new") : navigate("govern", { build: 1 }))}
       style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
       New tree run
     </button>
@@ -1990,7 +1992,7 @@ function useBrake() {
 }
 
 /** The brake while it is on: said to everyone, above the list. */
-function BrakeOn() {
+export function BrakeOn() {
   const { canAdmin, brake, solo, set } = useBrake();
   // the one who pulled it is "you"; anyone else watching reads whose agents
   // are held — a viewer read "of yours" (QA-363)
@@ -2014,7 +2016,7 @@ function BrakeOn() {
 }
 
 /** Pulling the brake: a small button in the page's header, asked first. */
-function HoldButton() {
+export function HoldButton() {
   const { canAdmin, brake, solo, set } = useBrake();
   if (!canAdmin || !brake || brake.on) return null;
   // it holds coding agents only: said so, on the "both" journey too (QA-361)

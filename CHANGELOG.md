@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A coding workspace's menu has no Agents.** Its sessions were already on Sessions (Mine / Team), so the coding menu (the phone's More sheet and the desktop sidebar) drops Agents; production agents and the "both" menu keep it, as does "show everything". What only Agents offered moved to Sessions: "New tree run" and the brake ("hold…") sit small under Sessions' header beside New, the brake's notice under them while it is on, and the form opens at `#/sessions/tree-new`. Running tree runs and those of the last 24 hours are listed on Sessions under "Tree runs", each opening its page; a tree's page goes back to Sessions. Pair sessions, team memory and context health hang under Sessions in the sidebar (and under "Sessions" in the More sheet). The Inbox's "Last 24 hours" now also counts calls. An old `#/govern` link in a coding workspace lands on Sessions → Team, and `#/govern?build=1` on the new tree run form; an agent's, a run's and a tree's own pages keep their addresses.
+
 ## 0.7.39 — 2026-12-10
 
 ### Added
