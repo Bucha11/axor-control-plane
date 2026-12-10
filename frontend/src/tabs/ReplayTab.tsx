@@ -152,6 +152,9 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   const runIdProp = decoded(rawRunId);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const policy = useApp((st) => st.toolPolicy);
+  // a kept test is checked on Safe to ship?, which a coding menu does not have:
+  // there, keeping one would lead nowhere
+  const keepsTests = useApp((st) => st.journey) !== "coding";
   const [pickedRun, setPickedRun] = useState<string | null>(runIdProp ?? null);
   const runId = pickedRun ?? runIdProp ?? runs.data?.[0]?.run_id ?? null;
 
@@ -583,12 +586,12 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
           </div>}
           </div>}
 
-          {rulesQuestion && keepsAsOwn(runId) && (
+          {rulesQuestion && keepsTests && keepsAsOwn(runId) && (
             <div data-testid="replay-keep-example" className="mt-4" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               this is the example — on your own agent's run, this is where you keep it as a test for Safe to ship?
             </div>
           )}
-          {rulesQuestion && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
+          {rulesQuestion && keepsTests && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
             keep this run as a test:
             {!mayKeep && <RoleNote inline need="operate" what="keep runs as tests" testid="replay-keep-viewer" />}
             {mayKeep && (["must_block", "must_pass"] as const).map((side) => (
