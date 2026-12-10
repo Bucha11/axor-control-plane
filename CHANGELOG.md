@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A session's ⋯ ends or interrupts the agent, as it says.** Its Stop was the plane's kill switch: every later tool call refused for good, while the agent's process lived on — on a finished session it did nothing anyone could see. Now "Interrupt the task" (while it works) types Esc into its terminal, and "End the session" asks, then types the agent's own exit (`/exit`, `/quit`): the chat stays, and Resume starts it again. The kill switch stays on an agent's page, for production agents.
+- **What a session's agent did is its Activity tab, beside Terminal.** "What it did →" led to the Agents page, which the coding menu no longer lists; Activity shows what needs a look and its runs, each opening its calls, without leaving the session.
+
 ## 0.7.40 — 2026-12-10
 
 ### Changed
