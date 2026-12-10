@@ -54,7 +54,7 @@ test.describe("access (QA, 0.7.3)", () => {
       return r.fulfill({ json: { access_token: "acc-2", refresh_token: "ref-2", user: { email: "ada@acme.io" } } });
     });
     await goHash(page, "evidence");
-    await page.getByTestId("incident-status").selectOption("looked_at");
+    await page.getByTestId("incident-status").click();
     await expect(page.getByTestId("incident-status-error"))
       .toHaveText("a viewer can't change this — an owner, admin or member can");
     await page.waitForTimeout(500);

@@ -198,13 +198,13 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         <div data-testid="coding-viewer" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14,
           fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
           You joined <span style={{ color: C.text }}>{me.data?.memberships.find((m) => m.org_id === me.data?.active_org)?.name ?? "this workspace"}</span>{" "}
-          as a <span style={{ color: C.text }}>viewer</span>: you can watch the team's agents, not connect
+          as a <span style={{ color: C.text }}>viewer</span>: you can watch the team's sessions, not connect
           your own. To connect this machine, ask an owner or admin to make you a member — this page
           picks it up by itself.
           <div className="mt-2">
-            <button onClick={() => navigate("govern")} data-testid="viewer-agents"
+            <button onClick={() => navigate("sessions/team")} data-testid="viewer-agents"
               style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}>
-              watch the team's agents →
+              watch the team's sessions →
             </button>
           </div>
         </div>
@@ -289,7 +289,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
 
       <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         <span>several agents on one task — planner → readers → implementer — a tree.</span>
-        <button data-testid="coding-build-tree" onClick={() => navigate("govern", { build: 1 })}
+        <button data-testid="coding-build-tree" onClick={() => navigate("sessions/tree-new")}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
                    fontSize: 12.5, color: C.steel }}>build a tree →</button>
       </div>

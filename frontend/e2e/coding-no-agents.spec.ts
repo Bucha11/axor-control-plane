@@ -39,6 +39,16 @@ test.describe("coding: no Agents", () => {
     await expect(page.getByTestId("topbar")).not.toContainText("Agents");
   });
 
+  test("Incidents says the work is from your sessions, and leads there — not to Agents", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await as(page, "coding");
+    await goHash(page, "evidence");
+    const link = page.getByTestId("incidents-from-agents");
+    await expect(link).toHaveText("sessions");
+    await link.click();
+    await expect(page).toHaveURL(/#\/sessions$/);
+  });
+
   test("the phone's More sheet has no Agents", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await as(page, "coding");
