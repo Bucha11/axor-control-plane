@@ -8,7 +8,7 @@ import type {
   InboxSuggestion, Handoff, HandoffDetail, HandoffEvidence,
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
-  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, NodeInfo, ProbeHealth,
+  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest,
@@ -564,7 +564,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // `version`: the one the screen read — a save from an older one is refused
     // with what changed since (409 "stale", QA-212)
     setCodingRules: (allow: string[], mode: "enforce" | "observe",
-                     more: { exceptions?: CodingException[]; trusted_sources?: string[] } = {},
+                     more: { exceptions?: CodingException[]; trusted_sources?: string[]; own?: OwnRule[] } = {},
                      version?: number) =>
       af("/v1/coding/rules", {
         method: "PUT", headers: { "content-type": "application/json" },

@@ -11,6 +11,8 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
 import { AgentAvatar } from "../components/Look";
+import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
+import { useOnPhone } from "../components/SetupOnLaptop";
 import { api, ApiError } from "../api";
 import type { AllowAsk as Ask } from "../api";
 import * as opKey from "../opKey";
@@ -65,7 +67,15 @@ export default function AllowAsk({ id }: { id: number }) {
   const myEmail = (useApp((s) => s.identityEmail) || "").toLowerCase();
   // canSign() is sync: it knows the key once it was read from IndexedDB
   const [canSign, setCanSign] = useState(false);
-  useEffect(() => { void opKey.load().then(() => setCanSign(api.canSign())); }, []);
+  // a key this workspace does not hold (another account's, revoked) does not sign
+  const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
+  useEffect(() => {
+    void opKey.load().then(() => {
+      if (ops.data) opKey.knownHere(ops.data.operators);
+      setCanSign(api.canSign());
+    });
+  }, [ops.data]);
+  const onPhone = useOnPhone();
   const [open, setOpen] = useState<"" | "refuse" | "tell">("");
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
@@ -118,7 +128,9 @@ export default function AllowAsk({ id }: { id: number }) {
   // someone else answered first: said as the card's state, not as an error
   const late = failed instanceof ApiError && failed.status === 409;
   useEffect(() => { if (late) void qc.invalidateQueries({ queryKey: ["ask", id] }); }, [late, qc, id]);
-  const err = late ? null : failed;
+  // no key of this workspace here: said in one line, not the plane's 403
+  const keyless = needsKey(allow.error) ? "allow" : needsKey(pause.error) ? "pause" : null;
+  const err = late || keyless ? null : failed;
 
   if (q.isPending) {
     return (
@@ -211,7 +223,8 @@ export default function AllowAsk({ id }: { id: number }) {
           <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
           <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
             {a.rule_what ? a.rule_what.charAt(0).toUpperCase() + a.rule_what.slice(1) : a.rule}
-            {" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
+            {/* the team's own rule: its name is in rule_what (axor_wrap.agents.own_rules) */}
+            {a.rule !== "own_rule" && <>{" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span></>}
           </div>
           <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
             {cameFrom(a.sources)}
@@ -273,6 +286,16 @@ export default function AllowAsk({ id }: { id: number }) {
       {err && (
         <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 8 }}>
           {errorWords(err.message)}
+        </div>
+      )}
+      {open_ && keyless && (
+        <div role="alert" data-testid="ask-no-key" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 8 }}>
+          {`This browser has no operator key of this workspace — ${keyless} from the computer that holds one.`}
+          {/* where Settings would make one: not on a phone */}
+          {!onPhone && (
+            <div><MakeKeyAndSend what="" label={`make this browser's operator key and ${keyless}`}
+              send={() => { setCanSign(api.canSign()); (keyless === "allow" ? allow : pause).mutate(a); }} /></div>
+          )}
         </div>
       )}
       {!open_ ? (

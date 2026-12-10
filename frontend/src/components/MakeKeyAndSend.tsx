@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
+import * as opKey from "../opKey";
 import { useCanAdmin } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
 import { useOnPhone } from "./SetupOnLaptop";
@@ -31,7 +32,15 @@ export default function MakeKeyAndSend({ what, send, label }: { what: string; se
     setBusy(true);
     setErr(null);
     try {
-      await api.registerOperatorKey(navigator.platform || "browser");
+      const device = navigator.platform || "browser";
+      try {
+        await api.registerOperatorKey(device);
+      } catch (e) {
+        // this key is the workspace's already — revoked, so refused: a new one
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        await opKey.create(true);
+        await api.registerOperatorKey(device);
+      }
       for (const k of ["operators", "op-key-local", "operator-keys"]) void qc.invalidateQueries({ queryKey: [k] });
       send();
     } catch (e) {
