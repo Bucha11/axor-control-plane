@@ -57,6 +57,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
+import ChatMarkdown from "../components/ChatMarkdown";
 import { PausedBadge, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
@@ -2093,7 +2094,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
               {said.text && <span>{said.text}</span>}
               <AttachmentChips files={said.files.map((name) => ({ name }))} testId="event-user-file" />
             </div>
-          ) : e.text}
+          ) : mine ? e.text : <ChatMarkdown text={e.text} />}
         </div>
       </div>
     );

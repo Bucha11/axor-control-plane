@@ -2726,8 +2726,9 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
   const avatar = label?.coding ? (n.profile?.agent || familyOf(n.node_id) || "claude-code") : "production";
   const pillLink = (tone: Tone, text: React.ReactNode, go: () => void, testId?: string) => (
     <button data-testid={testId} onClick={(e) => { e.stopPropagation(); go(); }}
-      style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-      <Pill tone={tone}>{text}</Pill>
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", maxWidth: "100%" }}>
+      {/* a long one wraps in its column: on a phone it ran over the agent's name */}
+      <Pill tone={tone} style={{ whiteSpace: "normal", display: "inline-block", textAlign: "right" }}>{text}</Pill>
     </button>
   );
   return (

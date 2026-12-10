@@ -10,6 +10,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Changed
 
 - **A coding workspace's menu has no Agents.** Its sessions were already on Sessions (Mine / Team), so the coding menu (the phone's More sheet and the desktop sidebar) drops Agents; production agents and the "both" menu keep it, as does "show everything". What only Agents offered moved to Sessions: "New tree run" and the brake ("hold…") sit small under Sessions' header beside New, the brake's notice under them while it is on, and the form opens at `#/sessions/tree-new`. Running tree runs and those of the last 24 hours are listed on Sessions under "Tree runs", each opening its page; a tree's page goes back to Sessions. Pair sessions, team memory and context health hang under Sessions in the sidebar (and under "Sessions" in the More sheet). The Inbox's "Last 24 hours" now also counts calls. An old `#/govern` link in a coding workspace lands on Sessions → Team, and `#/govern?build=1` on the new tree run form; an agent's, a run's and a tree's own pages keep their addresses.
+- **The Inbox's "Recently" says what happened, not only the tool.** A row read just "Bash" or "Mcp__claude-in-chrome__navigate". Each now says how it ended ("Bash — refused", "… — would have been refused ×3"), the call itself on one line (its command, address or path), and why and where (the refusal's cause, the session). An MCP tool reads by its connector and name ("claude-in-chrome · navigate") here and on Incidents.
+
+### Fixed
+
+- **The session's ⋯ menu opens inside a phone's screen.** It opened rightwards from the button at the screen's edge, so Stop and the calls limit were cut off; it now opens leftwards, its right edge at the button's.
+- **An agent's reply reads as written, not as Markdown source.** Claude Code and Codex answer in Markdown; the chat showed `**Sources**` with its stars. Headings, lists, code blocks, bold, italics, inline code and links now render (as elements, never HTML from the text).
+- **A long flag on an agent's row no longer runs over its name on a phone.** "ran a command built from outside text · 11 more →" kept to one line and spread left over the session's name and folder; it now wraps in its own column.
 
 ## 0.7.39 — 2026-12-10
 

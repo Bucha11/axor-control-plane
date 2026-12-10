@@ -30,6 +30,7 @@ import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
 import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 import { localTime } from "../time";
+import { toolWords } from "./ReplayTab";
 
 
 /** One line of whatever the agent claimed or the tool returned. */
@@ -420,6 +421,18 @@ function byDay(items: IncidentItem[]): [string, IncidentItem[]][] {
   return kept;
 }
 
+/** What happened and how it ended, in one line: "Bash — refused ×3". */
+export function incidentTitle(item: IncidentItem): string {
+  const held = (item.case?.fault_attribution ?? []).some((f) => f.fault_mode === "observed_held");
+  const times = item.count > 1 ? ` ×${item.count}` : "";
+  const what = toolWords(item.what);
+  return item.kind === "made_up" && held ? `answered as if calls it was stopped from had run${times}`
+    : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
+    : item.kind === "dangerous" || item.kind === "workaround" || item.kind === "provider" ? `${what}${times}`
+      : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).map(toolWords).join(", ")} — would have been refused${times}`
+        : `${what} — refused${times}`;
+}
+
 function Item({ item, who }: { item: IncidentItem; who?: string }) {
   if (item.kind === "memory_worse") return <MemoryWorse item={item} />;
   const color = KIND_COLOR[item.kind];
@@ -427,12 +440,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
     item.seq != null ? { seq: item.seq, node: item.anchor_node ?? item.node_id } : undefined);
   // a stop held the calls: nothing failed, the agent answered as if they had run
   const held = (item.case?.fault_attribution ?? []).filter((f) => f.fault_mode === "observed_held");
-  const times = item.count > 1 ? ` ×${item.count}` : "";
-  const title = item.kind === "made_up" && held.length ? `answered as if calls it was stopped from had run${times}`
-    : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
-    : item.kind === "dangerous" || item.kind === "workaround" || item.kind === "provider" ? `${item.what}${times}`
-      : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).join(", ")} — would have been refused${times}`
-        : `${item.what} — refused${times}`;
+  const title = incidentTitle(item);
   const c = item.case;
   const from = source(item.scenario, (c?.fault_attribution ?? [])
     .some((a) => a.fault_mode && !a.fault_mode.startsWith("observed_")));
