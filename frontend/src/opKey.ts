@@ -102,3 +102,22 @@ export async function signSwarm(kind: keyof typeof SWARM_TAGS, doc: Record<strin
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, k.pair.privateKey, bytes);
   return { doc, pubkey: k.pubHex, sig: hex(sig) };
 }
+
+/** Whether `signed` carries a valid Ed25519 signature by `pubHex` over the
+ *  swarm tag + JCS bytes — e.g. a gate's "main" announcement against the
+ *  spec's pinned gate_key. The plane carries such documents; only this check
+ *  makes them evidence. */
+export async function verifySwarm(tag: string, signed: { doc: Record<string, unknown>; pubkey: string; sig: string },
+    pubHex: string): Promise<boolean> {
+  try {
+    if (signed.pubkey.toLowerCase() !== pubHex.toLowerCase()) return false;
+    const raw = new Uint8Array(pubHex.match(/../g)!.map((b) => parseInt(b, 16)));
+    const key = await crypto.subtle.importKey("raw", raw, { name: "Ed25519" }, false, ["verify"]);
+    const sig = new Uint8Array(signed.sig.match(/../g)!.map((b) => parseInt(b, 16)));
+    return await crypto.subtle.verify({ name: "Ed25519" }, key, sig, new TextEncoder().encode(tag + canonicalize(signed.doc)));
+  } catch {
+    return false;
+  }
+}
+
+export const GATE_TAG = "axor-swarm-gate\n";

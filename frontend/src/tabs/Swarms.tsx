@@ -7,10 +7,10 @@
 // client's signer, its hosts and its gate runner verify each document against
 // the operator keys pinned on them (`--operator <this browser's public key>`).
 // A command can only narrow; widening is a new spec version (§5).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type Swarm, type SwarmCheck, type SwarmEntry, type SwarmLane } from "../api";
+import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmMain } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -97,8 +97,30 @@ function Seen({ label, online, ago }: { label: string; online: boolean; ago: num
   );
 }
 
-function MachineCheck({ check }: { check: SwarmCheck }) {
+/** What a gate signed about main, checked here against the spec's gate_key:
+ *  the plane only carried it. */
+function GateMain({ gate, signed, gateKey }: { gate: string; signed: SignedDoc; gateKey: string }) {
+  const [valid, setValid] = useState<boolean | null>(null);
+  useEffect(() => { void opKey.verifySwarm(opKey.GATE_TAG, signed, gateKey).then(setValid); }, [signed, gateKey]);
+  const doc = signed.doc as { main_sha?: string; invariants?: number; invariants_failed?: string[] };
+  const failed = doc.invariants_failed ?? [];
+  if (valid === false) {
+    return <div style={{ color: C.red }}>{gate}: a "main" report not signed by the spec's gate_key — ignored</div>;
+  }
+  return (
+    <div style={{ color: failed.length ? C.red : C.green }}>
+      {gate}: main {String(doc.main_sha ?? "").slice(0, 10)} —{" "}
+      {failed.length
+        ? `invariants fail on main: ${failed.join(", ")} — every PR will be refused until a fix lands`
+        : `${doc.invariants ?? 0} invariants hold`}
+      {valid && <span style={{ color: C.dim }}> (signed by the pinned gate key)</span>}
+    </div>
+  );
+}
+
+function MachineCheck({ check, gateKey }: { check: SwarmCheck; gateKey: string }) {
   const short = check.capacity_online < check.replicas;
+  const mains = Object.entries(check.main ?? {});
   return (
     <div style={{ margin: "12px 0", lineHeight: 1.9 }}>
       <div><Seen label="signer" online={check.signer.online} ago={check.signer.seen_seconds_ago} /></div>
@@ -107,6 +129,9 @@ function MachineCheck({ check }: { check: SwarmCheck }) {
       <div style={{ color: short ? C.amber : C.mut }}>
         {check.replicas} agents asked; the pools hold {check.capacity}, {check.capacity_online} on machines online now
       </div>
+      {mains.length === 0
+        ? <div style={{ color: C.amber }}>no gate has checked main yet — start `axor-wrap swarm gate --swarm …` on a gate host</div>
+        : mains.map(([g, signed]) => <GateMain key={g} gate={g} signed={signed} gateKey={gateKey} />)}
     </div>
   );
 }
@@ -168,7 +193,7 @@ function SpecEditor({ swarm }: { swarm?: string }) {
         {verdict.warnings.map((w) => <li key={w} style={{ color: C.amber }}>{w}</li>)}
         {!verdict.errors.length && !verdict.warnings.length && <li style={{ color: C.green }}>the spec reads right</li>}
       </ul>
-      {check && <MachineCheck check={check} />}
+      {check && <MachineCheck check={check} gateKey={String(parsed.doc?.gate_key ?? "")} />}
       {error && <p style={{ color: C.red }}>{error}</p>}
       <div style={{ display: "flex", gap: 8 }}>
         <button style={btn()} disabled={!parsed.doc || !name || checkMachines.isPending}
@@ -261,18 +286,28 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
   const { kind, ts, ...rest } = e;
   const text = kind === "spec_proposal"
     ? `an agent asks: ${JSON.stringify(rest.diff)} — changes nothing until you sign a spec version`
-    : kind === "breaker" ? `lane ${String(rest.lane)}: ${String(rest.breaker)} at ${String(rest.value)} `
-      + `(threshold ${String(rest.threshold)}) — the lane opens no new attempts until you lift it`
+    : kind === "breaker" ? `${rest.lane ? `lane ${String(rest.lane)}` : "swarm"}: ${String(rest.breaker)} at ${String(rest.value)} `
+      + `(threshold ${String(rest.threshold)}) — ` + (rest.breaker === "deck_divergence_pct"
+        ? "the deck ran ahead of the held-out set: deck-only PRs wait until you lift it"
+        : "the lane opens no new attempts until you lift it")
       : kind === "signer_refused" ? `your signer refused: ${String(rest.reason)}`
       : kind === "review_short" ? `PR ${String(rest.pr)} waits on reviews: ${String(rest.reason)}`
         : kind === "revert_proposal" ? `${String(rest.reason)} — merge of ${String(rest.pr)} (${String(rest.sha).slice(0, 10)})`
           : kind === "gate_result" ? `gate refused ${String(rest.pr)}: ${String(rest.refusal)}`
             : kind === "milestone" ? `held-out milestone at ${String(rest.sha).slice(0, 10)}: ${String(rest.score)}`
+              + (rest.deck != null ? `, deck ${String(rest.deck)}` : "")
+              + (rest.divergence_pct != null ? ` — the deck grew ${String(rest.divergence_pct)} points more than the held-out set` : "")
+              : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
+      {kind === "breaker" && rest.breaker === "deck_divergence_pct" && (
+        <span style={{ marginLeft: 8 }}>
+          <button style={small()} onClick={() => void ask("lift the deck breaker: deck-only PRs merge again", "lift_breaker", { lane: "", breaker: "deck_divergence_pct" })}>lift</button>
+        </span>
+      )}
       {kind === "revert_proposal" && typeof rest.sha === "string" && (
         <span style={{ marginLeft: 8, display: "inline-flex", gap: 4 }}>
           <button style={small()} onClick={() => void ask(`revert the merge of ${String(rest.pr)}`, "revert", { sha: rest.sha })}>revert</button>
@@ -280,6 +315,57 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
         </span>
       )}
     </li>
+  );
+}
+
+function MainLine({ main }: { main?: Record<string, SwarmMain> }) {
+  const rows = Object.values(main ?? {});
+  if (!rows.length) return null;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {rows.map((m) => (
+        <div key={m.gate} style={{ color: m.invariants_failed.length ? C.red : C.mut }}>
+          main {m.sha.slice(0, 10)} ({m.gate}):{" "}
+          {m.invariants_failed.length ? `invariants fail — ${m.invariants_failed.join(", ")}` : `${m.invariants} invariants hold`}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
+
+/** §10.4: template versions of a lane side by side — same lane, same period,
+ *  same deck. No conclusion below 50 PRs per cohort. */
+function Cohorts({ cohorts }: { cohorts?: Record<string, SwarmCohorts> }) {
+  const lanes = Object.entries(cohorts ?? {}).filter(([, c]) => Object.keys(c.cohorts).length > 1)
+    .sort(([a], [b]) => a.localeCompare(b));
+  if (!lanes.length) return null;
+  return (
+    <>
+      <h3 style={{ fontSize: 13, color: C.text }}>Cohorts</h3>
+      {lanes.map(([lane, c]) => (
+        <div key={lane} style={{ marginBottom: 16 }}>
+          <table style={{ borderCollapse: "collapse", width: "100%" }}>
+            <thead><tr>
+              <th style={cell}>{lane}: template</th><th style={cell}>PRs gated</th><th style={cell}>gate pass</th>
+              <th style={cell}>false "beats main"</th><th style={cell}>merged</th><th style={cell}>tokens / merge</th>
+            </tr></thead>
+            <tbody>{Object.entries(c.cohorts).sort(([a], [b]) => a.localeCompare(b)).map(([v, r]) => (
+              <tr key={v}>
+                <td style={{ ...cell, color: C.text }}>{v}</td><td style={cell}>{r.prs}</td>
+                <td style={cell}>{pct(r.gate_pass_pct)}</td><td style={cell}>{pct(r.false_claim_pct)}</td>
+                <td style={cell}>{r.merged}</td>
+                <td style={cell}>{r.tokens_per_merge === null ? "—" : r.tokens_per_merge.toLocaleString()}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+          <p style={{ color: c.conclusive ? C.text : C.dim, margin: "4px 0" }}>
+            {c.conclusive ? c.verdict : "No conclusion until every cohort has 50 PRs gated."}
+          </p>
+        </div>
+      ))}
+    </>
   );
 }
 
@@ -321,6 +407,8 @@ function SwarmView({ swarm }: { swarm: string }) {
           <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} ask={ask} />)}</tbody>
         </table>
       )}
+      <MainLine main={s.state?.main} />
+      <Cohorts cohorts={s.state?.cohorts} />
       {hosts.size > 0 && (
         <p style={{ color: C.mut }}>
           hosts: {[...hosts.entries()].sort().map(([h, n]) => `${h} (${n})`).join(", ")}

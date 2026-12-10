@@ -78,3 +78,10 @@ async def test_the_pre_launch_check_sees_which_machines_poll(client: httpx.Async
     assert got["hosts"]["h1"]["online"] and not got["hosts"]["h2"]["online"]
     assert got["gates"]["g1"]["online"] and not got["signer"]["online"]
     assert (got["replicas"], got["capacity"], got["capacity_online"]) == (10, 12, 6)
+    assert got["main"] == {}
+    signed = {"doc": {"type": "main", "main_sha": "a" * 40, "invariants": 2,
+                      "invariants_failed": ["make check"]}, "pubkey": "b" * 64, "sig": "c" * 128}
+    assert (await client.post("/v1/swarms/new/mail/main.g1",
+                              json={"kind": "main", "signed": signed})).status_code == 202
+    got = (await client.post("/v1/swarms/new/check", json={"doc": spec})).json()
+    assert got["main"] == {"g1": signed}

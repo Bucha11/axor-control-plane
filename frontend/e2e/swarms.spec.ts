@@ -2,7 +2,7 @@
 // from this browser, signed with its own operator key — the plane only
 // carries the signed documents, and the client's signer and hosts verify them
 // (axor-core federation.swarm: Ed25519 over a domain tag + the JCS bytes).
-import { createPublicKey, verify } from "node:crypto";
+import { createPublicKey, generateKeyPairSync, sign as edSign, verify } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { canonicalize } from "../../packages/axor-client-ts/src/jcs";
 import { answerAsk, BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
@@ -11,6 +11,13 @@ function verifies(tag: string, signed: { doc: unknown; pubkey: string; sig: stri
   const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(signed.pubkey, "hex")]);
   const key = createPublicKey({ key: spki, format: "der", type: "spki" });
   return verify(null, Buffer.from(tag + canonicalize(signed.doc)), key, Buffer.from(signed.sig, "hex"));
+}
+
+function gateSigned(doc: Record<string, unknown>) {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pub = (publicKey.export({ format: "der", type: "spki" }) as Buffer).subarray(12).toString("hex");
+  const sig = edSign(null, Buffer.from("axor-swarm-gate\n" + canonicalize(doc)), privateKey).toString("hex");
+  return { pub, signed: { doc, pubkey: pub, sig } };
 }
 
 test("a swarm is launched and paused from the browser, signed with its key", async ({ page, request }) => {
@@ -25,8 +32,12 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
     swarm, version: 1, template: { name: "coder", version: "v1" },
     lanes: [{ name: "answers", replicas: 2, open_prs: 4 }],
     pools: [{ name: "build", hosts: ["h1"], slots_per_host: 4 }], gate_pool: ["g1"],
-    usd_total: 1000, usd_per_hour: 100, gate_key: "ab".repeat(32),
+    usd_total: 1000, usd_per_hour: 100, gate_key: "",
   };
+  // before launch the gate already checks main and signs what it found
+  const gate = gateSigned({ type: "main", main_sha: "f".repeat(40), seq: 1, gate: "g1", invariants: 2,
+    invariants_failed: ["make check"] });
+  spec.gate_key = gate.pub;
   const editor = page.getByLabel("swarm spec");
   // a spec that lets agents spawn is not signed
   await editor.fill(JSON.stringify({ ...spec, template: { name: "c", version: "1", allow_spawn: true } }));
@@ -37,6 +48,15 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/host.h1`);    // h1 is polling
   await page.getByRole("button", { name: "Check machines" }).click();
   await expect(page.getByText(/2 agents asked; the pools hold 4, 4 on machines online now/)).toBeVisible();
+  await expect(page.getByText(/no gate has checked main yet/)).toBeVisible();
+  const forged = gateSigned(gate.signed.doc);                         // another key
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/mail/main.g1`, { data: { kind: "main", signed: forged.signed } });
+  await page.getByRole("button", { name: "Check machines" }).click();
+  await expect(page.getByText(/not signed by the spec's gate_key — ignored/)).toBeVisible();
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/mail/main.g1`, { data: { kind: "main", signed: gate.signed } });
+  await page.getByRole("button", { name: "Check machines" }).click();
+  await expect(page.getByText(/invariants fail on main: make check/)).toBeVisible();
+  await expect(page.getByText("(signed by the pinned gate key)")).toBeVisible();
   await page.getByRole("button", { name: "Sign and launch" }).click();
   await answerAsk(page);
   await expect(page).toHaveURL(new RegExp(`#/swarms/${swarm}$`));
@@ -67,4 +87,20 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   await expect(page.getByText("sent: lift the quarantine on lane answers")).toBeVisible();
   const mail2 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
   expect(mail2.messages[1].body.signed.doc).toMatchObject({ command: "resume", lift: "quarantine", selector: { lane: "answers" } });
+
+  // cohorts side by side, and the gate's deck breaker lifted from the inbox
+  const row = { prs: 12, passed: 9, merged: 5, false_claims: 1, gate_pass_pct: 75, false_claim_pct: 8, tokens: 5000, tokens_per_merge: 1000 };
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: {
+      cohorts: { answers: { cohorts: { v1: row, v2: { ...row, gate_pass_pct: 50 } }, conclusive: false, verdict: null } },
+      inbox: [{ kind: "breaker", lane: "", breaker: "deck_divergence_pct", value: 80, threshold: 50 }],
+    },
+  });
+  await expect(page.getByText("No conclusion until every cohort has 50 PRs gated.")).toBeVisible();
+  await expect(page.getByText(/deck-only PRs wait until you lift it/)).toBeVisible();
+  await page.getByRole("button", { name: "lift", exact: true }).click();
+  await answerAsk(page, "checked the deck items by hand");
+  await expect(page.getByText("sent: lift the deck breaker: deck-only PRs merge again")).toBeVisible();
+  const mail3 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
+  expect(mail3.messages[2].body.signed.doc).toMatchObject({ command: "lift_breaker", lane: "", breaker: "deck_divergence_pct" });
 });

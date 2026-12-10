@@ -928,9 +928,18 @@ export interface Swarm {
   state: null | {
     lanes?: Record<string, SwarmLane>; slots?: Record<string, SwarmSlot>;
     exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
+    cohorts?: Record<string, SwarmCohorts>; main?: Record<string, SwarmMain>;
     controller_spec_version?: number; reported_ts?: string;
   };
 }
+
+export interface SwarmCohort {
+  prs: number; passed: number; merged: number; false_claims: number;
+  gate_pass_pct: number | null; false_claim_pct: number | null;
+  tokens: number | null; tokens_per_merge: number | null;
+}
+export interface SwarmCohorts { cohorts: Record<string, SwarmCohort>; conclusive: boolean; verdict: string | null }
+export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }
 
 export interface SignedDoc { doc: Record<string, unknown>; pubkey: string; sig: string }
 export interface SwarmSeen { seen_seconds_ago: number | null; online: boolean }
@@ -938,6 +947,8 @@ export interface SwarmCheck {
   hosts: Record<string, SwarmSeen>; gates: Record<string, SwarmSeen>;
   signer: SwarmSeen; controller: SwarmSeen;
   replicas: number; capacity: number; capacity_online: number;
+  /** what each gate last signed about main; verify against the spec's gate_key */
+  main: Record<string, SignedDoc>;
 }
 
 export interface TreeSummary {

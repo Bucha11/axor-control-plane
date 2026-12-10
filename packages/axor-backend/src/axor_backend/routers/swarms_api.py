@@ -34,7 +34,7 @@ from axor_backend.tenancy import current_org_id
 router = APIRouter(prefix="/v1/swarms", tags=["swarms"])
 
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-_BOX = re.compile(r"^(controller|signer|commands|(?:host|gate)\.[A-Za-z0-9_.:-]{1,64})$")
+_BOX = re.compile(r"^(controller|signer|commands|(?:host|gate|main)\.[A-Za-z0-9_.:-]{1,64})$")
 BOX_MAX = 2000           # messages kept per box
 BODY_BYTES = 256_000     # one message
 INBOX_MAX = 500          # inbox entries kept per swarm
@@ -60,6 +60,10 @@ class Mailboxes:
         q = self._boxes.setdefault(key, deque(maxlen=BOX_MAX))
         q.append({"seq": seq, "body": body})
         return seq
+
+    def last(self, org: str, swarm: str, box: str) -> dict | None:
+        q = self._boxes.get((org, swarm, box))
+        return q[-1]["body"] if q else None
 
     def read(self, org: str, swarm: str, box: str, after: int, limit: int) -> dict:
         key = (org, swarm, box)
@@ -132,8 +136,12 @@ async def check(swarm: str, body: dict, request: Request) -> dict:
     per = {str(h): int(p.get("slots_per_host") or 0) for p in pools for h in p.get("hosts") or ()}
     replicas = sum(int(ln.get("replicas") or 0) for ln in doc.get("lanes") or ()
                    if isinstance(ln, dict))
+    # what each gate last signed about main: the browser verifies it against
+    # the spec's gate_key; the plane only carries it
+    main = {str(g): boxes.last(org, swarm, f"main.{g}") for g in doc.get("gate_pool") or ()}
     return {
         "hosts": hosts,
+        "main": {g: m.get("signed") for g, m in main.items() if isinstance(m, dict)},
         "gates": {str(g): seen(f"gate.{g}") for g in doc.get("gate_pool") or ()},
         "signer": seen("signer"),
         "controller": seen("controller"),
@@ -166,7 +174,8 @@ async def post_command(swarm: str, body: dict, request: Request) -> dict:
 async def post_mail(swarm: str, box: str, body: dict, request: Request) -> dict:
     _check(swarm, body)
     if not _BOX.match(box):
-        raise HTTPException(400, "box: controller, signer, commands, host.<name> or gate.<name>")
+        raise HTTPException(400, "box: controller, signer, commands, host.<name>, gate.<name> "
+                                 "or main.<gate>")
     if box == "commands":
         raise HTTPException(403, "commands come from an operator (POST …/commands)")
     return {"seq": _mail(request).post(current_org_id(), swarm, box, body)}
@@ -190,8 +199,9 @@ async def report(swarm: str, body: dict, request: Request) -> None:
     state = held["state"] or {"inbox": [], "exceptions": []}
     if isinstance(body.get("lanes"), dict):
         state["lanes"] = body["lanes"]
-    if isinstance(body.get("slots"), dict):
-        state["slots"] = body["slots"]
+    for key in ("slots", "cohorts", "main"):
+        if isinstance(body.get(key), dict):
+            state[key] = body[key]
     for key, cap in (("exceptions", EXCEPTIONS_MAX), ("inbox", INBOX_MAX)):
         new = [e for e in body.get(key) or () if isinstance(e, dict)]
         state[key] = (state.get(key, []) + [{**e, "ts": _now()} for e in new])[-cap:]
