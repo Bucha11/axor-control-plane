@@ -151,6 +151,10 @@ function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[
  *  laptop cuts a long one (axor_wrap.remote.transcript MAX_TEXT) with "…". */
 function sameText(said: string, typed: string): boolean {
   const a = said.trim();
+  // a "!" command (Claude Code's bash mode): the laptop says it "! cmd",
+  // however many spaces were typed after the "!"
+  const bang = (t: string) => t.trim().replace(/^!\s*/, "! ");
+  if (a.startsWith("!") && typed.trim().startsWith("!")) return bang(a) === bang(typed);
   return a === typed || (a.length >= 4000 && a.endsWith("…") && typed.startsWith(a.slice(0, -1)));
 }
 
