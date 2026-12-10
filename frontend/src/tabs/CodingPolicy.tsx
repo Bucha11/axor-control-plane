@@ -4,7 +4,7 @@
 // what the team refuses. Until an admin saves, each repository decides.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, CodingException, CodingRules, type Region } from "../api";
+import { api, ApiError, CodingException, CodingRules, type OwnRule, type Region } from "../api";
 import { RegionBadge } from "../components/Residency";
 import { C, MONO, btn, SANS } from "../theme";
 import { errorWords } from "../refusal";
@@ -126,6 +126,7 @@ export default function CodingPolicy() {
         {save.isSuccess && <Saved signed={save.data.signed} admin={canEdit} />}
         {save.isError && <SaveError error={save.error} reset={save.reset} />}
       </div>
+      {d && <YourRules d={d} canEdit={canEdit} />}
       <Providers canEdit={canEdit} />
       {d && <Exceptions d={d} canEdit={canGrant} />}
       {d && <TrustedSources d={d} canEdit={canGrant} />}
@@ -288,6 +289,160 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
       )}
       {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>{ask}</div>}
       {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
+      {save.isError && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
+    </div>
+  );
+}
+
+// ── your rules: chosen, not coded ────────────────────────────────────────────
+// What to check, how, and what a match does — the person types only the
+// pattern. Matched on each laptop (axor_wrap.agents.own_rules); they only
+// narrow: letting something through a built-in rule is an exception above.
+
+type Kind = OwnRule["on"];
+type Op = OwnRule["op"];
+type Action = OwnRule["action"];
+const KINDS: [Kind, string][] = [["command", "command"], ["path", "file path"], ["host", "network address"]];
+const OPS: [Op, string][] = [["contains", "contains"], ["starts", "starts with"], ["matches", "matches"]];
+const ACTIONS: [Action, string][] = [["refuse", "refused"], ["ask", "ask me"]];
+const EXAMPLE: Record<Kind, Record<Op, string>> = {
+  command: { contains: "prisma migrate reset", starts: "git push", matches: "terraform * -auto-approve" },
+  path: { contains: "/migrations/", starts: "infra/", matches: "**/.env*" },
+  host: { contains: "prod", starts: "db.", matches: "*.prod.example.com" },
+};
+const words = <T extends string>(list: [T, string][], v: T) => list.find(([k]) => k === v)?.[1] ?? v;
+
+/** Its parts in words: command contains `prisma migrate reset` → ask me. */
+function RuleParts({ r }: { r: Pick<OwnRule, "on" | "op" | "pattern" | "action"> }) {
+  return (
+    <>
+      {words(KINDS, r.on)} {words(OPS, r.op)}{" "}
+      <code style={{ overflowWrap: "anywhere" }}>{r.pattern || "…"}</code>{" "}→ {words(ACTIONS, r.action)}
+    </>
+  );
+}
+
+/** A row of choices, one of them on. */
+function Choice<T extends string>({ label, list, value, set, testid }:
+  { label: string; list: [T, string][]; value: T; set: (v: T) => void; testid: string }) {
+  return (
+    <div className="flex items-center gap-1 flex-wrap" role="radiogroup" aria-label={label}>
+      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, width: 76 }}>{label}</span>
+      {list.map(([v, w]) => (
+        <button key={v} role="radio" aria-checked={v === value} data-testid={`${testid}-${v}`}
+          onClick={() => set(v)}
+          style={btn({ fontSize: 12.5, padding: "3px 10px",
+            color: v === value ? C.text : C.dim, borderColor: v === value ? C.steel : C.line })}>
+          {w}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function YourRules({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const save = useMutation({
+    // with the team's rules and mode as SAVED, not this screen's unsaved toggles
+    mutationFn: async (own: OwnRule[]) => {
+      await api.setCodingRules(d.allow, d.mode, { own }, d.version);
+      return { signed: await signAfterSave(canEdit) };
+    },
+    onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
+  });
+  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState<Kind>("command");
+  const [op, setOp] = useState<Op>("contains");
+  const [pattern, setPattern] = useState("");
+  const [action, setAction] = useState<Action>("ask");
+  const [label, setLabel] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
+  const own = d.own ?? [];
+  const add = () => {
+    const p = pattern.trim();
+    if (!p) { setAsk(`type what to look for — e.g. ${EXAMPLE[on][op]}`); return; }
+    setAsk(null);
+    save.mutate([...own, { on, op, pattern: p, action, label: label.trim() }], {
+      onSuccess: () => { setPattern(""); setLabel(""); setOpen(false); },
+    });
+  };
+  return (
+    <div data-testid="your-rules">
+      <h2 style={head}>Your rules</h2>
+      <div style={sub}>
+        Refuse a call, or ask the developer first, when it matches what you choose — on every laptop of the team,
+        on top of the rules above. A repository cannot turn them off.
+      </div>
+      {own.length > 0 && (
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, marginBottom: 10 }}>
+          {own.map((r, i) => (
+            <div key={r.id ?? i} data-testid="own-rule" className="flex items-center gap-2 px-4 py-2 flex-wrap"
+              style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13,
+                       opacity: r.off ? 0.55 : 1 }}>
+              <div style={{ flex: 1, minWidth: 200, color: C.text }}>
+                {r.label && <div data-testid="own-rule-label" style={{ fontWeight: 600 }}>{r.label}</div>}
+                <div data-testid="own-rule-name" style={{ color: r.label ? C.dim : C.text }}><RuleParts r={r} /></div>
+                {r.off && <div style={{ color: C.dim, fontSize: 12 }}>turned off</div>}
+              </div>
+              {canEdit && (
+                <div className="flex gap-2">
+                  <button data-testid="own-rule-toggle" disabled={save.isPending}
+                    onClick={() => save.mutate(own.map((x, j) => (j === i ? { ...x, off: !x.off } : x)))}
+                    style={btn({ fontSize: 12, padding: "2px 8px" })}>{r.off ? "turn on" : "turn off"}</button>
+                  <button data-testid="own-rule-delete" aria-label={`delete ${r.label || r.pattern}`} disabled={save.isPending}
+                    onClick={() => save.mutate(own.filter((_, j) => j !== i))}
+                    style={btn({ fontSize: 12, padding: "2px 8px", color: C.red })}>delete</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {canEdit && !open && (
+        <button data-testid="own-rule-new" onClick={() => setOpen(true)}
+          style={btn({ fontSize: 13.5, padding: "6px 14px", color: C.text, borderColor: C.steel })}>Add a rule</button>
+      )}
+      {canEdit && open && (
+        <div data-testid="own-rule-form" className="p-3 flex flex-col gap-2"
+          style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+          <Choice label="check" list={KINDS} value={on} set={setOn} testid="own-rule-on" />
+          <Choice label="when it" list={OPS} value={op} set={setOp} testid="own-rule-op" />
+          <input data-testid="own-rule-pattern" aria-label="pattern" value={pattern} maxLength={200}
+            onChange={(e) => setPattern(e.target.value)} placeholder={`e.g. ${EXAMPLE[on][op]}`}
+            style={{ ...field, fontFamily: MONO, width: "100%", boxSizing: "border-box" }} />
+          {op === "matches" && (
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+              {on === "path" ? <><code>*</code> within a folder, <code>**</code> across folders</>
+                : <><code>*</code> stands for anything</>}
+            </div>
+          )}
+          <Choice label="then" list={ACTIONS} value={action} set={setAction} testid="own-rule-action" />
+          <input data-testid="own-rule-label-input" aria-label="name (optional)" value={label} maxLength={80}
+            onChange={(e) => setLabel(e.target.value)} placeholder="name (optional)"
+            style={{ ...field, width: "100%", boxSizing: "border-box" }} />
+          <div data-testid="own-rule-preview" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
+            <RuleParts r={{ on, op, pattern: pattern.trim(), action }} />
+          </div>
+          {!d.set && (
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>adding it saves the team's policy as shown above</div>
+          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <button data-testid="own-rule-add" disabled={save.isPending} onClick={add}
+              style={btn({ fontSize: 13.5, padding: "6px 14px", color: C.text, borderColor: C.steel })}>
+              {save.isPending ? "…" : "Add rule"}
+            </button>
+            <button data-testid="own-rule-cancel" onClick={() => { setOpen(false); setAsk(null); }}
+              style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: SANS, fontSize: 13 }}>
+              cancel
+            </button>
+          </div>
+        </div>
+      )}
+      {!canEdit && own.length === 0 && (
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>none yet — an owner or admin adds them</div>
+      )}
+      {ask && <div data-testid="own-rule-ask" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><Saved signed={save.data.signed} admin={canEdit} /></div>}
       {save.isError && <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>
   );

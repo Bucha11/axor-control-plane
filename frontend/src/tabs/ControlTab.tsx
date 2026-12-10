@@ -36,8 +36,10 @@ import TreeBuilder from "../components/TreeBuilder";
 import { useMachinePick } from "../components/MachinePicker";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
-  injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
+  injectionState, isCodingNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
+  stopState,
 } from "@axor/client";
+import { commandViaPairing } from "../pairedControl";
 
 const REFETCH_MS = 5000;
 
@@ -157,8 +159,8 @@ function ReputationCard({ nodeId }: { nodeId: string }) {
 function attention(n: NodeInfo): { label: string; color: string; route?: string }[] {
   const out: { label: string; color: string; route?: string }[] = [];
   const level = n.reported?.level ?? "NORMAL";
-  const paused = n.desired?.state.paused === true;
-  const stopped = n.desired?.state.stopped === true;
+  const paused = nodePaused(n);
+  const stopped = nodeStopped(n);
   // A paused node reports CAUTIOUS and a stopped one RESTRICTED: the level
   // mirrors the posture the operator set. Say the posture, not the mirror;
   // a level beyond it is still news and is shown.
@@ -599,9 +601,12 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   }, [focusNode]);
 
   const command = useMutation({
-    mutationFn: ({ nodeId, version, state }: {
+    // a pause or a stop of a session on a laptop this browser is paired with
+    // goes to that laptop, no operator key needed (pairedControl.ts)
+    mutationFn: async ({ nodeId, version, state }: {
       nodeId: string; version: number; state: Record<string, unknown>;
-    }) => api.command(nodeId, version, state),
+    }) => (await commandViaPairing(list.find((n) => n.node_id === nodeId), state)
+      ? undefined : api.command(nodeId, version, state)),
     onSuccess: () => {
       setCmdError(null);
       setLost(null);
@@ -802,8 +807,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // a demo node that had left still read "applying…" for good (QA-171)
   const quietSince = reported?.updated_ts && Date.now() - Date.parse(reported.updated_ts) > QUIET_MS
     ? reported.updated_ts : null;
-  const paused = desired?.state.paused === true;
-  const stopped = desired?.state.stopped === true;
+  const paused = nodePaused(node ?? undefined);
+  const stopped = nodeStopped(node ?? undefined);
   // what this person may do here: operate it (pause, stop, cap — never an
   // example: QA-344), and say something to their own session
   const operable = !!node && mayOperate && !node.example
@@ -2044,8 +2049,8 @@ function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
 
 function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0, working = false): Status[] {
   const out: Status[] = [];
-  const stopped = n.desired?.state.stopped === true;
-  const paused = n.desired?.state.paused === true;
+  const stopped = nodeStopped(n);
+  const paused = nodePaused(n);
   const posture = attention(n).filter((a) => a.label !== "paused" && a.label !== "stopped");
   // the workspace's own agent needs you when something about it waits in the
   // Inbox (needsYou.ts) — the one definition; the product's example, which

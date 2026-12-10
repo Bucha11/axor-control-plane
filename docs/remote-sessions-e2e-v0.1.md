@@ -200,7 +200,21 @@ paired devices) запечатанной командой `rights`; ноутбу
                                  "allow_spawn": false}]}           // открытый, метаданные
 {"type": "audit", "act": "commit" | "pr", "ok": true,
  "device": "<device_id>"}                         // открытый: для журнала аудита плейна
+{"type": "control", "act": "allow_once" | "pause" | "resume" | "stop" | "cap" | "uncap",
+ "node": "<node_id>", "device": "<device_id>", "label": "iPhone",
+ "ask": 7, "cap": 40}                             // открытый: что ноутбук сделал для устройства
 ```
+Одобрить с телефона: запечатанные `allow_once {session, ask, tool, args_hash,
+detail}`, `hold {session, state: paused | running | stopped, ask?}` и `cap
+{session, more | null}` — права `control`, без ключа оператора. Ноутбук
+передаёт сам запечатанный кадр sidecar'у сессии; тот вскрывает его ключом
+ноутбука, сверяет устройство, права и счётчик и применяет как команду
+оператора. `allow_once` пропускает один раз только вызов, о котором эта сессия
+спрашивала: tool, хэш аргументов и показанная команда должны совпасть. Плейну
+идёт открытый `control` без содержания вызова; плейн отмечает вопрос
+отвеченным («iPhone (paired device)») и сессию удержанной (`node_profiles.held`,
+не desired state, подписанный оператором), пишет аудит с `via: paired_device`
+и только для сессий человека, чей это ноутбук.
 Внутри `sealed` — JSON одного кадра протокола v0.1 (`sessions`, `chat`,
 `screen`, `result`) или новых: `changes` (ответ на `changes`: `{session, id,
 ok, error?, repo, message?, branch, base, files: [{path, old_path?, status,

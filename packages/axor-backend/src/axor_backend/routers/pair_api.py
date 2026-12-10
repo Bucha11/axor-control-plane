@@ -444,8 +444,11 @@ async def _hold_state(store: Any, node_id: str) -> dict:  # noqa: ANN401
     desired = await store.get_desired(node_id)
     reported = await store.get_reported(node_id) or {}
     version = desired[0] if desired else 0
-    return {"paused": bool(desired and desired[1].get("paused")),
-            "stopped": bool(desired and desired[1].get("stopped")),
+    # or held from a device paired with its laptop (routers/remote_api._control)
+    held = ((await store.node_kinds()).get(node_id) or {}).get("held") or {}
+    return {"paused": bool(desired and desired[1].get("paused")) or held.get("state") == "paused",
+            "stopped": bool(desired and desired[1].get("stopped"))
+            or held.get("state") == "stopped",
             "desired_version": version,
             "confirmed": int(reported.get("applied_version") or 0) >= version}
 
