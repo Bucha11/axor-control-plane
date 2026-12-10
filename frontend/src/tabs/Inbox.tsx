@@ -12,12 +12,12 @@
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, X } from "lucide-react";
 import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
-import { useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
+import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords, refusalWords } from "../refusal";
@@ -262,11 +262,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {/* what observe mode would have refused: a record, one quiet line per
-          session and day, not counted — the operator chose to only record */}
+      {/* what observe mode would have refused: a record, one quiet line for
+          all of it, not counted — the operator chose to only record (a line per
+          session and day read "1 call would have been refused in repo" ×30) */}
       {observed.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 6, marginTop: 14 }} data-testid="inbox-observed">
-          {observed.map((o) => <ObservedLine key={`${o.node_id}/${o.day}`} o={o} />)}
+        <div style={{ marginTop: 14 }} data-testid="inbox-observed">
+          <ObservedLine all={observed} />
         </div>
       )}
     </div>
@@ -406,18 +407,49 @@ function WaitingRow({ w }: { w: WaitingSession }) {
 }
 
 /** A session that finished its task since its chat was last opened here:
- *  opening it takes it off. */
+ *  opening it takes it off, and so does "seen" — or a swipe left on a phone —
+ *  without opening it. */
 function FinishedRow({ w }: { w: WaitingSession }) {
   const s = w.session;
+  const [dx, setDx] = useState(0);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const seen = () => markOpened(w.machineId, s.id, s.finished);
+  const open = () => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`);
   return (
-    <button data-testid={`inbox-finished-${s.id}`}
-      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
-      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
+    <div data-testid={`inbox-finished-${s.id}`} role="button" tabIndex={0}
+      onClick={() => { if (dx === 0) open(); }}
+      onKeyDown={(e) => { if (e.key === "Enter") open(); }}
+      onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+      onTouchMove={(e) => {
+        const at = start.current;
+        if (!at) return;
+        const x = e.touches[0].clientX - at.x;
+        // a swipe left, not a scroll
+        if (Math.abs(x) > Math.abs(e.touches[0].clientY - at.y)) setDx(Math.min(0, x));
+      }}
+      onTouchEnd={() => {
+        start.current = null;
+        if (dx < -90) seen();
+        else setTimeout(() => setDx(0), 0);
+      }}
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text,
+               transform: dx ? `translateX(${dx}px)` : undefined, opacity: dx ? Math.max(0.3, 1 + dx / 200) : 1,
+               transition: dx ? "none" : "transform .15s" }}>
       <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
         meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
           <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
-        right={<Pill tone="green">✓ done</Pill>} />
-    </button>
+        right={
+          <span className="inline-flex items-center" style={{ gap: 8 }}>
+            <Pill tone="green">✓ done</Pill>
+            <button data-testid={`inbox-finished-seen-${s.id}`} aria-label="mark as seen" title="mark as seen"
+              onClick={(e) => { e.stopPropagation(); seen(); }}
+              style={{ background: "none", border: "1px solid #343A47", borderRadius: 999, width: 30, height: 30,
+                       display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
+                       color: C.mut, flexShrink: 0 }}>
+              <X size={14} />
+            </button>
+          </span>} />
+    </div>
   );
 }
 
@@ -709,10 +741,14 @@ function IncidentRow({ i }: { i: IncidentItem }) {
   );
 }
 
-function ObservedLine({ o }: { o: InboxObserved }) {
+function ObservedLine({ all }: { all: InboxObserved[] }) {
   const qc = useQueryClient();
+  const count = all.reduce((n, o) => n + o.count, 0);
+  const nodes = [...new Set(all.map((o) => o.node_id))];
+  const wheres = [...new Set(all.map((o) => o.where).filter(Boolean))];
+  const days = [...new Set(all.map((o) => o.day))];
   const settle = useMutation({
-    mutationFn: () => Promise.all(o.ids.map((id) => api.setIncidentStatus(id, "looked_at"))),
+    mutationFn: () => Promise.all(all.flatMap((o) => o.ids).map((id) => api.setIncidentStatus(id, "looked_at"))),
     // "Mark as handled" spins until the Inbox is read again: the card goes with it
     onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
@@ -724,11 +760,14 @@ function ObservedLine({ o }: { o: InboxObserved }) {
     <div data-testid="inbox-observed-line" className="flex items-center flex-wrap"
       style={{ gap: 6, fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
       <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
-        observe mode: {o.count} {o.count === 1 ? "call" : "calls"} would have been refused in {o.where}
-        {o.day && o.day !== today ? ` on ${new Date(`${o.day}T12:00:00`).toLocaleDateString()}` : ""}
+        observe mode: {count} {count === 1 ? "call" : "calls"} would have been refused
+        {wheres.length === 1 ? ` in ${wheres[0]}` : nodes.length > 1 ? ` across ${nodes.length} sessions` : ""}
+        {days.length === 1 && days[0] && days[0] !== today
+          ? ` on ${new Date(`${days[0]}T12:00:00`).toLocaleDateString()}` : ""}
       </span>
       <button data-testid="inbox-observed-review"
-        onClick={() => navigate("evidence", { agent: o.node_id, kind: "would_refuse" })}
+        onClick={() => navigate("evidence", nodes.length === 1
+          ? { agent: nodes[0], kind: "would_refuse" } : { kind: "would_refuse" })}
         style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
           fontFamily: SANS, fontSize: 12.5 }}>review →</button>
       <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}

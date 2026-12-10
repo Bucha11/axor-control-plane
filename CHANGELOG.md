@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **What observe mode recorded is one line in the Inbox.** A line per session and day read "observe mode: 1 call would have been refused in repo" thirty times down the page; now one line sums every session's ("observe mode: 74 calls would have been refused in acme/api", or "across 12 sessions"), its review opens them on Incidents, its dismiss settles them all.
+- **A finished session comes off the Inbox without opening it.** Each "done" card has a seen button (×), and on a phone a swipe left does the same; opening it still takes it off too.
+
 ## 0.7.43 — 2026-12-11
 
 ### Fixed
