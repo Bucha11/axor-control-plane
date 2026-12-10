@@ -141,7 +141,8 @@ test.describe("allow once, from the phone", () => {
     const { registered, sent } = await bobsKeyHere(page, id);
     await goHash(page, `ask/${id}`);
     const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-sign-note")).toContainText("This browser has no operator key");
+    // a phone pairs with the laptop rather than holding a key
+    await expect(card.getByTestId("ask-sign-note")).toContainText("pair it with the laptop");
     await card.getByTestId("ask-allow").click();
     await expect(card.getByTestId("ask-no-key")).toHaveText(
       "This browser has no operator key of this workspace — allow from the computer that holds one.");

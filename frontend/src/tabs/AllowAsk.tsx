@@ -66,15 +66,6 @@ export default function AllowAsk({ id }: { id: number }) {
   const myEmail = (useApp((s) => s.identityEmail) || "").toLowerCase();
   // canSign() is sync: it knows the key once it was read from IndexedDB
   const [canSign, setCanSign] = useState(false);
-  // a key this workspace does not hold (another account's, revoked) does not sign
-  const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
-  useEffect(() => {
-    void opKey.load().then(() => {
-      if (ops.data) opKey.knownHere(ops.data.operators);
-      setCanSign(api.canSign());
-    });
-  }, [ops.data]);
-  const onPhone = useOnPhone();
   const [open, setOpen] = useState<"" | "refuse" | "tell">("");
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
@@ -83,6 +74,15 @@ export default function AllowAsk({ id }: { id: number }) {
   // the laptop this session runs on, when this browser drives it: answered there
   const paired = usePairedSession(q.data?.node_id);
   const phone = useOnPhone();
+  // a key this workspace does not hold (another account's, revoked) does not
+  // sign; the paired laptop needs none, so the keys are not asked for then
+  const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false, enabled: !paired });
+  useEffect(() => {
+    void opKey.load().then(() => {
+      if (ops.data) opKey.knownHere(ops.data.operators);
+      setCanSign(api.canSign());
+    });
+  }, [ops.data]);
   // after the answer: the next ask that waits, else back to the Inbox
   const next = (inbox.data?.asks ?? []).find((x) => x.id !== id);
   const done = (words: string, final = false) => {
@@ -291,7 +291,7 @@ export default function AllowAsk({ id }: { id: number }) {
         <div role="alert" data-testid="ask-no-key" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 8 }}>
           {`This browser has no operator key of this workspace — ${keyless} from the computer that holds one.`}
           {/* where Settings would make one: not on a phone */}
-          {!onPhone && (
+          {!phone && (
             <div><MakeKeyAndSend what="" label={`make this browser's operator key and ${keyless}`}
               send={() => { setCanSign(api.canSign()); (keyless === "allow" ? allow : pause).mutate(a); }} /></div>
           )}

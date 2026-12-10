@@ -103,9 +103,14 @@ async function plane(page: Page, rights: "control" | "view" = "control"): Promis
   await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
     asks: p.allowed ? [] : [ask()], held_messages: [], pair_requests: [], incidents: { new: 0, items: [] },
     observed: [], operator_keys: [], nodes: {}, total: p.allowed ? 0 : 1 } }));
-  // what needs an operator key: never called here
+  // what needs an operator key: never called here (reading the workspace's
+  // keys signs nothing; registering one would)
   for (const door of ["**/v1/coding/asks/*/answer", "**/v1/plane/*/command", "**/v1/operators"]) {
-    await page.route(door, (r) => { p.signedDoors.push(r.request().url()); return r.fulfill({ status: 500, json: {} }); });
+    await page.route(door, (r) => {
+      if (r.request().method() === "GET") return r.fulfill({ json: { operators: [] } });
+      p.signedDoors.push(r.request().url());
+      return r.fulfill({ status: 500, json: {} });
+    });
   }
   return p;
 }
