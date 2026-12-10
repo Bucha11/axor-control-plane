@@ -730,9 +730,9 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
         model: "deepseek-pro" },
       { ...at("C:\\home-app", 2000), session_id: "s-home", provider_id: "anthropic", region: "global" }] }));
     const api = page.getByTestId("session-row-api");
-    await expect(api.getByTestId("data-residency")).toHaveText("data: CN");
     await expect(api.getByTestId("session-cost")).toHaveText("$0.42");
-    await expect(page.getByTestId("session-row-home-app").getByTestId("data-residency")).toHaveText("data: global");
+    // where a provider keeps data is the policy screen's business, not a chip on every session
+    await expect(page.getByTestId("data-residency")).toHaveCount(0);
     await expect(page.getByTestId("session-row-home-app").getByTestId("session-cost")).toHaveText("price unknown");
     await expect(page.getByTestId("provider-cost")).toHaveCount(2);
     await expect(page.getByTestId("provider-cost").first()).toContainText("DeepSeek");
@@ -741,11 +741,11 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await api.click();
     const view = page.getByTestId("session-view");
-    await expect(view.getByTestId("data-residency")).toHaveText("data: CN");
     await expect(view.getByTestId("session-cost")).toHaveText("$0.42");
+    await expect(view.getByTestId("data-residency")).toHaveCount(0);
   });
 
-  test("Qwen Code turned off: its own sign-in is not offered; a Qwen Code session wears its data region", async ({ page }) => {
+  test("Qwen Code turned off: its own sign-in is not offered; a Qwen Code session is listed", async ({ page }) => {
     const words = "Qwen is turned off by your team's policy";
     const plane = await mockPlane(page, host);
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
@@ -763,7 +763,8 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
       { ...at("C:\\work\\api", 1000), session_id: "s-qwen", agent: "qwen-code", provider_id: "qwen-cn", region: "cn",
         provider: "Qwen (China)", model: "qwen3-coder-plus" }] }));
-    await expect(page.getByTestId("session-row-api").getByTestId("data-residency")).toHaveText("data: CN");
+    await expect(page.getByTestId("session-row-api")).toBeVisible();
+    await expect(page.getByTestId("data-residency")).toHaveCount(0);
   });
 
   test("each session wears its account, in the list and in the session", async ({ page }) => {
@@ -824,7 +825,8 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await page.goto("/#/sessions");
     const started = (h: number, m: number) => { const d = new Date(); d.setHours(h, m, 0, 0); return d.toISOString(); };
     plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [
-      { ...at("C:\\work\\wdc-lite", 60_000), id: "claude-code:a", topic: "WSS-5372", started: started(9, 5) },
+      { ...at("C:\\work\\wdc-lite", 60_000), id: "claude-code:a", topic: "<pasted_content id=\"1\">WSS-5372</pasted_content>",
+        started: started(9, 5) },
       { ...at("C:\\work\\wdc-lite", 180_000), id: "claude-code:b", topic: "Массовые отклики на вакансии",
         started: started(11, 40) }] }));
     const a = page.getByTestId("session-row-claude-code:a"), b = page.getByTestId("session-row-claude-code:b");
@@ -1367,6 +1369,16 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
         error: "it still runs in its tmux pane on this machine — type into it from its screen" }));
       await expect(page.getByTestId("session-resume-refused")).toHaveText(
         "it still runs in its tmux pane on this machine — type into it from its screen");
+      await expect(resume).toBeEnabled();
+      // an older laptop sends WezTerm's own stderr: said in words instead
+      await resume.click();
+      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
+      const again = await opened(plane.sent[plane.sent.length - 1] as never);
+      plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: again.id,
+        error: 'C:\\Program Files\\WezTerm\\wezterm.EXE cli --no-auto-start: 23:06:13.959 ERROR wezterm > '
+          + 'failed to connect to Socket("C:\\Users\\a\\sock"): connecting to C:\\Users\\a\\sock; terminating' }));
+      await expect(page.getByTestId("session-resume-refused")).toHaveText(
+        "WezTerm is not running on this computer — open it, then try again");
       await expect(resume).toBeEnabled();
       // tapped again, it opens: the same row comes back live, with no button
       await resume.click();
