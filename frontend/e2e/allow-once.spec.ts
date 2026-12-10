@@ -152,6 +152,10 @@ test.describe("allow once, from the phone", () => {
     expect(sent[0].operator).toBeUndefined();   // never signed as bob
     expect(registered).toHaveLength(0);
     await expect(card.getByTestId("ask-allow")).toBeVisible();
+    // answered, so it waits in no other spec's Inbox (one database for the suite)
+    const r = await request.post(`${BACKEND}/v1/coding/asks/${id}/answer`,
+      { data: { answer: "refuse", text: "not now" } });
+    expect(r.status()).toBe(200);
   });
 
   test("on a computer, one tap makes this account's key in place of another account's and allows", async ({ page, request }) => {
