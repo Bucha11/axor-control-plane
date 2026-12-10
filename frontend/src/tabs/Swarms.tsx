@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmPeers, type SwarmSources } from "../api";
+import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmPeers, type SwarmSources, type SwarmSpend, type SwarmCommands } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -309,9 +309,11 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "source_flagged" ? `${String(rest.resource)} was traced as the source of more than one wrong picture: authors who read it now need a review (${(rest.facts as string[] ?? []).join("; ")})`
               : kind === "exfil_flagged" ? `${String(rest.resource)}: sentinel flags an exfiltration pattern (${(rest.facts as string[] ?? []).join("; ")}) — touched by ${(rest.agents as string[] ?? []).join(", ")}; their PRs now need a review`
               : kind === "peer_signal" ? `host ${String(rest.host)} signed with its own key: ${String(rest.what)} (${String(rest.signal)})`
+              : kind === "budget" ? `spend ${usd(Number(rest.spent_last_hour))} in the last hour (limit ${usd(Number(rest.usd_per_hour))}), `
+                + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start until spend falls under the limits`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
+  const warn = ["budget", "signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
@@ -454,6 +456,36 @@ function MainLine({ main }: { main?: Record<string, SwarmMain> }) {
   );
 }
 
+const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+
+/** What the hosts' meters priced, against the spec's limits. */
+function Spend({ spend, spec }: { spend?: SwarmSpend; spec: Record<string, unknown> }) {
+  if (!spend) return null;
+  const total = Number(spec.usd_total ?? 0), hour = Number(spec.usd_per_hour ?? 0);
+  return (
+    <div style={{ marginBottom: 12, color: spend.budget_out ? C.red : C.mut }}>
+      spend {usd(spend.usd_cents_total)} of {usd(total)} · last hour {usd(spend.usd_cents_last_hour)} of {usd(hour)}
+      {spend.budget_out && " — the budget is out: no new agents start"}
+    </div>
+  );
+}
+
+/** Who a stop reached. An unknown agent's host has said nothing since. */
+function Stops({ commands }: { commands?: SwarmCommands }) {
+  const stop = commands?.stop;
+  if (!stop || (!stop.confirmed.length && !stop.unknown.length)) return null;
+  return (
+    <div style={{ marginBottom: 12 }}>
+      {stop.confirmed.length > 0 && <div style={{ color: C.mut }}>stopped: {stop.confirmed.join(", ")}</div>}
+      {stop.unknown.length > 0 && (
+        <div style={{ color: C.amber }}>
+          stop not confirmed (their host is silent — they may still run): {stop.unknown.join(", ")}
+        </div>
+      )}
+    </div>
+  );
+}
+
 const pct = (v: number | null) => (v === null ? "—" : `${v}%`);
 
 /** §10.4: template versions of a lane side by side — same lane, same period,
@@ -529,6 +561,8 @@ function SwarmView({ swarm }: { swarm: string }) {
           <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} ask={ask} />)}</tbody>
         </table>
       )}
+      <Spend spend={s.state?.spend} spec={s.spec.doc} />
+      <Stops commands={s.state?.commands} />
       <MainLine main={s.state?.main} />
       <Cohorts cohorts={s.state?.cohorts} />
       <Sources sources={s.state?.sources} ask={ask} />

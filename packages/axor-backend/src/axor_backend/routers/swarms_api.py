@@ -199,7 +199,7 @@ async def report(swarm: str, body: dict, request: Request) -> None:
     state = held["state"] or {"inbox": [], "exceptions": []}
     if isinstance(body.get("lanes"), dict):
         state["lanes"] = body["lanes"]
-    for key in ("slots", "cohorts", "main", "sources", "exfil", "peers"):
+    for key in ("slots", "cohorts", "main", "sources", "exfil", "peers", "spend", "commands"):
         if isinstance(body.get(key), dict):
             state[key] = body[key]
     for key, cap in (("exceptions", EXCEPTIONS_MAX), ("inbox", INBOX_MAX)):

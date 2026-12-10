@@ -931,6 +931,7 @@ export interface Swarm {
     exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
     cohorts?: Record<string, SwarmCohorts>; main?: Record<string, SwarmMain>;
     sources?: SwarmSources; exfil?: SwarmExfil; peers?: Record<string, SwarmPeers>;
+    spend?: SwarmSpend; commands?: SwarmCommands;
     controller_spec_version?: number; reported_ts?: string;
   };
 }
@@ -960,6 +961,11 @@ export interface SwarmPeers {
   hosts: Record<string, { score: number; signals: string[] }>;
   unverified: Record<string, number>; ts?: number;
 }
+/** What the hosts' meters priced (cents), and whether the spec's limits stop spawns. */
+export interface SwarmSpend { usd_cents_total: number; usd_cents_last_hour: number; budget_out: boolean }
+/** Who a stop reached: confirmed once the agent's host beats without it,
+ *  unknown while that host is silent — never assumed stopped. */
+export interface SwarmCommands { stop?: { confirmed: string[]; unknown: string[] } }
 export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }
 
 export interface SignedDoc { doc: Record<string, unknown>; pubkey: string; sig: string }

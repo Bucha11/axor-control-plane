@@ -75,6 +75,12 @@ async def test_the_controller_reports_lanes_exceptions_and_inbox(
         "hosts": {"h2": {"score": 0.5, "signals": ["assertion_forged"]}}, "unverified": {}}}})
     state = (await client.get("/v1/swarms/bot")).json()["state"]
     assert state["peers"]["g1"]["hosts"]["h2"]["score"] == 0.5
+    await client.post("/v1/swarms/bot/report", json={
+        "spend": {"usd_cents_total": 600, "usd_cents_last_hour": 600, "budget_out": True},
+        "commands": {"stop": {"confirmed": ["answers/0#1"], "unknown": ["answers/1#1"]}}})
+    state = (await client.get("/v1/swarms/bot")).json()["state"]
+    assert state["spend"]["budget_out"] is True
+    assert state["commands"]["stop"]["unknown"] == ["answers/1#1"]
     assert [e["kind"] for e in state["inbox"]] == ["breaker"]
     assert len(state["exceptions"]) == 1
     assert (await client.post("/v1/swarms/none/report", json={})).status_code == 404

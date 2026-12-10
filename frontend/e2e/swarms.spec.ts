@@ -166,4 +166,14 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   });
   await expect(page.getByText(/h2 \(1\) ⚠ heat 0\.50: assertion_forged; 3 forged in its name/)).toBeVisible({ timeout: 10_000 });
   await expect(page.getByText(/host h2 signed with its own key: pr for answers\/0#1 with another host's labels/)).toBeVisible();
+
+  // spend as the hosts' meters priced it, and a stop one host never confirmed
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { spend: { usd_cents_total: 600, usd_cents_last_hour: 600, budget_out: true },
+      commands: { stop: { confirmed: ["answers/0#1"], unknown: ["answers/1#1"] } },
+      inbox: [{ kind: "budget", spent_total: 600, usd_total: 1000, spent_last_hour: 600, usd_per_hour: 100 }] },
+  });
+  await expect(page.getByText(/spend \$6\.00 of \$10\.00 · last hour \$6\.00 of \$1\.00 — the budget is out/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/stop not confirmed \(their host is silent — they may still run\): answers\/1#1/)).toBeVisible();
+  await expect(page.getByText(/no new agents start until spend falls under the limits/)).toBeVisible();
 });

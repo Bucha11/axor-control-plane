@@ -73,6 +73,7 @@ export function checkSpec(doc: unknown, current?: Doc | null): { errors: string[
   if (capacity < replicas) warnings.push(`the pools hold ${capacity} agents, the lanes ask for ${replicas}`);
   ints(doc, ["usd_total", "usd_per_hour", "open_prs_per_agent", "probe_every", "probe_k", "offline_grace", "lease_ttl"]);
   if (!("usd_total" in doc) || !("usd_per_hour" in doc)) errors.push("usd_total and usd_per_hour (cents) are required");
+  else if (doc.usd_total === 0 || doc.usd_per_hour === 0) errors.push("usd_total and usd_per_hour must be above 0 — a budget of 0 starts no agent");
   if (isInt(doc.usd_total) && isInt(doc.usd_per_hour) && (doc.usd_per_hour as number) > (doc.usd_total as number))
     warnings.push("usd_per_hour is above usd_total");
   if (isObj(doc.lifetime)) ints(doc.lifetime, ["turns", "seconds", "tokens"], "lifetime.");
