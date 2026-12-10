@@ -14,7 +14,7 @@ import type {
   PairNote, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmSummary, Swarm, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, SkillEvalSpec, TreeRunSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest
@@ -205,6 +205,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     topology: () => af("/v1/plane/topology").then((r) => j<TopologyPayload>(r)),
 
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
+    // mass swarms: the plane shows them; specs and commands are signed elsewhere
+    swarms: () => af("/v1/swarms").then((r) => j<{ swarms: SwarmSummary[] }>(r)),
+    swarm: (swarm: string) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}`).then((r) => j<Swarm>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
 

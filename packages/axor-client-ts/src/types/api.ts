@@ -913,6 +913,24 @@ export interface TreeStageNode {
   node: string; agent: string; access: string; count?: number;
   runs: { index: number; node_id: string | null; status: string }[];
 }
+/** A mass swarm (routers/swarms_api): the signed spec and what its controller reported. */
+export interface SwarmSummary { swarm: string; spec_version: number; updated_ts: string }
+export interface SwarmLane {
+  agents: number; tokens: number; levels: Record<string, number>;
+  slots?: number; replicas?: number; tripped?: string[];
+}
+export interface SwarmSlot { agent: string | null; host: string | null; attempt: number; live: boolean }
+export interface SwarmEntry { kind: string; ts?: string; [key: string]: unknown }
+export interface Swarm {
+  swarm: string; spec_version: number; updated_ts: string;
+  spec: { doc: Record<string, unknown>; pubkey: string; sig: string };
+  state: null | {
+    lanes?: Record<string, SwarmLane>; slots?: Record<string, SwarmSlot>;
+    exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
+    controller_spec_version?: number; reported_ts?: string;
+  };
+}
+
 export interface TreeSummary {
   tree_run: string; status: "running" | "paused" | "stopped" | "done" | "failed"; updated_ts: string;
   task: string; nodes: number; agents: number;

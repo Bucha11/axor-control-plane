@@ -38,6 +38,7 @@ import ReplaySearch from "./tabs/ReplaySearch";
 import Onboarding from "./tabs/Onboarding";
 import RunControl from "./tabs/RunControl";
 import TreeView from "./tabs/Trees";
+import Swarms from "./tabs/Swarms";
 import ConfigBuilder from "./tabs/ConfigBuilder";
 import Health from "./tabs/Health";
 import Sentinel from "./tabs/Sentinel";
@@ -165,6 +166,7 @@ const ALIAS: Record<string, string> = {
   health: "govern",
   sentinel: "govern",
   trees: "govern",
+  swarms: "govern",
   pair: "govern",
   memory: "govern",
   "get-started": "connect",
@@ -249,7 +251,7 @@ export default function App() {
   const sidebar = wide && !firstVisit;
   // a phone gets a bottom tab bar instead of the header's row of sections
   const bottomBar = narrow && !firstVisit;
-  const governView = ["health", "sentinel", "pair", "memory"].includes(head) ? head : "govern";
+  const governView = ["health", "sentinel", "pair", "memory", "swarms"].includes(head) ? head : "govern";
   const header = (
     <div className="app-header" style={{ maxWidth: 1200, margin: "0 auto 36px" }}>
       <div className="app-header-left">
@@ -307,6 +309,7 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
+            : head === "swarms" ? <Swarms swarm={runIdParam ? safeDecode(runIdParam) : undefined} />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
@@ -497,6 +500,7 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
 const GOVERN_VIEWS: [string, string][] = [
   ["govern", "agents"], ["pair", "pair sessions"], ["memory", "team memory"],
   ["sentinel", "data across sessions"], ["health", "context health & repair"],
+  ["swarms", "swarms"],
 ];
 
 const WIDE = "(min-width: 1000px)";

@@ -439,6 +439,19 @@ tree_runs = Table(
     Column("doc", Text, nullable=False),
 )
 
+# Mass swarms (docs/swarm-fleet-v0.1.md): the operator-signed spec, as signed
+# (the plane stores and shows it; signers and hosts verify it), and the latest
+# state the swarm controller reported — lane aggregates, exceptions, inbox.
+swarms = Table(
+    "swarms", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("swarm", String(64), primary_key=True),
+    Column("spec_version", Integer, nullable=False),
+    Column("spec", Text, nullable=False),
+    Column("state", Text, nullable=True),
+    Column("updated_ts", String(40), nullable=False),
+)
+
 # Skill evals (axor-eval `python -m axor_eval.skills run … --plane`): one report
 # each — which skills help, alone and on top of the others, and what they cost
 # in tokens. Stored as the report the eval wrote; the list reads the columns.
@@ -1098,6 +1111,51 @@ class Store:
                 await conn.execute(tree_runs.insert().values(
                     org_id=org, tree_run=tree_run, updated_ts=ts, status=status, doc=body))
         return True
+
+    async def put_swarm_spec(self, swarm: str, version: int, signed: dict, ts: str) -> bool:
+        """A newer signed spec version replaces the held one; an older or equal
+        version is refused (False)."""
+        org = current_org_id()
+        body = json.dumps(signed, separators=(",", ":"))
+        async with self.engine.begin() as conn:
+            held = (await conn.execute(select(swarms.c.spec_version).where(
+                swarms.c.org_id == org, swarms.c.swarm == swarm))).first()
+            if held is not None and held.spec_version >= version:
+                return False
+            if held is None:
+                await conn.execute(swarms.insert().values(
+                    org_id=org, swarm=swarm, spec_version=version, spec=body, updated_ts=ts))
+            else:
+                await conn.execute(swarms.update().where(
+                    swarms.c.org_id == org, swarms.c.swarm == swarm,
+                ).values(spec_version=version, spec=body, updated_ts=ts))
+        return True
+
+    async def put_swarm_state(self, swarm: str, state: dict, ts: str) -> bool:
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            done = await conn.execute(swarms.update().where(
+                swarms.c.org_id == org, swarms.c.swarm == swarm,
+            ).values(state=json.dumps(state, separators=(",", ":")), updated_ts=ts))
+        return bool(done.rowcount)
+
+    async def get_swarm(self, swarm: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(swarms).where(
+                swarms.c.org_id == current_org_id(), swarms.c.swarm == swarm))).first()
+        if row is None:
+            return None
+        return {"swarm": row.swarm, "spec_version": row.spec_version,
+                "spec": json.loads(row.spec), "state": json.loads(row.state) if row.state else None,
+                "updated_ts": row.updated_ts}
+
+    async def list_swarms(self) -> list[dict[str, Any]]:
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(
+                swarms.c.swarm, swarms.c.spec_version, swarms.c.updated_ts,
+            ).where(swarms.c.org_id == current_org_id()).order_by(swarms.c.swarm))).all()
+        return [{"swarm": r.swarm, "spec_version": r.spec_version, "updated_ts": r.updated_ts}
+                for r in rows]
 
     async def get_tree_run(self, tree_run: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:

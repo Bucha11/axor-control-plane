@@ -182,6 +182,10 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/remote/hosts/", "/pair", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
     ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
+    # Mass swarms (routers/swarms_api): launching or changing a swarm, and a
+    # narrowing command over its agents, are an operator's acts...
+    ("/v1/swarms/", "/spec", "operate"),
+    ("/v1/swarms/", "/commands", "operate"),
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
@@ -195,6 +199,9 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/pins/", "ingest"),
     # a tree run posts its own snapshot, like a node its trace
     ("/v1/trees/", "ingest"),
+    # ...the swarm's controller, signer and hosts relay orders and report on
+    # their keys (every order is signed by the client's signer, not by us)
+    ("/v1/swarms/", "ingest"),
     # an eval run posts its own report, like a tree run its snapshot
     ("/v1/skill-evals", "ingest"),
     # a developer's worker: its heartbeat, and claiming / reporting / finishing
@@ -305,6 +312,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
+    ("/v1/swarms/", "/spec"),          # a swarm's signer and hosts fetch the signed spec
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
     "/v1/license/entitlements",        # what the plan allows (a mixed tree is paid)
@@ -319,6 +327,8 @@ def required_scope(method: str, path: str) -> str:
                 return READ_OR_INGEST
         if path.startswith(_AGENT_READ_PREFIXES):
             return READ_OR_INGEST
+        if path.startswith("/v1/swarms/") and "/mail/" in path:
+            return READ_OR_INGEST      # a swarm's relay box (routers/swarms_api)
         for prefix, scope in _READ_POLICY:
             if path.startswith(prefix):
                 return scope
