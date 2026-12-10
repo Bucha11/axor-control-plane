@@ -85,3 +85,20 @@ export async function sign(payload: unknown): Promise<{ operator: string; sig: s
   const sig = await crypto.subtle.sign({ name: "Ed25519" }, k.pair.privateKey, bytes);
   return { operator: k.operatorId, sig: hex(sig) };
 }
+
+/** Domain tags of the swarm documents (axor_core.federation.swarm): a spec
+ *  can never be replayed as a command, nor either as anything else. */
+export const SWARM_TAGS = { spec: "axor-swarm-spec\n", command: "axor-swarm-command\n" } as const;
+
+/** A swarm spec or command signed with this browser's key: Ed25519 over the
+ *  tag + JCS bytes, as the client's `axor-wrap swarm signer` and hosts verify
+ *  it. Needs only the key, not a registration: the swarm's machines trust the
+ *  public keys pinned on them (`--operator`). Null with no key. */
+export async function signSwarm(kind: keyof typeof SWARM_TAGS, doc: Record<string, unknown>):
+    Promise<{ doc: Record<string, unknown>; pubkey: string; sig: string } | null> {
+  const k = await load();
+  if (!k) return null;
+  const bytes = new TextEncoder().encode(SWARM_TAGS[kind] + canonicalize(doc));
+  const sig = await crypto.subtle.sign({ name: "Ed25519" }, k.pair.privateKey, bytes);
+  return { doc, pubkey: k.pubHex, sig: hex(sig) };
+}

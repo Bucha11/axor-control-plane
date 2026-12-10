@@ -11,7 +11,8 @@ delay and drop, not widen (§2a "if we are breached").
   command, put in the ``commands`` box for the controller and every host.
 * ``/v1/swarms/{swarm}/mail/{box}`` — the relay between the controller (here),
   the client's signer, its hosts and its gate runners: ``controller``,
-  ``signer``, ``host.<name>``, ``gate.<name>``, ``commands``. Outbound only from the client's machines.
+  ``signer``, ``host.<name>``, ``gate.<name>``, ``commands``. Outbound only
+  from the client's machines.
   In memory, bounded, per process: a lost order is re-issued by the next
   reconcile, a lost lease by the next renewal.
 * ``POST /v1/swarms/{swarm}/report`` — lane aggregates every T, exceptions at
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import deque
 from datetime import UTC, datetime
 from typing import Any
@@ -43,6 +45,13 @@ class Mailboxes:
     def __init__(self) -> None:
         self._boxes: dict[tuple[str, str, str], deque[dict[str, Any]]] = {}
         self._seq: dict[tuple[str, str, str], int] = {}
+        # when each box was last read: a host, gate or signer polling its box
+        # is the plane's evidence that it is up (the pre-launch check)
+        self._polled: dict[tuple[str, str, str], float] = {}
+
+    def polled_ago(self, org: str, swarm: str, box: str) -> float | None:
+        at = self._polled.get((org, swarm, box))
+        return None if at is None else round(time.monotonic() - at, 1)
 
     def post(self, org: str, swarm: str, box: str, body: dict) -> int:
         key = (org, swarm, box)
@@ -54,6 +63,7 @@ class Mailboxes:
 
     def read(self, org: str, swarm: str, box: str, after: int, limit: int) -> dict:
         key = (org, swarm, box)
+        self._polled[key] = time.monotonic()
         items = [m for m in self._boxes.get(key, ()) if m["seq"] > after][:limit]
         return {"messages": items, "last": self._seq.get(key, 0)}
 
@@ -98,6 +108,39 @@ async def put_spec(swarm: str, body: dict, request: Request) -> dict:
     for box in ("controller", "signer"):
         _mail(request).post(current_org_id(), swarm, box, {"kind": "spec", "signed": body})
     return {"swarm": swarm, "version": version}
+
+
+ONLINE_SECONDS = 60
+
+
+@router.post("/{swarm}/check")
+async def check(swarm: str, body: dict, request: Request) -> dict:
+    """Before launch: which of the spec's machines are polling their boxes
+    now, and whether the pools hold the replicas. The spec's own rules are
+    checked again by the signer and every host; this is what only the plane
+    can see."""
+    _check(swarm, body)
+    org, boxes = current_org_id(), _mail(request)
+    doc = body.get("doc", body)
+
+    def seen(box: str) -> dict:
+        ago = boxes.polled_ago(org, swarm, box)
+        return {"seen_seconds_ago": ago, "online": ago is not None and ago <= ONLINE_SECONDS}
+
+    pools = [p for p in doc.get("pools") or () if isinstance(p, dict)]
+    hosts = {str(h): seen(f"host.{h}") for p in pools for h in p.get("hosts") or ()}
+    per = {str(h): int(p.get("slots_per_host") or 0) for p in pools for h in p.get("hosts") or ()}
+    replicas = sum(int(ln.get("replicas") or 0) for ln in doc.get("lanes") or ()
+                   if isinstance(ln, dict))
+    return {
+        "hosts": hosts,
+        "gates": {str(g): seen(f"gate.{g}") for g in doc.get("gate_pool") or ()},
+        "signer": seen("signer"),
+        "controller": seen("controller"),
+        "replicas": replicas,
+        "capacity": sum(per.values()),
+        "capacity_online": sum(n for h, n in per.items() if hosts[h]["online"]),
+    }
 
 
 @router.get("/{swarm}/spec")

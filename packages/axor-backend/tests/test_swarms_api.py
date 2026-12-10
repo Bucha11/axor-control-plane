@@ -44,7 +44,8 @@ async def test_the_relay_carries_orders_and_commands_only_from_operators(
     got = (await client.get("/v1/swarms/bot/mail/host.h1?after=1")).json()
     assert [m["body"]["order"] for m in got["messages"]] == [1, 2] and got["last"] == 3
     assert (await client.post("/v1/swarms/bot/mail/elsewhere", json={})).status_code == 400
-    assert (await client.post("/v1/swarms/bot/mail/gate.g1", json={"kind": "pr"})).status_code == 202
+    gate = await client.post("/v1/swarms/bot/mail/gate.g1", json={"kind": "pr"})
+    assert gate.status_code == 202
     assert (await client.post("/v1/swarms/bot/mail/commands", json={})).status_code == 403
     assert (await client.post("/v1/swarms/bot/commands", json=_signed(1))).status_code == 202
     assert (await client.post("/v1/swarms/none/commands", json=_signed(1))).status_code == 404
@@ -65,3 +66,15 @@ async def test_the_controller_reports_lanes_exceptions_and_inbox(
     assert [e["kind"] for e in state["inbox"]] == ["breaker"]
     assert len(state["exceptions"]) == 1
     assert (await client.post("/v1/swarms/none/report", json={})).status_code == 404
+
+
+async def test_the_pre_launch_check_sees_which_machines_poll(client: httpx.AsyncClient) -> None:
+    spec = {"swarm": "new", "version": 1, "lanes": [{"name": "a", "replicas": 10}],
+            "pools": [{"name": "p", "hosts": ["h1", "h2"], "slots_per_host": 6}],
+            "gate_pool": ["g1"]}
+    await client.get("/v1/swarms/new/mail/host.h1")
+    await client.get("/v1/swarms/new/mail/gate.g1")
+    got = (await client.post("/v1/swarms/new/check", json={"doc": spec})).json()
+    assert got["hosts"]["h1"]["online"] and not got["hosts"]["h2"]["online"]
+    assert got["gates"]["g1"]["online"] and not got["signer"]["online"]
+    assert (got["replicas"], got["capacity"], got["capacity_online"]) == (10, 12, 6)

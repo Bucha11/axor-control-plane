@@ -14,7 +14,7 @@ import type {
   PairNote, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmSummary, Swarm, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmSummary, Swarm, SwarmCheck, SignedDoc, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, SkillEvalSpec, TreeRunSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest
@@ -209,6 +209,20 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     swarms: () => af("/v1/swarms").then((r) => j<{ swarms: SwarmSummary[] }>(r)),
     swarm: (swarm: string) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}`).then((r) => j<Swarm>(r)),
+    // signed in this browser with its operator key (opKey.signSwarm); the
+    // client's signer and hosts verify it — the plane only carries it
+    launchSwarm: (swarm: string, signed: SignedDoc) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/spec`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(signed),
+      }).then((r) => j<{ swarm: string; version: number }>(r)),
+    swarmCommand: (swarm: string, signed: SignedDoc) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/commands`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(signed),
+      }).then((r) => j<{ seq: number }>(r)),
+    checkSwarm: (swarm: string, doc: Record<string, unknown>) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/check`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ doc }),
+      }).then((r) => j<SwarmCheck>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
 

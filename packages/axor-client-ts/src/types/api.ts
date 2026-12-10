@@ -931,6 +931,14 @@ export interface Swarm {
   };
 }
 
+export interface SignedDoc { doc: Record<string, unknown>; pubkey: string; sig: string }
+export interface SwarmSeen { seen_seconds_ago: number | null; online: boolean }
+export interface SwarmCheck {
+  hosts: Record<string, SwarmSeen>; gates: Record<string, SwarmSeen>;
+  signer: SwarmSeen; controller: SwarmSeen;
+  replicas: number; capacity: number; capacity_online: number;
+}
+
 export interface TreeSummary {
   tree_run: string; status: "running" | "paused" | "stopped" | "done" | "failed"; updated_ts: string;
   task: string; nodes: number; agents: number;

@@ -185,6 +185,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # Mass swarms (routers/swarms_api): launching or changing a swarm, and a
     # narrowing command over its agents, are an operator's acts...
     ("/v1/swarms/", "/spec", "operate"),
+    ("/v1/swarms/", "/check", "read"),   # reads which machines poll; changes nothing
     ("/v1/swarms/", "/commands", "operate"),
 )
 

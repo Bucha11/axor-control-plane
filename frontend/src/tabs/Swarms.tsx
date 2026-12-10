@@ -1,17 +1,21 @@
 // Mass swarms (docs/swarm-fleet-v0.1.md §10): hundreds of interchangeable
-// agents held in slots by a controller, steered by lane, not by agent. This
-// screen shows what the controller reported — lanes against their replicas,
-// tripped breakers, exceptions, the inbox (spec proposals from agents,
-// breakers, orders the client's signer refused) — and the signed spec.
+// agents held in slots by a controller, steered by lane, not by agent.
 //
-// It launches and commands nothing: a spec and a command are signed with an
-// operator key (`axor-wrap swarm sign`), and the client's signer and hosts
-// verify them, not the plane.
-import { useQuery } from "@tanstack/react-query";
-import { api, type Swarm, type SwarmEntry, type SwarmLane } from "../api";
+// Launching a swarm, a new spec version, and every narrowing command are
+// signed HERE, with this browser's operator key (opKey.signSwarm; the private
+// half never leaves the browser). The plane only carries what is signed: the
+// client's signer, its hosts and its gate runner verify each document against
+// the operator keys pinned on them (`--operator <this browser's public key>`).
+// A command can only narrow; widening is a new spec version (§5).
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { askConfirm, askPrompt } from "../components/Ask";
+import { api, type Swarm, type SwarmCheck, type SwarmEntry, type SwarmLane } from "../api";
+import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { C, MONO } from "../theme";
+import { checkSpec, command, templateSpec, type Doc } from "../swarmSpec";
+import { C, MONO, btn } from "../theme";
 
 const LIVE_MS = 5000;
 
@@ -20,21 +24,48 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 const cell: React.CSSProperties = { padding: "6px 10px", borderBottom: `1px solid ${C.line}`, textAlign: "left" };
+const small = (extra: React.CSSProperties = {}) => btn({ padding: "3px 8px", fontSize: 11, display: "inline-flex", ...extra });
 
-export default function Swarms({ swarm }: { swarm?: string }) {
+export default function Swarms({ swarm, action }: { swarm?: string; action?: string }) {
+  if (swarm === "new") return <SpecEditor />;
+  if (swarm && action === "spec") return <SpecEditor swarm={swarm} />;
   return swarm ? <SwarmView swarm={swarm} /> : <SwarmList />;
+}
+
+/** This browser's key, and what the swarm's machines need to trust it. */
+function KeyNote() {
+  const key = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
+  if (key.isLoading) return null;
+  if (!key.data) {
+    return (
+      <p style={{ color: C.amber }}>
+        This browser has no operator key, so it cannot sign a swarm.{" "}
+        <button style={small()} onClick={() => navigate("settings", { tab: "workspace" })}>make one in Settings</button>
+      </p>
+    );
+  }
+  return (
+    <p style={{ color: C.dim }}>
+      Signs as <span style={{ color: C.text }}>{key.data.pubHex.slice(0, 16)}…</span> — the signer, hosts
+      and gate trust it when started with{" "}
+      <code style={{ color: C.mut, userSelect: "all" }}>--operator {key.data.pubHex}</code>
+    </p>
+  );
 }
 
 function SwarmList() {
   const list = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, refetchInterval: LIVE_MS });
   return (
     <Shell>
-      <h2 style={{ fontSize: 15, color: C.text }}>Swarms</h2>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <h2 style={{ fontSize: 15, color: C.text }}>Swarms</h2>
+        <button style={btn()} onClick={() => navigate("swarms/new")}>New swarm</button>
+      </div>
       <p style={{ color: C.mut, maxWidth: 720 }}>
-        A swarm is described by one signed spec; a controller holds its slots, and agents
-        never spawn agents. Launch one with <code>axor-wrap swarm sign</code> and{" "}
-        <code>axor-wrap swarm launch</code>.
+        A swarm is one signed spec; a controller holds its slots, and agents never spawn agents.
+        Your machines run <code>axor-wrap swarm signer</code>, <code>host</code> and <code>gate</code>.
       </p>
+      <KeyNote />
       {list.error && <p style={{ color: C.red }}>{errorWords(list.error.message)}</p>}
       {list.data && list.data.swarms.length === 0 && <p style={{ color: C.dim }}>No swarms yet.</p>}
       {list.data && list.data.swarms.length > 0 && (
@@ -56,10 +87,139 @@ function SwarmList() {
   );
 }
 
-function LaneRow({ name, lane }: { name: string; lane: SwarmLane }) {
+// ── launch and new versions ──────────────────────────────────────────────────
+
+function Seen({ label, online, ago }: { label: string; online: boolean; ago: number | null }) {
+  return (
+    <span style={{ marginRight: 14, color: online ? C.green : C.amber }}>
+      {label} {online ? "●" : "○"} <span style={{ color: C.dim }}>{ago === null ? "never polled" : `${ago}s ago`}</span>
+    </span>
+  );
+}
+
+function MachineCheck({ check }: { check: SwarmCheck }) {
+  const short = check.capacity_online < check.replicas;
+  return (
+    <div style={{ margin: "12px 0", lineHeight: 1.9 }}>
+      <div><Seen label="signer" online={check.signer.online} ago={check.signer.seen_seconds_ago} /></div>
+      <div>hosts: {Object.entries(check.hosts).map(([h, s]) => <Seen key={h} label={h} online={s.online} ago={s.seen_seconds_ago} />)}</div>
+      <div>gates: {Object.entries(check.gates).map(([h, s]) => <Seen key={h} label={h} online={s.online} ago={s.seen_seconds_ago} />)}</div>
+      <div style={{ color: short ? C.amber : C.mut }}>
+        {check.replicas} agents asked; the pools hold {check.capacity}, {check.capacity_online} on machines online now
+      </div>
+    </div>
+  );
+}
+
+function SpecEditor({ swarm }: { swarm?: string }) {
+  const qc = useQueryClient();
+  const current = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm!), enabled: !!swarm });
+  const running = current.data?.spec.doc ?? null;
+  const [text, setText] = useState<string | null>(null);
+  const initial = useMemo(() => {
+    if (!swarm) return JSON.stringify(templateSpec("my-swarm"), null, 2);
+    if (!running) return null;
+    return JSON.stringify({ ...running, version: Number(running.version ?? 0) + 1 }, null, 2);
+  }, [swarm, running]);
+  const value = text ?? initial ?? "";
+  const parsed = useMemo((): { doc: Doc | null; error: string | null } => {
+    try { return { doc: JSON.parse(value) as Doc, error: null }; } catch (e) { return { doc: null, error: (e as Error).message }; }
+  }, [value]);
+  const verdict = parsed.doc ? checkSpec(parsed.doc, running) : { errors: [`not JSON: ${parsed.error}`], warnings: [] };
+  const name = typeof parsed.doc?.swarm === "string" ? parsed.doc.swarm : "";
+  const [check, setCheck] = useState<SwarmCheck | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const checkMachines = useMutation({
+    mutationFn: () => api.checkSwarm(name, parsed.doc!),
+    onSuccess: (c) => { setCheck(c); setError(null); },
+    onError: (e: Error) => setError(errorWords(e.message)),
+  });
+  const launch = useMutation({
+    mutationFn: async () => {
+      const signed = await opKey.signSwarm("spec", parsed.doc!);
+      if (!signed) throw new Error("This browser has no operator key — make one in Settings.");
+      return api.launchSwarm(name, signed);
+    },
+    onSuccess: (r) => {
+      void qc.invalidateQueries({ queryKey: ["swarms"] });
+      void qc.invalidateQueries({ queryKey: ["swarm", r.swarm] });
+      navigate(`swarms/${encodeURIComponent(r.swarm)}`);
+    },
+    onError: (e: Error) => setError(errorWords(e.message)),
+  });
+  if (swarm && swarm !== name && parsed.doc && running) verdict.errors.push(`this is swarm ${swarm}`);
+  const go = async () => {
+    const widen = !running ? "start it" : "replace the running spec (a new version may widen: more replicas, money, hosts)";
+    if (await askConfirm(`Sign spec v${String(parsed.doc?.version)} of ${name} with this browser's key and ${widen}?`)) launch.mutate();
+  };
+  return (
+    <Shell>
+      <button onClick={() => navigate(swarm ? `swarms/${encodeURIComponent(swarm)}` : "swarms")}
+        style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 0, fontFamily: MONO }}>
+        ← {swarm ?? "swarms"}
+      </button>
+      <h2 style={{ fontSize: 15, color: C.text }}>{swarm ? `New spec version for ${swarm}` : "New swarm"}</h2>
+      <KeyNote />
+      <textarea aria-label="swarm spec" value={value} onChange={(e) => setText(e.target.value)} spellCheck={false}
+        style={{ width: "100%", minHeight: 380, background: C.panel, color: C.text, border: `1px solid ${C.line}`,
+          borderRadius: 5, fontFamily: MONO, fontSize: 12, padding: 10, boxSizing: "border-box" }} />
+      <ul style={{ paddingLeft: 18 }}>
+        {verdict.errors.map((e) => <li key={e} style={{ color: C.red }}>{e}</li>)}
+        {verdict.warnings.map((w) => <li key={w} style={{ color: C.amber }}>{w}</li>)}
+        {!verdict.errors.length && !verdict.warnings.length && <li style={{ color: C.green }}>the spec reads right</li>}
+      </ul>
+      {check && <MachineCheck check={check} />}
+      {error && <p style={{ color: C.red }}>{error}</p>}
+      <div style={{ display: "flex", gap: 8 }}>
+        <button style={btn()} disabled={!parsed.doc || !name || checkMachines.isPending}
+          onClick={() => checkMachines.mutate()}>Check machines</button>
+        <button style={btn({ color: verdict.errors.length ? C.dim : C.text })}
+          disabled={verdict.errors.length > 0 || launch.isPending} onClick={() => void go()}>
+          {launch.isPending ? "Signing…" : swarm ? "Sign new version" : "Sign and launch"}
+        </button>
+      </div>
+    </Shell>
+  );
+}
+
+// ── the swarm and its controls ───────────────────────────────────────────────
+
+function useCommand(swarm: string) {
+  const qc = useQueryClient();
+  const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = useMutation({
+    mutationFn: async ({ doc }: { doc: Doc; what: string }) => {
+      const signed = await opKey.signSwarm("command", doc);
+      if (!signed) throw new Error("This browser has no operator key — make one in Settings.");
+      return api.swarmCommand(swarm, signed);
+    },
+    onSuccess: (_r, v) => { setSaid({ ok: true, text: `sent: ${v.what}` }); void qc.invalidateQueries({ queryKey: ["swarm", swarm] }); },
+    onError: (e: Error) => setSaid({ ok: false, text: errorWords(e.message) }),
+  });
+  /** Ask for a reason, confirm, sign, send. */
+  const ask = async (what: string, name: string, fields: Doc) => {
+    const reason = await askPrompt(`${what}\n\nWhy? (kept with the signed command)`);
+    if (reason === null) return;
+    send.mutate({ doc: command(name, fields, reason), what });
+  };
+  return { ask, said, pending: send.isPending };
+}
+
+function LaneRow({ name, lane, ask }: {
+  name: string; lane: SwarmLane; ask: (what: string, name: string, fields: Doc) => Promise<void>;
+}) {
   const short = (lane.slots ?? 0) < (lane.replicas ?? 0);
   const tripped = lane.tripped ?? [];
   const off = Object.entries(lane.levels ?? {}).filter(([level]) => level !== "NORMAL");
+  const sel = { lane: name };
+  const scale = async () => {
+    const n = await askPrompt(`Scale lane ${name} down to how many agents? (now ${lane.replicas ?? 0}; only lower — more is a new spec version)`,
+      String(Math.max(0, (lane.replicas ?? 1) - 1)));
+    if (n === null) return;
+    const want = Number(n);
+    if (!Number.isInteger(want) || want < 0 || want >= (lane.replicas ?? 0)) return;
+    await ask(`scale lane ${name} down to ${want}`, "scale_down", { selector: sel, replicas: want });
+  };
   return (
     <tr>
       <td style={{ ...cell, color: C.text }}>{name}</td>
@@ -70,29 +230,55 @@ function LaneRow({ name, lane }: { name: string; lane: SwarmLane }) {
         {off.length ? off.map(([l, n]) => `${n} ${l}`).join(", ") : "—"}
       </td>
       <td style={{ ...cell, color: tripped.length ? C.red : C.dim }}>
-        {tripped.length ? tripped.join(", ") : "—"}
+        {tripped.length ? tripped.map((b) => (
+          <span key={b} style={{ marginRight: 6 }}>{b}{" "}
+            <button style={small()} onClick={() => void ask(`lift breaker ${b} on lane ${name}`, "lift_breaker", { lane: name, breaker: b })}>lift</button>
+          </span>
+        )) : "—"}
+      </td>
+      <td style={{ ...cell, whiteSpace: "nowrap" }}>
+        <span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>
+          <button style={small()} onClick={() => void ask(`pause lane ${name}`, "pause", { selector: sel })}>pause</button>
+          <button style={small()} onClick={() => void ask(`resume lane ${name}`, "resume", { selector: sel })}>resume</button>
+          <button style={small()} onClick={() => void ask(`drain lane ${name}: finish current work, start nothing new`, "drain", { selector: sel })}>drain</button>
+          <button style={small()} onClick={() => void ask(`recycle every agent of lane ${name}`, "recycle", { selector: sel })}>recycle</button>
+          <button style={small()} onClick={() => void ask(`quarantine lane ${name}: no new PRs, no bus writes`, "quarantine", { selector: sel })}>quarantine</button>
+          <button style={small()} onClick={() => void scale()}>scale down</button>
+          <button style={small({ color: C.red })} onClick={() => void ask(`stop lane ${name}`, "stop", { selector: sel })}>stop</button>
+        </span>
       </td>
     </tr>
   );
 }
 
-function Entry({ e }: { e: SwarmEntry }) {
+function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fields: Doc) => Promise<void> }) {
   const { kind, ts, ...rest } = e;
   const text = kind === "spec_proposal"
     ? `an agent asks: ${JSON.stringify(rest.diff)} — changes nothing until you sign a spec version`
     : kind === "breaker" ? `lane ${String(rest.lane)}: ${String(rest.breaker)} at ${String(rest.value)} `
       + `(threshold ${String(rest.threshold)}) — the lane opens no new attempts until you lift it`
       : kind === "signer_refused" ? `your signer refused: ${String(rest.reason)}`
-        : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
+        : kind === "revert_proposal" ? `${String(rest.reason)} — merge of ${String(rest.pr)} (${String(rest.sha).slice(0, 10)})`
+          : kind === "gate_result" ? `gate refused ${String(rest.pr)}: ${String(rest.refusal)}`
+            : kind === "milestone" ? `held-out milestone at ${String(rest.sha).slice(0, 10)}: ${String(rest.score)}`
+              : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
+  const warn = ["signer_refused", "breaker", "revert_proposal"].includes(kind);
   return (
-    <li style={{ padding: "4px 0", color: kind === "signer_refused" || kind === "breaker" ? C.amber : C.text }}>
+    <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
+      {kind === "revert_proposal" && typeof rest.sha === "string" && (
+        <span style={{ marginLeft: 8, display: "inline-flex", gap: 4 }}>
+          <button style={small()} onClick={() => void ask(`revert the merge of ${String(rest.pr)}`, "revert", { sha: rest.sha })}>revert</button>
+          <button style={small()} onClick={() => void ask("resume the merge queue", "lift_breaker", { lane: "", breaker: "merge_queue" })}>resume queue</button>
+        </span>
+      )}
     </li>
   );
 }
 
 function SwarmView({ swarm }: { swarm: string }) {
   const q = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm), refetchInterval: LIVE_MS });
+  const { ask, said, pending } = useCommand(swarm);
   if (q.error) return <Shell><p style={{ color: C.red }}>{errorWords(q.error.message)}</p></Shell>;
   const s: Swarm | undefined = q.data;
   if (!s) return <Shell><p style={{ color: C.dim }}>Loading…</p></Shell>;
@@ -106,7 +292,16 @@ function SwarmView({ swarm }: { swarm: string }) {
       <button onClick={() => navigate("swarms")} style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", padding: 0, fontFamily: MONO }}>
         ← swarms
       </button>
-      <h2 style={{ fontSize: 15, color: C.text }}>{s.swarm} <span style={{ color: C.dim }}>spec v{s.spec_version}</span></h2>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <h2 style={{ fontSize: 15, color: C.text }}>{s.swarm} <span style={{ color: C.dim }}>spec v{s.spec_version}</span></h2>
+        <span style={{ display: "flex", gap: 8 }}>
+          <button style={btn()} onClick={() => void ask("halt the merge queue", "halt_merge_queue", {})}>Halt merges</button>
+          <button style={btn()} onClick={() => navigate(`swarms/${encodeURIComponent(swarm)}/spec`)}>New spec version</button>
+        </span>
+      </div>
+      <KeyNote />
+      {said && <p style={{ color: said.ok ? C.green : C.red }}>{said.text}</p>}
+      {pending && <p style={{ color: C.dim }}>signing…</p>}
       {!s.state && <p style={{ color: C.dim }}>The controller has not reported yet.</p>}
       {behind && <p style={{ color: C.amber }}>The controller still runs spec v{s.state?.controller_spec_version}.</p>}
       {s.state?.reported_ts && <p style={{ color: C.dim }}>last report {s.state.reported_ts}</p>}
@@ -114,9 +309,9 @@ function SwarmView({ swarm }: { swarm: string }) {
         <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 24 }}>
           <thead><tr>
             <th style={cell}>lane</th><th style={cell}>slots / replicas</th><th style={cell}>reporting</th>
-            <th style={cell}>tokens</th><th style={cell}>not normal</th><th style={cell}>breakers</th>
+            <th style={cell}>tokens</th><th style={cell}>not normal</th><th style={cell}>breakers</th><th style={cell}>narrow</th>
           </tr></thead>
-          <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} />)}</tbody>
+          <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} ask={ask} />)}</tbody>
         </table>
       )}
       {hosts.size > 0 && (
@@ -127,11 +322,11 @@ function SwarmView({ swarm }: { swarm: string }) {
       <h3 style={{ fontSize: 13, color: C.text }}>Inbox</h3>
       {(s.state?.inbox ?? []).length === 0
         ? <p style={{ color: C.dim }}>Nothing waits for you.</p>
-        : <ul style={{ listStyle: "none", padding: 0 }}>{[...(s.state?.inbox ?? [])].reverse().map((e, i) => <Entry key={i} e={e} />)}</ul>}
+        : <ul style={{ listStyle: "none", padding: 0 }}>{[...(s.state?.inbox ?? [])].reverse().map((e, i) => <Entry key={i} e={e} ask={ask} />)}</ul>}
       <h3 style={{ fontSize: 13, color: C.text }}>Exceptions</h3>
       {(s.state?.exceptions ?? []).length === 0
         ? <p style={{ color: C.dim }}>None.</p>
-        : <ul style={{ listStyle: "none", padding: 0 }}>{[...(s.state?.exceptions ?? [])].reverse().slice(0, 50).map((e, i) => <Entry key={i} e={e} />)}</ul>}
+        : <ul style={{ listStyle: "none", padding: 0 }}>{[...(s.state?.exceptions ?? [])].reverse().slice(0, 50).map((e, i) => <Entry key={i} e={e} ask={ask} />)}</ul>}
       <details style={{ marginTop: 24 }}>
         <summary style={{ cursor: "pointer", color: C.mut }}>signed spec (signed by {s.spec.pubkey.slice(0, 16)}…)</summary>
         <pre style={{ color: C.text, whiteSpace: "pre-wrap" }}>{JSON.stringify(s.spec.doc, null, 2)}</pre>

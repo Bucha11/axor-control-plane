@@ -309,7 +309,8 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
-            : head === "swarms" ? <Swarms swarm={runIdParam ? safeDecode(runIdParam) : undefined} />
+            : head === "swarms" ? <Swarms swarm={runIdParam ? safeDecode(runIdParam) : undefined}
+              action={route.segments[2]} />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
