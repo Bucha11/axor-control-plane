@@ -13,6 +13,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
+- **The session's ⋯ menu opens inside a phone's screen.** It opened rightwards from the button at the screen's edge, so Stop and the calls limit were cut off; it now opens leftwards, its right edge at the button's.
+- **An agent's reply reads as written, not as Markdown source.** Claude Code and Codex answer in Markdown; the chat showed `**Sources**` with its stars. Headings, lists, code blocks, bold, italics, inline code and links now render (as elements, never HTML from the text).
 - **A long flag on an agent's row no longer runs over its name on a phone.** "ran a command built from outside text · 11 more →" kept to one line and spread left over the session's name and folder; it now wraps in its own column.
 
 ## 0.7.39 — 2026-12-10

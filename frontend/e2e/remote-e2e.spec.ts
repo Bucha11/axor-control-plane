@@ -1128,6 +1128,28 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-user").last()).toHaveText("! ls -la");
   });
 
+  test("the agent's Markdown reads as text: bold, lists, code — no stars", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [said("e1", "## Plan\n\n**Sources**\n- the ticket, `api/locale.ts`\n- [docs](https://example.com/d)\n\n```\nnpm test\n```\nStart *now*?")] }));
+    const reply = page.getByTestId("event-assistant");
+    await expect(reply.locator("strong")).toHaveText("Sources");
+    await expect(reply.locator("code").first()).toHaveText("api/locale.ts");
+    await expect(reply.locator("pre")).toHaveText("npm test");
+    await expect(reply.locator("a")).toHaveAttribute("href", "https://example.com/d");
+    await expect(reply.locator("em")).toHaveText("now");
+    await expect(reply).not.toContainText("**");
+    await expect(reply).not.toContainText("##");
+    await expect(reply).toContainText("•");
+  });
+
   test("a message sent shows at once, is said sent on the laptop's result, and the transcript's own replaces it", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

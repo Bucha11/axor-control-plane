@@ -154,7 +154,7 @@ export function SessionMoreMenu({ session, title }: { session: RemoteSession; ti
         </button>
         {open && (
           <div role="menu" data-testid="session-more-menu"
-            style={{ position: "absolute", top: "100%", left: 0, marginTop: 4, zIndex: 20, minWidth: 200,
+            style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 20, minWidth: 200,
                      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 0" }}>
             {operable && <>
               <button role="menuitem" data-testid="session-stop" disabled={command.isPending} style={{ ...item, color: C.red }}
