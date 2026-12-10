@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Added
+
+- **Your rules: the team's own rules for coding agents, chosen, not coded.** Under the built-in rules on Policy, "Add a rule": what to check (the command, a file path, or a network address), how (contains, starts with, or matches a glob such as `**/.env*` or `*.prod.example.com`) and what happens to a match (refused, or ask me: the developer is asked to allow that one call, as for a built-in rule). Only the pattern is typed; the name is made from the parts (``command contains `prisma migrate reset` → ask me``), with an optional label. A rule can be turned off or deleted. They are part of the team's policy (`rules.own` in `GET /v1/coding/policy`, saved with `PUT /v1/coding/rules` `{"own": [...]}` by an owner or admin), signed with the rest of it, and each change is on the audit trail (`own_rule_added`, `own_rule_changed`, `own_rule_off`, `own_rule_on`, `own_rule_removed`). The plane checks each rule: a pattern of at most 200 characters on one line, no glob that matches everything, no unclosed `[`, a host name with no `https://` or path, no duplicates, at most 100 rules. There is no "allowed": letting a call through a built-in rule stays an exception, which names that rule and matches a whole command. A refusal by one of them is grouped under its name on Incidents, and the allow-once card shows the rule's name.
+
 ### Fixed
 
 - **A `!` command sent from the phone is matched however it was typed.** Claude Code's bash mode is read by axor-wrap as the person's `! cmd`; a command typed `!cmd` (no space, or several) now matches it, so it no longer stays "not seen in the chat yet".
