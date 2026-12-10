@@ -10,8 +10,8 @@ delay and drop, not widen (§2a "if we are breached").
 * ``POST /v1/swarms/{swarm}/commands`` — an operator's signed narrowing
   command, put in the ``commands`` box for the controller and every host.
 * ``/v1/swarms/{swarm}/mail/{box}`` — the relay between the controller (here),
-  the client's signer and its hosts: ``controller``, ``signer``,
-  ``host.<name>``, ``commands``. Outbound only from the client's machines.
+  the client's signer, its hosts and its gate runners: ``controller``,
+  ``signer``, ``host.<name>``, ``gate.<name>``, ``commands``. Outbound only from the client's machines.
   In memory, bounded, per process: a lost order is re-issued by the next
   reconcile, a lost lease by the next renewal.
 * ``POST /v1/swarms/{swarm}/report`` — lane aggregates every T, exceptions at
@@ -32,7 +32,7 @@ from axor_backend.tenancy import current_org_id
 router = APIRouter(prefix="/v1/swarms", tags=["swarms"])
 
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,64}$")
-_BOX = re.compile(r"^(controller|signer|commands|host\.[A-Za-z0-9_.:-]{1,64})$")
+_BOX = re.compile(r"^(controller|signer|commands|(?:host|gate)\.[A-Za-z0-9_.:-]{1,64})$")
 BOX_MAX = 2000           # messages kept per box
 BODY_BYTES = 256_000     # one message
 INBOX_MAX = 500          # inbox entries kept per swarm
@@ -123,7 +123,7 @@ async def post_command(swarm: str, body: dict, request: Request) -> dict:
 async def post_mail(swarm: str, box: str, body: dict, request: Request) -> dict:
     _check(swarm, body)
     if not _BOX.match(box):
-        raise HTTPException(400, "box: controller, signer, commands or host.<name>")
+        raise HTTPException(400, "box: controller, signer, commands, host.<name> or gate.<name>")
     if box == "commands":
         raise HTTPException(403, "commands come from an operator (POST …/commands)")
     return {"seq": _mail(request).post(current_org_id(), swarm, box, body)}
