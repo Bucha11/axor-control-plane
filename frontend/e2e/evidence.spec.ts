@@ -145,6 +145,8 @@ test.describe("evidence", () => {
     await expect(page).toHaveURL(/#\/explain\/ex_prod_drop\?seq=4/);
     // and back, for the next one
     await again.page().goBack();
+    // back on Incidents: the handled one is under All, wherever the list opened
+    await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     await again.getByTestId("incident-reopen").click();
     await expect(again.getByTestId("incident-status")).toHaveText("Mark as handled");
   });
