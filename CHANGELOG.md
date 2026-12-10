@@ -10,6 +10,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **A coding workspace's last ways to Agents lead to Sessions.** Incidents said its work came from your "connected agents" (a link to Agents, which the coding menu no longer lists); it now says "sessions" and opens Sessions. A viewer's "watch the team's agents" is "watch the team's sessions" (Sessions → Team), and Connect's "build a tree" opens the new tree run form on Sessions.
+- **An incident is marked with one button, and the page says what happened.** Its status was a menu — new, looked at, kept as a test, made a rule, not a problem — where "kept as a test" made no test and "made a rule" no rule (they only labelled it), and whatever was picked the card just left To look at without a word. Now one button, Mark as handled: it spins until the list is read again, then the page says which incident was marked and that it is under Handled, with Undo. A handled one reads "handled" and offers "back to new". "Not a problem — don't flag this again" is unchanged.
 
 ## 0.7.41 — 2026-12-11
 

@@ -134,15 +134,18 @@ test.describe("evidence", () => {
       .filter({ hasText: "support-agent-prod · example data" });
     await expect(drop).toContainText("deleted or wiped something");
     await expect(drop).toContainText("agent support-agent-prod · example data");
-    await drop.getByTestId("incident-status").selectOption("not_a_problem");
+    await drop.getByTestId("incident-status").click();
     await expect(drop).toHaveCount(0);
+    // the card left the list: the page says what happened
+    await expect(page.getByTestId("incident-settled")).toContainText("marked as handled. It is under Handled.");
     await page.getByTestId("incident-status-switch").getByRole("button", { name: "All", exact: true }).click();
     const again = drop;
-    await expect(again.getByTestId("incident-status")).toHaveValue("not_a_problem");
+    await expect(again.getByTestId("incident-status-text")).toHaveText("handled");
     await again.getByRole("button", { name: /Where it came from/ }).click();
     await expect(page).toHaveURL(/#\/explain\/ex_prod_drop\?seq=4/);
     // and back, for the next one
     await again.page().goBack();
-    await again.getByTestId("incident-status").selectOption("new");
+    await again.getByTestId("incident-reopen").click();
+    await expect(again.getByTestId("incident-status")).toHaveText("Mark as handled");
   });
 });
