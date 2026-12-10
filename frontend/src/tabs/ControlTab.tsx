@@ -1684,7 +1684,7 @@ const panelLink: React.CSSProperties = {
 
 /** What this agent did that needs a look (the Incidents feed): the newest
  * three, each opening where it happened. */
-function NeedsALook({ nodeId, items }: { nodeId: string; items: IncidentItem[] }) {
+export function NeedsALook({ nodeId, items }: { nodeId: string; items: IncidentItem[] }) {
   if (items.length === 0) return null;
   return (
     <div data-testid="agent-needs-a-look" className="mb-4 p-3"
@@ -1872,7 +1872,7 @@ function NotYours({ developer, nodeId, hasTeam }: { developer: string; nodeId: s
   );
 }
 
-function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
+export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
   nodeId: string; paused: boolean; stopped: boolean; disabled: boolean; hideControls: boolean;
   send: (state: Record<string, unknown>) => void;
 }) {

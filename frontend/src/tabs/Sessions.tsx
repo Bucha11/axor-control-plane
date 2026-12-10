@@ -58,7 +58,7 @@ import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
 import ChatMarkdown from "../components/ChatMarkdown";
-import { PausedBadge, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
+import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
 import { machineName } from "../machineName";
@@ -1387,7 +1387,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   onBack?: () => void;
 }) {
   // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
-  const [mode, setMode] = useState<"chat" | "terminal" | "changes">("chat");
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">("chat");
   const [side, setSide] = useState(false);
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
@@ -1627,7 +1627,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         {sessionPaused && <PausedBadge />}
         <StatusBadge status={session.status} />
         <SessionPauseButton session={session} />
-        <SessionMoreMenu session={session} title={sessionTitle(session)} />
+        <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
       </div>
       {/* what only some sessions have: a cost, an account, a profile */}
       {(hasCost || account || session.profile !== IMPLICIT_PROFILE) && (
@@ -1646,6 +1646,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         )}
         <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
           style={tab(mode === "terminal")}>Terminal</button>
+        <button data-testid="session-activity-tab" onClick={() => setMode("activity")} aria-pressed={mode === "activity"}
+          style={tab(mode === "activity")}>Activity</button>
         {refresh.kind === "updating" && events.length > 0 && (
           <span data-testid="history-updating" className="flex items-center gap-1"
             style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
@@ -1661,7 +1663,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         )}
       </div>
 
-      {narrow && changesHere ? (
+      {mode === "activity" ? (
+        <SessionActivity session={session} />
+      ) : narrow && changesHere ? (
         <SessionChanges machineId={machineId} session={session} send={send}
           canCommit={access.kind === "paired" && access.rights === "control"} />
       ) : (<>

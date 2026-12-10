@@ -15,6 +15,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **An Inbox button spins until its card is gone.** "Mark as handled", Refuse, a rule's suggestion, a held message and a pairing request stopped spinning when the plane answered, and the card went a second later, when the Inbox was read again; now they spin until it is.
 
+## 0.7.41 — 2026-12-11
+
+### Changed
+
+- **A session's ⋯ ends or interrupts the agent, as it says.** Its Stop was the plane's kill switch: every later tool call refused for good, while the agent's process lived on — on a finished session it did nothing anyone could see. Now "Interrupt the task" (while it works) types Esc into its terminal, and "End the session" asks, then types the agent's own exit (`/exit`, `/quit`): the chat stays, and Resume starts it again. The kill switch stays on an agent's page, for production agents.
+- **What a session's agent did is its Activity tab, beside Terminal.** "What it did →" led to the Agents page, which the coding menu no longer lists; Activity shows what needs a look and its runs, each opening its calls, without leaving the session.
+
 ## 0.7.40 — 2026-12-10
 
 ### Changed

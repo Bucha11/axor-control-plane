@@ -70,7 +70,7 @@ const node = (id: string, extra: object = {}, beat = 2000) => ({
   profile: { kind: "coding", agent: id.startsWith("codex") ? "codex" : "claude-code", developer: "dev-1" },
   reported: { applied_version: 1, level: "NORMAL", budget_remaining: null, updated_ts: ago(beat) }, ...extra });
 
-interface Plane { nodes: ReturnType<typeof node>[]; feed: unknown[]; commands: { node: string; body: any }[] }
+interface Plane { nodes: ReturnType<typeof node>[]; feed: unknown[]; commands: { node: string; body: any }[]; sent: any[] }
 
 async function plane(page: Page, opts: { sealed?: boolean; flagged?: boolean } = {}): Promise<Plane> {
   const p: Plane = {
@@ -79,14 +79,24 @@ async function plane(page: Page, opts: { sealed?: boolean; flagged?: boolean } =
       ...[...SUB_DONE, SUB_ASKS, SUB_FLAG].map((id) => node(id, { profile: { kind: "coding", agent: "claude-code",
         developer: "dev-1", parent: NODE } }, 60 * 60_000)),
       node(PROD, { profile: { kind: "agent", agent: "langchain", developer: "", title: "Refund copilot" } })],
-    feed: [], commands: [] };
+    feed: [], commands: [], sent: [] };
   await setConnection(page, { mode: "adapter" });
   let seq = 0;
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{
     machine_id: M, host: "KOMPUTER", online: true, last_seen: now(), terminals: ["tmux"],
     sealed: !!opts.sealed, devices: opts.sealed ? [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }] : [],
     sessions: opts.sealed ? [] : [SESSION] }] } }));
-  await page.route("**/v1/remote/hosts/*/send", (r) => r.fulfill({ json: { seq: ++seq } }));
+  await page.route("**/v1/remote/hosts/*/send", (r) => {
+    const body = JSON.parse(r.request().postData() ?? "{}");
+    const ref = ++seq;
+    p.sent.push(body.command ?? body);
+    // the laptop typed it: its result
+    p.feed.push({ type: "result", ref, ok: true, error: null });
+    return r.fulfill({ json: { seq: ref } });
+  });
+  await page.route("**/v1/plane/*/runs", (r) => r.fulfill({ json: { runs: [{ run_id: "r-7", scenario: null,
+    started_ts: now(), last_ts: now(), active: false, tool_calls: 3, tools: ["Bash"], tainted_refs: [],
+    denied: 0, evidence: [], probe: null, intervened: false }] } }));
   await page.route("**/v1/remote/feed*", async (r) => {
     if (!p.feed.length) await new Promise((ok) => setTimeout(ok, 300));
     const items = p.feed.splice(0).map((frame) => ({ seq: ++seq, machine_id: M, frame }));
@@ -188,27 +198,28 @@ test.describe("Sessions: the session's ⋯", () => {
     const menu = await page.getByTestId("session-more-menu").boundingBox();
     expect(menu!.x).toBeGreaterThanOrEqual(0);
     expect(menu!.x + menu!.width).toBeLessThanOrEqual(390);
-    await expect(page.getByTestId("session-stop")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("session-end")).toBeInViewport({ ratio: 1 });
   });
 
-  test("Stop sends the agent page's stop to the session's node, after asking", async ({ page }) => {
+  test("Interrupt types Esc into its terminal; End asks, then Esc and /exit — no kill switch here", async ({ page }) => {
     const p = await plane(page);
     await open(page);
-    await expect(page.getByTestId("session-pause")).toBeVisible();
-    await page.getByTestId("session-more").click();
-    await page.getByTestId("session-stop").click();
-    // the confirm names the session as its header does, not the node id
-    const title = (await page.getByTestId("session-title").innerText()).trim();
-    await expect(page.getByTestId("ask")).toContainText(`Stop “${title}”?`);
-    await expect(page.getByTestId("ask")).not.toContainText(NODE);
-    await answerAsk(page);
-    await expect.poll(() => p.commands.length).toBe(1);
-    expect(p.commands[0]).toMatchObject({ node: NODE, body: { version: 2, state: { stopped: true } } });
-    await expect(page.getByTestId("session-more-menu")).toHaveCount(0);
-    // stopped: nothing left to stop or cap; what it did stays
     await page.getByTestId("session-more").click();
     await expect(page.getByTestId("session-stop")).toHaveCount(0);
-    await expect(page.getByTestId("session-what-it-did")).toBeVisible();
+    await page.getByTestId("session-interrupt").click();
+    await expect.poll(() => p.sent.length).toBe(1);
+    expect(p.sent[0]).toMatchObject({ type: "keys", session: SESSION.id, keys: ["esc"] });
+    await expect(page.getByTestId("session-more-menu")).toHaveCount(0);
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-end").click();
+    const title = (await page.getByTestId("session-title").innerText()).trim();
+    await expect(page.getByTestId("ask")).toContainText(`End “${title}”?`);
+    await expect(page.getByTestId("ask")).toContainText("Resume starts it again");
+    await answerAsk(page);
+    await expect.poll(() => p.sent.length).toBe(3);
+    expect(p.sent[1]).toMatchObject({ type: "keys", keys: ["esc"] });
+    expect(p.sent[2]).toMatchObject({ type: "text", session: SESSION.id, text: "/exit", submit: true });
+    expect(p.commands).toHaveLength(0);           // nothing sent to the plane's kill switch
   });
 
   test("a calls limit is chosen, not typed: N more calls from where it is; then lowered or removed", async ({ page }) => {
@@ -235,27 +246,33 @@ test.describe("Sessions: the session's ⋯", () => {
     expect(p.commands[2].body.state).toMatchObject({ budget_cap_calls: null });
   });
 
-  test("What it did opens the node's agent page", async ({ page }) => {
-    await plane(page);
+  test("Activity, beside Terminal, says what needs a look and its runs — no trip to Agents", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await plane(page, { flagged: true });
     await open(page);
     await page.getByTestId("session-more").click();
-    await page.getByTestId("session-what-it-did").click();
-    await expect(page).toHaveURL(new RegExp(`#/govern/${NODE}$`));
-    await expect(page.getByTestId("agent-panel-name")).toHaveText("“fix the flaky test”");
+    await expect(page.getByTestId("session-what-it-did")).toHaveCount(0);
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-activity-tab").click();
+    await expect(page.getByTestId("agent-needs-a-look")).toContainText("ran a command built from outside text");
+    await expect(page.getByTestId("node-runs")).toContainText("1 recent");
+    await expect(page).toHaveURL(new RegExp(`#/sessions/`));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
-  test("a viewer gets only What it did; a session with no node has no ⋯", async ({ page }) => {
+  test("a viewer gets no calls limit; with no node the menu keeps what the laptop does", async ({ page }) => {
     const p = await plane(page);
     await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
       auth_enabled: true, authenticated: true, scopes: ["read"] } }));
     await open(page);
     await page.getByTestId("session-more").click();
-    await expect(page.getByTestId("session-what-it-did")).toBeVisible();
-    await expect(page.getByTestId("session-stop")).toHaveCount(0);
+    await expect(page.getByTestId("session-end")).toBeVisible();
     await expect(page.getByTestId("session-cap")).toHaveCount(0);
     p.nodes.splice(0, p.nodes.length);
     await page.reload();
     await expect(page.getByTestId("session-view")).toBeVisible();
-    await expect(page.getByTestId("session-more")).toHaveCount(0);
+    await page.getByTestId("session-more").click();
+    await expect(page.getByTestId("session-end")).toBeVisible();
+    await expect(page.getByTestId("session-cap")).toHaveCount(0);
   });
 });
