@@ -66,6 +66,11 @@ async def test_the_controller_reports_lanes_exceptions_and_inbox(
     state = (await client.get("/v1/swarms/bot")).json()["state"]
     assert state["lanes"] == {"answers": {"agents": 3}}
     assert state["sources"]["levels"] == {"file:/shared/notes.md": "WATCH"}
+    await client.post("/v1/swarms/bot/report", json={
+        "exfil": {"levels": {"file:/shared/data.csv": "FLAGGED"}, "facts": {}, "agents": {}}})
+    state = (await client.get("/v1/swarms/bot")).json()["state"]
+    assert state["exfil"]["levels"] == {"file:/shared/data.csv": "FLAGGED"}
+    assert state["sources"]["levels"] == {"file:/shared/notes.md": "WATCH"}   # kept
     assert [e["kind"] for e in state["inbox"]] == ["breaker"]
     assert len(state["exceptions"]) == 1
     assert (await client.post("/v1/swarms/none/report", json={})).status_code == 404

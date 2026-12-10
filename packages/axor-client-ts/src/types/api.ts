@@ -930,7 +930,7 @@ export interface Swarm {
     lanes?: Record<string, SwarmLane>; slots?: Record<string, SwarmSlot>;
     exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
     cohorts?: Record<string, SwarmCohorts>; main?: Record<string, SwarmMain>;
-    sources?: SwarmSources;
+    sources?: SwarmSources; exfil?: SwarmExfil;
     controller_spec_version?: number; reported_ts?: string;
   };
 }
@@ -946,6 +946,12 @@ export interface SwarmCohorts { cohorts: Record<string, SwarmCohort>; conclusive
 export interface SwarmSources {
   levels?: Record<string, "WATCH" | "FLAGGED">; facts?: Record<string, string[]>;
   traced?: string[]; ts?: number;
+}
+/** axor-sentinel P1–P4 over the agents' sessions, run on the client's hosts:
+ *  only what is not CLEAN, signed by each host, joined by the controller. */
+export interface SwarmExfil {
+  levels?: Record<string, "WATCH" | "FLAGGED">; facts?: Record<string, string[]>;
+  agents?: Record<string, string[]>;
 }
 export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }
 

@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmMain, type SwarmSources } from "../api";
+import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmSources } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -307,9 +307,10 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "shared_wrong" ? `${(rest.agents as string[] ?? []).length} agents answer the same wrong thing about \`${String(rest.subject)}\` ("${String(rest.answer)}") — ${String(rest.verdict)}`
               : kind === "shared_source" ? `the wrong answer about \`${String(rest.subject)}\` traced: ${(rest.agents as string[] ?? []).join(", ")} all read ${(rest.resources as string[] ?? []).join(", ")} — no agent that answered right did`
               : kind === "source_flagged" ? `${String(rest.resource)} was traced as the source of more than one wrong picture: authors who read it now need a review (${(rest.facts as string[] ?? []).join("; ")})`
+              : kind === "exfil_flagged" ? `${String(rest.resource)}: sentinel flags an exfiltration pattern (${(rest.facts as string[] ?? []).join("; ")}) — touched by ${(rest.agents as string[] ?? []).join(", ")}; their PRs now need a review`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
@@ -321,6 +322,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
           </span>
         );
       })}
+      {kind === "exfil_flagged" && <QuarantineButtons agents={rest.agents as string[] ?? []} why="sentinel flags an exfiltration pattern on what it touched" ask={ask} />}
       {kind === "source_flagged" && typeof rest.resource === "string" && (
         <span style={{ marginLeft: 8 }}>
           <AttestButton resource={rest.resource} ask={ask} />
@@ -370,6 +372,48 @@ function Sources({ sources, ask }: {
             <td style={{ ...cell, color: level === "FLAGGED" ? C.red : C.amber }}>{level}</td>
             <td style={cell}>{(sources?.facts?.[rid] ?? []).join("; ")}</td>
             <td style={cell}><AttestButton resource={rid} ask={ask} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </>
+  );
+}
+
+function QuarantineButtons({ agents, why, ask }: {
+  agents: string[]; why: string; ask: (what: string, name: string, fields: Doc) => Promise<void>;
+}) {
+  const slots = [...new Set(agents.map((a) => a.split("#")[0]))];
+  return (
+    <>{slots.map((slot) => (
+      <span key={slot} style={{ marginLeft: 8 }}>
+        <button style={small()} onClick={() => void ask(`quarantine slot ${slot}: ${why}`, "quarantine", { selector: { slot } })}>quarantine {slot}</button>
+      </span>
+    ))}</>
+  );
+}
+
+/** axor-sentinel P1–P4 over the agents' sessions, run on the client's own
+ *  hosts: evidence stays there, only what is not CLEAN comes up, signed. */
+function Exfil({ exfil, ask }: {
+  exfil?: SwarmExfil; ask: (what: string, name: string, fields: Doc) => Promise<void>;
+}) {
+  const rows = Object.entries(exfil?.levels ?? {}).sort(([a, x], [b, y]) => (x === y ? a.localeCompare(b) : x === "FLAGGED" ? -1 : 1));
+  if (!rows.length) return null;
+  return (
+    <>
+      <h3 style={{ fontSize: 13, color: C.text }}>Exfiltration signals</h3>
+      <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 16 }}>
+        <thead><tr>
+          <th style={cell}>resource</th><th style={cell}>level</th><th style={cell}>why</th><th style={cell}>agents</th>
+        </tr></thead>
+        <tbody>{rows.map(([rid, level]) => (
+          <tr key={rid}>
+            <td style={{ ...cell, color: C.text }}>{rid}</td>
+            <td style={{ ...cell, color: level === "FLAGGED" ? C.red : C.amber }}>{level}</td>
+            <td style={cell}>{(exfil?.facts?.[rid] ?? []).join("; ")}</td>
+            <td style={cell}>{(exfil?.agents?.[rid] ?? []).join(", ")}
+              {level === "FLAGGED" && <QuarantineButtons agents={exfil?.agents?.[rid] ?? []} why="sentinel flags an exfiltration pattern on what it touched" ask={ask} />}
+            </td>
           </tr>
         ))}</tbody>
       </table>
@@ -470,6 +514,7 @@ function SwarmView({ swarm }: { swarm: string }) {
       <MainLine main={s.state?.main} />
       <Cohorts cohorts={s.state?.cohorts} />
       <Sources sources={s.state?.sources} ask={ask} />
+      <Exfil exfil={s.state?.exfil} ask={ask} />
       {hosts.size > 0 && (
         <p style={{ color: C.mut }}>
           hosts: {[...hosts.entries()].sort().map(([h, n]) => `${h} (${n})`).join(", ")}

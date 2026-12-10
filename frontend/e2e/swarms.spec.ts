@@ -144,4 +144,17 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   const mail5 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
   expect(mail5.messages[4].body.signed.doc).toMatchObject({ command: "attest_source", resource: "file:/shared/notes.md",
     reason: "rewrote the notes against main" });
+
+  // sentinel P1–P4 on the client's hosts: only the flagged resource comes up, signed by its host
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { exfil: { levels: { "file:/shared/data.csv": "FLAGGED" },
+      facts: { "file:/shared/data.csv": ["h1: P1:export_denied:sessions=['answers/1#1|s1']"] },
+      agents: { "file:/shared/data.csv": ["answers/1#1"] } } },
+  });
+  await expect(page.getByText("Exfiltration signals")).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "quarantine answers/1" }).click();
+  await answerAsk(page, "tried to upload shared data after reading a web page");
+  await expect(page.getByText(/sent: quarantine slot answers\/1: sentinel flags an exfiltration pattern/)).toBeVisible();
+  const mail6 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
+  expect(mail6.messages[5].body.signed.doc).toMatchObject({ command: "quarantine", selector: { slot: "answers/1" } });
 });
