@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **The Inbox lists what to look at once, and a tap opens the call.** "Recently" (a log of the last incidents, handled ones and observe mode's records too) sat above "To look at" and listed the same ones again; a tap on either opened the list of every incident. Recently is gone: each card under To look at now says how it ended, the call itself and why, and a tap (or "What it did") opens that call, its step lit in its run. What observe mode only recorded stays one quiet line.
+
 ## 0.7.40 — 2026-12-10
 
 ### Changed

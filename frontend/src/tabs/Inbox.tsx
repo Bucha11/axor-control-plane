@@ -22,7 +22,7 @@ import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords, refusalWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
-import { incidentTitle, incidentWhat } from "./Evidence";
+import { incidentTitle } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
@@ -282,13 +282,7 @@ function Today() {
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
-  // what happened lately, newest first: what Home would have said, here when
-  // nothing waits (handled ones too — it is a log, not a to-do)
-  const recentQ = useQuery({ queryKey: ["incidents", "recent"], queryFn: () => api.incidents({}),
-                             staleTime: 30_000, retry: false });
-  const recent = (recentQ.data?.items ?? []).slice(0, 4);
-  const { name } = useNodeNames();
-  if (!working.length && !t?.runs && !recent.length) return null;
+  if (!working.length && !t?.runs) return null;
   const stat = (n: number, words: string) => (
     <div style={{ ...card, padding: "12px 14px", flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 22, fontWeight: 700 }}>{n}</div>
@@ -333,49 +327,23 @@ function Today() {
           </div>
         </>
       )}
-      {recent.length > 0 && (
-        <>
-          <SectionHead testId="inbox-recently" right={
-            <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0,
-              cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>All incidents →</button>}>
-            Recently
-          </SectionHead>
-          <div>
-            {recent.map((i, k) => (
-              <button key={i.id} data-testid="inbox-recent" onClick={() => navigate("evidence", { agent: i.node_id })}
-                className="flex" style={{ width: "100%", gap: 14, background: "none", border: "none", cursor: "pointer",
-                  textAlign: "left", padding: "10px 4px", color: C.text, borderTop: k ? "1px solid #20242D" : "none",
-                  fontFamily: SANS }}>
-                <span style={{ fontSize: 13.5, color: C.dim, flex: "none", width: 44 }}>
-                  {i.ts ? new Date(i.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}
-                </span>
-                <RecentWhat i={i} where={name(i.node_id)} />
-              </button>
-            ))}
-          </div>
-        </>
-      )}
     </div>
   );
 }
 
-/** A recent incident: what happened and how it ended, the call itself (its
- *  command, address or path), and why and where — not the tool's name alone. */
-function RecentWhat({ i, where }: { i: IncidentItem; where: string }) {
+/** The call itself (its command, address or path) and why, under an
+ *  incident's title: not the tool's name alone. */
+function IncidentCall({ i }: { i: IncidentItem }) {
   const call = (i.target?.command || i.target?.path || i.detail || "").split("\n")[0].trim();
   const why = i.cause_words || (i.reason ? refusalWords(i.reason) : "");
-  const line: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  const line: React.CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
-    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
-      <span className="cap-first" style={{ fontSize: 14.5, lineHeight: 1.4, overflowWrap: "anywhere",
-        color: i.status === "new" ? C.text : C.mut }}>{incidentTitle(i)}</span>
+    <>
       {call && call !== i.what && (
-        <span data-testid="inbox-recent-call" style={{ ...line, fontFamily: MONO, fontSize: 12.5, color: C.mut }}>{call}</span>
+        <span data-testid="inbox-incident-call" style={{ ...line, fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4 }}>{call}</span>
       )}
-      <span data-testid="inbox-recent-where" style={{ ...line, fontSize: 12.5, color: C.dim }}>
-        {[why, where].filter(Boolean).join(" · ")}
-      </span>
-    </span>
+      {why && <span data-testid="inbox-incident-why" style={{ ...line, fontSize: 12.5, color: C.dim, marginTop: 2 }}>{why}</span>}
+    </>
   );
 }
 
@@ -699,9 +667,12 @@ function IncidentRow({ i }: { i: IncidentItem }) {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
     },
   });
-  const title = i.kind === "made_up" ? incidentWhat(i.what) : i.what;
-  // the Incidents tab narrows to this agent's: the incident is at the top of it
-  const open = () => navigate("evidence", { agent: i.node_id });
+  const title = incidentTitle(i);
+  // the call itself, its step lit in its run; with no run, the agent's incidents
+  const open = () => i.run_id
+    ? navigate(`explain/${encodeURIComponent(i.run_id)}`,
+        i.seq != null ? { seq: i.seq, node: i.anchor_node ?? i.node_id } : undefined)
+    : navigate("evidence", { agent: i.node_id });
   return (
     <div style={{ ...card }}>
       <button data-testid="inbox-incident" onClick={open}
@@ -712,11 +683,12 @@ function IncidentRow({ i }: { i: IncidentItem }) {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
             overflowWrap: "anywhere" }}>
-            {title}{i.count > 1 ? ` ×${i.count}` : ""}
+            {title}
           </span>
           <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 2, overflowWrap: "anywhere" }}>
             {KIND_WORDS[i.kind] ?? i.kind} · {i.where || name(i.node_id)}{i.ts ? ` · ${when(i.ts)}` : ""}
           </span>
+          <IncidentCall i={i} />
         </span>
       </button>
       <div className="flex items-center" style={{ gap: 18, marginTop: 12, paddingLeft: 18 }}>
