@@ -304,12 +304,21 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
             : kind === "milestone" ? `held-out milestone at ${String(rest.sha).slice(0, 10)}: ${String(rest.score)}`
               + (rest.deck != null ? `, deck ${String(rest.deck)}` : "")
               + (rest.divergence_pct != null ? ` — the deck grew ${String(rest.divergence_pct)} points more than the held-out set` : "")
+              : kind === "shared_wrong" ? `${(rest.agents as string[] ?? []).length} agents answer the same wrong thing about \`${String(rest.subject)}\` ("${String(rest.answer)}") — ${String(rest.verdict)}`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
+      {kind === "shared_wrong" && (rest.suspects as string[] ?? []).map((agent) => {
+        const slot = agent.split("#")[0];
+        return (
+          <span key={agent} style={{ marginLeft: 8 }}>
+            <button style={small()} onClick={() => void ask(`quarantine slot ${slot}: others answer from what it wrote`, "quarantine", { selector: { slot } })}>quarantine {slot}</button>
+          </span>
+        );
+      })}
       {kind === "breaker" && rest.breaker === "deck_divergence_pct" && (
         <span style={{ marginLeft: 8 }}>
           <button style={small()} onClick={() => void ask("lift the deck breaker: deck-only PRs merge again", "lift_breaker", { lane: "", breaker: "deck_divergence_pct" })}>lift</button>

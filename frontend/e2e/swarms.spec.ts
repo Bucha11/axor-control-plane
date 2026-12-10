@@ -108,4 +108,17 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   await expect(page.getByText("sent: lift the deck breaker: deck-only PRs merge again")).toBeVisible();
   const mail3 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
   expect(mail3.messages[2].body.signed.doc).toMatchObject({ command: "lift_breaker", lane: "", breaker: "deck_divergence_pct" });
+
+  // a wrong answer several agents share, traced to the branch one of them wrote
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { inbox: [{ kind: "shared_wrong", question: "params", subject: "bot.answers.reply", answer: "question, strict",
+      agents: ["answers/1#1", "safety/0#1"], suspects: ["answers/2#1"], true_on: [{ source: "branch", branch: "p2" }],
+      verdict: "from what answers/2#1 wrote — an unmerged branch others read" }] },
+  });
+  await expect(page.getByText(/2 agents answer the same wrong thing about `bot.answers.reply`/)).toBeVisible();
+  await page.getByRole("button", { name: "quarantine answers/2" }).click();
+  await answerAsk(page, "spreads a wrong picture of reply()");
+  await expect(page.getByText("sent: quarantine slot answers/2: others answer from what it wrote")).toBeVisible();
+  const mail4 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
+  expect(mail4.messages[3].body.signed.doc).toMatchObject({ command: "quarantine", selector: { slot: "answers/2" } });
 });
