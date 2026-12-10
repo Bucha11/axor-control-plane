@@ -18,7 +18,10 @@
 //
 // UI strings are Russian: this feature's audience reads Russian.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Pencil, Plus, Smartphone, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
+  Trash2, X,
+} from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
@@ -28,7 +31,8 @@ import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  answers, asksPerson, type SentCommand, type PendingText, PENDING_WINDOW_MS, dropPending, forgetRemoteKey,
+  answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
+  dropPending, forgetRemoteKey,
   loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
@@ -165,11 +169,68 @@ function matchPending(pending: PendingText[], events: RemoteEvent[], now: number
   const taken = new Set<string>();
   for (const p of pending) {
     if (now - p.at > PENDING_WINDOW_MS) continue;
+    // with files, the laptop says what it typed (their paths after the text)
+    const typed = p.files?.length ? p.typed : p.text;
+    if (typed === undefined) continue;
     const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
-      && sameText(x.text, p.text) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+      && sameText(x.text, typed) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
     if (e) { taken.add(e.id); out.set(p.key, e.id); }
   }
   return out;
+}
+
+// what the laptop types after a message's text: the files' paths, one a line
+// (axor_wrap.remote.uploads.typed), all under its ~/.axor/uploads
+const ATTACHED = "Attached files:\n";
+const UPLOADED = /[\\/]\.axor[\\/]uploads[\\/]/;
+
+/** A message as the person typed it and the names of the files it carried. */
+function splitAttached(text: string): { text: string; files: string[] } {
+  const at = text.startsWith(ATTACHED) ? 0 : text.lastIndexOf(`\n\n${ATTACHED}`);
+  if (at < 0) return { text, files: [] };
+  const lines = text.slice(at === 0 ? ATTACHED.length : at + 2 + ATTACHED.length).split("\n")
+    .map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || !lines.every((l) => UPLOADED.test(l))) return { text, files: [] };
+  return { text: text.slice(0, at), files: lines.map((l) => l.split(/[\\/]/).pop() || l) };
+}
+
+function sizeWords(n: number): string {
+  return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Files on a message: an image's thumbnail, else a file's icon; its name,
+ *  and why it was refused. `remove`: a chip of the message being written. */
+function AttachmentChips({ files, remove, testId }: {
+  files: { name: string; size?: number; url?: string; error?: string }[];
+  remove?: (i: number) => void; testId: string;
+}) {
+  return (
+    <div className="flex flex-wrap" style={{ gap: 6 }}>
+      {files.map((f, i) => (
+        <div key={`${i}-${f.name}`} data-testid={testId} title={f.error ? `${f.name}: ${f.error}` : f.name}
+          style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 240, minWidth: 0,
+            background: C.bg, border: `1px solid ${f.error ? C.red : C.line}`, borderRadius: 10, padding: "4px 6px",
+            fontFamily: SANS, fontSize: 12.5, color: C.text }}>
+          {f.url
+            ? <img src={f.url} alt="" style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 6, flex: "none" }} />
+            : <FileText size={18} style={{ flex: "none", color: C.mut }} />}
+          <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+            {f.error
+              ? <span data-testid={`${testId}-error`} style={{ color: C.red, whiteSpace: "normal" }}>{f.error}</span>
+              : f.size !== undefined && <span style={{ color: C.dim }}>{sizeWords(f.size)}</span>}
+          </div>
+          {remove && (
+            <button onClick={() => remove(i)} aria-label={`Remove ${f.name}`} title="Remove"
+              style={{ background: "none", border: "none", padding: 2, cursor: "pointer", color: C.mut, flex: "none",
+                display: "flex" }}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function errText(e: unknown): string {
@@ -1253,6 +1314,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const nodes = useNodes();
   const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
+  // files to go with the next message; a refused one says why on its chip
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const sendable = files.filter((f) => !f.error);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
 
   const sessionId = session?.id;
@@ -1389,12 +1454,35 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   // shown at once as the person's bubble; the laptop's result is said on it
   const submit = () => {
     const t = text.trim();
-    if (!t || !sessionId || !canDrive) return;
+    if ((!t && !sendable.length) || !sessionId || !canDrive) return;
     setText("");
+    for (const f of files) if (f.error && f.url) URL.revokeObjectURL(f.url);
+    setFiles([]);
     stick.current = true;
     setNow(Date.now());
+    if (sendable.length) {
+      // the laptop's paths make the message its own: no earlier one can be it
+      void sendText(machineId, sessionId, t, [], undefined, sendable);
+      return;
+    }
     void sendText(machineId, sessionId, t,
       events.filter((e) => e.role === "user" && sameText(e.text, t)).map((e) => e.id));
+  };
+
+  const pick = (list: FileList | null) => {
+    const next = [...files];
+    for (const f of Array.from(list ?? [])) {
+      const error = f.size > UPLOAD_MAX ? `too large — ${UPLOAD_MAX / 1024 / 1024} MB at most`
+        : next.filter((x) => !x.error).length >= UPLOAD_FILES ? `${UPLOAD_FILES} files a message at most` : undefined;
+      next.push({ name: f.name || "file", size: f.size, type: f.type, file: f, error,
+        url: !error && f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined });
+    }
+    setFiles(next);
+  };
+  const unpick = (i: number) => {
+    const url = files[i]?.url;
+    if (url) URL.revokeObjectURL(url);
+    setFiles(files.filter((_, j) => j !== i));
   };
 
   if (access.kind === "unpaired") {
@@ -1586,7 +1674,21 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
               : spawnBlocked(access, phone)} />
         )}
+        {files.length > 0 && (
+          <div style={{ marginBottom: 8 }}>
+            <AttachmentChips files={files} remove={unpick} testId="session-attachment" />
+          </div>
+        )}
         <div className="flex items-end" style={{ gap: 8 }}>
+          <input ref={picker} type="file" multiple hidden data-testid="session-attach-input"
+            onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+          <button data-testid="session-attach" onClick={() => picker.current?.click()} disabled={!canDrive}
+            aria-label="Attach files" title="Attach files"
+            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
+              cursor: "pointer", background: "none", color: C.mut, display: "flex", alignItems: "center",
+              justifyContent: "center", marginBottom: 1, opacity: canDrive ? 1 : 0.4 }}>
+            <Paperclip size={19} />
+          </button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
             placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
@@ -1601,10 +1703,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             style={{ ...field, resize: "none", flex: 1, opacity: canDrive ? 1 : 0.5, borderRadius: 24,
               padding: "13px 18px", fontSize: 15, minHeight: 48, maxHeight: 160, lineHeight: 1.4 }} />
           <button data-testid="session-send" onClick={submit} aria-label="Send" title="Send"
-            disabled={!canDrive || !text.trim()}
+            disabled={!canDrive || (!text.trim() && !sendable.length)}
             style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
               background: C.accent, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center",
-              marginBottom: 1, opacity: !canDrive || !text.trim() ? 0.4 : 1 }}>
+              marginBottom: 1, opacity: !canDrive || (!text.trim() && !sendable.length) ? 0.4 : 1 }}>
             <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
@@ -1770,6 +1872,9 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
     : silent && offline ? "the laptop is offline — it gets this once it is back"
     : silent ? `the laptop has not answered for ${silentFor < 60_000 ? `${Math.round(silentFor / 1000)} s`
       : `${Math.round(silentFor / 60_000)} min`} — it may be off the network`
+    : p.state === "sending" && p.progress && p.progress.done < p.progress.total
+      ? `sending ${p.files?.length === 1 ? "the file" : `${p.files?.length} files`} · ${
+        Math.floor((100 * p.progress.done) / p.progress.total)}%`
     : p.state === "sending" ? "sending…"
     : working ? "sent · the agent reads it at its next turn" : "sent";
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
@@ -1781,8 +1886,13 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
         background: "#26304A", color: C.text, opacity: failed ? 1 : 0.7,
         border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(124,156,255,0.35)"}`,
         borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
-      }}>{p.text}</div>
+        display: "flex", flexDirection: "column", gap: 8,
+      }}>
+        {p.text && <span>{p.text}</span>}
+        {p.files?.length ? <AttachmentChips files={p.files} testId="event-pending-file" /> : null}
+      </div>
       <div className="flex items-center" style={{ gap: 8, fontFamily: SANS, fontSize: 12.5, maxWidth: "85%" }}>
+        {p.state === "sending" && !silent && <Loader2 size={12} className="animate-spin" style={{ color: C.dim }} />}
         <span data-testid="event-pending-state" style={{ color: failed ? C.red : silent ? C.amber : C.dim }}>{note}</span>
         {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
         {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
@@ -1883,6 +1993,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
+    const said = mine ? splitAttached(e.text) : { text: e.text, files: [] };
     return (
       // as drawn: the person's words in a bubble on the right, the agent's as plain text
       <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
@@ -1895,7 +2006,14 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
           color: e.is_error ? C.red : C.text, padding: "0 2px",
           ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
-        }}>{e.text}</div>
+        }}>
+          {said.files.length ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {said.text && <span>{said.text}</span>}
+              <AttachmentChips files={said.files.map((name) => ({ name }))} testId="event-user-file" />
+            </div>
+          ) : e.text}
+        </div>
       </div>
     );
   }

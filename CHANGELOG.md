@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Added
+
+- **Attach files and images to a message in a session's chat.** A paperclip next to the chat input opens the file picker (on a phone: photos, the camera or files). Picked files show as chips above the input, an image with its thumbnail; one can be removed, and one too large (over 20 MB) or past 10 in a message says so on its chip and is not sent. Send uploads them with the message, end to end encrypted: each file goes in sealed `upload` pieces of 384 KiB, one at a time, each answered by the laptop before the next, so the plane sees neither contents nor names (docs/remote-sessions-e2e-v0.1.md, "Файлы к сообщению"). The bubble shows the files and "sending 2 files · 40%" while they go; a file the laptop refuses says why on its chip, and retry sends them again. The laptop (axor-wrap with upload support) types the files' paths after the text and says what it typed, so the transcript's message replaces the bubble, its files shown as chips instead of paths. Needs a paired laptop; a plaintext (dev mode) machine is not sent files.
+
 ### Fixed
 
 - **A `!` command sent from the phone is matched however it was typed.** Claude Code's bash mode is read by axor-wrap as the person's `! cmd`; a command typed `!cmd` (no space, or several) now matches it, so it no longer stays "not seen in the chat yet".
