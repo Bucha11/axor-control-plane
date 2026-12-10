@@ -10,6 +10,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **A `!` command sent from the phone is matched however it was typed.** Claude Code's bash mode is read by axor-wrap as the person's `! cmd`; a command typed `!cmd` (no space, or several) now matches it, so it no longer stays "not seen in the chat yet".
+- **Allow once from a browser whose operator key is not this workspace's.** A browser keeps one operator key. If that key was registered for a different account (for example after signing in as someone else), or is unknown or revoked in this workspace, the browser no longer signs with it. Before, the plane refused the allow with a raw "not signed by an operator of this workspace: unknown operator …" message. The plane now refuses an allow, a policy signature or a vouch made with no key it holds using the structured code `operator_key_needed`. The ask card says it in one line: on a phone, "This browser has no operator key of this workspace — allow from the computer that holds one". On a computer it also offers "make this browser's operator key and allow", which makes a key for the signed-in account in place of the other account's key and sends the allow. Pause on the card and approving a tool's new address work the same way. As in Settings, a phone is never offered to make a key.
 
 ## 0.7.38 — 2026-12-09
 

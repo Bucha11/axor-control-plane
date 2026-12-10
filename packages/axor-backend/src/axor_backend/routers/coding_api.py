@@ -909,7 +909,7 @@ async def sign_policy(body: dict, request: Request, store: StoreDep,
             await operators.verify(request.app.state, store, operator,
                                    canonicalize(payload), sig)
         except CommandRejected as exc:
-            raise HTTPException(403, f"the signature does not verify: {exc}") from exc
+            raise operators.refusal(exc, "the signature") from exc
     elif not isinstance(operator, str) or not isinstance(sig, str):
         raise HTTPException(400, "operator and sig are strings")
     await store.set_setting(SIGNED_POLICY, {"payload": payload, "operator": operator,
