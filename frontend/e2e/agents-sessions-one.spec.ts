@@ -180,6 +180,17 @@ test.describe("Agents: a coding session's row opens its chat", () => {
 test.describe("Sessions: the session's ⋯", () => {
   const open = (page: Page) => goHash(page, `sessions/${M}/${encodeURIComponent(SESSION.id)}`);
 
+  test("on a phone the menu opens inside the screen, its right edge at the button's", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await plane(page);
+    await open(page);
+    await page.getByTestId("session-more").click();
+    const menu = await page.getByTestId("session-more-menu").boundingBox();
+    expect(menu!.x).toBeGreaterThanOrEqual(0);
+    expect(menu!.x + menu!.width).toBeLessThanOrEqual(390);
+    await expect(page.getByTestId("session-stop")).toBeInViewport({ ratio: 1 });
+  });
+
   test("Stop sends the agent page's stop to the session's node, after asking", async ({ page }) => {
     const p = await plane(page);
     await open(page);
