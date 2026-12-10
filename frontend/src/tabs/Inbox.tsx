@@ -432,9 +432,10 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
       const full = await api.allowAsk(a.id);
       return api.answerAsk(full, "refuse", `The developer refused \`${a.detail.slice(0, 200)}\` — do not run it; carry on another way.`);
     },
-    onSuccess: () => {
+    // the spinner stays until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
       onSaid(`Refused. ${agent} was told why and goes on another way.`);
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   return (
@@ -535,9 +536,9 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
   const decide = useMutation({
     mutationFn: async (allow: boolean): Promise<unknown> =>
       (allow ? api.acceptSuggestion(x.id) : api.dismissSuggestion(x.id)),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   return (
@@ -576,7 +577,7 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
   const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (send: boolean) => api.decideAgentMessage(m.node_id, m.id, send),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["inbox"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox"] }),
   });
   return (
     <div ref={ref} data-testid="inbox-held-row" data-focused={focused || undefined}
@@ -620,8 +621,8 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
   const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (accept: boolean) => api.decidePairRequest(r.id, accept),
-    onSuccess: (out) => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    onSuccess: async (out) => {
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
       void qc.invalidateQueries({ queryKey: ["pair-requests"] });
       void qc.invalidateQueries({ queryKey: ["pairs"] });
       if (out.token) navigate(`pair/${out.token}`);
@@ -662,9 +663,10 @@ function IncidentRow({ i }: { i: IncidentItem }) {
   const settle = useMutation({
     // the card is the group: settling it settles every call in it
     mutationFn: () => api.setIncidentStatus(i.id, "looked_at"),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    // "Mark as handled" spins until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   const title = incidentTitle(i);
@@ -711,9 +713,10 @@ function ObservedLine({ o }: { o: InboxObserved }) {
   const qc = useQueryClient();
   const settle = useMutation({
     mutationFn: () => Promise.all(o.ids.map((id) => api.setIncidentStatus(id, "looked_at"))),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    // "Mark as handled" spins until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   const today = new Date().toISOString().slice(0, 10);
