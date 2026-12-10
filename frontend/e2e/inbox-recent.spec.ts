@@ -38,7 +38,8 @@ async function plane(page: Page): Promise<{ handled: boolean }> {
     if (st.handled) await new Promise((ok) => setTimeout(ok, 1500));
     return r.fulfill({ json: { asks: [], held_messages: [], pair_requests: [], operator_keys: [], nodes: {}, total: 0,
       incidents: { new: st.handled ? 0 : 1, items: st.handled ? [] : [CARD] },
-      observed: [{ node_id: NODE, day: new Date().toISOString().slice(0, 10), count: 38, where: "acme/shop", ids: ["w1"] }] } })
+      observed: [{ node_id: NODE, day: new Date().toISOString().slice(0, 10), count: 37, where: "acme/shop", ids: ["w1"] },
+        { node_id: `${NODE}-2`, day: new Date().toISOString().slice(0, 10), count: 1, where: "acme/shop", ids: ["w2"] }] } })
       .catch(() => undefined);
   });
   return st;
@@ -54,7 +55,9 @@ test("one list to look at: the call, why, and a tap opens that call — no Recen
   await expect(c.getByTestId("inbox-incident-why")).toHaveText("sends a file out");
   // no second list of the same
   await expect(page.getByTestId("inbox-recently")).toHaveCount(0);
-  await expect(page.getByTestId("inbox-observed-line")).toContainText("38 calls would have been refused");
+  // what observe mode recorded, of every session: one line, not one each
+  await expect(page.getByTestId("inbox-observed-line")).toHaveCount(1);
+  await expect(page.getByTestId("inbox-observed-line")).toContainText("observe mode: 38 calls would have been refused in acme/shop");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await c.click();
   await expect(page).toHaveURL(/#\/explain\/r-9\?.*seq=4/);
