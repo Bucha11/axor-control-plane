@@ -34,11 +34,13 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: agents, replay, skills, its own policy — everything else one click away", async ({ page }) => {
+  test("the coding menu: replay, skills, its own policy, no Agents — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
     const side = page.getByTestId("sidebar");
+    await openSideMore(page);
+    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Replay", exact: true })).toBeVisible();

@@ -256,7 +256,7 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);
   });
 
-  test("\"production agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {
+  test("\"coding agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     const prod = `gov-own-${hex6()}`;
     const coding = `claude-code-own-${hex6()}`;
@@ -271,13 +271,14 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await setConnection(page, { mode: "adapter" });
     await page.addInitScript(() => {
       const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
-      data.state.journey = "coding";
+      // a coding menu has no Agents: the production side counts the coding one
+      data.state.journey = "production";
       data.state.menuAll = false;
       localStorage.setItem("axor-app", JSON.stringify(data));
     });
     await goHash(page, "govern");
     await page.getByTestId("totals-details").click();
-    await expect(page.getByTestId("agents-show-other")).toHaveText("1 production agent not shown");
+    await expect(page.getByTestId("agents-show-other")).toHaveText("1 coding agent not shown");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

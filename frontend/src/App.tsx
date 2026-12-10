@@ -73,11 +73,13 @@ type Journey = "coding" | "production" | "both";
 // `for`: which journeys a section belongs to. Coding agents come with their
 // rules built in (what Bash or WebFetch does is known), so describing tools,
 // catching made-up tool results and checking a rule change are production's;
-// a coding team's question before trusting a skill is coding's.
+// a coding team's question before trusting a skill is coding's. Coding has no
+// Agents: its sessions are on Sessions (Mine / Team), and what only Agents
+// offered — a new tree run, the brake, the tree runs — is there too.
 const LOOP: { key: string; label: string; hint: string; short: string; for: Journey[] }[] = [
   { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", short: "What waits for you", for: ["coding", "production", "both"] },
   { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", short: "Your machines' sessions", for: ["coding", "both"] },
-  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["coding", "production", "both"] },
+  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["production", "both"] },
   { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", short: "What agents may read, send and run", for: ["coding", "production", "both"] },
   { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", short: "Break a tool on purpose, see what the agent says", for: ["production", "both"] },
   { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", short: "What Axor stopped or caught", for: ["coding", "production", "both"] },
@@ -224,6 +226,17 @@ export default function App() {
     window.location.replace(runIdParam ? `#/govern/tree/${runIdParam}`
       : route.query.build === "1" ? "#/govern?build=1" : "#/govern");
   }, [head, runIdParam, route.query.build]);
+  // a coding menu has no Agents: its old address lands on Sessions → Team
+  // (every coding session of the team, as Agents listed them), its "new tree
+  // run" on Sessions' form; an agent's, a run's or a tree's own page stays
+  const noAgents = !menu.items.some((l) => l.key === "govern");
+  useEffect(() => {
+    if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
+    window.location.replace(route.query.build === "1" ? "#/sessions/tree-new" : "#/sessions/team");
+  }, [noAgents, head, runIdParam, route.query.build]);
+  // ...and what is still under the govern route (a tree, a run, pair sessions,
+  // team memory, context health) belongs to Sessions there
+  const section = key === "govern" && noAgents ? "sessions" : PARENT_TAB[key] ?? key;
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -267,7 +280,7 @@ export default function App() {
         {!firstVisit && !bottomBar && <nav className="app-nav">
           {menu.items.map((l) => (
             <NavLink key={l.key} id={l.key} label={l.label} hint={l.hint}
-              active={(PARENT_TAB[key] ?? key) === l.key} />
+              active={section === l.key} />
           ))}
         </nav>}
       </div>
@@ -314,7 +327,7 @@ export default function App() {
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {!sidebar && !bottomBar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam))} />}
+          {!sidebar && !bottomBar && <SubNav active={governView} items={governTabs(menu, hasTeam)} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
@@ -336,6 +349,10 @@ export default function App() {
           : <><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
+      {/* a coding menu's views that hung under Agents, beside Sessions (mid width) */}
+      {key === "sessions" && noAgents && !sidebar && !bottomBar && governTabs(menu, hasTeam).length > 1 && (
+        <SubNav active="sessions" items={governTabs(menu, hasTeam)} />
+      )}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
         session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
       {key === "connect" && <Onboarding />}
@@ -363,10 +380,10 @@ export default function App() {
   if (sidebar) {
     return (
       <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
-        <Sidebar active={PARENT_TAB[key] ?? key} view={key === "govern" ? governView : ""} />
+        <Sidebar active={section} view={key === "govern" ? governView : ""} />
         <main style={{ flex: 1, minWidth: 0, paddingBottom: 28 }}>
           <TopBar
-            section={SECTION_TITLE[PARENT_TAB[key] ?? key] ?? ""}
+            section={SECTION_TITLE[section] ?? ""}
             view={key === "govern" && governView !== "govern"
               ? (GOVERN_VIEWS.find(([r]) => r === governView)?.[1] ?? "") : ""}
             connectPage={key === "connect"} settingsPage={key === "settings"} onSignedUp={signedUp} />
@@ -390,7 +407,7 @@ export default function App() {
       {header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
-      {bottomBar && <PhoneNav active={PARENT_TAB[key] ?? key} />}
+      {bottomBar && <PhoneNav active={section} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />
@@ -431,6 +448,7 @@ function PhoneNav({ active }: { active: string }) {
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
       bar={bar} top={<JourneySwitch />} extra={extra}
+      extraTitle={menu.items.some((l) => l.key === "govern") ? "Agents" : "Sessions"}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={active === "connect"} full />
@@ -544,6 +562,14 @@ function governViewShown(route: string, menu: { journey: Journey | null }, hasTe
   return !only || !menu.journey || menu.journey === "both" || menu.journey === only;
 }
 
+/** The views' tabs on a mid-width screen: under Agents, or — a coding menu has
+ *  no Agents — beside Sessions. */
+function governTabs(menu: { items: typeof LOOP; journey: Journey | null }, hasTeam: boolean): [string, string][] {
+  const views = GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam));
+  return menu.items.some((l) => l.key === "govern") ? views
+    : [["sessions", "sessions"], ...views.filter(([r]) => r !== "govern")];
+}
+
 const WIDE = "(min-width: 1000px)";
 
 const SECTION_TITLE: Record<string, string> = {
@@ -601,11 +627,13 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
     padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
   });
+  // Agents' own views hang under it — or, a coding menu has no Agents, under Sessions
+  const viewsUnder = menu.items.some((l) => l.key === "govern") ? "govern" : "sessions";
   const row = (l: (typeof LOOP)[number]) => (
           <div key={l.key}>
             <button title={l.hint} onClick={() => navigate(l.key)}
               aria-current={active === l.key ? "page" : undefined}
-              style={item(active === l.key && (l.key !== "govern" || view === "govern"), false)}>
+              style={item(active === l.key && !(l.key === viewsUnder && view && view !== "govern"), false)}>
               {l.label}
               {l.key === "skills" && pendingSkills > 0 && (
                 <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.steel,
@@ -620,7 +648,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{incidentCount}</span>
               )}
             </button>
-            {l.key === "govern" && (
+            {l.key === viewsUnder && (
               <div className="flex flex-col" style={{ gap: 1, margin: "2px 0 6px" }}>
                 {GOVERN_VIEWS.slice(1).filter(([route]) => governViewShown(route, menu, hasTeam)).map(([route, label]) => (
                   <button key={route} onClick={() => navigate(route)}
@@ -815,7 +843,7 @@ const PAGE_NOTES: Record<string, { title: string; text: string; coding?: boolean
     text: "The skills found on the team's machines, and which are on. Turn one off and the agents stop loading it." },
   connect: { coding: true, title: "Connect — one command on each machine",
     text: "axor-wrap connects this machine's Claude Code and Codex to the workspace. "
-      + "Once a session reports in, it is under Agents." },
+      + "Once a session reports in, it is under Sessions." },
 };
 
 function PageCoach({ page, journey }: { page: string; journey: string | null }) {

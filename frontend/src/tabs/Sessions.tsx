@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
+  api, type Machine, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
   RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
@@ -48,7 +48,10 @@ import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
-import ControlTab from "./ControlTab";
+import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
+import TreeBuilder from "../components/TreeBuilder";
+import { useMachinePick } from "../components/MachinePicker";
+import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
 import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
@@ -489,6 +492,7 @@ interface Toast { id: number; text: string }
 
 /** `machine` + `session` (from #/sessions/<machine>/<session>) open a session;
  *  `machine === "new"` with no session opens the new-session form;
+ *  `machine === "tree-new"` with no session, the new-tree-run form;
  *  `machine === "pair-phone"` with no session shows the laptop's QR (Pair a phone);
  *  `machine === "pair"` with no session is the phone's side (the QR scanned);
  *  `machine === "pair-code"`, the same with the laptop's code typed. */
@@ -579,8 +583,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
 
   const isNew = machine === "new" && !session;
   const isPairPhone = machine === "pair-phone" && !session;
+  const isTreeNew = machine === "tree-new" && !session;
   // #/sessions/<machine>: that machine — where "went quiet" lands
-  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
+  const machineOnly = machine && !session && !isNew && !isPairPhone && !isTreeNew ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -802,6 +807,10 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
+  ) : isTreeNew ? (
+    <div className="axor-scroll" style={{ overflowY: "auto", minHeight: 0 }}>
+      <TreeBuilder onClose={() => navigate("sessions")} />
+    </div>
   ) : machineOnly ? (
     <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
@@ -812,7 +821,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
   // the open session's header has its own way back (SessionView): not a second one
-  const backInHeader = !!openKey && !isNew && !isPairPhone && !machineOnly && !!openSession
+  const backInHeader = !!openKey && !isNew && !isPairPhone && !isTreeNew && !machineOnly && !!openSession
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
@@ -931,6 +940,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </button>
         </div>
       </div>
+      <CodingActions />
       {hasTeam && <MineTeam on="mine" />}
       {/* the count Agents, the Inbox and the menu's badge say (needsYou.ts) */}
       {needs.total > 0 && (
@@ -1078,10 +1088,81 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           </div>
         </div>
       ))}
+      <TreeRuns />
       {ended.length > 0 && (
         <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
       )}
       <ProviderCosts />
+    </div>
+  );
+}
+
+/** A coding menu has no Agents: what only it offered is under Sessions'
+ *  header — a new tree run and the brake, small beside New (one obvious
+ *  action) — and the brake, while it is on, said under it. (Sessions → Team
+ *  has both in its list's own row.) */
+function CodingActions() {
+  const journey = useApp((s) => s.journey);
+  // a tree runs on a laptop of yours: with none there is nothing to run it on
+  const laptops = useMachinePick("tree_run");
+  if (journey !== "coding") return null;
+  return (
+    <>
+      <div data-testid="sessions-coding-actions" className="flex items-center justify-end gap-2"
+        style={{ margin: "-4px 0 10px" }}>
+        {laptops.mine.length > 0 && (
+          <button data-testid="sessions-new-tree" onClick={() => navigate("sessions/tree-new")}
+            style={btn({ fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
+            New tree run
+          </button>
+        )}
+        <HoldButton />
+      </div>
+      <BrakeOn />
+    </>
+  );
+}
+
+/** The tree runs at work and of the last day, each opening its own page —
+ *  Agents listed them, and a coding menu has no Agents. */
+function TreeRuns() {
+  const journey = useApp((s) => s.journey);
+  const trees = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: 10_000,
+                           enabled: journey === "coding" });
+  if (journey !== "coding") return null;
+  const now = Date.now();
+  const live = (t: TreeSummary) => (t.status === "running" || t.status === "paused") && !t.quiet;
+  const shown = (trees.data?.trees ?? [])
+    .filter((t) => !t.demo && !t.tree_run.startsWith("tree-example")
+      && (live(t) || now - Date.parse(t.updated_ts) < 86_400_000))
+    .sort((a, b) => Number(live(b)) - Number(live(a)) || b.updated_ts.localeCompare(a.updated_ts))
+    .slice(0, 5);
+  if (!shown.length) return null;
+  return (
+    <div data-testid="sessions-trees" style={{ marginBottom: 16 }}>
+      <SectionHead style={{ margin: "4px 0 8px" }}>Tree runs</SectionHead>
+      <div style={rowsCard}>
+        {shown.map((t, i) => (
+          <button key={t.tree_run} data-testid={`sessions-tree-${t.tree_run}`}
+            onClick={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}
+            style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", background: "none",
+              border: "none", borderTop: i ? rowLine : "none", padding: "9px 12px", minWidth: 0 }}>
+            <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+              <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 600, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{t.task || t.tree_run}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", flexShrink: 0,
+                color: live(t) ? C.green : t.status === "failed" ? C.red : C.dim }}>
+                {t.quiet ? "quiet" : t.status}
+              </span>
+            </div>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 2, overflow: "hidden",
+              textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {[`${t.agents} agent${t.agents === 1 ? "" : "s"}`, treeProgress(t), live(t) ? "" : seenAgo(t.updated_ts, now)]
+                .filter(Boolean).join(" · ")}
+            </div>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -2117,6 +2198,8 @@ function NewSession({ hosts, send, access }: {
   // a recipe runs as a tree on the machine's worker: the task is its prompt,
   // and it runs in one of the repositories the worker serves (or a new folder)
   const guest = isGuestToken(useApp((s) => s.apiToken));
+  // a coding menu has no Agents: a queued tree run shows in Sessions' list
+  const coding = useApp((s) => s.journey) === "coding";
   const recipesQ = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
   const recipes = (recipesQ.data?.recipes ?? []).filter((r) => r.id !== ONE_AGENT_RECIPE);
   const recipe = recipes.find((r) => r.id === recipeId);
@@ -2399,7 +2482,8 @@ function NewSession({ hosts, send, access }: {
           )}
           {done && (
             <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              {recipe ? <>Queued. The run shows on Agents once the machine starts it.{" "}
+              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
+                : <>Queued. The run shows on Agents once the machine starts it.{" "}
                 <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
                     fontFamily: SANS, fontSize: 13.5 }}>Open Agents</button></>
@@ -2645,7 +2729,7 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
         </>
       )}
       {trees && (
-        <button data-testid="new-session-tree" onClick={() => navigate("govern", { build: 1 })}
+        <button data-testid="new-session-tree" onClick={() => navigate("sessions/tree-new")}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
             fontFamily: SANS, fontSize: 13.5, color: C.steel }}>
           or start a tree run — a laptop that runs them is on →

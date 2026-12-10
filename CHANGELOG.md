@@ -9,6 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **A coding workspace's menu has no Agents.** Its sessions were already on Sessions (Mine / Team), so the coding menu (the phone's More sheet and the desktop sidebar) drops Agents; production agents and the "both" menu keep it, as does "show everything". What only Agents offered moved to Sessions: "New tree run" and the brake ("hold…") sit small under Sessions' header beside New, the brake's notice under them while it is on, and the form opens at `#/sessions/tree-new`. Running tree runs and those of the last 24 hours are listed on Sessions under "Tree runs", each opening its page; a tree's page goes back to Sessions. Pair sessions, team memory and context health hang under Sessions in the sidebar (and under "Sessions" in the More sheet). The Inbox's "Last 24 hours" now also counts calls. An old `#/govern` link in a coding workspace lands on Sessions → Team, and `#/govern?build=1` on the new tree run form; an agent's, a run's and a tree's own pages keep their addresses.
 - **The Inbox's "Recently" says what happened, not only the tool.** A row read just "Bash" or "Mcp__claude-in-chrome__navigate". Each now says how it ended ("Bash — refused", "… — would have been refused ×3"), the call itself on one line (its command, address or path), and why and where (the refusal's cause, the session). An MCP tool reads by its connector and name ("claude-in-chrome · navigate") here and on Incidents.
 
 ### Fixed

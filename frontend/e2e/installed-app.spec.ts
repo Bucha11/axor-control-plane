@@ -143,8 +143,10 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
   await bar.getByTestId("bar-more").click();
   const sheet = page.getByTestId("more-sheet");
-  for (const name of ["Incidents", "Skills", "Agents", "Team memory"])
+  for (const name of ["Incidents", "Skills", "Team memory"])
     await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  // a coding menu has no Agents: its sessions are on Sessions
+  await expect(sheet.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
   const sw = sheet.getByTestId("journey-switch");
   await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
   await sw.getByRole("button", { name: "Production" }).click();
