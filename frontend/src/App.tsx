@@ -406,7 +406,9 @@ export default function App() {
  * open. Only for someone whose menu has Sessions (or on Sessions / Inbox). */
 function RemoteFeed({ open }: { open: string }) {
   const menu = useMenu();
-  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox";
+  // an ask's card too: a phone paired with the laptop answers it through the laptop
+  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox"
+    || open === "ask";
   useRemoteFeed(enabled, open === "sessions");
   return null;
 }

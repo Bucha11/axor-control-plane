@@ -318,7 +318,21 @@ export interface NodeInfo {
     // a team runner's job's session: the runner's, for the job — `developer`
     // then names no person (`runner:<machine>`)
     runner?: { host: string; job: string | null; asked_for: string };
+    // what a device paired with its laptop did to it (the laptop's report, not a
+    // signed command): held, and a calls limit counted the sidecar's way
+    held?: NodeHeld;
   } | null;
+}
+
+/** A coding session held from a device paired with its laptop: the laptop carried
+ *  out the device's sealed command and said so (routers/remote_api `control`). */
+export interface NodeHeld {
+  state?: "paused" | "running" | "stopped";
+  cap?: number | null;
+  /** the device's label */
+  by: string;
+  device: string;
+  ts: string;
 }
 
 // Behavioral health check (axor-probe, ui-spec 8.2). A family's state is
@@ -1352,7 +1366,16 @@ export type RemoteSealedOnlyCommand =
   | { type: "pull"; session: string }
   /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
    *  (an option that leads to typing); refused when the pane shows another dialog */
-  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string };
+  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
+  /** control rights: let through, once, the call this session was refused and asked
+   *  about — the laptop's sidecar checks tool, hash and the command shown against its
+   *  own ask; no operator key: the laptop trusts the device it paired */
+  | { type: "allow_once"; session: string; ask: number; tool: string; args_hash: string; detail: string }
+  /** control rights: pause / resume / stop the session's agent on the laptop
+   *  (`ask`: paused from that ask's card) */
+  | { type: "hold"; session: string; state: "paused" | "running" | "stopped"; ask?: number }
+  /** control rights: a calls limit, `more` calls from now; null removes it */
+  | { type: "cap"; session: string; more: number | null };
 
 /** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
 export interface RemoteChangedFile {

@@ -152,7 +152,8 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
     || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
-    || cmd.type === "pull" || cmd.type === "answer") return false;   // sealed-only
+    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "allow_once" || cmd.type === "hold"
+    || cmd.type === "cap") return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }

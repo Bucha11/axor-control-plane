@@ -236,7 +236,8 @@ function OperatorKeys() {
           <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
         ) : onPhone ? (
           <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
-            make a key on your computer — it stays in the browser that makes it
+            no key on a phone: pair it with your laptop (on the laptop, Sessions → Pair a phone) and Allow once,
+            Pause and Stop work from here for that laptop&apos;s sessions. Make operator keys on your computer.
           </div>
         ) : (
           <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
