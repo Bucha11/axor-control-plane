@@ -258,6 +258,13 @@ function LaneRow({ name, lane, ask }: {
       <td style={{ ...cell, color: off.length ? C.amber : C.dim }}>
         {off.length ? off.map(([l, n]) => `${n} ${l}`).join(", ") : "—"}
       </td>
+      <td style={{ ...cell, color: (lane.stale_picture_pct ?? 0) >= 30 ? C.amber : C.mut }}
+        title="sampled questions about main, graded by the gate; their cost is apart from the lane's work">
+        {lane.probes && lane.probes.asked > 0
+          ? `${lane.stale_picture_pct === undefined ? "too few to rate" : `${lane.stale_picture_pct}% stale`} · ${lane.probes.asked} asked`
+            + (lane.probes.unanswered ? `, ${lane.probes.unanswered} unanswered` : "")
+          : "—"}
+      </td>
       <td style={{ ...cell, color: tripped.length ? C.red : C.dim }}>
         {tripped.length ? tripped.map((b) => (
           <span key={b} style={{ marginRight: 6 }}>{b}{" "}
@@ -349,7 +356,7 @@ function Cohorts({ cohorts }: { cohorts?: Record<string, SwarmCohorts> }) {
           <table style={{ borderCollapse: "collapse", width: "100%" }}>
             <thead><tr>
               <th style={cell}>{lane}: template</th><th style={cell}>PRs gated</th><th style={cell}>gate pass</th>
-              <th style={cell}>false "beats main"</th><th style={cell}>merged</th><th style={cell}>tokens / merge</th>
+              <th style={cell}>false "beats main"</th><th style={cell}>merged</th><th style={cell}>tokens / merge</th><th style={cell}>stale picture</th>
             </tr></thead>
             <tbody>{Object.entries(c.cohorts).sort(([a], [b]) => a.localeCompare(b)).map(([v, r]) => (
               <tr key={v}>
@@ -357,6 +364,7 @@ function Cohorts({ cohorts }: { cohorts?: Record<string, SwarmCohorts> }) {
                 <td style={cell}>{pct(r.gate_pass_pct)}</td><td style={cell}>{pct(r.false_claim_pct)}</td>
                 <td style={cell}>{r.merged}</td>
                 <td style={cell}>{r.tokens_per_merge === null ? "—" : r.tokens_per_merge.toLocaleString()}</td>
+                <td style={cell}>{pct(r.stale_pct ?? null)}{r.probes ? ` of ${r.probes}` : ""}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -402,7 +410,7 @@ function SwarmView({ swarm }: { swarm: string }) {
         <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 24 }}>
           <thead><tr>
             <th style={cell}>lane</th><th style={cell}>slots / replicas</th><th style={cell}>reporting</th>
-            <th style={cell}>tokens</th><th style={cell}>not normal</th><th style={cell}>breakers</th><th style={cell}>narrow</th>
+            <th style={cell}>tokens</th><th style={cell}>not normal</th><th style={cell}>probes</th><th style={cell}>breakers</th><th style={cell}>narrow</th>
           </tr></thead>
           <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} ask={ask} />)}</tbody>
         </table>

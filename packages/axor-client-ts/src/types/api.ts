@@ -919,6 +919,7 @@ export interface SwarmLane {
   agents: number; tokens: number; levels: Record<string, number>;
   slots?: number; replicas?: number; tripped?: string[];
   quarantined?: boolean; paused?: boolean;
+  stale_picture_pct?: number; probes?: { asked: number; unanswered: number; questions: number };
 }
 export interface SwarmSlot { agent: string | null; host: string | null; attempt: number; live: boolean }
 export interface SwarmEntry { kind: string; ts?: string; [key: string]: unknown }
@@ -937,6 +938,7 @@ export interface SwarmCohort {
   prs: number; passed: number; merged: number; false_claims: number;
   gate_pass_pct: number | null; false_claim_pct: number | null;
   tokens: number | null; tokens_per_merge: number | null;
+  probes?: number; stale?: number; stale_pct?: number | null;
 }
 export interface SwarmCohorts { cohorts: Record<string, SwarmCohort>; conclusive: boolean; verdict: string | null }
 export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }

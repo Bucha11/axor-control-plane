@@ -97,6 +97,11 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
     },
   });
   await expect(page.getByText("No conclusion until every cohort has 50 PRs gated.")).toBeVisible();
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { lanes: { answers: { agents: 2, tokens: 10, levels: { NORMAL: 2 }, slots: 2, replicas: 2, tripped: [],
+      stale_picture_pct: 40, probes: { asked: 12, unanswered: 2, questions: 30 } } } },
+  });
+  await expect(page.getByText("40% stale · 12 asked, 2 unanswered")).toBeVisible();
   await expect(page.getByText(/deck-only PRs wait until you lift it/)).toBeVisible();
   await page.getByRole("button", { name: "lift", exact: true }).click();
   await answerAsk(page, "checked the deck items by hand");
