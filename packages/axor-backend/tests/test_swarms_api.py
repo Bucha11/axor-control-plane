@@ -60,9 +60,12 @@ async def test_the_controller_reports_lanes_exceptions_and_inbox(
         "lanes": {"answers": {"agents": 4}}, "inbox": [{"kind": "breaker", "lane": "answers"}],
         "exceptions": [{"lane": "answers", "level": "LOCKED"}], "spec_version": 1})
     assert r.status_code == 204
-    await client.post("/v1/swarms/bot/report", json={"lanes": {"answers": {"agents": 3}}})
+    await client.post("/v1/swarms/bot/report", json={
+        "lanes": {"answers": {"agents": 3}},
+        "sources": {"levels": {"file:/shared/notes.md": "WATCH"}, "traced": ["file:/shared/notes.md"]}})
     state = (await client.get("/v1/swarms/bot")).json()["state"]
     assert state["lanes"] == {"answers": {"agents": 3}}
+    assert state["sources"]["levels"] == {"file:/shared/notes.md": "WATCH"}
     assert [e["kind"] for e in state["inbox"]] == ["breaker"]
     assert len(state["exceptions"]) == 1
     assert (await client.post("/v1/swarms/none/report", json={})).status_code == 404

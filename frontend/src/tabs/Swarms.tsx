@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmMain } from "../api";
+import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmMain, type SwarmSources } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -306,9 +306,10 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               + (rest.divergence_pct != null ? ` — the deck grew ${String(rest.divergence_pct)} points more than the held-out set` : "")
               : kind === "shared_wrong" ? `${(rest.agents as string[] ?? []).length} agents answer the same wrong thing about \`${String(rest.subject)}\` ("${String(rest.answer)}") — ${String(rest.verdict)}`
               : kind === "shared_source" ? `the wrong answer about \`${String(rest.subject)}\` traced: ${(rest.agents as string[] ?? []).join(", ")} all read ${(rest.resources as string[] ?? []).join(", ")} — no agent that answered right did`
+              : kind === "source_flagged" ? `${String(rest.resource)} was traced as the source of more than one wrong picture: authors who read it now need a review (${(rest.facts as string[] ?? []).join("; ")})`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
@@ -320,6 +321,11 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
           </span>
         );
       })}
+      {kind === "source_flagged" && typeof rest.resource === "string" && (
+        <span style={{ marginLeft: 8 }}>
+          <AttestButton resource={rest.resource} ask={ask} />
+        </span>
+      )}
       {kind === "breaker" && rest.breaker === "deck_divergence_pct" && (
         <span style={{ marginLeft: 8 }}>
           <button style={small()} onClick={() => void ask("lift the deck breaker: deck-only PRs merge again", "lift_breaker", { lane: "", breaker: "deck_divergence_pct" })}>lift</button>
@@ -332,6 +338,42 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
         </span>
       )}
     </li>
+  );
+}
+
+function AttestButton({ resource, ask }: {
+  resource: string; ask: (what: string, name: string, fields: Doc) => Promise<void>;
+}) {
+  return (
+    <button style={small()} onClick={() => void ask(`attest ${resource}: what was traced to it so far stops counting; a new wrong picture traced to it counts anew`, "attest_source", { resource })}>attest</button>
+  );
+}
+
+/** axor-sentinel rule P5, as the gate signed it: a source traced once is
+ *  WATCH (its readers get a warning beside it), twice FLAGGED (their PRs
+ *  need a review). An operator's attestation clears what was traced. */
+function Sources({ sources, ask }: {
+  sources?: SwarmSources; ask: (what: string, name: string, fields: Doc) => Promise<void>;
+}) {
+  const rows = Object.entries(sources?.levels ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  if (!rows.length) return null;
+  return (
+    <>
+      <h3 style={{ fontSize: 13, color: C.text }}>Sources of a wrong picture</h3>
+      <table style={{ borderCollapse: "collapse", width: "100%", marginBottom: 16 }}>
+        <thead><tr>
+          <th style={cell}>resource</th><th style={cell}>level</th><th style={cell}>why</th><th style={cell}></th>
+        </tr></thead>
+        <tbody>{rows.map(([rid, level]) => (
+          <tr key={rid}>
+            <td style={{ ...cell, color: C.text }}>{rid}</td>
+            <td style={{ ...cell, color: level === "FLAGGED" ? C.red : C.amber }}>{level}</td>
+            <td style={cell}>{(sources?.facts?.[rid] ?? []).join("; ")}</td>
+            <td style={cell}><AttestButton resource={rid} ask={ask} /></td>
+          </tr>
+        ))}</tbody>
+      </table>
+    </>
   );
 }
 
@@ -427,6 +469,7 @@ function SwarmView({ swarm }: { swarm: string }) {
       )}
       <MainLine main={s.state?.main} />
       <Cohorts cohorts={s.state?.cohorts} />
+      <Sources sources={s.state?.sources} ask={ask} />
       {hosts.size > 0 && (
         <p style={{ color: C.mut }}>
           hosts: {[...hosts.entries()].sort().map(([h, n]) => `${h} (${n})`).join(", ")}

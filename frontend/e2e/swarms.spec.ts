@@ -128,4 +128,20 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   });
   expect(sourced.status(), await sourced.text()).toBe(204);
   await expect(page.getByText(/answers\/1#1, answers\/2#1 all read file:\/shared\/notes.md/)).toBeVisible({ timeout: 10_000 });
+
+  // traced twice: FLAGGED (axor-sentinel P5) — an operator's attestation clears it
+  const facts = ["P5:misinformed_traces=['t1', 't2']"];
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { sources: { levels: { "file:/shared/notes.md": "FLAGGED" }, facts: { "file:/shared/notes.md": facts },
+      traced: ["file:/shared/notes.md"] },
+      inbox: [{ kind: "source_flagged", resource: "file:/shared/notes.md", facts }] },
+  });
+  await expect(page.getByText("Sources of a wrong picture")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/traced as the source of more than one wrong picture/)).toBeVisible();
+  await page.getByRole("button", { name: "attest", exact: true }).first().click();
+  await answerAsk(page, "rewrote the notes against main");
+  await expect(page.getByText(/sent: attest file:\/shared\/notes.md/)).toBeVisible();
+  const mail5 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
+  expect(mail5.messages[4].body.signed.doc).toMatchObject({ command: "attest_source", resource: "file:/shared/notes.md",
+    reason: "rewrote the notes against main" });
 });

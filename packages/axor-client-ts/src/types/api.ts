@@ -930,6 +930,7 @@ export interface Swarm {
     lanes?: Record<string, SwarmLane>; slots?: Record<string, SwarmSlot>;
     exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
     cohorts?: Record<string, SwarmCohorts>; main?: Record<string, SwarmMain>;
+    sources?: SwarmSources;
     controller_spec_version?: number; reported_ts?: string;
   };
 }
@@ -941,6 +942,11 @@ export interface SwarmCohort {
   probes?: number; stale?: number; stale_pct?: number | null;
 }
 export interface SwarmCohorts { cohorts: Record<string, SwarmCohort>; conclusive: boolean; verdict: string | null }
+/** axor-sentinel rule P5, as the gate signed it: sources of a wrong picture. */
+export interface SwarmSources {
+  levels?: Record<string, "WATCH" | "FLAGGED">; facts?: Record<string, string[]>;
+  traced?: string[]; ts?: number;
+}
 export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }
 
 export interface SignedDoc { doc: Record<string, unknown>; pubkey: string; sig: string }
