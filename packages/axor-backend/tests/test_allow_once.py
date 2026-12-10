@@ -9,6 +9,7 @@ import pathlib
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -201,6 +202,46 @@ async def test_allow_once_is_taken_only_signed_for_exactly_this_call(
     card = (await client.get(f"/v1/coding/asks/{ask_id}", headers=ada)).json()
     assert card["status"] == "allowed"
     assert "allow_once" in await _audit(client, priv)
+
+
+async def test_an_allow_by_no_key_of_this_workspace_says_make_one(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """A browser whose key was registered for another account (an earlier
+    sign-in), revoked, or that has none: the refusal carries
+    ``operator_key_needed``, so the card can say so in one line."""
+    ada = _user(priv, "ada@acme.io", role="admin")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    browser = Ed25519PrivateKey.generate()
+    pub = browser.public_key().public_bytes(serialization.Encoding.Raw,
+                                            serialization.PublicFormat.Raw).hex()
+    r = await client.post("/v1/operators", headers=ada, json={"pubkey": pub, "label": "b"})
+    assert r.status_code == 201, r.text
+    mine = r.json()["operator_id"]
+
+    def signed_as(operator: str) -> dict:
+        payload = _allow(ask_id)
+        return {"payload": payload, "operator": operator,
+                "sig": browser.sign(canonicalize(payload)).hex()}
+
+    foreign = f"bob@example.com#{pub[:8]}"
+    for allow in ({"payload": _allow(ask_id)}, signed_as(foreign)):
+        r = await client.post(url, headers=ada, json={"answer": "allow", "allow": allow})
+        assert r.status_code == 403, r.text
+        detail = r.json()["detail"]
+        assert detail["code"] == "operator_key_needed"
+        assert "make this browser's operator key" in detail["detail"]
+    assert foreign in r.json()["detail"]["detail"]
+    # a bad signature by a key it knows is not that: a plain refusal
+    bad = signed_as(mine) | {"sig": "00" * 64}
+    r = await client.post(url, headers=ada, json={"answer": "allow", "allow": bad})
+    assert r.status_code == 403 and isinstance(r.json()["detail"], str)
+    # revoked: the same code
+    r = await client.delete(f"/v1/operators/{quote(mine, safe='')}", headers=ada)
+    assert r.status_code == 200
+    r = await client.post(url, headers=ada, json={"answer": "allow", "allow": signed_as(mine)})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "operator_key_needed"
+    assert "was revoked" in r.json()["detail"]["detail"]
 
 
 async def test_an_open_plane_takes_an_unsigned_allow(

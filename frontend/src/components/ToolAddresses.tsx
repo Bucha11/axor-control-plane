@@ -8,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
+import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
+import { useOnPhone } from "./SetupOnLaptop";
 import { useHasScope } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
 import RoleNote from "./RoleNote";
@@ -18,8 +20,12 @@ type Held = { node_id: string; tool: string; url: string; version: number };
 function Row({ h }: { h: Held }) {
   const qc = useQueryClient();
   const [note, setNote] = useState<{ ok: boolean; words: string } | null>(null);
+  const onPhone = useOnPhone();
+  // a key this workspace does not hold (another account's, revoked) does not sign
+  const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const approve = useMutation({
     mutationFn: async () => {
+      if (ops.data) opKey.knownHere(ops.data.operators);
       if (!(await opKey.load()) || !opKey.ready()) return false;
       await api.command(h.node_id, h.version + 1, { [`tool_addr:${h.tool}`]: { url: h.url } });
       return true;
@@ -27,7 +33,7 @@ function Row({ h }: { h: Held }) {
     onSuccess: (signed) => {
       setNote(signed
         ? { ok: true, words: "signed — the proxy takes it at its next look" }
-        : { ok: false, words: "this browser has no operator key to sign with — make one in Settings, then approve here" });
+        : { ok: false, words: "this browser has no operator key of this workspace to sign with" });
       if (signed) void qc.invalidateQueries({ queryKey: ["tool-addresses"] });
     },
     onError: (e) => setNote({ ok: false, words: errorWords((e as Error).message) }),
@@ -43,6 +49,10 @@ function Row({ h }: { h: Held }) {
         Sign and approve
       </button>
       {note && <div style={{ color: note.ok ? C.green : C.amber, marginTop: 4 }}>{note.words}</div>}
+      {!onPhone && (approve.data === false || needsKey(approve.error)) && (
+        <div><MakeKeyAndSend what="" label="make this browser's operator key and approve"
+          send={() => approve.mutate()} /></div>
+      )}
     </div>
   );
 }

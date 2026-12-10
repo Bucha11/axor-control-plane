@@ -1095,6 +1095,39 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(state).toHaveText("the laptop is offline — it gets this once it is back");
   });
 
+  test("a \"!\" command typed without a space is the one the laptop says as \"! cmd\"", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "ready")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["ready"]);
+    const before = plane.sent.length;
+    await page.getByTestId("session-input").fill("!ls -la");
+    await page.getByTestId("session-send").click();
+    await expect(page.getByTestId("event-pending")).toHaveCount(1);
+    let cmd: { id?: string; type?: string } | undefined;
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "text") cmd = c;
+      }
+      return !!cmd;
+    }).toBe(true);
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: cmd!.id }));
+    // Claude Code's bash mode: the laptop says the command "! ls -la", and its output a result
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "200:bbbb", events: [
+      { id: "b1", role: "user", text: "! ls -la", tool: "", is_error: false, ts: new Date().toISOString() },
+      { id: "b2", role: "tool_result", text: "total 0", tool: "Bash", is_error: false, ts: new Date().toISOString() }] }));
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    await expect(page.getByTestId("event-user").last()).toHaveText("! ls -la");
+  });
+
   test("a message sent shows at once, is said sent on the laptop's result, and the transcript's own replaces it", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
