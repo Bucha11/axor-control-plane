@@ -21,6 +21,7 @@ function gateSigned(doc: Record<string, unknown>) {
 }
 
 test("a swarm is launched and paused from the browser, signed with its key", async ({ page, request }) => {
+  test.setTimeout(90_000);     // launch, check, commands, then the inbox entries one by one
   const swarm = uniqueNode("swarm");
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "swarms");
@@ -121,4 +122,10 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   await expect(page.getByText("sent: quarantine slot answers/2: others answer from what it wrote")).toBeVisible();
   const mail4 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
   expect(mail4.messages[3].body.signed.doc).toMatchObject({ command: "quarantine", selector: { slot: "answers/2" } });
+  const sourced = await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { inbox: [{ kind: "shared_source", subject: "bot.answers.reply", answer: "question, tone",
+      agents: ["answers/1#1", "answers/2#1"], resources: ["file:/shared/notes.md"] }] },
+  });
+  expect(sourced.status(), await sourced.text()).toBe(204);
+  await expect(page.getByText(/answers\/1#1, answers\/2#1 all read file:\/shared\/notes.md/)).toBeVisible({ timeout: 10_000 });
 });

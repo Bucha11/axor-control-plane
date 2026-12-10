@@ -305,9 +305,10 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               + (rest.deck != null ? `, deck ${String(rest.deck)}` : "")
               + (rest.divergence_pct != null ? ` — the deck grew ${String(rest.divergence_pct)} points more than the held-out set` : "")
               : kind === "shared_wrong" ? `${(rest.agents as string[] ?? []).length} agents answer the same wrong thing about \`${String(rest.subject)}\` ("${String(rest.answer)}") — ${String(rest.verdict)}`
+              : kind === "shared_source" ? `the wrong answer about \`${String(rest.subject)}\` traced: ${(rest.agents as string[] ?? []).join(", ")} all read ${(rest.resources as string[] ?? []).join(", ")} — no agent that answered right did`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
