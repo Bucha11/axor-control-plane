@@ -10,7 +10,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmSources } from "../api";
+import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmPeers, type SwarmSources } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -308,9 +308,10 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "shared_source" ? `the wrong answer about \`${String(rest.subject)}\` traced: ${(rest.agents as string[] ?? []).join(", ")} all read ${(rest.resources as string[] ?? []).join(", ")} — no agent that answered right did`
               : kind === "source_flagged" ? `${String(rest.resource)} was traced as the source of more than one wrong picture: authors who read it now need a review (${(rest.facts as string[] ?? []).join("; ")})`
               : kind === "exfil_flagged" ? `${String(rest.resource)}: sentinel flags an exfiltration pattern (${(rest.facts as string[] ?? []).join("; ")}) — touched by ${(rest.agents as string[] ?? []).join(", ")}; their PRs now need a review`
+              : kind === "peer_signal" ? `host ${String(rest.host)} signed with its own key: ${String(rest.what)} (${String(rest.signal)})`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged"].includes(kind);
+  const warn = ["signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
@@ -421,6 +422,23 @@ function Exfil({ exfil, ask }: {
   );
 }
 
+/** What a host did at the gates' edge: sentinel's peer heat (its own key
+ *  signed it) and forgeries in its name (nobody's key — only counted). */
+function hostBadge(host: string, peers?: Record<string, SwarmPeers>): string {
+  let score = 0;
+  const signals = new Set<string>();
+  let forged = 0;
+  for (const g of Object.values(peers ?? {})) {
+    const p = g.hosts[host];
+    if (p) { score = Math.max(score, p.score); p.signals.forEach((s) => signals.add(s)); }
+    forged += g.unverified[host] ?? 0;
+  }
+  const parts = [];
+  if (score > 0) parts.push(`heat ${score.toFixed(2)}: ${[...signals].join(", ")}`);
+  if (forged) parts.push(`${forged} forged in its name`);
+  return parts.length ? ` ⚠ ${parts.join("; ")}` : "";
+}
+
 function MainLine({ main }: { main?: Record<string, SwarmMain> }) {
   const rows = Object.values(main ?? {});
   if (!rows.length) return null;
@@ -517,7 +535,7 @@ function SwarmView({ swarm }: { swarm: string }) {
       <Exfil exfil={s.state?.exfil} ask={ask} />
       {hosts.size > 0 && (
         <p style={{ color: C.mut }}>
-          hosts: {[...hosts.entries()].sort().map(([h, n]) => `${h} (${n})`).join(", ")}
+          hosts: {[...hosts.entries()].sort().map(([h, n]) => `${h} (${n})${hostBadge(h, s.state?.peers)}`).join(", ")}
         </p>
       )}
       <h3 style={{ fontSize: 13, color: C.text }}>Inbox</h3>

@@ -157,4 +157,13 @@ test("a swarm is launched and paused from the browser, signed with its key", asy
   await expect(page.getByText(/sent: quarantine slot answers\/1: sentinel flags an exfiltration pattern/)).toBeVisible();
   const mail6 = await (await request.get(`${BACKEND}/v1/swarms/${swarm}/mail/commands`)).json();
   expect(mail6.messages[5].body.signed.doc).toMatchObject({ command: "quarantine", selector: { slot: "answers/1" } });
+
+  // a host's heat at the gate (sentinel PeerReputation), beside it
+  await request.post(`${BACKEND}/v1/swarms/${swarm}/report`, {
+    data: { slots: { "answers/0": { agent: "answers/0#1", host: "h2", attempt: 1, live: true } },
+      peers: { g1: { hosts: { h2: { score: 0.5, signals: ["assertion_forged"] } }, unverified: { h2: 3 } } },
+      inbox: [{ kind: "peer_signal", host: "h2", signal: "assertion_forged", what: "pr for answers/0#1 with another host's labels" }] },
+  });
+  await expect(page.getByText(/h2 \(1\) ⚠ heat 0\.50: assertion_forged; 3 forged in its name/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/host h2 signed with its own key: pr for answers\/0#1 with another host's labels/)).toBeVisible();
 });

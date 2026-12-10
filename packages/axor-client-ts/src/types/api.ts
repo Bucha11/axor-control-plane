@@ -930,7 +930,7 @@ export interface Swarm {
     lanes?: Record<string, SwarmLane>; slots?: Record<string, SwarmSlot>;
     exceptions?: SwarmEntry[]; inbox?: SwarmEntry[];
     cohorts?: Record<string, SwarmCohorts>; main?: Record<string, SwarmMain>;
-    sources?: SwarmSources; exfil?: SwarmExfil;
+    sources?: SwarmSources; exfil?: SwarmExfil; peers?: Record<string, SwarmPeers>;
     controller_spec_version?: number; reported_ts?: string;
   };
 }
@@ -952,6 +952,13 @@ export interface SwarmSources {
 export interface SwarmExfil {
   levels?: Record<string, "WATCH" | "FLAGGED">; facts?: Record<string, string[]>;
   agents?: Record<string, string[]>;
+}
+/** Per gate: axor-sentinel PeerReputation of each host at the gate's edge
+ *  (observe-only heat for what the host's own key signed), and documents
+ *  that claimed a host but failed its pinned key — counted, never heat. */
+export interface SwarmPeers {
+  hosts: Record<string, { score: number; signals: string[] }>;
+  unverified: Record<string, number>; ts?: number;
 }
 export interface SwarmMain { gate: string; sha: string; invariants: number; invariants_failed: string[]; ts?: number }
 
