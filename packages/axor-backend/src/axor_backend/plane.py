@@ -1427,8 +1427,11 @@ async def post_title(node_id: str, body: dict, request: Request) -> dict:
     principal = getattr(request.state, "principal", None)
     if principal is not None and not principal.may_speak_for(node_id):
         raise HTTPException(403, "this key is bound to another node")
-    from axor_backend.storage import untagged
+    from axor_backend.storage import notice, untagged
 
+    if notice(str(body.get("title") or "")):
+        # a background task's notice, not a request: the session waits for one
+        return {"titled": False}
     raw = untagged(str(body.get("title") or ""))
     title = "".join(c for c in raw if c.isprintable())[:120]
     if not title:
