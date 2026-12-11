@@ -211,6 +211,24 @@ function matchPending(pending: PendingText[], events: RemoteEvent[], now: number
 const ATTACHED = "Attached files:\n";
 const UPLOADED = /[\\/]\.axor[\\/]uploads[\\/]/;
 
+/** Images sent from this device, by the name the laptop keeps them under
+ *  (axor_wrap.remote.uploads.safe_name): the sent message shows them, not
+ *  only their names. For as long as the app stays open. */
+const sentImages = new Map<string, string>();
+export function safeName(name: string): string {
+  const base = (name.split(/[\\/]/).pop() ?? "").replace(/[^A-Za-z0-9_.-]+/g, "_").replace(/^[._]+|[._]+$/g, "");
+  return base || "file";
+}
+
+/** A pasted image has no name of its own ("image.png" every time): one that
+ *  its message, and the laptop's folder, tell apart. */
+function pastedName(f: File, i: number): string {
+  const ext = (f.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/g, "");
+  const d = new Date();
+  const at = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
+  return `pasted-${at}${i ? `-${i + 1}` : ""}.${ext}`;
+}
+
 /** A message as the person typed it and the names of the files it carried. */
 function splitAttached(text: string): { text: string; files: string[] } {
   const at = text.startsWith(ATTACHED) ? 0 : text.lastIndexOf(`\n\n${ATTACHED}`);
@@ -227,13 +245,22 @@ function sizeWords(n: number): string {
 
 /** Files on a message: an image's thumbnail, else a file's icon; its name,
  *  and why it was refused. `remove`: a chip of the message being written. */
-function AttachmentChips({ files, remove, testId }: {
+function AttachmentChips({ files, remove, testId, big = false }: {
   files: { name: string; size?: number; url?: string; error?: string }[];
   remove?: (i: number) => void; testId: string;
+  /** a message's images at a size to see them */
+  big?: boolean;
 }) {
   return (
     <div className="flex flex-wrap" style={{ gap: 6 }}>
-      {files.map((f, i) => (
+      {files.map((f, i) => big && f.url && !f.error ? (
+        // a sent image is shown as itself, a tap opens it whole
+        <a key={`${i}-${f.name}`} href={f.url} target="_blank" rel="noreferrer" data-testid={testId} title={f.name}
+          style={{ display: "block", borderRadius: 10, overflow: "hidden", lineHeight: 0 }}>
+          <img data-testid={`${testId}-image`} src={f.url} alt={f.name}
+            style={{ maxWidth: 220, maxHeight: 260, objectFit: "cover", display: "block" }} />
+        </a>
+      ) : (
         <div key={`${i}-${f.name}`} data-testid={testId} title={f.error ? `${f.name}: ${f.error}` : f.name}
           style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 240, minWidth: 0,
             background: C.bg, border: `1px solid ${f.error ? C.red : C.line}`, borderRadius: 10, padding: "4px 6px",
@@ -1582,14 +1609,24 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     for (const f of Array.from(list ?? [])) {
       const error = f.size > UPLOAD_MAX ? `too large — ${UPLOAD_MAX / 1024 / 1024} MB at most`
         : next.filter((x) => !x.error).length >= UPLOAD_FILES ? `${UPLOAD_FILES} files a message at most` : undefined;
-      next.push({ name: f.name || "file", size: f.size, type: f.type, file: f, error,
-        url: !error && f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined });
+      const url = !error && f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined;
+      if (url) sentImages.set(safeName(f.name || "file"), url);
+      next.push({ name: f.name || "file", size: f.size, type: f.type, file: f, error, url });
     }
     setFiles(next);
   };
+  // an image pasted into the box (a screenshot): attached as a picked one is
+  const paste = (e: React.ClipboardEvent) => {
+    const images = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (!images.length) return;
+    e.preventDefault();
+    const dt = new DataTransfer();
+    images.forEach((f, i) => dt.items.add(new File([f], pastedName(f, i), { type: f.type })));
+    pick(dt.files);
+  };
   const unpick = (i: number) => {
     const url = files[i]?.url;
-    if (url) URL.revokeObjectURL(url);
+    if (url) { URL.revokeObjectURL(url); sentImages.delete(safeName(files[i].name)); }
     setFiles(files.filter((_, j) => j !== i));
   };
 
@@ -1803,7 +1840,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             <Paperclip size={19} />
           </button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
-            data-testid="session-input"
+            data-testid="session-input" onPaste={paste}
             placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
               : "Message the agent") : "input unavailable"}
             rows={narrow ? 1 : 2} maxLength={8000}
@@ -2002,7 +2039,7 @@ function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offlin
         display: "flex", flexDirection: "column", gap: 8,
       }}>
         {p.text && <span>{p.text}</span>}
-        {p.files?.length ? <AttachmentChips files={p.files} testId="event-pending-file" /> : null}
+        {p.files?.length ? <AttachmentChips files={p.files} testId="event-pending-file" big /> : null}
       </div>
       <div className="flex items-center" style={{ gap: 8, fontFamily: SANS, fontSize: 12.5, maxWidth: "85%" }}>
         {p.state === "sending" && !silent && <Loader2 size={12} className="animate-spin" style={{ color: C.dim }} />}
@@ -2123,7 +2160,8 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
           {said.files.length ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {said.text && <span>{said.text}</span>}
-              <AttachmentChips files={said.files.map((name) => ({ name }))} testId="event-user-file" />
+              <AttachmentChips files={said.files.map((name) => ({ name, url: sentImages.get(name) }))}
+                testId="event-user-file" big />
             </div>
           ) : mine ? e.text : <ChatMarkdown text={e.text} />}
         </div>

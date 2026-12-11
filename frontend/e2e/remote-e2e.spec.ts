@@ -1278,7 +1278,10 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await page.getByTestId("session-send").click();
     await expect(chips).toHaveCount(0);
     const bubble = page.getByTestId("event-pending");
-    await expect(bubble.getByTestId("event-pending-file")).toHaveText([/shot\.png/, /log\.txt/]);
+    // the image shows itself in the bubble, the log by its name
+    await expect(bubble.getByTestId("event-pending-file")).toHaveCount(2);
+    await expect(bubble.getByTestId("event-pending-file-image")).toHaveAttribute("alt", "shot.png");
+    await expect(bubble.getByTestId("event-pending-file").nth(1)).toHaveText(/log\.txt/);
     await expect(bubble.getByTestId("event-pending-state")).toHaveText("sending 2 files · 0%");
 
     // each piece is answered before the next goes
@@ -1310,8 +1313,24 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-pending")).toHaveCount(0);
     const mine = page.getByTestId("event-user");
     await expect(mine).toHaveCount(1);
-    await expect(mine.getByTestId("event-user-file")).toHaveText(["shot.png", "log.txt"]);
+    // sent from here: the image stays one to see, not a name
+    await expect(mine.getByTestId("event-user-file-image")).toHaveAttribute("alt", "shot.png");
+    await expect(mine.getByTestId("event-user-file").nth(1)).toHaveText("log.txt");
     await expect(mine).not.toContainText(".axor/uploads");
+
+    // a screenshot pasted into the box is attached, under a name of its own
+    await page.getByTestId("session-input").focus();
+    await page.evaluate((bytes) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File([new Uint8Array(bytes)], "image.png", { type: "image/png" }));
+      const ev = new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true });
+      document.querySelector('[data-testid="session-input"]')!.dispatchEvent(ev);
+    }, [...png]);
+    await expect(chips).toHaveCount(1);
+    await expect(chips.nth(0)).toHaveAttribute("title", /^pasted-\d{6}\.png$/);
+    await expect(chips.nth(0).locator("img")).toHaveCount(1);
+    await chips.nth(0).getByRole("button", { name: /Remove/ }).click();
+    await expect(chips).toHaveCount(0);
 
     // refused on the laptop: said on the file's chip and the bubble
     const again = plane.sent.length;
