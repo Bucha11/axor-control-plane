@@ -406,7 +406,9 @@ export function resetRemote(): void {
  *  ("<pasted_content …>…</pasted_content>") left out, its text kept. An older
  *  laptop still sends it in; a newer one leaves it out itself. */
 export function untagged(topic: string): string {
-  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ").replace(/\s+/g, " ").trim();
+  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ")
+    // a file named with Claude Code's `@`: its name, not the folder it was uploaded to
+    .replace(/@"?[^"\s]*\/([^"/\s]+)"?/g, "$1").replace(/\s+/g, " ").trim();
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts

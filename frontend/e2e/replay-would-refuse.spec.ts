@@ -15,6 +15,8 @@ async function run(request: APIRequestContext): Promise<{ node: string; seq: num
   const last = events[events.length - 1];
   events.push({ ...last, kind: "intent", seq: last.seq + 1,
     payload: { role: "developer", text: '<pasted_content id="49fe"> fix the og:image preview</pasted_content>' } });
+  events.push({ ...last, kind: "intent", seq: last.seq + 2,
+    payload: { role: "developer", text: "[Subagent hand-back] The text below is the final report" } });
   const own = await request.post(`${BACKEND}/v1/ingest/${node}-run`, { data: { node_id: node, scenario: "custom",
     events: events.map(({ id: _id, run_id: _run, ...e }: Record<string, unknown>) => ({ ...e, node_id: node })) } });
   expect(own.ok(), await own.text()).toBeTruthy();
@@ -32,6 +34,8 @@ test("a call that would be refused says so, and from an incident the way back is
   await expect(page.getByTestId("replay-back")).toHaveText("← Incidents");
   const asked = page.locator('[data-testid^="step-"]').filter({ hasText: "you asked" });
   await expect(asked.getByTestId("step-name")).toHaveText("fix the og:image preview");
+  // a subagent's report Claude Code hands back as a user turn: not "you asked"
+  await expect(page.locator('[data-testid^="step-"]').filter({ hasText: "subagent reported" })).toHaveCount(1);
   await page.getByTestId("replay-back").click();
   await expect(page).toHaveURL(/#\/evidence$/);
 });

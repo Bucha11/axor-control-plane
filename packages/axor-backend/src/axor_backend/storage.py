@@ -871,12 +871,15 @@ _BACKOFF_CEILING_SECONDS = 0.01
 
 
 _TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
+# a file named with Claude Code's `@`: its name, not the folder it was uploaded to
+_AT_FILE = re.compile(r'@"?[^"\s]*/([^"/\s]+)"?')
 
 
 def untagged(title: str) -> str:
     """A session's title as it reads: markup a client wraps around a paste
-    (``<pasted_content id=…>…</pasted_content>``) left out, its text kept."""
-    return " ".join(_TAG.sub(" ", title).split())
+    (``<pasted_content id=…>…</pasted_content>``) left out, its text kept; a
+    file named with ``@"/long/path/plan.md"`` as ``plan.md``."""
+    return " ".join(_AT_FILE.sub(r"\1", _TAG.sub(" ", title)).split())
 
 class IngestResult(NamedTuple):
     """What one telemetry batch did.

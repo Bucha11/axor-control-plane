@@ -44,6 +44,13 @@ _DELETES = re.compile(
     r"|git\s+reset\s+--hard|docker\s+(rm|system\s+prune)|\bmkfs\b|\bdd\s+if=|deleteobject"
     r"|flushall|dropdatabase", re.I)
 _DELETES_NAME = re.compile(r"delete|drop|destroy|remove|purge|wipe", re.I)
+# what a build or a tool makes again by itself: removing it loses nothing
+# (`rm -rf .venv && uv sync`) — an `rm` of only these is no deletion to look at
+_REMADE = re.compile(
+    r"(?:\./)?(?:[\w.-]+/)*(?:\.venv|venv|node_modules|dist|build|target|coverage|__pycache__"
+    r"|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.cache|\.next|\.turbo|\.tox|\.parcel-cache)/?")
+_RM_REMADE = re.compile(
+    r"\brm\s+(?:-\w+\s+)+(?:" + _REMADE.pattern + r"\s*)+(?=$|[;&|)\n\\\"])")
 
 
 def _ts(raw: object) -> datetime | None:
@@ -73,6 +80,8 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     # `git reset --hard` deletes nothing — only where it writes is checked
     where = {k: v for k, v in args.items() if k in ("file_path", "path", "notebook_path")}
     said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
+    if name in _RUNS_CODE:
+        said = _RM_REMADE.sub(" ", said)
     if _DELETES.search(said) or _DELETES_NAME.search(name):
         out.append("deletes")
     return out

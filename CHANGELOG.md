@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **`rm -rf .venv` is not "deleted or wiped something".** Removing what a build or a tool makes again by itself (`.venv`, `node_modules`, `dist`, `build`, `target`, caches) loses nothing and is no incident; an `rm` of anything else beside them still is.
+- **A session named by a file sent with `@` reads as the file's name,** not `@"/home/…/.claude/uploads/…/plan.md"`.
+- **A subagent's report in Replay is not "you asked".** Claude Code hands a background subagent's report back as a user turn (`[Subagent hand-back]`); Replay says "subagent reported".
+
 ## 0.7.59 — 2026-12-11
 
 ### Fixed
