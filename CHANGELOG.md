@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **No Resume on a session still open in its terminal.** A laptop whose WezTerm did not answer once made such a session read only, and Resume opened a second agent on the same chat. A row with `runs_there` (axor-wrap 0.5.28) says "read only for now: it is open on the laptop…" and offers no Resume.
+
 ## 0.7.47 — 2026-12-11
 
 ### Changed

@@ -1437,12 +1437,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   // an ended session, or one in a terminal Axor cannot type into whose turn is
   // over, goes on in a new pane on the laptop: the agent's own resume, same chat
   const busyThere = session?.status === "working" || session?.status === "asks" || session?.status === "permission";
-  const resumable = !!session && known && (ended || (!controllable && !busyThere));
+  // ...never while its agent still runs in a terminal that did not answer: a
+  // second agent would write the same chat
+  const runsThere = !ended && !controllable && !!session?.runs_there;
+  const resumable = !!session && known && (ended || (!controllable && !busyThere && !runsThere));
   const readOnlyWhy = !session ? null
     : ended ? "this session has ended — resume it to go on with the same chat"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
     : !controllable && session.unreachable === "wsl_interop"
       ? "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume"
+    : runsThere
+      ? "read only for now: it is open on the laptop, but its terminal did not answer — type there, or wait a moment"
     : !controllable && busyThere
       ? "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here"
     : !controllable
