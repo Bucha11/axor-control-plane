@@ -310,7 +310,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "exfil_flagged" ? `${String(rest.resource)}: sentinel flags an exfiltration pattern (${(rest.facts as string[] ?? []).join("; ")}) — touched by ${(rest.agents as string[] ?? []).join(", ")}; their PRs now need a review`
               : kind === "peer_signal" ? `host ${String(rest.host)} signed with its own key: ${String(rest.what)} (${String(rest.signal)})`
               : kind === "budget" ? `spend ${usd(Number(rest.spent_last_hour))} in the last hour (limit ${usd(Number(rest.usd_per_hour))}), `
-                + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start until spend falls under the limits`
+                + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start and no model calls go out until spend falls under the limits`
               : kind === "level" ? `agent ${String(rest.agent)} is ${String(rest.level)}${rest.finished ? " (ended)" : ""}`
               : kind === undefined ? `agent ${String(rest.agent ?? "?")}: ${String(rest.level ?? JSON.stringify(rest))}`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
@@ -467,7 +467,7 @@ function Spend({ spend, spec }: { spend?: SwarmSpend; spec: Record<string, unkno
   return (
     <div style={{ marginBottom: 12, color: spend.budget_out ? C.red : C.mut }}>
       spend {usd(spend.usd_cents_total)} of {usd(total)} · last hour {usd(spend.usd_cents_last_hour)} of {usd(hour)}
-      {spend.budget_out && " — the budget is out: no new agents start"}
+      {spend.budget_out && " — the budget is out: no new agents start, model calls are held"}
     </div>
   );
 }
