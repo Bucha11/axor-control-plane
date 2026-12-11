@@ -84,6 +84,14 @@ test.describe("New session with no laptop online is no dead end", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test("a machine with no time of its own is not '20799 days ago', nor picked over one seen", async ({ page }) => {
+    await sessionsPlane(page, [hostRow("h-win", "WIN-DESK", false, ago(30))], [
+      machineRow("h-win", "WIN-DESK", false, ago(30), "windows"),
+      machineRow("h-wsl", "WIN-DESK (WSL)", false, null as unknown as string, "linux")]);
+    await goHash(page, "sessions/new");
+    await expect(page.getByTestId("new-session-last-seen")).toContainText("WIN-DESK was last seen 30 min ago");
+  });
+
   test("a Windows laptop: its scheduled task", async ({ page }) => {
     await sessionsPlane(page, [hostRow("h-win", "WIN-DESK", false, ago(30))], [
       machineRow("h-win", "WIN-DESK", false, ago(30), "windows"),

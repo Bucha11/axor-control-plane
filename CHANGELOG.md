@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **"was last seen 20799 days ago".** A machine with no time of its own (its WSL side, say) sorted above the one seen, and its missing time read as 1970. It now sorts last and reads "a while ago".
+
 ## 0.7.55 — 2026-12-11
 
 ### Changed

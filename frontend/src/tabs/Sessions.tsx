@@ -2813,9 +2813,10 @@ function folderSessionWords(s: RemoteFolderSession): string {
 }
 
 /** "12 min ago", "3 h ago": when a machine was last heard from. */
-function seenAgo(ts: string, now = Date.now()): string {
-  const t = new Date(ts).getTime();
-  if (Number.isNaN(t)) return "a while ago";
+function seenAgo(ts: string | null | undefined, now = Date.now()): string {
+  // no time at all read as 1970: "20799 days ago"
+  const t = ts ? new Date(ts).getTime() : NaN;
+  if (Number.isNaN(t) || t <= 0) return "a while ago";
   const m = Math.round((now - t) / 60_000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
@@ -2842,7 +2843,8 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
   const seen = [...hosts.map((h) => ({ id: h.machine_id, host: h.host, last: h.last_seen })),
     ...mine.filter((m) => !m.online).map((m) => ({ id: m.machine_id, host: m.host, last: m.last_seen }))]
     .filter((x) => !only || x.id === only)
-    .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+    // newest first; one with no time ("null" sorted above every date) last
+    .sort((a, b) => String(b.last || "").localeCompare(String(a.last || "")));
   const last = seen[0];
   const onNoSessions = mine.find((m) => m.online);
   const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
