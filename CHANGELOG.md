@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **No incident chips on Sessions' rows.** A red chip per session was noise on a list of work; incidents stay in the Inbox, on Incidents and in a session's Activity tab.
+
 ## 0.7.57 — 2026-12-11
 
 ### Fixed

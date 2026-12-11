@@ -3136,7 +3136,7 @@ export function confirmStop(nodeId: string, cascade: boolean, under: string[] = 
 /** One incident in a few words, for "needs a look". */
 /** What each agent did that needs a look (the Incidents feed, newest first):
  *  per node, its newest one in a few words and how many more. */
-export function useLooks() {
+function useLooks() {
   const examples = useExamplesAsked();
   const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
                                 refetchInterval: REFETCH_MS });
