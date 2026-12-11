@@ -22,6 +22,7 @@ import { navigate } from "../router";
 import { isConnected, useApp } from "../store";
 import { C, MONO, SANS, btnSecondary } from "../theme";
 import { Dot, Pill, SectionHead } from "../components/Look";
+import { ActivityFeed } from "./ControlTab";
 import { useCanAdmin, useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 import { errorWords } from "../refusal";
@@ -156,6 +157,7 @@ export function useIncidentCount(): number {
 export default function Evidence({ agent: agentParam, kind: kindParam, incident: incidentParam }: {
   agent?: string; kind?: string; incident?: string;
 } = {}) {
+  const fleetQ = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, retry: false });
   const { mode } = useApp((s) => s.connection);
   const journey = useApp((s) => s.journey);
   const connect = useApp((s) => s.connect);
@@ -366,6 +368,10 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
           )}
         </>
       )}
+      {/* every call the agents made, newest first: what led up to an incident, and the rest */}
+      <div data-testid="incidents-activity" style={{ marginTop: 28 }}>
+        <ActivityFeed openFirst={false} calls={fleetQ.data?.totals.calls} />
+      </div>
     </div>
     </Settled.Provider>
   );

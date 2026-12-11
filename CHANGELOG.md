@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Mine says what needs a look.** A session's row on Sessions → Mine shows its newest incident still to look at (and how many more), leading to Incidents — what only the Team screen showed, which a one-person workspace never reached. The list of every call (activity) is on the Incidents page, folded. The Mine / Team switch shows only once the workspace's members say there is a team: it no longer flashes in while they load.
+
 ## 0.7.53 — 2026-12-11
 
 ### Added
