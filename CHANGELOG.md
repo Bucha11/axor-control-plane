@@ -5,11 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.51 — 2026-12-11
+## 0.7.52 — 2026-12-11
 
 ### Changed
 
 - **The Inbox tab shows a number whenever there is something in it.** Red, as before, for what waits on you; when nothing waits, a quieter (steel) number for what is there to look at — sessions that finished a task since last opened, new incidents. Was: no badge at all then.
+
+## 0.7.51 — 2026-12-11
+
+### Changed
+
 - **A swipe right anywhere on a session leaves it**, not only from the screen's very edge (which was too narrow to catch). Not from the message box, nor from a code block scrolled sideways; the swipe's start survives the chat re-rendering mid-gesture.
 
 ## 0.7.50 — 2026-12-11
