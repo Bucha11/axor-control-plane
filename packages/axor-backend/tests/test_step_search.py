@@ -73,6 +73,14 @@ def test_what_a_call_did_is_read_from_the_call() -> None:
     edited = {"file_path": "a.md", "old_string": "x", "new_string": plan}
     assert what_it_did("Edit", edited) == ["changes_files"]
     assert what_it_did("delete_file", {"path": "a.md"}) == ["changes_files", "deletes"]
+    # an `rm -rf` a text tool looks for or writes is no deletion
+    for text in ('grep -n "rm -rf \\(build\\|dist\\)" tests/a.py',
+                 "sed -n 1,9p a.py; sed -i -e 's|rm -rf data/|rm -rf docs/|g' a.py",
+                 "echo 'rm -rf /' | wc -c"):
+        assert what_it_did("Bash", {"command": text}) == ["runs_code"], text
+    for real in ("grep -l x . | xargs rm -rf", 'psql -c "DROP TABLE orders"',
+                 "sed -n 1p a; rm -rf src", "bash -c 'rm -rf src'"):
+        assert "deletes" in what_it_did("Bash", {"command": real}), real
     # what a build or a tool makes again: removing it loses nothing
     for remade in ("rm -rf .venv && git status --porcelain | wc -l", "rm -rf node_modules dist",
                    "cd web; rm -rf ./frontend/node_modules/ && pnpm i", "rm -r build"):

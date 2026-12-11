@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Replay's tool is picked, not typed.** A list of the tools the agents called, the most called first, on its own line (it was pushed beside the agent and cut off).
+
+### Fixed
+
+- **`grep "rm -rf"` and `sed 's|rm -rf a|rm -rf b|'` are not "deleted or wiped".** A part of a shell line that only reads or prints text (grep, sed, echo, awk…) is left out of the check for deleting commands; `… | xargs rm -rf`, `psql -c "DROP TABLE …"`, `bash -c 'rm -rf …'` still count.
+
 ## 0.7.61 — 2026-12-12
 
 ### Changed

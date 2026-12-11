@@ -81,7 +81,7 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     where = {k: v for k, v in args.items() if k in ("file_path", "path", "notebook_path")}
     said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
     if name in _RUNS_CODE:
-        said = _RM_REMADE.sub(" ", said)
+        said = _RM_REMADE.sub(" ", _runs_of(said, args))
     if _DELETES.search(said) or _DELETES_NAME.search(name):
         out.append("deletes")
     return out
@@ -115,6 +115,53 @@ def _target(args: dict[str, Any]) -> dict[str, str]:
         if isinstance(args.get(key), str) and args[key].strip():
             return {"path": args[key].strip()[:300]}
     return {}
+
+
+# what reads, finds or prints text: an `rm -rf` in its arguments is text it
+# looks for or writes, not a command it runs
+_TEXT_TOOLS = {"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk", "echo", "printf", "cat",
+               "head", "tail", "less", "wc", "sort", "uniq", "cut", "tr", "diff", "jq"}
+_SHELL_OPS = {";", "&&", "||", "|", "&", "\n"}
+
+
+def _runs_of(text: str, args: dict[str, Any]) -> str:
+    """A shell line without its parts that only handle text (``grep "rm -rf"``,
+    ``sed 's|rm -rf a|rm -rf b|'``): what may delete is in the rest. The
+    whole line when it cannot be read as words (a heredoc, a stray quote)."""
+    import shlex
+
+    command = args.get("command")
+    if not isinstance(command, str) or "<<" in command:
+        return text
+    lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return text
+    kept: list[str] = []
+    part: list[str] = []
+    for w in [*words, ";"]:
+        if w in _SHELL_OPS or set(w) <= set(";&|"):
+            head = next((x for x in part if "=" not in x or x.startswith("-")), "")
+            if part and head.rsplit("/", 1)[-1] not in _TEXT_TOOLS:
+                kept.append(shlex.join(part))
+            part = []
+        else:
+            part.append(w)
+    return " ; ".join(kept)
+
+
+def tools_in(rows: list[tuple[str, dict[str, Any]]]) -> list[str]:
+    """The tools the agents called among ``rows``, the most called first: what
+    the search's tool can be picked from."""
+    count: dict[str, int] = {}
+    for _run, line in rows:
+        if line.get("kind") == "tool_call":
+            name = str((line.get("payload") or {}).get("tool") or "")
+            if name:
+                count[name] = count.get(name, 0) + 1
+    return sorted(count, key=lambda t: (-count[t], t.lower()))
 
 
 def search(
