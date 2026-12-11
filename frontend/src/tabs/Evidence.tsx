@@ -499,7 +499,7 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
   if (item.kind === "memory_worse") return <MemoryWorse item={item} />;
   const color = KIND_COLOR[item.kind];
   const toStep = () => navigate(`explain/${encodeURIComponent(item.run_id)}`,
-    item.seq != null ? { seq: item.seq, node: item.anchor_node ?? item.node_id } : undefined);
+    item.seq != null ? { seq: item.seq, node: item.anchor_node ?? item.node_id, from: "incidents" } : { from: "incidents" });
   // a stop held the calls: nothing failed, the agent answered as if they had run
   const held = (item.case?.fault_attribution ?? []).filter((f) => f.fault_mode === "observed_held");
   const title = incidentTitle(item);
