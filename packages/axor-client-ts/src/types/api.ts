@@ -1316,6 +1316,8 @@ export interface RemoteEvent {
   tool: string;
   is_error: boolean;
   ts: string;
+  /** a picture pasted into the agent: its kind and size; the phone asks for it (`image`) */
+  image?: { type: string; size: number };
 }
 
 export interface RemoteHost {
@@ -1369,6 +1371,9 @@ export type RemoteSealedOnlyCommand =
   /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
    *  (an option that leads to typing); refused when the pane shows another dialog */
   | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
+  /** a picture of the chat, a piece at a time: one pasted into the agent (`event`), or
+   *  a file sent with a message (`path`, under the laptop's uploads) — axor-wrap 0.5.30 */
+  | { type: "image"; session: string; event?: string; path?: string; offset: number }
   /** control rights: one piece of a file attached to a message, `data` base64 of the bytes
    *  from `offset`; pieces go one at a time, each answered by a `result` before the next */
   | { type: "upload"; session: string; upload: string; name: string; size: number; offset: number;
@@ -1455,7 +1460,9 @@ export type RemoteFrame =
    *  (`ref` is the clear envelope's seq, which the plane could change) */
   | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string;
       /** a message with files: the text the laptop typed, paths and all */
-      typed?: string }
+      typed?: string;
+      /** an `image` command's answer: its piece from `offset`, base64 */
+      image?: { type: string; size: number; data: string } }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame

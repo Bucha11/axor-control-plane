@@ -17,7 +17,7 @@
 // Machines with `sealed` false keep the plaintext path of protocol v0.1.
 //
 // UI strings are Russian: this feature's audience reads Russian.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
@@ -33,7 +33,7 @@ import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
+  laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -230,13 +230,13 @@ function pastedName(f: File, i: number): string {
 }
 
 /** A message as the person typed it and the names of the files it carried. */
-function splitAttached(text: string): { text: string; files: string[] } {
+function splitAttached(text: string): { text: string; files: { name: string; path: string }[] } {
   const at = text.startsWith(ATTACHED) ? 0 : text.lastIndexOf(`\n\n${ATTACHED}`);
   if (at < 0) return { text, files: [] };
   const lines = text.slice(at === 0 ? ATTACHED.length : at + 2 + ATTACHED.length).split("\n")
     .map((l) => l.trim()).filter(Boolean);
   if (!lines.length || !lines.every((l) => UPLOADED.test(l))) return { text, files: [] };
-  return { text: text.slice(0, at), files: lines.map((l) => l.split(/[\\/]/).pop() || l) };
+  return { text: text.slice(0, at), files: lines.map((l) => ({ name: l.split(/[\\/]/).pop() || l, path: l })) };
 }
 
 function sizeWords(n: number): string {
@@ -1647,6 +1647,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     setFiles(files.filter((_, j) => j !== i));
   };
 
+  // whose chat a picture in it is asked of (LaptopImage): before any return, a hook
+  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId } : null), [machineId, sessionId]);
   if (access.kind === "unpaired") {
     return <Unpaired machineId={machineId} testId="session-unpaired"
       style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
@@ -1782,6 +1784,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 Show earlier ({earlier})
               </button>
             )}
+            <ChatOf.Provider value={chatOf}>
             <div className="flex flex-col" style={{ gap: 12 }}>
               {(earlier ? items.slice(earlier) : items).map((it, i, all) => Array.isArray(it)
                 ? <ToolRun key={it[0].id} events={it} running={working && i === all.length - 1} />
@@ -1802,6 +1805,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                 </div>
               )}
             </div>
+            </ChatOf.Provider>
           </>
         ) : (
           <>
@@ -2156,8 +2160,57 @@ function WorkingLine({ session, now }: { session: RemoteSession; now: number }) 
   );
 }
 
+/** The chat on screen: whose session a picture in it is asked of. */
+const ChatOf = createContext<{ machineId: string; session: string } | null>(null);
+const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i;
+
+/** A picture of the chat that is on the laptop: asked for when shown, then
+ *  itself, a tap opens it whole. */
+function LaptopImage({ of, name, testId }: { of: { event: string } | { path: string }; name: string; testId: string }) {
+  const chat = useContext(ChatOf);
+  const [url, setUrl] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  const key = "event" in of ? of.event : of.path;
+  useEffect(() => {
+    if (!chat) return;
+    let live = true;
+    setError(null);
+    laptopImage(chat.machineId, chat.session, of).then((u) => { if (live) setUrl(u); },
+      (e: Error) => { if (live) setError(e.message); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chat?.machineId, chat?.session, key, tick]);
+  if (url) {
+    return (
+      <a href={url} target="_blank" rel="noreferrer" data-testid={testId} title={name}
+        style={{ display: "block", borderRadius: 10, overflow: "hidden", lineHeight: 0 }}>
+        <img data-testid={`${testId}-image`} src={url} alt={name}
+          style={{ maxWidth: 220, maxHeight: 260, objectFit: "cover", display: "block" }} />
+      </a>
+    );
+  }
+  return (
+    <button data-testid={testId} disabled={!error} onClick={() => setTick((t) => t + 1)}
+      style={{ width: 160, height: 110, borderRadius: 10, border: `1px solid ${error ? C.red : C.line}`,
+        background: C.bg, color: error ? C.red : C.dim, fontFamily: SANS, fontSize: 12, padding: 8,
+        display: "flex", alignItems: "center", justifyContent: "center", gap: 6, textAlign: "center",
+        cursor: error ? "pointer" : "default", whiteSpace: "normal" }}>
+      {error ? <span data-testid={`${testId}-error`}>{error} — tap to try again</span>
+        : <><Loader2 size={14} className="animate-spin" /> picture</>}
+    </button>
+  );
+}
+
 const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
+  if (e.role === "user" && e.image) {
+    return (
+      <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <LaptopImage of={{ event: e.id }} name="picture" testId="event-user-image" />
+      </div>
+    );
+  }
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
     const said = mine ? splitAttached(e.text) : { text: e.text, files: [] };
@@ -2177,8 +2230,12 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
           {said.files.length ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               {said.text && <span>{said.text}</span>}
-              <AttachmentChips files={said.files.map((name) => ({ name, url: sentImages.get(name) }))}
-                testId="event-user-file" big />
+              {/* a picture sent from here shows from here; another, from the laptop */}
+              {said.files.filter((f) => !sentImages.has(f.name) && PICTURE.test(f.name)).map((f) => (
+                <LaptopImage key={f.path} of={{ path: f.path }} name={f.name} testId="event-user-file" />
+              ))}
+              <AttachmentChips files={said.files.filter((f) => sentImages.has(f.name) || !PICTURE.test(f.name))
+                .map((f) => ({ name: f.name, url: sentImages.get(f.name) }))} testId="event-user-file" big />
             </div>
           ) : mine ? e.text : <ChatMarkdown text={e.text} />}
         </div>
