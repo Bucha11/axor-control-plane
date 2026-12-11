@@ -15,7 +15,7 @@ export function templateSpec(swarm: string): Doc {
   return {
     swarm, version: 1,
     template: { name: "coder", version: "v1" },
-    lanes: [{ name: "answers", replicas: 4, open_prs: 8, focus: "" }],
+    lanes: [{ name: "answers", replicas: 4, open_prs: 8, focus: "", agent: "claude-code" }],
     pools: [{ name: "build", hosts: ["build-1"], slots_per_host: 6 }],
     gate_pool: ["gate-1"],
     usd_total: 20000, usd_per_hour: 2000,
@@ -24,6 +24,44 @@ export function templateSpec(swarm: string): Doc {
     gate_key: "",
     breakers: { gate_refusal_pct: 70 },
   };
+}
+
+/** The agents a lane may run (axor-core kernel.swarm.AGENT_KINDS). Codex runs
+ *  nowhere yet: its calls cannot go through the host's spend meter. */
+export const AGENT_KINDS = ["claude-code", "qwen-code", "codex"];
+const MODEL = /^[A-Za-z0-9._:/~[\]-]{1,80}$/;
+const PROVIDER = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+export interface Runtime { agent: string; provider: string; model: string }
+
+/** What a lane (or its cohort, prefix "cohort_") runs; null: a cohort that
+ *  names none of the three runs what its lane runs. */
+export function laneRuntime(ln: Doc, prefix = "", base?: Runtime): Runtime | null {
+  const got = { agent: ln[`${prefix}agent`], provider: ln[`${prefix}provider`], model: ln[`${prefix}model`] };
+  if (prefix && got.agent === undefined && got.provider === undefined && got.model === undefined) return null;
+  const pick = (k: keyof Runtime) => typeof got[k] === "string" ? (got[k] as string) : (base?.[k] ?? "");
+  return { agent: pick("agent"), provider: pick("provider"), model: pick("model") };
+}
+
+/** "qwen-code · qwen · qwen3-coder-plus", for a lane's row. */
+export function runtimeWords(r: Runtime | null): string {
+  if (!r || !r.agent) return "the hosts' --run command";
+  return [r.agent, r.provider || (r.agent === "claude-code" ? "anthropic" : ""), r.model || "its account's default"]
+    .filter(Boolean).join(" · ");
+}
+
+function checkRuntime(ln: Doc, prefix: string, where: string, errors: string[], warnings: string[]) {
+  for (const k of ["agent", "provider", "model"]) {
+    const v = ln[`${prefix}${k}`];
+    if (v !== undefined && typeof v !== "string") errors.push(`${where}${prefix}${k}: a string`);
+  }
+  const agent = ln[`${prefix}agent`], provider = ln[`${prefix}provider`], model = ln[`${prefix}model`];
+  if (typeof agent === "string" && agent && !AGENT_KINDS.includes(agent))
+    errors.push(`${where}${prefix}agent: one of ${AGENT_KINDS.join(", ")}`);
+  if (agent === "codex") warnings.push(`${where}codex cannot be metered yet: every host refuses to start it`);
+  if (typeof provider === "string" && provider && !PROVIDER.test(provider)) errors.push(`${where}${prefix}provider: a provider id (qwen, deepseek, openrouter…)`);
+  if (typeof model === "string" && model && !MODEL.test(model)) errors.push(`${where}${prefix}model: a model id`);
+  if (!prefix && !agent && (provider || model)) errors.push(`${where}a provider or model needs an agent`);
 }
 
 const isInt = (v: unknown, min = 0) => typeof v === "number" && Number.isInteger(v) && v >= min;
@@ -56,6 +94,10 @@ export function checkSpec(doc: unknown, current?: Doc | null): { errors: string[
     if (!isInt(ln.replicas)) errors.push(`lane ${ln.name}: replicas must be a whole number`);
     ints(ln, ["open_prs", "cohort_share"], `lane ${ln.name}: `);
     if (isInt(ln.cohort_share) && (ln.cohort_share as number) > 100) errors.push(`lane ${ln.name}: cohort_share is a percentage`);
+    checkRuntime(ln, "", `lane ${ln.name}: `, errors, warnings);
+    checkRuntime(ln, "cohort_", `lane ${ln.name}: `, errors, warnings);
+    if (laneRuntime(ln, "cohort_") && !ln.cohort_version)
+      errors.push(`lane ${ln.name}: a cohort's agent, provider or model needs cohort_version`);
   }
   const gates = new Set((Array.isArray(doc.gate_pool) ? doc.gate_pool : []).map(String));
   if (!gates.size) warnings.push("gate_pool is empty: nothing will ever merge");
@@ -68,6 +110,14 @@ export function checkSpec(doc: unknown, current?: Doc | null): { errors: string[
     const hosts = (Array.isArray(p.hosts) ? p.hosts : []).map(String);
     for (const h of hosts) if (gates.has(h)) errors.push(`pool ${p.name}: ${h} is a gate host — agents never run there`);
     capacity += hosts.length * (isInt(p.slots_per_host) ? (p.slots_per_host as number) : 0);
+  }
+  const inPools = new Set(pools.flatMap((p) => isObj(p) && Array.isArray(p.hosts) ? p.hosts.map(String) : []));
+  if (doc.host_keys !== undefined) {
+    if (!isObj(doc.host_keys)) errors.push("host_keys: maps a pool host to its public key");
+    else for (const [h, k] of Object.entries(doc.host_keys)) {
+      if (!inPools.has(h)) errors.push(`host_keys: ${h} is in none of the pools`);
+      if (typeof k !== "string" || !/^[0-9a-f]{64}$/i.test(k)) errors.push(`host_keys.${h}: a 64-hex-char public key`);
+    }
   }
   const replicas = lanes.reduce((n: number, ln) => n + (isObj(ln) && isInt(ln.replicas) ? (ln.replicas as number) : 0), 0);
   if (capacity < replicas) warnings.push(`the pools hold ${capacity} agents, the lanes ask for ${replicas}`);

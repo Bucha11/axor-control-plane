@@ -101,7 +101,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft")
+         "recipe_draft", "swarm_host")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -110,7 +110,14 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
-              "skill_share": "skill sharing", "recipe_draft": "recipes from words"}
+              "skill_share": "skill sharing", "recipe_draft": "recipes from words",
+              "swarm_host": "swarm hosts"}
+# a swarm host's Ed25519 key (its heartbeat's swarm_key): what a spec pins
+# for it in host_keys. Kept as the machine says it: the operator signs the pin,
+# so a plane that lies about it starts nothing (the host refuses the spec).
+SWARM_KEYS = "machine-swarm-keys"
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+MAX_OPERATORS = 10
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -549,6 +556,65 @@ def _recipe_draft_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return {"text": _text(spec.get("text"), "text"), "agent": _agent(spec)}
 
 
+async def _swarm_host_spec(store: Any, spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """Serve as a host of a swarm the plane holds (axor-wrap's
+    swarm.machine.run_swarm_host): the swarm, its signer's public key, the
+    operator keys the host checks the spec with, the repository its agents
+    clone (else the folder's origin) and a folder. The machine must be in one
+    of the spec's pools, under the key it reports — the host checks all of it
+    again against the signed spec; this says it before the job waits."""
+    spec = _keys(spec, {"swarm", "federation", "operators", "origin", "idle", "repo"},
+                 "a swarm host takes swarm, federation, operators, origin, idle and repo")
+    swarm = _plain_id(spec.get("swarm"), "swarm")
+    found = await store.get_swarm(swarm)
+    if found is None:
+        raise HTTPException(404, f"no swarm {swarm!r}")
+    doc = (found.get("spec") or {}).get("doc") or {}
+    mid = machine["machine_id"]
+    if not any(mid in (p.get("hosts") or ()) for p in doc.get("pools") or ()
+               if isinstance(p, dict)):
+        raise HTTPException(409, f"{mid} is in none of swarm {swarm}'s pools — sign a spec "
+                                 "version that puts it in one")
+    pinned = (doc.get("host_keys") or {}).get(mid) if isinstance(doc.get("host_keys"), dict) \
+        else None
+    held = (await _setting(store, SWARM_KEYS)).get(mid)
+    if pinned and held and pinned != held:
+        raise HTTPException(409, f"swarm {swarm} pins another key for {mid} than its heartbeat "
+                                 "reports — sign a spec version with the key it reports")
+
+    def hexkey(v: Any, what: str) -> str:  # noqa: ANN401
+        if not isinstance(v, str) or not _HEX64.match(v.lower()):
+            raise HTTPException(400, f"{what}: a 64-hex-char public key")
+        return v.lower()
+
+    ops = spec.get("operators")
+    if not isinstance(ops, list) or not 1 <= len(ops) <= MAX_OPERATORS:
+        raise HTTPException(400, f"operators: 1 to {MAX_OPERATORS} operator public keys")
+    out: dict[str, Any] = {"swarm": swarm,
+                           "federation": hexkey(spec.get("federation"), "federation"),
+                           "operators": [hexkey(k, "operators") for k in ops]}
+    origin = spec.get("origin")
+    if origin not in (None, ""):
+        if not isinstance(origin, str) or len(origin) > MAX_PATH or origin.startswith("-") \
+                or any(c.isspace() for c in origin):
+            raise HTTPException(400, "origin: a repository URL or path")
+        out["origin"] = origin
+    idle = spec.get("idle")
+    if idle is not None:
+        if not isinstance(idle, int) or isinstance(idle, bool) or not 60 <= idle <= 86400:
+            raise HTTPException(400, "idle: seconds, 60 to 86400")
+        out["idle"] = idle
+    repo = _repo(spec, machine, required=False)
+    if repo is not None:
+        out["repo"] = repo["path"]
+    return out
+
+
+async def _setting(store: Any, key: str) -> dict:  # noqa: ANN401
+    held = await store.get_setting(key)
+    return held if isinstance(held, dict) else {}
+
+
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
     """What a finished skill job found, kept as the laptop sent it for the
     page to show: a check's report; a try's {node_id, returncode, answer,
@@ -618,6 +684,15 @@ async def heartbeat(body: dict, request: Request) -> dict:
     from axor_backend.routers.provider_accounts_api import note_heartbeat
 
     rev = await note_heartbeat(store, request, machine_id, body, team=is_team(owner))
+    swarm_key = body.get("swarm_key")
+    if isinstance(swarm_key, str) and _HEX64.match(swarm_key.lower()):
+        swarm_key = swarm_key.lower()
+
+        def keep(v: Any) -> dict:  # noqa: ANN401
+            v = v if isinstance(v, dict) else {}
+            return v if v.get(machine_id) == swarm_key else {**v, machine_id: swarm_key}
+        if (await _setting(store, SWARM_KEYS)).get(machine_id) != swarm_key:
+            await store.mutate_setting(SWARM_KEYS, keep)
     await store.expire_machine_jobs(_iso(now))
     return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
             "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
@@ -780,6 +855,7 @@ async def list_machines(request: Request) -> dict:
 
     store = request.app.state.store
     seal_keys = await prov._dict(store, SEAL_KEYS)  # noqa: SLF001
+    swarm_keys = await _setting(store, SWARM_KEYS)
     tables = await prov._dict(store, prov.PRESETS)  # noqa: SLF001
     # a machine's repository paths, its accounts and its folders are for whoever
     # may queue work on it: its owner's, a team runner's for those who may use it;
@@ -810,6 +886,7 @@ async def list_machines(request: Request) -> dict:
             "account_settings": m["account_settings"] if ok else {},
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
             "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
+            "swarm_key": swarm_keys.get(m["machine_id"]),
             "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
             "team": is_team(m["owner"]), "usable": ok})
     return {"machines": out}
@@ -889,6 +966,8 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _setup_health_spec(raw, machine)
     elif kind == "recipe_draft":
         spec = _recipe_draft_spec(raw)
+    elif kind == "swarm_host":
+        spec = await _swarm_host_spec(store, raw, machine)
     else:
         spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)

@@ -10,11 +10,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { askConfirm, askPrompt } from "../components/Ask";
-import { api, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmPeers, type SwarmSources, type SwarmSpend, type SwarmCommands } from "../api";
+import { api, type Machine, type MachineJob, type SignedDoc, type Swarm, type SwarmCheck, type SwarmCohorts, type SwarmEntry, type SwarmLane, type SwarmExfil, type SwarmMain, type SwarmPeers, type SwarmSources, type SwarmSpend, type SwarmCommands } from "../api";
 import * as opKey from "../opKey";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { checkSpec, command, templateSpec, type Doc } from "../swarmSpec";
+import { checkSpec, command, laneRuntime, runtimeWords, templateSpec, type Doc } from "../swarmSpec";
 import { C, MONO, btn } from "../theme";
 
 const LIVE_MS = 5000;
@@ -193,6 +193,7 @@ function SpecEditor({ swarm }: { swarm?: string }) {
         {verdict.warnings.map((w) => <li key={w} style={{ color: C.amber }}>{w}</li>)}
         {!verdict.errors.length && !verdict.warnings.length && <li style={{ color: C.green }}>the spec reads right</li>}
       </ul>
+      {parsed.doc && <SpecMachines doc={parsed.doc} edit={(d) => setText(JSON.stringify(d, null, 2))} />}
       {check && <MachineCheck check={check} gateKey={String(parsed.doc?.gate_key ?? "")} />}
       {error && <p style={{ color: C.red }}>{error}</p>}
       <div style={{ display: "flex", gap: 8 }}>
@@ -204,6 +205,165 @@ function SpecEditor({ swarm }: { swarm?: string }) {
         </button>
       </div>
     </Shell>
+  );
+}
+
+// ── hosts on the workspace's machines ───────────────────────────────────────
+
+const hostsOf = (doc: Doc): string[] =>
+  (Array.isArray(doc.pools) ? doc.pools : []).flatMap((p) =>
+    p && typeof p === "object" && Array.isArray((p as Doc).hosts) ? ((p as Doc).hosts as unknown[]).map(String) : []);
+const lanesOf = (doc: Doc): Doc[] =>
+  (Array.isArray(doc.lanes) ? doc.lanes : []).filter((l): l is Doc => !!l && typeof l === "object");
+const canHost = (m: Machine) => m.usable !== false && (m.jobs ?? []).includes("swarm_host") && !!m.swarm_key;
+
+/** The providers a machine's accounts start an agent on ("qwen" for Qwen Code…). */
+function servesOn(m: Machine, agent: string, provider: string): boolean {
+  return (m.accounts ?? []).some((a) => a.provider?.id === provider && (a.state ?? "ready") === "ready"
+    && !a.refused && (a.agents ?? [a.agent]).includes(agent as never));
+}
+
+/** Each runtime the lanes ask for that no machine in the pools can start. */
+function unserved(doc: Doc, machines: Machine[]): string[] {
+  const pooled = machines.filter((m) => hostsOf(doc).includes(m.machine_id));
+  if (!pooled.length) return [];
+  const out: string[] = [];
+  for (const ln of lanesOf(doc)) {
+    const base = laneRuntime(ln);
+    for (const [r, what] of [[base, ""], [laneRuntime(ln, "cohort_", base ?? undefined), " (cohort)"]] as const) {
+      if (!r?.agent || !r.provider || r.provider === "anthropic") continue;
+      if (!pooled.some((m) => servesOn(m, r.agent, r.provider)))
+        out.push(`lane ${String(ln.name)}${what}: no machine in the pools has a ready ${r.provider} account for ${r.agent}`);
+    }
+  }
+  return out;
+}
+
+/** The workspace's machines that can host a swarm, to put in a pool and pin. */
+function SpecMachines({ doc, edit }: { doc: Doc; edit: (d: Doc) => void }) {
+  const q = useQuery({ queryKey: ["machines"], queryFn: api.machines });
+  const machines = (q.data?.machines ?? []).filter(canHost);
+  if (!machines.length) return (
+    <p style={{ color: C.dim }}>No machine of yours hosts swarms yet: an <code>axor-wrap worker</code> with
+      axor-wrap that runs swarm hosts reports a swarm key here.</p>
+  );
+  const pools = Array.isArray(doc.pools) ? (doc.pools as Doc[]) : [];
+  const keys = (doc.host_keys && typeof doc.host_keys === "object" ? doc.host_keys : {}) as Record<string, string>;
+  const add = (m: Machine) => {
+    const first = pools[0] ?? { name: "build", hosts: [], slots_per_host: 4 };
+    const hosts = Array.isArray(first.hosts) ? (first.hosts as unknown[]).map(String) : [];
+    const next = [{ ...first, hosts: hosts.includes(m.machine_id) ? hosts : [...hosts, m.machine_id] }, ...pools.slice(1)];
+    edit({ ...doc, pools: next, host_keys: { ...keys, [m.machine_id]: m.swarm_key! } });
+  };
+  const pooled = new Set(hostsOf(doc));
+  return (
+    <div style={{ margin: "10px 0" }}>
+      <div style={{ color: C.mut, marginBottom: 4 }}>Machines that can host it — lanes pick an agent, a provider (one of the machine's accounts) and a model:</div>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <tbody>{machines.map((m) => {
+          const pinned = keys[m.machine_id];
+          const accounts = (m.accounts ?? []).filter((a) => a.provider && (a.state ?? "ready") === "ready" && !a.refused);
+          return (
+            <tr key={m.machine_id}>
+              <td style={cell}><span style={{ color: m.online ? C.green : C.dim }}>●</span> {m.host || m.machine_id}
+                <span style={{ color: C.dim }}> {m.machine_id}</span></td>
+              <td style={cell}>{accounts.length
+                ? accounts.map((a) => `${a.provider!.id} (${(a.agents ?? [a.agent]).join(", ")})`).join(" · ")
+                : <span style={{ color: C.dim }}>no provider accounts — lanes on Anthropic need ANTHROPIC_API_KEY there</span>}</td>
+              <td style={cell}>
+                {pooled.has(m.machine_id) && pinned === m.swarm_key
+                  ? <span style={{ color: C.green }}>in a pool, key pinned</span>
+                  : <button style={small()} onClick={() => add(m)}>
+                    {pooled.has(m.machine_id) ? "pin its key" : `add to pool ${String(pools[0]?.name ?? "build")}`}</button>}
+                {pinned && pinned !== m.swarm_key && <span style={{ color: C.red }}> pins another key than it reports</span>}
+              </td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      {unserved(doc, q.data?.machines ?? []).map((w) => <div key={w} style={{ color: C.amber }}>{w}</div>)}
+    </div>
+  );
+}
+
+const SIGNER_KEY = (swarm: string) => `axor.swarm.signer.${swarm}`;
+const LIVE_JOB = ["queued", "running"];
+
+/** Start or stop the swarm's hosts on the machines in its pools: each a
+ *  `swarm_host` job its worker runs until stopped. */
+function MachineHosts({ swarm, doc }: { swarm: string; doc: Doc }) {
+  const qc = useQueryClient();
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: LIVE_MS });
+  const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, refetchInterval: LIVE_MS });
+  const key = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
+  const [signer, setSigner] = useState(() => { try { return localStorage.getItem(SIGNER_KEY(swarm)) ?? ""; } catch { return ""; } });
+  const [origin, setOrigin] = useState("");
+  const [said, setSaid] = useState<string | null>(null);
+  const pooled = hostsOf(doc);
+  const ours = (machines.data?.machines ?? []).filter((m) => pooled.includes(m.machine_id));
+  const jobOf = (m: Machine): MachineJob | undefined => (jobs.data?.jobs ?? [])
+    .find((j) => j.machine_id === m.machine_id && j.kind === "swarm_host"
+      && (j.spec as unknown as { swarm?: string }).swarm === swarm);
+  const start = useMutation({
+    mutationFn: (m: Machine) => {
+      if (!/^[0-9a-f]{64}$/i.test(signer)) throw new Error("the signer's public key: 64 hex chars (`axor-wrap swarm keygen` printed it)");
+      if (!key.data) throw new Error("This browser has no operator key — make one in Settings.");
+      try { localStorage.setItem(SIGNER_KEY(swarm), signer); } catch { /* remembered for now only */ }
+      return api.queueSwarmHost(m.machine_id, { swarm, federation: signer.toLowerCase(), operators: [key.data.pubHex],
+        ...(origin.trim() ? { origin: origin.trim() } : {}) });
+    },
+    onSuccess: () => { setSaid(null); void qc.invalidateQueries({ queryKey: ["machine-jobs"] }); },
+    onError: (e: Error) => setSaid(errorWords(e.message)),
+  });
+  const stop = useMutation({
+    mutationFn: (j: MachineJob) => api.cancelMachineJob(j.job_id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+    onError: (e: Error) => setSaid(errorWords(e.message)),
+  });
+  if (!ours.length) return null;
+  return (
+    <div style={{ marginBottom: 16 }}>
+      <h3 style={{ fontSize: 13, color: C.text }}>Hosts on your machines</h3>
+      <div style={{ display: "flex", gap: 8, marginBottom: 6, flexWrap: "wrap" }}>
+        <input aria-label="signer public key" placeholder="signer public key (hex)" value={signer} onChange={(e) => setSigner(e.target.value.trim())}
+          style={{ flex: "1 1 320px", background: C.panel, color: C.text, border: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11, padding: 4 }} />
+        <input aria-label="repository" placeholder="repository the agents clone (default: the machine folder's origin)" value={origin} onChange={(e) => setOrigin(e.target.value)}
+          style={{ flex: "1 1 320px", background: C.panel, color: C.text, border: `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11, padding: 4 }} />
+      </div>
+      <table style={{ borderCollapse: "collapse", width: "100%" }}>
+        <tbody>{ours.map((m) => {
+          const j = jobOf(m);
+          const live = j && LIVE_JOB.includes(j.state);
+          return (
+            <tr key={m.machine_id}>
+              <td style={cell}><span style={{ color: m.online ? C.green : C.dim }}>●</span> {m.host || m.machine_id}</td>
+              <td style={cell}>{!canHost(m) ? <span style={{ color: C.dim }}>its axor-wrap hosts no swarm</span>
+                : j ? <span style={{ color: j.state === "failed" ? C.red : C.mut }}>{j.state}{j.error ? `: ${j.error}` : ""}
+                  {j.cancel_requested && live ? " (stopping)" : ""}</span>
+                  : <span style={{ color: C.dim }}>not started</span>}</td>
+              <td style={cell}>{canHost(m) && (live
+                ? <button style={small()} disabled={j.cancel_requested || stop.isPending} onClick={() => stop.mutate(j)}>stop host</button>
+                : <button style={small()} disabled={start.isPending || !m.online} onClick={() => start.mutate(m)}>start host</button>)}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table>
+      {said && <p style={{ color: C.red }}>{said}</p>}
+    </div>
+  );
+}
+
+function LaneRuntimes({ doc }: { doc: Doc }) {
+  const lanes = lanesOf(doc);
+  if (!lanes.some((ln) => ln.agent)) return null;
+  return (
+    <p style={{ color: C.mut }}>
+      {lanes.map((ln) => {
+        const base = laneRuntime(ln);
+        const cohort = laneRuntime(ln, "cohort_", base ?? undefined);
+        return `${String(ln.name)}: ${runtimeWords(base)}${cohort ? `; cohort ${String(ln.cohort_version)}: ${runtimeWords(cohort)}` : ""}`;
+      }).join(" — ")}
+    </p>
   );
 }
 
@@ -298,6 +458,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
         ? "the deck ran ahead of the held-out set: deck-only PRs wait until you lift it"
         : "the lane opens no new attempts until you lift it")
       : kind === "signer_refused" ? `your signer refused: ${String(rest.reason)}`
+      : kind === "spawn_refused" ? `host ${String(rest.host)} would not start ${String(rest.agent)}${rest.lane ? ` (lane ${String(rest.lane)})` : ""}: ${String(rest.reason)} — its slot waits; fix the machine or sign a spec version`
       : kind === "review_short" ? `PR ${String(rest.pr)} waits on reviews: ${String(rest.reason)}`
         : kind === "revert_proposal" ? `${String(rest.reason)} — merge of ${String(rest.pr)} (${String(rest.sha).slice(0, 10)})`
           : kind === "gate_result" ? `gate refused ${String(rest.pr)}: ${String(rest.refusal)}`
@@ -315,7 +476,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === undefined ? `agent ${String(rest.agent ?? "?")}: ${String(rest.level ?? JSON.stringify(rest))}`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
-  const warn = ["budget", "signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
+  const warn = ["budget", "signer_refused", "spawn_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
   return (
     <li style={{ padding: "4px 0", color: warn ? C.amber : C.text }}>
       <span style={{ color: C.dim }}>{ts?.slice(11, 19)} </span>{text}
@@ -563,6 +724,8 @@ function SwarmView({ swarm }: { swarm: string }) {
           <tbody>{lanes.map(([name, lane]) => <LaneRow key={name} name={name} lane={lane} ask={ask} />)}</tbody>
         </table>
       )}
+      <LaneRuntimes doc={s.spec.doc} />
+      <MachineHosts swarm={swarm} doc={s.spec.doc} />
       <Spend spend={s.state?.spend} spec={s.spec.doc} />
       <Stops commands={s.state?.commands} />
       <MainLine main={s.state?.main} />

@@ -16,7 +16,7 @@ import type {
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmSummary, Swarm, SwarmCheck, SignedDoc, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, SwarmHostSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
 } from "./types/index.ts";
@@ -722,6 +722,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "skill_eval", spec }),
+      }).then((r) => j<MachineJob>(r)),
+    queueSwarmHost: (machineId: string, spec: SwarmHostSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "swarm_host", spec }),
       }).then((r) => j<MachineJob>(r)),
     queueTreeRun: (machineId: string, spec: TreeRunSpec) =>
       af("/v1/machine-jobs", {

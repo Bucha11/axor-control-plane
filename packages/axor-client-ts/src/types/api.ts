@@ -1141,6 +1141,9 @@ export interface Machine {
   providers?: ProviderPreset[];
   /** the public key a secret for it is sealed to (P-256, base64url); null: it reported none */
   seal_key?: string | null;
+  /** its swarm host key (Ed25519, hex): what a swarm spec pins for it in host_keys;
+   *  null: its axor-wrap hosts no swarm */
+  swarm_key?: string | null;
   /** sessions running there at its last heartbeat; null: it never said */
   running?: number | null;
   /** when its owner was pushed that it went quiet; null once it sent a heartbeat again */
@@ -1301,6 +1304,19 @@ export interface TreeJobResult {
   branch: string; base: string; head: string;
   stat: { path: string; added: number; removed: number }[];
   diff?: string; attempts: TreeAttempt[]; notes: string[];
+}
+
+/** a machine serving as a host of a swarm the plane holds (axor-wrap swarm.machine) */
+export interface SwarmHostSpec {
+  swarm: string;
+  /** the client's signer's public key (hex): the host takes orders it signed */
+  federation: string;
+  /** the operator keys the host checks the swarm's spec and commands with */
+  operators: string[];
+  /** the repository the agents clone; none: the folder's origin */
+  origin?: string;
+  idle?: number;
+  repo?: string;
 }
 
 export interface MachineJob {
