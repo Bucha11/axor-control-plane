@@ -32,6 +32,9 @@ from typing import Any
 FIELDS = ("input", "output", "cache_read", "cache_write")
 ANTHROPIC = "anthropic"
 OPENROUTER = "openrouter"
+# OpenAI's own API (Codex on an OpenAI key): priced at OpenRouter's rows for
+# "openai/<model>" — OpenRouter passes the provider's list price on
+OPENAI = "openai"
 OPENROUTER_URL = "https://openrouter.ai/api/v1/models"
 OPENROUTER_SETTING = "model_prices_openrouter"
 REFRESH = timedelta(days=1)
@@ -96,6 +99,15 @@ class Catalog:
                 self.by[(m["provider"], model_key(mid))] = m
         for mid, m in ((openrouter or {}).get("models") or {}).items():
             self.by.setdefault((OPENROUTER, model_key(mid)), m)
+            if mid.startswith(f"{OPENAI}/"):
+                own = mid.split("/", 1)[1]
+                self.by.setdefault((OPENAI, model_key(own)), {
+                    **m, "provider": OPENAI, "model": own,
+                    "note": f"OpenRouter's price for {mid}"})
+
+    def models(self, provider: str) -> list[str]:
+        """The ids it prices for ``provider``."""
+        return [m["model"] for (p, _k), m in self.by.items() if p == provider]
 
     def price(self, provider: str, model: str) -> dict[str, Any] | None:
         key = model_key(model)

@@ -716,6 +716,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         .then((r) => j<RemotePairing>(r)),
     machineJobs: () => guestHasNone({ jobs: [] as MachineJob[] },
       () => af("/v1/machine-jobs?limit=10").then((r) => j<{ jobs: MachineJob[] }>(r))),
+    // a swarm's hosts, however many other jobs ran since (its page)
+    swarmHostJobs: (swarm: string) =>
+      af(`/v1/machine-jobs?swarm=${encodeURIComponent(swarm)}&limit=50`).then((r) => j<{ jobs: MachineJob[] }>(r)),
     machineJob: (jobId: string) =>
       af(`/v1/machine-jobs/${encodeURIComponent(jobId)}`).then((r) => j<MachineJob>(r)),
     queueSkillEval: (machineId: string, spec: SkillEvalSpec) =>

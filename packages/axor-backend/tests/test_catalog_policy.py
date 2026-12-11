@@ -94,7 +94,10 @@ async def test_openrouters_public_prices_are_refreshed_once_a_day() -> None:
 
     async def fetch() -> dict:
         asked.append(1)
-        return {"data": [{"id": "anthropic/claude-opus-5.5", "context_length": 1000000,
+        return {"data": [{"id": "openai/gpt-6-codex",
+                          "pricing": {"prompt": "0.000002", "completion": "0.000016",
+                                      "input_cache_read": "0.0000002"}},
+                         {"id": "anthropic/claude-opus-5.5", "context_length": 1000000,
                           "pricing": {"prompt": "0.000004", "completion": "0.00002",
                                       "input_cache_read": "0.0000002",
                                       "input_cache_write": "0.000005"}},
@@ -110,6 +113,10 @@ async def test_openrouters_public_prices_are_refreshed_once_a_day() -> None:
                        {"input_tokens": 1_000_000, "output_tokens": 1_000_000}) == \
         pytest.approx(24.0)
     assert prices.price("openrouter", "broken") is None
+    # Codex on an OpenAI key: priced at OpenRouter's row for openai/<model>
+    own = prices.price("openai", "gpt-6-codex")
+    assert (own["input"], own["output"], own["provider"]) == (2.0, 16.0, "openai")
+    assert prices.models("openai") == ["gpt-6-codex"]
 
 
 # ── a session's cost, from what its sidecar read ────────────────────────────
@@ -185,6 +192,7 @@ async def test_the_catalog_lists_each_providers_models_with_their_prices(
     models = {m["id"]: m["price"] for m in by["deepseek"]["models"]}
     assert models["deepseek-flash[1m]"]["input"] == 0.30          # the preset's default, priced
     assert models["deepseek-flash"]["source"] == "https://api-docs.deepseek.com/quick_start/pricing"
+    assert by["openai"]["name"] == "OpenAI"        # Codex's own API, priced when OpenRouter says
     sonnet = next(m for m in by["anthropic"]["models"] if m["id"] == "claude-sonnet-5-5")
     assert sonnet["price"]["context"] == 1000000
 

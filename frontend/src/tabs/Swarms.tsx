@@ -231,7 +231,7 @@ function unserved(doc: Doc, machines: Machine[]): string[] {
   for (const ln of lanesOf(doc)) {
     const base = laneRuntime(ln);
     for (const [r, what] of [[base, ""], [laneRuntime(ln, "cohort_", base ?? undefined), " (cohort)"]] as const) {
-      if (!r?.agent || !r.provider || r.provider === "anthropic") continue;
+      if (!r?.agent || !r.provider || r.provider === "anthropic" || r.provider === "openai") continue;
       if (!pooled.some((m) => servesOn(m, r.agent, r.provider)))
         out.push(`lane ${String(ln.name)}${what}: no machine in the pools has a ready ${r.provider} account for ${r.agent}`);
     }
@@ -269,7 +269,7 @@ function SpecMachines({ doc, edit }: { doc: Doc; edit: (d: Doc) => void }) {
                 <span style={{ color: C.dim }}> {m.machine_id}</span></td>
               <td style={cell}>{accounts.length
                 ? accounts.map((a) => `${a.provider!.id} (${(a.agents ?? [a.agent]).join(", ")})`).join(" · ")
-                : <span style={{ color: C.dim }}>no provider accounts — lanes on Anthropic need ANTHROPIC_API_KEY there</span>}</td>
+                : <span style={{ color: C.dim }}>no provider accounts — lanes on Anthropic (claude-code) or OpenAI (codex) need ANTHROPIC_API_KEY / OPENAI_API_KEY there</span>}</td>
               <td style={cell}>
                 {pooled.has(m.machine_id) && pinned === m.swarm_key
                   ? <span style={{ color: C.green }}>in a pool, key pinned</span>
@@ -294,7 +294,7 @@ const LIVE_JOB = ["queued", "running"];
 function MachineHosts({ swarm, doc }: { swarm: string; doc: Doc }) {
   const qc = useQueryClient();
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: LIVE_MS });
-  const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, refetchInterval: LIVE_MS });
+  const jobs = useQuery({ queryKey: ["swarm-hosts", swarm], queryFn: () => api.swarmHostJobs(swarm), refetchInterval: LIVE_MS });
   const key = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
   const [signer, setSigner] = useState(() => { try { return localStorage.getItem(SIGNER_KEY(swarm)) ?? ""; } catch { return ""; } });
   const [origin, setOrigin] = useState("");
@@ -302,8 +302,7 @@ function MachineHosts({ swarm, doc }: { swarm: string; doc: Doc }) {
   const pooled = hostsOf(doc);
   const ours = (machines.data?.machines ?? []).filter((m) => pooled.includes(m.machine_id));
   const jobOf = (m: Machine): MachineJob | undefined => (jobs.data?.jobs ?? [])
-    .find((j) => j.machine_id === m.machine_id && j.kind === "swarm_host"
-      && (j.spec as unknown as { swarm?: string }).swarm === swarm);
+    .find((j) => j.machine_id === m.machine_id);   // newest first
   const start = useMutation({
     mutationFn: (m: Machine) => {
       if (!/^[0-9a-f]{64}$/i.test(signer)) throw new Error("the signer's public key: 64 hex chars (`axor-wrap swarm keygen` printed it)");
@@ -312,12 +311,12 @@ function MachineHosts({ swarm, doc }: { swarm: string; doc: Doc }) {
       return api.queueSwarmHost(m.machine_id, { swarm, federation: signer.toLowerCase(), operators: [key.data.pubHex],
         ...(origin.trim() ? { origin: origin.trim() } : {}) });
     },
-    onSuccess: () => { setSaid(null); void qc.invalidateQueries({ queryKey: ["machine-jobs"] }); },
+    onSuccess: () => { setSaid(null); void qc.invalidateQueries({ queryKey: ["swarm-hosts", swarm] }); },
     onError: (e: Error) => setSaid(errorWords(e.message)),
   });
   const stop = useMutation({
     mutationFn: (j: MachineJob) => api.cancelMachineJob(j.job_id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["machine-jobs"] }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["swarm-hosts", swarm] }),
     onError: (e: Error) => setSaid(errorWords(e.message)),
   });
   if (!ours.length) return null;

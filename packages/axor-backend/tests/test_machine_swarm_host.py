@@ -99,3 +99,30 @@ async def test_a_machine_that_never_said_it_hosts_swarms_gets_no_such_job(
     await _swarm(client, me, 1)
     r = await _queue(client, me, {"swarm": "bot", "federation": FED, "operators": [OP]})
     assert r.status_code == 409 and "swarm hosts" in r.json()["detail"]
+
+
+async def test_a_swarms_page_finds_its_hosts_however_many_jobs_ran_since(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _beat(client, key, swarm_key=KEY)
+    await _swarm(client, me, 1)
+    r = await _queue(client, me, {"swarm": "bot", "federation": FED, "operators": [OP]})
+    host = r.json()["job_id"]
+    other = await client.post("/v1/swarms/bot_2/spec", headers=me, json={
+        "doc": {"swarm": "bot_2", "version": 1,
+                "pools": [{"name": "p", "hosts": ["m-box"], "slots_per_host": 1}]},
+        "pubkey": OP, "sig": "00"})
+    assert other.status_code == 201
+    await _queue(client, me, {"swarm": "bot_2", "federation": FED, "operators": [OP]})
+    for _ in range(12):      # later jobs push it out of a plain "last 10"
+        await client.post("/v1/machine-jobs", headers=me, json={
+            "machine_id": "m-box", "kind": "skill_eval", "spec": {
+                "skills": ["./.claude/skills/x"], "trials": 1, "agent": "claude-code",
+                "tasks": [{"prompt": "p", "check": "true"}]}})
+    plain = (await client.get("/v1/machine-jobs?limit=10", headers=me)).json()["jobs"]
+    assert host not in {j["job_id"] for j in plain}
+    mine = (await client.get("/v1/machine-jobs?swarm=bot", headers=me)).json()["jobs"]
+    assert [j["job_id"] for j in mine] == [host]     # not bot_2's (a LIKE's "_")
+    kinds = (await client.get("/v1/machine-jobs?kind=swarm_host", headers=me)).json()["jobs"]
+    assert len(kinds) == 2
+    assert (await client.get("/v1/machine-jobs?kind=nope", headers=me)).status_code == 400

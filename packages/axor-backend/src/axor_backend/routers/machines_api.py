@@ -746,10 +746,13 @@ async def claim(machine_id: str, job_id: str, request: Request) -> dict:
     machine, owner = await _own_machine(request, machine_id)
     store = request.app.state.store
     now = _now()
+    asked = await store.get_machine_job(job_id)
+    # a swarm host runs beside the runner's other jobs, never waits for them
+    host = (asked or {}).get("kind") == "swarm_host"
     ok = await store.claim_machine_job(
         job_id, machine_id=machine_id, owner=owner,
         lease_until=_iso(now + timedelta(seconds=LEASE_SECONDS)), ts=_iso(now),
-        exclusive=is_team(owner))
+        exclusive=is_team(owner) and not host)
     if not ok:
         raise HTTPException(409, "this job is not waiting for this machine"
                             + (" (or another of its jobs is still running)"
@@ -1003,11 +1006,18 @@ async def _visible(request: Request) -> dict[str, list[str]] | None:
 
 
 @router.get("/v1/machine-jobs")
-async def list_jobs(request: Request, limit: int = 50) -> dict:
+async def list_jobs(request: Request, limit: int = 50, kind: str | None = None,
+                    swarm: str | None = None) -> dict:
+    """Newest first. ``kind``: only jobs of that kind; ``swarm``: only the
+    hosts of that swarm (a swarm's page, however many other jobs ran since)."""
     store = request.app.state.store
     await store.expire_machine_jobs(_iso(_now()))
-    jobs = await store.list_machine_jobs(limit=max(1, min(limit, 200)),
-                                         **(await _visible(request) or {}))
+    if swarm is not None:
+        kind = "swarm_host"
+    if kind is not None and kind not in KINDS:
+        raise HTTPException(400, f"kind must be one of {', '.join(KINDS)}")
+    jobs = await store.list_machine_jobs(limit=max(1, min(limit, 200)), kind=kind,
+                                         swarm=swarm, **(await _visible(request) or {}))
     return {"jobs": [_listed(j) for j in jobs]}
 
 

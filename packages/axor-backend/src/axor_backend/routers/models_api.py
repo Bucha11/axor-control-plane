@@ -56,11 +56,16 @@ async def model_catalog(request: Request) -> dict:
             listed.setdefault(rec.get("provider") or "", set()).update(rec.get("available") or [])
     rows = catalog.table()["models"]
     out = []
-    for p in await known_providers(store):
+    known = await known_providers(store)
+    if not any(p["id"] == catalog.OPENAI for p in known):
+        # Codex on an OpenAI key (a swarm lane's codex runs there)
+        known.append({"id": catalog.OPENAI, "name": "OpenAI", "region": "global"})
+    for p in known:
         pid = p["id"]
         preset = presets.get(pid) or {}
         ids = {*preset.get("known", []), *(v for v in (preset.get("models") or {}).values() if v),
-               *listed.get(pid, set()), *(r["model"] for r in rows if r["provider"] == pid)}
+               *listed.get(pid, set()), *(r["model"] for r in rows if r["provider"] == pid),
+               *(prices.models(pid) if pid == catalog.OPENAI else ())}
         models = []
         for mid in sorted(ids, key=str.lower):
             found = prices.price(pid, mid)

@@ -2195,10 +2195,18 @@ class Store:
     async def list_machine_jobs(self, *, machine_id: str | None = None, owner: str | None = None,
                                 state: str | None = None, limit: int = 50,
                                 owner_in: list[str] | None = None,
-                                machine_in: list[str] | None = None) -> list[dict[str, Any]]:
+                                machine_in: list[str] | None = None, kind: str | None = None,
+                                swarm: str | None = None) -> list[dict[str, Any]]:
         """Newest first; ``owner_in`` / ``machine_in`` narrow to jobs of those
-        owners or machines (either matching), for who may see which."""
+        owners or machines (either matching), for who may see which; ``kind``
+        to one kind of job; ``swarm`` to the swarm hosts of that swarm."""
         q = select(machine_jobs).where(machine_jobs.c.org_id == current_org_id())
+        if kind is not None:
+            q = q.where(machine_jobs.c.kind == kind)
+        if swarm is not None:
+            # the spec is JSON text: a candidate by its text, then by its value
+            q = q.where(machine_jobs.c.kind == "swarm_host",
+                        machine_jobs.c.spec.contains(json.dumps(swarm), autoescape=True))
         if machine_id is not None:
             q = q.where(machine_jobs.c.machine_id == machine_id)
         if owner is not None:
@@ -2210,8 +2218,12 @@ class Store:
             q = q.where(machine_jobs.c.state == state)
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
-                q.order_by(machine_jobs.c.created_ts.desc()).limit(limit))).all()
-        return [self._job(r) for r in rows]
+                q.order_by(machine_jobs.c.created_ts.desc())
+                .limit(limit if swarm is None else max(limit, 500)))).all()
+        jobs = [self._job(r) for r in rows]
+        if swarm is not None:
+            jobs = [j for j in jobs if (j.get("spec") or {}).get("swarm") == swarm][:limit]
+        return jobs
 
     async def claim_machine_job(self, job_id: str, *, machine_id: str, owner: str,
                                 lease_until: str, ts: str, exclusive: bool = False) -> bool:
@@ -2224,9 +2236,10 @@ class Store:
                 machine_jobs.c.cancel_requested == sa_false()]
         if exclusive:
             other = machine_jobs.alias("other_job")
+            # a swarm host runs beside its other jobs (until stopped): not one of them
             cond.append(~select(other.c.job_id).where(
                 other.c.org_id == org, other.c.machine_id == machine_id,
-                other.c.state == "running").exists())
+                other.c.state == "running", other.c.kind != "swarm_host").exists())
         async with self.engine.begin() as conn:
             if exclusive and conn.dialect.name == "postgresql":
                 # two claims for one runner at once: the second waits, then sees

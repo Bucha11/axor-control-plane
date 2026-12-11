@@ -322,6 +322,33 @@ async def test_a_runner_runs_one_job_at_a_time(c: httpx.AsyncClient, who) -> Non
     assert (await _claim(c, runner, second)).status_code == 200
 
 
+async def test_a_swarm_host_runs_beside_a_runners_jobs(c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
+    runner = await _runner(c, who)
+    r = await c.post("/v1/machines/heartbeat", headers={"Authorization": runner["Authorization"]},
+                     json={"machine_id": "m-runner", "host": "ci-box", "repo": "acme/api",
+                           "agents": ["codex"], "jobs": ["tree_run", "swarm_host"],
+                           "swarm_key": "ab" * 32})
+    assert r.status_code == 200, r.text
+    dev = who("dev@acme.io")
+    r = await c.post("/v1/swarms/bot/spec", headers=dev, json={
+        "doc": {"swarm": "bot", "version": 1,
+                "pools": [{"name": "p", "hosts": ["m-runner"], "slots_per_host": 2}]},
+        "pubkey": "cd" * 32, "sig": "00"})
+    assert r.status_code == 201, r.text
+    r = await c.post("/v1/machine-jobs", headers=dev, json={
+        "machine_id": "m-runner", "kind": "swarm_host",
+        "spec": {"swarm": "bot", "federation": "ef" * 32, "operators": ["cd" * 32]}})
+    assert r.status_code == 201, r.text
+    host = r.json()["job_id"]
+    job = await _queue(c, who)
+    assert (await _claim(c, runner, job)).status_code == 200
+    assert (await _claim(c, runner, host)).status_code == 200    # beside the running tree
+    await c.post(f"/v1/machines/m-runner/jobs/{job}/complete",
+                 headers={"Authorization": runner["Authorization"]}, json={"state": "done"})
+    second = await _queue(c, who)
+    assert (await _claim(c, runner, second)).status_code == 200  # the host is not "a job"
+
+
 async def test_revoking_the_teams_keys_takes_the_runner_off(c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
     runner, _, job_key = await _running(c, who)
     r = await c.delete(f"/v1/keys/of/team:{ORG}", headers=who("boss@acme.io", "owner"))
