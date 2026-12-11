@@ -11,7 +11,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Pictures from the laptop show in a session's chat.** A picture pasted into Claude Code on the laptop, and one sent with a message from another device, are asked of the laptop when shown — sealed, a piece at a time — and shown as themselves; a tap opens one whole, a failed one says why and is asked again on a tap. Needs axor-wrap 0.5.30.
 
-## Unreleased
+## 0.7.54 — 2026-12-11
 
 ### Added
 
