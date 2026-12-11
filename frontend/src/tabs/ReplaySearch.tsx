@@ -91,17 +91,15 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
     sessionStorage.setItem(LAST_SEARCH, JSON.stringify(next));
     navigate("explain", next);
   };
-  // the text boxes type freely and search a moment after the last key
+  // the text box types freely and searches a moment after the last key
   const [text, setText] = useState(query.text ?? "");
-  const [tool, setTool] = useState(query.tool ?? "");
   useEffect(() => setText(query.text ?? ""), [query.text]);
-  useEffect(() => setTool(query.tool ?? ""), [query.tool]);
   useEffect(() => {
-    if (text === (query.text ?? "") && tool === (query.tool ?? "")) return;
-    const t = setTimeout(() => set({ text, tool }), 350);
+    if (text === (query.text ?? "")) return;
+    const t = setTimeout(() => set({ text }), 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, tool]);
+  }, [text]);
 
   const q: StepQuery = useMemo(() => ({
     ...window_(when, query.from ?? "", query.to ?? ""),
@@ -156,7 +154,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
   const steps = (found.data?.steps ?? []).filter((x) => !isTry(x.node_id) || query.agent === x.node_id);
   const open = (s: FoundStep) => {
     // what is typed counts even if the search had not caught up with it yet
-    sessionStorage.setItem(LAST_SEARCH, JSON.stringify({ ...query, text, tool }));
+    sessionStorage.setItem(LAST_SEARCH, JSON.stringify({ ...query, text }));
     navigate(`explain/${encodeURIComponent(s.run_id)}`, { seq: s.seq, node: s.node_id });
   };
 
@@ -214,9 +212,17 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
             <option value="">any agent</option>
             {agents.map((a) => <option key={a} value={a}>{nameOf(a)}</option>)}
           </select>
-          <span style={{ ...label, width: "auto", paddingTop: 0, marginLeft: 12 }}>tool</span>
-          <input aria-label="tool" placeholder="bash, slack_post…" value={tool} onChange={(e) => setTool(e.target.value)}
-            maxLength={MAX_TEXT} style={{ ...field, width: 150 }} />
+        </div>
+        <div className="flex gap-2 items-center flex-wrap">
+          <span style={label}>tool</span>
+          {/* the tools the agents called, the most called first: picked, not typed */}
+          <select aria-label="tool" value={query.tool ?? ""} onChange={(e) => set({ tool: e.target.value })}
+            style={{ ...field, width: "min(260px, 100%)", minWidth: 0 }}>
+            <option value="">any tool</option>
+            {[...new Set([...(found.data?.tools ?? []), ...(query.tool ? [query.tool] : [])])].map((t) => (
+              <option key={t} value={t}>{t}</option>
+            ))}
+          </select>
         </div>
         <div className="flex gap-2 items-center flex-wrap">
           <span style={label}>contains</span>
@@ -224,7 +230,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
             onChange={(e) => setText(e.target.value.slice(0, MAX_TEXT))} maxLength={MAX_TEXT}
             style={{ ...field, flex: 1, minWidth: 0 }} />
           {/* full, or one short of it: an emoji is two units and is not split */}
-          {(text.length >= MAX_TEXT - 1 || tool.length >= MAX_TEXT - 1) && (
+          {text.length >= MAX_TEXT - 1 && (
             <span data-testid="search-text-limit" style={{ fontFamily: SANS, fontSize: 12, color: C.amber, flexBasis: "100%", paddingLeft: 100 }}>
               a search box holds at most {MAX_TEXT} characters — a few words find the step
             </span>
