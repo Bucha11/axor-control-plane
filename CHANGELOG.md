@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A swipe right anywhere on a session leaves it**, not only from the screen's very edge (which was too narrow to catch). Not from the message box, nor from a code block scrolled sideways; the swipe's start survives the chat re-rendering mid-gesture.
+
 ## 0.7.50 — 2026-12-11
 
 ### Changed

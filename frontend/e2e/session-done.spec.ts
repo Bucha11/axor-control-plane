@@ -169,7 +169,7 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
   });
 
-  test("opened from the Inbox, back leads to the Inbox; a swipe from the left edge is back too", async ({ page }) => {
+  test("opened from the Inbox, back leads to the Inbox; a swipe right is back too", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);
     await page.goto("/#/inbox");
@@ -188,9 +188,13 @@ test.describe("a session that finished its task", () => {
       await view.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: fromX, clientY: 400 }] });
       await view.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: toX, clientY: 410 }] });
     };
-    await swipe(200, 360);                           // not from the edge: a swipe inside the chat
+    await swipe(200, 240);                           // too short: nothing
     await expect(page.getByTestId("session-title")).toHaveText("web");
-    await swipe(10, 200);
+    // typing in the box: no back
+    await page.getByTestId("session-input").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 60, clientY: 800 }] });
+    await page.getByTestId("session-input").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 300, clientY: 800 }] });
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await swipe(120, 320);                           // from the middle of the chat, not only the edge
     await expect(page).toHaveURL(/#\/inbox$/);
     // opened from Sessions: back (and a swipe) lead to Sessions
     await page.goto(`/#/sessions/${M}/s1`);

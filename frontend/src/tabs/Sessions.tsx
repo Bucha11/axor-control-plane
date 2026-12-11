@@ -104,24 +104,34 @@ function sortSessions(list: RemoteSession[]): RemoteSession[] {
   return [...list].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
 }
 
-/** A swipe right from the screen's left edge: back, as a phone's own apps do
- *  (a PWA on the home screen has no back gesture of its own). */
+/** A swipe right anywhere on the session: back, as a phone's own apps do (a
+ *  PWA on the home screen has no back gesture of its own). Not from a field
+ *  being typed in, nor from a code block scrolled sideways (it scrolls back
+ *  first). Its start is kept outside React: the chat re-renders mid-swipe. */
+let swipeStart: { x: number; y: number } | null = null;
 function edgeSwipe(back: () => void): React.HTMLAttributes<HTMLDivElement> {
-  let start: { x: number; y: number } | null = null;
   return {
     onTouchStart: (e) => {
       const t = e.touches[0];
-      start = e.touches.length === 1 && t.clientX <= EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
+      swipeStart = e.touches.length === 1 && !scrolledOrTyped(e.target as Element, e.currentTarget)
+        ? { x: t.clientX, y: t.clientY } : null;
     },
     onTouchEnd: (e) => {
       const t = e.changedTouches[0];
-      if (start && t && t.clientX - start.x > SWIPE_PX && Math.abs(t.clientY - start.y) < t.clientX - start.x) back();
-      start = null;
+      const dx = t ? t.clientX - (swipeStart?.x ?? 0) : 0;
+      if (swipeStart && t && dx > SWIPE_PX && Math.abs(t.clientY - swipeStart.y) * 2 < dx) back();
+      swipeStart = null;
     },
   };
 }
-const EDGE_PX = 32;
-const SWIPE_PX = 70;
+function scrolledOrTyped(el: Element | null, root: Element): boolean {
+  for (let n = el; n && n !== root; n = n.parentElement) {
+    if (n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement) return true;
+    if (n.scrollLeft > 0) return true;
+  }
+  return false;
+}
+const SWIPE_PX = 80;
 
 function basename(p: string): string {
   const parts = p.replace(/[\\/]+$/, "").split(/[\\/]/);
