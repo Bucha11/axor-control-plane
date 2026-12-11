@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Writing a file that names `git reset --hard` is not "deleted or wiped something".** The check for deleting commands read every argument of a call, the text of a file being written too: a plan with a rollback section was a dangerous incident. A file write or edit is checked by where it writes, not by what it says.
+
 ## 0.7.58 — 2026-12-11
 
 ### Changed
