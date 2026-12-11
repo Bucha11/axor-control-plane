@@ -21,12 +21,14 @@ const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, bar: keys, top, scope, extra = [], extraTitle = "Agents" }: {
+export default function MobileNav({ items, active, badges, quiet = [], bar: keys, top, scope, extra = [], extraTitle = "Agents" }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
   active: string;
   badges: Partial<Record<string, number>>;
+  /** tabs whose number is only to look at, nobody waiting: a quieter badge */
+  quiet?: string[];
   /** which sections the bar shows (the journey's), besides "more" */
   bar: string[];
   /** the coding / production switch, at the top of the sheet */
@@ -83,9 +85,9 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               <span style={{ position: "relative", display: "flex" }}>
                 <Icon size={20} color={on ? C.text : C.mut} />
                 {n > 0 && (
-                  <span data-testid={`bar-badge-${key}`} aria-hidden="true" style={{
+                  <span data-testid={`bar-badge-${key}`} data-quiet={quiet.includes(key) || undefined} aria-hidden="true" style={{
                     position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 12,
-                    padding: "0 4px", background: key === "evidence" ? C.amber : C.red, color: C.bg,
+                    padding: "0 4px", background: quiet.includes(key) ? C.steel : key === "evidence" ? C.amber : C.red, color: C.bg,
                     fontSize: 10.5, fontWeight: 700, lineHeight: "16px", textAlign: "center",
                   }}>{n > 99 ? "99+" : n}</span>
                 )}

@@ -119,6 +119,9 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-to-look")).toBeVisible();
     await expect(page.getByTestId("inbox-waiting")).toHaveCount(0);       // nobody waits on it
     await expect(page.getByTestId("needs-you-count")).toHaveCount(0);
+    // yet the tab says there is something: a quiet number (the plane's incidents count in it too)
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveText(/^[1-9]/);
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveAttribute("data-quiet", "true");
 
     await page.getByTestId("inbox-finished-s1").click();
     await expect(page.getByTestId("session-title")).toHaveText("api");
