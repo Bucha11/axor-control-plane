@@ -9,6 +9,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, FoundStep, StepQuery } from "../api";
 import { navigate } from "../router";
 import { useApp } from "../store";
+import { describeNode, nodeName } from "../nodeNames";
+import { useRemote } from "../remoteStore";
 import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import { localTime } from "../time";
@@ -120,11 +122,22 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
   // a skill's dry run is a try, not the agents' work: it is searched only
   // when it is picked by name
   const isTry = (id: string) => id.startsWith("skill-try.");
-  const agents = useMemo(
-    () => [...new Set((runs.data ?? []).map((r) => r.node_id))]
-      .filter((a) => !isTry(a) || a === query.agent).sort(),
-    [runs.data, query.agent],
-  );
+  // each agent by what it works on and where, the newest first — not its id;
+  // a session's subagents are searched with it, not listed one by one
+  const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
+  const hosts = useRemote((st) => st.hosts);
+  const nodeById = useMemo(() => new Map((nodesQ.data ?? []).map((n) => [n.node_id, n])), [nodesQ.data]);
+  const nameOf = (id: string) => nodeName(id, nodeById.get(id), hosts);
+  const agents = useMemo(() => {
+    const newest = new Map<string, string>();
+    for (const r of runs.data ?? []) {
+      if (String(newest.get(r.node_id) ?? "") < r.created_ts) newest.set(r.node_id, r.created_ts);
+    }
+    return [...newest.keys()]
+      .filter((a) => a === query.agent
+        || (!isTry(a) && !describeNode(a, nodeById.get(a), hosts).parent))
+      .sort((a, b) => String(newest.get(b)).localeCompare(String(newest.get(a))));
+  }, [runs.data, query.agent, nodeById, hosts]);
   const journey = useApp((st) => st.journey);
   const apiToken = useApp((st) => st.apiToken);
   const ws = useQuery({ queryKey: ["workspace", apiToken], queryFn: api.workspace, staleTime: 60_000, retry: false });
@@ -199,7 +212,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
           <select aria-label="agent" value={query.agent ?? ""} onChange={(e) => set({ agent: e.target.value })}
             style={{ ...field, width: "min(260px, 100%)", minWidth: 0 }}>
             <option value="">any agent</option>
-            {agents.map((a) => <option key={a} value={a}>{a}</option>)}
+            {agents.map((a) => <option key={a} value={a}>{nameOf(a)}</option>)}
           </select>
           <span style={{ ...label, width: "auto", paddingTop: 0, marginLeft: 12 }}>tool</span>
           <input aria-label="tool" placeholder="bash, slack_post…" value={tool} onChange={(e) => setTool(e.target.value)}
@@ -271,12 +284,12 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
                         and why; four columns squeezed its text to a letter a line */}
                     {narrow ? (
                       <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                        title={s.node_id}>{stamp(s.ts)} · <span style={{ color: C.text }}>{s.node_id}</span></span>
+                        title={s.node_id}>{stamp(s.ts)} · <span style={{ color: C.text }}>{nameOf(s.node_id)}</span></span>
                     ) : (
                       <>
                         <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{stamp(s.ts)}</span>
                         <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
-                          title={s.node_id}>{s.node_id}</span>
+                          title={s.node_id}>{nameOf(s.node_id)}</span>
                       </>
                     )}
                     <span data-testid="search-row-call" style={{ minWidth: 0 }}>
