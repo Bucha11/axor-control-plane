@@ -206,3 +206,44 @@ button, input, select, textarea { font-family: inherit; }
 }
 .run-controls-row > * { flex: 1 1 0; min-width: 0; }
 .run-controls-row > * > button { width: 100%; }
+
+/* ── how a press feels ─────────────────────────────────────────────────────
+   Every button and tappable card answers the finger at once: it gives a
+   little under it, brightens under a mouse, and settles back smoothly. No
+   grey flash from the phone itself, and no wait for a double-tap zoom. */
+button, [role="button"], a, summary, select, label {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button, [role="button"], summary {
+  transition: transform .14s cubic-bezier(.2,.8,.2,1), filter .16s ease, opacity .16s ease,
+              background-color .16s ease, border-color .16s ease, color .16s ease;
+  -webkit-user-select: none; user-select: none;
+}
+button:not(:disabled):active { transform: scale(.96); filter: brightness(.9); }
+[role="button"]:active { transform: scale(.985); filter: brightness(1.08); }
+@media (hover: hover) {
+  button:not(:disabled):hover, [role="button"]:hover { filter: brightness(1.14); }
+  button:not(:disabled):active { filter: brightness(.9); }
+}
+button:disabled { cursor: default; }
+/* keyboard focus shows; a tap or click does not leave a ring behind */
+:focus-visible { outline: 2px solid #7C9CFF; outline-offset: 2px; border-radius: 8px; }
+:focus:not(:focus-visible) { outline: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+/* ── how a sheet or a dialog comes in: the dim fades, the sheet rises ────── */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fade-in .2s ease both; }
+.sheet-in { animation: sheet-in .3s cubic-bezier(.2,.8,.2,1) both; }
+.ask-overlay { animation: fade-in .18s ease both; }
+.ask-sheet { animation: pop-in .22s cubic-bezier(.2,.8,.2,1) both; }
+@media (max-width: 767px) { .ask-sheet { animation: sheet-in .3s cubic-bezier(.2,.8,.2,1) both; } }
+/* a screen opened on a phone comes in from the right, as an app's next page */
+@keyframes push-in { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.push-in { animation: push-in .26s cubic-bezier(.2,.8,.2,1) both; }

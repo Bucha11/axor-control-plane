@@ -21,7 +21,7 @@ import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSess
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
 import { errorWords, refusalWords } from "../refusal";
-import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
+import { C, EASE_OUT, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { incidentTitle } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
@@ -412,29 +412,46 @@ function WaitingRow({ w }: { w: WaitingSession }) {
 function FinishedRow({ w }: { w: WaitingSession }) {
   const s = w.session;
   const [dx, setDx] = useState(0);
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  // where the finger went down; whether it goes sideways (settled past a few
+  // pixels, so a tap that wobbles is still a tap and a scroll stays a scroll)
+  const start = useRef<{ x: number; y: number; t: number; along: boolean | null } | null>(null);
+  const swiped = useRef(false);
   const seen = () => markOpened(w.machineId, s.id, s.finished);
+  const away = () => { setLeaving(true); window.setTimeout(seen, 200); };
   const open = () => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" });
   return (
     <div data-testid={`inbox-finished-${s.id}`} role="button" tabIndex={0}
-      onClick={() => { if (dx === 0) open(); }}
+      onClick={() => { if (!swiped.current) open(); swiped.current = false; }}
       onKeyDown={(e) => { if (e.key === "Enter") open(); }}
-      onTouchStart={(e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }}
+      onTouchStart={(e) => {
+        start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), along: null };
+        swiped.current = false;
+      }}
       onTouchMove={(e) => {
         const at = start.current;
         if (!at) return;
-        const x = e.touches[0].clientX - at.x;
-        // a swipe left, not a scroll
-        if (Math.abs(x) > Math.abs(e.touches[0].clientY - at.y)) setDx(Math.min(0, x));
+        const x = e.touches[0].clientX - at.x, y = e.touches[0].clientY - at.y;
+        if (at.along === null && Math.hypot(x, y) > 10) at.along = Math.abs(x) > Math.abs(y);
+        if (!at.along) return;
+        swiped.current = true;
+        // left takes it off; right only gives a little, then holds
+        setDx(x < 0 ? x : Math.min(24, x / 4));
       }}
       onTouchEnd={() => {
+        const at = start.current;
         start.current = null;
-        if (dx < -90) seen();
-        else setTimeout(() => setDx(0), 0);
+        if (!at?.along) return;
+        // far enough, or a quick flick left
+        const flick = dx < -40 && Date.now() - at.t < 250;
+        if (dx < -90 || flick) away();
+        else setDx(0);
       }}
       style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text,
-               transform: dx ? `translateX(${dx}px)` : undefined, opacity: dx ? Math.max(0.3, 1 + dx / 200) : 1,
-               transition: dx ? "none" : "transform .15s" }}>
+               transform: leaving ? "translateX(-110%)" : dx ? `translateX(${dx}px)` : undefined,
+               opacity: leaving ? 0 : dx < 0 ? Math.max(0.35, 1 + dx / 260) : 1,
+               transition: start.current?.along
+                 ? "none" : `transform ${leaving ? 200 : 280}ms ${EASE_OUT}, opacity 200ms ${EASE_OUT}` }}>
       <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
         meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
           <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
@@ -442,7 +459,7 @@ function FinishedRow({ w }: { w: WaitingSession }) {
           <span className="inline-flex items-center" style={{ gap: 8 }}>
             <Pill tone="green">✓ done</Pill>
             <button data-testid={`inbox-finished-seen-${s.id}`} aria-label="mark as seen" title="mark as seen"
-              onClick={(e) => { e.stopPropagation(); seen(); }}
+              onClick={(e) => { e.stopPropagation(); away(); }}
               style={{ background: "none", border: "1px solid #343A47", borderRadius: 999, width: 30, height: 30,
                        display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
                        color: C.mut, flexShrink: 0 }}>

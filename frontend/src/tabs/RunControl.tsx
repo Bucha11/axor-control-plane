@@ -6,6 +6,7 @@
 //
 // Every command goes through the node's one door (`api.command`, signed when
 // the deployment signs); nothing here writes desired state any other way.
+import Busy from "../components/Busy";
 import { askConfirm, askPrompt } from "../components/Ask";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -369,6 +370,7 @@ export default function RunControl({ runId }: { runId: string }) {
             <Tooltip content={paused ? "Let the agent continue." : "Hold the agent at its next model or tool boundary — nothing is lost."}>
               <button onClick={() => send({ paused: !paused })} disabled={stopped || command.isPending}
                 style={btnPrimary({ width: "100%", opacity: stopped ? 0.45 : 1 })}>
+                <Busy on={command.isPending && command.variables?.paused !== undefined} size={14} />
                 {paused ? "Resume" : "Pause"}
               </button>
             </Tooltip>
@@ -377,6 +379,7 @@ export default function RunControl({ runId }: { runId: string }) {
                 onClick={async () => { if (await askConfirm(`Stop ${nodeId}?\n\nIts running process cannot be resumed — every tool call is refused (the proxy answers 503; a wrapped agent's call raises AdmissionHeld). To bring it back, start it again on its agent card and restart the agent's process.`)) send({ stopped: true }); }}
                 disabled={stopped || command.isPending}
                 style={btnSecondary({ width: "100%", color: stopped ? C.dim : C.text })}>
+                <Busy on={command.isPending && command.variables?.stopped !== undefined} size={14} />
                 Stop
               </button>
             </Tooltip>

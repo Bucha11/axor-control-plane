@@ -47,7 +47,7 @@ import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
-import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { C, EASE_OUT, MONO, btn, btnPrimary, SANS } from "../theme";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
@@ -105,22 +105,48 @@ function sortSessions(list: RemoteSession[]): RemoteSession[] {
 }
 
 /** A swipe right anywhere on the session: back, as a phone's own apps do (a
- *  PWA on the home screen has no back gesture of its own). Not from a field
- *  being typed in, nor from a code block scrolled sideways (it scrolls back
- *  first). Its start is kept outside React: the chat re-renders mid-swipe. */
-let swipeStart: { x: number; y: number } | null = null;
+ *  PWA on the home screen has no back gesture of its own). The page follows
+ *  the finger and slides away, or springs back when the swipe falls short.
+ *  Not from a field being typed in, nor from a code block scrolled sideways
+ *  (it scrolls back first). Its start is kept outside React: the chat
+ *  re-renders mid-swipe. */
+let swipeStart: { x: number; y: number; dx: number; along: boolean | null } | null = null;
 function edgeSwipe(back: () => void): React.HTMLAttributes<HTMLDivElement> {
+  const settle = (el: HTMLElement, to: string, ms: number) => {
+    el.style.transition = `transform ${ms}ms ${EASE_OUT}, opacity ${ms}ms ${EASE_OUT}`;
+    el.style.transform = to;
+    el.style.opacity = to === "" ? "" : "0.6";
+  };
   return {
     onTouchStart: (e) => {
       const t = e.touches[0];
       swipeStart = e.touches.length === 1 && !scrolledOrTyped(e.target as Element, e.currentTarget)
-        ? { x: t.clientX, y: t.clientY } : null;
+        ? { x: t.clientX, y: t.clientY, dx: 0, along: null } : null;
+    },
+    onTouchMove: (e) => {
+      const at = swipeStart, t = e.touches[0];
+      if (!at || !t) return;
+      const dx = t.clientX - at.x, dy = t.clientY - at.y;
+      // which way it goes is settled once, past a few pixels: a scroll stays a scroll
+      if (at.along === null && Math.hypot(dx, dy) > SLOP_PX) at.along = Math.abs(dx) > Math.abs(dy) * 1.5;
+      if (!at.along) return;
+      at.dx = Math.max(0, dx);
+      const el = e.currentTarget;
+      el.style.transition = "none";
+      el.style.transform = `translateX(${at.dx}px)`;
     },
     onTouchEnd: (e) => {
-      const t = e.changedTouches[0];
-      const dx = t ? t.clientX - (swipeStart?.x ?? 0) : 0;
-      if (swipeStart && t && dx > SWIPE_PX && Math.abs(t.clientY - swipeStart.y) * 2 < dx) back();
+      const at = swipeStart, t = e.changedTouches[0], el = e.currentTarget;
       swipeStart = null;
+      if (!at) return;
+      const dx = t ? t.clientX - at.x : at.dx;
+      const dy = t ? Math.abs(t.clientY - at.y) : 0;
+      if (dx > SWIPE_PX && dy * 2 < dx && at.along !== false) {
+        settle(el, "translateX(100%)", 180);
+        window.setTimeout(() => { back(); settle(el, "", 0); }, 170);
+      } else if (at.dx) {
+        settle(el, "", 260);
+      }
     },
   };
 }
@@ -132,6 +158,8 @@ function scrolledOrTyped(el: Element | null, root: Element): boolean {
   return false;
 }
 const SWIPE_PX = 80;
+const SLOP_PX = 10;
+
 
 function basename(p: string): string {
   const parts = p.replace(/[\\/]+$/, "").split(/[\\/]/);
@@ -888,7 +916,7 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
         right ? (
           // a phone: the open session takes the whole screen, like an app —
           // under the site's header the composer fell below the fold
-          <div data-testid="sessions-fullscreen" style={{ position: "fixed", inset: 0, zIndex: 50,
+          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", inset: 0, zIndex: 50,
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
             {!backInHeader && (
@@ -918,7 +946,7 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
         </div>
       )}
       {toasts.length > 0 && (
-        <div role="alert" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)",
+        <div role="alert" className="fade-in" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)",
           // on a phone's list the bottom tab bar is there: above it
           bottom: narrow && !right ? "calc(74px + env(safe-area-inset-bottom))" : 16,
           zIndex: 60, display: "flex", flexDirection: "column", gap: 6, width: "min(520px, calc(100vw - 24px))" }}>
