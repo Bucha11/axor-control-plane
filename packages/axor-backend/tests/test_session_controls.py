@@ -64,6 +64,20 @@ async def test_a_held_call_is_not_a_refusal(client: httpx.AsyncClient) -> None:
     assert [i["what"] for i in refused] == ["Bash"]
 
 
+async def test_a_pasted_title_reads_as_its_words(client: httpx.AsyncClient) -> None:
+    """Claude Code wraps a paste in ``<pasted_content id=…>``: the session's
+    title showed the tag."""
+    node = "claude-code-pasted-1"
+    pasted = '<pasted_content id="49fe"> Hi! look at this: og:image preview'
+    await client.post(f"/v1/plane/{node}/title", json={"title": pasted})
+    await client.post(f"/v1/plane/{node}/profile", json={"kind": "coding", "agent": "claude-code",
+                                                          "developer": "dev-ada"})
+    await _heartbeat(client, node)
+    nodes = (await client.get("/v1/plane/nodes")).json()
+    prof = next(n for n in nodes if n["node_id"] == node)["profile"]
+    assert prof["title"] == "Hi! look at this: og:image preview"
+
+
 async def test_a_title_before_the_profile_is_kept(client: httpx.AsyncClient) -> None:
     node = "codex-race-1"
     r = await client.post(f"/v1/plane/{node}/title", json={"title": "write integration tests"})

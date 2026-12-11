@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 import random
+import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
@@ -867,6 +868,15 @@ api_keys = Table(
 # it breaks up lasts as long as a single UPDATE.
 _BACKOFF_CEILING_SECONDS = 0.01
 
+
+
+_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
+
+
+def untagged(title: str) -> str:
+    """A session's title as it reads: markup a client wraps around a paste
+    (``<pasted_content id=…>…</pasted_content>``) left out, its text kept."""
+    return " ".join(_TAG.sub(" ", title).split())
 
 class IngestResult(NamedTuple):
     """What one telemetry batch did.
@@ -3371,7 +3381,7 @@ class Store:
         return {r.node_id: {"kind": r.kind, "agent": r.agent,
                             "developer": bound.get(r.developer, r.developer),
                             **({"developer_id": r.developer} if r.developer in bound else {}),
-                            "repo": r.repo, "repo_label": r.repo_label, "title": r.title,
+                            "repo": r.repo, "repo_label": r.repo_label, "title": untagged(r.title),
                             **({"parent": r.parent} if r.parent else {}),
                             **({"test_bench": True} if r.test_bench else {}),
                             **({"backend": r.backend} if r.backend else {}),
