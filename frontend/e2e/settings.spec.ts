@@ -158,7 +158,7 @@ test.describe("settings", () => {
       body: JSON.stringify({
         plan: { tier: "community", licensed: false, organization: null, expires_at: null, base: "$0.00",
                 base_cents: 0, per_node_cents: 0, seat: "$0.00", seat_cents: 0, included_nodes: 1,
-                included_developers: 1, priced: true },
+                included_developers: 3, priced: true },
         current: null, history: [], forecast: null,
         if_paid: [{
           tier: "team", month: "2026-11", workspace_tier: "team", base: "$299.00", base_cents: 29900,
@@ -219,7 +219,7 @@ test.describe("settings", () => {
     await expect(page.getByLabel(/its own run contradicts/)).toBeVisible();
     await expect(page.getByLabel(/restricted further/)).toHaveCount(0);
     await tabs.getByRole("tab", { name: "connect agents" }).click();
-    await expect(page.getByTestId("keys-open")).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+    await expect(page.getByTestId("keys-open")).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   });
 
   test("a member makes a key for their own machine — not only the owner", async ({ page }) => {
@@ -240,9 +240,9 @@ test.describe("settings", () => {
     const mine = page.getByTestId("my-keys");
     await expect(mine).toContainText("A key for your machine");
     await page.getByTestId("my-key-create").click();
-    // the one setup block: install and connect, nothing per repository after it
-    await expect(page.getByTestId("my-key-connect")).toHaveText(/^uv tool install 'axor-wrap\[plane\]'\saxor-wrap connect http\S+ --key ak_dev2secret/);
-    await expect(page.getByTestId("my-key-connect")).toContainText("--key ak_dev2secret");
+    // the one setup line: install and connect, nothing per repository after it
+    await expect(page.getByTestId("my-key-connect")).toHaveText(/^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http\S+ ak_dev2secret$/);
+    await expect(page.getByTestId("my-key-steps")).toContainText("--key ak_dev2secret");
     await expect(mine).toContainText("k_dev2");
   });
 

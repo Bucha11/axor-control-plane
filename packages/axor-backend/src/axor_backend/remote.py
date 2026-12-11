@@ -8,8 +8,9 @@ of the first and posts the second. The plane only carries it.
 Phase 1.0 of docs/mobile-app-v0.2.md, and honest about what that means:
 
 * **In memory, per process.** Nothing here is written to disk: a restart drops
-  the cache, the laptop resends its snapshot within a second, the phone sees
-  ``reset`` and refetches. One backend process is the deployment shape this
+  the cache; ``boot`` (new each process, in every answer to the laptop) tells
+  it so and it resends its whole picture, the phone sees ``reset`` and
+  refetches. One backend process is the deployment shape this
   prototype assumes.
 * **No end-to-end encryption yet** (phase 1.2): the plane can read what passes.
   So the cache is bounded and short-lived, and an owner sees only their own
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import secrets
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -82,6 +84,7 @@ class RemoteHub:
     def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401 - a callable
         self._spaces: dict[Owner, _Space] = {}
         self._clock = clock
+        self.boot = secrets.token_hex(8)     # this process: a laptop seeing it change resends
         self._swept = 0.0
         # set when a space is made, for a phone waiting on an owner with none yet
         self._born = asyncio.Event()
@@ -216,7 +219,7 @@ class RemoteHub:
         # dropped as stale — and back to it when the laptop's cursor is AHEAD
         # (the plane restarted and counts from zero again), so it resyncs
         # instead of skipping what comes next.
-        return {"commands": commands,
+        return {"commands": commands, "boot": self.boot,
                 "next": commands[-1]["seq"] if commands else m.inbox_seq}
 
     def _pending(self, m: _Machine, after: int) -> list[dict[str, Any]]:
@@ -399,6 +402,42 @@ class Pairings:
         p["status"] = status
         self._bump(f"p:{pid}")
         return True
+
+
+class PairCodes:
+    """Codes to type, for a phone without a camera (docs/remote-sessions-e2e-v0.1.md
+    §3.2): a lookup id and a box only the code opens, for PAIRING_TTL seconds.
+    The code itself never comes here."""
+
+    MAX_PER_OWNER = 5
+
+    def __init__(self, clock: Any = time.time) -> None:  # noqa: ANN401
+        self._items: dict[str, dict[str, Any]] = {}
+        self._clock = clock
+
+    def _expire(self) -> None:
+        now = self._clock()
+        for k in [k for k, c in self._items.items() if now - c["at"] > PAIRING_TTL]:
+            del self._items[k]
+
+    def put(self, who: Owner, machine_id: str, lookup: str, box: str) -> None:
+        self._expire()
+        if lookup in self._items and self._items[lookup]["who"] != who:
+            raise ValueError("that code is taken — make a new one")
+        mine = sorted((c["at"], k) for k, c in self._items.items() if c["who"] == who)
+        # the oldest goes: a page that made a new code no longer shows it
+        for _, k in mine[: max(0, len(mine) - self.MAX_PER_OWNER + 1)]:
+            del self._items[k]
+        self._items[lookup] = {"who": who, "machine_id": machine_id, "box": box,
+                               "at": self._clock()}
+
+    def get(self, who: Owner, lookup: str) -> dict[str, Any] | None:
+        self._expire()
+        c = self._items.get(lookup)
+        if c is None or c["who"] != who:
+            return None
+        return {"machine_id": c["machine_id"], "box": c["box"],
+                "expires_in": max(0, int(PAIRING_TTL - (self._clock() - c["at"])))}
 
 
 async def _until(ev: asyncio.Event, wait: float) -> None:

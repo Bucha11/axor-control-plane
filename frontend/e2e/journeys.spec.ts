@@ -11,17 +11,19 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("journey-chooser")).toBeVisible();
     await page.getByTestId("way-coding").click();
     await expect(page).toHaveURL(/#\/connect\?for=coding/);
-    // one setup block: install and connect — no per-repository step, no worker, no host
+    // one setup line: install and connect — no per-repository step, no worker, no host
     const setup = page.getByTestId("cmd-connect");
-    await expect(setup).toContainText(/^uv tool install 'axor-wrap\[plane\]'\saxor-wrap connect http/);
+    // Playwright's Desktop Chrome says Windows: the PowerShell line (the others: "on a Mac" below)
+    await expect(setup).toContainText(/^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http/);
     const onboarding = page.getByTestId("coding-onboarding");
-    await expect(onboarding.locator("pre")).toHaveCount(1);
+    // (the same two steps, folded under it, are not another block)
+    await expect(onboarding.locator("pre:not(details pre)")).toHaveCount(1);
     for (const old of ["agents install", "axor-wrap worker", "axor-wrap host", "cmd-install", "cmd-repo"]) {
       await expect(onboarding).not.toContainText(old);
     }
     await expect(page.getByTestId("coding-after")).toContainText("that is the last command");
     // free tier, said before anything is installed
-    await expect(page.getByTestId("coding-free")).toContainText("free for 1 developer");
+    await expect(page.getByTestId("coding-free")).toContainText("free for up to 3 developers");
     // one agent by default — the free plan; adding the second says it is the paid one
     await expect(page.getByTestId("coding-both-note")).toHaveCount(0);
     await page.getByTestId("pick-codex").click();
@@ -36,7 +38,7 @@ test.describe("three ways in", () => {
     await expect(page.getByText("What tools does your agent use?")).toHaveCount(0);
   });
 
-  test("a plane with operator keys puts them into the connect command", async ({ page }) => {
+  test("a plane with operator keys: one key in the command, the fingerprint to compare", async ({ page }) => {
     await setConnection(page, { mode: "none" });
     const hex = "ab".repeat(32);
     await page.route("**/v1/coding/operator-keys", (route) => route.fulfill({
@@ -45,16 +47,23 @@ test.describe("three ways in", () => {
     }));
     await goHash(page, "connect");
     await page.getByTestId("way-coding").click();
-    await expect(page.getByTestId("cmd-connect")).toContainText(`--operator-key op_ui=${hex}`);
-    await expect(page.getByTestId("connect-signed")).toContainText("1a2b 3c4d 5e6f 7a8b");
+    // axor-wrap connect reads the operators' keys from the plane: none in the command
+    await expect(page.getByTestId("connect-signed")).toContainText("1a2b 3c4d 5e6f 7a8b — the command prints it too");
+    await expect(page.getByTestId("cmd-connect")).not.toContainText("--operator-key");
+    await expect(page.getByTestId("cmd-connect")).not.toContainText(hex);
+    await expect(page.getByTestId("connect-steps")).not.toContainText("--operator-key");
   });
 
-  test("with auth on, a signed-out visitor is asked to sign in before the key", async ({ page }) => {
+  test("with auth on, a visitor with no account is asked to sign in before the key", async ({ page }) => {
     await setConnection(page, { mode: "none" });
+    // a guest: with no session at all the whole app is the sign-in screen
     await page.route("**/v1/auth/status", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+      body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
     }));
+    await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+      token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+      expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "connect?for=coding");
     await expect(page.getByTestId("coding-signin")).toContainText("needs an account");
     await expect(page.getByTestId("mint-coding-key")).toHaveCount(0);
@@ -75,7 +84,7 @@ test.describe("three ways in", () => {
     });
     await goHash(page, "connect?for=coding");
     await page.getByTestId("mint-coding-key").dblclick();
-    await expect(page.getByTestId("cmd-connect")).toContainText("--key ak_secret1");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(/ http\S+ ak_secret1$/);
     expect(posts).toBe(1);
   });
 
@@ -223,20 +232,28 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   await goHash(page, "home");
   await page.getByTestId("home-example-coding").click();
   await expect(page).toHaveURL(/#\/govern\/run\/ex_coding_claude$/);
+  // a coding menu has no Agents: everything shown, it is there with its counters
+  await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();
   await goHash(page, "govern");
   const row = page.getByTestId("tree-row-tree-example-coding");
   await expect(row).toContainText("Add rate limiting to the auth module");
   // its agents are in its row, never loose beside it
-  await expect(page.locator('[data-tour="spawn"] > [data-testid="agent-row-codex-example-r0"]')).toHaveCount(0);
+  await expect(page.locator('[data-tour="spawn"] > .rows-card > [data-testid="agent-row-codex-example-r0"]')).toHaveCount(0);
   // the two loose sessions are not part of the tree
   await expect(page.getByTestId("agent-row-codex-example-77b0e4d2")).toBeVisible();
   // the counters count rows: the tree is one, not one per agent in it
   // ...and an example's rows are said apart from the live agents (QA-344)
+  await page.getByTestId("totals-details").click();
   await expect(page.getByTestId("fleet-count")).toContainText(/\d+ examples?, not counted/);
   await expect.poll(async () => {
-    const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/ }).innerText();
-    const rows = await page.locator('[data-tour="spawn"] > [data-testid^="agent-row-"], [data-tour="spawn"] > [data-testid^="tree-row-"], [data-tour="spawn"] > [data-testid^="developer-row-"]').count();
-    return Number(chip.replace(/\D+/g, "")) - rows;
+    const chip = await page.getByTestId("status-chips").getByRole("button", { name: /^all/i }).innerText();
+    const rows = await page.locator('[data-tour="spawn"] > .rows-card > [data-testid^="agent-row-"], [data-tour="spawn"] > .rows-card > [data-testid^="tree-row-"], [data-tour="spawn"] > [data-testid^="developer-row-"]').count();
+    // sessions other specs left are grouped by machine: their rows, and the
+    // ones folded under Older, count too
+    const grouped = await page.locator('[data-tour="spawn"] [data-testid^="machine-group-"] [data-testid^="agent-row-"]').count();
+    const older = (await page.locator('[data-tour="spawn"] [data-testid^="older-toggle-"]').allInnerTexts())
+      .reduce((k, t) => k + Number(t.match(/\((\d+)\)/)?.[1] ?? 0), 0);
+    return Number(chip.replace(/\D+/g, "")) - rows - grouped - older;
   }).toBe(0);
   // a tree at work is open; a finished one opens on a click
   if (await row.getByText("▸ show agents").isVisible()) await row.getByText("▸ show agents").click();
@@ -255,17 +272,17 @@ test("past the free plan a session is kept but locked, and says what unlocks it"
       { data: { kind: "coding", agent: "claude-code", developer: dev } });
     expect(r.status()).toBe(200);
   }
-  // whoever reported first in this workspace keeps the free seat: the second is locked
-  // (the backend's rule, and its 402 to a command, are test_free_plan.py's)
+  // the first three to report keep the free seats: past them a developer is locked
+  // (stubbed here — the backend's rule, and its 402 to a command, are test_free_plan.py's)
   await asFree(page, { locked: { [second]: ["developer"] } });
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   // a team's list is by person: the locked developer says so on their own row
   const person = page.getByTestId(`developer-row-dev-lock-b-${tag}`);
-  await expect(person.getByTestId("plan-lock").first()).toContainText("second developer");
-  await person.getByText("▸ show sessions").click();
+  await expect(person.getByTestId("plan-lock").first()).toContainText("fourth developer");
+  await page.getByTestId(`developer-toggle-dev-lock-b-${tag}`).click();
   const row = page.getByTestId(`agent-row-${second}`);
-  await expect(row.getByTestId("plan-lock")).toContainText("second developer");
+  await expect(row.getByTestId("plan-lock")).toContainText("fourth developer");
   await row.click();
   await expect(page.getByTestId("plan-lock-card")).toContainText("still protected");
   await page.getByTestId("plan-lock-pricing").click();
@@ -286,13 +303,13 @@ test("the paid-plan notice folds, and a locked session stays out of the activity
   await goHash(page, "govern");
   // the activity feed carries the open session's heartbeat run, never the locked one's
   await expect(page.getByTestId("fleet-activity")).not.toContainText(second);
-  await page.getByTestId(`developer-row-dev-fold-b-${tag}`).getByText("▸ show sessions").click();
+  await page.getByTestId(`developer-toggle-dev-fold-b-${tag}`).click();
   await page.getByTestId(`agent-row-${second}`).click();
   const card = page.getByTestId("plan-lock-card");
   await expect(card).toContainText("still protected");
   await page.getByTestId("plan-lock-fold").click();
   await expect(card).not.toContainText("still protected");
-  await expect(card).toContainText("paid plan · second developer");
+  await expect(card).toContainText("paid plan · fourth developer");
   // remembered (the e2e helper rewrites storage on every load, so read it there)
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app")!).state.planNoticesFolded))
     .toBe(true);
@@ -319,7 +336,9 @@ test("Agents with only the coding example tells its story, in coding words", asy
   await expect(page.getByText(/needs them wrapped in code/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "connection: example data" })).toBeVisible();
   await page.getByTestId("story-codex").click();
-  await expect(page.getByTestId("agent-panel")).toContainText(/codex-example-/);
+  // the session in words: its id is only under details
+  await expect(page.getByTestId("agent-panel")).toContainText("Codex session");
+  await expect(page.getByTestId("agent-panel")).not.toContainText(/codex-example-/);
   await story.getByTestId("story-connect").click();
   await expect(page).toHaveURL(/#\/connect\?for=coding/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
@@ -436,4 +455,52 @@ test("free plan: a second governed node is shown, protected, and not operated", 
   await page.getByTestId("plan-lock-pricing").click();
   await expect(page).toHaveURL(/#\/pricing\?for=production/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+// the setup line says where it goes: the system is picked from the browser
+const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const WIN_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+async function connectWithKey(page: import("@playwright/test").Page) {
+  await setConnection(page, { mode: "none", apiToken: "ax_e2e_member" });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: { auth_enabled: true, authenticated: true, scopes: ["read", "ingest"] } }));
+  await page.route("**/v1/keys/mine", (r) => r.request().method() === "POST"
+    ? r.fulfill({ status: 201, json: { key_id: "k_1", secret: "ak_mac1", scopes: ["ingest"], node_id: null } })
+    : r.fulfill({ json: [] }));
+  await goHash(page, "connect?for=coding");
+  await page.getByTestId("mint-coding-key").click();
+}
+
+test.describe("on a Mac", () => {
+  test.use({ userAgent: MAC_UA });
+  test("Terminal, and one line with the key; the two steps folded under it", async ({ page }) => {
+    await connectWithKey(page);
+    await expect(page.getByTestId("connect-where-text")).toHaveText(
+      "Open Terminal (⌘ Space, type Terminal, Return), paste, press Return.");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(
+      /^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http\S+ ak_mac1$/);
+    const steps = page.getByTestId("connect-steps");
+    await steps.locator("summary").click();
+    await expect(steps.getByTestId("connect-steps-cmd")).toHaveText(
+      /^uv tool install 'axor-wrap\[plane\]'\naxor-wrap connect http\S+ --key ak_mac1$/);
+    // switchable: someone setting up another computer
+    await page.getByTestId("connect-where-linux").click();
+    await expect(page.getByTestId("connect-where-text")).toHaveText("Open a terminal, paste, press Return.");
+  });
+});
+
+test.describe("on Windows", () => {
+  test.use({ userAgent: WIN_UA });
+  test("PowerShell, and its own line", async ({ page }) => {
+    await connectWithKey(page);
+    await expect(page.getByTestId("connect-where-text")).toContainText(
+      "Open PowerShell (Windows key, type PowerShell, Enter), paste, press Enter.");
+    await expect(page.getByTestId("connect-where-text")).toContainText(
+      "Agents you run in WSL? Use the Linux line inside Ubuntu.");
+    await expect(page.getByTestId("cmd-connect")).toHaveText(
+      /^& \(\[scriptblock\]::Create\(\(irm https:\/\/useaxor\.net\/install\.ps1\)\)\) http\S+ ak_mac1$/);
+    // the Linux line, for the agents in Ubuntu
+    await page.getByTestId("connect-where-linux").click();
+    await expect(page.getByTestId("cmd-connect")).toHaveText(/^curl -LsSf https:\/\/useaxor\.net\/install\.sh \| sh -s -- http\S+ ak_mac1$/);
+  });
 });

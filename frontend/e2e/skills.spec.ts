@@ -2,7 +2,7 @@
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerAsk, asFree, goHash, setConnection } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection, openSideMore, openIncidentFilters } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -34,11 +34,13 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: agents, replay, skills, its own policy — everything else one click away", async ({ page }) => {
+  test("the coding menu: replay, skills, its own policy, no Agents — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
     const side = page.getByTestId("sidebar");
+    await openSideMore(page);
+    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
@@ -56,6 +58,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await journey(page, "production");
     await goHash(page, "govern");
     const side = page.getByTestId("sidebar");
+    await openSideMore(page);
     await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
   });
@@ -589,7 +592,8 @@ test.describe("the team's policy for coding agents", () => {
     await view.getByTestId("rule-destructive-allowed").click();
     await view.getByTestId("policy-mode-observe").check();
     await view.getByTestId("policy-save").click();
-    await expect(view).toContainText("saved — every sidecar picks it up");
+    // no operator key in this browser: saved, and said not signed
+    await expect(view.getByTestId("policy-saved")).toContainText("saved, not signed");
     const policy = await (await request.get("http://127.0.0.1:8400/v1/coding/policy")).json();
     expect(policy.rules.allow).toContain("destructive");
     expect(policy.rules.mode).toBe("observe");
@@ -642,6 +646,7 @@ test.describe("the team's policy for coding agents", () => {
     await setConnection(page, { mode: "adapter" });
     await journey(page, "coding");
     await goHash(page, "evidence");
+    await openIncidentFilters(page);
     await page.getByRole("button", { name: /^refused — stopped/ }).click();
     await page.getByTestId("incident-filters").getByLabel("agent").selectOption(node);
     await expect(page.getByTestId("refusal-summary")).toContainText("rule secrets · 1 · 1 developer");
@@ -724,6 +729,7 @@ test.describe("session controls for coding agents", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, `govern/${claude}`);
+    await page.getByTestId("say-open").click();
     const say = page.getByTestId("say-to-agent");
     await say.getByLabel("say to the agent").fill("use the existing token table, not a new one");
     await say.getByTestId("say-send").click();
@@ -755,6 +761,8 @@ test.describe("session controls for coding agents", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, `govern/${claude}`);
+    await expect(page.getByTestId("panel-messages")).toContainText("messages from other agents");
+    await page.getByTestId("panel-messages").click();
     const box = page.getByTestId("agent-messages");
     await expect(box.getByTestId("agent-message").last()).toContainText("I moved the rate limiter");
     await expect(box.getByTestId("agent-message-taint").last()).toContainText("carries web");

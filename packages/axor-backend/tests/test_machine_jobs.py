@@ -256,7 +256,7 @@ async def test_a_worker_that_never_said_it_runs_trees_is_not_handed_one(
     me, key = await _developer(client, priv, "ada")
     await _machine(client, key)                       # no "jobs": an older worker
     r = await _queue_tree(client, me)
-    assert r.status_code == 409 and "update" in r.json()["detail"]
+    assert r.status_code == 409 and r.json()["detail"] == "that machine can't run trees"
 
     await _tree_machine(client, key)
     tree = (await _queue_tree(client, me)).json()
@@ -317,6 +317,69 @@ async def test_a_tree_the_worker_cannot_run_is_refused(
     await _tree_machine(client, key)
     r = await _queue_tree(client, me, spec=spec)
     assert r.status_code == 400 and why in r.json()["detail"], r.text
+
+
+BEST_OF_3 = {"task": "t", "nodes": {
+    "attempt": {"agent": "claude-code", "count": 3, "access": "write"},
+    "keep": {"agent": "claude-code"}}}
+
+
+async def test_a_tree_takes_a_check_its_attempts_must_pass(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": "  pnpm test -- --run "})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"]["check"] == "pnpm test -- --run"
+    # none, or only spaces: no check at all
+    for none in ("", "   "):
+        r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": none})
+        assert r.status_code == 201 and "check" not in r.json()["spec"], r.text
+
+
+@pytest.mark.parametrize("check", ["pnpm test\nrm -rf ~", "pnpm test\r", "a\tb", "x" * 501,
+                                   7, ["pnpm", "test"]])
+async def test_a_check_that_is_not_one_short_line_is_refused(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        check: object) -> None:
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    r = await _queue_tree(client, me, spec={**BEST_OF_3, "check": check})
+    assert r.status_code == 400 and "check is one command line" in r.json()["detail"], r.text
+
+
+TREE_RESULT = {
+    "branch": "axor/tree-abc12345", "base": "a" * 40, "head": "b" * 40,
+    "stat": [{"path": "src/auth.ts", "added": 12, "removed": 3}],
+    "diff": "diff --git a/src/auth.ts b/src/auth.ts\n+limit()\n",
+    "attempts": [{"node": "attempt", "run": n, "branch": f"axor/tree-abc12345-attempt-{n}",
+                  "stat_total": {"files": 1, "added": 12, "removed": 3},
+                  "check": {"ok": n != 2, "tail": "1 failed" if n == 2 else "ok"},
+                  "chosen": n == 1} for n in (1, 2, 3)],
+    "notes": ["keep kept attempt 1: axor/tree-abc12345-attempt-1 merged"]}
+
+
+async def test_a_finished_tree_keeps_its_changes_for_the_page(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _tree_machine(client, key)
+    job = (await _queue_tree(client, me, spec={**BEST_OF_3, "check": "pnpm test"})).json()
+    base = f"/v1/machines/m-laptop/jobs/{job['job_id']}"
+    assert (await client.post(f"{base}/claim", headers=key)).status_code == 200
+    await client.post(f"{base}/progress", headers=key, json={"progress": {
+        "done": 2, "total": 4, "tree_run": "tree-abc12345"}})
+    done = await client.post(f"{base}/complete", headers=key,
+                             json={"state": "done", "error": "", "result": TREE_RESULT})
+    assert done.status_code == 200, done.text
+
+    seen = (await client.get(f"/v1/machine-jobs/{job['job_id']}", headers=me)).json()
+    assert seen["state"] == "done" and seen["spec"]["check"] == "pnpm test"
+    assert seen["progress"]["tree_run"] == "tree-abc12345"
+    assert seen["progress"]["result"] == TREE_RESULT
+    # the list, polled while jobs run, leaves the diff to the job's own page
+    (listed,) = (await client.get("/v1/machine-jobs", headers=me)).json()["jobs"]
+    assert "diff" not in listed["progress"]["result"]
+    assert listed["progress"]["result"]["attempts"] == TREE_RESULT["attempts"]
 
 
 async def test_an_unknown_kind_is_refused(
@@ -392,7 +455,7 @@ async def test_a_worker_that_never_said_it_runs_health_checks_is_not_handed_one(
         else:
             await _tree_machine(client, key, jobs=jobs)
         r = await _queue_health(client, me)
-        assert r.status_code == 409 and "update" in r.json()["detail"]
+        assert r.status_code == 409 and r.json()["detail"] == "that machine can't run health checks"
 
     await _tree_machine(client, key, jobs=["setup_health"])
     health = (await _queue_health(client, me)).json()
@@ -432,9 +495,10 @@ SKILL_KINDS = ["skill_check", "skill_try", "skill_share"]
 
 
 async def _daemon(client: httpx.AsyncClient, key: dict, repos: object = REPOS,  # noqa: F811
-                  jobs: list | None = None) -> None:
+                  jobs: list | None = None, default: str = "") -> None:
     r = await client.post("/v1/machines/heartbeat", headers=key, json={
         "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code", "codex"],
+        "repo": default,
         "jobs": ["skill_eval", "tree_run", "setup_health", *SKILL_KINDS] if jobs is None else jobs,
         "repos": repos})
     assert r.status_code == 200, r.text
@@ -548,7 +612,10 @@ async def test_a_machine_that_never_said_it_runs_a_skill_job_is_not_handed_one(
     await _daemon(client, key, jobs=["skill_eval", "tree_run", "setup_health"])
     r = await _queue_kind(client, me, kind, {"repo": API, "skill": "changelog"})
     assert r.status_code == 409, r.text
-    assert "update it: uv tool install --upgrade 'axor-wrap[plane]'" in r.json()["detail"]
+    # said plainly: no command for the person to type
+    detail = r.json()["detail"]
+    assert detail.startswith("that machine can't run skill ") and "uv tool" not in detail
+    assert "axor-wrap" not in detail
     # queued while it said so, then it no longer does: not offered
     await _daemon(client, key)
     job = (await _queue_kind(client, me, kind, {"repo": API, "skill": "changelog"})).json()
@@ -580,7 +647,7 @@ async def test_a_tree_or_skill_eval_runs_in_the_repository_picked(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
         kind: str, spec: dict, repo: str) -> None:
     me, key = await _developer(client, priv, "ada")
-    await _daemon(client, key)
+    await _daemon(client, key, default="acme/api")
     r = await _queue_kind(client, me, kind, {**spec, "repo": repo})
     assert r.status_code == 201, r.text
     assert r.json()["spec"]["repo"] == repo
@@ -604,3 +671,32 @@ async def test_a_tree_or_skill_eval_off_the_reported_repositories_is_refused(
     await _daemon(client, key)
     r = await _queue_kind(client, me, kind, {**spec, "repo": repo})
     assert r.status_code == 400 and "repo must be one of" in r.json()["detail"], r.text
+
+
+async def test_a_machine_says_its_system_and_whether_it_offers_sessions(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """axor-wrap on native Windows runs the jobs, not remote sessions: the
+    console reads it here. An older axor-wrap never says: null, sessions."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["platform"] is None and machine["capabilities"] is None
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code"],
+        "platform": "Windows", "capabilities": []})
+    assert r.status_code == 200, r.text
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["platform"] == "windows" and machine["capabilities"] == []
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code"],
+        "platform": "<b>linux</b>", "capabilities": ["remote_sessions", "root_shell", 7]})
+    assert r.status_code == 200, r.text
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["platform"] is None and machine["capabilities"] == ["remote_sessions"]
+    # a tree's attempts each in a worktree: what New tree run says of the laptop
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code"],
+        "platform": "linux", "capabilities": ["tree_worktrees", "remote_sessions"]})
+    assert r.status_code == 200, r.text
+    (machine,) = (await client.get("/v1/machines", headers=me)).json()["machines"]
+    assert machine["capabilities"] == ["remote_sessions", "tree_worktrees"]

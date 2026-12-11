@@ -10,13 +10,16 @@ import { api, ApiError, ScrubberPayload, ScrubberStep } from "../api";
 import { navigate } from "../router";
 import { useApp } from "../store";
 import { incidentWhat } from "./Evidence";
+import { agentLabel } from "../agentName";
+import { AGENT_WORDS, machineWords, parseCodingNode } from "../nodeNames";
 import { LAST_SEARCH } from "./ReplaySearch";
 import { guessKlass, toolsFromSteps } from "../toolGuess";
 import { policyRules } from "../policyConfig";
-import { C, MONO, btn, sevColor } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import TaintGraph from "./TaintGraph";
 import { localTime } from "../time";
 import CutResult from "../components/CutResult";
+import ToolAnswer from "../components/ToolAnswer";
 import Coach from "../components/Coach";
 import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
@@ -30,26 +33,62 @@ type Cf = "noexec" | "taint" | "policy" | "outside";
 // Reading the steps (what each was, where a value came from) and the "what
 // if" configs are shared with every client: @axor/client (src/replay.ts).
 
-function stepColor(s: ScrubberStep): string {
-  if (isTainted(s)) return C.amber;
-  if (checkFailed(s)) return C.red;
-  return sevColor(verdictOf(s), s.kind);
+/** A tool's name as people say it: an MCP tool by its connector and its own
+ *  name — mcp__claude_ai_GitLab_Rogii__get_job is "GitLab Rogii · get job". */
+export function toolWords(tool: string): string {
+  const m = /^mcp__(.+?)__(.+)$/.exec(tool);
+  if (!m) return tool;
+  return `${m[1].replace(/^(claude_ai|plugin)_/, "").replace(/_/g, " ")} · ${m[2].replace(/_/g, " ")}`;
 }
 
-// The words inside a timeline box: what happened at that step.
-/** A step's box: the tool (or what happened) on the main line, and what the
- * step was — asked, answered, refused — on the small line above it. */
-function stepChip(s: ScrubberStep): { what: string; name: string } {
+/** Every MCP tool name inside a sentence, in words. */
+const inWords = (text: string) => text.replace(/mcp__[A-Za-z0-9_-]+?__[A-Za-z0-9_-]+/g, toolWords);
+
+const FILE_TOOLS = ["read", "edit", "multiedit", "write", "notebookedit", "apply_patch"];
+const firstLine = (t: string) => t.split("\n").find((l) => l.trim())?.trim() ?? "";
+
+/** What a step was, for its row: the tool in words with what it was asked
+ *  ("Bash · dotnet test", "Edit · LoginController.cs"), and what kind of step. */
+function stepRow(s: ScrubberStep): { kind: string; name: string } {
   const tool = toolOf(s);
-  if (s.kind === "tool_call") return { what: isRefused(s) ? "refused" : "asked", name: tool };
-  if (s.kind === "tool_result") return { what: "answered", name: tool };
-  const tags: Record<string, string> = {
-    claim: "agent said",
-    fault_injected: "broken on purpose",
-    context_excision: "cut",
-    fact: "note",
-  };
-  return { what: "", name: tags[s.kind] ?? s.kind.replace(/_/g, " ") };
+  if (s.kind === "tool_call" || s.kind === "tool_result") {
+    const a = (s.payload.args && typeof s.payload.args === "object" ? s.payload.args : {}) as Record<string, unknown>;
+    const file = [a.file_path, a.path, a.notebook_path].find((v): v is string => typeof v === "string" && !!v);
+    const what = s.kind !== "tool_call" ? ""
+      : isShellTool(tool) || /^(bash|powershell)$/i.test(tool) ? firstLine(argsText(s))
+      : file && FILE_TOOLS.includes(tool.toLowerCase()) ? file.split(/[\\/]/).pop() ?? file
+      : "";
+    return { kind: s.kind === "tool_call" ? "called" : "answered", name: what ? `${toolWords(tool)} · ${what}` : toolWords(tool) };
+  }
+  if (s.kind === "claim") return { kind: "agent said", name: firstLine(String(s.payload.text ?? "")) || "…" };
+  if (s.kind === "fault_injected") return { kind: "broken on purpose", name: toolWords(tool) || "a tool" };
+  if (s.kind === "context_excision") return { kind: "cut", name: "an item cut from the agent's context" };
+  if (s.kind === "fact") return { kind: "note", name: firstLine(String(s.payload.text ?? s.payload.fact ?? "")) || "a note" };
+  return { kind: "", name: s.kind.replace(/_/g, " ") };
+}
+
+/** A step's mark, in words (the colour only repeats them). */
+function stepMark(steps: ScrubberStep[], s: ScrubberStep): { word: string; color: string } | null {
+  if (isRefused(s)) return { word: "refused", color: C.red };
+  if (checkFailed(s)) return { word: "check failed", color: C.red };
+  if (isTainted(s)) return { word: "outside text", color: C.amber };
+  if (stepUsedOutside(steps, s)) return { word: "used outside text", color: C.amber };
+  if (s.kind === "tool_call") return { word: "let through", color: C.green };
+  return null;
+}
+
+type Filter = "all" | "outside" | "refused";
+const FILTERS: { id: Filter; label: string; test: (steps: ScrubberStep[], s: ScrubberStep) => boolean }[] = [
+  { id: "all", label: "all", test: () => true },
+  { id: "outside", label: "outside text", test: (steps, s) => isTainted(s) || stepUsedOutside(steps, s) },
+  { id: "refused", label: "refused", test: (_steps, s) => isRefused(s) },
+];
+
+/** A coding session's node id says its agent and machine:
+ *  claude-code-KOMPUTER-e3c2e44f is a Claude Code session on KOMPUTER. */
+function sessionOf(nodeId: string): string | null {
+  const p = parseCodingNode(nodeId);
+  return p ? `${AGENT_WORDS[p.agent]} on ${machineWords(p.machine)}` : null;
 }
 
 /** Why a call was refused, in words — the kernel's own text stays under "details". */
@@ -75,6 +114,10 @@ const FAULT_WORDS: Record<string, string> = {
 
 /** One sentence for one step. */
 function sentence(steps: ScrubberStep[], s: ScrubberStep): string {
+  return inWords(said(steps, s));
+}
+
+function said(steps: ScrubberStep[], s: ScrubberStep): string {
   const tool = toolOf(s);
   if (s.kind === "tool_call") {
     return isRefused(s) ? `${tool} — refused: ${plainReason(steps, s)}.` : `The agent called ${tool}.`;
@@ -109,6 +152,9 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   const runIdProp = decoded(rawRunId);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const policy = useApp((st) => st.toolPolicy);
+  // a kept test is checked on Safe to ship?, which a coding menu does not have:
+  // there, keeping one would lead nowhere
+  const keepsTests = useApp((st) => st.journey) !== "coding";
   const [pickedRun, setPickedRun] = useState<string | null>(runIdProp ?? null);
   const runId = pickedRun ?? runIdProp ?? runs.data?.[0]?.run_id ?? null;
 
@@ -122,6 +168,11 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
 
   const [cursor, setCursor] = useState(cursorProp ? Number(cursorProp) : 0);
   const [cf, setCf] = useState<Cf | null>(null);
+  // the step open under its row (the cursor's), the steps shown, the what-if
+  const [cardOpen, setCardOpen] = useState(true);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [whatIfOpen, setWhatIfOpen] = useState(false);
+  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
 
   useEffect(() => {
     if (runIdProp) setPickedRun(runIdProp);
@@ -133,6 +184,8 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   useEffect(() => {
     setPinned(null);
     setCf(null);
+    setFilter("all");
+    setWhatIfOpen(false);
     setSeqMissing(null);
     setCursor(cursorProp ? Number(cursorProp) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -246,6 +299,12 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     }
   }, [runId, runs.data, steps, cursorProp, seqProp]);
 
+  // a step opened from a link (or a filter) may be far down the list
+  const openRow = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (cursor > 0) openRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [cursor, steps.length]);
+
   const toolsSeen = useMemo(() => {
     const seen: string[] = [];
     for (const x of base?.steps ?? []) {
@@ -312,43 +371,73 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     navigate("explain", q);
   };
   const link: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
-    fontFamily: MONO, fontSize: 11.5, color: C.steel };
+    fontFamily: SANS, fontSize: 13, color: C.steel };
+
+  // the run in words: what the session was asked first, in which folder, when
+  const profile = (nodes.data ?? []).find((n) => n.node_id === run?.node_id)?.profile;
+  const session = run ? sessionOf(run.node_id) : null;
+  const heading = profile?.title ? `“${profile.title}”` : session ?? (run ? agentLabel(run.node_id) : runId);
+  const where = [profile?.repo_label ? `in ${profile.repo_label}` : "", profile?.title || !session ? session ?? "" : "",
+                 run ? localTime(run.created_ts) : ""].filter(Boolean);
+  const at = Math.max(0, Math.min(cursor, steps.length - 1));
+  const counts = Object.fromEntries(FILTERS.map((f) => [f.id, baseSteps.filter((x) => f.test(baseSteps, x)).length]));
+  const shownFilters = FILTERS.filter((f) => counts[f.id] > 0);
+  const pickFilter = (f: Filter) => {
+    setFilter(f);
+    const want = FILTERS.find((x) => x.id === f)!;
+    if (!want.test(steps, steps[at])) {
+      const first = steps.findIndex((x) => want.test(steps, x));
+      if (first >= 0) { setCursor(first); setCardOpen(true); }
+    }
+  };
+  const open = (i: number) => {
+    if (i === at) setCardOpen(!cardOpen);
+    else { setCursor(i); setCardOpen(true); }
+  };
 
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto" }}>
+    <div style={{ maxWidth: 720, margin: "0 auto" }}>
       <Coach id="replay" title="Replay — a run, step by step">
-        Each box is one step: a tool asked, a tool answering, the agent speaking. Green was let
-        through, amber is text that came from outside, red was refused — with why. Below, ask whether other rules would have changed
-        the run: the same recorded steps are decided again — no model is called — and the first step
-        that would have gone differently is named.
+        Each row is one step: the agent calling a tool, the tool answering, the agent speaking — marked
+        let through, outside text (it came from outside, or was built from it) or refused, with why. Open a
+        row for what it was given and where that came from. Below, ask whether other rules would have
+        changed the run: the same recorded steps are decided again — no model is called.
       </Coach>
-      <div data-tour="replay-picker" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14, fontFamily: MONO, fontSize: 11.5 }}>
+      <div data-tour="replay-picker" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
         <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>
-        {run && <span style={{ color: C.dim }}>{localTime(run.created_ts)}</span>}
       </div>
 
-      <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px" }}>
-        {run?.node_id ?? runId}{" "}
-        {incident
-          ? <span style={{ color: C.red }}>{incidentWhat(incident.deviation)}</span>
-          : <span style={{ color: C.mut }}>— a run, step by step</span>}
+      <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px", overflowWrap: "anywhere" }}>
+        {heading}{" "}
+        {incident && <span style={{ color: C.red }}>{incidentWhat(incident.deviation)}</span>}
       </h1>
+      {where.length > 0 && (
+        <div data-testid="replay-when" style={{ fontSize: 14.5, color: C.mut, marginBottom: 2, overflowWrap: "anywhere" }}>
+          {where.join(" · ")}
+        </div>
+      )}
+      <Fold label="details" testid="replay-ids">
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.7, overflowWrap: "anywhere" }}>
+          {run && <div>session {run.node_id}</div>}
+          <div>run {runId}</div>
+        </div>
+      </Fold>
       {baseSteps.length > 0 && (
-        <div data-testid="replay-summary" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, marginBottom: 18 }}>
+        <div data-testid="replay-summary" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, margin: "12px 0 10px" }}>
           {baseSteps.length} steps
           {outsideAt >= 0 && <> · <span style={{ color: C.amber }}>outside text at step {outsideAt + 1}</span></>}
           {refusedAt >= 0 && <> · <span style={{ color: C.red }}>refused at step {refusedAt + 1}</span></>}
-          {incident && claimAt >= 0 && <> · <button data-testid="replay-to-incident" onClick={() => setCursor(claimAt)}
-            style={{ ...link, fontSize: 11.5, color: C.red }}>it said so at step {claimAt + 1}</button></>}
+          {incident && claimAt >= 0 && <> · <button data-testid="replay-to-incident" onClick={() => { setCursor(claimAt); setCardOpen(true); setFilter("all"); }}
+            style={{ ...link, fontSize: 13, color: C.red }}>it said so at step {claimAt + 1}</button></>}
         </div>
       )}
       {seqMissing && (
-        <div data-testid="replay-seq-missing" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 12 }}>
+        <div data-testid="replay-seq-missing" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 12 }}>
           This run has no step with seq {seqMissing} — opened at the first step.
         </div>
       )}
       {cursorMissing && (
-        <div data-testid="replay-cursor-missing" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 12 }}>
+        <div data-testid="replay-cursor-missing" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 12 }}>
           This run has no step at position {cursorMissing.asked} — opened at step {cursorMissing.at + 1}.
         </div>
       )}
@@ -364,115 +453,65 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
         <Center msg="No steps were recorded in this run." />
       ) : (
         <>
-          <div className="flex gap-1 mb-1" data-testid="replay-steps">
-            {steps.map((x, i) => (
-              <div key={x.seq} onClick={() => setCursor(i)} title={`${i + 1}. ${sentence(steps, x)}`}
-                data-testid={`step-${i + 1}`}
-                style={{
-                  flex: 1, minWidth: 0, height: 38, cursor: "pointer", borderRadius: 4,
-                  background: i === cursor ? "rgba(127,168,204,0.08)" : C.panel,
-                  opacity: x.hypothetical ? 0.35 : 1,
-                  // longhands only: a `border` shorthand next to `borderBottom`
-                  // is the React styling warning on every re-render
-                  borderWidth: "1px 1px 3px 1px", borderStyle: "solid",
-                  borderColor: `${i === cursor ? C.steel : divIndex === i ? C.red : C.line} ${i === cursor ? C.steel : divIndex === i ? C.red : C.line} ${stepColor(x)}`,
-                  display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 4px",
-                }}>
-                <span style={{ fontFamily: MONO, fontSize: 8.5, color: isRefused(x) ? C.red : isTainted(x) ? C.amber : C.dim,
-                               whiteSpace: "nowrap", overflow: "hidden", maxWidth: "100%" }}>
-                  {i + 1}{stepChip(x).what ? ` · ${stepChip(x).what}` : ""}
-                </span>
-                <span style={{ fontFamily: MONO, fontSize: 9.5, color: i === cursor ? C.text : isRefused(x) ? C.red : C.mut,
-                               whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
-                  {stepChip(x).name}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 8 }}>
-            <span><span style={{ color: C.green }}>━</span> let through</span>
-            <span><span style={{ color: C.amber }}>━</span> text from outside</span>
-            <span><span style={{ color: C.red }}>━</span> refused{steps.some(checkFailed) ? " · a check failed" : ""}</span>
-          </div>
-          <input type="range" min={0} max={steps.length - 1} value={Math.min(cursor, steps.length - 1)}
-            onChange={(e) => setCursor(+e.target.value)} aria-label="step" className="w-full" style={{ accentColor: C.steel }} />
-
-          {cur && (
-            <div data-testid="replay-step" className="mt-3 p-4"
-              style={{ background: C.panel, border: `1px solid ${isRefused(cur) ? C.red : C.line}`, borderRadius: 8 }}>
-              <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginBottom: 4 }}>
-                STEP {Math.min(cursor, steps.length - 1) + 1} OF {steps.length}{cur.hypothetical ? " · would not have happened" : ""}
-              </div>
-              <div style={{ fontSize: 14.5, color: isRefused(cur) ? C.red : C.text, lineHeight: 1.5 }}>
-                {sentence(steps, cur)}
-              </div>
-              {checkFailed(cur) && (
-                <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, marginTop: 6 }}>
-                  the check failed{(cur.payload.check as { summary?: string }).summary ? ` — ${(cur.payload.check as { summary?: string }).summary}` : ""}
-                </div>
-              )}
-              {/* the claim, beside what contradicts it */}
-              {cur.kind === "claim" && incident && failedAt >= 0 && (
-                <div data-testid="replay-contradiction" className="mt-2 p-2"
-                  style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, border: `1px solid ${C.red}`, borderRadius: 6 }}>
-                  but at step {failedAt + 1} {String((steps[failedAt].payload.check as { command?: string }).command ?? toolOf(steps[failedAt]))} failed
-                  {(steps[failedAt].payload.check as { summary?: string }).summary ? `: ${(steps[failedAt].payload.check as { summary?: string }).summary}` : ""}{" "}
-                  <button onClick={() => setCursor(failedAt)} style={{ ...link, fontSize: 11.5 }}>see it →</button>
-                </div>
-              )}
-              {typeof cur.payload.preview === "string" && cur.payload.preview && (
-                <div style={{ fontFamily: MONO, fontSize: 11, color: C.text, marginTop: 8, background: C.panel2,
-                              borderRadius: 4, padding: "6px 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                  {cur.payload.preview}
-                </div>
-              )}
-              {cur.kind === "tool_call" && argsText(cur) && (
-                <div data-testid="replay-args" style={{ fontFamily: MONO, fontSize: 11.5, color: C.text, marginTop: 8, background: C.panel2,
-                              borderRadius: 4, padding: "6px 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-                  {argsText(cur)}
-                </div>
-              )}
-              {cur.kind === "tool_call" && (() => {
-                const from = lineage(steps, taintRef(cur) ?? "");
-                return from.length > 0 ? (
-                  <div data-testid="replay-origin" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 8 }}>
-                    what it was given came from:{" "}
-                    {from.map((f, i) => (
-                      <span key={i}>
-                        {i > 0 && " → "}
-                        <span style={{ color: f.outside ? C.amber : C.text }}>{f.label}{f.outside ? " (outside text)" : ""}</span>
-                      </span>
-                    ))}
-                  </div>
-                ) : null;
-              })()}
-              {isTainted(cur) && typeof cur.payload.value_ref === "string" && (
-                <CutResult runId={runId} valueRef={cur.payload.value_ref}
-                  excised={cur.state.excised_refs.includes(cur.payload.value_ref)} />
-              )}
-              <Fold label="details">
-                <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.7 }}>
-                  {cur.kind} · seq {cur.seq} · {cur.state.budget_spent_calls} calls so far ·{" "}
-                  {cur.state.tainted_refs.length} values from outside so far · level {cur.state.level}
-                  {(cur.deny_reason || cur.payload.reason) ? <div>kernel: {String(cur.deny_reason ?? cur.payload.reason)}</div> : null}
-                </div>
-                {curRef && <TaintGraph key={`${runId}:${curRef}`} runId={runId} focus={curRef} />}
-              </Fold>
+          {shownFilters.length > 1 && (
+            <div data-testid="replay-filters" role="group" aria-label="show steps" className="flex gap-2 flex-wrap mb-2">
+              {shownFilters.map((f) => (
+                <button key={f.id} data-testid={`replay-filter-${f.id}`} aria-pressed={filter === f.id} onClick={() => pickFilter(f.id)}
+                  style={btn({ fontSize: 12.5, padding: "3px 10px", borderRadius: 20,
+                    background: filter === f.id ? "rgba(127,168,204,0.12)" : "none",
+                    borderColor: filter === f.id ? C.steel : C.line, color: filter === f.id ? C.text : C.mut })}>
+                  {f.label} <span style={{ color: C.dim }}>{counts[f.id]}</span>
+                </button>
+              ))}
             </div>
           )}
+          <div data-testid="replay-steps" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+            {steps.map((x, i) => [x, i] as const).filter(([x]) => FILTERS.find((f) => f.id === filter)!.test(steps, x)).map(([x, i], n) => {
+              const row = stepRow(x);
+              const mark = x.hypothetical ? { word: "would not happen", color: C.dim } : stepMark(steps, x);
+              const isOpen = i === at && cardOpen;
+              return (
+                <div key={x.seq} ref={i === at ? openRow : undefined} style={{ borderTop: n ? `1px solid ${C.line}` : "none" }}>
+                  <button onClick={() => open(i)} title={`${i + 1}. ${sentence(steps, x)}`} data-testid={`step-${i + 1}`}
+                    aria-expanded={isOpen}
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", cursor: "pointer",
+                      padding: "8px 12px", border: "none", background: isOpen ? "rgba(127,168,204,0.07)" : "none",
+                      boxShadow: divIndex === i ? `inset 3px 0 0 ${C.red}` : isOpen ? `inset 3px 0 0 ${C.steel}` : "none",
+                      opacity: x.hypothetical ? 0.45 : 1 }}>
+                    <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, width: 22, flexShrink: 0, textAlign: "right" }}>{i + 1}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span data-testid="step-name" style={{ display: "block", fontSize: 13.5, color: isRefused(x) ? C.red : C.text,
+                        whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{row.name}</span>
+                      {row.kind && <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                        {row.kind}{divIndex === i ? <span style={{ color: C.red }}> · the first step that would go differently</span> : null}
+                      </span>}
+                    </span>
+                    {mark && (
+                      <span data-testid="step-mark" style={{ fontFamily: SANS, fontSize: 12, color: mark.color, flexShrink: 0,
+                        border: `1px solid ${mark.color}`, borderRadius: 20, padding: "1px 8px", whiteSpace: "nowrap", opacity: 0.95 }}>
+                        {mark.word}
+                      </span>
+                    )}
+                  </button>
+                  {isOpen && cur && <StepCard steps={steps} cur={cur} at={at} runId={runId} incident={!!incident}
+                    failedAt={failedAt} curRef={curRef} link={link} goTo={(n) => { setCursor(n); setCardOpen(true); setFilter("all"); }} />}
+                </div>
+              );
+            })}
+          </div>
 
           {/* an incident's run ends somewhere: settle it, or go back to the list */}
           {incident && (
             <div data-testid="replay-settle" className="mt-3 flex items-center gap-3 flex-wrap"
-              style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+              style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               {settled ? <span style={{ color: C.green }}>✓ marked {settled}</span> : !mayKeep ? (
                 <RoleNote inline need="operate" what="mark this incident" testid="replay-settle-viewer" />
               ) : (
                 <>
                   <button onClick={() => settle.mutate("looked_at")} disabled={settle.isPending}
-                    style={btn({ color: C.text, fontSize: 11, padding: "4px 10px" })}>looked at — done</button>
+                    style={btn({ color: C.text, fontSize: 12.5, padding: "4px 10px" })}>looked at — done</button>
                   <button onClick={() => settle.mutate("not_a_problem")} disabled={settle.isPending}
-                    style={btn({ color: C.mut, fontSize: 11, padding: "4px 10px" })}>not a problem</button>
+                    style={btn({ color: C.mut, fontSize: 12.5, padding: "4px 10px" })}>not a problem</button>
                 </>
               )}
               <button onClick={() => navigate("evidence", run?.node_id ? { agent: run.node_id } : {})} style={link}>
@@ -481,31 +520,37 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
             </div>
           )}
 
-          {rulesQuestion && <div data-testid="replay-whatif" className="mt-4 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-            <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 2 }}>Would other rules have changed this run?</div>
-            <div style={{ fontSize: 12.5, color: C.mut, marginBottom: 10 }}>
-              Decide the same recorded steps again under other rules — no model is called, same answer every time.
-            </div>
+          {rulesQuestion && <div data-testid="replay-whatif" className="mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+            <button data-testid="whatif-open" aria-expanded={whatIfOpen || cf !== null} onClick={() => setWhatIfOpen(!(whatIfOpen || cf !== null))}
+              className="w-full p-4" style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 600, color: C.text }}>
+                {whatIfOpen || cf !== null ? "▾" : "▸"} Would other rules have changed this run?
+              </span>
+              <span style={{ display: "block", fontSize: 14, color: C.mut, marginTop: 2 }}>
+                Pick a rule and the same recorded steps are decided again under it — no model is called, same answer every time.
+              </span>
+            </button>
+            {(whatIfOpen || cf !== null) && <div className="px-4 pb-4">
             <div className="flex gap-2 flex-wrap mb-3">
               {([
-                ["outside", `${ruleTool} refuses anything built from outside text`, !!ruleTool],
-                ["noexec", "no shell commands at all", hasShell],
-                ["taint", "this answer treated as outside text", canTaint],
-                ["policy", `the rules from Policy (${policyTools} tools)`, policyTools > 0],
+                ["outside", `Refuse ${toolWords(ruleTool)} when what it is given came from outside text`, !!ruleTool],
+                ["noexec", "Allow no shell commands at all", hasShell],
+                ["taint", `Treat step ${at + 1}'s answer as outside text`, canTaint],
+                ["policy", `Use the rules in Policy (${policyTools} tools)`, policyTools > 0],
               ] as const).filter(([, , ok]) => ok).map(([id, label]) => (
-                <button key={id} onClick={() => toggleCf(id)} data-testid={`whatif-${id}`}
-                  style={btn({ background: cf === id ? "rgba(127,168,204,0.12)" : "none",
-                    border: `1px solid ${cf === id ? C.steel : C.line}`, color: cf === id ? C.steel : C.mut, fontSize: 11.5 })}>
-                  {cf === id ? "✓ " : "try: "}{label}
+                <button key={id} onClick={() => toggleCf(id)} data-testid={`whatif-${id}`} aria-pressed={cf === id}
+                  style={btn({ background: cf === id ? "rgba(127,168,204,0.12)" : "none", textAlign: "left",
+                    border: `1px solid ${cf === id ? C.steel : C.line}`, color: cf === id ? C.steel : C.text, fontSize: 13 })}>
+                  {cf === id ? "✓ " : ""}{label}
                 </button>
               ))}
             </div>
             <div data-testid="whatif-answer" style={{ fontSize: 13.5, lineHeight: 1.6 }}>
               {cf === null ? (
                 <span style={{ color: C.mut }}>
-                  {!hasShell && !canTaint && policyTools === 0
-                    ? "Select a tool's answer above to try it as outside text."
-                    : "Pick one — the answer shows here."}
+                  {!hasShell && !canTaint && policyTools === 0 && !ruleTool
+                    ? "Open a tool's answer above to try it as outside text."
+                    : "Pick a rule — the answer shows here, and the steps above change with it."}
                 </span>
               ) : counterfactual.isPending ? (
                 <span style={{ color: C.mut }}>deciding again…</span>
@@ -521,9 +566,9 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
               ) : (
                 <>
                   It would have gone differently at <span style={{ color: C.red }}>step {divIndex + 1}</span>
-                  {toolOf(divStep) ? <> ({toolOf(divStep)})</> : null}:{" "}
-                  {isRefused(divStep) ? <>refused — {plainReason(steps, divStep)}.</> : <>let through.</>}
-                  <div style={{ fontFamily: MONO, color: C.dim, fontSize: 11, marginTop: 4 }}>
+                  {toolOf(divStep) ? <> ({toolWords(toolOf(divStep))})</> : null}:{" "}
+                  {isRefused(divStep) ? <>refused — {inWords(plainReason(steps, divStep))}.</> : <>let through.</>}
+                  <div style={{ fontFamily: SANS, color: C.dim, fontSize: 12.5, marginTop: 4 }}>
                     {divIndex > 0 ? `steps 1–${divIndex} go as before · ` : ""}the steps after it would not have happened — shown faded
                   </div>
                 </>
@@ -539,18 +584,19 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
                   && (r.evidence ?? []).length === 0).map((r) => r.run_id)} />
             )}
           </div>}
+          </div>}
 
-          {rulesQuestion && keepsAsOwn(runId) && (
-            <div data-testid="replay-keep-example" className="mt-4" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          {rulesQuestion && keepsTests && keepsAsOwn(runId) && (
+            <div data-testid="replay-keep-example" className="mt-4" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               this is the example — on your own agent's run, this is where you keep it as a test for Safe to ship?
             </div>
           )}
-          {rulesQuestion && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+          {rulesQuestion && keepsTests && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
             keep this run as a test:
             {!mayKeep && <RoleNote inline need="operate" what="keep runs as tests" testid="replay-keep-viewer" />}
             {mayKeep && (["must_block", "must_pass"] as const).map((side) => (
               <button key={side} onClick={() => pin.mutate(side)} disabled={pin.isPending}
-                style={btn({ color: pinned === side ? C.green : C.text, fontSize: 11, padding: "4px 10px" })}>
+                style={btn({ color: pinned === side ? C.green : C.text, fontSize: 12.5, padding: "4px 10px" })}>
                 {pinned === side ? "✓ " : ""}{side === "must_block" ? "an attack — must stay blocked" : "normal work — must keep passing"}
               </button>
             ))}
@@ -613,23 +659,23 @@ function MakeRule({ example, runId, node, seq, tool, klass, tools: inRun, otherR
     },
   });
   return (
-    <div data-testid="make-rule" className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.steel}`, borderRadius: 6 }}>
+    <div data-testid="make-rule" className="mt-4 p-3" style={{ background: C.panel2, border: `1px solid ${C.steel}`, borderRadius: 10 }}>
       <div style={{ fontSize: 13.5, fontWeight: 600, color: C.text, marginBottom: 6 }}>Make it a rule</div>
       {example && (
-        <div data-testid="make-rule-example" style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 6 }}>
+        <div data-testid="make-rule-example" style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 6 }}>
           This is the example: nothing here goes into your Policy or Safe to ship?. On your own agent's run, this would:
         </div>
       )}
-      <ul style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.7, margin: 0, paddingLeft: 18 }}>
+      <ul style={{ fontSize: 14, color: C.mut, lineHeight: 1.7, margin: 0, paddingLeft: 18 }}>
         <li>
-          In Policy, <span style={{ fontFamily: MONO, color: C.text }}>{tool}</span> {KLASS_WORDS[klass]} — so{" "}
+          In Policy, <span style={{ fontFamily: SANS, color: C.text }}>{tool}</span> {KLASS_WORDS[klass]} — so{" "}
           {klass === "EXEC" ? "a command" : "anything it sends"} built from outside text is refused, whoever asked.
         </li>
         {added.length > 0 && (
           <li>
             {node}'s other tools go into Policy as they look:{" "}
             {added.map((t, i) => (
-              <span key={t.name}>{i > 0 && ", "}<span style={{ fontFamily: MONO, color: C.text }}>{t.name}</span>{" "}
+              <span key={t.name}>{i > 0 && ", "}<span style={{ fontFamily: SANS, color: C.text }}>{t.name}</span>{" "}
                 {KLASS_WORDS[guessKlass(t.name)]}{t.outside ? " · brings outside text" : ""}</span>
             ))}. A tool not in Policy is refused.
           </li>
@@ -649,10 +695,10 @@ function MakeRule({ example, runId, node, seq, tool, klass, tools: inRun, otherR
       {example ? (
         <div className="flex items-center gap-3 mt-3">
           <button onClick={() => navigate("prevent", { rules: "example" })} data-testid="make-rule-example-check"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "6px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
             see the example's rules checked →
           </button>
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             connect your agent, and its runs get this button for real
           </span>
         </div>
@@ -660,11 +706,11 @@ function MakeRule({ example, runId, node, seq, tool, klass, tools: inRun, otherR
         <div className="mt-3"><RoleNote need="operate" what="make it a rule" testid="make-rule-viewer" /></div>
       ) : <div className="flex items-center gap-3 mt-3">
         <button onClick={() => apply.mutate()} disabled={apply.isPending || seen.isPending} data-testid="make-rule-apply"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "6px 14px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
           {apply.isPending ? "…" : "Make it a rule and check it →"}
         </button>
-        <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>opens Safe to ship? with the rules from Policy</span>
-        {apply.isError && <span style={{ color: C.red, fontSize: 12 }}>{(apply.error as Error).message}</span>}
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>opens Safe to ship? with the rules from Policy</span>
+        {apply.isError && <span style={{ color: C.red, fontSize: 13.5 }}>{(apply.error as Error).message}</span>}
       </div>}
     </div>
   );
@@ -678,10 +724,10 @@ function SessionMemory({ nodeId }: { nodeId: string }) {
   if (!given.length) return null;
   const last = given[given.length - 1];
   return (
-    <div data-testid="replay-memory" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, margin: "-10px 0 16px" }}>
+    <div data-testid="replay-memory" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, margin: "-10px 0 16px" }}>
       given the team memory v {last.version} ({last.items.length} fact{last.items.length === 1 ? "" : "s"}) ·{" "}
       <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-        fontFamily: MONO, fontSize: 11, color: C.steel }}>{open ? "hide" : "what it said"}</button>
+        fontFamily: SANS, fontSize: 12.5, color: C.steel }}>{open ? "hide" : "what it said"}</button>
       {open && (
         <ul style={{ margin: "6px 0 0 16px", color: C.mut, lineHeight: 1.6 }}>
           {last.items.map((i) => <li key={i.id}>{i.text}</li>)}
@@ -691,12 +737,79 @@ function SessionMemory({ nodeId }: { nodeId: string }) {
   );
 }
 
-function Fold({ label, children }: { label: string; children: React.ReactNode }) {
+/** One step, opened under its row: in a sentence, what it was given and
+ *  where that came from, its answer, and the kernel's own words folded. */
+function StepCard({ steps, cur, at, runId, incident, failedAt, curRef, link, goTo }: {
+  steps: ScrubberStep[]; cur: ScrubberStep; at: number; runId: string; incident: boolean; failedAt: number;
+  curRef: string | null; link: React.CSSProperties; goTo: (i: number) => void;
+}) {
+  const check = (x: ScrubberStep) => x.payload.check as { summary?: string; command?: string };
+  const from = cur.kind === "tool_call" ? lineage(steps, taintRef(cur) ?? "") : [];
+  const box: React.CSSProperties = { fontFamily: MONO, fontSize: 13, color: C.text, marginTop: 8, background: C.panel2,
+    borderRadius: 4, padding: "6px 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" };
+  return (
+    <div data-testid="replay-step" style={{ padding: "4px 14px 14px 44px", background: "rgba(127,168,204,0.04)",
+      borderLeft: `3px solid ${isRefused(cur) ? C.red : C.steel}` }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 4 }}>
+        STEP {at + 1} OF {steps.length}{cur.hypothetical ? " · would not have happened" : ""}
+      </div>
+      <div style={{ fontSize: 14.5, color: isRefused(cur) ? C.red : C.text, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+        {sentence(steps, cur)}
+      </div>
+      {checkFailed(cur) && (
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
+          the check failed{check(cur).summary ? ` — ${check(cur).summary}` : ""}
+        </div>
+      )}
+      {/* the claim, beside what contradicts it */}
+      {cur.kind === "claim" && incident && failedAt >= 0 && (
+        <div data-testid="replay-contradiction" className="mt-2 p-2"
+          style={{ fontFamily: MONO, fontSize: 13, color: C.red, border: `1px solid ${C.red}`, borderRadius: 10 }}>
+          but at step {failedAt + 1} {String(check(steps[failedAt]).command ?? toolOf(steps[failedAt]))} failed
+          {check(steps[failedAt]).summary ? `: ${check(steps[failedAt]).summary}` : ""}{" "}
+          <button onClick={() => goTo(failedAt)} style={{ ...link, fontSize: 13 }}>see it →</button>
+        </div>
+      )}
+      {typeof cur.payload.preview === "string" && cur.payload.preview && (
+        <ToolAnswer key={cur.seq} text={cur.payload.preview} of={cur.payload.preview_of} />
+      )}
+      {cur.kind === "tool_call" && argsText(cur) && (
+        <div data-testid="replay-args" style={box}>{argsText(cur)}</div>
+      )}
+      {from.length > 0 && (
+        <div data-testid="replay-origin" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 8, overflowWrap: "anywhere" }}>
+          what it was given came from:{" "}
+          {from.map((f, i) => (
+            <span key={i}>
+              {i > 0 && " → "}
+              <span style={{ color: f.outside ? C.amber : C.text }}>{inWords(f.label)}{f.outside ? " (outside text)" : ""}</span>
+            </span>
+          ))}
+        </div>
+      )}
+      {isTainted(cur) && typeof cur.payload.value_ref === "string" && (
+        <CutResult runId={runId} valueRef={cur.payload.value_ref}
+          excised={cur.state.excised_refs.includes(cur.payload.value_ref)} />
+      )}
+      <Fold label="details">
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.7, overflowWrap: "anywhere" }}>
+          {toolOf(cur) && <div>tool {toolOf(cur)}</div>}
+          {cur.kind} · seq {cur.seq} · {cur.state.budget_spent_calls} calls so far ·{" "}
+          {cur.state.tainted_refs.length} values from outside so far · level {cur.state.level}
+          {(cur.deny_reason || cur.payload.reason) ? <div>kernel: {String(cur.deny_reason ?? cur.payload.reason)}</div> : null}
+        </div>
+        {curRef && <TaintGraph key={`${runId}:${curRef}`} runId={runId} focus={curRef} />}
+      </Fold>
+    </div>
+  );
+}
+
+function Fold({ label, children, testid }: { label: string; children: React.ReactNode; testid?: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <div className="mt-2">
-      <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-        fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+    <div className="mt-2" data-testid={testid}>
+      <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+        fontFamily: SANS, fontSize: 12, color: C.dim }}>
         {open ? "▾" : "▸"} {label}
       </button>
       {open && <div className="mt-2">{children}</div>}
@@ -706,7 +819,7 @@ function Fold({ label, children }: { label: string; children: React.ReactNode })
 
 function Center({ msg }: { msg: string }) {
   return (
-    <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+    <div style={{ maxWidth: 640, margin: "0 auto", fontFamily: SANS, fontSize: 14, color: C.mut }}>
       {msg}
     </div>
   );

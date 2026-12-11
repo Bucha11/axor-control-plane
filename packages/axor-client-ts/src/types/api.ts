@@ -24,7 +24,8 @@ export interface RunSummary {
 }
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
-export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse";
+export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround"
+  | "provider";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -36,6 +37,11 @@ export interface IncidentItem {
   cause?: string; cause_words?: string; origin?: IncidentOrigin;
   target?: { path?: string; command?: string };
   compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
+  // a group of a session's same calls of a day: its first call's time and the
+  // tools in it (`ts` is the newest's); the Inbox adds where it happened
+  first_ts?: string | null; tools?: string[]; where?: string;
+  // a workaround: what the agent told its person (`detail` is the refused call)
+  text?: string;
   case?: { observed_reality: unknown; agent_claim: unknown; index: number;
            fault_attribution: { fault_mode: string; tool_name: string; influence: string }[] };
 }
@@ -252,11 +258,20 @@ export interface NodeRun {
 
 // one thing an admin let through a rule, for the team: a path or a command glob
 export interface CodingException {
-  rule: string; path?: string; command?: string; note?: string; by?: string; ts?: string;
+  rule: string; path?: string; command?: string;
+  /** sends_out only: every place the line sends to is this host */
+  host?: string; note?: string; by?: string; ts?: string;
+}
+/** One of the team's own rules: what it checks, how, and what a match does
+ *  (refused, or the developer asked to allow it once) — never an allow. */
+export interface OwnRule {
+  id?: string; on: "command" | "path" | "host"; op: "contains" | "starts" | "matches";
+  pattern: string; action: "refuse" | "ask"; label?: string; off?: boolean; by?: string; ts?: string;
 }
 export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
   exceptions: CodingException[]; trusted_sources: string[];
+  own: OwnRule[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];
@@ -287,11 +302,37 @@ export interface NodeInfo {
    * (a governed production agent, or one from before profiles) */
   profile?: {
     kind: "coding" | "agent" | "tree"; agent: string; developer: string; title?: string;
+    // a coding session's repository: an opaque id, and its name in words ("flowvr/unity-flow-app")
+    repo?: string; repo_label?: string;
     // a subagent (Claude Code's Agent tool): the session that started it
     parent?: string;
     // a production agent started as a test bench (no real users behind it)
     test_bench?: boolean;
+    // a coding session on another provider: "DeepSeek · deepseek-flash"
+    backend?: string;
+    // the provider it talks to and its region (data residency), "" unknown
+    provider?: string;
+    region?: Region | "";
+    // what it spent so far: the catalog's price × its usage; usd null = price unknown
+    cost?: SpentCost;
+    // a team runner's job's session: the runner's, for the job — `developer`
+    // then names no person (`runner:<machine>`)
+    runner?: { host: string; job: string | null; asked_for: string };
+    // what a device paired with its laptop did to it (the laptop's report, not a
+    // signed command): held, and a calls limit counted the sidecar's way
+    held?: NodeHeld;
   } | null;
+}
+
+/** A coding session held from a device paired with its laptop: the laptop carried
+ *  out the device's sealed command and said so (routers/remote_api `control`). */
+export interface NodeHeld {
+  state?: "paused" | "running" | "stopped";
+  cap?: number | null;
+  /** the device's label */
+  by: string;
+  device: string;
+  ts: string;
 }
 
 // Behavioral health check (axor-probe, ui-spec 8.2). A family's state is
@@ -610,7 +651,8 @@ export interface SSOConfig {
   enforce?: boolean; default_role?: string; updated_by?: string; updated_ts?: string;
 }
 /** What a workspace lets people do to the team's agents, beyond their own. */
-export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "memory" | "production";
+export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "memory" | "production"
+  | "runners";
 export interface Permissions {
   capabilities: Record<Capability, { what: string; members: boolean; people: string[] }>;
   you: Record<Capability, boolean>;
@@ -766,6 +808,11 @@ export interface SkillEval {
   eval_id: string;
   created_ts: string;
   example?: boolean;
+  /** "unknown": its agent ran on another provider and the catalog has no price for it —
+   *  no cost is shown; "catalog": its costs are the catalog's price × its tokens */
+  price?: "unknown" | "catalog";
+  /** the provider and model it ran on; with price "catalog", where the price was read */
+  pricing?: { provider: string; model: string; checked?: string; source?: string };
   agent: string;
   model: string;
   skills: string[];
@@ -1014,10 +1061,18 @@ export interface Entitlements {
 export interface TreeNodeRun {
   index: number; node_id?: string; status: string; reason?: string;
   verified?: number; unverified?: number;
+  /** its agent could not work and its fallback did: "codex was out of quota → reviewed by claude-code" */
+  fallback?: string;
+  /** status "needs_you": what it asked its person */
+  question?: string;
+  /** the earlier runs of this step that asked its person, and their answers */
+  rounds?: { node_id: string; question: string; answer: string }[];
 }
 export interface TreeNode {
   agent: string; model: string; count: number; access: string; out: string;
   after: string[]; runs: TreeNodeRun[];
+  /** what the person said to change in this node's plan, with continue */
+  told?: string;
 }
 export interface TreeItem {
   ref: string; node: string; kind: "plan" | "finding" | "text"; headline: string;
@@ -1065,12 +1120,117 @@ export interface McpDrift extends Omit<McpServerRow, "changes" | "tools"> {
 export interface Machine {
   machine_id: string; host: string; repo_label: string; agents: string[];
   last_seen: string; online: boolean; yours: boolean;
+  /** a team runner (Settings → runners): the team's, not a person's */
+  team?: boolean;
+  /** whether you may queue work on it: yours, or a team runner the workspace lets you use */
+  usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
   /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
   repos?: MachineRepo[];
+  /** its system: "windows", "linux", "darwin"; null: it never said */
+  platform?: string | null;
+  /** what it offers beyond jobs ("remote_sessions", "tree_worktrees": a tree's attempts each in
+   *  a worktree of its own); null: it never said (sessions, then) */
+  capabilities?: string[] | null;
+  /** its agent accounts, as its heartbeat says them (yours only) */
+  accounts?: MachineAccount[];
+  /** what you set for them in Settings → machines (yours only) */
+  account_settings?: MachineAccountSettings;
+  /** the providers its axor-wrap can start Claude Code on (its preset table) */
+  providers?: ProviderPreset[];
+  /** the public key a secret for it is sealed to (P-256, base64url); null: it reported none */
+  seal_key?: string | null;
+  /** sessions running there at its last heartbeat; null: it never said */
+  running?: number | null;
+  /** when its owner was pushed that it went quiet; null once it sent a heartbeat again */
+  quiet_ts?: string | null;
+  /** when it came back after going quiet */
+  back_ts?: string | null;
+}
+/** a team runner (Settings → runners): its key, and the machine that reports with it */
+export interface Runner {
+  key_id: string; created_ts: string;
+  machines: { machine_id: string; host: string; platform: string | null; last_seen: string; online: boolean;
+              /** who is on call for it; empty: the workspace's admins */
+              responders: string[];
+              /** the public key its secrets are sealed to (P-256, base64url); null: it reported none */
+              seal_key?: string | null;
+              /** that key as people compare it with what the runner prints: "3f2a 9c01 …" */
+              seal_key_fingerprint?: string | null;
+              /** a different key the runner reported later: not used until an admin accepts it */
+              pending_seal_key?: { key: string; fingerprint: string; ts: string | null } | null;
+              /** its secrets by name: when set and by whom; stale: sealed to a key it no longer has.
+               *  Never the value. */
+              secrets?: Record<string, RunnerSecret>;
+              /** the repositories it reports that have a GitHub remote: what "Connect a repository" offers */
+              repos?: { path: string; repo: string }[];
+              /** the GitHub repositories connected to it (runner plan B1) — never their secret */
+              github?: GitHubHook[] }[];
+}
+export interface RunnerSecret { ts: string | null; by: string | null; stale: boolean }
+/** A GitHub repository connected to a team runner: GitHub signs each delivery to its URL. */
+export interface GitHubHook {
+  hook_id: string; repo: string; path: string;
+  /** where GitHub sends deliveries; `url` is absolute when the plane knows its public address */
+  url_path: string; url: string | null;
+  by: string; created_ts: string; rotated_ts: string | null;
+  /** the last signed delivery, and its event */
+  last_ts: string | null; last_event: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[] }
+/** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
+/** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
+export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
+export interface ProviderPreset {
+  id: string; name: string; region: "global" | "cn" | "local";
+  auth: "ANTHROPIC_AUTH_TOKEN" | "ANTHROPIC_API_KEY";
+  /** where its Anthropic-compatible API is (a plan or region each); none: a custom one's own address */
+  endpoints: { id: string; label: string; base_url: string; models?: Partial<Record<ProviderSlot, string>>;
+    /** its OpenAI-compatible address: an account on it starts Qwen Code too */
+    openai_base_url?: string }[];
+  /** default model per slot */
+  models: Partial<Record<ProviderSlot, string>>;
+  /** its model ids, when the provider lists none */
+  known: string[];
+  docs: string;
+  /** false: no key (a local server) */
+  key: boolean;
+  /** its setup could not be read on the vendor's own page */
+  unverified: boolean;
+  /** the machine asks the provider for its models */
+  lists_models: boolean;
+}
+export interface MachineAccount {
+  id: string; agent: RemoteAgent; name: string;
+  /** a provider account: every agent it starts (Claude Code; Qwen Code too where its
+   *  endpoint speaks OpenAI's API) */
+  agents?: RemoteAgent[];
+  /** the agent's own folder (~/.claude, ~/.codex, ~/.qwen): a session of it needs no override */
+  standard: boolean;
+  /** the skills in the account's own skills folder ($CLAUDE_CONFIG_DIR/skills, $CODEX_HOME/skills):
+   *  every repository's sessions of that account get them */
+  skills?: string[];
+  /** a provider account (held by the plane, its key sealed to the machine): which provider */
+  provider?: { id: string; name: string; region: string; endpoint: string; base_url: string };
+  /** the models its sessions start with, by slot */
+  models?: Partial<Record<ProviderSlot, string>>;
+  /** listing: waiting for the machine to fetch its models; ready: usable */
+  state?: "listing" | "ready";
+  /** the model ids the machine fetched (or the preset's), to pick from */
+  available?: string[];
+  source?: "provider" | "preset" | "";
+  error?: string;
+  /** the team's policy turned its provider off: why, in words — no session starts on it */
+  refused?: string;
+}
+export interface MachineAccountSettings {
+  accounts?: Record<string, { name?: string; color?: string }>;
+  /** per agent, the account a new session starts with when no folder says otherwise */
+  defaults?: Partial<Record<RemoteAgent, string>>;
+  /** a folder (and its subfolders) that starts its sessions with that account */
+  folders?: { path: string; account: string }[];
+}
 
 export interface SkillEvalSpec {
   skills: string[]; agent: string; trials: number;
@@ -1083,21 +1243,42 @@ export interface SkillEvalSpec {
 
 /** an axor.tree.yaml as data: what axor-wrap's parse_tree takes */
 export interface TreeNodeSpec {
-  agent: "claude-code" | "codex"; model?: string; count?: number; access?: "read" | "write";
+  agent: RemoteAgent; model?: string; count?: number; access?: "read" | "write";
   out?: "text" | "plan" | "findings"; after?: string[]; shard?: string; prompt?: string;
+  /** the other agent, when this one cannot work at all (quota, rate limit, login, not installed) */
+  fallback?: RemoteAgent; fallback_model?: string;
+  /** ...or Claude Code on another of the machine's accounts — a provider's (DeepSeek, Kimi, …) */
+  fallback_account?: string;
 }
 export interface TreeRunSpec {
   task: string; nodes: Record<string, TreeNodeSpec>;
   /** one of the machine's reported repository paths; none: the one it was connected in */
   repo?: string;
+  /** a folder the laptop makes (under its projects folder) and runs in, by name */
+  new_folder?: string;
+  /** the plan node after which the tree waits for continue or stop */
+  pause_after?: string;
+  /** the owner's test command, run in each side-by-side attempt's worktree: one that fails is never kept */
+  check?: string;
+  /** queued: a recipe's id, or "auto"; as the plane keeps it: its name (and why auto picked it) */
+  recipe?: string | { id: string; name: string; why?: string };
 }
+
+/** a tree by name, in New tree run: built in, or saved by the workspace */
+export interface TreeRecipe {
+  id: string; name: string; about: string; nodes: Record<string, TreeNodeSpec>;
+  builtin: boolean; mixed: boolean; by?: string;
+}
+export interface TreeRecipes { recipes: TreeRecipe[]; default: string; mixed_ok: boolean }
+/** a recipe_draft job's result: a recipe the laptop's agent drafted from words */
+export interface RecipeDraft { name: string; about: string; nodes: Record<string, TreeNodeSpec>; agent: string }
 
 /** a context health check: in one of the machine's repositories (none: its worker's own) */
 export interface SetupHealthSpec { agent: "claude-code" | "codex"; trials: number; repo?: string }
 
 /** a skill of one of the machine's repositories, as it reported them */
 export type SkillJobKind = "skill_check" | "skill_try" | "skill_share";
-export interface SkillJobSpec { repo: string; skill: string; agent?: "claude-code" | "codex" }
+export interface SkillJobSpec { repo: string; skill: string; agent?: RemoteAgent }
 /** what a finished skill job found, as axor-wrap sends it: a check's report;
  *  a try's run; a share's version */
 export type SkillJobResult = Partial<SkillReport> & {
@@ -1105,18 +1286,42 @@ export type SkillJobResult = Partial<SkillReport> & {
   name?: string; version?: number | string; live_version?: number | string | null;
 };
 
+/** a side-by-side write run of a tree, in a git worktree and on a branch of its own */
+export interface TreeAttempt {
+  node: string; run: number; branch: string;
+  stat_total: { files: number; added: number; removed: number };
+  /** the tree's check in its worktree: passed or not, and the last of its output; null: no check */
+  check: { ok: boolean; tail: string } | null;
+  /** the attempt merged into the tree's branch */
+  chosen: boolean;
+}
+/** what a finished tree changed, as axor-wrap sends it: its branch from base to head,
+ *  the files, the diff (left out of the job list: GET the job for it), its attempts */
+export interface TreeJobResult {
+  branch: string; base: string; head: string;
+  stat: { path: string; added: number; removed: number }[];
+  diff?: string; attempts: TreeAttempt[]; notes: string[];
+}
+
 export interface MachineJob {
   job_id: string; machine_id: string; created_by: string; kind: string; spec: SkillEvalSpec;
   state: "queued" | "running" | "done" | "failed" | "cancelled" | "lost";
   cancel_requested: boolean; lease_until: string | null;
   progress: { done?: number; total?: number; solved?: number; current?: string; tree_run?: string;
-              result?: SkillJobResult };
+              /** a skill job's SkillJobResult; a tree's TreeJobResult */
+              result?: SkillJobResult;
+              /** a tree waiting for continue or stop after this node, and the plan it made —
+               *  or on this node's question to its person; `wait`: this wait's own id */
+              waiting?: string; plan?: string; question?: string; wait?: string;
+              /** lines about the run: "review: codex was out of quota → reviewed by claude-code" */
+              notes?: string[] };
   eval_id: string | null; error: string; created_ts: string; updated_ts: string;
 }
 
 // ── remote sessions (docs/remote-sessions-protocol-v0.1.md) ─────────────────
-export type RemoteAgent = "claude-code" | "codex";
-export type RemoteStatus = "working" | "waiting" | "permission" | "ended" | "unknown";
+export type RemoteAgent = "claude-code" | "codex" | "qwen-code";
+/** done: the turn ended and nothing was asked; asks / permission: the agent asks its person. */
+export type RemoteStatus = "working" | "done" | "asks" | "permission" | "ended" | "unknown";
 
 export interface RemoteSession {
   id: string;                    // agent + ":" + the agent's session_id
@@ -1124,13 +1329,47 @@ export interface RemoteSession {
   session_id: string;
   cwd: string;
   title: string;                 // basename of cwd
+  /** cwd is the machine's home folder (or a drive's root): no folder for New session */
+  home_folder?: boolean;
   profile: string | null;        // null: the profile was not recognised
   profile_color: string | null;
+  /** the machine's account it runs under (Machine.accounts), null when none matched */
+  account?: string | null;
+  /** another provider it really talks to ("DeepSeek"), "" for Anthropic's own */
+  provider?: string;
+  /** the model its transcript names (or its environment asked for) */
+  model?: string;
+  /** the provider it talks to ("deepseek", "anthropic", "custom") and that
+   *  provider's region — its data-residency label; "" unknown */
+  provider_id?: string;
+  region?: Region | "";
   status: RemoteStatus;
   last_tool: string;
   terminal: string;              // what it can be driven through, "" if nothing
   controllable: boolean;
+  /** why it cannot be typed into, when the laptop knows: "wsl_interop" — WSL
+   *  cannot reach Windows to drive WezTerm (axor-wrap 0.5.18); "" or absent otherwise */
+  unreachable?: string;
+  /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
+  topic?: string;
+  started?: string;
   updated: string;
+  /** when it last finished a task (a turn of work that ended), "" or absent: never */
+  finished?: string;
+  /** the id of the dialog its pane shows now (a `prompt` frame), "" for none; sealed machines only */
+  prompt?: string;
+}
+
+/** One choice of a dialog: `key` is what the laptop types for it; `text`: it
+ *  leads to typing (what to do instead, an answer of one's own); `checked`: a
+ *  question of many choices, ticked or not; `more`: its description */
+export interface RemotePromptOption { key: string; label: string; more?: string; text?: boolean; checked?: boolean }
+
+/** What a session's pane asks its person now (axor-wrap host: a permission menu,
+ *  a question, a plan to approve), read off its screen and said as the hooks saw it */
+export interface RemotePrompt {
+  session: string; id: string; kind: "permission" | "question" | "plan";
+  title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
 }
 
 export interface RemoteEvent {
@@ -1167,9 +1406,97 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
-  | { type: "history"; session: string }
+  /** the folder's earlier sessions of the agent, from its own history on the laptop
+   *  (start rights): answered with a `folder_sessions` frame */
+  | { type: "folder_sessions"; agent: RemoteAgent; folder: string; account?: string | null }
+  /** resume one of them by its agent's session id (start rights): the laptop makes its
+   *  record, so its row shows up live */
+  | { type: "resume"; agent: RemoteAgent; session_id: string; folder: string; account?: string | null }
+  /** `after`: the cursor of the chat this device has cached; the machine
+   *  answers what came after it (or the newest events, with reset) */
+  | { type: "history"; session: string; after?: string }
   /** lower a paired device's rights ("none": remove it); the laptop never raises them */
-  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean };
+  | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean }
+  /** the session's changes (view rights): answered with a `changes` frame */
+  | { type: "changes"; session: string }
+  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
+  | { type: "commit"; session: string; message: string; paths?: string[] }
+  /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
+  | { type: "pr"; session: string; title?: string; body?: string }
+  /** control rights: `git config --global user.name / user.email` on the laptop */
+  | { type: "git_identity"; session: string; name: string; email: string }
+  /** control rights: `git switch -c name` */
+  | { type: "branch"; session: string; name: string }
+  /** control rights: `git pull --rebase` (a conflict is undone and said) */
+  | { type: "pull"; session: string }
+  /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
+   *  (an option that leads to typing); refused when the pane shows another dialog */
+  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
+  /** control rights: one piece of a file attached to a message, `data` base64 of the bytes
+   *  from `offset`; pieces go one at a time, each answered by a `result` before the next */
+  | { type: "upload"; session: string; upload: string; name: string; size: number; offset: number;
+      data: string }
+  /** control rights: let through, once, the call this session was refused and asked
+   *  about — the laptop's sidecar checks tool, hash and the command shown against its
+   *  own ask; no operator key: the laptop trusts the device it paired */
+  | { type: "allow_once"; session: string; ask: number; tool: string; args_hash: string; detail: string }
+  /** control rights: pause / resume / stop the session's agent on the laptop
+   *  (`ask`: paused from that ask's card) */
+  | { type: "hold"; session: string; state: "paused" | "running" | "stopped"; ask?: number }
+  /** control rights: a calls limit, `more` calls from now; null removes it */
+  | { type: "cap"; session: string; more: number | null };
+
+/** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
+export interface RemoteChangedFile {
+  path: string; old_path?: string;
+  status: "added" | "modified" | "deleted" | "renamed" | "untracked";
+  added: number; removed: number; binary: boolean; diff: string; cut?: boolean;
+}
+
+/** the answer to `changes`: `repo` false says why in `message`; `base` is what the
+ *  diff is against (the default branch's merge base, or "HEAD": the work not committed) */
+export interface RemoteChangesFrame {
+  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+  repo?: boolean; message?: string; branch?: string; base?: string;
+  files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
+  /** the header: commits ahead of / behind `upstream` (its upstream, else the default
+   *  branch it left; null with nothing to count against), and the last commit */
+  ahead?: number | null; behind?: number | null; upstream?: string | null;
+  last_commit?: { sha: string; subject: string } | null;
+}
+
+/** why a git act was refused, for the way out the phone offers */
+export type RemoteGitCode = "no_identity" | "behind" | "conflict" | "dirty" | "gh_auth" | "no_gh"
+  | "detached" | "default_branch" | "nothing" | "exists";
+
+/** the answer to `commit` / `pr` / `git_identity` / `branch` / `pull`: `text` is the
+ *  sentence (done or refused); refused, `code` says which and `copy` is a command
+ *  to run on the laptop */
+export interface RemoteActFrame {
+  type: "act"; act: "commit" | "pr" | "git_identity" | "branch" | "pull"; session: string;
+  id?: string; ok: boolean; text: string;
+  sha?: string; url?: string; branch?: string; code?: RemoteGitCode; copy?: string;
+}
+
+/** one of a folder's earlier sessions, as the agent's own history has it */
+export interface RemoteFolderSession {
+  /** the agent's own session id */
+  session_id: string;
+  title: string;
+  /** last activity (ISO) */
+  updated: string;
+  /** prompts the person typed; `turns_more`: a big file, counted at its head and tail only */
+  turns: number; turns_more?: boolean;
+  model: string;
+  /** its agent runs now: not resumed; `session` is its row's id when the machine lists it */
+  running: boolean; session: string | null;
+}
+
+/** the answer to `folder_sessions`, newest first (at most 30) */
+export interface RemoteFolderSessionsFrame {
+  type: "folder_sessions"; id?: string; agent: RemoteAgent; folder: string;
+  ok: boolean; error: string | null; sessions: RemoteFolderSession[];
+}
 
 /** what goes inside a sealed `d2h` frame */
 export type RemoteInnerCommand = RemoteCommand | RemoteSealedOnlyCommand;
@@ -1182,11 +1509,21 @@ export interface RemotePairing { status: RemotePairingStatus; machine_id: string
 
 export type RemoteFrame =
   | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
-  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean }
+  /** `cursor`: where the machine's read of the transcript stopped, opaque,
+   *  for the next `history` to ask what came after it; `id`: in the answer
+   *  to a sealed `history`, that command's id */
+  | { type: "chat"; session: string; events: RemoteEvent[]; reset?: boolean; cursor?: string | null; id?: string }
   | { type: "screen"; session: string; text: string }
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
-  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
+  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string;
+      /** a message with files: the text the laptop typed, paths and all */
+      typed?: string }
+  | RemoteChangesFrame
+  | RemoteActFrame
+  | RemoteFolderSessionsFrame
+  | ({ type: "prompt" } & RemotePrompt)
+  | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
@@ -1195,11 +1532,23 @@ export type RemoteKey =
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
 
 export type RemoteCommand =
-  | { type: "text"; session: string; text: string; submit: boolean }
+  /** `files`: upload ids of files sent before it (sealed only); the laptop types
+   *  their paths after the text, and says what it typed in the result's `typed` */
+  | { type: "text"; session: string; text: string; submit: boolean; files?: string[] }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
-  | { type: "spawn"; agent: RemoteAgent; cwd: string; prompt: string; profile: string | null;
-      terminal?: string | null };
+  /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
+  | { type: "spawn"; agent: RemoteAgent; cwd?: string; new_folder?: string; prompt: string;
+      profile: string | null; terminal?: string | null;
+      /** one of the machine's accounts (Machine.accounts); none: the profile's, or the default */
+      account?: string | null }
+  /** continue a session that ended, or one in a terminal Axor cannot type into,
+   *  in a new pane on the laptop: the agent's own resume, same session id */
+  | { type: "resume"; session: string }
+  /** a name for the session, shown instead of its folder's ("" takes it off) */
+  | { type: "rename"; session: string; name: string }
+  /** an ended session off the list: its record goes, its agent's transcript stays */
+  | { type: "delete"; session: string };
 
 export interface RemoteFeed {
   items: { seq: number; machine_id: string; frame: RemoteFrame }[];
@@ -1220,12 +1569,127 @@ export interface InboxHeldMessage {
 }
 export interface InboxPairRequest { id: number; node_id: string; title?: string; by: string; ts: string }
 export interface InboxOperatorKey { operator_id: string; label: string; email?: string; created_ts: string }
+export interface InboxObserved {
+  node_id: string; where: string; day: string; count: number; ts: string | null;
+  first_ts: string | null; ids: string[];
+}
+/** A call a rule refused that the sidecar asked its developer to allow once
+ *  (routers/asks_api). `args_hash` names the call as the sidecar does. */
+export interface InboxAsk {
+  id: number; node_id: string; title: string; agent: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; ts: string;
+  /** a team runner's job: the runner's host, and who queued the job */
+  runner?: string; asked_for?: string;
+}
+export type AskStatus = "asked" | "allowed" | "refused";
+export interface AllowAsk {
+  id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
+  rule: string; rule_what: string; sources: string[]; status: AskStatus;
+  answered_ts: string | null; answered_by: string | null; expires_ts: string | null;
+  agent: string; title: string; where: string;
+  hold: { paused: boolean; desired_version: number; confirmed: boolean };
+  /** a team runner's job: the runner, and who queued the job */
+  runner?: string; asked_for?: string;
+}
+/** What agents keep running into (suggestions.py): one allowlist entry to
+ *  offer — a host a line sends to, a site read as outside text (a trusted
+ *  source), or one path or command. */
+export interface InboxSuggestion {
+  id: string; rule: string; rule_what: string;
+  kind: "host" | "source" | "path" | "command"; value: string;
+  count: number; sessions: number; last: string; example: string;
+  /** one line for the card and the lock screen */
+  words: string;
+}
+
+/** A production agent's problem handed to the coding agents (handoffs.py). */
+export type HandoffStatus = "open" | "fixing" | "fix_proposed" | "merged" | "deployed"
+  | "verified" | "reopened" | "declined";
+
+export interface HandoffBundle {
+  summary: string; error: string; input: unknown; steps: unknown[];
+  count: number; version: string; repo: string;
+}
+
+export interface Handoff {
+  id: string; from_node: string; run_id: string; title: string; status: HandoffStatus;
+  /** who fixes it: a runner job, or a developer's session */
+  fixer: { kind: "runner"; job: string; machine_id: string; host: string }
+    | { kind: "session"; node_id: string } | null;
+  created_by: string; taken_by: string; ts: string; updated_ts: string;
+  /** how many times production reported this failure, and the last time */
+  seen: number; last_seen_ts: string;
+  /** the same failure again: counted on this one (not a new handoff) */
+  again?: boolean;
+  /** what was taken out before it left production, by kind */
+  redacted: Record<string, number>;
+  result: {
+    fix?: { branch: string; head: string; base: string; job: string; stat: unknown[] };
+    pr_url?: string; failed?: string; deployed?: string;
+    verify?: { ok: boolean; evidence: string; ts: string };
+    /** the failure came back after the fix was deployed or verified: reopened */
+    recurred?: { ts: string; was: HandoffStatus; error: string };
+  };
+  bundle?: HandoffBundle;
+}
+
+export interface HandoffMessage {
+  id: number; node_id: string; from_node: string | null; by: string; text: string; ts: string;
+  held: boolean; dismissed_ts: string | null; delivered_ts: string | null; taint: string[];
+}
+
+export interface HandoffDetail extends Handoff {
+  bundle: HandoffBundle;
+  messages: HandoffMessage[];
+  fixers: string[];
+}
+
+export interface HandoffEvidence {
+  handoff: Handoff;
+  acts: { ts: string; action: string; by: { who?: string }; target: string;
+    detail?: Record<string, unknown>; row_hash: string; prev_hash: string }[];
+  chain_ok: boolean;
+}
+
+export interface InboxHandoff {
+  id: string; node_id: string; title: string; status: HandoffStatus;
+  /** what a person decides: who fixes it, a held message, a fix to look at */
+  waits: "fixer" | "message" | "fix"; held: number; ts: string;
+}
+
+/** A tree queued from the console that waits for its owner: after its plan,
+ *  or on a step's question. */
+export interface InboxTree {
+  job_id: string; tree_run: string; task: string; node: string;
+  /** this wait's own id: a new wait is a new card */
+  wait: string;
+  waits: "plan" | "question"; question?: string; plan?: string; ts: string;
+}
 export interface Inbox {
+  /** trees waiting for the caller; absent on an older plane */
+  trees?: InboxTree[];
+  /** a production agent's handoffs waiting on a person; absent on an older plane */
+  handoffs?: InboxHandoff[];
+  /** refused calls waiting for an "allow once"; absent on an older plane */
+  asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
   incidents: { new: number; items: IncidentItem[] };
+  /** what observe mode would have refused: one line per session and day, not in `total` */
+  observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */
   operator_keys: InboxOperatorKey[];
+  /** what agents keep running into; only to whoever may grant exceptions;
+   *  absent on an older plane */
+  suggestions?: InboxSuggestion[];
+  /** what waits, by the agent it is about (asks, held messages, pair
+   *  requests, incidents): Agents' "needs you" is these */
+  nodes: Record<string, number>;
+  /** what blocks someone until a person answers: asks, held messages, pair requests, keys, handoffs, trees — the badge */
+  waiting?: number;
+  /** what to look at, nobody waiting: new incidents and rules to offer */
+  to_look?: number;
+  /** waiting + to_look */
   total: number;
 }
 
@@ -1273,4 +1737,31 @@ export interface PushPayload {
   /** a `sessions` push: sealed `h2p` with the pair key of `machine_id`;
    *  inside `{title, body, url, tag}` */
   sealed?: { machine_id: string; to: string; n: number; nonce: string; ct: string };
+}
+
+/** Where a provider keeps the data sent to it: China, anywhere, this machine. */
+export type Region = "cn" | "global" | "local";
+export interface SpentCost { usd: number | null; unknown: string[]; tokens: number }
+
+/** The team's providers (GET /v1/coding/providers): everything is allowed until an admin turns it off. */
+export interface CodingProviders {
+  off: string[];
+  regions_off: Region[];
+  providers: { id: string; name: string; region: Region | "" }[];
+  regions: { id: Region; name: string }[];
+  by: string; ts: string; version: number;
+}
+
+/** One model's price, USD per 1M tokens, as the vendor's page said it on `checked`. */
+export interface ModelPrice {
+  input: number; output: number; cache_read?: number; cache_write?: number;
+  context?: number; checked?: string; source?: string; note?: string; unverified?: string;
+}
+export interface ModelCatalog {
+  providers: { id: string; name: string; region: Region | ""; models: { id: string; price: ModelPrice | null }[] }[];
+  checked: string; unit: string; openrouter_checked: string | null;
+}
+export interface ModelCosts {
+  sessions: ({ node_id: string; session: string; provider: string; region: Region | ""; models: string[] } & SpentCost)[];
+  providers: { provider: string; name: string; region: Region | ""; sessions: number; tokens: number; usd: number; unpriced: number }[];
 }

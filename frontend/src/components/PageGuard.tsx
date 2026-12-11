@@ -3,7 +3,7 @@
 // to another page clears the failure — without remounting what is inside, so
 // state that outlives a page (a guest's "moved into your account") stays.
 import { Component, type ReactNode } from "react";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 interface State { error: Error | null }
 
@@ -25,14 +25,14 @@ export default class PageGuard extends Component<{ children: ReactNode; route: s
   render(): ReactNode {
     if (!this.state.error) return this.props.children;
     return (
-      <div data-testid="page-failed" style={{ maxWidth: 640, margin: "48px auto", fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.7 }}>
+      <div data-testid="page-failed" style={{ maxWidth: 640, margin: "48px auto", fontFamily: SANS, fontSize: 13.5, color: C.text, lineHeight: 1.7 }}>
         <div style={{ color: C.amber }}>This page could not be shown.</div>
         <div style={{ color: C.mut }}>
           The link may be cut short or mistyped. The rest of the app works — pick another page,
           or go home.
         </div>
         <button onClick={() => { window.location.hash = "#/"; }} className="mt-2"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 11.5, padding: "4px 10px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 10px" })}>
           go home
         </button>
       </div>

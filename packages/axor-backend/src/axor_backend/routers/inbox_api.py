@@ -2,14 +2,18 @@
 
 ``GET /v1/inbox`` (contract: docs/remote-sessions-protocol-v0.1.md, "Inbox").
 Each part is what an existing surface already shows, read the same way and
-narrowed to the caller: held agent messages and pair requests for THEIR
-sessions, the incidents that need a look, and — for an owner or admin — the
-operator keys nobody has vouched for yet. Sessions running on a laptop are not
+narrowed to the caller: calls a rule refused that wait for an "allow once",
+held agent messages and pair requests for THEIR
+sessions, the incidents that need a look (one per group, not per call), what
+observe mode would have refused (one quiet line per session and day, not
+counted), the agent trees waiting for
+their owner — after the plan, or on a step's question — and, for an owner or
+admin, the operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -23,11 +27,37 @@ router = APIRouter(tags=["inbox"])
 
 MAX_ITEMS = 50
 MAX_TEXT = 500
+ASK_KEEP = timedelta(hours=24)   # an ask older than this waits for nobody
 
 
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:
     p = profiles.get(node_id or "") or {}
     return str(p.get("title") or p.get("repo_label") or node_id or "")
+
+
+def _where(profiles: dict[str, dict], node_id: str) -> str:
+    """Where it happened, in the person's words: the session's folder (its
+    repository), else its title, else the node id."""
+    p = profiles.get(node_id) or {}
+    return str(p.get("repo_label") or p.get("title") or node_id)
+
+
+def _observed(items: list[dict[str, Any]], profiles: dict[str, dict]) -> list[dict[str, Any]]:
+    """What observe mode would have refused, as one quiet line per session and
+    day: a record the operator chose to keep, not a decision waiting."""
+    lines: dict[tuple[str, str], dict[str, Any]] = {}
+    for i in items:   # newest first
+        node, day = str(i["node_id"]), str(i["ts"] or "")[:10]
+        line = lines.get((node, day))
+        if line is None:
+            lines[(node, day)] = {"node_id": node, "where": _where(profiles, node), "day": day,
+                                  "count": i["count"], "ts": i["ts"],
+                                  "first_ts": i.get("first_ts") or i["ts"], "ids": [i["id"]]}
+        else:
+            line["count"] += i["count"]
+            line["first_ts"] = min(str(line["first_ts"] or ""), str(i.get("first_ts") or i["ts"]))
+            line["ids"].append(i["id"])
+    return list(lines.values())[:MAX_ITEMS]
 
 
 def _may_vouch(principal: Any) -> bool:  # noqa: ANN401
@@ -38,15 +68,68 @@ def _may_vouch(principal: Any) -> bool:  # noqa: ANN401
     return principal.may("admin")
 
 
+async def _trees(request: Request) -> list[dict]:
+    """The trees queued from the console that wait for the caller: after
+    their plan, or on a step's question (routers/machines_api) — the jobs the
+    caller may see, as the job list shows them."""
+    from axor_backend.routers.machines_api import MAX_PLAN, _may_steer, _visible
+
+    store = request.app.state.store
+    jobs = await store.list_machine_jobs(state="running", limit=MAX_ITEMS,
+                                         **(await _visible(request) or {}))
+    out = []
+    for j in jobs:
+        p = j.get("progress") or {}
+        if j.get("kind") != "tree_run" or not p.get("waiting") or j.get("cancel_requested") \
+                or not await _may_steer(request, j):
+            continue
+        out.append({"job_id": j["job_id"], "tree_run": str(p.get("tree_run") or ""),
+                    "task": str((j.get("spec") or {}).get("task") or "")[:MAX_TEXT],
+                    "node": p["waiting"], "wait": str(p.get("wait") or ""),
+                    "waits": "question" if p.get("question") else "plan",
+                    **({"question": str(p["question"])[:MAX_PLAN]} if p.get("question")
+                       else {"plan": str(p.get("plan") or "")[:MAX_PLAN]}),
+                    "ts": j["updated_ts"]})
+    return out
+
+
+async def _handoffs(store: Any, principal: Any) -> list[dict]:  # noqa: ANN401
+    from axor_backend import permissions
+
+    if principal is not None and getattr(principal, "kind", None) == "key" \
+            or not await permissions.may(store, principal, "production"):
+        return []
+    out = []
+    for h in await store.list_handoffs(limit=MAX_ITEMS * 2):
+        held = [n for n in await store.handoff_notes(h["id"])
+                if n["held"] and not n["dismissed_ts"]] \
+            if h["status"] in ("fixing", "fix_proposed", "merged", "deployed", "reopened") else []
+        waits = ("fixer" if h["status"] in ("open", "reopened") else "message" if held
+                 else "fix" if h["status"] == "fix_proposed" else None)
+        if waits:
+            out.append({"id": h["id"], "node_id": h["from_node"], "title": h["title"],
+                        "status": h["status"], "waits": waits, "held": len(held),
+                        "ts": h["updated_ts"]})
+    return out[:MAX_ITEMS]
+
+
 @router.get("/v1/inbox")
 async def inbox(request: Request) -> dict:
     store = request.app.state.store
     principal = getattr(request.state, "principal", None)
     profiles = await store.node_kinds()
+    # a team runner's job's sessions: only to whoever is on call for that
+    # runner (routers/runners_api) — its asks, incidents, held messages and
+    # pair requests, and so the counts too
+    from axor_backend.routers.runners_api import note_person, off_call_of, runner_links
+
+    await note_person(store, principal)
+    links = await runner_links(store, request.app.state, profiles)
+    off_call = off_call_of(principal, links)
 
     # someone else's sessions left out in the query, before its limit
-    held = await store.held_notes(not_to=[node for node, p in profiles.items()
-                                          if not _mine(principal, p)])
+    held = await store.held_notes(not_to=sorted({node for node, p in profiles.items()
+                                                 if not _mine(principal, p)} | off_call))
     held_out = [{"id": n["id"], "node_id": n["node_id"], "title": _title(profiles, n["node_id"]),
                  "from_node": n["from_node"], "from_title": _title(profiles, n["from_node"]),
                  "text": n["text"][:MAX_TEXT], "ts": n["ts"], "taint": n["taint"]}
@@ -59,27 +142,94 @@ async def inbox(request: Request) -> dict:
         requests = await store.pair_requests_of(since=since)
     pair_out = [{"id": r["id"], "node_id": r["node_id"], "title": _title(profiles, r["node_id"]),
                  "by": r["by"], "ts": r["ts"]}
-                for r in requests if r["status"] == "pending"][:MAX_ITEMS]
+                for r in requests if r["status"] == "pending"
+                and r["node_id"] not in off_call][:MAX_ITEMS]
+
+    # calls a rule refused that a sidecar asked to allow once (routers/asks_api);
+    # a team runner's job's, only to its on-call (routers/runners_api)
+    others = {node for node, p in profiles.items() if not _mine(principal, p)} | off_call
+    asks = await store.open_asks((datetime.now(UTC) - ASK_KEEP).isoformat(),
+                                 not_to=sorted(others))
+    asks_out = []
+    for a in asks[:MAX_ITEMS]:
+        # the list card says the rule and, a runner's, the runner and for whom
+        runner = links.get(a["node_id"])
+        asks_out.append({
+            "id": a["id"], "node_id": a["node_id"], "title": _title(profiles, a["node_id"]),
+            "agent": str((profiles.get(a["node_id"]) or {}).get("agent") or ""),
+            "detail": a["detail"][:MAX_TEXT], "rule": a["rule"], "rule_what": a["rule_what"],
+            "sources": a["sources"], "ts": a["ts"],
+            **({"runner": runner["host"], "asked_for": runner["asked_for"]} if runner else {})})
 
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
     # what the workspace's own agents did: an example's or the demo node's
     # incident is the product showing itself, not a decision waiting for anyone
-    fresh = [i for i in items if i["status"] == "new" and i["kind"] in incidents.NEEDS_A_LOOK
-             and is_real_node(str(i.get("node_id") or ""))]
+    # (and a runner's, only to its on-call)
+    own = [i for i in items if i["status"] == "new" and is_real_node(str(i.get("node_id") or ""))
+           and str(i.get("node_id") or "") not in off_call]
+    # one card per group (incidents.py groups a session's same calls of a day),
+    # said where: the session's folder, not its node id
+    fresh = [{**i, "where": _where(profiles, str(i["node_id"]))}
+             for i in own if i["kind"] in incidents.NEEDS_A_LOOK]
+    observed = _observed([i for i in own if i["kind"] == "would_refuse"], profiles)
 
     keys = []
-    # a key nobody vouched for holds nothing back until something checks
-    # signatures: with no machine and no agent of the workspace's own, asking
-    # to vouch is noise on a first visit
+    # a key nobody vouched for holds nothing back from a machine connected after
+    # it was made (connect pins every key listed then); only one connected
+    # earlier waits for a vouch, and only another person's key can give it. So
+    # asked only when something checks signatures (a machine, an agent of the
+    # workspace's own) and someone else holds a key: alone, nobody could answer
     checked = (await store.list_machines()
                or any(is_real_node(n) for n in await store.all_reported()))
+    live = [k for k in await store.operator_keys_list() if not k["revoked_ts"]]
     if checked and _may_vouch(principal):
         keys = [{"operator_id": k["operator_id"], "label": k["label"], "email": k["email"],
                  "created_ts": k["created_ts"]}
-                for k in await store.operator_keys_list()
-                if not k["revoked_ts"] and not k["endorsement"]][:MAX_ITEMS]
+                for k in live if not k["endorsement"]
+                and any(o["email"] != k["email"] for o in live)][:MAX_ITEMS]
 
-    return {"held_messages": held_out, "pair_requests": pair_out,
+    from axor_backend.routers.coding_api import _card, suggestions_for
+
+    suggested = [_card(x) for x in await suggestions_for(request, store)][:MAX_ITEMS]
+
+    # a production agent's handoffs waiting on a person: who fixes it, a held
+    # message of its thread, a fix to look at — to whoever steers production
+    # agents (handoffs.py)
+    handoffs_out = await _handoffs(store, principal)
+    # agent trees waiting for their owner's word (routers/machines_api)
+    trees_out = await _trees(request)
+
+    # what waits, by the agent it is about: Agents marks those "needs you" and
+    # counts them as `waiting` counts them — one definition, made here. An
+    # incident is not in it: the agent went on, nobody waits on a person.
+    nodes: dict[str, int] = {}
+    for item in [*asks_out, *held_out, *pair_out]:
+        node = str(item.get("node_id") or "")
+        if node:
+            nodes[node] = nodes.get(node, 0) + 1
+    # a tree waiting for its owner: on the tree's own row
+    for t in trees_out:
+        if t["tree_run"]:
+            nodes[t["tree_run"]] = nodes.get(t["tree_run"], 0) + 1
+    return {"asks": asks_out, "held_messages": held_out, "pair_requests": pair_out,
             "incidents": {"new": len(fresh), "items": fresh[:5]},
+            "observed": observed,
             "operator_keys": keys,
-            "total": len(held_out) + len(pair_out) + len(fresh) + len(keys)}
+            # what agents keep running into: an allowlist entry to offer, to
+            # whoever may grant exceptions (suggestions.py)
+            "suggestions": suggested,
+            "handoffs": handoffs_out,
+            "trees": trees_out,
+            "nodes": nodes,
+            # what blocks someone until a person answers: an agent stopped on an
+            # ask, a held message, a pair request, a key to vouch for, a
+            # handoff with no fixer, a tree at its pause. The badge counts this.
+            "waiting": len(asks_out) + len(held_out) + len(pair_out) + len(keys)
+            + len(handoffs_out) + len(trees_out),
+            # what a person should see but nobody waits on: new incidents (the
+            # work went on) and rules to offer the team
+            "to_look": len(fresh) + len(suggested),
+            # both, as before (older consoles read it); the observe-mode lines
+            # are not counted: nothing waits on them
+            "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
+            + len(suggested) + len(handoffs_out) + len(trees_out)}

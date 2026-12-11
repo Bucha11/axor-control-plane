@@ -201,7 +201,7 @@ test.describe("settings (QA, 0.7.2)", () => {
     await page.route("**/identity/v1/orgs/org_1/invites", (r) => r.request().method() === "POST"
       ? r.fulfill({ status: 422, json: { detail: "that is not an e-mail address" } })
       : r.fulfill({ json: { invites: [] } }));
-    // a paid plan: on the free one a second developer is offered the plan first
+    // a paid plan: on the free one a fourth developer is offered the plan first
     await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
       tier: "coding", free: false, developers: null, agent_families: null, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} } }));
@@ -335,7 +335,8 @@ test.describe("settings (QA, 0.7.2)", () => {
     // QA-321: a sign-in that ended starts no guest session in its place
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => sessionStorage.getItem("axor-app") ?? "")).not.toContain("gs_e2e_guest_token");
-    await expect(page.getByTestId("account-signed-out")).toContainText("not signed in");
+    // one state: the sign-in screen, not Settings
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
     await expect(page.getByText("● signed in", { exact: true })).toHaveCount(0);
     await expect(page.getByText(/^can: /)).toHaveCount(0);
   });
@@ -409,10 +410,12 @@ test.describe("settings (QA, 0.7.2)", () => {
     await signInAsOwner(page);
     await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },
+      { user_id: "usr_3", email: "bob@acme.io", role: "member", since: "2026-01-02" },
+      { user_id: "usr_4", email: "cy@acme.io", role: "member", since: "2026-01-02" },
       { user_id: "usr_2", email: "max@acme.io", role: "viewer", since: "2026-01-02" }] } }));
     await page.route("**/identity/v1/orgs/org_1/invites", (r) => r.fulfill({ json: { invites: [] } }));
     await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
-      tier: "community", free: true, developers: 1, agent_families: 1, agent_family: null,
+      tier: "community", free: true, developers: 3, agent_families: 1, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} } }));
     await logIn(page);
     await page.getByLabel("role of max@acme.io").selectOption("admin");

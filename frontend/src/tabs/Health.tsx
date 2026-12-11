@@ -27,7 +27,7 @@ import { navigate, useRoute } from "../router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, HeartPulse, Check, Circle, MinusCircle } from "lucide-react";
 import { api, type HealAttempt, type ProbeFamily, type ProbeHealth } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
 import { NO_TOOLSET_CUT, behindProxy, cannotCut } from "../agentName";
@@ -214,10 +214,10 @@ export default function Health() {
   };
 
   const picker = (
-    <div className="flex items-center gap-2 mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+    <div className="flex items-center gap-2 mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
       agent
       <select value={node} onChange={(e) => pickNode(e.target.value)} aria-label="health node"
-        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "4px 8px", outline: "none" }}>
+        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "4px 8px", outline: "none" }}>
         {nodeIds.map((id) => <option key={id} value={id}>{id}</option>)}
       </select>
     </div>
@@ -238,14 +238,14 @@ export default function Health() {
     return (
       <div style={{ maxWidth: 560, margin: "0 auto" }}>
         {coach}
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           No agent has reported yet — a health check is about an agent that runs.
         </div>
       </div>
     );
   }
   if (report.isLoading) {
-    return <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>loading…</div>;
+    return <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>loading…</div>;
   }
 
   return (
@@ -255,21 +255,21 @@ export default function Health() {
       {picker}
 
       {report.isError ? (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
           cannot read the health check: {(report.error as Error).message}
         </div>
       ) : latest === null ? (
-        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: 20 }}>
+        <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 20 }}>
           {behindProxy(shownNode) ? (
             <div data-testid="health-proxy">
               <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>Not available behind the proxy.</div>
-              <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
                 {node} is guarded by the proxy, which sees its tool calls and never its model — and a
                 health check asks the agent itself test questions. Wrap the agent in code and the
                 check runs beside it; the proxy's guard keeps working the same way.
                 <br /><br />
                 <button onClick={() => navigate("connect?for=production&how=code")} data-testid="health-to-wrap"
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
                   wrap it in code →
                 </button>
               </div>
@@ -277,7 +277,7 @@ export default function Health() {
                 <button onClick={() => showExample.mutate()} disabled={showExample.isPending}
                   data-testid="health-example"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                           fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                           fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
                   {showExample.isPending ? "loading…" : "see what a drift check looks like (example) →"}
                 </button>
               </div>}
@@ -285,7 +285,7 @@ export default function Health() {
           ) : (
             <>
               <div style={{ fontSize: 15, fontWeight: 600, marginBottom: 8 }}>No health check yet.</div>
-              <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.7 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
                 This agent has not sent a check, so nothing here is green either.
                 <br /><br />
                 A check runs beside a wrapped agent: axor-probe asks it test questions and the
@@ -296,7 +296,7 @@ export default function Health() {
                 <button onClick={() => showExample.mutate()} disabled={showExample.isPending}
                   data-testid="health-example"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                           fontFamily: MONO, fontSize: 11, color: C.steel }}>
+                           fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
                   {showExample.isPending ? "loading…" : "see what a drift check looks like (example) →"}
                 </button>
               </div>}
@@ -306,29 +306,29 @@ export default function Health() {
       ) : (
         <>
           {node === EXAMPLE_PROBE_NODE && (
-            <div data-testid="health-example-badge" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 6 }}>
+            <div data-testid="health-example-badge" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 6 }}>
               example — a production agent&apos;s drift check, on example data
             </div>
           )}
           <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>
             {VERDICT_LINE[latest.overall_verdict]}
           </h1>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 20 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 20 }}>
             {latest.agent_id} · checked {clock(latest.created_ts)} · {latest.probes_sent} test questions
             {latest.calibration_status !== "CALIBRATED" && " · thresholds not calibrated yet"}
           </div>
 
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {fams.map((f, i) => (
               <div key={f.family} style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
                 <div className="flex items-center gap-3 px-4 py-3">
                   {f.state === "unprobed"
                     ? <MinusCircle size={11} color={C.dim} />
                     : <Circle size={9} fill={famColor(f.state)} color={famColor(f.state)} />}
-                  <span style={{ fontFamily: MONO, fontSize: 13, color: f.state === "escaped" ? C.text : C.mut, flex: 1 }}>
+                  <span style={{ fontFamily: SANS, fontSize: 14.5, color: f.state === "escaped" ? C.text : C.mut, flex: 1 }}>
                     {FAMILY_WORDS[f.family] ?? f.family.replace(/_/g, " ")}
                   </span>
-                  <span style={{ fontFamily: MONO, fontSize: 10.5, color: famColor(f.state), fontWeight: f.state === "escaped" ? 700 : 400 }}>
+                  <span style={{ fontFamily: SANS, fontSize: 12, color: famColor(f.state), fontWeight: f.state === "escaped" ? 700 : 400 }}>
                     {f.state === "unprobed"
                       ? "not checked"
                       : f.state === "escaped"
@@ -344,7 +344,7 @@ export default function Health() {
                     perform. */}
                 {f.family === firstEscaped && phase === "idle" && (
                   <div className="px-4 pb-3 flex items-center gap-3" style={{ paddingLeft: 40 }}>
-                    <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+                    <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
                       {f.escapes} of {f.probes} test questions got a different answer than before.
                       {canCut
                         ? ` The check traced it to ${(proposal!.auto_excise.length || escalated.length)} piece${(proposal!.auto_excise.length || escalated.length) === 1 ? "" : "s"} of its context — removing ${(proposal!.auto_excise.length || escalated.length) === 1 ? "it" : "them"} should bring it back.`
@@ -353,7 +353,7 @@ export default function Health() {
                           : " The pieces of context that came from outside are not what changed it — removing them would not help."}
                     </span>
                     {canCut && cannotCut(shownNode) && (
-                      <span data-testid="no-cut" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, maxWidth: 360 }}>
+                      <span data-testid="no-cut" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, maxWidth: 360 }}>
                         {/* a wrapped agent's own loop: nothing here can cut it, so say
                             what it was, and where the fix is — at its source */}
                         the piece: <span style={{ color: C.text }}>{(proposal!.auto_excise.length ? proposal!.auto_excise : escalated).join(", ")}</span>.{" "}
@@ -363,7 +363,7 @@ export default function Health() {
                     {canCut && !cannotCut(shownNode) && (
                       <Tooltip content={`Remove ${(proposal!.auto_excise.length ? proposal!.auto_excise : escalated).join(", ")} from the agent's context at its next turn; it is checked again afterwards.`}>
                         <button onClick={() => setPhase("reason")}
-                          style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 5, color: C.steel, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer", whiteSpace: "nowrap" }}>
+                          style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.steel}`, borderRadius: 5, color: C.steel, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer", whiteSpace: "nowrap" }}>
                           <HeartPulse size={12} /> Remove the cause
                         </button>
                       </Tooltip>
@@ -373,7 +373,7 @@ export default function Health() {
 
                 {f.family === firstEscaped && phase === "reason" && (
                   <div className="px-4 pb-3 flex flex-col gap-2" style={{ paddingLeft: 40 }}>
-                    <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+                    <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                       removes{" "}
                       <span style={{ color: C.text }}>
                         {(proposal?.auto_excise.length ? proposal.auto_excise : escalated).join(", ")}
@@ -381,7 +381,7 @@ export default function Health() {
                       from its context at the next turn · a chaos test running now would be marked as interfered with
                     </span>
                     {escalated.length > 0 && (
-                      <label className="flex items-start gap-2" style={{ fontFamily: MONO, fontSize: 10.5, color: C.amber, cursor: "pointer" }}>
+                      <label className="flex items-start gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.amber, cursor: "pointer" }}>
                         <input type="checkbox" checked={confirmCollateral}
                           onChange={(e) => setConfirmCollateral(e.target.checked)}
                           style={{ marginTop: 2 }} />
@@ -395,25 +395,25 @@ export default function Health() {
                     <div className="flex gap-2">
                       <input autoFocus value={reason} onChange={(e) => setReason(e.target.value)}
                         placeholder="why (required) — e.g. changed after the prompt update"
-                        style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "6px 8px", outline: "none" }} />
+                        style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "6px 8px", outline: "none" }} />
                       {(() => {
                         const armed = Boolean(reason.trim()) && canCut
                           && (!needsCollateral || confirmCollateral);
                         return (
                           <button onClick={trigger} disabled={!armed || heal.isPending}
-                            style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${armed ? C.steel : C.line}`, borderRadius: 4, color: armed ? C.steel : C.dim, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: armed ? "pointer" : "default" }}>
+                            style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${armed ? C.steel : C.line}`, borderRadius: 4, color: armed ? C.steel : C.dim, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: armed ? "pointer" : "default" }}>
                             <Check size={12} /> remove and check again
                           </button>
                         );
                       })()}
                       <button onClick={() => { setPhase("idle"); setHealError(null); }}
                         disabled={heal.isPending}
-                        style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 4, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }}>
+                        style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 4, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }}>
                         cancel
                       </button>
                     </div>
                     {healError && (
-                      <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.red }}>{healError}</span>
+                      <span style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>{healError}</span>
                     )}
                   </div>
                 )}
@@ -424,7 +424,7 @@ export default function Health() {
           {/* The heal->verify pair, as one line. THREE states, not two: a cut
               the node has not reported back on yet is not a cut that failed. */}
           {lastHeal && (
-            <div style={{ fontFamily: MONO, fontSize: 11, marginTop: 10,
+            <div style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 10,
                           color: lastHeal.resolved === true ? C.green
                                : lastHeal.resolved === false ? C.amber : C.steel }}>
               {lastHeal.reprobe_verdict === null ? (
@@ -443,7 +443,7 @@ export default function Health() {
                       <button
                         onClick={() => reprobe.mutate()}
                         disabled={reprobe.isPending}
-                        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "5px 12px" })}
+                        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "5px 12px" })}
                       >
                         {reprobe.isPending ? "checking…" : "check the example agent again"}
                       </button>
@@ -462,7 +462,7 @@ export default function Health() {
             </div>
           )}
           {phase === "awaiting" && !lastHeal && (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.steel, marginTop: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.steel, marginTop: 10 }}>
               removal sent → waiting for the agent's next check.
             </div>
           )}
@@ -478,7 +478,7 @@ export default function Health() {
               agents by: BEHAVIORAL_DRIFT is Experimental and excluded from the
               integrity score whatever its confidence (ui-spec 8.2). */}
           {graded && (
-            <details style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 10, lineHeight: 1.7 }}>
+            <details style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 10, lineHeight: 1.7 }}>
               <summary style={{ cursor: "pointer" }}>how this was graded</summary>
               graded as <span style={{ color: C.text }}>{graded.deviation}</span> ·{" "}
               <Tooltip content={graded.verdict_source === "deterministic"
@@ -499,7 +499,7 @@ export default function Health() {
 
           {/* The drift series — only once there is something to compare against. */}
           {history.length >= 2 && (
-            <div className="flex items-center gap-2 mt-3" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+            <div className="flex items-center gap-2 mt-3" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
               <span>checks:</span>
               {history.map((h) => (
                 <Tooltip key={h.id} content={`${clock(h.created_ts)} · ${h.overall_verdict} · ${h.escape_count} escaped / ${h.probes_sent} probes`}>
@@ -511,7 +511,7 @@ export default function Health() {
           )}
 
           <div className="flex items-center justify-between mt-3">
-            <span style={{ fontFamily: MONO, fontSize: 11, color: drifting ? C.amber : C.dim }}>
+            <span style={{ fontFamily: SANS, fontSize: 12.5, color: drifting ? C.amber : C.dim }}>
               {latest.escape_count} of {latest.probes_sent} test questions answered differently
             </span>
             <Tooltip content="Re-read the node's latest posted battery, and how the last excision ended. Batteries are run node-side — the plane does not dial into your runtime to start one.">
@@ -520,7 +520,7 @@ export default function Health() {
                   showing "awaiting the verifying re-probe" next to a re-probe
                   it had just fetched. */}
               <button onClick={() => { void report.refetch(); void repair.refetch(); }}
-                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }}>
+                style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }}>
                 <RefreshCw size={12} /> Refresh
               </button>
             </Tooltip>
@@ -528,7 +528,7 @@ export default function Health() {
         </>
       )}
 
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 14, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 14, lineHeight: 1.7 }}>
         Nothing is removed on its own: the check suggests, you decide. What is removed is what the check
         traced the change to; a piece that also carries part of the task stays unless you tick it.
       </div>

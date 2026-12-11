@@ -179,20 +179,89 @@ test("the picker shows only with a choice; an asleep laptop is not offered; no l
   await stub(page, [MINE, { ...MINE, machine_id: "m-quiet", host: "old-laptop", online: false },
                     { ...MINE, machine_id: "m-bob", host: "bob-laptop", yours: false }]);
   await goHash(page, "skills");
-  await expect(page.getByTestId("skills-where")).toContainText("skills on laptop");
-  await expect(page.getByTestId("skills-machine")).toHaveCount(0);       // one laptop is ready
-  await expect(page.getByTestId("skills-repo").locator("option")).toHaveText(["acme/api", "acme/web"]);
+  await expect(page.getByTestId("skills-where")).toHaveCount(0);         // one laptop is ready
+  await expect(page.getByTestId("skills-project").getByTestId("skills-repo").locator("option"))
+    .toHaveText(["acme/api", "acme/web"]);
 
   await page.unroute("**/v1/machines");
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...MINE, yours: false }] } }));
   await page.reload();
-  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("uv tool install 'axor-wrap[plane]'\naxor-wrap connect http");
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   await expect(page.getByTestId("skill-row-house-style")).toBeVisible();
   await expect(page.getByTestId("skill-check-house-style")).toHaveCount(0);
 });
 
+// The laptop's own skills — each account's skills folder, which every
+// repository's sessions of that account get — come first, by account; the
+// repository picked shows only its own .claude/skills, under them.
+const ACCOUNTS = [
+  { id: "claude-code:.claude", agent: "claude-code", name: "personal", standard: true, skills: ["review-pr", "test-first"] },
+  { id: "claude-code:.claude-work", agent: "claude-code", name: "work", standard: false, skills: ["rogii-release", "test-first"] },
+  { id: "codex:.codex", agent: "codex", name: "personal", standard: true, skills: [] },
+];
+const WITH_HOMES = { ...MINE, accounts: ACCOUNTS,
+                     account_settings: { accounts: { "claude-code:.claude-work": { name: "ROGII" } } } };
+
+for (const [label, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]] as const) {
+  test.describe(`the laptop's own skills first — ${label}`, () => {
+    test.use({ viewport });
+
+    test("each account's own skills come first; the repository picked shows only its own", async ({ page }) => {
+      const { put } = await stub(page, [WITH_HOMES]);
+      await goHash(page, "skills");
+      const home = page.getByTestId("skills-home");
+      const project = page.getByTestId("skills-project");
+      await expect(home).toContainText("ON LAPTOP · IN EVERY REPOSITORY");
+      const personal = home.getByTestId("skills-account-claude-code:.claude");
+      const work = home.getByTestId("skills-account-claude-code:.claude-work");
+      await expect(personal).toContainText("Claude Code · personal");
+      await expect(personal.locator("[data-testid^=skill-row-]")).toHaveCount(2);
+      await expect(personal.getByTestId("skill-row-review-pr")).toBeVisible();
+      await expect(personal.getByTestId("skill-row-test-first")).toBeVisible();
+      // the name its owner gave the account; a skill in two accounts is listed once, and says so
+      await expect(work).toContainText("Claude Code · ROGII");
+      await expect(work.getByTestId("skill-row-rogii-release")).toBeVisible();
+      await expect(page.getByTestId("skill-where-test-first")).toHaveText("also in Claude Code · ROGII");
+      await expect(home.getByTestId("skills-account-codex:.codex")).toContainText("Codex · personal");
+      await expect(home.getByTestId("skills-account-codex:.codex")).toContainText("no skills of its own");
+
+      // above the repository's, which is the first skill on the page
+      expect((await home.boundingBox())!.y).toBeLessThan((await project.boundingBox())!.y);
+      await expect(page.locator("[data-testid^=skill-row-]").first()).toHaveAttribute("data-testid", "skill-row-review-pr");
+      await expect(project.locator("[data-testid^=skill-row-]")).toHaveCount(3);
+      await expect(project.getByTestId("skill-row-lint-fix")).toBeVisible();
+
+      // another repository: its own skills (none), the laptop's own stay
+      await project.getByTestId("skills-repo").selectOption({ label: "acme/web" });
+      await expect(project.getByTestId("skills-none-here")).toHaveText("no skills in acme/web yet");
+      await expect(page.getByTestId("skill-row-lint-fix")).toHaveCount(0);
+      await expect(personal.getByTestId("skill-row-test-first")).toBeVisible();
+      await expect(work.getByTestId("skill-row-rogii-release")).toBeVisible();
+
+      // turned off by its name, like any other: the hooks refuse it in every folder
+      await page.getByTestId("skill-off-rogii-release").click();
+      await expect.poll(() => put.at(-1)).toEqual({ name: "rogii-release", body: { off: true } });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+  });
+}
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
+  test("the team's skills are switched from the phone: turn off, back on, update, turn on", async ({ page }) => {
+    // installing is on the computer; what is installed is run from anywhere
+    const { put } = await stub(page, []);
+    await goHash(page, "skills");
+    await page.getByTestId("skill-off-house-style").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "house-style", body: { off: true } });
+    await page.getByTestId("skill-back-on-old-skill").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "old-skill", body: { off: false } });
+    await page.getByTestId("skill-update-house-style").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "house-style", body: { team: true } });
+    await page.getByTestId("skill-on-release-notes").click();
+    await expect.poll(() => put.at(-1)).toEqual({ name: "release-notes", body: { team: true } });
+  });
+
   test("the list, its buttons and an answer fit a 390px screen", async ({ page }) => {
     const { state } = await stub(page, [MINE]);
     state.jobs = [job({ state: "done", progress: { result: CHECK(1) } })];
@@ -212,6 +281,7 @@ test.describe("on a phone", () => {
       await expect(page.getByTestId("setup-on-laptop-coding-phone").getByTestId("send-to-computer"))
         .toHaveText("Send the link to my computer");
       await expect(page.locator("pre")).toHaveCount(0);
+      await expect(page.getByTestId("skill-check-before")).toHaveCount(0);   // installing is on the computer
       await expect(page.getByText(/axor-wrap|uv tool install|--operator-key/)).toHaveCount(0);
       await expect(page.getByText("or by hand")).toHaveCount(0);
     }

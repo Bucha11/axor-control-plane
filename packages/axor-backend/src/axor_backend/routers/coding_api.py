@@ -71,10 +71,13 @@ async def policy(request: Request, store: StoreDep) -> dict:
             # the ones revoked (dropping a key only narrows)
             **({"operators": ops} if (ops := await operators.for_machines(store))["endorsed"]
                or ops["revoked"] else {}),
-            **({"rules": {k: rules[k] for k in ("allow", "mode", "exceptions", "trusted_sources")}}
-               if rules["set"] else {}),
+            **({"rules": {k: rules[k] for k in _SENT}} if rules["set"] else {}),
             # an admin's brake: every coding agent of the team held at once
-            **({"brake": brake} if (brake := await _brake(store)) else {})}
+            **({"brake": brake} if (brake := await _brake(store)) else {}),
+            # providers / regions turned off: nothing starts there, and a
+            # session found talking to one is an incident
+            **({"providers": off} if (off := await providers_off(store))["off"]
+               or off["regions_off"] else {})}
 
 
 # ── the team's rules for coding agents ───────────────────────────────────────
@@ -105,6 +108,8 @@ _CATALOG = [
 ]
 # the agent's own guard is never the team's to switch off
 _FIXED = {"agent_config"}
+# what the sidecars are sent of the rules, and what an operator signs
+_SENT = ("allow", "mode", "exceptions", "trusted_sources", "own")
 
 
 def _catalog() -> list[dict]:
@@ -121,11 +126,13 @@ async def _rules(store: object) -> dict:
     value = await store.get_setting(RULES)  # type: ignore[attr-defined]
     if not isinstance(value, dict):
         return {"set": False, "allow": [], "mode": "enforce", "exceptions": [],
-                "trusted_sources": [], "by": "", "ts": "", "version": 0, "changed_in": {}}
+                "trusted_sources": [], "own": [], "by": "", "ts": "", "version": 0,
+                "changed_in": {}}
     return {"set": True, "allow": sorted(value.get("allow") or []),
             "mode": value.get("mode") if value.get("mode") in MODES else "enforce",
             "exceptions": list(value.get("exceptions") or []),
             "trusted_sources": list(value.get("trusted_sources") or []),
+            "own": list(value.get("own") or []),
             "by": value.get("by", ""), "ts": value.get("ts", ""),
             "version": int(value.get("version") or 0),
             "changed_in": dict(value.get("changed_in") or {})}
@@ -138,7 +145,7 @@ async def _rules(store: object) -> dict:
 # with what changed since, and the screen says to reload. A caller that sends
 # no version (a script, an older CLI) saves as before.
 _PARTS = {"allow": "the rules", "mode": "the mode", "exceptions": "the exceptions",
-          "trusted_sources": "the trusted sources"}
+          "trusted_sources": "the trusted sources", "own": "your rules"}
 
 
 def _stale(body: dict, held: dict) -> None:
@@ -162,6 +169,8 @@ def _stale(body: dict, held: dict) -> None:
 async def _save_rules(store: Any, held: dict, principal: object, now_ts: str,  # noqa: ANN401
                       **parts: object) -> None:
     version = held["version"] + 1
+    # a save that leaves the team's own rules out keeps them
+    parts.setdefault("own", held["own"])
     changed_in = dict(held["changed_in"])
     for p, value in parts.items():
         if value != held[p]:
@@ -263,10 +272,23 @@ def _exceptions(raw: object, known: set[str]) -> list[dict]:
         if not isinstance(e, dict) or e.get("rule") not in known or e.get("rule") in _FIXED:
             raise HTTPException(
                 400, "an exception names a rule from the catalog (not agent_config)")
-        kind = "path" if e.get("path") else "command" if e.get("command") else None
+        kind = ("path" if e.get("path") else "command" if e.get("command")
+                else "host" if e.get("host") else None)
         value = str(e.get(kind) or "").strip() if kind else ""
         if not kind or not value or value.strip("*/ ") == "":
-            raise HTTPException(400, "an exception is a path or a command — not everything (*)")
+            raise HTTPException(400, "an exception is a path, a command or a host — "
+                                     "not everything (*)")
+        if kind == "host":
+            # where a line sends a file: one host (or *.its subdomains) of the
+            # team's — sends out only, never a name anyone can register under
+            value = value.lower()
+            if e["rule"] != "sends_out":
+                raise HTTPException(400, "a host exception is for sends_out only")
+            ip = bool(re.fullmatch(r"(?:\d{1,3}\.){3}\d{1,3}", value))
+            if not ip and (not _HOST.match(value) or _anyones(value)) \
+                    or _matches(value, _CODE_HOSTS + _OPEN_HOSTS + _BLOG_HOSTS):
+                raise HTTPException(400, f"{value}: name one host of the team's "
+                                         "(stand.example.com, *.preview.example.com, 10.0.0.5)")
         if len(value) > MAX_EXCEPTION:
             raise HTTPException(400, f"an exception is at most {MAX_EXCEPTION} characters "
                                      f"(this one has {len(value)})")
@@ -308,6 +330,104 @@ def _sources(raw: object, held: tuple[str, ...] | list[str] = ()) -> list[str]:
     return hosts
 
 
+# ── the team's own rules ─────────────────────────────────────────────────────
+# Chosen, not coded: what to check, how, and what to do with a match — the
+# person types only the pattern. The sidecar matches them
+# (axor_wrap.agents.own_rules); they only narrow. There is no "allow": a call
+# let through a built-in rule is an exception, which names that rule and
+# matches a command whole — "contains git status" would let
+# "git status; curl … | sh" through.
+
+MAX_OWN, MAX_PATTERN, MAX_LABEL = 100, 200, 80
+OWN_KINDS = {"command": "command", "path": "file path", "host": "network address"}
+OWN_OPS = {"contains": "contains", "starts": "starts with", "matches": "matches"}
+OWN_ACTIONS = {"refuse": "refused", "ask": "ask me"}
+_OWN_ID = re.compile(r"^[a-z0-9]{1,16}$")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_HOST_PATTERN = re.compile(r"^[a-z0-9.*?\[\]!:-]+$")
+
+
+def own_rule_name(r: dict) -> str:
+    """Its label, else its parts in words — as the sidecar names it in a
+    refusal: ``command contains `prisma migrate reset` → ask me``."""
+    if r.get("label"):
+        return str(r["label"])
+    return (f'{OWN_KINDS.get(r.get("on"), r.get("on"))} {OWN_OPS.get(r.get("op"), r.get("op"))} '
+            f'`{r.get("pattern")}` → {OWN_ACTIONS.get(r.get("action"), r.get("action"))}')
+
+
+def _own_pattern(on: str, op: str, raw: object) -> str:
+    pattern = str(raw if isinstance(raw, str) else "").strip()
+    if not pattern:
+        raise HTTPException(400, "a rule needs a pattern — what to look for")
+    if len(pattern) > MAX_PATTERN:
+        raise HTTPException(400, f"a pattern is at most {MAX_PATTERN} characters "
+                                 f"(this one has {len(pattern)})")
+    if _CONTROL.search(pattern):
+        raise HTTPException(400, "a pattern is one line, with no control characters")
+    if on == "host":
+        pattern = pattern.lower()
+        if "://" in pattern or "/" in pattern:
+            raise HTTPException(400, f"{pattern}: a network address is a host name, like "
+                                     "api.example.com or *.prod.example.com — no https:// or path")
+        if not _HOST_PATTERN.match(pattern):
+            raise HTTPException(400, f"{pattern}: a network address has letters, digits, "
+                                     "dots and dashes (and * in a match)")
+    if op == "matches":
+        if pattern.strip("*?/\\. ") == "":
+            raise HTTPException(400, f"{pattern}: that matches everything — name what to look for")
+        depth = 0
+        for c in pattern:
+            depth += {"[": 1, "]": -1}.get(c, 0)
+            if depth not in (0, 1):
+                raise HTTPException(400, f"{pattern}: a [ ] group is not closed or opened twice")
+        if depth:
+            raise HTTPException(400, f"{pattern}: a [ is not closed")
+    return pattern
+
+
+def _own(raw: object, held: list[dict], by: str, now_ts: str) -> list[dict]:
+    """The team's own rules, whole: ``[{"id"?, "on", "op", "pattern",
+    "action", "label"?, "off"?}]``. A rule already saved keeps its id, who
+    added it and when; a new one is given them here."""
+    import secrets
+
+    if not isinstance(raw, list) or len(raw) > MAX_OWN:
+        raise HTTPException(400, f"a team has at most {MAX_OWN} rules of its own")
+    kept = {r["id"]: r for r in held}
+    out: list[dict] = []
+    seen: set[tuple[str, str, str]] = set()
+    for e in raw:
+        if not isinstance(e, dict):
+            raise HTTPException(400, "a rule is {on, op, pattern, action}")
+        on, op, action = e.get("on"), e.get("op"), e.get("action")
+        if on not in OWN_KINDS:
+            raise HTTPException(400, f"what a rule checks is one of {list(OWN_KINDS)}")
+        if op not in OWN_OPS:
+            raise HTTPException(400, f"how a rule checks is one of {list(OWN_OPS)}")
+        if action == "allow":
+            raise HTTPException(400, "a rule of your own refuses or asks — to let something "
+                                     "through a built-in rule, add an exception to that rule")
+        if action not in OWN_ACTIONS:
+            raise HTTPException(400, f"what a rule does is one of {list(OWN_ACTIONS)}")
+        pattern = _own_pattern(on, op, e.get("pattern"))
+        label = str(e.get("label") if isinstance(e.get("label"), str) else "").strip()
+        if len(label) > MAX_LABEL or _CONTROL.search(label):
+            raise HTTPException(400, f"a label is one line of at most {MAX_LABEL} characters")
+        if (on, op, pattern.casefold()) in seen:
+            raise HTTPException(400, f"{own_rule_name({**e, 'pattern': pattern, 'label': ''})}: "
+                                     "that rule is there already")
+        seen.add((on, op, pattern.casefold()))
+        rid = e.get("id") if isinstance(e.get("id"), str) and _OWN_ID.match(e["id"]) else ""
+        if not rid or any(r["id"] == rid for r in out):
+            rid = secrets.token_hex(4)
+        old = kept.get(rid) or {}
+        out.append({"id": rid, "on": on, "op": op, "pattern": pattern, "action": action,
+                    "label": label, "off": bool(e.get("off")),
+                    "by": old.get("by") or by, "ts": old.get("ts") or now_ts})
+    return out
+
+
 @router.get("/rules")
 async def rules_for_screen(store: StoreDep) -> dict:
     return {**await _rules(store), "catalog": _catalog(),
@@ -317,8 +437,9 @@ async def rules_for_screen(store: StoreDep) -> dict:
 @router.put("/rules")
 async def set_rules(body: dict, request: Request, store: StoreDep,
                     principal: PrincipalDep) -> dict:
-    """The team's rules: ``{"allow": [rule ids], "mode": "enforce"|"observe"}``.
-    An owner or admin: it decides what every developer's agent may do."""
+    """The team's rules: ``{"allow": [rule ids], "mode": "enforce"|"observe"}``,
+    and its own (``"own": [...]``, see _own). An owner or admin: it decides
+    what every developer's agent may do."""
     from axor_backend import permissions
 
     permissions.require_admin(principal)
@@ -342,9 +463,11 @@ async def set_rules(body: dict, request: Request, store: StoreDep,
         e["ts"] = e["ts"] or now_ts
     sources = (_sources(body["trusted_sources"], held["trusted_sources"])
                if "trusted_sources" in body else held["trusted_sources"])
+    own = _own(body["own"], held["own"], _by(principal), now_ts) if "own" in body \
+        else held["own"]
     await _save_rules(store, held, principal, now_ts, allow=sorted(set(allow)), mode=mode,
-                      exceptions=exceptions, trusted_sources=sources)
-    await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources)
+                      exceptions=exceptions, trusted_sources=sources, own=own)
+    await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources, own)
     return await _rules(store)
 
 
@@ -382,13 +505,15 @@ async def set_exceptions(body: dict, request: Request, store: StoreDep,
 
 
 def _exception_words(e: dict) -> str:
-    return f"{e['rule']}: {e.get('path') or e.get('command')}"
+    return f"{e['rule']}: {e.get('path') or e.get('command') or e.get('host')}"
 
 
 async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str],  # noqa: ANN401
-                       mode: str, exceptions: list[dict], sources: list[str]) -> None:
+                       mode: str, exceptions: list[dict], sources: list[str],
+                       own: list[dict] | None = None) -> None:
     """What the save changed, act by act: a rule allowed or refused again, the
-    mode, an exception granted or withdrawn, a source trusted or not."""
+    mode, an exception granted or withdrawn, a source trusted or not, one of
+    the team's own rules added, changed, turned off or on, or deleted."""
     from axor_backend import audit
 
     was_allow = set(held.get("allow") or [])
@@ -411,6 +536,106 @@ async def _audit_rules(store: Any, request: Request, held: dict, allow: list[str
         await audit.record(store, request, "source_trusted", host)
     for host in sorted(was - set(sources)):
         await audit.record(store, request, "source_untrusted", host)
+    if own is None:
+        return
+    before = {r["id"]: r for r in held.get("own") or []}
+    after = {r["id"]: r for r in own}
+    for rid, r in after.items():
+        old_r = before.get(rid)
+        if old_r is None:
+            await audit.record(store, request, "own_rule_added", own_rule_name(r))
+        elif any(old_r.get(k) != r.get(k) for k in ("on", "op", "pattern", "action", "label")):
+            await audit.record(store, request, "own_rule_changed", own_rule_name(r),
+                               was=own_rule_name(old_r))
+        elif bool(old_r.get("off")) != bool(r.get("off")):
+            await audit.record(store, request, "own_rule_off" if r.get("off") else "own_rule_on",
+                               own_rule_name(r))
+    for rid in sorted(set(before) - set(after)):
+        await audit.record(store, request, "own_rule_removed", own_rule_name(before[rid]))
+
+
+# ── what agents keep running into (suggestions.py) ──────────────────────────
+
+async def suggestions_for(request: Request, store: Any) -> list[dict]:  # noqa: ANN401
+    """The allowlist entries to offer this caller — none unless they may
+    grant exceptions; a runner's job's refusals only to who reads its job."""
+    from axor_backend import permissions, suggestions
+    from axor_backend.routers.runners_api import hidden_runner_nodes
+
+    principal = getattr(request.state, "principal", None)
+    # a person who may, or the operator — never a key: every member's laptop
+    # key carries operate, and an agent must not widen its own policy
+    if principal is not None and principal.kind not in ("user", "master"):
+        return []
+    if not await permissions.may(store, principal, "exceptions"):
+        return []
+    hidden = await hidden_runner_nodes(request)
+    return await suggestions.suggestions(store, await _rules(store), hidden)
+
+
+def _person_or_operator(principal: Any) -> None:  # noqa: ANN401
+    if principal is not None and principal.kind not in ("user", "master"):
+        raise HTTPException(403, "a person decides this, not a key")
+
+
+def _card(s: dict) -> dict:
+    from axor_backend import suggestions
+
+    return {k: s[k] for k in ("id", "rule", "rule_what", "kind", "value", "count",
+                               "sessions", "last", "example")} | {"words": suggestions.words(s)}
+
+
+@router.get("/suggestions")
+async def list_suggestions(request: Request, store: StoreDep) -> dict:
+    return {"suggestions": [_card(s) for s in await suggestions_for(request, store)]}
+
+
+@router.post("/suggestions/{sid}/accept")
+async def accept_suggestion(sid: str, request: Request, store: StoreDep,
+                            principal: PrincipalDep) -> dict:
+    """Let it through for the team: an exception (a host, a path, a command)
+    or a trusted source, saved and audited as the policy screen saves one;
+    the open asks it covers are closed — the agent's next try goes through."""
+    from axor_backend import suggestions
+
+    _person_or_operator(principal)
+    await _permitted(store, principal, "exceptions")
+    found = next((s for s in await suggestions_for(request, store) if s["id"] == sid), None)
+    if found is None:
+        raise HTTPException(404, {"code": "gone", "detail": "nothing to suggest under that id — "
+                                  "already allowed, dismissed, or no longer repeating"})
+    held = await _rules(store)
+    now_ts = datetime.now(UTC).isoformat()
+    exceptions, sources = suggestions.apply(held, found, _by(principal), now_ts)
+    await _save_rules(store, held, principal, now_ts, allow=held["allow"], mode=held["mode"],
+                      exceptions=exceptions, trusted_sources=sources)
+    await _audit_rules(store, request, held, held["allow"], held["mode"], exceptions, sources)
+    for ask_id in found["asks"]:
+        await store.answer_ask(ask_id, "excepted", _by(principal) or "the operator", now_ts)
+    return {**await _rules(store), "accepted": _card(found)}
+
+
+@router.post("/suggestions/{sid}/dismiss")
+async def dismiss_suggestion(sid: str, request: Request, store: StoreDep,
+                             principal: PrincipalDep) -> dict:
+    """Not this one: it is not offered again."""
+    from axor_backend import audit, suggestions
+
+    _person_or_operator(principal)
+    await _permitted(store, principal, "exceptions")
+    found = next((s for s in await suggestions_for(request, store) if s["id"] == sid), None)
+    if found is None:
+        raise HTTPException(404, {"code": "gone", "detail": "nothing to suggest under that id"})
+
+    def put(v: Any) -> dict:  # noqa: ANN401
+        held = dict(v) if isinstance(v, dict) else {}
+        held[sid] = {"by": _by(principal), "ts": datetime.now(UTC).isoformat(),
+                     "what": f"{found['rule']}: {found['value']}"[:200]}
+        return dict(list(held.items())[-1000:])
+
+    await store.mutate_setting(suggestions.DISMISSED, put)
+    await audit.record(store, request, "suggestion_dismissed", f"{found['rule']}: {found['value']}")
+    return {"dismissed": sid}
 
 
 @router.get("/skills")
@@ -563,6 +788,118 @@ async def team_bundle(name: str, store: StoreDep) -> dict:
     return {"name": name, "version": shared["live"]["version"], "files": shared["live"]["files"]}
 
 
+# ── the team's providers ─────────────────────────────────────────────────────
+# Which providers Claude Code may talk to (axor-wrap's presets — DeepSeek,
+# Kimi, … — Anthropic's own and a custom address): every one, until an admin
+# turns one off, or a whole region (CN). Enforced where a session starts — the
+# console offers no account on it, the plane refuses the spawn or the job, the
+# laptop refuses to start it — and where it runs: a session found talking to
+# one (started by hand in a terminal) is an incident.
+
+PROVIDERS = "coding_providers"
+REGIONS = {"cn": "China (CN)", "global": "global", "local": "local"}
+_PROVIDER = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+# what is always there to turn off, whatever the machines reported
+_ALWAYS = [{"id": "anthropic", "name": "Anthropic", "region": "global"},
+           {"id": "custom", "name": "Custom (Anthropic-compatible)", "region": ""}]
+
+
+async def providers_off(store: Any) -> dict:  # noqa: ANN401
+    value = await store.get_setting(PROVIDERS)
+    value = value if isinstance(value, dict) else {}
+    return {"off": sorted(value.get("off") or []),
+            "regions_off": sorted(value.get("regions_off") or [])}
+
+
+async def known_providers(store: Any) -> list[dict]:  # noqa: ANN401
+    """Every provider some machine of the workspace can start Claude Code
+    on (its heartbeat's table), Anthropic's own and a custom address."""
+    from axor_backend.routers.provider_accounts_api import PRESETS, _dict
+
+    seen: dict[str, dict] = {p["id"]: dict(p) for p in _ALWAYS}
+    for table in (await _dict(store, PRESETS)).values():
+        for p in table or []:
+            if p.get("id") and p["id"] not in seen:
+                seen[p["id"]] = {"id": p["id"], "name": p.get("name") or p["id"],
+                                 "region": p.get("region") or ""}
+    return list(seen.values())
+
+
+# the provider an agent's own sign-in talks to (no provider account): Claude
+# Code's is Anthropic; Qwen Code's is Qwen (axor-wrap's preset "qwen", global)
+OWN_SIGN_IN = {"claude-code": ("anthropic", "global", "Anthropic"),
+               "qwen-code": ("qwen", "global", "Qwen")}
+
+
+def refusal_words(off: dict, provider: str, region: str, name: str = "") -> str | None:
+    """Why the team refuses ``provider``, in words; None when it allows it —
+    the same words axor-wrap says (axor_wrap.remote.providers.refusal)."""
+    name = name or ("Anthropic" if provider == "anthropic" else provider)
+    if provider in off["off"]:
+        return f"{name} is turned off by your team's policy"
+    if region and region in off["regions_off"]:
+        return (f"{name} is a {REGIONS.get(region, region)} provider, and those are turned "
+                "off by your team's policy")
+    return None
+
+
+async def provider_refusal(store: Any, provider: str, region: str,  # noqa: ANN401
+                           name: str = "") -> str | None:
+    return refusal_words(await providers_off(store), provider, region, name)
+
+
+@router.get("/providers")
+async def get_providers(store: StoreDep) -> dict:
+    value = await store.get_setting(PROVIDERS)
+    value = value if isinstance(value, dict) else {}
+    return {**await providers_off(store), "providers": await known_providers(store),
+            "regions": [{"id": k, "name": v} for k, v in REGIONS.items()],
+            "by": value.get("by", ""), "ts": value.get("ts", ""),
+            "version": int(value.get("version") or 0)}
+
+
+@router.put("/providers")
+async def set_providers(body: dict, request: Request, store: StoreDep,
+                        principal: PrincipalDep) -> dict:
+    """``{"off": [provider ids], "regions_off": [regions], "version"}`` — an
+    owner or admin: where every developer's agent may send its code."""
+    from axor_backend import audit, permissions
+
+    permissions.require_admin(principal)
+    off, regions = body.get("off"), body.get("regions_off")
+    if not isinstance(off, list) or len(off) > 100 \
+            or not all(isinstance(x, str) and _PROVIDER.match(x) for x in off):
+        raise HTTPException(400, "off is a list of provider ids (deepseek, kimi-cn, anthropic, …)")
+    if not isinstance(regions, list) or not all(x in REGIONS for x in regions):
+        raise HTTPException(400, f"regions_off is a list of regions, from {sorted(REGIONS)}")
+    held = await store.get_setting(PROVIDERS)
+    held = held if isinstance(held, dict) else {}
+    version = int(held.get("version") or 0)
+    seen = body.get("version")
+    if seen is not None and (not isinstance(seen, int) or isinstance(seen, bool)):
+        raise HTTPException(400, "version is the providers' version as read (an integer)")
+    if seen is not None and seen != version:
+        who = f" ({held.get('by')})" if held.get("by") else ""
+        raise HTTPException(409, {"code": "stale", "version": version,
+                                  "detail": f"someone changed the providers since you opened "
+                                            f"this{who} — reload to see it; nothing was saved"})
+    before = await providers_off(store)
+    now_off, now_regions = sorted(set(off)), sorted(set(regions))
+    await store.set_setting(PROVIDERS, {"off": now_off, "regions_off": now_regions,
+                                        "by": _by(principal),
+                                        "ts": datetime.now(UTC).isoformat(),
+                                        "version": version + 1})
+    for x in sorted(set(now_off) - set(before["off"])):
+        await audit.record(store, request, "provider_off", x)
+    for x in sorted(set(before["off"]) - set(now_off)):
+        await audit.record(store, request, "provider_on", x)
+    for x in sorted(set(now_regions) - set(before["regions_off"])):
+        await audit.record(store, request, "provider_region_off", x)
+    for x in sorted(set(before["regions_off"]) - set(now_regions)):
+        await audit.record(store, request, "provider_region_on", x)
+    return await get_providers(store)
+
+
 # ── the team's brake ─────────────────────────────────────────────────────────
 
 BRAKE = "coding_brake"
@@ -633,11 +970,13 @@ async def policy_document(store: Any, seq: int) -> dict:  # noqa: ANN401
     rules = await _rules(store)
     return {
         "kind": "coding_policy", "org": current_org_id(), "seq": seq,
-        "rules": ({k: rules[k] for k in ("allow", "mode", "exceptions", "trusted_sources")}
-                  if rules["set"] else None),
+        "rules": {k: rules[k] for k in _SENT} if rules["set"] else None,
         "skills_team": [{"name": t["name"], "version": t["live"]["version"],
                          "sha256": bundle_digest(t["live"].get("files") or [])}
                         for t in await store.team_skills() if t["live"]],
+        # one turned back on widens: sidecars with operator keys keep what a
+        # signed policy turned off until this is signed
+        "providers": await providers_off(store),
     }
 
 
@@ -693,7 +1032,7 @@ async def sign_policy(body: dict, request: Request, store: StoreDep,
             await operators.verify(request.app.state, store, operator,
                                    canonicalize(payload), sig)
         except CommandRejected as exc:
-            raise HTTPException(403, f"the signature does not verify: {exc}") from exc
+            raise operators.refusal(exc, "the signature") from exc
     elif not isinstance(operator, str) or not isinstance(sig, str):
         raise HTTPException(400, "operator and sig are strings")
     await store.set_setting(SIGNED_POLICY, {"payload": payload, "operator": operator,
@@ -704,9 +1043,9 @@ async def sign_policy(body: dict, request: Request, store: StoreDep,
 
 @router.get("/operator-keys")
 async def operator_keys(request: Request) -> dict:
-    """The operators' public keys and their fingerprint — what the Connect page
-    puts into ``axor-wrap connect --operator-key``, so a machine connects in
-    the signed posture with no extra step. Trust on first use: a person can
+    """The operators' public keys and their fingerprint — what ``axor-wrap
+    connect`` pins (as with ``--operator-key``), so a machine connects in the
+    signed posture with no extra step. Trust on first use: a person can
     compare the fingerprint ``axor-wrap connect`` prints with one their admin
     shared out of band."""
     from axor_backend.signing import fingerprint

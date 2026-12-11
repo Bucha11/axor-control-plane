@@ -15,14 +15,15 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "./api";
-import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession } from "./api";
+import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemotePrompt, RemoteSession, RemoteStatus } from "./api";
 import * as remoteCrypto from "./remoteCrypto";
 
 /** A pair key made this long ago whose device the machine still does not list
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
-const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result"]);
+const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "folder_sessions", "prompt",
+  "prompt_gone"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -44,11 +45,23 @@ interface RemoteState {
   /** bumped on the feed's first answer and on each reset: sealed machines are
    *  asked for a fresh `sync` each time */
   syncEpoch: number;
+  /** messages typed here, per "<machine>/<session>", until the transcript has them */
+  pending: Record<string, PendingText[]>;
+  /** what each session's pane asks its person now, per "<machine>/<session>" (components/PromptCard.tsx) */
+  prompts: Record<string, RemotePrompt>;
+  /** per "<machine>/<session>": its `finished` when its chat was last open here */
+  opened: Record<string, string>;
 }
+
+// what was seen of finished sessions (below): declared before the store, which
+// reads it as the module loads — declared after, the read threw and was
+// swallowed, and every finished session was new again on each app start
+const OPENED_KEY = "axor-sessions-opened";
+const OPENED_MAX = 300;
 
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
-  syncEpoch: 0,
+  syncEpoch: 0, pending: {}, prompts: {}, opened: loadOpened(),
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -142,9 +155,190 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     const { seq } = await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id }));
     return { seq, id };
   }
-  if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights") return false;   // sealed-only
+  if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
+    || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
+    || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
+    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload"
+    || cmd.type === "allow_once" || cmd.type === "hold" || cmd.type === "cap"
+    || (cmd.type === "text" && cmd.files?.length)) return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
+}
+
+// ── messages typed here, shown before the transcript has them ───────────────
+// The chat shows what the agent's transcript says, and Claude Code writes a
+// typed message there only once it takes it — mid-turn, at the turn's end. So
+// a message sent is shown at once as the person's bubble, until the
+// transcript's own event with its text arrives (Sessions.tsx matches them).
+// Kept in memory, per session, for the app's life: closing and reopening the
+// chat keeps them; a reload does not, and needs not — the laptop's result is
+// matched by ids held in memory too, and what reached the laptop shows from
+// the transcript anyway.
+
+/** How long a sent message waits for the transcript before it is said unseen. */
+export const PENDING_WINDOW_MS = 30 * 60 * 1000;
+
+/** A file attached to a message typed here. */
+export interface PendingFile {
+  name: string;
+  size: number;
+  /** its MIME type ("" when the browser cannot tell) */
+  type: string;
+  file: Blob;
+  /** an image's preview (an object URL) */
+  url?: string;
+  /** why it was refused (by this browser, or by the laptop) */
+  error?: string;
+}
+
+/** One file, at most: the phone sends it in pieces of UPLOAD_PIECE, each a
+ *  sealed `upload` the laptop answers before the next goes. A piece is sized
+ *  for the request that carries it: base64 inside the seal, base64 again
+ *  around it — about 700 KB, under the 1 MB the plane's proxy takes (and the
+ *  relay's 1.5 M characters for one sealed frame). */
+export const UPLOAD_MAX = 20 * 1024 * 1024;
+export const UPLOAD_PIECE = 384 * 1024;
+/** files one message carries */
+export const UPLOAD_FILES = 10;
+/** how long a piece waits for the laptop's answer (the plane drops a command
+ *  waiting longer than 120 s for its laptop) */
+const PIECE_WAIT_MS = 90_000;
+
+export interface PendingText {
+  key: string;
+  text: string;
+  /** files attached to it, shown as chips on its bubble */
+  files?: PendingFile[];
+  /** bytes of its files sent so far, while they go */
+  progress?: { done: number; total: number };
+  /** with files: the text the laptop typed (paths and all), what the transcript shows */
+  typed?: string;
+  /** when it was (last) sent, ms */
+  at: number;
+  state: "sending" | "sent" | "failed";
+  error?: string;
+  sent?: SentCommand;
+  /** ids of the person's events with this text already in the chat when it was sent */
+  before: string[];
+}
+
+const chatKey = (machineId: string, session: string) => `${machineId}/${session}`;
+
+function patchPending(k: string, key: string, patch: Partial<PendingText>): void {
+  useRemote.setState((st) => {
+    const list = st.pending[k];
+    if (!list?.some((p) => p.key === key)) return {};
+    return { pending: { ...st.pending, [k]: list.map((p) => (p.key === key ? { ...p, ...patch } : p)) } };
+  });
+}
+
+// a sealed result someone waits for, by the id of the command it answers
+type ResultFrame = Extract<RemoteFrame, { type: "result" }>;
+const resultWaiters = new Map<string, (frame: ResultFrame) => void>();
+
+function awaitResult(id: string, ms: number): Promise<ResultFrame> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      resultWaiters.delete(id);
+      reject(new Error("the laptop did not answer — check that it is on and online"));
+    }, ms);
+    resultWaiters.set(id, (frame) => { clearTimeout(t); resolve(frame); });
+  });
+}
+
+function base64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** Sends a message's files, piece by piece, each answered before the next;
+ *  their upload ids, for the message. Throws, the refused file marked. */
+async function uploadFiles(machineId: string, session: string, k: string, key: string,
+  files: PendingFile[]): Promise<string[]> {
+  const total = files.reduce((n, f) => n + f.size, 0);
+  let done = 0;
+  const ids: string[] = [];
+  patchPending(k, key, { progress: { done, total } });
+  for (const [i, f] of files.entries()) {
+    const upload = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    let offset = 0;
+    do {
+      const piece = new Uint8Array(await f.file.slice(offset, offset + UPLOAD_PIECE).arrayBuffer());
+      const sent = await sendRemote(machineId, { type: "upload", session, upload, name: f.name, size: f.size,
+        offset, data: base64(piece) });
+      if (!sent || !sent.id) throw new Error("files go only to a laptop this device is paired with");
+      const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+      if (!r.ok) {
+        const why = r.error || "the laptop refused it";
+        patchPending(k, key, { files: files.map((x, j) => (j === i ? { ...x, error: why } : x)) });
+        throw new Error(`${f.name}: ${why}`);
+      }
+      offset += piece.length;
+      done += piece.length;
+      patchPending(k, key, { progress: { done, total } });
+    } while (offset < f.size);
+    ids.push(upload);
+  }
+  return ids;
+}
+
+/** Types a message into the session and shows it as pending; `retry` sends a
+ *  failed one again. With files, they go first, then the message names them.
+ *  Never throws: a refusal is said on the bubble. */
+export async function sendText(machineId: string, session: string, text: string, before: string[],
+  retry?: string, files?: PendingFile[]): Promise<void> {
+  const k = chatKey(machineId, session);
+  const key = retry ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let attached = files;
+  if (retry) {
+    attached = useRemote.getState().pending[k]?.find((p) => p.key === retry)?.files;
+    patchPending(k, key, { state: "sending", error: undefined, sent: undefined, at: Date.now(), typed: undefined,
+      progress: undefined, files: attached?.map((f) => ({ ...f, error: undefined })) });
+  } else {
+    const p: PendingText = { key, text, at: Date.now(), state: "sending", before,
+      ...(files?.length ? { files } : {}) };
+    useRemote.setState((st) => ({ pending: { ...st.pending, [k]: [...(st.pending[k] ?? []), p] } }));
+  }
+  try {
+    const ids = attached?.length ? await uploadFiles(machineId, session, k, key, attached) : undefined;
+    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true,
+      ...(ids ? { files: ids } : {}) });
+    // the laptop's result comes through the feed, after the relay took it
+    patchPending(k, key, sent ? { sent } : { state: "failed", error: "not sent" });
+  } catch (e) {
+    patchPending(k, key, { state: "failed", error: (e as Error | null)?.message || "the request failed" });
+  }
+}
+
+/** Drops pending messages: dismissed, or matched by the transcript — the
+ *  events they matched (`taken`) are never matched by those left. */
+export function dropPending(machineId: string, session: string, keys: string[], taken: string[] = []): void {
+  const k = chatKey(machineId, session);
+  useRemote.setState((st) => {
+    const list = st.pending[k];
+    if (!list) return {};
+    const left = list.filter((p) => !keys.includes(p.key))
+      .map((p) => (taken.length ? { ...p, before: [...p.before, ...taken] } : p));
+    if (left.length === list.length) return {};
+    const pending = { ...st.pending };
+    if (left.length) pending[k] = left; else delete pending[k];
+    return { pending };
+  });
+}
+
+/** A result that answers a typed message: settles its bubble. */
+function settleText(machineId: string, frame: Extract<RemoteFrame, { type: "result" }>): boolean {
+  for (const [k, list] of Object.entries(useRemote.getState().pending)) {
+    if (!k.startsWith(`${machineId}/`)) continue;
+    const p = list.find((x) => x.state === "sending" && x.sent && answers(frame, x.sent));
+    if (p) {
+      patchPending(k, p.key, frame.ok ? { state: "sent", progress: undefined, ...(frame.typed ? { typed: frame.typed } : {}) }
+        : { state: "failed", error: frame.error || "error on the machine" });
+      return true;
+    }
+  }
+  return false;
 }
 
 /** After pairing: read this browser's device again, and the machine's key. */
@@ -170,31 +364,71 @@ export async function forgetRemoteKey(machineId: string): Promise<void> {
 /** Sign-out: no device, no keys (remoteCrypto.forgetAll), nothing shown. */
 export function resetRemote(): void {
   pendingIds.clear();
-  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {} });
+  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {}, prompts: {} });
+}
+
+/** A topic as it reads: markup a client wraps around a paste
+ *  ("<pasted_content …>…</pasted_content>") left out, its text kept. An older
+ *  laptop still sends it in; a newer one leaves it out itself. */
+export function untagged(topic: string): string {
+  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
 function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): void {
   switch (frame.type) {
-    case "sessions":
+    case "sessions": {
+      const sessions = frame.sessions.map((x) => (x.topic ? { ...x, topic: untagged(x.topic) } : x));
       useRemote.setState((st) => {
         const list = st.hosts ?? [];
         const i = list.findIndex((h) => h.machine_id === machineId);
         if (i < 0) {
           return { hosts: [...list, { machine_id: machineId, host: machineId, online: true,
-            last_seen: new Date().toISOString(), sessions: frame.sessions,
+            last_seen: new Date().toISOString(), sessions,
             terminals: frame.terminals ?? [], ...(viaSeal ? { sealed: true } : {}) }] };
         }
         const next = [...list];
         // a frame from the host means it is up right now
-        next[i] = { ...next[i], online: true, sessions: frame.sessions,
+        next[i] = { ...next[i], online: true, sessions,
           terminals: frame.terminals ?? next[i].terminals, ...(viaSeal ? { sealed: true } : {}) };
         return { hosts: next };
+      });
+      dropGonePrompts(machineId, frame.sessions);
+      break;
+    }
+    case "prompt": {
+      const { type: _, ...prompt } = frame;
+      useRemote.setState((st) => ({ prompts: { ...st.prompts, [chatKey(machineId, prompt.session)]: prompt } }));
+      break;
+    }
+    case "prompt_gone":
+      useRemote.setState((st) => {
+        const k = chatKey(machineId, frame.session);
+        if (st.prompts[k]?.id !== frame.id) return {};
+        const prompts = { ...st.prompts };
+        delete prompts[k];
+        return { prompts };
       });
       break;
     case "result":
       // a sealed result answers a sealed command sent from here, by its id
       if (viaSeal && !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
+      // a piece of a file: whoever sent it waits for this
+      if (typeof frame.id === "string" && resultWaiters.has(frame.id)) {
+        const w = resultWaiters.get(frame.id)!;
+        resultWaiters.delete(frame.id);
+        w(frame);
+        break;
+      }
+      // a typed message's result is said on its bubble, not in a toast
+      if (settleText(machineId, frame)) break;
+      for (const f of frameListeners) f(machineId, frame);
+      break;
+    case "changes":
+    case "act":
+    case "folder_sessions":
+      // the answer to a sealed command sent from here, by its id; nothing else
+      if (!viaSeal || !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
       for (const f of frameListeners) f(machineId, frame);
       break;
     case "chat":
@@ -234,6 +468,25 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
     const t = setTimeout(resolve, ms);
     signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
   });
+}
+
+/** The machine's session list names each session's open dialog: a card whose
+ *  `prompt_gone` was missed (a feed reset, a phone asleep) goes too. */
+function dropGonePrompts(machineId: string, sessions: RemoteSession[]): void {
+  useRemote.setState((st) => {
+    const prompts = { ...st.prompts };
+    let changed = false;
+    for (const [k, p] of Object.entries(st.prompts)) {
+      if (!k.startsWith(`${machineId}/`)) continue;
+      if (sessions.find((s) => s.id === p.session)?.prompt !== p.id) { delete prompts[k]; changed = true; }
+    }
+    return changed ? { prompts } : {};
+  });
+}
+
+/** What the session's pane asks its person now, if anything. */
+export function usePrompt(machineId: string, session: string | undefined): RemotePrompt | undefined {
+  return useRemote((s) => (session ? s.prompts[chatKey(machineId, session)] : undefined));
 }
 
 // ── the loop, mounted once ──────────────────────────────────────────────────
@@ -394,17 +647,23 @@ const synced = new Set<string>();
 
 // ── what waits for the person ───────────────────────────────────────────────
 
+/** Whether the agent asks its person something: a question or a permission. */
+export function asksPerson(status: RemoteStatus): boolean {
+  return status === "asks" || status === "permission";
+}
+
 export interface WaitingSession { machineId: string; host: string; session: RemoteSession }
 
-/** Sessions on the person's machines that wait for them: a permission dialog
- *  first, then the ones that stopped and wait for an answer. Sessions of a
- *  machine this browser cannot read (unpaired, revoked) are not known here. */
+/** Sessions on the person's machines that ask them something: a permission
+ *  dialog first, then a question (a session that only finished its turn is
+ *  not one). Sessions of a machine this browser cannot read (unpaired,
+ *  revoked) are not known here. */
 export function waitingSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>): WaitingSession[] {
   const out: WaitingSession[] = [];
   for (const h of hosts ?? []) {
     if (revoked[h.machine_id]) continue;
     for (const s of h.sessions) {
-      if (s.status === "permission" || s.status === "waiting") {
+      if (asksPerson(s.status)) {
         out.push({ machineId: h.machine_id, host: h.host || h.machine_id, session: s });
       }
     }
@@ -418,4 +677,57 @@ export function useWaitingSessions(): WaitingSession[] {
   const hosts = useRemote((s) => s.hosts);
   const revoked = useRemote((s) => s.revoked);
   return waitingSessions(hosts, revoked);
+}
+
+// ── what finished since the person last looked ──────────────────────────────
+
+// Kept in this browser: the session's own `finished` (the laptop's clock, so a
+// phone whose clock is off does not matter) as it was when its chat was open.
+// (OPENED_KEY is declared at the top: the store reads it as the module loads.)
+
+function loadOpened(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(OPENED_KEY) ?? "{}") as unknown;
+    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, string>;
+  } catch { /* no storage, or not ours */ }
+  return {};
+}
+
+/** The session's chat is open here: what it finished so far is seen. */
+export function markOpened(machineId: string, session: string, finished: string | undefined): void {
+  const key = `${machineId}/${session}`;
+  const at = finished ?? "";
+  if (useRemote.getState().opened[key] === at) return;
+  useRemote.setState((st) => {
+    const { [key]: _, ...rest } = st.opened;
+    const keys = Object.keys(rest);
+    for (const k of keys.slice(0, Math.max(0, keys.length + 1 - OPENED_MAX))) delete rest[k];
+    const opened = { ...rest, [key]: at };
+    try { localStorage.setItem(OPENED_KEY, JSON.stringify(opened)); } catch { /* no storage */ }
+    return { opened };
+  });
+}
+
+/** Sessions that finished a task since their chat was last opened here (or
+ *  never opened here): to look at, nobody waits. Newest first. */
+export function finishedSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>,
+  opened: Record<string, string>): WaitingSession[] {
+  const out: WaitingSession[] = [];
+  for (const h of hosts ?? []) {
+    if (revoked[h.machine_id]) continue;
+    for (const s of h.sessions) {
+      if (s.status !== "done" || !s.finished) continue;
+      const seen = opened[`${h.machine_id}/${s.id}`];
+      if (seen && s.finished <= seen) continue;
+      out.push({ machineId: h.machine_id, host: h.host || h.machine_id, session: s });
+    }
+  }
+  return out.sort((a, b) => (b.session.finished ?? "").localeCompare(a.session.finished ?? ""));
+}
+
+export function useFinishedSessions(): WaitingSession[] {
+  const hosts = useRemote((s) => s.hosts);
+  const revoked = useRemote((s) => s.revoked);
+  const opened = useRemote((s) => s.opened);
+  return finishedSessions(hosts, revoked, opened);
 }

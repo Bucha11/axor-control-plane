@@ -174,7 +174,7 @@ test.describe("on a phone", () => {
       pair_requests: [{ id: 3, node_id: "n-api", title: "api", by: "bob@acme.io", ts: new Date().toISOString() }],
       incidents: { new: 1, items: [{ id: "made_up:n-api:0", kind: "made_up", ts: new Date().toISOString(),
         node_id: "n-api", run_id: "r", seq: 1, what: "fabricated_tool_result", detail: "", count: 1, status: "new" }] },
-      operator_keys: [{ operator_id: "op_x", label: "iPhone", created_ts: new Date().toISOString() }],
+      operator_keys: [{ operator_id: "op_x", label: "Win32", created_ts: new Date().toISOString() }],
       total } }));
     await page.route("**/v1/coding/say/n-api/held/12", (r) => {
       decided = r.request().postDataJSON();
@@ -187,14 +187,18 @@ test.describe("on a phone", () => {
     await expect(held.getByTestId("inbox-taint")).toHaveText("web");
     await expect(page.getByTestId("inbox-pair-row")).toContainText("bob@acme.io");
     await expect(page.getByTestId("inbox-incident")).toContainText("said a failed tool worked");
-    await expect(page.getByTestId("inbox-keys")).toContainText("iPhone");
+    // an older key's label is its platform's word; the line says who it holds back
+    await expect(page.getByTestId("inbox-keys")).toContainText("Windows");
+    await expect(page.getByTestId("inbox-keys")).not.toContainText("Win32");
+    await expect(page.getByTestId("inbox-keys")).toContainText("machines connected before these keys were made");
     await expect(page.getByTestId("bar-badge-inbox")).toHaveText("4");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await held.getByTestId("inbox-held-send").click();
     await expect(page.getByTestId("inbox-held-row")).toHaveCount(0);
     expect(decided).toEqual({ send: true });
+    // the call itself, its step lit in its run — not the list of every incident
     await page.getByTestId("inbox-incident").click();
-    await expect(page).toHaveURL(/#\/evidence\?agent=n-api$/);
+    await expect(page).toHaveURL(/#\/explain\/r\?.*seq=1/);
   });
 
   test("Inbox: a plane without /v1/inbox still opens (laptop sessions only)", async ({ page }) => {
@@ -211,7 +215,7 @@ test.describe("on a phone", () => {
       updated: new Date().toISOString() });
     await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{ machine_id: "m-laptop", host: "laptop",
       online: true, last_seen: new Date().toISOString(), terminals: ["tmux"],
-      sessions: [sess("waits", "waiting"), sess("asks", "permission"), sess("works", "working")] }] } }));
+      sessions: [sess("waits", "asks"), sess("asks", "permission"), sess("works", "working"), sess("idle", "done")] }] } }));
     await page.route("**/v1/remote/feed*", async (r) => {
       await new Promise((ok) => setTimeout(ok, 2000));
       return r.fulfill({ json: { items: [], next: 1 } }).catch(() => undefined);
@@ -295,13 +299,17 @@ test.describe("header at every width", () => {
   for (const width of [800, 900, 1000, 1024, 1101, 1280, 1400, 1440]) {
     test(`nav and account controls do not overlap at ${width}px`, async ({ page }) => {
       await setConnection(page, { mode: "demo" });
+      // a guest: the header's widest state (signed out, the app is the sign-in screen)
       await page.route("**/v1/auth/status", (route) =>
         route.fulfill({
           status: 200,
           contentType: "application/json",
-          body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+          body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
         }),
       );
+      await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+        token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+        expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
       await page.setViewportSize({ width, height: 600 });
       await goHash(page, "evidence");
       await page.waitForLoadState("networkidle");
@@ -323,7 +331,7 @@ test.describe("header at every width", () => {
   }
 });
 
-test("no agents yet: one thing to do, one example to look at, the live demos folded", async ({ page }) => {
+test("no agents yet: one thing to do, one example to look at", async ({ page }) => {
   // a person who connected nothing met four demo buttons ("Spawn a governed
   // demo TREE", "load the canned tree (lateral + foreign peer)") as the screen
   await page.setViewportSize({ width: 390, height: 844 });
@@ -331,22 +339,29 @@ test("no agents yet: one thing to do, one example to look at, the live demos fol
   await page.route("**/v1/fleet**", (r) => r.fulfill({ json: { nodes: [], summary: {} } }));
   // tree runs are rows on Agents too (other specs share this plane)
   await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  // no laptop of yours either (other specs share this plane): "connected" is a live machine
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await expect(page.getByTestId("agents-connect")).toHaveText("Connect your first agent →");
   await expect(page.getByRole("button", { name: "Show an example" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeHidden();
-  await page.getByTestId("live-examples").locator("summary").click();
-  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
+  // one example: no second and third (a live agent, a live tree) to tell apart
+  await expect(page.getByRole("button", { name: "Start a live example agent" })).toHaveCount(0);
+  await expect(page.getByTestId("live-examples")).toHaveCount(0);
+  // no laptop yet: a tree run has nothing to run on
+  await expect(page.getByTestId("agents-new-tree")).toHaveCount(0);
   await page.getByTestId("agents-connect").click();
   await expect(page).toHaveURL(/#\/connect/);
 });
 
 // Nobody copies an install command or a key from a phone: where a page sets up
 // a laptop or an agent, a phone gets one line and a link sent to the computer.
+// (New session sends it to Connect, with Pair a phone beside: launch-clarity.spec.ts)
 const SETUP_PAGES: [string, "coding" | "production"][] = [
-  ["connect?for=coding", "coding"], ["sessions", "coding"], ["sessions/new", "coding"],
-  ["settings?tab=connect", "coding"], ["trees?build=1", "coding"],
+  ["connect?for=coding", "coding"], ["sessions", "coding"],
+  // (a coding tree run is started from New session: no setup page of its own)
+  ["settings?tab=connect", "coding"],
   ["connect?for=production&how=code", "production"], ["connect?for=production&how=guard", "production"],
 ];
 
@@ -412,6 +427,9 @@ test("an empty Agents page does not draw the examples' map until an example was 
   const topo = (ids: string[]) => ({ nodes: ids.map((id) => ({ node_id: id, kind: "self" })), edges: [] });
   let ids = ["tree-orch", "tree-research", "governed-356493"];
   await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: topo(ids) }));
+  // no laptop of yours either (other specs share this plane): "connected" is a live machine
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [] } }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [] } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await expect(page.getByTestId("agents-connect")).toBeVisible();

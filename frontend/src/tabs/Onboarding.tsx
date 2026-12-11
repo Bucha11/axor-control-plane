@@ -11,7 +11,7 @@ import GuardOnboarding, { proxiedUrl, toolDraftError, wrapAnywhere } from "../co
 import ScanTools from "../components/ScanTools";
 import type { Journey } from "./Pricing";
 import { ConnectionMode, useApp, type ToolKlass } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
 import SetupOnLaptop from "../components/SetupOnLaptop";
@@ -116,7 +116,7 @@ export default function Onboarding() {
     return (
       <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid="journey-chooser">
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>What do you want to govern?</h1>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 16 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 16 }}>
           Pick one — you can add the other later.
         </div>
         <div className="flex flex-col gap-3">
@@ -124,10 +124,10 @@ export default function Onboarding() {
             <button key={w.id} data-testid={`way-${w.id}`} onClick={() => choose(w.id)}
               style={{
                 textAlign: "left", cursor: "pointer", background: C.panel, color: C.text,
-                border: `1px solid ${C.line}`, borderRadius: 8, padding: "14px 16px",
+                border: `1px solid ${C.line}`, borderRadius: 12, padding: "14px 16px",
               }}>
-              <div style={{ fontFamily: MONO, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{w.title}</div>
-              <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.5 }}>{w.body}</div>
+              <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{w.title}</div>
+              <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5 }}>{w.body}</div>
             </button>
           ))}
         </div>
@@ -137,7 +137,7 @@ export default function Onboarding() {
 
   const back = (
     <button onClick={() => { setWay(null); navigate("connect"); }}
-      style={btn({ color: C.dim, fontSize: 10.5, padding: "3px 10px", marginBottom: 14 })}>
+      style={btn({ color: C.dim, fontSize: 12, padding: "3px 10px", marginBottom: 14 })}>
       ← choose another way in
     </button>
   );
@@ -251,13 +251,13 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
         ] as [ProdWay, string, string][]).map(([id, title, body]) => (
           <button key={id} onClick={() => setWay(id)} data-testid={`prod-way-${id}`}
             style={{ flex: "1 1 260px", textAlign: "left", cursor: "pointer", background: C.panel, color: C.text,
-                     border: `1px solid ${id === "code" ? C.steel : C.line}`, borderRadius: 8, padding: "14px 16px" }}>
-            <div style={{ fontFamily: MONO, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{title}</div>
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.5 }}>{body}</div>
+                     border: `1px solid ${id === "code" ? C.steel : C.line}`, borderRadius: 12, padding: "14px 16px" }}>
+            <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, marginBottom: 4 }}>{title}</div>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.5 }}>{body}</div>
           </button>
         ))}
       </div>
-      <table data-testid="prod-way-compare" style={{ width: "100%", borderCollapse: "collapse", fontFamily: MONO, fontSize: 11 }}>
+      <table data-testid="prod-way-compare" style={{ width: "100%", borderCollapse: "collapse", fontFamily: SANS, fontSize: 12.5 }}>
         <thead>
           <tr style={{ color: C.dim, textAlign: "left" }}>
             <th style={{ padding: "6px 8px", fontWeight: 400 }} />
@@ -275,7 +275,7 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
           ))}
         </tbody>
       </table>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 12 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 12 }}>
         1 production agent free · Team Workspace $299 / month: 10 agents ·{" "}
         <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("pricing?for=production")}>pricing →</span>
       </div>
@@ -300,10 +300,10 @@ function ProxyModes({ onWrap, initial }: { onWrap: () => void; initial: ProxyMod
           <button key={id} onClick={() => setMode(id)} data-testid={`proxy-mode-${id}`}
             aria-pressed={mode === id}
             style={{ flex: "1 1 200px", textAlign: "left", cursor: "pointer", background: mode === id ? C.panel : "none",
-                     color: C.text, border: `1px solid ${mode === id ? C.steel : C.line}`, borderRadius: 8,
-                     padding: "8px 12px", fontFamily: MONO }}>
-            <span style={{ fontSize: 12.5, fontWeight: 700 }}>{title}</span>
-            <span style={{ fontSize: 10.5, color: C.mut, marginLeft: 8 }}>{body}</span>
+                     color: C.text, border: `1px solid ${mode === id ? C.steel : C.line}`, borderRadius: 12,
+                     padding: "8px 12px", fontFamily: SANS }}>
+            <span style={{ fontSize: 14, fontWeight: 700 }}>{title}</span>
+            <span style={{ fontSize: 12, color: C.mut, marginLeft: 8 }}>{body}</span>
           </button>
         ))}
       </div>
@@ -314,7 +314,7 @@ function ProxyModes({ onWrap, initial }: { onWrap: () => void; initial: ProxyMod
 
 function WaySwitch({ way, setWay }: { way: ProdWay; setWay: (w: ProdWay | null) => void }) {
   return (
-    <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 14 }}>
+    <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 14 }}>
       {way === "code" ? "wrapping it in code" : "a proxy in front of its tools"} ·{" "}
       <span data-testid="prod-way-back" style={{ color: C.steel, cursor: "pointer" }} onClick={() => setWay(null)}>
         compare the two ways
@@ -330,9 +330,9 @@ function BothSteps({ at, onStep }: { at: 1 | 2; onStep: (n: 1 | 2) => void }) {
   const step = (n: 1 | 2, label: string, done: boolean) => (
     <button key={n} onClick={() => onStep(n)} data-testid={`both-step-${n}`} aria-current={at === n ? "step" : undefined}
       style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex", alignItems: "center",
-               gap: 8, fontFamily: MONO, fontSize: 12, color: at === n ? C.text : C.mut }}>
+               gap: 8, fontFamily: SANS, fontSize: 13.5, color: at === n ? C.text : C.mut }}>
       <span style={{ width: 22, height: 22, borderRadius: 11, display: "inline-flex", alignItems: "center",
-                     justifyContent: "center", fontSize: 11,
+                     justifyContent: "center", fontSize: 12.5,
                      border: `1px solid ${done ? C.green : at === n ? C.steel : C.line}`,
                      color: done ? C.green : at === n ? C.steel : C.dim }}>{done ? "✓" : n}</span>
       {label}
@@ -341,7 +341,7 @@ function BothSteps({ at, onStep }: { at: 1 | 2; onStep: (n: 1 | 2) => void }) {
   return (
     <div data-testid="both-steps" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 18 }}>
       {step(1, "Coding agents", codingIn)}
-      <span style={{ color: C.dim, fontFamily: MONO }}>→</span>
+      <span style={{ color: C.dim, fontFamily: SANS }}>→</span>
       {step(2, "Production agent", false)}
     </div>
   );
@@ -479,12 +479,12 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
     <div className="flex items-center gap-2">
       <span style={{
         width: 20, height: 20, borderRadius: 10, display: "flex", alignItems: "center", justifyContent: "center",
-        fontFamily: MONO, fontSize: 10, fontWeight: 700,
+        fontFamily: SANS, fontSize: 12, fontWeight: 700,
         background: step > n ? C.green : step === n ? "rgba(127,168,204,0.15)" : C.panel2,
         color: step > n ? C.bg : step === n ? C.steel : C.dim,
         border: `1px solid ${step === n ? C.steel : C.line}`,
       }}>{step > n ? <Check size={11} /> : n}</span>
-      <span style={{ fontFamily: MONO, fontSize: 11, color: step === n ? C.text : C.dim }}>{label}</span>
+      <span style={{ fontFamily: SANS, fontSize: 12.5, color: step === n ? C.text : C.dim }}>{label}</span>
     </div>
   );
 
@@ -493,13 +493,13 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
     <div className="flex items-center gap-2">
       <input value={draftName} onChange={(e) => { setDraftName(e.target.value); setDraftError(null); }}
         onKeyDown={(e) => e.key === "Enter" && addTool()} placeholder="tool name ⏎"
-        style={{ width: 140, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "6px 8px", outline: "none" }} />
+        style={{ width: 140, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 13, padding: "6px 8px", outline: "none" }} />
       <input value={draftUrl} onChange={(e) => { setDraftUrl(e.target.value); setDraftError(null); }}
         onKeyDown={(e) => e.key === "Enter" && addTool()} placeholder="https://endpoint ⏎"
-        style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11.5, padding: "6px 8px", outline: "none" }} />
+        style={{ flex: 1, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "6px 8px", outline: "none" }} />
     </div>
     {draftError && (
-      <div data-testid="proxy-add-error" style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 6, ...wrapAnywhere }}>{draftError}</div>
+      <div data-testid="proxy-add-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6, ...wrapAnywhere }}>{draftError}</div>
     )}
     </div>
   );
@@ -523,19 +523,19 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
       {step === 1 && (
         <>
           <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>What tools does your agent use?</h1>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 14 }}>The proxy sits in front of these. Your agent's credentials pass through untouched.</div>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 14 }}>The proxy sits in front of these. Your agent's credentials pass through untouched.</div>
 
           {tools.length === 0 ? (
-            <div className="p-8 flex flex-col items-center gap-3" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 8 }}>
+            <div className="p-8 flex flex-col items-center gap-3" style={{ background: C.panel, border: `1px dashed ${C.line}`, borderRadius: 12 }}>
               {!started && <Tooltip content="Fills in a realistic 3-tool sample (search / report / query) so you can walk the flow without typing endpoints.">
-                <button onClick={() => loadExample(TOOLS)} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12 })}>
+                <button onClick={() => loadExample(TOOLS)} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13.5 })}>
                   <Plug size={13} /> Load example tools
                 </button>
               </Tooltip>}
               <ScanTools testId="proxy-scan" onFound={(found) => setTools((prev) => [
                 ...prev, ...found.filter((f) => !prev.some((t) => t.name === f.id))
                   .map((f) => ({ name: f.id, url: policy[f.id]?.url ?? "" }))])} />
-              <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+              <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
                 {started
                   ? "find them in your agent's code · or add each tool by hand below · or paste an MCP config further down"
                   : <>loads a sample set · or find them in your agent's code · or add each tool by hand below · or paste an MCP config further down · or{" "}
@@ -551,13 +551,13 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             </div>
           ) : (
             <>
-              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+              <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
                 {tools.map((t, i) => (
                   <div key={t.name} className="px-4 py-3" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
                     <div className="flex items-center gap-3">
-                      <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, width: 130, ...wrapAnywhere }}>{t.name}</span>
+                      <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, width: 130, ...wrapAnywhere }}>{t.name}</span>
                       {t.url ? (
-                        <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim, flex: 1, ...wrapAnywhere }}>{t.url}</span>
+                        <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, flex: 1, ...wrapAnywhere }}>{t.url}</span>
                       ) : (
                         <input placeholder="where it lives: https://… ⏎" aria-label={`where ${t.name} lives`}
                           onKeyDown={(e) => {
@@ -568,26 +568,26 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
                             }
                           }}
                           style={{ flex: 1, background: C.bg, border: `1px solid ${C.amber}`, borderRadius: 4, color: C.text,
-                                   fontFamily: MONO, fontSize: 11.5, padding: "5px 8px", outline: "none" }} />
+                                   fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none" }} />
                       )}
                       <select value={policy[t.name]?.klass ?? "READ"} aria-label={`what ${t.name} does`}
                         onChange={(e) => setToolClass(t.name, { klass: e.target.value as ToolKlass })}
                         style={{ background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 4,
-                                 fontFamily: MONO, fontSize: 11, padding: "3px 6px" }}>
+                                 fontFamily: SANS, fontSize: 12.5, padding: "3px 6px" }}>
                         {KLASS_LABEL.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
                       </select>
                                               <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run"
-                          style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
+                          style={{ fontFamily: MONO, fontSize: 12, color: C.mut, display: "flex", alignItems: "center", gap: 4, cursor: "pointer" }}>
                           <input type="checkbox" checked={policy[t.name]?.outside ?? false}
                             onChange={(e) => setToolClass(t.name, { outside: e.target.checked })} />
                           outside text
                         </label>
                       {mcpTools[t.name] && (
-                        <span style={{ fontFamily: MONO, fontSize: 10, color: C.steel }}>MCP</span>
+                        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel }}>MCP</span>
                       )}
                     </div>
                     {mcpTools[t.name] && (
-                      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, marginTop: 4, paddingLeft: 0 }}>
+                      <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, marginTop: 4, paddingLeft: 0 }}>
                         tools: {mcpTools[t.name].join(" · ")}
                       </div>
                     )}
@@ -595,20 +595,20 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
                 ))}
                 <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>{addRow}</div>
               </div>
-              <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 8, lineHeight: 1.6 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 8, lineHeight: 1.6 }}>
                 what each tool does lets the test say which calls policy would have refused · <ScanTools testId="proxy-scan-more" label="find more in your code" onFound={(found) => setTools((prev) => [
                   ...prev, ...found.filter((f) => !prev.some((t) => t.name === f.id))
                     .map((f) => ({ name: f.id, url: policy[f.id]?.url ?? "" }))])} />
               </div>
               <button onClick={() => setStep(2)} disabled={missingUrl} className="mt-4"
-                style={btn({ color: missingUrl ? C.dim : C.text, borderColor: missingUrl ? C.line : C.steel, fontSize: 12.5 })}>
+                style={btn({ color: missingUrl ? C.dim : C.text, borderColor: missingUrl ? C.line : C.steel, fontSize: 14 })}>
                 {missingUrl ? "add where each tool lives first" : <>Continue <ArrowRight size={13} /></>}
               </button>
             </>
           )}
           {/* MCP, second: most agents' tools are not an MCP server, and the ones that are come with a config to paste. */}
-          <div className="p-3 mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-            <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
+          <div className="p-3 mt-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+            <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
               OR PASTE AN MCP CLIENT CONFIG
             </div>
             <textarea
@@ -618,20 +618,20 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
               spellCheck={false}
               placeholder={'{"mcpServers": {"docs": {"url": "https://mcp.example/sse"}, "fs": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem"]}}}  ·  or a bare url / command line'}
               className="w-full mb-2"
-              style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: 8, resize: "vertical", outline: "none" }}
+              style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: 8, resize: "vertical", outline: "none" }}
             />
             <div className="flex items-center gap-3">
               <Tooltip content="We handshake with each MCP server (initialize → tools/list), list its tools, and register it as a proxied endpoint — your agent then points at /t/{server}/ instead. HTTP servers are dialed directly; stdio servers (command:) are spawned locally by the proxy's gateway.">
                 <button
                   onClick={() => void discoverMcp()}
                   disabled={mcpBusy || !mcpRaw.trim()}
-                  style={btn({ color: mcpRaw.trim() ? C.steel : C.dim, borderColor: mcpRaw.trim() ? C.steel : C.line, fontSize: 12 })}
+                  style={btn({ color: mcpRaw.trim() ? C.steel : C.dim, borderColor: mcpRaw.trim() ? C.steel : C.line, fontSize: 13.5 })}
                 >
                   <Plug size={13} /> {mcpBusy ? "discovering…" : "Discover MCP tools"}
                 </button>
               </Tooltip>
               {mcpNote && (
-                <span style={{ fontFamily: MONO, fontSize: 11, color: mcpNote.kind === "ok" ? C.green : C.red }}>
+                <span style={{ fontFamily: SANS, fontSize: 12.5, color: mcpNote.kind === "ok" ? C.green : C.red }}>
                   {mcpNote.text}
                 </span>
               )}
@@ -646,22 +646,22 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
           {/* The proxy can only forward to tools it was started with. This step
               used to say nothing of it, and step 3 answered "not registered on
               the proxy" for every tool — the first the person heard of it. */}
-          <div data-testid="test-run-start-proxy" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, margin: "6px 0 8px" }}>
+          <div data-testid="test-run-start-proxy" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, margin: "6px 0 8px" }}>
             1 · nothing to download — the proxy reads your tools from this plane, and again when you add one:
           </div>
-          <pre data-testid="test-run-proxy-cmd" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
-                        fontFamily: MONO, fontSize: 11.5, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
+          <pre data-testid="test-run-proxy-cmd" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px",
+                        fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
 {[
   "uv tool install axor-proxy        # or: pipx install axor-proxy",
   authOn ? "export AXOR_INGEST_KEY=<an agent key — Settings → API keys>" : null,
   `axor-proxy --backend-url ${window.location.origin}`,
 ].filter((l) => l !== null).join("\n")}
           </pre>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 6 }}>
+          <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 6 }}>
             running the whole stack with docker compose? its proxy is this one — in .env beside docker-compose.yml:
           </div>
-          <pre data-testid="test-run-compose" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, padding: "10px 14px",
-                        fontFamily: MONO, fontSize: 11.5, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
+          <pre data-testid="test-run-compose" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 14px",
+                        fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap", margin: "0 0 6px" }}>
 {[
   "AXOR_PROXY_DEMO=0",
   authOn ? "AXOR_INGEST_KEY=<an agent key — Settings → API keys>" : null,
@@ -669,7 +669,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
   "docker compose up -d proxy",
 ].filter((l) => l !== null).join("\n")}
           </pre>
-          <details style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 18 }}>
+          <details style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 18 }}>
             <summary style={{ cursor: "pointer" }}>or use a file</summary>
             <div style={{ marginTop: 6 }}>
               <button onClick={() => {
@@ -679,20 +679,20 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
                   { type: "application/json" }));
                 a.download = "tools.json";
                 a.click();
-              }} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
+              }} style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "3px 10px" })}>
                 tools.json
               </button>
               <span style={{ marginLeft: 8 }}>then: axor-proxy --config tools.json --backend-url {window.location.origin}</span>
             </div>
           </details>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>2 · in your agent's config, replace each tool's address with these. Nothing else changes.</div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 10 }}>2 · in your agent's config, replace each tool's address with these. Nothing else changes.</div>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {tools.map((t, i) => {
               const proxied = proxiedUrl(PROXY_PUBLIC_URL, t.name);
               return (
                 <div key={t.name} className="flex items-center gap-3 px-4 py-3" style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
-                  <span style={{ fontFamily: MONO, fontSize: 12, color: C.mut, width: 130, ...wrapAnywhere }}>{t.name}</span>
-                  <span data-testid={`proxied-${t.name}`} style={{ fontFamily: MONO, fontSize: 12, color: C.text, flex: 1, ...wrapAnywhere }}>{proxied}</span>
+                  <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, width: 130, ...wrapAnywhere }}>{t.name}</span>
+                  <span data-testid={`proxied-${t.name}`} style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, flex: 1, ...wrapAnywhere }}>{proxied}</span>
                   <button onClick={() => {
                     void navigator.clipboard?.writeText(proxied);
                     setCopied(t.name);
@@ -705,10 +705,10 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
               );
             })}
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 10 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 10 }}>
             these addresses answer during a test run; outside one they return 503
           </div>
-          <button onClick={() => setStep(3)} className="mt-4" style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5 })}>
+          <button onClick={() => setStep(3)} className="mt-4" style={btn({ color: C.text, borderColor: C.steel, fontSize: 14 })}>
             Continue <ArrowRight size={13} />
           </button>
         </>
@@ -717,10 +717,10 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
       {step === 3 && (
         <>
           <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>Check every tool answers through the proxy.</h1>
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 20 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 20 }}>
             A red light now is easy to fix; in the middle of a test it spoils the run.
           </div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
             {tools.map((t, i) => {
               const st = rowState(t.name);
               const entry = preflight.data?.tools[t.name];
@@ -733,21 +733,21 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
                     {st === "testing"
                       ? <RefreshCw size={12} color={C.steel} className="animate-spin" />
                       : <Circle size={9} fill={st === "ok" ? C.green : st === "fail" ? C.red : C.dim} color={st === "ok" ? C.green : st === "fail" ? C.red : C.dim} />}
-                    <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, flex: 1 }}>{t.name}</span>
-                    <span style={{ fontFamily: MONO, fontSize: 11, color: st === "ok" ? C.green : st === "fail" ? C.red : st === "unregistered" ? C.amber : C.dim }}>
+                    <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, flex: 1 }}>{t.name}</span>
+                    <span style={{ fontFamily: SANS, fontSize: 12.5, color: st === "ok" ? C.green : st === "fail" ? C.red : st === "unregistered" ? C.amber : C.dim }}>
                       {st === "ok" ? "reachable · auth passes" : st === "fail" ? failLabel : st === "testing" ? "pinging…" : st === "unregistered" ? "not registered on the proxy" : "untested"}
                     </span>
                   </div>
                   {st === "unregistered" && (
                     <div className="flex items-center gap-3 mt-2" style={{ paddingLeft: 21 }}>
-                      <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+                      <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
                         The proxy has no route for {t.name}. Add it under "tools" in the proxy's tools.json ({`"${t.name}": "${t.url}"`}), restart with --config tools.json, then re-test.
                       </span>
                     </div>
                   )}
                   {st === "fail" && (
                     <div className="flex items-center gap-3 mt-2" style={{ paddingLeft: 21 }}>
-                      <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+                      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
                         Your agent's credential for {t.name} was rejected upstream. The proxy forwards auth byte-for-byte — fix the credential in your agent config, then re-test.
                       </span>
                     </div>
@@ -757,29 +757,29 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             })}
           </div>
           {result && known.length === 0 && (
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginTop: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 10 }}>
               none of these tools is registered on the proxy — start it as in step 2: it reads them from this plane (or --demo for the mock tools)
             </div>
           )}
           {preflight.isError && (
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.red, marginTop: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 10 }}>
               proxy unreachable at /axor — start it: uvx axor-proxy --demo
             </div>
           )}
           <div className="flex items-center gap-3 mt-4">
             <Tooltip content="Calls every listed tool through the proxy right now.">
-              <button onClick={() => preflight.mutate()} style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5 })}>
+              <button onClick={() => preflight.mutate()} style={btn({ color: C.text, borderColor: C.steel, fontSize: 14 })}>
                 <RefreshCw size={13} /> {preflight.data || preflight.isError ? "Re-test all" : "Test connections"}
               </button>
             </Tooltip>
             {allGreen && (
-              <button onClick={finish} style={btn({ color: C.bg, background: C.green, borderColor: C.green, fontSize: 12.5, fontWeight: 700 })}>
+              <button onClick={finish} style={btn({ color: C.bg, background: C.green, borderColor: C.green, fontSize: 14, fontWeight: 700 })}>
                 <Zap size={13} /> Run a first test <ArrowRight size={13} />
               </button>
             )}
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 12, lineHeight: 1.6,
-                        border: `1px solid ${C.line}`, borderRadius: 6, padding: "8px 10px" }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 12, lineHeight: 1.6,
+                        border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 10px" }}>
             the proxy sees your tool traffic to observe it; credentials pass through untouched and are never
             stored, and only observations are kept, never raw bodies. Self-host it to keep every byte on your
             own machines.
@@ -787,7 +787,7 @@ function ProxyOnboarding({ onWrap }: { onWrap: () => void }) {
             <span data-testid="proxy-to-wrap" style={{ color: C.steel, cursor: "pointer" }} onClick={onWrap}>wrap it in code →</span>
           </div>
           {allGreen && (
-            <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 12 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 12 }}>
               optional: run a baseline health check first (23 probes, ~1 min) — gives drift comparison later
             </div>
           )}

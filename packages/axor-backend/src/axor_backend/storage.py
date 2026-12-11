@@ -31,12 +31,15 @@ from sqlalchemy import (
     delete,
     func,
     insert,
+    or_,
     select,
     update,
 )
 from sqlalchemy import false as sa_false
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
@@ -426,6 +429,21 @@ node_profiles = Table(
     # plane may then break its tools on purpose. Unlike the kind, the last word
     # wins — the same node restarted for real users is a test bench no longer.
     Column("test_bench", Boolean, nullable=False, default=False, server_default=sa_false()),
+    # what Claude Code really talks to when it is another provider's
+    # ("DeepSeek · deepseek-flash", axor-wrap's sidecar); "" for Anthropic's
+    Column("backend", String(100), nullable=False, server_default=""),
+    # the provider Claude Code talks to (axor-wrap's preset id, "anthropic",
+    # "custom"), its region (cn / global / local; "" unknown) — the session's
+    # data-residency label — the agent's own session id and its token usage
+    # per model, as its transcript says: priced from the catalog when shown
+    Column("provider", String(40), nullable=False, server_default=""),
+    Column("region", String(10), nullable=False, server_default=""),
+    Column("session", String(128), nullable=False, server_default=""),
+    Column("usage", _JSON, nullable=True),
+    # what a device paired with the laptop did to it (migration 0055):
+    # {state: paused | stopped | running, cap, by, device, ts} — never the
+    # node's desired state, which is what an operator signed
+    Column("held", _JSON, nullable=True),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -458,6 +476,8 @@ swarms = Table(
 # What an operator decided about an item of the Incidents feed (incidents.py):
 # looked at, kept as a test, made a rule of, not a problem. Keyed by the item's
 # id, which names what it is about (a run's case, a step, a day's refusals).
+# `ts` is the newest call the item held when the status was set — the agent's
+# clock, not the plane's — so a call after it makes a group new again.
 incident_status = Table(
     "incident_status", metadata,
     Column("org_id", String(64), primary_key=True),
@@ -600,6 +620,64 @@ pair_notes = Table(
     Column("told", Boolean, nullable=False, default=False),
     # an operator's signature over the note (migration 0036), JSON
     Column("signed", Text, nullable=True),
+    # the developer's "allow once" for a refused call (migration 0048), JSON
+    # {payload, operator?, sig?}: the sidecar takes it as an operator signed it
+    Column("allow", Text, nullable=True),
+    # a message of a handoff's thread (handoffs.py, migration 0053)
+    Column("handoff_id", String(40), nullable=True, index=True),
+)
+
+# A production agent hands a problem to the team's coding agents (handoffs.py,
+# migration 0053): what it saw (``bundle``, personal data taken out before it
+# left production), who took it and who fixes it (a runner job or a session),
+# and where it got to: open → fixing → fix_proposed → merged → deployed →
+# verified | reopened, or declined.
+handoffs = Table(
+    "handoffs", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("id", String(40), primary_key=True),
+    Column("from_node", String(128), nullable=False, index=True),
+    Column("run_id", String(128), nullable=False, server_default=""),
+    Column("title", String(300), nullable=False, server_default=""),
+    Column("bundle", _JSON, nullable=False),
+    Column("redacted", _JSON, nullable=True),
+    Column("status", String(20), nullable=False, index=True),
+    Column("fixer", _JSON, nullable=True),
+    Column("result", _JSON, nullable=True),
+    Column("created_by", String(255), nullable=False, server_default=""),
+    Column("taken_by", String(255), nullable=False, server_default=""),
+    Column("ts", String(40), nullable=False),
+    Column("updated_ts", String(40), nullable=False),
+    # the failure, however often it comes (migration 0054): its error with the
+    # numbers and ids taken out, how many reports it took, the last one
+    Column("fingerprint", String(64), nullable=False, server_default="", index=True),
+    Column("seen", Integer, nullable=False, server_default="1"),
+    Column("last_seen_ts", String(40), nullable=True),
+)
+
+# A call a rule refused that the sidecar asked the session's developer to allow
+# once (routers/asks_api, migration 0048): the call as the sidecar names it
+# (canonical tool, the hash of its arguments, the command or path), the rule,
+# where its values came from — and the answer: asked → allowed | refused |
+# paused | told.
+coding_asks = Table(
+    "coding_asks", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("node_id", String(128), nullable=False, index=True),
+    Column("ts", String(40), nullable=False),
+    Column("tool", String(64), nullable=False),
+    Column("args_hash", String(64), nullable=False),
+    Column("detail", Text, nullable=False),
+    Column("rule", String(64), nullable=False),
+    Column("rule_what", String(255), nullable=False, server_default=""),
+    Column("sources", Text, nullable=False, server_default="[]"),
+    # an outside-text refusal: the hosts its session read pages from (0051)
+    Column("hosts", Text, nullable=False, server_default="[]"),
+    Column("status", String(16), nullable=False, server_default="asked"),
+    Column("answered_ts", String(40), nullable=True),
+    Column("answered_by", String(255), nullable=True),
+    Column("expires_ts", String(40), nullable=True),
 )
 
 # A skill shared for the team: the latest upload, and the version turned on
@@ -655,6 +733,20 @@ machines = Table(
     Column("jobs", Text, nullable=True),
     # its repositories and their skills, a JSON list: null until it says (0044)
     Column("repos", Text, nullable=True),
+    # its system ("windows", "linux", "darwin") and what it offers beyond jobs
+    # ("remote_sessions"), a JSON list: null until it says (0045)
+    Column("platform", String(20), nullable=True),
+    Column("capabilities", Text, nullable=True),
+    # its agent accounts, a JSON list its heartbeat says, and its owner's
+    # names, colours, default and folders for them, a JSON object (0046)
+    Column("accounts", Text, nullable=True),
+    Column("account_settings", Text, nullable=True),
+    # the sessions its heartbeat says are running: null until it says; when
+    # the plane told its owner it went quiet (cleared by its next heartbeat),
+    # and when it came back after that (0047)
+    Column("running", Integer, nullable=True),
+    Column("quiet_ts", String(40), nullable=True),
+    Column("back_ts", String(40), nullable=True),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -697,6 +789,34 @@ machine_jobs = Table(
     Column("error", Text, nullable=False, server_default=""),
     Column("created_ts", String(40), nullable=False, index=True),
     Column("updated_ts", String(40), nullable=False),
+)
+
+# A GitHub repository connected to a team runner (0049): GitHub signs each
+# delivery to POST /v1/hooks/github/{hook_id} with the hook's secret. The hook id
+# is global, like a share token, because that route has no principal: the row
+# carries the org. The secret is the HMAC key GitHub signs with, so the plane
+# must hold it (as it holds its push key); it is shown once and never listed.
+github_hooks = Table(
+    "github_hooks", metadata,
+    Column("hook_id", String(64), primary_key=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("machine_id", String(64), nullable=False),
+    Column("repo", String(200), nullable=False),         # owner/name, lower case
+    Column("path", String(400), nullable=False),         # where the runner has it
+    Column("secret", String(128), nullable=False),
+    Column("created_by", String(255), nullable=False, server_default=""),
+    Column("created_ts", String(40), nullable=False),
+    Column("rotated_ts", String(40), nullable=True),
+    Column("last_ts", String(40), nullable=True),        # the last signed delivery
+    Column("last_event", String(64), nullable=True),
+)
+
+# Each signed delivery's id, once: a replayed one is refused (0049).
+github_deliveries = Table(
+    "github_deliveries", metadata,
+    Column("hook_id", String(64), primary_key=True),
+    Column("delivery_id", String(64), primary_key=True),
+    Column("ts", String(40), nullable=False, index=True),
 )
 
 # MCP tool pinning (0041): a server's tool list as one proxy saw it, per
@@ -1431,13 +1551,15 @@ class Store:
     async def add_pair_note(self, token: str, node_id: str, by: str, text: str,
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
-                            signed: dict | None = None) -> int:
+                            signed: dict | None = None, allow: dict | None = None,
+                            handoff_id: str | None = None) -> int:
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
                 text=text, ts=ts, outside=outside, from_node=from_node,
                 taint=json.dumps(list(taint or [])), held=held,
-                signed=json.dumps(signed) if signed else None))
+                signed=json.dumps(signed) if signed else None,
+                allow=json.dumps(allow) if allow else None, handoff_id=handoff_id))
         return int(res.inserted_primary_key[0])
 
     @staticmethod
@@ -1447,7 +1569,7 @@ class Store:
                 "delivered_at": r.delivered_at, "pair": bool(r.token),
                 "from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
                 "held": bool(r.held), "dismissed_ts": r.dismissed_ts,
-                "signed": bool(r.signed)}
+                "signed": bool(r.signed), "handoff_id": r.handoff_id}
 
     async def pair_note(self, note_id: int) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
@@ -1466,13 +1588,97 @@ class Store:
                 pair_notes.c.held.is_(True)).values(**values))
         return bool(res.rowcount)
 
+    @staticmethod
+    def _ask_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
+        return {"id": r.id, "node_id": r.node_id, "ts": r.ts, "tool": r.tool,
+                "args_hash": r.args_hash, "detail": r.detail, "rule": r.rule,
+                "rule_what": r.rule_what, "sources": json.loads(r.sources or "[]"),
+                "hosts": json.loads(r.hosts or "[]"),
+                "status": r.status, "answered_ts": r.answered_ts,
+                "answered_by": r.answered_by, "expires_ts": r.expires_ts}
+
+    async def add_ask(self, node_id: str, ts: str, tool: str, args_hash: str, detail: str,
+                      rule: str, rule_what: str, sources: list[str],
+                      hosts: Sequence[str] = ()) -> tuple[int, bool]:
+        """``(id, new)``: one ask per call while it waits — the same call
+        refused again is the ask already open."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            open_ = (await conn.execute(select(coding_asks.c.id).where(
+                coding_asks.c.org_id == org, coding_asks.c.node_id == node_id,
+                coding_asks.c.args_hash == args_hash,
+                coding_asks.c.status == "asked"))).first()
+            if open_ is not None:
+                return int(open_.id), False
+            res = await conn.execute(insert(coding_asks).values(
+                org_id=org, node_id=node_id, ts=ts, tool=tool, args_hash=args_hash,
+                detail=detail, rule=rule, rule_what=rule_what, sources=json.dumps(sources),
+                hosts=json.dumps(list(hosts))))
+        return int(res.inserted_primary_key[0]), True
+
+    async def asks_since(self, since_ts: str, limit: int = 5000) -> list[dict[str, Any]]:
+        """Every ask since then, answered or not, newest first — what repeats
+        (suggestions.py)."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.ts > since_ts)
+                .order_by(coding_asks.c.id.desc()).limit(limit))).all()
+        return [self._ask_row(r) for r in rows]
+
+    async def ask(self, ask_id: int) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            r = (await conn.execute(select(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id))).first()
+        return self._ask_row(r) if r else None
+
+    async def open_asks(self, since_ts: str, limit: int = 100,
+                        not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
+        """Asks waiting for an answer, newest first (the Inbox)."""
+        query = select(coding_asks).where(
+            coding_asks.c.org_id == current_org_id(), coding_asks.c.status == "asked",
+            coding_asks.c.ts > since_ts)
+        if not_to:
+            query = query.where(coding_asks.c.node_id.not_in(list(not_to)))
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(query.order_by(coding_asks.c.id.desc()).limit(limit))).all()
+        return [self._ask_row(r) for r in rows]
+
+    async def answer_ask(self, ask_id: int, status: str, by: str, ts: str,
+                         expires_ts: str | None = None) -> bool:
+        """The answer, once: False when it was answered already."""
+        async with self.engine.begin() as conn:
+            res = await conn.execute(update(coding_asks).where(
+                coding_asks.c.org_id == current_org_id(), coding_asks.c.id == ask_id,
+                coding_asks.c.status == "asked").values(
+                    status=status, answered_by=by[:255], answered_ts=ts, expires_ts=expires_ts))
+        return bool(res.rowcount)
+
+    async def close_asks_of(self, node_ids: Sequence[str], by: str, ts: str) -> list[int]:
+        """The open asks of these sessions closed as refused by ``by`` — their
+        runner went (routers/runners_api.runner_gone). The ids closed."""
+        if not node_ids:
+            return []
+        org = current_org_id()
+        open_ = [coding_asks.c.org_id == org, coding_asks.c.status == "asked",
+                 coding_asks.c.node_id.in_(list(node_ids))]
+        async with self.engine.begin() as conn:
+            ids = [int(r.id) for r in (await conn.execute(
+                select(coding_asks.c.id).where(*open_))).all()]
+            if ids:
+                await conn.execute(update(coding_asks).where(
+                    *open_, coding_asks.c.id.in_(ids)).values(
+                        status="refused", answered_by=by[:255], answered_ts=ts))
+        return ids
+
     async def held_notes(self, limit: int = 100,
                          not_to: Sequence[str] = ()) -> list[dict[str, Any]]:
         """Agent messages waiting for their receiving developer's OK, oldest
         first — the Inbox reads them across sessions (routers/inbox_api).
         ``not_to``: sessions left out before the limit (someone else's)."""
         query = select(pair_notes).where(
-            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True))
+            pair_notes.c.org_id == current_org_id(), pair_notes.c.held.is_(True),
+            # a handoff's held messages are decided on the handoff
+            pair_notes.c.handoff_id.is_(None))
         if not_to:
             query = query.where(pair_notes.c.node_id.not_in(list(not_to)))
         async with self.engine.connect() as conn:
@@ -1486,7 +1692,8 @@ class Store:
         async with self.engine.begin() as conn:
             rows = (await conn.execute(select(pair_notes).where(
                 pair_notes.c.org_id == org, pair_notes.c.node_id == node_id,
-                pair_notes.c.held.is_(True), pair_notes.c.told.is_(False)))).all()
+                pair_notes.c.held.is_(True), pair_notes.c.told.is_(False),
+                pair_notes.c.handoff_id.is_(None)))).all()
             if rows:
                 await conn.execute(update(pair_notes).where(
                     pair_notes.c.id.in_([r.id for r in rows])).values(told=True))
@@ -1530,8 +1737,10 @@ class Store:
         return [{"id": r.id, "by": r.by, "text": r.text, "ts": r.ts,
                  "outside": bool(r.outside),
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
+                 **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
-                     "pair": bool(r.token)} if r.from_node else {})} for r in rows]
+                     "pair": bool(r.token)} if r.from_node else {}),
+                 **({"handoff": r.handoff_id} if r.handoff_id else {})} for r in rows]
 
     async def mark_notes_delivered(self, node_id: str, ids: list[int], ts: str,
                                    at: str) -> int:
@@ -1769,18 +1978,41 @@ class Store:
     async def upsert_machine(self, machine_id: str, *, owner: str, key_id: str, host: str,
                              repo_label: str, agents: list[str], ts: str,
                              jobs: list[str] | None = None,
-                             repos: list[dict[str, Any]] | None = None) -> None:
+                             repos: list[dict[str, Any]] | None = None,
+                             platform: str | None = None,
+                             capabilities: list[str] | None = None,
+                             accounts: list[dict[str, Any]] | None = None,
+                             running: int | None = None) -> bool:
+        """One heartbeat, kept: False when the machine id is another owner's.
+
+        One statement (INSERT … ON CONFLICT DO UPDATE): a new machine's first
+        heartbeats come from its worker and its sessions host at once, and an
+        UPDATE-then-INSERT let both find no row and both insert — the second a
+        UniqueViolation on machines_pkey, an HTTP 500 that took the laptop's
+        daemon down with it. The owner check rides on the same statement, so
+        no heartbeat can take over another person's machine between a read
+        and the write either."""
         org = current_org_id()
         values = dict(owner=owner, key_id=key_id, host=host[:120], repo_label=repo_label[:200],
                       agents=json.dumps(agents), last_seen=ts,
                       jobs=None if jobs is None else json.dumps(jobs),
-                      repos=None if repos is None else json.dumps(repos))
+                      repos=None if repos is None else json.dumps(repos),
+                      platform=platform[:20] if platform else None,
+                      capabilities=None if capabilities is None else json.dumps(capabilities),
+                      accounts=None if accounts is None else json.dumps(accounts),
+                      # a heartbeat that does not count its sessions (the
+                      # worker's) leaves the count the host's gave; any
+                      # heartbeat ends a quiet spell
+                      quiet_ts=None, **({} if running is None else {"running": running}))
         async with self.engine.begin() as conn:
-            done = await conn.execute(machines.update().where(
-                machines.c.org_id == org, machines.c.machine_id == machine_id).values(**values))
-            if not done.rowcount:
-                await conn.execute(machines.insert().values(
-                    org_id=org, machine_id=machine_id, **values))
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(machines).values(org_id=org, machine_id=machine_id, **values)
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[machines.c.org_id, machines.c.machine_id],
+                set_={k: stmt.excluded[k] for k in values},
+                where=machines.c.owner == stmt.excluded.owner)
+            done = await conn.execute(stmt)
+        return bool(done.rowcount)
 
     @staticmethod
     def _machine(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a result row
@@ -1788,7 +2020,46 @@ class Store:
                 "host": r.host, "repo_label": r.repo_label,
                 "agents": json.loads(r.agents or "[]"), "last_seen": r.last_seen,
                 "sealed": r.sealed, "jobs": None if r.jobs is None else json.loads(r.jobs),
-                "repos": json.loads(r.repos or "[]")}
+                "repos": json.loads(r.repos or "[]"), "platform": r.platform,
+                "capabilities": None if r.capabilities is None else json.loads(r.capabilities),
+                "accounts": json.loads(r.accounts or "[]"),
+                "account_settings": json.loads(r.account_settings or "{}"),
+                "running": r.running, "quiet_ts": r.quiet_ts, "back_ts": r.back_ts}
+
+    async def mark_machine_quiet(self, machine_id: str, ts: str, last_seen: str) -> bool:
+        """Claim this silence: False when it was claimed already, or the
+        machine spoke again since ``last_seen`` was read."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(), machines.c.machine_id == machine_id,
+                machines.c.quiet_ts.is_(None), machines.c.last_seen == last_seen,
+            ).values(quiet_ts=ts))
+        return bool(done.rowcount)
+
+    async def mark_machine_back(self, machine_id: str, ts: str) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(back_ts=ts))
+
+    async def running_job_leases(self) -> dict[str, list[str]]:
+        """Each machine's running jobs, as the time each one's lease runs to."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(machine_jobs.c.machine_id,
+                                              machine_jobs.c.lease_until).where(
+                machine_jobs.c.org_id == current_org_id(),
+                machine_jobs.c.state == "running"))).all()
+        out: dict[str, list[str]] = {}
+        for r in rows:
+            out.setdefault(r.machine_id, []).append(str(r.lease_until or ""))
+        return out
+
+    async def set_machine_account_settings(self, machine_id: str,
+                                           value: dict[str, Any]) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(machines.update().where(
+                machines.c.org_id == current_org_id(),
+                machines.c.machine_id == machine_id).values(account_settings=json.dumps(value)))
 
     async def set_machine_sealed(self, machine_id: str, sealed: bool) -> None:
         async with self.engine.begin() as conn:
@@ -1827,6 +2098,93 @@ class Store:
                 created_by=created_by[:255], kind=kind, spec=json.dumps(spec), state="queued",
                 created_ts=ts, updated_ts=ts))
 
+    # ── handoffs (handoffs.py) ──────────────────────────────────────────────
+
+    @staticmethod
+    def _handoff(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
+        return {"id": r.id, "from_node": r.from_node, "run_id": r.run_id, "title": r.title,
+                "bundle": r.bundle, "redacted": r.redacted or {}, "status": r.status,
+                "fixer": r.fixer, "result": r.result or {}, "created_by": r.created_by,
+                "taken_by": r.taken_by, "ts": r.ts, "updated_ts": r.updated_ts,
+                "fingerprint": r.fingerprint, "seen": r.seen or 1,
+                "last_seen_ts": r.last_seen_ts or r.ts}
+
+    async def add_handoff(self, handoff_id: str, *, from_node: str, run_id: str, title: str,
+                          bundle: dict, redacted: dict, created_by: str, ts: str,
+                          fingerprint: str = "", seen: int = 1) -> None:
+        async with self.engine.begin() as conn:
+            await conn.execute(insert(handoffs).values(
+                org_id=current_org_id(), id=handoff_id, from_node=from_node, run_id=run_id,
+                title=title, bundle=bundle, redacted=redacted, status="open",
+                created_by=created_by, ts=ts, updated_ts=ts, fingerprint=fingerprint,
+                seen=max(1, seen), last_seen_ts=ts))
+
+    async def handoffs_like(self, from_node: str, fingerprint: str) -> list[dict[str, Any]]:
+        """A production agent's handoffs of one failure, oldest first."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.from_node == from_node,
+                handoffs.c.fingerprint == fingerprint,
+            ).order_by(handoffs.c.ts, handoffs.c.id))).all()
+        return [self._handoff(r) for r in rows]
+
+    async def handoffs_since(self, from_node: str, ts: str) -> int:
+        """How many handoffs a production agent opened since ``ts``."""
+        async with self.engine.connect() as conn:
+            return int((await conn.execute(select(func.count()).select_from(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.from_node == from_node,
+                handoffs.c.ts >= ts))).scalar() or 0)
+
+    async def seen_again(self, handoff_id: str, n: int, ts: str) -> None:
+        """The same failure reported again, ``n`` more times."""
+        async with self.engine.begin() as conn:
+            await conn.execute(update(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id,
+            ).values(seen=handoffs.c.seen + max(1, n), last_seen_ts=ts))
+
+    async def drop_handoff(self, handoff_id: str) -> None:
+        """A handoff opened at the same moment as an older one of the same
+        failure: it is folded into that one."""
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id))
+
+    async def get_handoff(self, handoff_id: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            r = (await conn.execute(select(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id))).first()
+        return self._handoff(r) if r else None
+
+    async def list_handoffs(self, *, from_node: str | None = None,
+                            limit: int = 100) -> list[dict[str, Any]]:
+        q = select(handoffs).where(handoffs.c.org_id == current_org_id())
+        if from_node is not None:
+            q = q.where(handoffs.c.from_node == from_node)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(q.order_by(handoffs.c.updated_ts.desc())
+                                       .limit(limit))).all()
+        return [self._handoff(r) for r in rows]
+
+    async def move_handoff(self, handoff_id: str, *, from_status: Sequence[str], status: str,
+                           ts: str, **values: Any) -> bool:  # noqa: ANN401
+        """Status ``from_status`` → ``status`` (with ``fixer``, ``result``,
+        ``taken_by``); False when it was not in one of ``from_status`` — two
+        people deciding at once, one wins."""
+        async with self.engine.begin() as conn:
+            res = await conn.execute(update(handoffs).where(
+                handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id,
+                handoffs.c.status.in_(list(from_status)),
+            ).values(status=status, updated_ts=ts, **values))
+        return bool(res.rowcount)
+
+    async def handoff_notes(self, handoff_id: str) -> list[dict[str, Any]]:
+        """A handoff's thread, oldest first: every message either way."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(pair_notes).where(
+                pair_notes.c.org_id == current_org_id(),
+                pair_notes.c.handoff_id == handoff_id).order_by(pair_notes.c.id))).all()
+        return [self._note_row(r) for r in rows]
+
     async def get_machine_job(self, job_id: str) -> dict[str, Any] | None:
         async with self.engine.connect() as conn:
             row = (await conn.execute(select(machine_jobs).where(
@@ -1835,12 +2193,19 @@ class Store:
         return None if row is None else self._job(row)
 
     async def list_machine_jobs(self, *, machine_id: str | None = None, owner: str | None = None,
-                                state: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+                                state: str | None = None, limit: int = 50,
+                                owner_in: list[str] | None = None,
+                                machine_in: list[str] | None = None) -> list[dict[str, Any]]:
+        """Newest first; ``owner_in`` / ``machine_in`` narrow to jobs of those
+        owners or machines (either matching), for who may see which."""
         q = select(machine_jobs).where(machine_jobs.c.org_id == current_org_id())
         if machine_id is not None:
             q = q.where(machine_jobs.c.machine_id == machine_id)
         if owner is not None:
             q = q.where(machine_jobs.c.owner == owner)
+        if owner_in is not None or machine_in is not None:
+            q = q.where(or_(machine_jobs.c.owner.in_(owner_in or []),
+                            machine_jobs.c.machine_id.in_(machine_in or [])))
         if state is not None:
             q = q.where(machine_jobs.c.state == state)
         async with self.engine.connect() as conn:
@@ -1849,16 +2214,43 @@ class Store:
         return [self._job(r) for r in rows]
 
     async def claim_machine_job(self, job_id: str, *, machine_id: str, owner: str,
-                                lease_until: str, ts: str) -> bool:
-        """Take a queued job for this machine — once: two claims, one winner."""
-        async with self.engine.begin() as conn:
-            done = await conn.execute(machine_jobs.update().where(
-                machine_jobs.c.org_id == current_org_id(), machine_jobs.c.job_id == job_id,
+                                lease_until: str, ts: str, exclusive: bool = False) -> bool:
+        """Take a queued job for this machine — once: two claims, one winner.
+        ``exclusive`` (a team runner): not while another of its jobs runs."""
+        org = current_org_id()
+        cond = [machine_jobs.c.org_id == org, machine_jobs.c.job_id == job_id,
                 machine_jobs.c.machine_id == machine_id, machine_jobs.c.owner == owner,
                 machine_jobs.c.state == "queued",
-                machine_jobs.c.cancel_requested == sa_false(),
-            ).values(state="running", lease_until=lease_until, updated_ts=ts))
+                machine_jobs.c.cancel_requested == sa_false()]
+        if exclusive:
+            other = machine_jobs.alias("other_job")
+            cond.append(~select(other.c.job_id).where(
+                other.c.org_id == org, other.c.machine_id == machine_id,
+                other.c.state == "running").exists())
+        async with self.engine.begin() as conn:
+            if exclusive and conn.dialect.name == "postgresql":
+                # two claims for one runner at once: the second waits, then sees
+                # the first running (SQLite has a single writer already)
+                await conn.execute(sa_text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                                   {"k": f"claim:{org}:{machine_id}"})
+            done = await conn.execute(machine_jobs.update().where(*cond).values(
+                state="running", lease_until=lease_until, updated_ts=ts))
         return bool(done.rowcount)
+
+    @staticmethod
+    async def _drop_job_keys(conn: Any, org: str, job_ids: list[str]) -> None:  # noqa: ANN401
+        """The keys minted for these runner jobs (auth.JOB_KEY_PREFIX), revoked:
+        a job that ended, was cancelled or lost, or whose runner went."""
+        from axor_backend.auth import JOB_KEY_PREFIX
+
+        if job_ids:
+            await conn.execute(delete(api_keys).where(
+                api_keys.c.org_id == org,
+                api_keys.c.created_by.in_([f"{JOB_KEY_PREFIX}{j}" for j in job_ids])))
+
+    async def drop_job_keys(self, job_ids: list[str]) -> None:
+        async with self.engine.begin() as conn:
+            await self._drop_job_keys(conn, current_org_id(), job_ids)
 
     async def report_machine_job(self, job_id: str, *, machine_id: str, progress: dict,
                                  lease_until: str, ts: str) -> bool:
@@ -1882,6 +2274,8 @@ class Store:
                 machine_jobs.c.org_id == current_org_id(), machine_jobs.c.job_id == job_id,
                 machine_jobs.c.machine_id == machine_id, machine_jobs.c.state == "running",
             ).values(**values))
+            if done.rowcount:
+                await self._drop_job_keys(conn, current_org_id(), [job_id])
         return bool(done.rowcount)
 
     async def cancel_machine_job(self, job_id: str, ts: str) -> str | None:
@@ -1897,16 +2291,136 @@ class Store:
                 machine_jobs.c.state == "running").values(cancel_requested=True, updated_ts=ts))
             row = (await conn.execute(select(machine_jobs.c.state).where(
                 machine_jobs.c.org_id == org, machine_jobs.c.job_id == job_id))).first()
+            # its agents stop being able to report the moment it is cancelled
+            await self._drop_job_keys(conn, org, [job_id])
         return None if row is None else str(row.state)
 
-    async def expire_machine_jobs(self, now_ts: str) -> int:
-        """Running jobs whose lease lapsed — the machine went away — are lost."""
+    async def drop_machines_of_key(self, key_id: str, ts: str) -> list[str]:
+        """The machines that report with ``key_id`` taken off the plane — the
+        key was revoked: their queued jobs cancelled, and a running one too —
+        asked to stop, and ended now, since its machine can no longer report
+        (it said "running" until its lease lapsed). The machine ids dropped."""
+        org = current_org_id()
         async with self.engine.begin() as conn:
+            ids = [r.machine_id for r in (await conn.execute(select(machines.c.machine_id).where(
+                machines.c.org_id == org, machines.c.key_id == key_id))).all()]
+            if ids:
+                await conn.execute(machine_jobs.update().where(
+                    machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
+                    machine_jobs.c.state == "queued").values(state="cancelled", updated_ts=ts))
+                await conn.execute(machine_jobs.update().where(
+                    machine_jobs.c.org_id == org, machine_jobs.c.machine_id.in_(ids),
+                    machine_jobs.c.state == "running").values(
+                        state="cancelled", cancel_requested=True, lease_until=None,
+                        updated_ts=ts, error="the runner was removed while the job ran"))
+                # every key minted for a job of theirs goes with them
+                await self._drop_job_keys(conn, org, [r.job_id for r in (await conn.execute(
+                    select(machine_jobs.c.job_id).where(
+                        machine_jobs.c.org_id == org,
+                        machine_jobs.c.machine_id.in_(ids)))).all()])
+                await conn.execute(machines.delete().where(
+                    machines.c.org_id == org, machines.c.machine_id.in_(ids)))
+        return ids
+
+    # ── GitHub repositories connected to team runners (routers/github_api) ────
+
+    @staticmethod
+    def _hook(row: Any) -> dict[str, Any]:  # noqa: ANN401 - a row
+        return {"hook_id": row.hook_id, "org_id": row.org_id, "machine_id": row.machine_id,
+                "repo": row.repo, "path": row.path, "secret": row.secret,
+                "created_by": row.created_by, "created_ts": row.created_ts,
+                "rotated_ts": row.rotated_ts, "last_ts": row.last_ts,
+                "last_event": row.last_event}
+
+    async def add_github_hook(self, hook_id: str, *, machine_id: str, repo: str, path: str,
+                              secret: str, created_by: str, ts: str) -> bool:
+        """Connect ``repo`` to a runner: False when this workspace has it
+        connected already (one runner per repository)."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            held = (await conn.execute(select(github_hooks.c.hook_id).where(
+                github_hooks.c.org_id == org, github_hooks.c.repo == repo))).first()
+            if held is not None:
+                return False
+            await conn.execute(github_hooks.insert().values(
+                hook_id=hook_id, org_id=org, machine_id=machine_id, repo=repo, path=path,
+                secret=secret, created_by=created_by[:255], created_ts=ts))
+        return True
+
+    async def github_hooks_of(self, machine_id: str | None = None) -> list[dict[str, Any]]:
+        q = select(github_hooks).where(github_hooks.c.org_id == current_org_id())
+        if machine_id is not None:
+            q = q.where(github_hooks.c.machine_id == machine_id)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(q.order_by(github_hooks.c.created_ts))).all()
+        return [self._hook(r) for r in rows]
+
+    async def get_github_hook(self, hook_id: str) -> dict[str, Any] | None:
+        """One hook by id, across tenants — deliberately unscoped, as a share
+        link is: the delivery route has no principal; the row carries the org
+        and the route adopts it. The signature, not the id, is the credential."""
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(github_hooks).where(
+                github_hooks.c.hook_id == hook_id))).first()
+        return None if row is None else self._hook(row)
+
+    async def rotate_github_hook(self, hook_id: str, secret: str, ts: str) -> bool:
+        async with self.engine.begin() as conn:
+            done = await conn.execute(github_hooks.update().where(
+                github_hooks.c.org_id == current_org_id(), github_hooks.c.hook_id == hook_id,
+            ).values(secret=secret, rotated_ts=ts))
+        return bool(done.rowcount)
+
+    async def note_github_delivery(self, hook_id: str, delivery_id: str, event: str,
+                                   ts: str, keep_after: str) -> bool:
+        """A signed delivery, once: False when its id was seen (a replay).
+        Ids older than ``keep_after`` are forgotten — the route refuses an
+        event older than that by its own timestamps."""
+        async with self.engine.begin() as conn:
+            await conn.execute(github_deliveries.delete().where(
+                github_deliveries.c.hook_id == hook_id, github_deliveries.c.ts < keep_after))
+            try:
+                async with conn.begin_nested():
+                    await conn.execute(github_deliveries.insert().values(
+                        hook_id=hook_id, delivery_id=delivery_id, ts=ts))
+            except IntegrityError:
+                return False
+            await conn.execute(github_hooks.update().where(
+                github_hooks.c.hook_id == hook_id).values(last_ts=ts, last_event=event[:64]))
+        return True
+
+    async def remove_github_hooks(self, *, hook_id: str | None = None,
+                                  machine_ids: Sequence[str] = ()) -> list[str]:
+        """Disconnect one hook, or every hook of these machines. The ids removed."""
+        org = current_org_id()
+        cond = github_hooks.c.hook_id == hook_id if hook_id is not None \
+            else github_hooks.c.machine_id.in_(list(machine_ids))
+        async with self.engine.begin() as conn:
+            ids = [r.hook_id for r in (await conn.execute(select(github_hooks.c.hook_id).where(
+                github_hooks.c.org_id == org, cond))).all()]
+            if ids:
+                await conn.execute(github_deliveries.delete().where(
+                    github_deliveries.c.hook_id.in_(ids)))
+                await conn.execute(github_hooks.delete().where(
+                    github_hooks.c.org_id == org, github_hooks.c.hook_id.in_(ids)))
+        return ids
+
+    async def expire_machine_jobs(self, now_ts: str) -> int:
+        """Running jobs whose lease lapsed — the machine went away — are lost
+        (and the keys minted for them revoked)."""
+        org = current_org_id()
+        lapsed = [machine_jobs.c.org_id == org, machine_jobs.c.state == "running",
+                  machine_jobs.c.lease_until < now_ts]
+        async with self.engine.begin() as conn:
+            ids = [r.job_id for r in (await conn.execute(
+                select(machine_jobs.c.job_id).where(*lapsed))).all()]
+            if not ids:
+                return 0
             done = await conn.execute(machine_jobs.update().where(
-                machine_jobs.c.org_id == current_org_id(), machine_jobs.c.state == "running",
-                machine_jobs.c.lease_until < now_ts,
+                *lapsed, machine_jobs.c.job_id.in_(ids),
             ).values(state="lost", lease_until=None, updated_ts=now_ts,
                      error="the machine stopped reporting before the job finished"))
+            await self._drop_job_keys(conn, org, ids)
         return int(done.rowcount or 0)
 
     async def list_skill_evals(self, limit: int = 50) -> list[dict[str, Any]]:
@@ -2114,13 +2628,15 @@ class Store:
             )).first()
         return row is not None
 
-    async def incident_statuses(self) -> dict[str, str]:
+    async def incident_statuses(self) -> dict[str, tuple[str, str]]:
+        """Each item's status and the time of the newest call it covered when
+        it was set (``ts``): a call after that makes the item new again."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
-                select(incident_status.c.item_id, incident_status.c.status)
+                select(incident_status.c.item_id, incident_status.c.status, incident_status.c.ts)
                 .where(incident_status.c.org_id == current_org_id())
             )).all()
-        return {r.item_id: r.status for r in rows}
+        return {r.item_id: (r.status, r.ts) for r in rows}
 
     async def set_incident_status(self, item_id: str, status: str, ts: str) -> None:
         async with self.engine.begin() as conn:
@@ -2209,6 +2725,25 @@ class Store:
             )).all()
         return [(r.run_id, r.line if isinstance(r.line, dict) else json.loads(r.line))
                 for r in rows]
+
+    async def recent_workaround_lines(self, scan: int) -> list[tuple[str, dict[str, Any]]]:
+        """The newest ``scan`` lines a coding agent's sidecar wrote when the
+        agent handed its person a call just refused (an ``intent`` line,
+        ``role: "workaround"``) or found its session on a provider the team
+        turned off (``role: "provider"``), newest first — for Incidents."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(
+                select(events.c.run_id, events.c.line)
+                .where(events.c.org_id == current_org_id(), events.c.kind == "intent")
+                .order_by(events.c.id.desc())
+                .limit(scan)
+            )).all()
+        out = []
+        for r in rows:
+            line = r.line if isinstance(r.line, dict) else json.loads(r.line)
+            if (line.get("payload") or {}).get("role") in ("workaround", "provider"):
+                out.append((r.run_id, line))
+        return out
 
     async def run_events_after(
         self, run_id: str, after_id: int = 0,
@@ -2852,7 +3387,8 @@ class Store:
     async def put_node_profile(self, node_id: str, kind: str, agent: str,
                                developer: str, ts: str, repo: str = "",
                                repo_label: str = "", parent: str = "",
-                               test_bench: bool = False) -> None:
+                               test_bench: bool = False, backend: str = "",
+                               provider: str = "", region: str = "") -> None:
         """First word wins: a node is what it said it was when it first
         reported, so a later profile cannot move it out of the fleet count.
         The repository is the exception — it is not metered, and a session
@@ -2862,7 +3398,7 @@ class Store:
         for attempt in (1, 2):
             try:
                 await self._put_node_profile(node_id, kind, agent, developer, ts, repo, repo_label,
-                                             parent, test_bench)
+                                             parent, test_bench, backend, provider, region)
                 return
             except IntegrityError:
                 if attempt == 2:
@@ -2870,8 +3406,10 @@ class Store:
 
     async def _put_node_profile(self, node_id: str, kind: str, agent: str, developer: str,
                                 ts: str, repo: str, repo_label: str, parent: str = "",
-                                test_bench: bool = False) -> None:
+                                test_bench: bool = False, backend: str = "",
+                                provider: str = "", region: str = "") -> None:
         org = current_org_id()
+        where = {"provider": provider, "region": region} if provider else {}
         async with self.engine.begin() as conn:
             held = (await conn.execute(select(node_profiles.c.node_id, node_profiles.c.repo,
                                               node_profiles.c.kind).where(
@@ -2882,17 +3420,30 @@ class Store:
                 await conn.execute(update(node_profiles).where(
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(kind=kind, agent=agent, developer=developer, first_ts=ts,
-                         repo=repo, repo_label=repo_label, parent=parent, test_bench=test_bench))
+                         repo=repo, repo_label=repo_label, parent=parent, test_bench=test_bench,
+                         backend=backend, **where))
             elif held is None:
                 await conn.execute(node_profiles.insert().values(
                     org_id=org, node_id=node_id, kind=kind, agent=agent,
                     developer=developer, first_ts=ts, repo=repo, repo_label=repo_label,
-                    parent=parent, test_bench=test_bench))
+                    parent=parent, test_bench=test_bench, backend=backend, **where))
             else:
                 late = {"repo": repo, "repo_label": repo_label} if repo and not held.repo else {}
+                if backend:
+                    late["backend"] = backend      # the session's own last word
+                late.update(where)
                 await conn.execute(update(node_profiles).where(
                     node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
                 ).values(test_bench=test_bench, **late))
+
+    async def profile_developer(self, node_id: str) -> str:
+        """The developer one node's profile reported, as stored (not resolved
+        to a person) — "" when the node has no profile."""
+        async with self.engine.connect() as conn:
+            dev = (await conn.execute(select(node_profiles.c.developer).where(
+                node_profiles.c.org_id == current_org_id(),
+                node_profiles.c.node_id == node_id))).scalar()
+        return str(dev or "")
 
     async def node_kinds(self) -> dict[str, dict[str, str]]:
         """Every profiled node. A session reported under a machine's opaque
@@ -2910,8 +3461,35 @@ class Store:
                             **({"developer_id": r.developer} if r.developer in bound else {}),
                             "repo": r.repo, "repo_label": r.repo_label, "title": r.title,
                             **({"parent": r.parent} if r.parent else {}),
-                            **({"test_bench": True} if r.test_bench else {})}
+                            **({"test_bench": True} if r.test_bench else {}),
+                            **({"backend": r.backend} if r.backend else {}),
+                            **({"provider": r.provider, "region": r.region} if r.provider else {}),
+                            **({"session": r.session} if r.session else {}),
+                            **({"usage": r.usage} if r.usage else {}),
+                            **({"held": r.held} if r.held else {})}
                 for r in rows}
+
+    async def set_node_held(self, node_id: str, held: dict[str, Any]) -> bool:
+        """What a paired device did to a coding session, as its laptop said
+        (routers/remote_api). False when the node has no profile."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(update(node_profiles).where(
+                node_profiles.c.org_id == current_org_id(), node_profiles.c.node_id == node_id,
+            ).values(held=held))
+        return bool(done.rowcount)
+
+    async def set_node_usage(self, node_id: str, session: str, provider: str, region: str,
+                             usage: dict[str, Any]) -> bool:
+        """A coding session's usage so far (its last word wins), and the
+        provider it talks to. False when the node said no profile yet."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            done = await conn.execute(update(node_profiles).where(
+                node_profiles.c.org_id == org, node_profiles.c.node_id == node_id,
+                node_profiles.c.kind == "coding",
+            ).values(usage=usage, **({"session": session} if session else {}),
+                     **({"provider": provider, "region": region} if provider else {})))
+        return bool(done.rowcount)
 
     async def set_node_title(self, node_id: str, title: str) -> bool:
         """Name a session once: the first request said in it. False when it
@@ -2954,7 +3532,7 @@ class Store:
 
     async def coding_profiles(self) -> list[dict[str, str]]:
         """Every coding session this workspace has seen, first to report first
-        — the order the free plan's one developer and one agent family are
+        — the order the free plan's three developers and one agent family are
         taken in."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(select(node_profiles).where(
@@ -2984,7 +3562,9 @@ class Store:
                        node_activity.c.day <= end_day,
                        node_profiles.c.kind == "coding",
                        node_profiles.c.developer != "",
-                       ~node_profiles.c.developer.startswith(EXAMPLE_DEVELOPER_PREFIX)))).all()
+                       ~node_profiles.c.developer.startswith(EXAMPLE_DEVELOPER_PREFIX),
+                       # a team runner's job sessions: runners are not billed
+                       ~node_profiles.c.developer.startswith("runner:")))).all()
         sessions: dict[str, set[str]] = {}
         agents: dict[str, set[str]] = {}
         # when each first counted in the range (the day, then the earliest of
@@ -3608,13 +4188,14 @@ class Store:
         """Every tenant with data this process sweeps over.
 
         The union of the tables the background loops touch: runs (retention),
-        reported_state (the stale monitor), settings (the scheduler). Always
+        reported_state (the stale monitor), settings (the scheduler), machines
+        (the quiet-machine sweep). Always
         includes the public tenant, so a single-tenant deployment sweeps exactly
         as it did before multi-tenancy existed."""
         async with self.engine.connect() as conn:
             found: set[str] = {PUBLIC_ORG}
             for column in (runs.c.org_id, reported_state.c.org_id,
-                           settings.c.org_id):
+                           settings.c.org_id, machines.c.org_id):
                 rows = (await conn.execute(select(column).distinct())).all()
                 found |= {r[0] for r in rows}
         return sorted(found)

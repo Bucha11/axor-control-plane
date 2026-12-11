@@ -65,5 +65,53 @@ async def test_keys_are_asked_to_be_vouched_for_only_once_something_checks_them(
     await _report(client, "governed-0a1b2c")   # the demo node checks nothing of ours
     assert (await client.get("/v1/inbox")).json()["operator_keys"] == []
     await _report(client, "orders-bot")        # the workspace's own agent
+    # alone in the workspace: nobody else could vouch, so nothing is asked
+    assert (await client.get("/v1/inbox")).json()["operator_keys"] == []
+    await store.add_operator_key("bob@acme.io#cd34", "bob@acme.io", "11" * 32, "Mac · Chrome",
+                                 "2026-12-02T00:00:00Z")
     keys = (await client.get("/v1/inbox")).json()["operator_keys"]
-    assert [k["label"] for k in keys] == ["iPhone"]
+    assert sorted(k["label"] for k in keys) == ["Mac · Chrome", "iPhone"]
+
+
+def _call(node: str, seq: int, minute: int, tool: str, **payload: object) -> dict:
+    return {"schema_version": "1.0", "seq": seq, "node_id": node, "kind": "tool_call",
+            "ts": f"2026-11-16T10:{minute:02d}:00+00:00", "causal_root": None, "gate": None,
+            "verdict": None, "payload": {"tool": tool, **payload}}
+
+
+async def test_observe_mode_is_one_quiet_line_and_a_dangerous_call_one_card(client) -> None:  # noqa: ANN001
+    """The owner switched to observe mode; a browser session filling job forms
+    made 130 would-refuse calls and 12 sends of what pages said. The Inbox read
+    "INCIDENTS 133", each card the raw node id. Now: one card for the 12,
+    said where (the session's folder); one uncounted line for the 130."""
+    node = "claude-code-KOMPUTER-e3c2e44f"
+    r = await client.post(f"/v1/plane/{node}/profile", json={
+        "kind": "coding", "agent": "claude-code", "developer": "dev-1",
+        "repo": "p-0123456789abcdef", "repo_label": "unity-flow-app"})
+    assert r.status_code < 300, r.text
+    events = [_call(node, n, n // 3, ("Edit", "Bash")[n % 2], args={"command": f"s{n}"},
+                    would_deny={"reason": f"axor: rule '{('secrets', 'uploads')[n % 2]}' "
+                                          "refuses it"})
+              for n in range(130)]
+    events += [_call(node, 200 + n, n, "send_application", args={"text": f"a{n}"}, carries=["web"])
+               for n in range(12)]
+    r = await client.post(f"/v1/plane/{node}/telemetry",
+                          json={"run_id": f"{node}-r", "events": events})
+    assert r.status_code == 202, r.text
+    box = (await client.get("/v1/inbox")).json()
+    [card] = box["incidents"]["items"]
+    assert (card["kind"], card["count"], card["where"]) == ("dangerous", 12, "unity-flow-app")
+    assert card["what"] == "sent out what came from outside text"
+    assert box["incidents"]["new"] == 1 and box["total"] == 1
+    # an incident is to look at: the work went on, nobody waits on it
+    assert (box["waiting"], box["to_look"]) == (0, 1)
+    # two rules' would-refuse groups of one session and day: one line
+    [line] = box["observed"]
+    assert (line["count"], line["where"], line["day"]) == (130, "unity-flow-app", "2026-11-16")
+    assert len(line["ids"]) == 2
+    # looked at, the line is gone; the card too, once its group is settled
+    for i in [*line["ids"], card["id"]]:
+        assert (await client.put("/v1/incidents/status",
+                                 json={"id": i, "status": "looked_at"})).status_code == 200
+    box = (await client.get("/v1/inbox")).json()
+    assert box["observed"] == [] and box["incidents"]["items"] == [] and box["total"] == 0

@@ -155,7 +155,7 @@ export async function asFree(page: Page, ent: Record<string, unknown> = {}): Pro
   await on("**/v1/license/entitlements", async (route) => {
     const real = await (await route.fetch()).json();
     await route.fulfill({ json: {
-      ...real, tier: "community", free: true, developers: 1, agent_families: 1, governed_nodes: 1,
+      ...real, tier: "community", free: true, developers: 3, agent_families: 1, governed_nodes: 1,
       seat_cap: undefined, seats_used: undefined, ...ent } });
   });
   await on("**/v1/license/billing", async (route) => {
@@ -191,4 +191,19 @@ export async function askedForExamples(page: import("@playwright/test").Page): P
     held.state = { ...held.state, examplesAsked: true };
     window.localStorage.setItem("axor-app", JSON.stringify(held));
   });
+}
+
+/** The sidebar's More, opened when it is folded: sections outside the
+ *  journey's first ones are under it. No sidebar (a phone): nothing. */
+export async function openSideMore(page: import("@playwright/test").Page): Promise<void> {
+  const more = page.getByTestId("side-more");
+  if (await more.count() && (await more.getAttribute("aria-expanded")) === "false") await more.click();
+}
+
+/** Incidents: the kinds and the session picker sit behind "Filters". */
+export async function openIncidentFilters(page: Page): Promise<void> {
+  const filters = page.getByTestId("incident-filters");
+  if (await filters.isVisible()) return;
+  await page.getByTestId("incident-filters-toggle").click();
+  await filters.waitFor();
 }

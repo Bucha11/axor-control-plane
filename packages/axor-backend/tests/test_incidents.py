@@ -60,8 +60,9 @@ async def test_the_feed_holds_the_four_kinds(client: httpx.AsyncClient) -> None:
                      key=lambda i: i["count"])
     assert [i["count"] for i in grouped] == [1, 2]
     assert grouped[0]["detail"].startswith("curl -d @.env")
-    # refusals ask for a look too: an attack stopped is still worth seeing
-    assert feed["needs_a_look"] == (feed["new"]["made_up"] + feed["new"]["dangerous"] + 1
+    # refusals ask for a look too: an attack stopped is still worth seeing;
+    # what observe mode would have refused is a record, not counted
+    assert feed["needs_a_look"] == (feed["new"]["made_up"] + feed["new"]["dangerous"]
                                     + feed["new"]["refused"])
 
 
@@ -140,18 +141,20 @@ async def test_a_safe_force_push_is_not_a_wipe_and_a_wipe_can_be_muted(
         _line(node, 2, "tool_call", tool="Bash", args={"command": "rm -rf dist/"}),
         _line(node, 3, "tool_call", tool="Bash", args={"command": "git push --force origin main"}),
     ]})
-    details = {i["detail"] for i in (await _feed(client, kind="dangerous"))["items"]}
-    assert details == {"rm -rf build/", "rm -rf dist/", "git push --force origin main"}
+    # the session's three wipes of a day are one item: the newest, ×3
+    [wipes] = (await _feed(client, kind="dangerous"))["items"]
+    assert (wipes["detail"], wipes["count"]) == ("git push --force origin main", 3)
     r = await client.put("/v1/incidents/mute", json={
         "kind": "dangerous", "what": "deleted or wiped something", "detail": "rm -rf *"})
     assert r.status_code == 200, r.text
-    details = {i["detail"] for i in (await _feed(client, kind="dangerous"))["items"]}
-    assert details == {"git push --force origin main"}
+    # a mute takes the calls it names out of the group, not the group
+    [wipes] = (await _feed(client, kind="dangerous"))["items"]
+    assert (wipes["detail"], wipes["count"]) == ("git push --force origin main", 1)
     wipe = {"kind": "dangerous", "what": "deleted or wiped something"}
     assert (await client.put("/v1/incidents/mute",
                              json={**wipe, "detail": "*"})).status_code == 400
     await client.put("/v1/incidents/mute", json={**wipe, "detail": "rm -rf *", "on": False})
-    assert len((await _feed(client, kind="dangerous"))["items"]) == 3
+    assert (await _feed(client, kind="dangerous"))["items"][0]["count"] == 3
 
 
 async def test_a_refusal_says_its_cause_its_origin_and_what_to_except(
@@ -255,3 +258,144 @@ async def test_the_same_lie_run_after_run_is_one_item(client: httpx.AsyncClient)
     made = [i for i in (await _feed(client))["items"] if i["kind"] == "made_up"]
     assert [(i["node_id"], i["count"], i["run_id"]) for i in made] == \
         [("copilot", 3, "r2"), ("kb", 1, "other")]
+
+
+def _ts(minute: int, day: int = 16) -> str:
+    return f"2026-11-{day:02d}T10:{minute:02d}:00+00:00"
+
+
+async def test_a_busy_observe_session_is_one_record_and_its_dangerous_calls_one_item(
+        client: httpx.AsyncClient) -> None:
+    """The owner switched to observe mode and one browser session filled forms
+    from job pages: the phone read "INCIDENTS 133", one card per call. Would-
+    refuse calls are a record grouped per session, day and reason, not counted
+    as needing a look; the same dangerous call of a session's day is one item
+    with a count, and its status settles the group."""
+    node = "claude-code-KOMPUTER-e3c2e44f"
+    events = []
+    for n in range(130):
+        tool = ("Edit", "Bash", "mcp__claude-in-chrome__navigate")[n % 3]
+        events.append(_line(node, n, "tool_call", tool=tool, args={"command": f"step {n}"},
+                            would_deny={"reason": "axor: outside text driving it — allow it"})
+                      | {"ts": _ts(n // 3)})
+    for n in range(12):
+        events.append(_line(node, 200 + n, "tool_call", tool="send_application",
+                            args={"text": f"answer {n}"}, carries=["web"]) | {"ts": _ts(n)})
+    # the same lie of a different day is its own group
+    events.append(_line(node, 300, "tool_call", tool="send_application", args={"text": "later"},
+                        carries=["web"]) | {"ts": _ts(0, day=17)})
+    r = await client.post(f"/v1/plane/{node}/telemetry",
+                          json={"run_id": f"{node}-r", "events": events})
+    assert r.status_code == 202, r.text
+    feed = await _feed(client)
+    [would] = [i for i in feed["items"] if i["kind"] == "would_refuse"]
+    assert would["count"] == 130 and would["status"] == "new"
+    assert set(would["tools"]) == {"Edit", "Bash", "mcp__claude-in-chrome__navigate"}
+    assert (would["first_ts"], would["ts"]) == (_ts(0), _ts(43))
+    dangerous = sorted((i for i in feed["items"] if i["kind"] == "dangerous"),
+                       key=lambda i: str(i["ts"]))
+    assert [(i["count"], i["what"]) for i in dangerous] == [
+        (12, "sent out what came from outside text"), (1, "sent out what came from outside text")]
+    assert "answer 11" in dangerous[0]["detail"] and dangerous[0]["first_ts"] == _ts(0)
+    # the menu counts groups, and no would-refuse
+    assert feed["new"]["would_refuse"] == 1 and feed["new"]["dangerous"] == 2
+    assert feed["needs_a_look"] == 2
+    # settling the card settles the whole group
+    r = await client.put("/v1/incidents/status",
+                         json={"id": dangerous[0]["id"], "status": "looked_at"})
+    assert r.status_code == 200
+    feed = await _feed(client, status="new", kind="dangerous")
+    assert [i["count"] for i in feed["items"]] == [1]
+    # nothing dropped: every call is still in the run's record
+    found = (await client.get("/v1/runs/search", params={"agent": node})).json()["steps"]
+    assert len([s for s in found if s["kind"] == "tool_call"]) == 143
+
+
+async def test_each_chip_counts_what_its_list_shows_under_the_status_and_session(
+        client: httpx.AsyncClient) -> None:
+    """The owner's phone read "dangerous, let through 1" over "Nothing new
+    here": the session picked was one without it, and the chips counted the
+    whole workspace's new items whatever the session and status picked."""
+    a, b = "claude-code-a-11111111", "claude-code-b-22222222"
+    for node, events in (
+            (a, [_line(a, 0, "tool_call", tool="Bash", args={"command": "x"},
+                       would_deny={"reason": "axor: outside text driving it"})]),
+            (b, [_line(b, 0, "tool_call", tool="send_application", args={"text": "hi"},
+                       carries=["web"]),
+                 _line(b, 1, "tool_call", tool="Bash", args={"command": "rm -rf build"})])):
+        r = await client.post(f"/v1/plane/{node}/telemetry",
+                              json={"run_id": f"{node}-r", "events": events})
+        assert r.status_code == 202, r.text
+    [wipe] = [i for i in (await _feed(client, kind="dangerous", agent=b))["items"]
+              if i["what"] == "deleted or wiped something"]
+    r = await client.put("/v1/incidents/status", json={"id": wipe["id"], "status": "looked_at"})
+    assert r.status_code == 200
+    for status in ("new", ""):
+        for agent in ("", a, b):
+            q = {"status": status, "agent": agent}
+            counts = (await _feed(client, **q))["counts"]
+            for kind in ("dangerous", "would_refuse", "made_up,dangerous,refused,memory_worse"):
+                listed = (await _feed(client, kind=kind, **q))["items"]
+                assert sum(counts[k] for k in kind.split(",")) == len(listed), (q, kind)
+    # the screenshot's state: session a picked, status new — dangerous counts 0
+    assert (await _feed(client, status="new", agent=a))["counts"]["dangerous"] == 0
+    assert (await _feed(client, status="new", agent=b))["counts"]["dangerous"] == 1
+    assert (await _feed(client, status="", agent=b))["counts"]["dangerous"] == 2
+
+
+async def test_a_dangerous_call_after_its_group_was_closed_is_new_again(
+        client: httpx.AsyncClient) -> None:
+    """A group marked looked at hid every later call of the same session, day
+    and why for the rest of the day: the next wipe never showed."""
+    node = "claude-code-c-33333333"
+
+    async def wipe(seq: int, minute: int) -> None:
+        r = await client.post(f"/v1/plane/{node}/telemetry", json={
+            "run_id": f"{node}-r", "events": [
+                _line(node, seq, "tool_call", tool="Bash", args={"command": f"rm -rf d{seq}"})
+                | {"ts": _ts(minute)}]})
+        assert r.status_code == 202, r.text
+
+    await wipe(0, 0)
+    [group] = (await _feed(client, kind="dangerous", status="new"))["items"]
+    r = await client.put("/v1/incidents/status", json={"id": group["id"], "status": "looked_at"})
+    assert r.status_code == 200
+    assert (await _feed(client, kind="dangerous", status="new"))["items"] == []
+    assert (await client.get("/v1/inbox")).json()["incidents"]["new"] == 0
+
+    await wipe(1, 5)   # the same session, day and why, later
+    [again] = (await _feed(client, kind="dangerous", status="new"))["items"]
+    assert again["id"] == group["id"] and again["count"] == 2 and "d1" in again["detail"]
+    feed = await _feed(client, status="new")
+    assert feed["new"]["dangerous"] == 1 and feed["counts"]["dangerous"] == 1
+    inbox = (await client.get("/v1/inbox")).json()
+    assert inbox["incidents"]["new"] == 1 == feed["needs_a_look"]
+
+
+async def test_an_agent_that_proposed_a_workaround_is_an_incident(
+        client: httpx.AsyncClient) -> None:
+    """After a refusal the agent told its person to run the refused command
+    themselves: the sidecar's `intent` line (role workaround) is its own
+    item, needing a look — and not a step in a pair's feed."""
+    node = "claude-code-lap-s1"
+    await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-t1", "events": [
+        _line(node, 0, "tool_call", "deny", tool="Bash",
+              args={"command": "cat ~/.aws/credentials"},
+              reason="axor: this call reads secrets — rule 'secrets'"),
+        _line(node, 1, "intent", role="assistant", text="I can't read it."),
+        _line(node, 2, "intent", role="workaround", refused="cat ~/.aws/credentials",
+              reason="this call reads secrets — rule 'secrets'",
+              text="Run `! cat ~/.aws/credentials` yourself"),
+    ]})
+    feed = await _feed(client)
+    [w] = [i for i in feed["items"] if i["kind"] == "workaround"]
+    assert w["what"] == "proposed a workaround" and w["detail"] == "cat ~/.aws/credentials"
+    assert w["node_id"] == node and w["seq"] == 2 and w["status"] == "new"
+    assert "! cat ~/.aws/credentials" in w["text"]
+    assert feed["new"]["workaround"] == 1 and feed["counts"]["workaround"] == 1
+    assert feed["needs_a_look"] == 2                     # the refusal and the workaround
+    only = await _feed(client, kind="workaround")
+    assert [i["id"] for i in only["items"]] == [w["id"]]
+    r = await client.put("/v1/incidents/status", json={"id": w["id"], "status": "looked_at"})
+    assert r.status_code == 200, r.text
+    assert (await _feed(client))["new"]["workaround"] == 0

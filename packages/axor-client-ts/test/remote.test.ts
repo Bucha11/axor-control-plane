@@ -63,3 +63,33 @@ test("remote: pairing proof, SAS, counters, device ids", async () => {
   assert.equal(core.nextN(1000, 900), 1001);
   assert.match(core.newDeviceId(), /^d-[0-9a-f]{16}$/);
 });
+
+test("remote: a code to type finds the link and opens it, nothing else does", async () => {
+  const code = core.newPairCode();
+  assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+  assert.equal(core.normalPairCode(" abcd efgh "), "ABCDEFGH");
+  assert.equal(core.normalPairCode("abcd-efgh"), "ABCDEFGH");
+  assert.equal(core.normalPairCode("ABCD-EFG0"), null);    // 0 is not in the alphabet
+  assert.equal(core.normalPairCode("ABCD-EFG"), null);
+  const link = { m: "m-ada", k: v.host_pub, c: "ABCDEFGHJK" };
+  const a = await core.pairCodeKeys(code);
+  const typed = await core.pairCodeKeys(code.toLowerCase().replace("-", " "));
+  assert.equal(typed.lookup, a.lookup);
+  assert.match(a.lookup, /^[0-9a-f]{32}$/);
+  const box = await core.sealPairLink(a.key, link);
+  assert.deepEqual(await core.openPairLink(typed.key, box), link);
+  // another code: another lookup, and its key opens nothing
+  const other = await core.pairCodeKeys(code === "AAAA-AAAA" ? "BBBB-BBBB" : "AAAA-AAAA");
+  assert.notEqual(other.lookup, a.lookup);
+  await assert.rejects(core.openPairLink(other.key, box));
+  // a box the plane changed is refused
+  const raw = core.unb64u(box);
+  raw[raw.length - 1] ^= 1;
+  await assert.rejects(core.openPairLink(a.key, core.b64u(raw)));
+});
+
+test("remote: the code's lookup is pinned (PBKDF2-SHA256, 200000 rounds)", async () => {
+  const { lookup } = await core.pairCodeKeys("ABCD-EFGH");
+  // computed independently: hashlib.pbkdf2_hmac("sha256", b"ABCDEFGH", b"axor-pair-code-v1", 200000, 48)[:16]
+  assert.equal(lookup, "5cc4e5761ea616117bd99bc86b7682c7");
+});

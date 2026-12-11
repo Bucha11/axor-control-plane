@@ -1,14 +1,14 @@
 // The phone's navigation: a bottom tab bar instead of the header's row of
 // sections, which wrapped to three lines on a 390px screen.
-//   Inbox · Сессии · Агенты · Инциденты · Ещё
+//   coding: Inbox · Sessions · More; production: Inbox · Agents · Incidents · More
 // "Ещё" opens a sheet with the rest of the person's menu and Settings. The
 // desktop layout (header row from 768px, sidebar from 1000px) is unchanged.
 import { useEffect, useState } from "react";
-import { AlertTriangle, Bot, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
-import { C, MONO } from "../theme";
+import { AlertTriangle, Bot, ChevronRight, Ellipsis, Inbox as InboxIcon, Puzzle, Settings as SettingsIcon, SquareTerminal, X } from "lucide-react";
+import { C, MONO, SANS } from "../theme";
 import { navigate } from "../router";
 
-export interface NavItem { key: string; label: string; hint: string }
+export interface NavItem { key: string; label: string; hint: string; short?: string }
 
 const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
   { key: "inbox", label: "Inbox", Icon: InboxIcon },
@@ -21,7 +21,7 @@ const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, bar: keys, top, scope }: {
+export default function MobileNav({ items, active, badges, bar: keys, top, scope, extra = [], extraTitle = "Agents" }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
@@ -33,11 +33,16 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   top?: React.ReactNode;
   /** "show everything / fewer", under the sheet's list */
   scope?: React.ReactNode;
+  /** more places for the sheet, after the menu's sections (Agents' own views) */
+  extra?: NavItem[];
+  /** their group's heading: Agents — or Sessions, a coding menu having no Agents */
+  extraTitle?: string;
 }) {
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
   const bar = BAR.filter((b) => has.has(b.key) && keys.includes(b.key));
-  const rest = items.filter((i) => !bar.some((b) => b.key === i.key));
+  const sections = items.filter((i) => !bar.some((b) => b.key === i.key));
+  const rest = [...sections, ...extra];
   const moreActive = active === "settings" || rest.some((i) => i.key === active);
 
   useEffect(() => {
@@ -55,7 +60,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   const tab = (on: boolean): React.CSSProperties => ({
     flex: "1 1 0", minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
     gap: 3, background: "none", border: "none", cursor: "pointer", padding: "6px 2px 4px", position: "relative",
-    color: on ? C.text : C.mut, fontFamily: MONO, fontSize: 10, fontWeight: on ? 700 : 400,
+    color: on ? C.text : C.mut, fontFamily: SANS, fontSize: 11.5, fontWeight: on ? 600 : 400,
     WebkitTapHighlightColor: "transparent",
   });
 
@@ -76,12 +81,12 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               aria-current={on ? "page" : undefined}
               aria-label={n > 0 ? `${label}, ${n}` : label} style={tab(on)}>
               <span style={{ position: "relative", display: "flex" }}>
-                <Icon size={20} color={on ? C.steel : C.mut} />
+                <Icon size={20} color={on ? C.text : C.mut} />
                 {n > 0 && (
                   <span data-testid={`bar-badge-${key}`} aria-hidden="true" style={{
-                    position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 8,
+                    position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 12,
                     padding: "0 4px", background: key === "evidence" ? C.amber : C.red, color: C.bg,
-                    fontSize: 10, fontWeight: 700, lineHeight: "16px", textAlign: "center",
+                    fontSize: 10.5, fontWeight: 700, lineHeight: "16px", textAlign: "center",
                   }}>{n > 99 ? "99+" : n}</span>
                 )}
               </span>
@@ -93,7 +98,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
         })}
         <button data-testid="bar-more" onClick={() => setOpen((v) => !v)} aria-expanded={open}
           aria-current={moreActive ? "page" : undefined} style={tab(moreActive || open)}>
-          <Ellipsis size={20} color={moreActive || open ? C.steel : C.mut} />
+          <Ellipsis size={20} color={moreActive || open ? C.text : C.mut} />
           <span>More</span>
         </button>
       </nav>
@@ -104,24 +109,45 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
           <div role="dialog" aria-label="more sections" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
             style={{
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
-              borderTop: `1px solid ${C.line}`, borderRadius: "14px 14px 0 0",
+              borderTop: `1px solid ${C.line}`, borderRadius: "20px 20px 0 0",
               maxHeight: "80dvh", overflowY: "auto",
-              padding: `10px 12px calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
+              padding: `8px 0 calc(${BAR_HEIGHT + 10}px + env(safe-area-inset-bottom))`,
             }}>
-            <div className="flex items-center justify-between" style={{ padding: "4px 6px 8px" }}>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em" }}>MORE</span>
+            <div aria-hidden="true" style={{ width: 36, height: 4, borderRadius: 2, background: "#3A404D",
+              margin: "0 auto 8px" }} />
+            <div className="flex items-center justify-between" style={{ padding: "4px 18px 12px",
+              borderBottom: "1px solid #20242D" }}>
+              <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 700, color: C.text }}>More</span>
               <button aria-label="close" onClick={() => setOpen(false)}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
                 <X size={16} />
               </button>
             </div>
             {top}
-            {rest.map((i) => (
-              <SheetItem key={i.key} label={i.label} hint={i.hint} on={active === i.key}
+            {sections.map((i) => (
+              <SheetItem key={i.key} label={i.label} hint={i.short || i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />
             ))}
-            <SheetItem label="Settings" hint="workspace, keys, alerts, app lock" on={active === "settings"}
+            <SheetItem label="Settings" hint="Workspace, keys, alerts, app lock" on={active === "settings"}
               icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
+            {/* Agents' own views: a short group under the sections, one line each */}
+            {extra.length > 0 && (
+              <div data-testid="more-sheet-agents" style={{ padding: "14px 18px 4px" }}>
+                <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim,
+                  textTransform: "uppercase", marginBottom: 4 }}>{extraTitle}</div>
+                {extra.map((i) => (
+                  <button key={i.key} aria-label={i.label} title={i.short || i.hint}
+                    aria-current={active === i.key ? "page" : undefined}
+                    onClick={() => { setOpen(false); navigate(i.key); }}
+                    style={{ display: "flex", alignItems: "center", width: "100%", textAlign: "left", cursor: "pointer",
+                      background: "none", border: "none", padding: "9px 0", fontFamily: SANS, fontSize: 15,
+                      color: C.text, fontWeight: active === i.key ? 600 : 400 }}>
+                    <span style={{ flex: 1 }}>{i.label}</span>
+                    <ChevronRight size={15} color="#6B7280" />
+                  </button>
+                ))}
+              </div>
+            )}
             {scope}
           </div>
         </div>
@@ -135,16 +161,19 @@ function SheetItem({ label, hint, on, icon, onClick }: {
 }) {
   return (
     <button onClick={onClick} aria-current={on ? "page" : undefined} aria-label={label} title={hint} style={{
-      display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 8,
-      background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
-      borderLeft: `2px solid ${on ? C.steel : "transparent"}`, padding: "10px 10px", marginBottom: 2,
+      display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", cursor: "pointer",
+      background: on ? "rgba(124,156,255,0.08)" : "none", border: "none", borderBottom: "1px solid #20242D",
+      padding: "12px 18px",
     }}>
-      <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: on ? 700 : 400 }}>
-        {icon}{label}
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 15, color: C.text, fontWeight: on ? 600 : 500 }}>
+          {icon}{label}
+        </span>
+        <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.45, marginTop: 1 }}>
+          {hint}
+        </span>
       </span>
-      <span style={{ display: "block", fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.5, marginTop: 2 }}>
-        {hint}
-      </span>
+      <ChevronRight size={16} color="#6B7280" style={{ flex: "none" }} />
     </button>
   );
 }

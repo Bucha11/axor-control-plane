@@ -174,9 +174,16 @@ class Push:
         """A device was registered in this workspace: look again."""
         self._none.pop(current_org_id(), None)
 
-    async def to_workspace(self, message: dict[str, Any], *, debounce: str | None = None) -> int:
-        """Topic `prod`: everyone in the workspace who turned it on."""
-        return self._spawn(await self._devices("prod"), message, debounce)
+    async def to_workspace(self, message: dict[str, Any] | Callable[[], Awaitable[dict[str, Any]]],
+                           *, debounce: str | None = None) -> int:
+        """Topic `prod`: everyone in the workspace who turned it on. ``message``
+        may be made only once there is someone to send it to."""
+        devices = await self._devices("prod")
+        if callable(message):
+            if not devices:
+                return 0
+            message = await message()
+        return self._spawn(devices, message, debounce)
 
     async def to_person(self, email: str, message: dict[str, Any]) -> int:
         """Topic `agents`: the devices of the session's own developer."""
@@ -190,6 +197,12 @@ class Push:
         ``remote_device`` — the only ones that can open what the laptop sealed."""
         devices = [d for d in await self._devices("sessions")
                    if d["owner"] == owner and d["remote_device"] == remote_device]
+        return self._spawn(devices, message, None)
+
+    async def to_owner(self, owner: str, message: dict[str, Any]) -> int:
+        """Topic `sessions`: every device of a machine's owner (their machine
+        went quiet — any of their devices may wake it, paired or not)."""
+        devices = [d for d in await self._devices("sessions") if owner and d["owner"] == owner]
         return self._spawn(devices, message, None)
 
     async def to_device(self, device: dict[str, Any], message: dict[str, Any]) -> None:

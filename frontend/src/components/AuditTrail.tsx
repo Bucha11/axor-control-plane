@@ -6,9 +6,11 @@ import { askConfirm, askPrompt } from "./Ask";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type AuditItem, type Hold } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { errorWords } from "../refusal";
 import { localDate, localTime } from "../time";
+import { parseCodingNode } from "../nodeNames";
+import { useNodeNames } from "../useNodeName";
 
 // an act, as a person says it
 const WORDS: Record<string, string> = {
@@ -24,11 +26,23 @@ const WORDS: Record<string, string> = {
   brake_on: "pulled the team's brake on", brake_off: "released the team's brake on",
   rule_allowed: "allowed the rule", rule_refused: "refused again the rule", rules_mode: "set the rules to",
   exception_granted: "granted an exception", exception_withdrawn: "withdrew the exception",
+  own_rule_added: "added the rule", own_rule_changed: "changed the rule", own_rule_removed: "deleted the rule",
+  own_rule_off: "turned off the rule", own_rule_on: "turned back on the rule",
   source_trusted: "trusted the source", source_untrusted: "stopped trusting",
+  suggestion_dismissed: "dismissed the suggestion to allow",
   skill_off: "turned off the skill", skill_on: "turned back on the skill",
   skill_shared_on: "shared with the team the skill", skill_shared_off: "took off the team the skill",
   pair_open: "opened a pair on", pair_end: "ended the pair on", pair_let_in: "let a teammate pair on",
   pair_declined: "declined a pair on", pair_note: "sent a note to",
+  handoff_created: "production handed over", handoff_taken: "gave to a fixer the handoff",
+  handoff_declined: "declined the handoff", handoff_given: "gave the production bundle of",
+  handoff_message: "held a message on the handoff", handoff_message_sent: "let through a message on",
+  handoff_message_dismissed: "dismissed a message on", handoff_note: "wrote on the handoff",
+  handoff_fix_proposed: "a fix was proposed for", handoff_fix_failed: "the fix failed for",
+  handoff_merged: "merged the fix for", handoff_deployed: "deployed the fix for",
+  handoff_verified: "production confirmed the fix for", handoff_reopened: "production reopened",
+  handoff_fields: "set the fields never to leave production:",
+  handoff_recurred: "the failure came back after the fix — reopened",
   incident_settled: "settled", incident_new: "reopened", muted: "muted", unmuted: "unmuted",
   // the operator's word on an incident (incidents.STATUSES), raw before (QA-404)
   incident_looked_at: "marked as looked at", incident_kept_as_test: "marked as kept as a test",
@@ -39,6 +53,8 @@ const WORDS: Record<string, string> = {
   agent_family: "kept on the free plan", key_mint: "minted the key", key_revoke: "revoked the key",
   key_change: "changed what this key may do:",
   permission_granted: "let", permission_withdrawn: "no longer lets",
+  runner_added: "added a team runner, key", runner_removed: "removed the team runner with key",
+  runner_job: "queued work on the team runner",
   audit_retention: "set how long the audit trail is kept:",
   member_added: "added to the workspace", member_role: "changed the role of", member_removed: "removed from the workspace",
   invite_sent: "invited", invite_withdrawn: "withdrew the invitation",
@@ -139,7 +155,7 @@ function KeepAndReport({ field }: { field: React.CSSProperties }) {
             <span data-testid="audit-report-access">· {(r.access_changes ?? []).length} change{(r.access_changes ?? []).length === 1 ? "" : "s"} to people and sign-in</span>
             <button data-testid="audit-report-save"
               onClick={() => save(new Blob([JSON.stringify(r, null, 2)], { type: "application/json" }), `axor-audit-report-${r.month}.json`)}
-              style={btn({ color: C.mut, fontSize: 11, padding: "2px 8px" })}>
+              style={btn({ color: C.mut, fontSize: 12.5, padding: "2px 8px" })}>
               save the report
             </button>
           </>
@@ -185,7 +201,7 @@ function ForTheReviewer({ field }: { field: React.CSSProperties }) {
   if (ent.isPending) return null;
   if (holds.isError || ent.isError || (ent.data && !enterprise)) {
     return (
-      <div data-testid="audit-pack-note" style={{ color: C.dim, fontSize: 10.5, marginBottom: 10 }}>
+      <div data-testid="audit-pack-note" style={{ color: C.dim, fontSize: 12, marginBottom: 10 }}>
         a compliance pack for auditors (a period of the trail as one document, with a legal hold) is on{" "}
         <a href="#/pricing" style={{ color: C.steel }}>Enterprise</a>
       </div>
@@ -209,15 +225,15 @@ function ForTheReviewer({ field }: { field: React.CSSProperties }) {
         <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
           aria-label="period to" style={field} data-testid="pack-to" />
         <button data-testid="pack-read" onClick={() => void get("html")}
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "3px 10px" })}>
           read it
         </button>
         <button data-testid="pack-json" onClick={() => void get("json")}
-          style={btn({ color: C.mut, fontSize: 11, padding: "3px 10px" })}>
+          style={btn({ color: C.mut, fontSize: 12.5, padding: "3px 10px" })}>
           save the JSON
         </button>
       </div>
-      <div style={{ color: C.dim, fontSize: 10.5, lineHeight: 1.6, marginTop: 2 }}>
+      <div style={{ color: C.dim, fontSize: 12, lineHeight: 1.6, marginTop: 2 }}>
         one document for a reviewer: who oversaw which agent and why, every attestation,
         policy and access change, and what each answers — with a digest over the body.
       </div>
@@ -229,7 +245,7 @@ function ForTheReviewer({ field }: { field: React.CSSProperties }) {
             <button data-testid="hold-place" disabled={place.isPending}
               onClick={async () => { const r = await askPrompt("What is the hold for? (a case, an investigation)");
                                if (r && r.trim().length > 2) place.mutate(r.trim()); }}
-              style={btn({ color: C.amber, fontSize: 11, padding: "2px 8px" })}>
+              style={btn({ color: C.amber, fontSize: 12.5, padding: "2px 8px" })}>
               put one on
             </button>
           </>
@@ -239,14 +255,14 @@ function ForTheReviewer({ field }: { field: React.CSSProperties }) {
             <span style={{ color: C.dim }}>since {localDate(h.placed_ts)} · nothing is pruned</span>
             <button data-testid={`hold-release-${h.hold_id}`} disabled={release.isPending}
               onClick={async () => { if (await askConfirm("Lift the hold? Retention starts pruning again.")) release.mutate(h.hold_id); }}
-              style={btn({ color: C.mut, fontSize: 11, padding: "2px 8px" })}>
+              style={btn({ color: C.mut, fontSize: 12.5, padding: "2px 8px" })}>
               lift it
             </button>
           </span>
         ))}
       </div>
       {(error || place.isError || release.isError) && (
-        <div style={{ color: C.red, fontSize: 11 }}>
+        <div style={{ color: C.red, fontSize: 12.5 }}>
           {error ?? errorWords(((place.error ?? release.error) as Error).message)}
         </div>
       )}
@@ -267,7 +283,7 @@ function TrailCheck() {
   return (
     <div data-testid="trail-check" className="flex gap-2 items-center flex-wrap" style={{ marginBottom: 6 }}>
       <button data-testid="trail-verify" onClick={() => void run()}
-        style={btn({ fontSize: 11, padding: "3px 10px" })}>check the trail is untouched</button>
+        style={btn({ fontSize: 12.5, padding: "3px 10px" })}>check the trail is untouched</button>
       {res && (res.ok
         ? <span data-testid="trail-ok" style={{ color: C.green }}>
             untouched — {Object.values(res.chains).reduce((n, c) => n + c.rows, 0)} rows chained
@@ -291,12 +307,14 @@ export default function AuditTrail() {
     queryFn: () => api.audit({ action, who, target, since, limit: 200 }),
     retry: false,
   });
-  // node ids read as the session's task where there is one
+  // node ids read as what the session works on (nodeNames.ts); the id stays
+  // on hover — this is the trail
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
-  const titleOf = new Map((nodes.data ?? []).filter((n) => n.profile?.title)
-    .map((n) => [n.node_id, n.profile!.title!]));
+  const { name } = useNodeNames();
+  const known = new Set((nodes.data ?? []).map((n) => n.node_id));
+  const targetWords = (t: string) => (known.has(t) || parseCodingNode(t) ? name(t) : t);
   const field = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-                  fontFamily: MONO, fontSize: 11, padding: "3px 7px", outline: "none" } as const;
+                  fontFamily: SANS, fontSize: 12.5, padding: "3px 7px", outline: "none" } as const;
   const download = async (format: "csv" | "jsonl") => {
     setExportError(null);
     try {
@@ -308,15 +326,15 @@ export default function AuditTrail() {
   };
   if (q.isError) {
     return (
-      <div data-testid="audit-trail" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      <div data-testid="audit-trail" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         {errorWords((q.error as Error).message)} — the audit trail is for the workspace&apos;s admins.
       </div>
     );
   }
   return (
-    <div data-testid="audit-trail" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+    <div data-testid="audit-trail" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
       <TrailCheck />
-      <div style={{ color: C.dim, fontSize: 10.5, lineHeight: 1.6, marginBottom: 10 }}>
+      <div style={{ color: C.dim, fontSize: 12, lineHeight: 1.6, marginBottom: 10 }}>
         Every control acted on in this workspace — who paused, stopped or capped which agent, the team&apos;s
         brake, the rules and their exceptions, skills, the seat limit, pairs and notes, keys — newest first.
         Kept under the deployment&apos;s retention, never trimmed by how much happens.
@@ -335,17 +353,17 @@ export default function AuditTrail() {
           style={field} />
         <span style={{ flex: 1 }} />
         <button onClick={() => void download("csv")} data-testid="audit-export-csv"
-          style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
+          style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "3px 10px" })}>
           export CSV
         </button>
         <button onClick={() => void download("jsonl")} data-testid="audit-export-jsonl"
-          style={btn({ color: C.mut, fontSize: 11, padding: "3px 10px" })}>
+          style={btn({ color: C.mut, fontSize: 12.5, padding: "3px 10px" })}>
           JSON lines
         </button>
       </div>
-      {exportError && <div style={{ color: C.red, fontSize: 11 }}>{exportError}</div>}
+      {exportError && <div style={{ color: C.red, fontSize: 12.5 }}>{exportError}</div>}
       {q.data?.window_days && (
-        <div data-testid="audit-window" style={{ color: C.dim, fontSize: 10.5, marginBottom: 6 }}>
+        <div data-testid="audit-window" style={{ color: C.dim, fontSize: 12, marginBottom: 6 }}>
           the last {q.data.window_days} days — the whole trail and its export are on the{" "}
           <a href="#/pricing" style={{ color: C.steel }}>Business plan</a>
           {/* where people look for it: on any plan below it, the pack was not named at all */}
@@ -357,7 +375,7 @@ export default function AuditTrail() {
       )}
       {q.data && !q.data.window_days && <KeepAndReport field={field} />}
       {q.data && !q.data.window_days && <ForTheReviewer field={field} />}
-      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+      <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
         {(q.data?.items ?? []).length === 0 && (
           <div className="p-3" style={{ color: C.dim }}>
             {q.isLoading ? "loading…" : "nothing on the trail yet — controls land here as they are used."}
@@ -365,19 +383,19 @@ export default function AuditTrail() {
         )}
         {(q.data?.items ?? []).map((it, i) => (
           <div key={it.id} data-testid="audit-row" className="px-3 py-1.5 flex gap-2 flex-wrap"
-            style={{ borderTop: i === 0 ? "none" : `1px solid ${C.line}`, fontSize: 11 }}>
+            style={{ borderTop: i === 0 ? "none" : `1px solid ${C.line}`, fontSize: 12.5 }}>
             <span style={{ color: C.dim, width: 128 }}>{localTime(it.ts)}</span>
             <span style={{ color: C.text }}>{it.who || "—"}</span>
             <span>{actionWords(it.action)}</span>
             {it.target && (
-              <span style={{ color: C.steel, overflowWrap: "anywhere" }} title={it.target}>{titleOf.get(it.target) ?? it.target}</span>
+              <span style={{ color: C.steel, overflowWrap: "anywhere" }} title={it.target}>{targetWords(it.target)}</span>
             )}
             {detailWords(it) && <span style={{ color: C.dim, overflowWrap: "anywhere" }}>{detailWords(it)}</span>}
           </div>
         ))}
       </div>
       {q.data && q.data.total > q.data.items.length && (
-        <div style={{ color: C.dim, fontSize: 10.5, marginTop: 6 }}>
+        <div style={{ color: C.dim, fontSize: 12, marginTop: 6 }}>
           showing {q.data.items.length} of {q.data.total} — the export has them all
         </div>
       )}

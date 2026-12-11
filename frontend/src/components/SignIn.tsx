@@ -9,7 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, guestRetryAfter, guestStartFailure, sessionSettled, startGuest, tabSignedOut } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { IdentityLogin, TokenFold } from "../tabs/Settings";
 import AuthReturn from "./AuthReturn";
 import { Brand } from "./Brand";
@@ -61,12 +61,14 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
       fontFamily: "Inter, system-ui, sans-serif",
       padding: "calc(48px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))" }}>
       <main style={{ maxWidth: 420, margin: "0 auto" }}>
-        <div style={{ fontFamily: MONO, fontSize: 16, fontWeight: 700, marginBottom: 32 }}><Brand /></div>
-        {typeof sessionEnded === "string" && (
-          <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 16 }}>{sessionEnded}</div>
+        <div style={{ fontFamily: SANS, fontSize: 16, fontWeight: 700, marginBottom: 32 }}><Brand /></div>
+        {sessionEnded && (
+          <div data-testid="session-ended" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 16 }}>
+            {typeof sessionEnded === "string" ? sessionEnded : "your session ended — sign in again"}
+          </div>
         )}
         {guest && (
-          <div data-testid="sign-in-guest" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 16 }}>
+          <div data-testid="sign-in-guest" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 16 }}>
             You are working as a guest: nothing is kept after the session ends. Sign up free —
             your runs, agents and incidents move into the new workspace.
           </div>
@@ -78,7 +80,7 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
         <GuestWay onIn={() => { if (onRoute) navigate(next || "home"); }} />
         {onRoute && (
           <button onClick={() => navigate(next || "home")} style={{ background: "none", border: "none",
-            padding: 0, marginTop: 24, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11.5 }}>
+            padding: 0, marginTop: 24, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 13 }}>
             ← back
           </button>
         )}
@@ -111,13 +113,13 @@ function GuestWay({ onIn }: { onIn: () => void }) {
           });
         }}
         style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-                 fontFamily: MONO, fontSize: 11.5 }}>
+                 fontFamily: SANS, fontSize: 13 }}>
         {busy ? "starting a guest session…" : "continue as a guest →"}
       </button>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
         look around with example agents; sign up later to keep what you did
       </div>
-      {note && <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 8 }}>{note}</div>}
+      {note && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 8 }}>{note}</div>}
     </div>
   );
 }

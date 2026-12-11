@@ -20,6 +20,7 @@ version is rejected and the operator retries against the fresh version.
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -531,9 +532,23 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
     an answer from an earlier batch is still known to come from outside."""
     notifier = getattr(ctx, "notifier", None)
     calls = {ln.get("seq") for ln in lines if ln.get("kind") == "tool_call"}
+    from axor_backend import incidents, step_search
+
+    for ln in lines if notifier is not None else []:
+        # the agent told its person to run what was just refused
+        if (found := incidents.workaround_item(run_id, ln)) and ln.get("node_id") == node_id:
+            await notifier.emit("workaround", node_id, {
+                "run_id": run_id, "seq": ln.get("seq"), "refused": found[1]["detail"],
+                "what": incidents.WORKAROUND, "incident": found[0],
+                "permalink": f"/#/explain/{run_id}?seq={ln.get('seq')}&node={node_id}"})
+        # a session on a provider the team's policy turned off
+        if (found := incidents.provider_item(run_id, ln)) and ln.get("node_id") == node_id:
+            await notifier.emit("provider", node_id, {
+                "run_id": run_id, "seq": ln.get("seq"), "reason": found[1]["detail"],
+                "what": incidents.PROVIDER, "incident": found[0],
+                "permalink": f"/#/explain/{run_id}?seq={ln.get('seq')}&node={node_id}"})
     if notifier is None or not calls:
         return
-    from axor_backend import incidents, step_search
 
     history = (await ctx.store.run_events(run_id)
                if await ctx.store.run_event_count(run_id) <= _TURN_EVENTS else lines)
@@ -541,6 +556,8 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
         if step["kind"] != "tool_call" or step["seq"] not in calls or step["node_id"] != node_id:
             continue
         link = f"/#/explain/{run_id}?seq={step['seq']}&node={node_id}"
+        # its card on Incidents, for the push (push_text)
+        card = {"incident": found[0]} if (found := incidents.call_item(step)) else {}
         if step["outcome"] == "would_refuse":
             await notifier.emit("would_refuse", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
@@ -548,11 +565,14 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
         elif step["outcome"] == "refused":
             await notifier.emit("refused", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
-                "what": step["what"], "reason": step["reason"], "permalink": link})
+                "what": step["what"], "reason": step["reason"], "permalink": link, **card,
+                # its developer was asked to allow it once: their phone got
+                # the ask's push (routers/asks_api), not this one as well
+                **({"asked": True} if step.get("asked") else {})})
         elif step["outcome"] == "let_through" and (why := incidents.dangerous(step)):
             await notifier.emit("dangerous_let_through", node_id, {
                 "run_id": run_id, "seq": step["seq"], "tool": step["tool"],
-                "what": why, "call": step["what"], "permalink": link})
+                "what": why, "call": step["what"], "permalink": link, **card})
 
 
 async def _note_agent_connected(ctx: Any, node_id: str) -> None:  # noqa: ANN401
@@ -1344,6 +1364,50 @@ async def build_excision(node_id: str, body: dict, request: Request) -> dict:
 
 
 _PROFILE_KINDS = ("agent", "coding", "tree")
+_PROVIDER_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_REGIONS = ("cn", "global", "local")
+
+
+def _provider_of(body: dict) -> tuple[str, str]:
+    """A coding session's provider (axor-wrap's preset id, "anthropic",
+    "custom") and its region ("" unknown) — as plain as said, else none."""
+    provider = body.get("provider")
+    if not isinstance(provider, str) or not _PROVIDER_ID.match(provider):
+        return "", ""
+    region = body.get("region") if body.get("region") in _REGIONS else ""
+    return provider, region
+
+
+_USAGE_MODELS, _USAGE_FIELDS = 20, 24
+_USAGE_KEY = re.compile(r"^[A-Za-z0-9_.]{1,80}$")
+_MODEL_ID = re.compile(r"^[A-Za-z0-9._:/~@+\[\]-]{1,128}$")
+
+
+@router.post("/{node_id}/usage")
+async def post_usage(node_id: str, body: dict, request: Request) -> dict:
+    """What a coding session spent so far, per model, as its transcript says
+    (``{"session", "provider", "region", "usage": {model: {field: tokens}}}``,
+    the provider's own field names — axor_backend.catalog normalises them):
+    the plane prices it from its catalog. The last word wins."""
+    raw = body.get("usage")
+    if not isinstance(raw, dict) or len(raw) > _USAGE_MODELS:
+        raise HTTPException(400, f"usage is {{model: {{field: tokens}}}} for at most "
+                                 f"{_USAGE_MODELS} models")
+    usage: dict[str, dict[str, int]] = {}
+    for model, fields in raw.items():
+        if not isinstance(model, str) or not _MODEL_ID.match(model) \
+                or not isinstance(fields, dict) or len(fields) > _USAGE_FIELDS:
+            raise HTTPException(400, "usage names a model id and its token counts")
+        usage[model] = {k: int(v) for k, v in fields.items()
+                        if isinstance(k, str) and _USAGE_KEY.match(k)
+                        and isinstance(v, int) and not isinstance(v, bool) and 0 <= v < 10**12}
+    session = body.get("session") if isinstance(body.get("session"), str) \
+        and re.fullmatch(r"[A-Za-z0-9_.:-]{1,128}", body["session"]) else ""
+    provider, region = _provider_of(body)
+    ok = await _ctx(request).store.set_node_usage(node_id, session, provider, region, usage)
+    if not ok:
+        raise HTTPException(404, "no coding session with this id said what it is yet")
+    return {"node_id": node_id, "models": len(usage)}
 
 
 @router.post("/{node_id}/profile")
@@ -1392,9 +1456,28 @@ async def post_profile(node_id: str, body: dict, request: Request) -> dict:
                                  "started this subagent")
     # a production agent's own word that no real user is behind it
     test_bench = kind == "agent" and body.get("test_bench") is True
+    # a coding session on another provider (DeepSeek, Kimi, …): which, and its model
+    backend = "".join(c for c in str(body.get("backend") or "") if c.isprintable())[:100] \
+        if kind == "coding" else ""
+    # ...and every Claude Code session the provider it talks to and its region
+    provider, region = _provider_of(body) if kind == "coding" else ("", "")
+    job_of_key = getattr(principal, "job_id", None)
+    if (kind == "coding" and body.get("job")) or job_of_key:
+        # a job's agent (axor-wrap's AXOR_JOB): on a team runner, what it asks
+        # and its incidents go to the runner's on-call (routers/runners_api).
+        # On the job's own key every node it reports (a tree's too) is that
+        # job's, so the key speaks for it from now on and for no other's
+        from axor_backend.routers.runners_api import link_node, runner_developer
+
+        runner = await link_node(request, node_id, job_of_key or body.get("job"))
+        if runner is not None and kind in ("coding", "tree"):
+            # the runner's session, for the job: never the person a laptop's
+            # developer id (the same host or git identity) is bound to
+            developer = runner_developer(runner["machine_id"])
     await ctx.store.put_node_profile(node_id, kind, agent, developer, now(),
                                      repo=repo, repo_label=label if repo else "",
-                                     parent=parent, test_bench=test_bench)
+                                     parent=parent, test_bench=test_bench, backend=backend,
+                                     provider=provider, region=region)
     # past the free plan, the session is kept but not shown or operated: the
     # answer says so, and the sidecar tells the developer in their own agent
     from axor_backend.ee.entitlements import (
@@ -1625,9 +1708,24 @@ async def nodes(request: Request) -> list[dict]:
     # what each node said it is (coding session, production agent, tree run):
     # the menu shows coding agents and production agents apart
     profile_by_node = await ctx.store.node_kinds()
+    # a team runner's job's session reads as the runner's and the job's (who
+    # queued it), never as a person's own session (routers/runners_api)
+    from axor_backend.routers.runners_api import hidden_runner_nodes, runner_links
+
+    hidden = await hidden_runner_nodes(request, profile_by_node)
+    runs_for = await runner_links(ctx.store, ctx, profile_by_node)
+    for node_id, link in runs_for.items():
+        if profile_by_node.get(node_id):
+            profile_by_node[node_id] = {**profile_by_node[node_id], "runner": {
+                "host": link["host"], "job": link["job"], "asked_for": link["asked_for"]}}
     started = await work_started(ctx.store) is not None
+    from axor_backend import catalog
+
+    prices = await catalog.catalog(ctx.store)
     out = []
     for node_id in await ctx.store.list_nodes():
+        if node_id in hidden:
+            continue
         current = desired_by_node.get(node_id)
         out.append({
             "node_id": node_id,
@@ -1638,12 +1736,23 @@ async def nodes(request: Request) -> list[dict]:
             "facts": facts_by_node.get(node_id, []),
             "reputation": _reputation_summary(reputation_by_node.get(node_id)),
             "probe": probe_by_node.get(node_id),
-            "profile": profile_by_node.get(node_id),
+            "profile": _priced(profile_by_node.get(node_id), prices),
             # the product's own example, not this workspace's work — hidden
             # for good once the workspace's own agents first reported
             "example": is_example_node(node_id),
             "example_hidden": started and is_example_node(node_id),
         })
+    return out
+
+
+def _priced(profile: dict[str, Any] | None, prices: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """A coding session's profile with what it cost (``cost``: the catalog's
+    price × its usage; ``usd`` null — "price unknown" — for a model the
+    catalog has no price for), its raw usage left out."""
+    if not profile or "usage" not in profile:
+        return profile
+    out = {k: v for k, v in profile.items() if k != "usage"}
+    out["cost"] = prices.spent(profile.get("provider") or "anthropic", profile["usage"])
     return out
 
 

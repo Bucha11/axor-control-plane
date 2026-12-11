@@ -5,23 +5,22 @@
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
 import { PushSettings } from "../components/PushSettings";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
-import { api, BillingReport, BillingStatement, type Capability, type Permissions } from "../api";
+import { api, BillingReport, BillingStatement, switchWorkspace, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
 import RoleNote from "../components/RoleNote";
 import {
   IdentityError, emailAvailable, forgotPassword, here, login, oauthProviders,
   oauthStartUrl, signup, signupAvailable, ssoDiscover, ssoStartUrl, type OAuthProvider,
+  type WorkspaceChoice,
 } from "../identity";
 import { navigate } from "../router";
-import { useNarrow } from "../useNarrow";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp } from "../store";
-import { C, MONO, btn } from "../theme";
-import { useOperatorKeys } from "../signedConnect";
+import { C, MONO, btn, SANS } from "../theme";
 import * as opKey from "../opKey";
 import { signOut } from "../signOut";
 import Coach from "../components/Coach";
@@ -31,8 +30,13 @@ import { useStartTour } from "../components/Tour";
 import { errorWords } from "../refusal";
 import { useOneAtATime } from "../oneAtATime";
 import { localDate, localTime } from "../time";
-import { setupCommand } from "../components/SetupCommand";
+import { SetupSteps, WhereToPaste, setupCommand, setupSteps, shortened, useSetupOs } from "../components/SetupCommand";
+import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
+import { defaultDeviceLabel, platformWord } from "../deviceLabel";
+import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
+import { sealForRunner } from "../runnerSeal";
+import Busy from "../components/Busy";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -62,7 +66,7 @@ const KEY_SCOPES = ["read", "ingest", "operate", "admin"];
 
 const INPUT_STYLE = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 12, padding: "7px 9px", outline: "none", width: "100%",
+  fontFamily: MONO, fontSize: 13.5, padding: "7px 9px", outline: "none", width: "100%",
 } as const;
 
 /** Sign in with the shared axor-identity service. On success the access token
@@ -90,13 +94,13 @@ export function EmailStatus({ text = "e-mail not confirmed — confirm it to inv
   if (!unconfirmed) return null;
   return (
     <div className="flex items-center gap-2 mb-2 flex-wrap" data-testid={testId}
-      style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
+      style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
       {text}
       {resend.isSuccess ? (
         <span style={{ color: C.green }}>· link sent to {resend.data.sent_to}</span>
       ) : (
         <button onClick={() => resendOnce()} disabled={resend.isPending}
-          style={btn({ color: C.mut, fontSize: 10.5, padding: "2px 8px", whiteSpace: "nowrap" })}>
+          style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px", whiteSpace: "nowrap" })}>
           {resend.isPending ? "…" : "resend link"}
         </button>
       )}
@@ -111,10 +115,20 @@ export function EmailStatus({ text = "e-mail not confirmed — confirm it to inv
  *  whole of it in a 300px popover ran off the bottom of the screen. */
 function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: () => void }) {
   const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe });
+  const qc = useQueryClient();
+  // the same sign-in, moved: no password again (identity /v1/switch)
+  const switchTo = useMutation({
+    mutationFn: (orgId: string) => switchWorkspace(orgId),
+    onSuccess: () => {
+      // everything on screen was the other workspace's: read it all again
+      void qc.resetQueries();
+      onDone?.();
+    },
+  });
   if (me.isPending) return null;
   if (me.isError) {
     return (
-      <div className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+      <div className="mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
         cannot read your organization: {(me.error as Error).message}
       </div>
     );
@@ -123,23 +137,34 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
   const active = d.memberships.find((m) => m.org_id === d.active_org);
   const isAdmin = d.role === "admin" || d.role === "owner";
   return (
-    <div className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, display: "flex", flexDirection: "column", gap: 6 }}>
+    <div className="mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, display: "flex", flexDirection: "column", gap: 6 }}>
       <div>
         workspace <span style={{ color: C.text }}>{active?.name ?? d.active_org}</span>{" "}
         <span data-testid="workspace-id" title="a license is issued to this id: give it when you buy one"
           style={{ color: C.dim }}>({d.active_org})</span> · you are{" "}
         <span style={{ color: C.text }}>{d.role}</span>
-        {d.memberships.length > 1 && (
-          <span style={{ color: C.dim }}>
-            {" "}· also in {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => m.name).join(", ")}
-            {" "}(sign in with that workspace's id to switch)
-          </span>
-        )}
       </div>
+      {d.memberships.length > 1 && (
+        <div data-testid="workspace-switch" className="flex items-center gap-2 flex-wrap" style={{ color: C.dim }}>
+          <span>also in</span>
+          {d.memberships.filter((m) => m.org_id !== d.active_org).map((m) => (
+            <button key={m.org_id} type="button" disabled={switchTo.isPending}
+              onClick={() => switchTo.mutate(m.org_id)}
+              title={`switch to ${m.name} — you are ${m.role} there`}
+              style={btn({ color: C.steel, fontSize: 12, padding: "2px 8px", whiteSpace: "nowrap" })}>
+              switch to {m.name} <span style={{ color: C.dim }}>· {m.role}</span>
+            </button>
+          ))}
+          {switchTo.isPending && <Loader2 size={12} className="animate-spin" aria-label="switching" />}
+          {switchTo.isError && (
+            <span role="alert" style={{ color: C.red }}>{(switchTo.error as Error).message}</span>
+          )}
+        </div>
+      )}
       {compact ? (
         <button data-testid="manage-workspace"
           onClick={() => { navigate("settings", { tab: "workspace" }); onDone?.(); }}
-          style={{ ...btn({ color: C.steel, fontSize: 11, padding: "5px 10px" }), alignSelf: "flex-start" }}>
+          style={{ ...btn({ color: C.steel, fontSize: 12.5, padding: "5px 10px" }), alignSelf: "flex-start" }}>
           {isAdmin ? "manage the workspace in Settings →" : "the team in Settings →"}
         </button>
       ) : (
@@ -149,21 +174,26 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
       {isAdmin && <SingleSignOn orgId={d.active_org} />}
       {isAdmin && <Provisioning orgId={d.active_org} />}
       {isAdmin && <Sessions orgId={d.active_org} />}
-      {isAdmin && <OperatorKeys />}
+      {isAdmin && <BusinessAdds orgId={d.active_org} />}
       {isAdmin && <MachineIds />}
+      {isAdmin && <OperatorKeys />}
       </>
       )}
     </div>
   );
 }
 
-/** This browser's operator key and the workspace's. The private half is made
- *  here (WebCrypto, non-extractable) and never leaves; the plane keeps the
- *  public half. Machines trust a key put into `axor-wrap connect`, and any key
- *  an operator they trust vouched for — so a new operator needs one vouch,
- *  not every machine reconnected. */
+
+/** Operator keys — advanced, so folded. The private half is made in a browser
+ *  (WebCrypto, non-extractable) and never leaves; the plane keeps the public
+ *  half. A machine trusts the keys `axor-wrap connect` pinned — since 0.4.7
+ *  every key the plane lists at that moment (GET /v1/coding/operator-keys),
+ *  or the ones given with --operator-key — and any key a key it trusts
+ *  vouched for. So a key made later reaches the machines connected before it
+ *  by one vouch, not by every machine reconnecting. */
 function OperatorKeys() {
   const qc = useQueryClient();
+  const onPhone = useOnPhone();
   const list = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const mine = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
   const can = useQuery({ queryKey: ["op-key-supported"], queryFn: () => opKey.supported() });
@@ -172,79 +202,114 @@ function OperatorKeys() {
     void qc.invalidateQueries({ queryKey: ["op-key-local"] });
     void qc.invalidateQueries({ queryKey: ["operator-keys"] });
   };
-  const make = useMutation({ mutationFn: () => api.registerOperatorKey(navigator.platform || "browser"), onSuccess: done });
+  const make = useMutation({ mutationFn: () => api.registerOperatorKey(defaultDeviceLabel()), onSuccess: done });
   const makeOnce = useOneAtATime(make);
   const vouch = useMutation({ mutationFn: api.endorseOperatorKey, onSuccess: done });
   const revoke = useMutation({ mutationFn: api.revokeOperatorKey, onSuccess: done });
   const forget = useMutation({ mutationFn: () => opKey.forget(), onSuccess: done });
-  const keys = (list.data?.operators ?? []).filter((k) => !k.revoked_ts);
+  const all = list.data?.operators ?? [];
+  const keys = all.filter((k) => !k.revoked_ts);
   // a vouch from a key since revoked vouches for nothing (QA-173)
-  const revokedIds = new Set((list.data?.operators ?? []).filter((k) => k.revoked_ts).map((k) => k.operator_id));
+  const revokedIds = new Set(all.filter((k) => k.revoked_ts).map((k) => k.operator_id));
   const vouched = (k: { endorsement?: { operator: string } | null }) =>
     !!k.endorsement && !revokedIds.has(k.endorsement.operator);
+  // a key by its person, not its id
+  const whose = (id: string) => all.find((k) => k.operator_id === id)?.email || id.split("#")[0];
   const local = mine.data;
   const localId = local?.operatorId ?? null;
   const registered = !!localId && keys.some((k) => k.operator_id === localId);
   const fp = (h: string) => h.slice(0, 16).replace(/(.{4})(?=.)/g, "$1 ");
   const err = (make.error ?? vouch.error ?? revoke.error) as Error | null;
+  const small = { ...btn({ fontSize: 12, padding: "1px 8px" }), color: C.dim };
   return (
-    <div data-testid="operator-keys" style={{ marginTop: 6 }}>
+    <details data-testid="operator-keys" className="mt-3">
       {/* one name, the one a refused command points to (QA-083) */}
-      <div style={{ color: C.text, marginBottom: 4 }}>operator keys</div>
-      <div style={{ color: C.dim, fontSize: 10.5, marginBottom: 6 }}>
-        a workspace with operator keys takes pause, stop, cap and replan only when an operator signed them,
-        and your agents' machines take the team's rules, skills and notes the same way.
-        The key is made in this browser and never leaves it.
-      </div>
-      {registered ? (
-        <div data-testid="op-key-mine" className="flex gap-2 items-center flex-wrap" style={{ marginBottom: 6 }}>
-          <span style={{ color: C.green }}>this browser signs</span>
-          <span style={{ color: C.text }}>{localId}</span>
-          <span style={{ color: C.dim }}>{fp(local!.pubHex)}</span>
+      <summary data-testid="op-keys-open" style={{ cursor: "pointer", color: C.mut }}>
+        advanced: operator keys{keys.length ? ` · ${keys.length}` : ""}
+      </summary>
+      <div className="flex flex-col" style={{ gap: 8, marginTop: 6 }}>
+        <div style={{ color: C.dim, fontSize: 12, lineHeight: 1.6 }}>
+          with operator keys, pause, stop and the team&apos;s rules reach your agents&apos; machines only when signed
+          by a key kept in an operator&apos;s browser — someone who gets into this workspace cannot steer them without one.
         </div>
-      ) : can.data === false ? (
-        <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
-      ) : (
-        <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
-          style={btn({ fontSize: 11, padding: "3px 10px", color: C.text })}>
-          {make.isPending ? "…" : "make an operator key in this browser"}
-        </button>
-      )}
-      {keys.map((k) => {
-        const own = k.operator_id === localId;
-        return (
-          <div key={k.operator_id} data-testid="op-key" className="flex gap-2 items-center flex-wrap">
-            <span style={{ color: C.text }}>{k.operator_id}</span>
-            <span style={{ color: C.dim }}>{fp(k.pubkey)}</span>
-            {vouched(k)
-              ? <span style={{ color: C.green }}>vouched for by {k.endorsement!.operator}</span>
-              : k.endorsement
-                ? <span data-testid="op-key-vouch-revoked" style={{ color: C.amber }}>vouched for by {k.endorsement.operator},
-                    whose key was revoked — that vouch no longer counts; machines trust it only if it was in their connect command</span>
-                : <span style={{ color: C.amber }}>not vouched for — machines trust it only if it was in their connect command</span>}
-            {registered && !own && !vouched(k) && (
-              <button data-testid="op-key-vouch" onClick={() => vouch.mutate(k)} disabled={vouch.isPending}
-                style={btn({ fontSize: 10.5, padding: "1px 8px", color: C.green, borderColor: C.green })}>vouch for it</button>
-            )}
-            <button data-testid="op-key-revoke"
-              onClick={async () => { if (await askConfirm(`Revoke ${k.operator_id}? Machines stop trusting it.`)) revoke.mutate(k.operator_id); }}
-              style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>revoke</button>
+        {registered ? null : can.data === false ? (
+          <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
+        ) : onPhone ? (
+          <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
+            no key on a phone: pair it with your laptop (on the laptop, Sessions → Pair a phone) and Allow once,
+            Pause and Stop work from here for that laptop&apos;s sessions. Make operator keys on your computer.
           </div>
-        );
-      })}
-      {local && !registered && localId && (
-        <button onClick={() => forget.mutate()} style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>
-          forget the revoked key in this browser
-        </button>
-      )}
-      {err && <div style={{ color: C.red }}>{err.message}</div>}
-    </div>
+        ) : (
+          <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
+            style={{ ...btn({ fontSize: 12.5, padding: "4px 10px", color: C.text }), alignSelf: "flex-start" }}>
+            {make.isPending ? "…" : "make a key in this browser"}
+          </button>
+        )}
+        {keys.map((k) => {
+          const own = k.operator_id === localId;
+          const made = localDate(k.created_ts);
+          return (
+            <div key={k.operator_id} data-testid="op-key" title={k.operator_id}
+              style={{ borderTop: `1px solid ${C.line}`, paddingTop: 6, lineHeight: 1.6 }}>
+              <div className="flex gap-2 items-start">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <span style={{ color: C.text, overflowWrap: "anywhere" }}>{k.email || whose(k.operator_id)}</span>
+                  {own && <span data-testid="op-key-mine" style={{ color: C.green }}> · this browser</span>}
+                  <div style={{ color: C.dim, fontSize: 12 }}>
+                    {[platformWord(k.label), made && `made ${made}`].filter(Boolean).map((w) => `${w} · `)}
+                    <span style={{ whiteSpace: "nowrap" }}>{fp(k.pubkey)}</span>
+                  </div>
+                </div>
+                <button data-testid="op-key-revoke" style={small}
+                  onClick={async () => {
+                    if (await askConfirm(`Revoke ${k.email || whose(k.operator_id)}'s key${made ? ` made ${made}` : ""}? Machines stop trusting it.`)) {
+                      revoke.mutate(k.operator_id);
+                    }
+                  }} disabled={revoke.isPending}>
+                  {revoke.isPending && revoke.variables === k.operator_id ? "revoking…" : "revoke"}</button>
+              </div>
+              {/* which machines trust it: connect pins the keys the plane lists
+                  when it runs (axor-wrap 0.4.7), and a vouch from a key a
+                  machine trusts reaches the rest */}
+              <div data-testid="op-key-trust" className="flex gap-2 items-center flex-wrap"
+                style={{ color: C.mut, fontSize: 12 }}>
+                {vouched(k) ? (
+                  <span>{whose(k.endorsement!.operator)} vouched for it — every machine that trusts their key trusts this one</span>
+                ) : (
+                  <span>
+                    {k.endorsement && (
+                      <span data-testid="op-key-vouch-revoked">
+                        {whose(k.endorsement.operator)} vouched for it, but their key was revoked, so that no longer counts.{" "}
+                      </span>
+                    )}
+                    machines connected{made ? ` after ${made}` : " since it was made"} trust it; ones connected
+                    earlier do once a key they trust vouches for it
+                  </span>
+                )}
+                {registered && !own && !vouched(k) && (
+                  <button data-testid="op-key-vouch" onClick={() => vouch.mutate(k)} disabled={vouch.isPending}
+                    style={btn({ fontSize: 12, padding: "1px 8px", color: C.green })}>vouch for it</button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+        {local && !registered && localId && (
+          <button onClick={() => forget.mutate()} style={{ ...small, alignSelf: "flex-start" }}>
+            forget the revoked key in this browser
+          </button>
+        )}
+        {err && <div style={{ color: C.red }}>{err.message}</div>}
+      </div>
+    </details>
   );
 }
 
-/** Whose machine is whose: a sidecar names its developer by an opaque id; the
- *  first person whose own key reports it is bound to it, so their sessions on
- *  a team key stay theirs. A second claim disputes it — settle it here. */
+/** Whose machine is whose. A worker machine is its key's person (QA-504). A
+ *  laptop's coding sessions carry an opaque developer id (a hash of its git
+ *  address): the first person whose own key reports it is bound to it, so
+ *  their sessions on a team key stay theirs; a second claim disputes it —
+ *  settled here. The ids stay in a tooltip, for support. */
 function MachineIds() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["identities"], queryFn: api.identities, retry: false });
@@ -255,28 +320,50 @@ function MachineIds() {
   const rows = q.data?.identities ?? [];
   const workers = q.data?.machines ?? [];
   if (!rows.length && !workers.length) return null;
+  const row = { padding: "4px 0", borderTop: `1px solid ${C.line}` } as const;
+  const small = btn({ fontSize: 12, padding: "1px 8px" });
   return (
-    <div data-testid="machine-ids" style={{ marginTop: 6 }}>
-      <div style={{ color: C.text, marginBottom: 4 }}>machines and their people</div>
-      {/* a worker reports no developer id: its person is its key's (QA-504) */}
+    <div data-testid="machine-ids" className="mt-3">
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>MACHINES AND THEIR PEOPLE</div>
       {workers.map((m) => (
-        <div key={m.machine_id} data-testid="machine-worker" className="flex gap-2 items-center flex-wrap">
-          <span style={{ color: C.dim }}>{m.machine_id}</span>
-          <span style={{ color: C.dim }}>worker · {[m.host, m.repo_label].filter(Boolean).join(" · ")}{m.online ? " · on" : ""}</span>
-          <span>→ <span style={{ color: C.text }}>{m.email || "the workspace's operator"}</span></span>
+        <div key={m.machine_id} data-testid="machine-worker" title={m.machine_id}
+          className="flex gap-2 items-center flex-wrap" style={row}>
+          <span aria-label={m.online ? "on" : "off"} title={m.online ? "on" : "off"}
+            style={{ color: m.online ? C.green : C.dim }}>{m.online ? "●" : "○"}</span>
+          <span style={{ color: C.text }}>{m.host || "a machine"}</span>
+          {m.repo_label && <span style={{ color: C.dim }}>{m.repo_label}</span>}
+          <span style={{ marginLeft: "auto", overflowWrap: "anywhere" }}>{m.email || "the workspace's operator"}</span>
         </div>
       ))}
+      {rows.length > 0 && (
+        <div style={{ color: C.dim, fontSize: 12, margin: "8px 0 2px" }}>
+          coding sessions from laptops count as theirs:
+        </div>
+      )}
       {rows.map((r) => (
-        <div key={r.developer_id} data-testid="machine-id" className="flex gap-2 items-center flex-wrap">
-          <span style={{ color: C.dim }}>{r.developer_id}</span>
-          <span>→ {r.disputed_by ? <span style={{ color: C.amber }}>disputed: {r.email} or {r.disputed_by}?</span>
-                                  : <span style={{ color: C.text }}>{r.email}</span>}</span>
-          {r.disputed_by && [r.email, r.disputed_by].map((e) => (
-            <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })}
-              style={btn({ fontSize: 10.5, padding: "1px 8px" })}>it's {e}</button>
-          ))}
-          <button onClick={() => set.mutate({ id: r.developer_id, email: null })}
-            style={{ ...btn({ fontSize: 10.5, padding: "1px 8px" }), color: C.dim }}>unbind</button>
+        <div key={r.developer_id} data-testid="machine-id" title={r.developer_id}
+          className="flex gap-2 items-start" style={row}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            {r.disputed_by ? (
+              <span style={{ color: C.amber, overflowWrap: "anywhere" }}>{r.email} or {r.disputed_by}?</span>
+            ) : (
+              <span style={{ color: C.text, overflowWrap: "anywhere" }}>{r.email}</span>
+            )}
+            <div style={{ color: C.dim, fontSize: 12 }}>
+              {r.disputed_by ? "both reported this laptop's sessions — whose is it?" : `a laptop, matched ${localDate(r.ts)}`}
+            </div>
+            {r.disputed_by && (
+              <div className="flex gap-2 flex-wrap mt-1">
+                {[r.email, r.disputed_by].map((e) => (
+                  <button key={e} onClick={() => set.mutate({ id: r.developer_id, email: e })} disabled={set.isPending}
+                    style={small}><Busy on={set.isPending && set.variables?.id === r.developer_id && set.variables.email === e} /> it&apos;s {e}</button>
+                ))}
+              </div>
+            )}
+          </div>
+          <button onClick={() => set.mutate({ id: r.developer_id, email: null })} disabled={set.isPending}
+            style={{ ...small, color: C.dim }}>
+            {set.isPending && set.variables?.id === r.developer_id && set.variables.email === null ? "unbinding…" : "unbind"}</button>
         </div>
       ))}
     </div>
@@ -298,11 +385,11 @@ function Sessions({ orgId }: { orgId: string }) {
   const d = q.data;
   if (!d) return null;
   const field = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-                  fontFamily: MONO, fontSize: 11, padding: "2px 6px" } as const;
+                  fontFamily: SANS, fontSize: 12.5, padding: "2px 6px" } as const;
   const days = (h: number) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? "" : "s"}` : `${h} hours`);
   return (
     <div data-testid="sessions" className="mt-3" style={{ lineHeight: 1.7 }}>
-      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>SIGN-INS</div>
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>SIGN-INS</div>
       <div className="flex gap-2 items-center flex-wrap">
         <span>everyone signs in again after</span>
         {d.plan_ok ? (
@@ -314,17 +401,14 @@ function Sessions({ orgId }: { orgId: string }) {
               .map((h) => <option key={h} value={h}>{days(h)}</option>)}
           </select>
         ) : (
-          <span>
-            <span style={{ color: C.text }}>{days(d.deployment_hours)}</span>
-            <span style={{ color: C.dim }}> · a shorter limit for the workspace is on the{" "}
-              <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a></span>
-          </span>
+          // a shorter limit is the Business plan's: said once, in BusinessAdds
+          <span style={{ color: C.text }}>{days(d.deployment_hours)}</span>
         )}
       </div>
-      <div className="flex gap-3 items-center flex-wrap">
+      <div className="flex gap-3 items-center flex-wrap mt-1">
         <button data-testid="sessions-end" disabled={end.isPending}
           onClick={async () => { if (await askConfirm("Sign everyone out of this workspace? You stay signed in.")) end.mutate(); }}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber, fontFamily: MONO, fontSize: 11 }}>
+          style={btn({ fontSize: 12.5, padding: "4px 10px", color: C.text })}>
           sign everyone else out
         </button>
         {end.data && (
@@ -340,6 +424,28 @@ function Sessions({ orgId }: { orgId: string }) {
           <span style={{ color: C.red }}>{errorWords(((set.error ?? end.error) as Error).message)}</span>
         )}
       </div>
+    </div>
+  );
+}
+
+/** What the Business plan adds to this page, in one line with one link — in
+ *  place of an upsell under each of single sign-on, provisioning and sign-ins.
+ *  On the plan the line goes and each shows its real controls. */
+function BusinessAdds({ orgId }: { orgId: string }) {
+  const sso = useQuery({ queryKey: ["sso", orgId], queryFn: () => api.sso(orgId), retry: false });
+  const scim = useQuery({ queryKey: ["scim", orgId], queryFn: () => api.scim(orgId), retry: false });
+  const sessions = useQuery({ queryKey: ["session-policy", orgId], queryFn: () => api.sessionPolicy(orgId), retry: false });
+  const adds = [
+    sso.data?.available && sso.data.plan_ok === false && !sso.data.configured && "single sign-on",
+    scim.data?.available && !scim.data.plan_ok && "provisioning from your identity provider",
+    sessions.data && !sessions.data.plan_ok && "a shorter sign-in limit",
+  ].filter((w): w is string => !!w);
+  if (!adds.length) return null;
+  const words = adds.length === 1 ? adds[0] : `${adds.slice(0, -1).join(", ")} and ${adds[adds.length - 1]}`;
+  return (
+    <div data-testid="business-adds" className="mt-3" style={{ color: C.dim, lineHeight: 1.6 }}>
+      the Business plan adds {words} —{" "}
+      <a href="#/pricing?for=coding" style={{ color: C.steel }}>see the plan</a>
     </div>
   );
 }
@@ -367,75 +473,69 @@ function Provisioning({ orgId }: { orgId: string }) {
     },
   });
   const d = q.data;
-  if (!d || !d.available) return null;
-  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11 } as const;
+  // off the plan, BusinessAdds says what it adds
+  if (!d || !d.available || !d.plan_ok) return null;
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5 } as const;
   return (
     <div data-testid="scim" className="mt-3">
-      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>PROVISIONING (SCIM)</div>
-      {!d.plan_ok ? (
-        <div style={{ color: C.dim }}>
-          people come and go with your identity provider — on the{" "}
-          <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a>
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>PROVISIONING (SCIM)</div>
+      <div style={{ lineHeight: 1.7 }}>
+        <div>
+          SCIM base URL <span data-testid="scim-base" style={{ color: C.text }}>{d.base_url}</span>
+          {d.enabled
+            ? <span style={{ color: C.dim }}> · token since {localDate(d.created_ts)}
+                {d.last_used_ts ? `, last used ${localTime(d.last_used_ts)}` : ", not used yet"}</span>
+            : <span style={{ color: C.dim }}> · no token yet</span>}
         </div>
-      ) : (
-        <div style={{ lineHeight: 1.7 }}>
-          <div>
-            SCIM base URL <span data-testid="scim-base" style={{ color: C.text }}>{d.base_url}</span>
-            {d.enabled
-              ? <span style={{ color: C.dim }}> · token since {localDate(d.created_ts)}
-                  {d.last_used_ts ? `, last used ${localTime(d.last_used_ts)}` : ", not used yet"}</span>
-              : <span style={{ color: C.dim }}> · no token yet</span>}
+        <div style={{ color: C.dim, fontSize: 12 }}>
+          your provider creates people here and deactivates them: they leave the workspace and their
+          sessions end. Roles stay yours to set here.
+        </div>
+        {made && (
+          <div data-testid="scim-token" className="mt-1 p-2" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5 }}>
+            <div style={{ color: C.mut }}>give your provider this token — it is shown once:</div>
+            <div style={{ color: C.green, wordBreak: "break-all" }}>{made}</div>
           </div>
-          <div style={{ color: C.dim, fontSize: 10.5 }}>
-            your provider creates people here and deactivates them: they leave the workspace and their
-            sessions end. Roles stay yours to set here.
-          </div>
-          {made && (
-            <div data-testid="scim-token" className="mt-1 p-2" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5 }}>
-              <div style={{ color: C.mut }}>give your provider this token — it is shown once:</div>
-              <div style={{ color: C.green, wordBreak: "break-all" }}>{made}</div>
-            </div>
-          )}
-          <div className="flex gap-3">
-            <button data-testid="scim-make" disabled={make.isPending} style={{ ...link, color: C.steel }}
-              onClick={async () => { if (!d.enabled || await askConfirm("Make a new token? The one your provider has stops working.")) makeOnce(); }}>
-              {d.enabled ? "make a new token" : "make a token"}
+        )}
+        <div className="flex gap-3">
+          <button data-testid="scim-make" disabled={make.isPending} style={{ ...link, color: C.steel }}
+            onClick={async () => { if (!d.enabled || await askConfirm("Make a new token? The one your provider has stops working.")) makeOnce(); }}>
+            {d.enabled ? "make a new token" : "make a token"}
+          </button>
+          {d.enabled && (
+            <button style={{ ...link, color: C.dim }} disabled={revoke.isPending}
+              onClick={async () => { if (await askConfirm("Turn provisioning off? The provider's token stops working.")) revoke.mutate(); }}>
+              turn off
             </button>
-            {d.enabled && (
-              <button style={{ ...link, color: C.dim }} disabled={revoke.isPending}
-                onClick={async () => { if (await askConfirm("Turn provisioning off? The provider's token stops working.")) revoke.mutate(); }}>
-                turn off
-              </button>
-            )}
-          </div>
-          {(groups.data?.groups ?? []).length > 0 && (
-            <div className="mt-2" data-testid="scim-groups">
-              <div style={{ color: C.dim, fontSize: 10.5 }}>
-                your provider&apos;s groups — map one to a role and its people get it (the highest of
-                their groups; out of all mapped groups, the default). The owner never moves.
-              </div>
-              {groups.data!.groups.map((g) => (
-                <div key={g.group_id} className="flex gap-3 items-center" style={{ padding: "2px 0" }}>
-                  <span style={{ color: C.text, flex: 1 }}>{g.display_name}</span>
-                  <span style={{ color: C.dim }}>{g.members} {g.members === 1 ? "person" : "people"}</span>
-                  <select value={g.role ?? "none"} aria-label={`role of the group ${g.display_name}`}
-                    data-testid={`scim-group-${g.display_name}`} disabled={mapGroup.isPending}
-                    onChange={(e) => mapGroup.mutate({ id: g.group_id, role: e.target.value })}
-                    style={{ ...INPUT_STYLE, width: 110, padding: "1px 4px" }}>
-                    <option value="none">no role</option>
-                    <option value="viewer">viewer</option>
-                    <option value="member">member</option>
-                    <option value="admin">admin</option>
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
-          {(make.isError || revoke.isError) && (
-            <div style={{ color: C.red }}>{errorWords(((make.error ?? revoke.error) as Error).message)}</div>
           )}
         </div>
-      )}
+        {(groups.data?.groups ?? []).length > 0 && (
+          <div className="mt-2" data-testid="scim-groups">
+            <div style={{ color: C.dim, fontSize: 12 }}>
+              your provider&apos;s groups — map one to a role and its people get it (the highest of
+              their groups; out of all mapped groups, the default). The owner never moves.
+            </div>
+            {groups.data!.groups.map((g) => (
+              <div key={g.group_id} className="flex gap-3 items-center" style={{ padding: "2px 0" }}>
+                <span style={{ color: C.text, flex: 1 }}>{g.display_name}</span>
+                <span style={{ color: C.dim }}>{g.members} {g.members === 1 ? "person" : "people"}</span>
+                <select value={g.role ?? "none"} aria-label={`role of the group ${g.display_name}`}
+                  data-testid={`scim-group-${g.display_name}`} disabled={mapGroup.isPending}
+                  onChange={(e) => mapGroup.mutate({ id: g.group_id, role: e.target.value })}
+                  style={{ ...INPUT_STYLE, width: 110, padding: "1px 4px" }}>
+                  <option value="none">no role</option>
+                  <option value="viewer">viewer</option>
+                  <option value="member">member</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+            ))}
+          </div>
+        )}
+        {(make.isError || revoke.isError) && (
+          <div style={{ color: C.red }}>{errorWords(((make.error ?? revoke.error) as Error).message)}</div>
+        )}
+      </div>
     </div>
   );
 }
@@ -490,11 +590,13 @@ function SingleSignOn({ orgId }: { orgId: string }) {
   });
   const d = q.data;
   if (!d) return null;
+  // off the plan and not set up: BusinessAdds says what it adds
+  if (d.available && !d.configured && d.plan_ok === false) return null;
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
   return (
     <div data-testid="sso" className="mt-3">
-      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>SINGLE SIGN-ON</div>
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>SINGLE SIGN-ON</div>
       {!d.available ? (
         <div style={{ color: C.dim }}>
           needs this service&apos;s public address (AXOR_IDENTITY_PUBLIC_URL) — the provider sends people back to it
@@ -508,26 +610,21 @@ function SingleSignOn({ orgId }: { orgId: string }) {
           <span style={{ color: C.dim }}> · newcomers join as {d.default_role}</span>
           <div className="flex gap-3">
             <button onClick={() => setOpen(true)} data-testid="sso-edit"
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
               change
             </button>
             <button onClick={async () => { if (await askConfirm("Turn single sign-on off? People sign in with passwords again.")) remove.mutate(); }}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
-              turn off
+              disabled={remove.isPending}
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
+              {remove.isPending ? "turning off…" : "turn off"}
             </button>
           </div>
-        </div>
-      ) : !open && d.plan_ok === false ? (
-        <div data-testid="sso-plan" style={{ color: C.dim }}>
-          off — single sign-on is on the{" "}
-          <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a> ($40 per developer):
-          Okta, Entra ID, Google Workspace, any OpenID provider
         </div>
       ) : !open ? (
         <div style={{ color: C.dim }}>
           off — people sign in with a password, GitHub or Google.{" "}
           <button onClick={() => setOpen(true)} data-testid="sso-setup"
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
             set up SSO (Okta, Entra ID, Google Workspace — OpenID Connect or SAML)
           </button>
         </div>
@@ -548,7 +645,7 @@ function SingleSignOn({ orgId }: { orgId: string }) {
             1. In your provider, register a web app with this sign-in redirect:{" "}
             <span data-testid="sso-callback" style={{ color: C.text }}>{d.callback_url}</span>{" "}
             <button type="button" onClick={() => { void navigator.clipboard?.writeText(d.callback_url); setCopied(true); }}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
               {copied ? "copied" : "copy"}
             </button>
             <br />2. Give its issuer, client id and secret here.
@@ -578,12 +675,12 @@ function SingleSignOn({ orgId }: { orgId: string }) {
               style={{ ...INPUT_STYLE, flex: 1 }} data-testid="sso-saml-metadata-url" />
             <button type="button" onClick={() => fetchMetadata.mutate()} data-testid="sso-saml-fetch"
               disabled={!metadataUrl.trim().startsWith("https://") || fetchMetadata.isPending}
-              style={btn({ fontSize: 11, padding: "4px 10px" })}>
+              style={btn({ fontSize: 12.5, padding: "4px 10px" })}>
               {fetchMetadata.isPending ? <Loader2 size={12} className="animate-spin" /> : null} fetch
             </button>
           </div>
           {fetchMetadata.isError && (
-            <div style={{ color: C.red, fontSize: 10.5 }}>{(fetchMetadata.error as Error).message}</div>
+            <div style={{ color: C.red, fontSize: 12 }}>{(fetchMetadata.error as Error).message}</div>
           )}
           <textarea value={form.saml_metadata} onChange={set("saml_metadata")} rows={3}
             placeholder="the provider's metadata XML (<EntityDescriptor …>)" aria-label="provider metadata"
@@ -596,7 +693,7 @@ function SingleSignOn({ orgId }: { orgId: string }) {
             <textarea value={form.saml_cert} onChange={set("saml_cert")} rows={2}
               placeholder={d.has_cert ? "signing certificate — kept as it is if left empty" : "signing certificate (PEM)"}
               aria-label="provider certificate" style={{ ...INPUT_STYLE, resize: "vertical" }} />
-            <div style={{ color: C.dim, fontSize: 10.5 }}>while the provider rotates its certificate, paste both, one after the other</div>
+            <div style={{ color: C.dim, fontSize: 12 }}>while the provider rotates its certificate, paste both, one after the other</div>
           </>)}
           <div className="flex items-center gap-4 flex-wrap">
             <label className="flex items-center gap-1" style={{ cursor: "pointer" }}>
@@ -613,7 +710,7 @@ function SingleSignOn({ orgId }: { orgId: string }) {
           </>)}
           <input value={form.domains} onChange={set("domains")} placeholder="domains — acme.com" aria-label="domains"
             style={INPUT_STYLE} data-testid="sso-domains" />
-          <div style={{ color: C.dim, fontSize: 10.5 }}>
+          <div style={{ color: C.dim, fontSize: 12 }}>
             a domain is yours to sign in if an owner or admin here confirmed their own address at it
             {d.provable_domains.length ? ` (${d.provable_domains.join(", ")})` : " — none yet: confirm your address first"}
           </div>
@@ -634,11 +731,11 @@ function SingleSignOn({ orgId }: { orgId: string }) {
           {save.isError && <div data-testid="sso-error" style={{ color: C.red }}>{errorWords((save.error as Error).message)}</div>}
           <div className="flex gap-2">
             <button type="submit" disabled={save.isPending} data-testid="sso-save"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 12px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}>
               {save.isPending ? "checking the provider…" : "save"}
             </button>
             <button type="button" onClick={() => setOpen(false)}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
               cancel
             </button>
           </div>
@@ -667,8 +764,8 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const canChange = isAdmin && q.data.editable !== false;
   return (
     <div data-testid="who-may" className="mt-3">
-      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>WHO MAY</div>
-      <div style={{ color: C.dim, fontSize: 10.5, marginBottom: 6, lineHeight: 1.6 }}>
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>WHO MAY</div>
+      <div style={{ color: C.dim, fontSize: 12, marginBottom: 6, lineHeight: 1.6 }}>
         beyond their own agents — owners and admins always, viewers never
         {isAdmin && !canChange && (
           <span data-testid="who-may-plan"> · changing these is on the{" "}
@@ -693,7 +790,7 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
                 {canChange && (
                   <button aria-label={`take ${cap} from ${p}`} disabled={save.isPending}
                     onClick={() => save.mutate({ [cap]: { people: c.people.filter((x) => x !== p) } })}
-                    style={{ background: "none", border: "none", padding: "0 0 0 5px", cursor: "pointer", color: C.dim, fontFamily: MONO }}>
+                    style={{ background: "none", border: "none", padding: "0 0 0 5px", cursor: "pointer", color: C.dim, fontFamily: SANS }}>
                     ×
                   </button>
                 )}
@@ -702,8 +799,8 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
             {canChange && !c.members && left.length > 0 && (
               <select value="" aria-label={`let someone ${c.what}`} data-testid={`may-${cap}-add`}
                 onChange={(e) => e.target.value && save.mutate({ [cap]: { people: [...c.people, e.target.value] } })}
-                style={{ ...INPUT_STYLE, width: 150, padding: "1px 4px" }}>
-                <option value="">+ a person…</option>
+                disabled={save.isPending} style={{ ...INPUT_STYLE, width: 150, padding: "1px 4px" }}>
+                <option value="">{save.isPending ? "saving…" : "+ a person…"}</option>
                 {left.map((e) => <option key={e} value={e}>{e}</option>)}
               </select>
             )}
@@ -741,8 +838,8 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   const [role, setRole] = useState("member");
   const [made, setMade] = useState<{ link: string; mailed: boolean; email: string | null } | null>(null);
   const [copied, setCopied] = useState(false);
-  // the free plan is one developer: a second one is the moment to offer the
-  // paid plan, not a silent invite whose sessions then show up locked
+  // the free plan is up to three developers: a fourth is the moment to offer
+  // the paid plan, not a silent invite whose sessions then show up locked
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const developers = (members.data?.members ?? []).filter((m) => m.role !== "viewer").length
     + (invites.data?.invites ?? []).filter((i) => i.role !== "viewer").length;
@@ -807,7 +904,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   });
   return (
     <div data-testid="team" className="mt-2">
-      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 10.5, marginBottom: 4 }}>TEAM</div>
+      <div style={{ color: C.dim, letterSpacing: "0.08em", fontSize: 12, marginBottom: 4 }}>TEAM</div>
       {(members.data?.members ?? []).map((m) => {
         // an admin sets anyone's role but their own and the owner's
         const editable = isAdmin && m.role !== "owner" && m.email !== me;
@@ -829,7 +926,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
                 </select>
                 <button aria-label={`remove ${m.email}`} disabled={remove.isPending}
                   onClick={async () => { if (await askConfirm(`Take ${m.email} off this workspace? Their keys are revoked too.`)) remove.mutate(m.user_id); }}
-                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
                   remove
                 </button>
               </>
@@ -838,33 +935,33 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         );
       })}
       {promote && (
-        <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
+        <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
           <div style={{ color: C.text, marginBottom: 4 }}>
-            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a second developer — that is the Coding plan.
+            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a fourth developer — the free plan covers three; that is the Coding plan.
           </div>
           <div style={{ color: C.mut, marginBottom: 8 }}>
             $25 per developer per month — every developer's agents governed, shared skills and team memory.
           </div>
           <div className="flex gap-3 items-center flex-wrap">
             <button type="button" data-testid="promote-upgrade-go" onClick={openPricing}
-              style={btn({ color: C.text, borderColor: C.amber, fontSize: 11, padding: "4px 12px" })}>
+              style={btn({ color: C.text, borderColor: C.amber, fontSize: 12.5, padding: "4px 12px" })}>
               see the plan →
             </button>
             <button type="button" data-testid="promote-keep" onClick={() => setPromote(null)}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
               keep them a viewer
             </button>
           </div>
         </div>
       )}
       {(setRole2.isError || remove.isError) && (
-        <div style={{ color: C.red, fontSize: 11 }}>{((setRole2.error ?? remove.error) as Error).message}</div>
+        <div style={{ color: C.red, fontSize: 12.5 }}>{((setRole2.error ?? remove.error) as Error).message}</div>
       )}
       {isAdmin && (
         <>
           {unconfirmed ? (
             // the account above already offers the link: one "resend" on the page
-            <div data-testid="invite-confirm-first" style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
+            <div data-testid="invite-confirm-first" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 8 }}>
               confirm your e-mail to invite people — the link is in your inbox, or send it again under your account above
             </div>
           ) : (
@@ -882,37 +979,37 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
               {["member", "admin", "viewer"].map((r) => <option key={r} value={r}>{r}</option>)}
             </select>
             <button type="submit" disabled={invite.isPending} data-testid="invite-make"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
               {invite.isPending ? "…" : "invite"}
             </button>
           </form>
           )}
           {seatNote && !unconfirmed && (
             <div data-testid="invite-seat-note" className="mt-1"
-              style={{ fontSize: 10.5, color: seatNote.warn ? C.amber : C.dim, lineHeight: 1.6 }}>
+              style={{ fontSize: 12, color: seatNote.warn ? C.amber : C.dim, lineHeight: 1.6 }}>
               {seatNote.text}
               {seatNote.warn && (
                 <button type="button" onClick={() => navigate("settings", { tab: "billing" })}
-                  style={{ background: "none", border: "none", padding: "0 0 0 6px", cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 10.5 }}>
+                  style={{ background: "none", border: "none", padding: "0 0 0 6px", cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12 }}>
                   seat limit →
                 </button>
               )}
             </div>
           )}
           {offer && needsSeat && (
-            <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 6 }}>
-              <div style={{ color: C.text, marginBottom: 4 }}>A second developer is on the Coding plan.</div>
+            <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
+              <div style={{ color: C.text, marginBottom: 4 }}>A fourth developer is on the Coding plan — the free plan covers three.</div>
               <div style={{ color: C.mut, marginBottom: 8 }}>
                 $25 per developer per month — every developer's agents governed, shared skills and team memory.
               </div>
               <div className="flex gap-3 items-center flex-wrap">
                 <button type="button" data-testid="invite-upgrade-go" onClick={openPricing}
-                  style={btn({ color: C.text, borderColor: C.amber, fontSize: 11, padding: "4px 12px" })}>
+                  style={btn({ color: C.text, borderColor: C.amber, fontSize: 12.5, padding: "4px 12px" })}>
                   see the plan →
                 </button>
                 <button type="button" data-testid="invite-as-viewer"
                   onClick={() => { setRole("viewer"); setOffer(false); inviteOnce("viewer"); }}
-                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
                   or invite them as a viewer — free, they watch
                 </button>
               </div>
@@ -923,7 +1020,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
               <div style={{ color: C.mut, marginBottom: 4 }}>
                 {made.mailed ? `mailed to ${made.email} — or send this link:` : "send this link — it works once, for seven days:"}
                 <button type="button" onClick={() => { void navigator.clipboard?.writeText(made.link); setCopied(true); }}
-                  style={{ background: "none", border: "none", padding: "0 0 0 8px", cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                  style={{ background: "none", border: "none", padding: "0 0 0 8px", cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
                   {copied ? "copied" : "copy"}
                 </button>
               </div>
@@ -933,14 +1030,14 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           {invite.isError && <span style={{ color: C.red, overflowWrap: "anywhere" }}>{(invite.error as Error).message}</span>}
           {(invites.data?.invites ?? []).length > 0 && (
             <div className="mt-2" data-testid="invites-open">
-              <div style={{ color: C.dim, fontSize: 10.5 }}>waiting to be accepted</div>
+              <div style={{ color: C.dim, fontSize: 12 }}>waiting to be accepted</div>
               {(invites.data?.invites ?? []).map((i) => (
                 <div key={i.invite_id} className="flex gap-3" style={{ padding: "2px 0" }}>
                   <span style={{ flex: 1 }}>{i.email ?? "anyone with the link"} · {i.role}</span>
                   <span style={{ color: C.dim }}>until {localDate(i.expires_ts)}</span>
-                  <button type="button" onClick={() => revoke.mutate(i.invite_id)}
-                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.mut, fontFamily: MONO, fontSize: 11 }}>
-                    withdraw
+                  <button type="button" onClick={() => revoke.mutate(i.invite_id)} disabled={revoke.isPending}
+                    style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.mut, fontFamily: SANS, fontSize: 12.5 }}>
+                    {revoke.isPending && revoke.variables === i.invite_id ? "withdrawing…" : "withdraw"}
                   </button>
                 </div>
               ))}
@@ -954,7 +1051,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
 
 // a way somewhere else, not an action of this form: text, not a button
 const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
-                                    color: C.steel, fontFamily: MONO, fontSize: 11 };
+                                    color: C.steel, fontFamily: SANS, fontSize: 12.5 };
 
 export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compact = false }: {
   onDone?: () => void; initialMode?: "login" | "signup";
@@ -971,12 +1068,13 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [orgName, setOrgName] = useState("");
-  const [orgId, setOrgId] = useState("");
-  const narrow = useNarrow();
-  const [withOrg, setWithOrg] = useState(false);
+  // the account is in several workspaces and the sign-in did not say which:
+  // the password checked out, and is held (in this component only) until one
+  // is chosen — then the same sign-in again, naming it
+  const [choices, setChoices] = useState<WorkspaceChoice[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   // an error is about what was sent: once a field changes it no longer applies
-  useEffect(() => setError(null), [email, password, orgName, orgId]);
+  useEffect(() => setError(null), [email, password, orgName]);
   const [busy, setBusy] = useState(false);
   const [canSignup, setCanSignup] = useState<boolean | null>(null);
   const [providers, setProviders] = useState<OAuthProvider[]>([]);
@@ -1005,7 +1103,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     return (
       <>
       {/* the button keeps its label on one line: "log / out" (QA-052) */}
-      <div className="flex items-center gap-2 mb-3 flex-wrap" style={{ fontFamily: MONO, fontSize: 11.5 }}>
+      <div className="flex items-center gap-2 mb-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
         <span style={{ color: C.green, minWidth: 0, overflowWrap: "anywhere" }}>● signed in as {identityEmail}</span>
         <button
           onClick={async () => {
@@ -1015,7 +1113,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
             qc.clear();
             onDone?.();
           }}
-          style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 10px", whiteSpace: "nowrap" })}>
+          style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px", whiteSpace: "nowrap" })}>
           log out
         </button>
       </div>
@@ -1025,7 +1123,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
     );
   }
 
-  async function submit(v: { email: string; password: string; orgName: string; orgId: string }) {
+  async function submit(v: { email: string; password: string; orgName: string; orgId?: string }) {
     setBusy(true);
     setError(null);
     if (mode === "forgot") {
@@ -1046,15 +1144,44 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       setSession(session.access_token, session.refresh_token, session.user.email);
       if (mode === "signup") { track("signup_completed"); onSignedUp?.(); }
       setPassword("");
+      setChoices(null);
       // Queries that 401'd before sign-in stay failed otherwise.
       void qc.invalidateQueries();
       onDone?.();
     } catch (err) {
+      if (err instanceof IdentityError && err.code === "choose_workspace" && err.workspaces?.length) {
+        setChoices(err.workspaces);
+        return;
+      }
       setError(err instanceof IdentityError ? err.message : "login failed");
       if (err instanceof IdentityError && err.code === "sso_required") void checkSso(v.email);
     } finally {
       setBusy(false);
     }
+  }
+
+  if (choices) {
+    return (
+      <div data-testid="workspace-picker" className="mb-3" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>CHOOSE A WORKSPACE</div>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+          {email} is in {choices.length} workspaces — which one now? You can switch later from the account menu.
+        </div>
+        {choices.map((w) => (
+          <button key={w.org_id} type="button" disabled={busy}
+            onClick={() => void submit({ email, password, orgName: "", orgId: w.org_id })}
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "8px 14px" }),
+                     width: "100%", justifyContent: "space-between", display: "flex", opacity: busy ? 0.55 : 1 }}>
+            <span>{w.name}</span><span style={{ color: C.dim }}>{w.role}</span>
+          </button>
+        ))}
+        {error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{error}</div>}
+        <button type="button" onClick={() => { setChoices(null); setPassword(""); setError(null); }}
+          style={{ ...LINK, alignSelf: "center" }}>
+          back to log in
+        </button>
+      </div>
+    );
   }
 
   return (
@@ -1071,8 +1198,8 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         const f = new FormData(e.currentTarget);
         const read = (k: string, held: string) => String(f.get(k) ?? "") || held;
         const v = { email: read("email", email).trim(), password: read("password", password),
-                    orgName: read("orgName", orgName), orgId: read("orgId", orgId) };
-        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName); setOrgId(v.orgId);
+                    orgName: read("orgName", orgName) };
+        setEmail(v.email); setPassword(v.password); setOrgName(v.orgName);
         if (!v.email || (mode !== "forgot" && !v.password) || (mode === "signup" && !v.orgName)) {
           setError(mode === "signup" ? "fill in your e-mail, a password and the workspace's name"
             : mode === "forgot" ? "enter your e-mail" : "enter your e-mail and password");
@@ -1087,7 +1214,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       className="mb-3"
       style={{ display: "flex", flexDirection: "column", gap: 8 }}
     >
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
         {mode === "signup" ? "CREATE YOUR WORKSPACE" : mode === "forgot" ? "RESET YOUR PASSWORD" : "SIGN IN"}
       </div>
       {providers.length > 0 && (
@@ -1095,12 +1222,12 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
           <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>
             {providers.map((p) => (
               <a key={p.name} href={oauthStartUrl(p.name)} data-testid={`oauth-${p.name}`}
-                style={btn({ color: C.text, borderColor: C.line, fontSize: 11, padding: "6px 14px", textDecoration: "none" })}>
+                style={btn({ color: C.text, borderColor: C.line, fontSize: 12.5, padding: "6px 14px", textDecoration: "none" })}>
                 continue with {p.label}
               </a>
             ))}
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>or with e-mail</div>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>or with e-mail</div>
         </>
       )}
       <input type="email" name="email" autoComplete={mode === "signup" ? "email" : "username"} value={email} placeholder="email"
@@ -1108,10 +1235,10 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         style={INPUT_STYLE} aria-label="email" />
       {mode === "login" && ssoFor && (
         <div data-testid="sso-offer" className="flex items-center gap-2 flex-wrap"
-          style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+          style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
           <span>{ssoFor.workspace ? `${ssoFor.workspace} signs in` : "your workspace signs in"} with single sign-on</span>
           <button type="button" data-testid="sso-continue" onClick={() => void startSso()}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 12px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}>
             continue with SSO →
           </button>
         </div>
@@ -1130,26 +1257,18 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         </button>
       )}
       {mode === "forgot" ? (
-        sent && <div data-testid="reset-sent" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>{sent}</div>
-      ) : mode === "signup" ? (
+        sent && <div data-testid="reset-sent" style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>{sent}</div>
+      ) : mode === "signup" && (
+        // which workspace to sign in to is asked after the password, by name,
+        // and only of someone in several (identity's ``choose_workspace``)
         <input name="orgName" value={orgName} placeholder="organization name"
           onChange={(e) => setOrgName(e.target.value)} style={INPUT_STYLE} aria-label="organization name" />
-      ) : narrow && !withOrg ? (
-        // on a phone the placeholder did not fit: the field is one tap away
-        <button type="button" onClick={() => setWithOrg(true)}
-          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
-                   color: C.dim, fontFamily: MONO, fontSize: 10.5 }}>
-          sign in to a specific workspace
-        </button>
-      ) : (
-        <input name="orgId" value={orgId} placeholder="organization id (optional)"
-          onChange={(e) => setOrgId(e.target.value)} style={INPUT_STYLE} aria-label="organization id" />
       )}
-      {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{error}</div>}
+      {error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{error}</div>}
       {/* one thing to do here, and it looks like it: the rest are other ways
           in (SSO), or another place (a new workspace, a reset) */}
       <button type="submit" disabled={busy}
-        style={{ ...btn({ color: C.bg, borderColor: C.steel, fontSize: 11.5, padding: "6px 14px", whiteSpace: "nowrap" }),
+        style={{ ...btn({ color: C.bg, borderColor: C.steel, fontSize: 13, padding: "6px 14px", whiteSpace: "nowrap" }),
                  background: C.steel, fontWeight: 700, width: "100%", marginTop: 4, justifyContent: "center", textAlign: "center",
                  opacity: busy ? 0.55 : 1 }}>
         {/* busy keeps its label (and so its width): shrunk to "…", the second
@@ -1158,12 +1277,12 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
       </button>
       {mode === "login" && !ssoFor && (
         <>
-          <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+          <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             <span style={{ flex: 1, height: 1, background: C.line }} />or<span style={{ flex: 1, height: 1, background: C.line }} />
           </div>
           {/* a pill with a key, centred: a full-width box read as one more field */}
           <button type="button" data-testid="sso-start" onClick={() => void startSso()}
-            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "5px 16px", whiteSpace: "nowrap" }),
+            style={{ ...btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "5px 16px", whiteSpace: "nowrap" }),
                      alignSelf: "center", borderRadius: 20, display: "inline-flex", alignItems: "center", gap: 6 }}>
             <KeyRound size={13} aria-hidden /> sign in with SSO
           </button>
@@ -1176,7 +1295,7 @@ export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compa
         </button>
       )}
       {mode !== "forgot" && (canSignup !== false || mode === "signup") && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, textAlign: "center", marginTop: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, textAlign: "center", marginTop: 8 }}>
           <button type="button" onClick={() => { setError(null); setMode(mode === "signup" ? "login" : "signup"); }}
             style={LINK}>
             {mode === "signup" ? "have an account? log in" : "new? create a workspace"}
@@ -1280,7 +1399,11 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const prod = !journey || menuAll || journey !== "coding";
   const coding = !journey || menuAll || journey !== "production";
   const tabs: [SettingsTab, string][] = [
-    ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"], ["alerts", "alerts"],
+    ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"],
+    ...(coding ? [["machines", "machines"]] as [SettingsTab, string][] : []),
+    // a runner is the team's: an open plane (no sign-in) has no team to own one
+    ...(coding && canAdmin && authStatus.data?.auth_enabled ? [["runners", "runners"]] as [SettingsTab, string][] : []),
+    ["alerts", "alerts"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
     ["learn", "learn"],
@@ -1297,7 +1420,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, margin: "0 0 14px" }}>
         <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Settings</h1>
         <button onClick={() => navigate("pricing")}
-          style={{ background: "none", border: "none", color: C.steel, fontFamily: MONO, fontSize: 11.5, cursor: "pointer", padding: 0 }}>
+          style={{ background: "none", border: "none", color: C.steel, fontFamily: SANS, fontSize: 13, cursor: "pointer", padding: 0 }}>
           plans &amp; pricing →
         </button>
       </div>
@@ -1307,7 +1430,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={active === id} data-testid={`settings-tab-${id}`}
             onClick={() => navigate("settings", { tab: id })}
-            style={{ background: "none", border: "none", cursor: "pointer", fontFamily: MONO, fontSize: 12,
+            style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
                      padding: "6px 10px", color: active === id ? C.text : C.dim, flexShrink: 0, whiteSpace: "nowrap",
                      borderBottom: `2px solid ${active === id ? C.steel : "transparent"}`, marginBottom: -1 }}>
             {label}
@@ -1323,16 +1446,16 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             {authStatus.data?.auth_enabled && !identityEmail
               && !(authStatus.data.authenticated && !authStatus.data.guest) ? (
               <div data-testid="account-signed-out" className="flex items-center gap-3 flex-wrap"
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+                style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
                 {authStatus.data.guest ? "you are a guest — sign in, or create a workspace to keep your work" : "not signed in"}
                 <button onClick={() => goSignIn()}
-                  style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px", whiteSpace: "nowrap" })}>
+                  style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px", whiteSpace: "nowrap" })}>
                   sign in →
                 </button>
               </div>
             ) : (identityEmail || authStatus.data?.auth_enabled === false) && <IdentityLogin />}
             {authStatus.data && !authStatus.data.auth_enabled ? (
-              <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+              <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
                 This plane is open — no sign-in needed. That is how a plane you run on your own machine
                 starts; set <span style={{ color: C.text }}>AXOR_API_TOKEN</span> on the backend to require one.
               </div>
@@ -1347,10 +1470,10 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           {/* the vendor's hosted plane: a plan is bought by card and installs
               itself — there is no file to paste, only the plan to name */}
           {licenseStatus.data?.hosted && !authStatus.data?.guest && authStatus.data?.authenticated !== false && (
-            <div data-testid="license-hosted" className="mb-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+            <div data-testid="license-hosted" className="mb-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
               your plan: {licenseStatus.data.active ? licenseStatus.data.workspace_tier : "free"} · change it in{" "}
               <button onClick={() => navigate("pricing")}
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
                 Pricing
               </button>
             </div>
@@ -1362,14 +1485,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             && (!authStatus.data?.guest || licenseStatus.data?.active) && authStatus.data?.authenticated !== false
             && <Section title="LICENSE · the file you were sent">
             <details data-testid="license-fold" open={!!licenseStatus.data?.active || !!licenseStatus.data?.expired || undefined}>
-              <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+              <summary style={{ cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.mut }}>
                 {licenseStatus.data?.active
                   ? `active · ${licenseStatus.data.workspace_tier} · expires ${licenseStatus.data.expires_at}`
                   : !canLicense ? (licenseStatus.data?.expired ? "expired" : "no license")
                   : licenseStatus.data?.expired ? "expired — open to paste a new one" : "no license — open to paste one"}
               </summary>
               <div className="mt-3">
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
           {licenseStatus.data?.auto_renewal
             ? <>A plan bought on the pricing page by card is fetched by this install after the payment
               and renewed by itself every period — there is nothing to paste. Paste a license file only
@@ -1389,7 +1512,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             fields with a deadline attached (days left, expired, whether this
             deployment renews itself at all) were not rendered anywhere. */}
         {licenseStatus.data && (
-          <div className="mb-3" style={{ fontFamily: MONO, fontSize: 11 }}>
+          <div className="mb-3" style={{ fontFamily: SANS, fontSize: 12.5 }}>
             {licenseStatus.data.active ? (
               <div style={{ color: (licenseStatus.data.days_remaining ?? 99) <= 14 ? C.amber : C.green }}>
                 active · {licenseStatus.data.organization} ·{" "}
@@ -1407,7 +1530,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             ) : (
               <div style={{ color: C.dim }}>no license active on this deployment</div>
             )}
-            <div style={{ color: C.dim, fontSize: 10, marginTop: 3 }}>
+            <div style={{ color: C.dim, fontSize: 12, marginTop: 3 }}>
               {/* beside "no license active" it read as a contradiction, and named
                   a deployment variable a workspace cannot set (QA-035) */}
               {licenseStatus.data.auto_renewal
@@ -1421,7 +1544,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
                 : "usage not reported"}
             </div>
             {canLicense && licenseStatus.data.vendor_key_configured && !licenseStatus.data.licensed_to && (
-              <div style={{ color: C.amber, fontSize: 10, marginTop: 3 }}>
+              <div style={{ color: C.amber, fontSize: 12, marginTop: 3 }}>
                 AXOR_ORG is unset, so ANY vendor-signed license activates here —
                 including one issued to another customer. Set it to the name on
                 your license.
@@ -1431,7 +1554,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         )}
         {!canLicense ? <RoleNote need="admin" what="apply a license" testid="license-viewer" /> : <>
         {vendorKeyPinned === false && (
-          <div className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
+          <div className="mb-3" style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber }}>
             This deployment pins no vendor public key, so a license signature
             cannot be checked against anything. Set <code>AXOR_VENDOR_PUBKEY</code>{" "}
             (see <code>.env.example</code>) and restart. The key ships with the
@@ -1449,8 +1572,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             if (f && vendorKeyPinned === true) void f.text().then((t) => { setLicenseJson(t); license.mutate(t); });
           }}
           className="flex items-center justify-center gap-2 mb-2"
-          style={{ border: `1px dashed ${C.line}`, borderRadius: 6, padding: "14px 10px", cursor: vendorKeyPinned === true ? "pointer" : "default",
-                   fontFamily: MONO, fontSize: 11.5, color: C.mut, opacity: vendorKeyPinned === true ? 1 : 0.5 }}>
+          style={{ border: `1px dashed ${C.line}`, borderRadius: 10, padding: "14px 10px", cursor: vendorKeyPinned === true ? "pointer" : "default",
+                   fontFamily: MONO, fontSize: 13, color: C.mut, opacity: vendorKeyPinned === true ? 1 : 0.5 }}>
           <Upload size={13} /> drop the license file here, or click to pick it
           <input type="file" accept=".json,application/json" aria-label="license file" style={{ display: "none" }}
             disabled={vendorKeyPinned !== true || license.isPending}
@@ -1461,7 +1584,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             }} />
         </label>
         <button data-testid="license-paste" onClick={() => setPasteLicense(!pasteLicense)} className="mb-2"
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
           {pasteLicense ? "▾" : "▸"} or paste it
         </button>
         {pasteLicense && <>
@@ -1471,25 +1594,25 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           rows={3}
           placeholder='{"license": {...}, "sig": "…"}'
           className="w-full mb-2 mt-2"
-          style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: 8, resize: "vertical", outline: "none" }}
+          style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: 8, resize: "vertical", outline: "none" }}
         />
         <button
           onClick={() => license.mutate(licenseJson)}
           disabled={!licenseJson || vendorKeyPinned !== true || license.isPending}
-          style={btn({ color: C.steel, fontSize: 12 })}
+          style={btn({ color: C.steel, fontSize: 13.5 })}
         >
           {license.isPending ? <Loader2 size={13} className="animate-spin" /> : null} Verify license
         </button>
         </>}
         {license.isError && (
-          <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
             {(license.error as Error).message}
           </div>
         )}
         </>}
         {license.data && (
           <>
-            <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.green }}>
+            <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
               active · {license.data.organization} · {license.data.workspace_tier} workspace ·{" "}
               {/* One ladder: a rung entitles the Private Lab and the Control
                   Plane alike, so there are no module flags left to render —
@@ -1499,7 +1622,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               {license.data.expires_at} · {license.data.features.join(", ") || "no EE features"}
             </div>
             {license.data.over_ceiling && (
-              <div className="mt-1" style={{ fontFamily: MONO, fontSize: 11, color: C.amber }}>
+              <div className="mt-1" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
                 {license.data.peak_nodes} peak nodes exceed the licensed ceiling of{" "}
                 {license.data.governed_node_ceiling} — a warning, never a block (safety never
                 checks a license). Contact us to raise the ceiling.
@@ -1520,14 +1643,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               Only a plane that SAID it is self-hosted gets the hint — a status
               that could not be read (signed out: 401) is not "not hosted" (QA-301) */}
           {!licenseStatus.data?.active && !authStatus.data?.guest && licenseStatus.data?.hosted === false && (
-            <div data-testid="billing-license-hint" className="mb-4" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+            <div data-testid="billing-license-hint" className="mb-4" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
               {/* a plan bought by card here arrives by itself: only a file
                   someone was sent is pasted (SH-17) */}
               {licenseStatus.data?.auto_renewal
                 ? "a plan bought on the pricing page turns on here by itself; a license file you were sent goes under"
                 : "bought a plan? the license file you were sent goes under"}{" "}
               <button onClick={() => navigate("settings", { tab: "workspace" })}
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
                 workspace → license
               </button>
             </div>
@@ -1547,15 +1670,15 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           </Section>
           {prod && (
             <Section title="THIS BROWSER'S CONNECTION">
-              <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
+              <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
                 {MODE_LABEL[mode]}
               </div>
-              <label className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, cursor: "pointer" }}>
+              <label className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 13, color: C.mut, cursor: "pointer" }}>
                 <input type="checkbox" checked={testBench} onChange={(e) => setTestBench(e.target.checked)} />
                 a test bench — allow test interventions on it (inject a fault, self-heal)
               </label>
               {mode !== "none" && (
-                <button onClick={disconnect} className="mt-3" style={btn({ color: C.mut, fontSize: 11 })}>
+                <button onClick={disconnect} className="mt-3" style={btn({ color: C.mut, fontSize: 12.5 })}>
                   disconnect
                 </button>
               )}
@@ -1566,7 +1689,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
 
       {active === "alerts" && (
         <Section title="ALERTS · WEBHOOK OR E-MAIL">
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
           Where you hear about it when something goes wrong: a webhook (JSON POST — Slack,
           Discord or PagerDuty take one) or an e-mail address. The screens stay quiet; this is
           where it gets loud.
@@ -1574,7 +1697,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         <EmailStatus />
         {/* a viewer is not offered what the plane refuses them (QA-064) */}
         {!canOperate ? (
-          <div data-testid="alerts-viewer" style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 6 }}>
+          <div data-testid="alerts-viewer" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 6 }}>
             as a viewer you see where alerts go — an owner, admin or member subscribes and sends a test alert
           </div>
         ) : (<>
@@ -1586,7 +1709,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               subscribe.reset();
             }}
             className="mb-2"
-            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "3px 10px" })}>
+            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "3px 10px" })}>
             e-mail me alerts ({identityEmail})
           </button>
         )}
@@ -1596,11 +1719,11 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           placeholder={canMail ? "https://hooks.example/… (JSON POST) or mailto:you@…"
             : "https://hooks.example/… — a webhook (JSON POST): Slack, Discord, PagerDuty"}
           className="w-full mb-3"
-          style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 12, padding: "7px 9px", outline: "none" }}
+          style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: SANS, fontSize: 13.5, padding: "7px 9px", outline: "none" }}
         />
         <div className="flex flex-col gap-2 mb-3">
           {shownTriggers.map((t) => (
-            <label key={t.id} className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, cursor: "pointer" }}>
+            <label key={t.id} className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 13, color: C.mut, cursor: "pointer" }}>
               <input type="checkbox" checked={selected.includes(t.id)} onChange={() => toggle(t.id)} />
               {t.label}
             </label>
@@ -1614,17 +1737,17 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             onChange={(e) => setChanLabel(e.target.value)}
             placeholder="channel label (e.g. team-a)"
             disabled={!eeActive}
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", width: 170, outline: "none" }}
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 12.5, padding: "5px 8px", width: 170, outline: "none" }}
           />
           <input
             value={nodePattern}
             onChange={(e) => setNodePattern(e.target.value)}
             placeholder="node pattern (e.g. team-a-*)"
             disabled={!eeActive}
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", width: 170, outline: "none" }}
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 8px", width: 170, outline: "none" }}
           />
           {!eeActive && (
-            <span style={{ fontFamily: MONO, fontSize: 10, color: C.dim }}>
+            <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
               a channel per team and per agent group is on a paid plan — one channel for everything is free
             </span>
           )}
@@ -1632,7 +1755,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         <button
           onClick={() => subscribeOnce()}
           disabled={!url || selected.length === 0 || subscribe.isPending}
-          style={btn({ color: C.steel, fontSize: 12 })}
+          style={btn({ color: C.steel, fontSize: 13.5 })}
         >
           {subscribe.isPending ? <Loader2 size={13} className="animate-spin" /> : subscribe.isSuccess ? <Check size={13} /> : null}
           {subscribe.isSuccess ? "subscribed"
@@ -1640,7 +1763,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               ? "Update its alerts" : "Subscribe"}
         </button>
         {subscribe.isError && (
-          <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
             {errorWords((subscribe.error as Error).message)}
           </div>
         )}
@@ -1648,11 +1771,11 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
 
         {(subscriptions.data ?? []).length > 0 && (
           <>
-            <div className="mt-4" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+            <div className="mt-4" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
               ACTIVE SUBSCRIPTIONS
             </div>
             {(subscriptions.data ?? []).map((s, i) => (
-              <div key={i} className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 4 }}>
+              <div key={i} className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 4 }}>
                 {/* a long address wraps, not widens the page (QA-062) */}
                 <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   {s.label ? `[${s.label}] ` : ""}{s.url} · {s.triggers
@@ -1662,14 +1785,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
                 {canOperate && <>
                 <button aria-label={`send a test alert to ${s.url}`} onClick={() => testAlertOnce(s.url)}
                   disabled={testAlert.isPending}
-                  style={btn({ color: C.steel, fontSize: 10, padding: "1px 7px" })}>
+                  style={btn({ color: C.steel, fontSize: 12, padding: "1px 7px" })}>
                   {testAlert.isSuccess && testAlert.variables === s.url ? "test sent ✓" : "send a test alert"}
                 </button>
                 <button
                   aria-label={`unsubscribe ${s.url}`}
                   onClick={() => unsubscribe.mutate(s.url)}
                   disabled={unsubscribe.isPending}
-                  style={btn({ color: C.mut, fontSize: 10, padding: "1px 7px" })}
+                  style={btn({ color: C.mut, fontSize: 12, padding: "1px 7px" })}
                 >
                   unsubscribe
                 </button>
@@ -1677,33 +1800,33 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               </div>
             ))}
             {testAlert.isError && (
-              <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+              <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
                 test alert refused: {(testAlert.error as Error).message}
               </div>
             )}
             {testAlert.isSuccess && (
-              <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+              <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
                 sent — if it does not arrive, it lands under "could not be delivered" below after its retries
               </div>
             )}
             {unsubscribe.isError && (
-              <div className="mt-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+              <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
                 unsubscribe failed: {(unsubscribe.error as Error).message}
               </div>
             )}
           </>
         )}
 
-        <div className="mt-4" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+        <div className="mt-4" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
           ALERTS THAT COULD NOT BE DELIVERED
         </div>
         {(deadLetters.data ?? []).length === 0 ? (
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 4 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 4 }}>
             none — every alert was delivered (each is retried before it lands here)
           </div>
         ) : (
           (deadLetters.data ?? []).map((d, i) => (
-            <div key={i} style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginTop: 4, overflowWrap: "anywhere" }}>
+            <div key={i} style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, marginTop: 4, overflowWrap: "anywhere" }}>
               {d.trigger} → {d.url} · {d.error} ({d.attempts} attempts)
               {d.created_ts ? ` · ${localTime(d.created_ts, true)}` : ""}
             </div>
@@ -1721,7 +1844,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
             <SharedLinks />
           </Section>
           {canOperate ? <FederationVault /> : (
-            <div data-testid="vault-viewer" className="mb-4" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+            <div data-testid="vault-viewer" className="mb-4" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
               as a viewer you see how the plane is protected — tool credentials and command signing are set up
               by the workspace&apos;s owner
             </div>
@@ -1729,23 +1852,35 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
+      {active === "machines" && (
+        <Section title="ACCOUNTS · which one a new session starts with">
+          <MachineAccounts />
+        </Section>
+      )}
+
+      {active === "runners" && (
+        <Section title="TEAM RUNNERS · machines that belong to the team">
+          <Runners />
+        </Section>
+      )}
+
       {active === "learn" && (
         <Section title="LEARN">
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <span style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               short notes on each screen that say what it is for — off by default
             </span>
             <div className="flex items-center gap-2">
               <button
                 onClick={() => startTour()}
                 title="a walkthrough of the whole product, stop by stop"
-                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 11, padding: "4px 12px" })}
+                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}
               >
                 start tour
               </button>
               <button
                 onClick={() => setLearnMode(!learnMode)}
-                style={btn({ color: learnMode ? C.steel : C.mut, borderColor: learnMode ? C.steel : C.line, fontSize: 11, padding: "4px 12px" })}
+                style={btn({ color: learnMode ? C.steel : C.mut, borderColor: learnMode ? C.steel : C.line, fontSize: 12.5, padding: "4px 12px" })}
               >
                 {learnMode ? "on" : "off"}
               </button>
@@ -1753,7 +1888,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
                 onClick={resetCoach}
                 disabled={coachDismissed.length === 0}
                 title="bring back every note you closed"
-                style={btn({ color: coachDismissed.length ? C.mut : C.dim, fontSize: 11, padding: "4px 12px" })}
+                style={btn({ color: coachDismissed.length ? C.mut : C.dim, fontSize: 12.5, padding: "4px 12px" })}
               >
                 reset tips{coachDismissed.length ? ` (${coachDismissed.length})` : ""}
               </button>
@@ -1768,7 +1903,8 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "alerts" | "security" | "audit" | "learn" | "operator";
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "security" | "audit"
+  | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
 
@@ -1781,9 +1917,9 @@ function ClaimLicense() {
     onSuccess: (r) => { if (r.installed) void qc.invalidateQueries({ queryKey: ["license-status"] }); },
   });
   return (
-    <div data-testid="license-claim" className="mb-3" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+    <div data-testid="license-claim" className="mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
       <button onClick={() => go.mutate()} disabled={go.isPending}
-        style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "4px 10px" })}>
+        style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
         {go.isPending ? "fetching…" : "fetch the license you paid for"}
       </button>
       {go.data && !go.data.installed && (
@@ -1811,23 +1947,23 @@ export function TokenFold() {
   if (identityEmail || authStatus.data?.accounts) return null;
   return (
     <details className="mt-3" open={!!own || undefined}>
-      <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.dim }}>
+      <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
         use an access token instead {signedIn && own ? "· signed in with one" : ""}
       </summary>
       <div className="mt-2">
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 8 }}>
+        <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 8 }}>
           the operator token of a plane you run yourself, or an API key — sent with every request from this browser
         </div>
         <div className="flex items-center gap-2 mb-2">
           <input type="password" value={own} onChange={(e) => setApiToken(e.target.value)}
             placeholder="access token" aria-label="access token" style={INPUT_STYLE} />
-          <span style={{ fontFamily: MONO, fontSize: 11, whiteSpace: "nowrap",
+          <span style={{ fontFamily: SANS, fontSize: 12.5, whiteSpace: "nowrap",
             color: signedIn ? C.green : C.red }}>
             {signedIn ? "● signed in" : "○ not signed in"}
           </span>
         </div>
         {signedIn && authStatus.data && (
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             can: {(authStatus.data.scopes ?? []).join(", ") || "nothing"}
           </div>
         )}
@@ -1835,10 +1971,10 @@ export function TokenFold() {
             request, and nothing said so (QA-323) */}
         {own && authStatus.data?.auth_enabled && !signedIn && (
           <div data-testid="token-refused" className="flex items-center gap-2 flex-wrap"
-            style={{ fontFamily: MONO, fontSize: 10.5, color: C.red }}>
+            style={{ fontFamily: MONO, fontSize: 12, color: C.red }}>
             the plane did not accept this token — check it, or clear it
             <button onClick={() => setApiToken("")}
-              style={btn({ fontSize: 10.5, padding: "2px 8px", color: C.mut })}>clear</button>
+              style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>clear</button>
           </div>
         )}
       </div>
@@ -1859,7 +1995,7 @@ function StatementLines({ st, coding, prod, estimate = false }: {
   estimate?: boolean;
 }) {
   const row = (what: React.ReactNode, amount: string, testid?: string) => (
-    <div data-testid={testid} className="flex gap-3" style={{ fontFamily: MONO, fontSize: 11.5, padding: "3px 0", borderTop: `1px solid ${C.line}` }}>
+    <div data-testid={testid} className="flex gap-3" style={{ fontFamily: SANS, fontSize: 13, padding: "3px 0", borderTop: `1px solid ${C.line}` }}>
       <span style={{ flex: 1, color: C.mut }}>{what}</span>
       <span style={{ color: C.text }}>{amount}</span>
     </div>
@@ -1883,7 +2019,7 @@ function StatementLines({ st, coding, prod, estimate = false }: {
           {st.billable_nodes ? ` · ${st.billable_nodes} over` : ""}</>,
         (st.workspace_tier === "coding" || st.workspace_tier === "community") && st.billable_nodes > 0 ? "on Team and up"
           : st.priced ? st.overage : "—", "bill-nodes")}
-      <div className="flex gap-3" style={{ fontFamily: MONO, fontSize: 12.5, padding: "6px 0 0", borderTop: `1px solid ${C.line}` }}>
+      <div className="flex gap-3" style={{ fontFamily: SANS, fontSize: 14, padding: "6px 0 0", borderTop: `1px solid ${C.line}` }}>
         <span style={{ flex: 1, color: C.text }}>
           {/* an estimate is not a charge "so far": with nothing used it is the
               plan's own price, and says so (QA-035) */}
@@ -1894,7 +2030,7 @@ function StatementLines({ st, coding, prod, estimate = false }: {
         <span data-testid="bill-total" style={{ color: C.text, fontWeight: 700 }}>{st.priced ? st.total : "per contract"}</span>
       </div>
       {st.provisional && (
-        <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 3 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 3 }}>
           the month is still running — a new developer or a higher peak can still add to it
         </div>
       )}
@@ -1913,7 +2049,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
   if (q.isError) {
     return (
       <Section title="PLAN">
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           Billing is for a workspace with an account — sign in, or create one, to see it.
         </div>
       </Section>
@@ -1933,30 +2069,30 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
   return (
     <>
       <Section title="PLAN">
-        <div data-testid="billing-plan" style={{ fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.7 }}>
+        <div data-testid="billing-plan" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, lineHeight: 1.7 }}>
           {TIER_NAME[plan.tier] ?? plan.tier}
           <span style={{ color: C.mut }}>
             {/* what holds on Free: a second node connects and stays protected, but
                 the plane does not operate it; demo nodes are not counted (QA-360) */}
-            {plan.tier === "community" ? " — $0: one developer and one agent family, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
+            {plan.tier === "community" ? " — $0: up to 3 developers and one agent family, one team runner, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
               : plan.tier === "coding" || plan.tier === "business" ? ` — ${plan.seat} per developer whose agents ran that month · production agents: 1 included, then $75 each`
                 : plan.priced ? ` — ${plan.base} a month · ${plan.included_developers} developers and ${plan.included_nodes} governed nodes included, then ${plan.seat} per developer`
                   : " — contracted"}
           </span>
         </div>
         {plan.licensed && (
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {plan.organization}{plan.expires_at ? ` · until ${plan.expires_at}` : ""}
           </div>
         )}
         {keep !== undefined && (
-          <div data-testid="billing-retention" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+          <div data-testid="billing-retention" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
             {keep === null ? "runs are kept as long as you keep them"
               : `runs are kept ${keep === 365 ? "a year" : `${keep} days`} — a higher plan keeps more`}
           </div>
         )}
         <button onClick={() => navigate("pricing")} className="mt-2"
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel }}>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
           {plan.tier === "community" ? "see the paid plans →" : "change plan →"}
         </button>
       </Section>
@@ -1974,7 +2110,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
         <Section title="MONTH BY MONTH">
           <div data-testid="billing-months">
             {/* the columns give way on a phone: a four-digit amount pushed the row past 390px */}
-            <div className="flex gap-3" style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.06em", padding: "0 0 4px" }}>
+            <div className="flex gap-3" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.06em", padding: "0 0 4px" }}>
               <span style={{ flex: "0 1 150px", minWidth: 0 }}>MONTH</span>
               <span style={{ flex: "0 1 120px", minWidth: 0 }}>PLAN</span>
               {coding && <span style={{ flex: "0 1 110px", minWidth: 0 }}>DEVELOPERS</span>}
@@ -1985,7 +2121,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
               <div key={h.month} data-testid={`billing-month-${h.month}`} style={{ borderTop: `1px solid ${C.line}` }}>
                 <button onClick={() => setOpen(open === h.month ? null : h.month)}
                   className="flex gap-3 w-full" aria-expanded={open === h.month}
-                  style={{ background: "none", border: "none", cursor: "pointer", padding: "6px 0", fontFamily: MONO, fontSize: 11.5, textAlign: "left" }}>
+                  style={{ background: "none", border: "none", cursor: "pointer", padding: "6px 0", fontFamily: SANS, fontSize: 13, textAlign: "left" }}>
                   <span style={{ color: C.text, flex: "0 1 150px", minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {open === h.month ? "▾" : "▸"} {h.month}{i === 0 && current ? " · so far" : ""}
                   </span>
@@ -2005,7 +2141,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
                   <div className="pb-2" data-testid={i === 0 && current ? "billing-current" : undefined}>
                     <StatementLines st={h} coding={coding} prod={prod} />
                     {h.developers.length > 0 && (
-                      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 6 }}>
+                      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
                         developers (as the plane knows them — an id each, never an address):{" "}
                         {h.developers.map((d) => `${d.developer.slice(0, 12)}… ${d.sessions} session${d.sessions === 1 ? "" : "s"}`).join(" · ")}
                       </div>
@@ -2015,13 +2151,13 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
               </div>
             ))}
             {current && plan.tier !== "community" && (
-              <div data-testid="billing-estimate-note" style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 6, lineHeight: 1.6 }}>
+              <div data-testid="billing-estimate-note" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6, lineHeight: 1.6 }}>
                 The running month is an estimate on the plan in force now, {TIER_NAME[plan.tier] ?? plan.tier}. If the
                 plan changed this month, what is billed is the payment provider&apos;s prorated charge for each plan.
               </div>
             )}
             {plan.tier === "community" && (
-              <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 6 }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
                 Free charges nothing — the amounts are $0; the usage is what a paid plan would bill from
               </div>
             )}
@@ -2033,14 +2169,14 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
           usage this month — not every plan at once. */}
       {fit && (
         <div data-testid="billing-upgrade-hint" className="mb-4"
-          style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.6 }}>
+          style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
           On {TIER_NAME[fit.tier ?? ""] ?? fit.tier}, this month would come to{" "}
           <span style={{ color: C.text }}>{fit.total}</span>
           {coding ? ` · ${fit.active_developers} developer${fit.active_developers === 1 ? "" : "s"}` : ""}
           {prod ? ` · ${fit.peak_nodes} agent${fit.peak_nodes === 1 ? "" : "s"} at the peak` : ""}
           {" — "}
           <button onClick={() => navigate(`pricing?for=${coding && prod ? "both" : coding ? "coding" : "production"}`)}
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 11.5, color: C.steel }}>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
             compare plans →
           </button>
         </div>
@@ -2070,7 +2206,7 @@ function Seats({ report }: { report: BillingReport }) {
   const over = cur.developers.filter((d) => d.seated === false);
   const who = (d: string) => (d.length > 28 ? `${d.slice(0, 27)}…` : d);
   return (
-    <div data-testid="billing-seats" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.8 }}>
+    <div data-testid="billing-seats" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.8 }}>
       <div style={{ color: C.text }} data-testid="seats-so-far">
         {f.developers_so_far} developer{f.developers_so_far === 1 ? "" : "s"} so far · {cur.total}
         {cur.included_developers > 0 && <span style={{ color: C.dim }}> · {cur.included_developers} included</span>}
@@ -2101,14 +2237,14 @@ function Seats({ report }: { report: BillingReport }) {
             {admin && (
               <button onClick={() => setEdit(f.seat_cap === null ? String(Math.max(f.developers_so_far, 1)) : String(f.seat_cap))}
                 data-testid="seat-cap-edit"
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: MONO, fontSize: 11 }}>
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel, fontFamily: SANS, fontSize: 12.5 }}>
                 {f.seat_cap === null ? "set a limit" : "change"}
               </button>
             )}
             {admin && f.seat_cap !== null && (
-              <button onClick={() => save.mutate(null)} data-testid="seat-cap-remove"
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
-                remove
+              <button onClick={() => save.mutate(null)} data-testid="seat-cap-remove" disabled={save.isPending}
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
+                {save.isPending && save.variables === null ? "removing…" : "remove"}
               </button>
             )}
           </>
@@ -2128,18 +2264,18 @@ function Seats({ report }: { report: BillingReport }) {
                 : "a whole number of seats, 1 to 10,000"}
             </span>
             <button type="submit" disabled={save.isPending} data-testid="seat-cap-save"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 11, padding: "3px 10px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "3px 10px" })}>
               {save.isPending ? "…" : "save"}
             </button>
             <button type="button" onClick={() => setEdit(null)}
-              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: MONO, fontSize: 11 }}>
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontFamily: SANS, fontSize: 12.5 }}>
               cancel
             </button>
           </form>
         )}
       </div>
-      {save.isError && <div style={{ color: C.red, fontSize: 11 }} data-testid="seat-cap-error">{errorWords((save.error as Error).message)}</div>}
-      <div style={{ color: C.dim, fontSize: 10.5 }}>
+      {save.isError && <div style={{ color: C.red, fontSize: 12.5 }} data-testid="seat-cap-error">{errorWords((save.error as Error).message)}</div>}
+      <div style={{ color: C.dim, fontSize: 12 }}>
         the first developers to run agents in a month hold the seats; past the limit a developer's
         sessions are still protected by their hooks, but not shown, operated or billed — and they are
         told so in their agent. It cannot go below the seats already used this month.
@@ -2147,7 +2283,7 @@ function Seats({ report }: { report: BillingReport }) {
       {seated.length > 0 && (
         <div className="mt-2" data-testid="seats-list">
           {seated.map((d, i) => (
-            <div key={d.developer} className="flex gap-3" style={{ fontSize: 11 }}>
+            <div key={d.developer} className="flex gap-3" style={{ fontSize: 12.5 }}>
               <span style={{ color: C.dim, width: 22, textAlign: "right" }}>{i + 1}.</span>
               <span style={{ color: C.text, flex: 1 }}>{who(d.developer)}</span>
               <span style={{ color: C.dim }}>since {d.first_day?.slice(5) ?? "—"} · {d.sessions} session{d.sessions === 1 ? "" : "s"}</span>
@@ -2156,7 +2292,7 @@ function Seats({ report }: { report: BillingReport }) {
         </div>
       )}
       {over.length > 0 && (
-        <div className="mt-1" data-testid="seats-over" style={{ color: C.amber, fontSize: 11 }}>
+        <div className="mt-1" data-testid="seats-over" style={{ color: C.amber, fontSize: 12.5 }}>
           past the limit, not billed: {over.map((d) => who(d.developer)).join(", ")}
         </div>
       )}
@@ -2198,17 +2334,433 @@ function KeyRole({ keyId, scopes }: { keyId: string; scopes: string[] }) {
   return (
     <select value={role?.id ?? "custom"} aria-label={`role of ${keyId}`} disabled={set.isPending}
       onChange={(e) => { const r = KEY_ROLES.find((x) => x.id === e.target.value); if (r) set.mutate(r.scopes); }}
-      style={{ ...INPUT_STYLE, width: 170, padding: "1px 4px", fontSize: 10.5 }}>
+      style={{ ...INPUT_STYLE, width: 170, padding: "1px 4px", fontSize: 12 }}>
       {!role && <option value="custom" disabled>{scopes.join(",")}</option>}
       {KEY_ROLES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
     </select>
   );
 }
 
+/** The team's runners: a server or a spare computer the team shares. An
+ *  admin adds one — one install command, its key in it — and removes it
+ *  (its key revoked, its machine gone). Who may queue work on them is the
+ *  workspace's "who may". */
+function Runners() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["runners"], queryFn: api.runners, refetchInterval: 10_000, retry: false });
+  const [secret, setSecret] = useState<string | null>(null);
+  const os = useSetupOs();
+  const add = useMutation({
+    mutationFn: api.addRunner,
+    onSuccess: (r) => { setSecret(r.secret); void qc.invalidateQueries({ queryKey: ["runners"] }); },
+  });
+  const addOnce = useOneAtATime(add);
+  // removing deletes only the plane's sealed copy of its GitHub token: said after, too
+  const [removed, setRemoved] = useState<string | null>(null);
+  const remove = useMutation({
+    mutationFn: api.removeRunner,
+    onSuccess: (r) => {
+      setSecret(null);
+      setRemoved(r.github_token ?? null);
+      void qc.invalidateQueries({ queryKey: ["runners"] });
+      void qc.invalidateQueries({ queryKey: ["machines"] });
+    },
+  });
+  const runners = q.data?.runners ?? [];
+  // the free plan has one runner: a second is the Coding plan (the plane refuses it too)
+  const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
+  const atFreeLimit = ent.data?.free === true && runners.length >= 1;
+  // a runner's accounts, as its heartbeat reported them: which one its jobs use is the admins' to set
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
+  const reported = (id: string) => (machines.data?.machines ?? []).find((x) => x.machine_id === id && (x.accounts?.length ?? 0) > 0);
+  return (
+    <div data-testid="runners" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ marginBottom: 10 }}>
+        A runner works for the team, not for one person: whoever may queue work on the team&apos;s runners
+        (workspace → who may) picks it when they start a tree. It does one job at a time.
+      </div>
+      {runners.length === 0 && !q.isLoading && (
+        <div data-testid="runners-none" style={{ color: C.dim, marginBottom: 8 }}>no runner yet</div>
+      )}
+      {runners.map((r) => {
+        const m = r.machines[0];
+        return (
+          <div key={r.key_id} data-testid="runner" className="flex gap-2 items-center flex-wrap"
+            style={{ padding: "5px 0", borderTop: `1px solid ${C.line}` }}>
+            <span aria-label={m?.online ? "on" : "off"} style={{ color: m?.online ? C.green : C.dim }}>
+              {m?.online ? "●" : "○"}
+            </span>
+            <span data-testid="runner-name" style={{ color: m ? C.text : C.dim, overflowWrap: "anywhere" }}>
+              {m ? m.host || m.machine_id : "waiting for it to connect"}
+            </span>
+            {m && <span style={{ color: C.dim }}>{m.online ? "on" : `last seen ${localDate(m.last_seen)}`}</span>}
+            <span style={{ color: C.dim }}>added {localDate(r.created_ts)}</span>
+            {m && <OnCall machineId={m.machine_id} responders={m.responders ?? []} admins={q.data?.admins ?? []} />}
+            {m && <RunnerKey machineId={m.machine_id} fingerprint={m.seal_key_fingerprint ?? null} pending={m.pending_seal_key ?? null} />}
+            {m && <RunnerToken machineId={m.machine_id} sealKey={m.seal_key ?? null} secret={m.secrets?.GH_TOKEN ?? null} />}
+            {m && <RunnerRepos machineId={m.machine_id} repos={m.repos ?? []} hooks={m.github ?? []} />}
+            {m && reported(m.machine_id) && (
+              <div data-testid="runner-accounts" style={{ flexBasis: "100%", minWidth: 0, maxWidth: "100%", marginTop: 4 }}>
+                <MachineCard machine={reported(m.machine_id)!} />
+              </div>
+            )}
+            <button data-testid="runner-remove" disabled={remove.isPending}
+              onClick={async () => {
+                const token = m?.secrets?.GH_TOKEN
+                  ? " This deletes only the plane's sealed copy of its GitHub token: revoke the token itself at GitHub too."
+                  : "";
+                if (await askConfirm(`Remove ${m?.host || "this runner"}? Its key stops working, its queued jobs are cancelled and a running one is stopped.${token}`)) {
+                  remove.mutate(r.key_id);
+                }
+              }}
+              style={{ marginLeft: "auto", background: "none", border: "none", padding: 0, cursor: "pointer",
+                fontFamily: SANS, fontSize: 12.5, color: C.steel }}>remove</button>
+          </div>
+        );
+      })}
+      {secret ? (
+        <div data-testid="runner-install" style={{ marginTop: 10 }}>
+          <div style={{ marginBottom: 4 }}>on the runner, in a terminal:</div>
+          <WhereToPaste testId="runner-where" />
+          <MachineCommand testId="runner-cmd" cmd={setupCommand(secret, true, os)} connectHint={false}
+            shown={shortened(setupCommand(secret, true, os))} />
+          <div style={{ color: C.amber, fontSize: 12, margin: "4px 0 8px" }}>
+            shown once — its key is in it; the runner shows up above once it connects
+          </div>
+          <SetupSteps testId="runner-steps" cmd={setupSteps(secret, true)} />
+        </div>
+      ) : (
+        <div className="flex gap-3 items-center flex-wrap" style={{ marginTop: 8 }}>
+          <button data-testid="runner-add" onClick={() => addOnce()} disabled={add.isPending || atFreeLimit}
+            style={btn({ color: atFreeLimit ? C.dim : C.steel, borderColor: atFreeLimit ? C.line : C.steel,
+              fontSize: 12.5, padding: "4px 12px" })}>
+            {add.isPending ? "…" : "Add a runner"}
+          </button>
+          {atFreeLimit && (
+            <button type="button" data-testid="runner-add-plan" onClick={() => navigate("pricing?for=coding")}
+              style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
+                fontFamily: SANS, fontSize: 12 }}>
+              the free plan has 1 runner — more are on the Coding plan →
+            </button>
+          )}
+        </div>
+      )}
+      {removed && (
+        <div data-testid="runner-removed-token" style={{ color: C.amber, marginTop: 8 }}>
+          {removed}{" "}
+          <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer"
+            style={{ color: C.steel }}>your tokens on GitHub</a>
+        </div>
+      )}
+      {(add.isError || remove.isError) && (
+        <div style={{ color: C.red }}>{errorWords(((add.error ?? remove.error) as Error).message)}</div>
+      )}
+    </div>
+  );
+}
+
+/** The key a runner's secrets are sealed to, by its fingerprint — what
+ *  `axor-wrap` prints on the runner, for an admin to compare. A different key
+ *  the runner reports later is not used until an admin accepts it here: until
+ *  then its token stays sealed to the key it had. */
+function RunnerKey({ machineId, fingerprint, pending }: {
+  machineId: string; fingerprint: string | null;
+  pending: { key: string; fingerprint: string; ts: string | null } | null;
+}) {
+  const qc = useQueryClient();
+  const decide = useMutation({
+    mutationFn: (d: "accept" | "reject") => api.decideRunnerSealKey(machineId, d, pending!.key),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  if (!fingerprint && !pending) return null;
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel };
+  return (
+    <div data-testid="runner-key" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 12.5 }}>
+      <span style={{ color: C.dim }}>its key:</span>
+      <span data-testid="runner-key-fingerprint" style={{ color: C.text }}>{fingerprint ?? "none yet"}</span>
+      {pending && (
+        <span data-testid="runner-key-pending" className="flex gap-2 items-center flex-wrap" style={{ color: C.amber }}>
+          this runner reports a new key <b>{pending.fingerprint}</b>{pending.ts ? ` (${localDate(pending.ts)})` : ""} —
+          compare it with what the runner prints
+          <button data-testid="runner-key-accept" style={link} disabled={decide.isPending}
+            onClick={async () => {
+              if (await askConfirm(`Accept the key ${pending.fingerprint}? Its GitHub token stays sealed to the old key: set it again after.`)) decide.mutate("accept");
+            }}>accept</button>
+          <button data-testid="runner-key-reject" style={link} disabled={decide.isPending}
+            onClick={() => decide.mutate("reject")}>reject</button>
+        </span>
+      )}
+      {decide.isError && <span style={{ color: C.red }}>{errorWords((decide.error as Error).message)}</span>}
+    </div>
+  );
+}
+
+// what a runner's GitHub token needs: fine-grained, the team's repositories only
+const TOKEN_PAGE = "https://github.com/settings/personal-access-tokens/new";
+
+/** A runner's own GitHub token: set, replaced, removed — never shown. Typed
+ *  here (the one place on the page that takes typing), sealed in this browser
+ *  to the runner's key, and sent only sealed: the plane cannot open it. The
+ *  runner opens it for a job and its agents get it as GH_TOKEN. */
+function RunnerToken({ machineId, sealKey, secret }: {
+  machineId: string; sealKey: string | null; secret: { ts: string | null; stale: boolean } | null;
+}) {
+  const qc = useQueryClient();
+  const [open, setOpen] = useState(false);
+  // what is typed stays in the field alone — never in state, never in the
+  // page's markup — and is cleared once sealed, whatever the answer
+  const field = useRef<HTMLInputElement>(null);
+  const [typed, setTyped] = useState(false);
+  const clear = () => { if (field.current) field.current.value = ""; setTyped(false); };
+  const save = useMutation({
+    mutationFn: async () => {
+      const value = field.current?.value.trim() ?? "";
+      clear();
+      const sealed = await sealForRunner(sealKey!, machineId, "GH_TOKEN", value);
+      return api.setRunnerSecret(machineId, "GH_TOKEN", sealed, sealKey!);
+    },
+    onSuccess: () => { setOpen(false); void qc.invalidateQueries({ queryKey: ["runners"] }); },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.removeRunnerSecret(machineId, "GH_TOKEN"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 12.5, color: C.steel };
+  return (
+    <div data-testid="runner-token" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 12.5 }}>
+      <span style={{ color: C.dim }}>GitHub token:</span>
+      {!sealKey ? (
+        <span data-testid="runner-token-state" style={{ color: C.mut }}>update axor-wrap on this runner to give it one</span>
+      ) : (
+        <>
+          <span data-testid="runner-token-state" style={{ color: secret?.stale ? C.amber : secret ? C.text : C.mut }}>
+            {!secret ? "not set" : secret.stale ? "sealed to a key this runner no longer has — set it again"
+              : `set${secret.ts ? ` · rotated ${localDate(secret.ts)}` : ""}`}
+          </span>
+          {!open && (
+            <button data-testid="runner-token-set" style={link} onClick={() => setOpen(true)}>{secret ? "Replace" : "Set"}</button>
+          )}
+          {secret && !open && (
+            <button data-testid="runner-token-remove" style={link} disabled={remove.isPending}
+              onClick={async () => {
+                if (await askConfirm("Remove this runner's GitHub token? Its next jobs run without one.")) remove.mutate();
+              }}>Remove</button>
+          )}
+        </>
+      )}
+      {open && sealKey && (
+        <form data-testid="runner-token-form" style={{ flexBasis: "100%", color: C.mut, lineHeight: 1.6 }}
+          onSubmit={(e) => { e.preventDefault(); if (typed) save.mutate(); }}>
+          <div>
+            A fine-grained token for the team&apos;s repositories only, with <b>Contents</b> and{" "}
+            <b>Pull requests</b> set to read and write.{" "}
+            <a data-testid="runner-token-github" href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer"
+              style={{ color: C.steel }}>Make one on GitHub</a>
+          </div>
+          <div className="flex gap-2 items-center flex-wrap" style={{ marginTop: 4 }}>
+            <input data-testid="runner-token-input" type="password" aria-label="GitHub token" autoComplete="off"
+              spellCheck={false} ref={field} onChange={(e) => setTyped(!!e.target.value.trim())} placeholder="github_pat_…"
+              style={{ ...INPUT_STYLE, width: 260, maxWidth: "100%" }} />
+            <button data-testid="runner-token-save" type="submit" disabled={!typed || save.isPending}
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "2px 10px" })}>
+              {save.isPending ? "…" : "Save"}
+            </button>
+            <button type="button" style={link} onClick={() => { clear(); setOpen(false); }}>cancel</button>
+          </div>
+          <div style={{ color: C.dim, fontSize: 12 }}>
+            sealed in this browser to the runner&apos;s key: the plane keeps only what it cannot read, and it is
+            never shown again. Its jobs get it as GH_TOKEN, for the job only.
+          </div>
+        </form>
+      )}
+      {(save.isError || remove.isError) && (
+        <span style={{ color: C.red }}>{errorWords(((save.error ?? remove.error) as Error).message)}</span>
+      )}
+    </div>
+  );
+}
+
+// what GitHub sends a connected repository's hook
+const GITHUB_EVENTS = ["Issues", "Issue comments", "Pull request review comments"];
+
+/** The GitHub repositories connected to a runner (runner plan B1): an issue
+ *  labeled `axor`, or an `@axor …` comment by the repository's people, queues
+ *  a job on it. Connected by picking one of the repositories the runner
+ *  reports — never typed; the webhook's secret is made by the plane and shown
+ *  here once (on connecting, and on each rotate), with what to set on GitHub. */
+function RunnerRepos({ machineId, repos, hooks }: {
+  machineId: string; repos: { path: string; repo: string }[]; hooks: GitHubHook[];
+}) {
+  const qc = useQueryClient();
+  // the secret lives here only until "Done": never in the list, never fetched again
+  const [shown, setShown] = useState<(GitHubHook & { secret: string }) | null>(null);
+  const done = (r: GitHubHook & { secret: string }) => { setShown(r); void qc.invalidateQueries({ queryKey: ["runners"] }); };
+  const connect = useMutation({ mutationFn: (path: string) => api.connectRunnerRepo(machineId, path), onSuccess: done });
+  const rotate = useMutation({ mutationFn: (hookId: string) => api.rotateRunnerRepo(machineId, hookId), onSuccess: done });
+  const remove = useMutation({
+    mutationFn: (hookId: string) => api.removeRunnerRepo(machineId, hookId),
+    onSuccess: (_r, hookId) => {
+      if (shown?.hook_id === hookId) setShown(null);
+      void qc.invalidateQueries({ queryKey: ["runners"] });
+    },
+  });
+  const left = repos.filter((r) => !hooks.some((h) => h.path === r.path || h.repo === r.repo));
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel };
+  const err = connect.error ?? rotate.error ?? remove.error;
+  return (
+    <div data-testid="runner-github" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 12.5 }}>
+      <span style={{ color: C.dim }}>GitHub:</span>
+      {hooks.length === 0 && <span data-testid="runner-github-none" style={{ color: C.mut }}>no repository connected</span>}
+      {hooks.map((h) => (
+        <span key={h.hook_id} data-testid="runner-github-repo" className="flex gap-2 items-center flex-wrap"
+          style={{ border: `1px solid ${C.line}`, borderRadius: 20, padding: "0 8px", maxWidth: "100%" }}>
+          <span style={{ color: C.text, overflowWrap: "anywhere" }}>{h.repo}</span>
+          <span data-testid="runner-github-last" style={{ color: C.dim }}>
+            {h.last_ts ? `last delivery ${localDate(h.last_ts)}${h.last_event ? ` (${h.last_event})` : ""}` : "no delivery yet"}
+          </span>
+          <button data-testid="runner-github-rotate" style={link} disabled={rotate.isPending}
+            onClick={async () => {
+              if (await askConfirm(`A new secret for ${h.repo}? The old one stops working at once — set the new one on GitHub.`)) {
+                rotate.mutate(h.hook_id);
+              }
+            }}>new secret</button>
+          <button data-testid="runner-github-remove" style={link} disabled={remove.isPending}
+            onClick={async () => {
+              if (await askConfirm(`Disconnect ${h.repo}? Its issues stop reaching this runner; remove the webhook on GitHub too.`)) {
+                remove.mutate(h.hook_id);
+              }
+            }}>remove</button>
+        </span>
+      ))}
+      {left.length > 0 && !shown && (
+        <select value="" aria-label="Connect a repository" data-testid="runner-github-connect" disabled={connect.isPending}
+          onChange={(e) => e.target.value && connect.mutate(e.target.value)}
+          style={{ ...INPUT_STYLE, width: 200, maxWidth: "100%", padding: "1px 4px" }}>
+          <option value="">+ Connect a repository…</option>
+          {left.map((r) => <option key={r.path} value={r.path}>{r.repo}</option>)}
+        </select>
+      )}
+      {left.length === 0 && hooks.length === 0 && (
+        <span data-testid="runner-github-nothing" style={{ color: C.dim }}>
+          it reports no repository with a GitHub remote yet
+        </span>
+      )}
+      {shown && <GitHubSteps hook={shown} onDone={() => setShown(null)} />}
+      {err && <span style={{ color: C.red }}>{errorWords((err as Error).message)}</span>}
+    </div>
+  );
+}
+
+/** What to set on GitHub for a connected repository, with its secret — shown once. */
+function GitHubSteps({ hook, onDone }: { hook: GitHubHook & { secret: string }; onDone: () => void }) {
+  const url = hook.url ?? `${window.location.origin}${hook.url_path}`;
+  const local = /^https?:\/\/(localhost|127\.|\[::1\])/.test(url);
+  return (
+    <div data-testid="runner-github-setup" style={{ flexBasis: "100%", color: C.mut, lineHeight: 1.6, marginTop: 4 }}>
+      <ol style={{ margin: 0, paddingLeft: 18 }}>
+        <li>
+          On GitHub, open{" "}
+          <a data-testid="runner-github-hooks" href={`https://github.com/${hook.repo}/settings/hooks/new`}
+            target="_blank" rel="noopener noreferrer" style={{ color: C.steel, overflowWrap: "anywhere" }}>
+            {hook.repo} → Settings → Webhooks → Add webhook
+          </a>
+        </li>
+        <li>
+          Payload URL:
+          <MachineCommand testId="runner-github-url" cmd={url} connectHint={false} />
+          {local && (
+            <div style={{ color: C.amber, fontSize: 12 }}>
+              GitHub cannot reach this address — use the plane&apos;s public address (AXOR_PUBLIC_URL)
+            </div>
+          )}
+        </li>
+        <li>Content type: <b style={{ color: C.text }}>application/json</b></li>
+        <li>
+          Secret:
+          <MachineCommand testId="runner-github-secret" cmd={hook.secret} connectHint={false} />
+          <div style={{ color: C.amber, fontSize: 12 }}>shown once — copy it now; a new one can be made later</div>
+        </li>
+        <li>
+          Which events: <b style={{ color: C.text }}>Let me select individual events</b>, then only{" "}
+          <span data-testid="runner-github-events" style={{ color: C.text }}>{GITHUB_EVENTS.join(", ")}</span>.
+          Keep <b style={{ color: C.text }}>Active</b> on and press <b style={{ color: C.text }}>Add webhook</b>.
+        </li>
+      </ol>
+      <div style={{ marginTop: 4 }}>
+        Then label an issue <b style={{ color: C.text }}>axor</b>, or comment <b style={{ color: C.text }}>@axor</b> and what
+        to do: this runner works on it. Only the repository&apos;s owner, members and collaborators can start it.
+      </div>
+      <button data-testid="runner-github-done" onClick={onDone}
+        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "2px 10px", marginTop: 6 })}>
+        Done
+      </button>
+    </div>
+  );
+}
+
+/** Who is on call for a runner: what its jobs ask — a call a rule refused —
+ *  and their incidents go to each of them, and the first to answer decides.
+ *  Picked from the workspace's people; none named: its admins. */
+function OnCall({ machineId, responders, admins }: { machineId: string; responders: string[]; admins: string[] }) {
+  const qc = useQueryClient();
+  const email = useApp((s) => s.identityEmail);
+  const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled: !!email, retry: false });
+  const org = me.data?.active_org ?? "";
+  const members = useQuery({ queryKey: ["org-members", org], queryFn: () => api.orgMembers(org),
+                             enabled: !!org, retry: false });
+  const save = useMutation({
+    mutationFn: (people: string[]) => api.setRunnerResponders(machineId, people),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
+  });
+  // on the free plan the admins are on call: picking people is the Coding plan
+  const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
+  const free = ent.data?.free === true;
+  // a viewer cannot answer: everyone else of the workspace can be on call
+  const left = (members.data?.members ?? []).filter((p) => p.role !== "viewer" && !responders.includes(p.email))
+    .map((p) => p.email);
+  return (
+    <div data-testid="runner-oncall" className="flex gap-2 items-center flex-wrap" style={{ flexBasis: "100%", fontSize: 12.5 }}>
+      <span style={{ color: C.dim }}>on call:</span>
+      {responders.length === 0 && (
+        <span data-testid="runner-oncall-admins" style={{ color: C.mut, overflowWrap: "anywhere" }}>
+          the workspace&apos;s admins{admins.length ? ` (${admins.join(", ")})` : ""}
+        </span>
+      )}
+      {responders.map((p) => (
+        <span key={p} data-testid="runner-responder" style={{ color: C.steel, border: `1px solid ${C.line}`, borderRadius: 20,
+          padding: "0 7px", overflowWrap: "anywhere" }}>
+          {p}
+          <button aria-label={`take ${p} off call`} disabled={save.isPending}
+            onClick={() => save.mutate(responders.filter((x) => x !== p))}
+            style={{ background: "none", border: "none", padding: "0 0 0 5px", cursor: "pointer", color: C.dim, fontFamily: SANS }}>
+            ×
+          </button>
+        </span>
+      ))}
+      {left.length > 0 && (
+        <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending || free}
+          title={free ? "picking who is on call is on the Coding plan" : undefined}
+          onChange={(e) => e.target.value && save.mutate([...responders, e.target.value])}
+          style={{ ...INPUT_STYLE, width: 160, maxWidth: "100%", padding: "1px 4px" }}>
+          <option value="">+ a person…</option>
+          {left.map((e) => <option key={e} value={e}>{e}</option>)}
+        </select>
+      )}
+      {free && (
+        <button type="button" data-testid="runner-oncall-plan" onClick={() => navigate("pricing?for=coding")}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
+            fontFamily: SANS, fontSize: 12 }}>
+          picking who is on call: Coding plan →
+        </button>
+      )}
+      {save.isError && <span style={{ color: C.red }}>{errorWords((save.error as Error).message)}</span>}
+    </div>
+  );
+}
+
 /** A member's own keys: one per machine, ingest only, theirs to revoke. */
 function MyKeys() {
   const qc = useQueryClient();
-  const signedKeys = useOperatorKeys();
   const mine = useQuery({ queryKey: ["my-keys"], queryFn: api.myKeys, retry: false });
   const [made, setMade] = useState<{ secret: string; keyId: string } | null>(null);
   const secret = made?.secret ?? null;
@@ -2218,6 +2770,7 @@ function MyKeys() {
   });
   const mintOnce = useOneAtATime(mint);
   const phone = useOnPhone();
+  const os = useSetupOs();
   const revoke = useMutation({
     mutationFn: api.revokeMyKey,
     onSuccess: (_r, keyId) => {
@@ -2226,32 +2779,35 @@ function MyKeys() {
     },
   });
   return (
-    <div data-testid="my-keys" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+    <div data-testid="my-keys" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
       <div style={{ marginBottom: 8 }}>A key for your machine, with what your role can do: your agents report, and you see and steer them.</div>
       {/* a key is made where it is put to use: on the computer */}
       {phone ? <div style={{ marginBottom: 8 }}><SetupOnLaptop for="coding" testId="my-key-setup" /></div> : secret ? (
         <>
+          <WhereToPaste testId="my-key-where" />
           <pre data-testid="my-key-connect" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
             padding: "8px 10px", margin: "0 0 4px", color: C.text, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-            {setupCommand(secret, true, signedKeys.flags)}
+            {setupCommand(secret, true, os)}
           </pre>
-          <div style={{ color: C.amber, fontSize: 10.5, marginBottom: 8 }}>
+          <div style={{ color: C.amber, fontSize: 12, marginBottom: 8 }}>
             shown once — run it in a terminal on your laptop now; after that, everything runs from here
           </div>
+          <div style={{ marginBottom: 8 }}><SetupSteps testId="my-key-steps" cmd={setupSteps(secret, true)} /></div>
         </>
       ) : (
         <button data-testid="my-key-create" onClick={() => mintOnce()} disabled={mint.isPending}
-          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 10.5, padding: "4px 10px", marginBottom: 8 })}>
+          style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12, padding: "4px 10px", marginBottom: 8 })}>
           {mint.isPending ? "…" : "create a key for this machine"}
         </button>
       )}
       {mint.isError && <div style={{ color: C.red }}>{(mint.error as Error).message}</div>}
       {(mine.data ?? []).map((k) => (
-        <div key={k.key_id} className="flex gap-3 items-center" style={{ fontSize: 11, marginTop: 4 }}>
+        <div key={k.key_id} className="flex gap-3 items-center" style={{ fontSize: 12.5, marginTop: 4 }}>
           <span style={{ color: C.text }}>{k.key_id}</span>
           <span style={{ color: C.dim }}>{localDate(k.created_ts)}</span>
-          <button onClick={() => revoke.mutate(k.key_id)} style={{ background: "none", border: "none", padding: 0,
-            cursor: "pointer", fontFamily: MONO, fontSize: 11, color: C.steel }}>revoke</button>
+          <button onClick={() => revoke.mutate(k.key_id)} disabled={revoke.isPending} style={{ background: "none", border: "none", padding: 0,
+            cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+            {revoke.isPending && revoke.variables === k.key_id ? "revoking…" : "revoke"}</button>
         </div>
       ))}
     </div>
@@ -2261,7 +2817,6 @@ function MyKeys() {
 /** API keys, minted for what they are for, with the lines to put them to use. */
 function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boolean }) {
   const qc = useQueryClient();
-  const signedKeys = useOperatorKeys();
   const apiToken = useApp((s) => s.apiToken);
   const authStatus = useQuery({ queryKey: ["auth-status", apiToken], queryFn: api.authStatus });
   const admin = (authStatus.data?.scopes ?? []).includes("admin");
@@ -2287,6 +2842,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
   });
   const mintOnce = useOneAtATime(mint);
   const phone = useOnPhone();
+  const os = useSetupOs();
   const revoke = useMutation({
     mutationFn: (keyId: string) => api.revokeKey(keyId),
     onSuccess: (_r, keyId) => {
@@ -2298,13 +2854,15 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
   });
   if (authStatus.data && !authStatus.data.auth_enabled) {
     return (
-      <div data-testid="keys-open" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+      <div data-testid="keys-open" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
         This plane is open — no key needed.{phone ? <div className="mt-2"><SetupOnLaptop for="coding" testId="keys-setup" /></div> : <>
         {" "}A developer's machine:
+        <div style={{ marginTop: 8 }}><WhereToPaste testId="keys-open-where" /></div>
         <pre style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, padding: "8px 10px", margin: "8px 0 0", color: C.text,
           whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
-          {setupCommand(null, false, signedKeys.flags)}
+          {setupCommand(null, false, os)}
         </pre>
+        <SetupSteps testId="keys-open-steps" cmd={setupSteps(null, false)} />
         <div style={{ marginTop: 8 }}>A production agent's process: <span style={{ color: C.text }}>AXOR_PLANE_URL={PLANE_URL}</span></div>
         </>}
       </div>
@@ -2314,14 +2872,14 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
     // a viewer has no key of their own: the plane refuses one (QA-064)
     if (authStatus.data?.authenticated && !(authStatus.data.scopes ?? []).includes("ingest")) {
       return (
-        <div data-testid="keys-viewer" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        <div data-testid="keys-viewer" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           As a viewer you watch the team&apos;s agents and connect none — an owner or admin can make you a
           member, who makes a key for their own machine.
         </div>
       );
     }
     return authStatus.data?.authenticated && !authStatus.data.guest ? <MyKeys /> : (
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         Sign in to make a key for your machine.
       </div>
     );
@@ -2331,7 +2889,7 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
       ? `export AXOR_PLANE_URL=${PLANE_URL}\nexport AXOR_NODE_ID=${node.trim()}\nexport AXOR_INGEST_KEY=${minted.secret}`
       : minted.preset === "ci"
         ? `AXOR_PLANE_URL=${PLANE_URL}\nAXOR_INGEST_KEY=${minted.secret}   # as CI secrets`
-        : setupCommand(minted.secret, true, signedKeys.flags)
+        : setupCommand(minted.secret, true, os)
     : "";
   return (
     <div data-testid="agent-keys">
@@ -2341,52 +2899,55 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
         {presets.map((x) => (
           <button key={x.id} onClick={() => { setPreset(x.id); setScopes(x.scopes); setMinted(null); }}
             data-testid={`key-preset-${x.id}`}
-            style={btn({ color: preset === x.id ? C.steel : C.dim, borderColor: preset === x.id ? C.steel : C.line, fontSize: 10.5, padding: "4px 10px" })}>
+            style={btn({ color: preset === x.id ? C.steel : C.dim, borderColor: preset === x.id ? C.steel : C.line, fontSize: 12, padding: "4px 10px" })}>
             {x.label}
           </button>
         ))}
       </div>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 8 }}>{p.words}</div>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 8 }}>{p.words}</div>
       <div className="flex items-center gap-2 flex-wrap mb-2">
         {preset === "custom" && KEY_SCOPES.map((sc) => (
           <button key={sc} onClick={() => setScopes((cur) => cur.includes(sc) ? cur.filter((x) => x !== sc) : [...cur, sc])}
-            style={btn({ color: scopes.includes(sc) ? C.steel : C.dim, borderColor: scopes.includes(sc) ? C.steel : C.line, fontSize: 10.5, padding: "4px 10px" })}>
+            style={btn({ color: scopes.includes(sc) ? C.steel : C.dim, borderColor: scopes.includes(sc) ? C.steel : C.line, fontSize: 12, padding: "4px 10px" })}>
             {sc}
           </button>
         ))}
         {p.node && (
           <input value={node} onChange={(e) => setNode(e.target.value)} placeholder="the agent's node id" aria-label="node id"
-            style={{ ...INPUT_STYLE, width: 200, fontSize: 11, padding: "4px 8px" }} />
+            style={{ ...INPUT_STYLE, width: 200, fontSize: 12.5, padding: "4px 8px" }} />
         )}
         <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="label" aria-label="key label"
-          style={{ ...INPUT_STYLE, width: 140, fontSize: 11, padding: "4px 8px" }} />
+          style={{ ...INPUT_STYLE, width: 140, fontSize: 12.5, padding: "4px 8px" }} />
         <button onClick={() => mintOnce()} data-testid="key-mint"
           disabled={(preset === "custom" && scopes.length === 0) || (p.node && !node.trim()) || mint.isPending}
-          style={btn({ color: C.steel, fontSize: 11 })}>
+          style={btn({ color: C.steel, fontSize: 12.5 })}>
           {mint.isPending ? <Loader2 size={12} className="animate-spin" /> : null} make a key
         </button>
       </div>
       {minted && (
         <div data-testid="key-minted" className="mb-3 p-2" style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5 }}>
-          <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 10, color: C.amber, marginBottom: 4 }}>
+          <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginBottom: 4 }}>
             shown once — copy it now
             <button type="button" data-testid="key-copy" aria-label="copy the key"
               onClick={() => { void navigator.clipboard?.writeText(env); setKeyCopied(minted.keyId); }}
               style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "inline-flex",
-                       alignItems: "center", gap: 4, fontFamily: MONO, fontSize: 10, color: C.mut }}>
+                       alignItems: "center", gap: 4, fontFamily: SANS, fontSize: 12, color: C.mut }}>
               {keyCopied === minted.keyId ? <><Check size={12} color={C.green} /> copied</> : <Copy size={12} color={C.mut} />}
             </button>
           </div>
-          <pre style={{ margin: 0, fontFamily: MONO, fontSize: 10.5, color: C.green, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{env}</pre>
+          {minted.preset !== "node" && minted.preset !== "ci" && <WhereToPaste testId="key-minted-where" />}
+          <pre style={{ margin: 0, fontFamily: MONO, fontSize: 12, color: C.green, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>{env}</pre>
+          {minted.preset !== "node" && minted.preset !== "ci" &&
+            <SetupSteps testId="key-minted-steps" cmd={setupSteps(minted.secret, true)} />}
         </div>
       )}
       </>}
       {(keys.data ?? []).map((k) => (
         <div key={k.key_id} className="flex items-center gap-2 py-1">
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.text }}>{k.key_id}</span>
+          <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.text }}>{k.key_id}</span>
           <KeyRole keyId={k.key_id} scopes={k.scopes} />
           {/* a long label wraps, not widens the page (QA-063) */}
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             {k.label}{k.node_id ? ` · only for ${k.node_id}` : ""}
           </span>
           <button aria-label={`revoke ${k.key_id}`} disabled={revoke.isPending}
@@ -2399,24 +2960,24 @@ function AgentKeys({ journey, menuAll }: { journey: Journey | null; menuAll: boo
         </div>
       ))}
       {(mint.isError || revoke.isError) && (
-        <div className="mb-2" style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+        <div className="mb-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
           {mint.isError ? `could not make the key: ${(mint.error as Error).message}`
             : `could not revoke it: ${(revoke.error as Error).message}`}
         </div>
       )}
       {(keysAudit.data ?? []).length > 0 && (
         <details className="mt-3" data-testid="key-lifecycle-audit">
-          <summary style={{ cursor: "pointer", fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.08em" }}>
+          <summary style={{ cursor: "pointer", fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
             MADE &amp; REVOKED · newest first
           </summary>
           {(keysAudit.data ?? []).map((a) => (
             <div key={a.audit_id} className="flex items-center gap-2 py-0.5">
-              <span style={{ fontFamily: MONO, fontSize: 10.5, width: 46, color: a.action === "revoke" ? C.red : C.green }}>{a.action}</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.text }}>{a.key_id}</span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut }}>
+              <span style={{ fontFamily: SANS, fontSize: 12, width: 46, color: a.action === "revoke" ? C.red : C.green }}>{a.action}</span>
+              <span style={{ fontFamily: MONO, fontSize: 12, color: C.text }}>{a.key_id}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.mut }}>
                 {(a.scopes ?? []).join(",")}{a.node_id ? ` @${a.node_id}` : ""}
               </span>
-              <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, flex: 1, textAlign: "right" }}>
+              <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, flex: 1, textAlign: "right" }}>
                 by {a.by.email ?? a.by.id ?? a.by.kind} · {localTime(a.ts, true)}
               </span>
             </div>
@@ -2461,15 +3022,15 @@ function Connections({ coding, prod }: { coding: boolean; prod: boolean }) {
   const devs = new Map(month.map((d) => [d.developer, {
     sessions: d.sessions, agents: new Set(d.agents), last: last.get(d.developer) ?? "" }]));
   const sessionCount = month.reduce((n, d) => n + d.sessions, 0);
-  const row: React.CSSProperties = { fontFamily: MONO, fontSize: 11, padding: "3px 0", borderTop: `1px solid ${C.line}` };
+  const row: React.CSSProperties = { fontFamily: SANS, fontSize: 12.5, padding: "3px 0", borderTop: `1px solid ${C.line}` };
   return (
     <div data-testid="connections">
       {prod && (
         <div className="mb-3">
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 4 }}>
             PRODUCTION AGENTS · {agents.length}
           </div>
-          {agents.length === 0 && <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>none has reported yet</div>}
+          {agents.length === 0 && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>none has reported yet</div>}
           {agents.slice(0, 50).map((n) => {
             const stale = !n.reported || Date.now() - new Date(n.reported.updated_ts).getTime() > 120_000;
             return (
@@ -2483,7 +3044,7 @@ function Connections({ coding, prod }: { coding: boolean; prod: boolean }) {
             );
           })}
           {admin && agents.some((n) => !bound.has(n.node_id)) && (
-            <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 4 }}>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 4 }}>
               an agent on a shared key can speak for its neighbours — give each one its own (above, "for one production agent")
             </div>
           )}
@@ -2491,10 +3052,10 @@ function Connections({ coding, prod }: { coding: boolean; prod: boolean }) {
       )}
       {coding && (
         <div>
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginBottom: 4 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 4 }}>
             CODING AGENTS THIS MONTH · {devs.size} developer{devs.size === 1 ? "" : "s"}, {sessionCount} session{sessionCount === 1 ? "" : "s"}
           </div>
-          {devs.size === 0 && <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>no developer's agents have reported yet</div>}
+          {devs.size === 0 && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>no developer's agents have reported yet</div>}
           {[...devs.entries()].map(([dev, d]) => (
             <div key={dev} className="flex gap-3" style={row}>
               <span style={{ color: C.text, flex: 1 }}>{dev.slice(0, 16)}…</span>
@@ -2503,7 +3064,7 @@ function Connections({ coding, prod }: { coding: boolean; prod: boolean }) {
               <span style={{ color: C.dim, width: 90, textAlign: "right" }}>{d.last ? ago(d.last) : ""}</span>
             </div>
           ))}
-          <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, marginTop: 4 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 4 }}>
             a developer shows as an id — the plane is never told an address
           </div>
         </div>
@@ -2564,7 +3125,7 @@ function VaultTokens() {
     onSuccess: (_r, w) => { setShown((s) => (s?.which === w ? null : s)); done(); } });
   if (!tokens.data) return null;
   return (
-    <div data-testid="vault-tokens" className="mt-3" style={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.7 }}>
+    <div data-testid="vault-tokens" className="mt-3" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.7 }}>
       <div style={{ color: C.mut, marginBottom: 4 }}>THIS WORKSPACE'S VAULT TOKENS</div>
       {(["creds", "signing"] as const).map((w) => {
         const t = tokens.data[w];
@@ -2579,20 +3140,26 @@ function VaultTokens() {
                 {/* each cuts off whoever holds the token now: asked first (QA-065) */}
                 <button data-testid={`vault-token-${w}-replace`}
                   onClick={async () => { if (await askConfirm(`Replace the token for ${VAULT_WORDS[w]}? Whatever uses the current one is cut off until it gets the new one.`)) makeOnce(w); }}
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 10.5, padding: "2px 8px" })}>replace</button>
+                  disabled={make.isPending || drop.isPending}
+                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>
+                  <Busy on={make.isPending && make.variables === w} /> replace</button>
                 <button data-testid={`vault-token-${w}-drop`}
                   onClick={async () => { if (await askConfirm(`Drop the token for ${VAULT_WORDS[w]}? From then on an admin alone may do it.`)) drop.mutate(w); }}
-                  style={btn({ color: C.mut, borderColor: C.line, fontSize: 10.5, padding: "2px 8px" })}>drop</button>
+                  disabled={make.isPending || drop.isPending}
+                  style={btn({ color: C.mut, borderColor: C.line, fontSize: 12, padding: "2px 8px" })}>
+                  <Busy on={drop.isPending && drop.variables === w} /> drop</button>
               </>
             ) : (
               <button onClick={() => makeOnce(w)} data-testid={`vault-token-${w}-make`}
-                style={btn({ color: C.text, borderColor: C.steel, fontSize: 10.5, padding: "2px 8px" })}>make a token</button>
+                disabled={make.isPending}
+                style={btn({ color: C.text, borderColor: C.steel, fontSize: 12, padding: "2px 8px" })}>
+                <Busy on={make.isPending && make.variables === w} /> make a token</button>
             )}
           </div>
         );
       })}
       {shown && (
-        <div data-testid="vault-token-shown" className="mt-2 p-2" style={{ border: `1px solid ${C.amber}`, borderRadius: 6, overflowWrap: "anywhere" }}>
+        <div data-testid="vault-token-shown" className="mt-2 p-2" style={{ border: `1px solid ${C.amber}`, borderRadius: 10, overflowWrap: "anywhere" }}>
           <div style={{ color: C.amber }}>shown once — give it to whatever calls the vault, as {shown.header}:</div>
           <div style={{ color: C.text }}>{shown.token}</div>
           <div style={{ color: C.dim }}>for axor-proxy: AXOR_VAULT_{shown.which.toUpperCase()}_TOKEN=…</div>
@@ -2607,15 +3174,15 @@ function VaultTokens() {
 
 /** The posture's items, up or down. */
 function PostureItems({ items }: { items: { id: string; ok: boolean; what: string; fix: string }[] }) {
-  if (!items.length) return <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>…</div>;
+  if (!items.length) return <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>…</div>;
   const down = items.filter((i) => !i.ok).length;
   return (
     <div data-testid="security-posture">
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: down ? C.amber : C.green, marginBottom: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: down ? C.amber : C.green, marginBottom: 8 }}>
         {down ? `${down} of ${items.length} down — fine on your own machine, not for a deployment` : "every wall is up"}
       </div>
       {items.map((i) => (
-        <div key={i.id} data-testid={`posture-${i.id}`} className="flex gap-2" style={{ fontFamily: MONO, fontSize: 11, lineHeight: 1.6, padding: "2px 0" }}>
+        <div key={i.id} data-testid={`posture-${i.id}`} className="flex gap-2" style={{ fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6, padding: "2px 0" }}>
           <span style={{ color: i.ok ? C.green : C.amber, width: 14 }}>{i.ok ? "✓" : "○"}</span>
           <span style={{ color: i.ok ? C.mut : C.text, flex: 1 }}>
             {i.what}
@@ -2678,49 +3245,49 @@ function FederationVault() {
   return (
     <div className="flex gap-4 mb-4 stack-narrow" data-testid="federation-vault" style={{ alignItems: "stretch" }}>
       {canOwn ? <ToolCredentials /> : (
-        <div data-testid="vault-owner-only" className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, flex: 1, minWidth: 0, fontFamily: MONO, fontSize: 11, color: C.mut, lineHeight: 1.6 }}>
-          <div style={{ fontSize: 10, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>TOOL CREDENTIALS</div>
+        <div data-testid="vault-owner-only" className="p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>TOOL CREDENTIALS</div>
           The workspace owner enrols, rotates and registers the keys for tool credentials. You sign
           your own commands with a key already under custody, beside this.
         </div>
       )}
       {/* without flex 1 + minWidth 0 the card was as wide as its widest
           line, past the column (QA-041) */}
-      <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8, flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
+      <div className="p-4 flex-1" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 8 }}>
           SIGNING COMMANDS TO AGENTS
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.mut, marginBottom: 10, lineHeight: 1.6 }}>
+        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, marginBottom: 10, lineHeight: 1.6 }}>
           Pause, stop and cap reach an agent signed, so a forged command is refused. The
           private key stays in this plane's vault and is never handed out; every signature
           is logged with who asked. Agents check against the public key in their own config —
           they never fetch one from here.
         </div>
         {keys.isError ? (
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>
+          <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.red }}>
             cannot list signing keys: {(keys.error as Error).message}
             {!vaultSigningToken && " — set the vault signing-token below"}
           </div>
         ) : (keys.data ?? []).length === 0 ? (
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>no keys under custody</div>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>no keys under custody</div>
         ) : (
           (keys.data ?? []).map((k) => (
-            <div key={k.key_id} className="py-1" style={{ fontFamily: MONO, fontSize: 11 }}>
+            <div key={k.key_id} className="py-1" style={{ fontFamily: MONO, fontSize: 12.5 }}>
               <span style={{ color: C.text }}>{k.key_id}</span>
-              <span style={{ color: C.dim, fontSize: 10 }}> · {k.public_key_hex.slice(0, 16)}… · signers: {k.operators.join(", ")}</span>
+              <span style={{ color: C.dim, fontSize: 12 }}> · {k.public_key_hex.slice(0, 16)}… · signers: {k.operators.join(", ")}</span>
             </div>
           ))
         )}
         {(audit.data ?? []).length > 0 && (
           <div className="mt-2 pt-2" data-testid="sign-request-audit"
             style={{ borderTop: `1px solid ${C.line}` }}>
-            <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.08em", marginBottom: 4 }}>SIGN-REQUEST AUDIT</div>
+            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 4 }}>SIGN-REQUEST AUDIT</div>
             {/* The rows arrive NEWEST FIRST. This was `slice(-5).reverse()`,
                 which was right while the route returned oldest-first and became
                 "the five OLDEST of the page, upside down" when it stopped —
                 a log panel showing stale rows as the latest. */}
             {(audit.data ?? []).map((a, i) => (
-              <div key={i} className="flex items-center gap-2 py-0.5" style={{ fontFamily: MONO, fontSize: 10 }}>
+              <div key={i} className="flex items-center gap-2 py-0.5" style={{ fontFamily: SANS, fontSize: 12 }}>
                 <span style={{ color: a.granted ? C.green : C.red }}>{a.granted ? "signed" : "refused"}</span>
                 <span style={{ color: C.text }}>{a.operator}</span>
                 <span style={{ color: C.dim }}>{a.key_id} · {a.payload_sha256.slice(0, 12)}…</span>
@@ -2732,7 +3299,7 @@ function FederationVault() {
         {/* Operator command posture: arm signing without the key ever touching
             the browser — the vault signs, the browser holds only the token. */}
         <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}` }}>
-          <div style={{ fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.08em", marginBottom: 6 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em", marginBottom: 6 }}>
             SIGN THIS BROWSER'S COMMANDS
           </div>
           <div className="flex flex-col gap-2" data-testid="signing-controls">
@@ -2742,14 +3309,14 @@ function FederationVault() {
               onChange={(e) => setVaultSigningToken(e.target.value)}
               placeholder="vault signing-token"
               aria-label="vault signing-token"
-              style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", outline: "none" }}
+              style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 8px", outline: "none" }}
             />
             <div className="flex items-center gap-2">
               <select
                 value={signingKeyId}
                 onChange={(e) => setSigningKeyId(e.target.value)}
                 aria-label="signing key id"
-                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", outline: "none", flex: 1 }}
+                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 8px", outline: "none", flex: 1 }}
               >
                 <option value="">— unsigned —</option>
                 {(keys.data ?? []).map((k) => (
@@ -2763,29 +3330,29 @@ function FederationVault() {
                 onChange={(e) => setNewKeyId(e.target.value)}
                 placeholder="new key_id"
                 aria-label="new signing key id"
-                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", width: 130, outline: "none" }}
+                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 12.5, padding: "5px 8px", width: 130, outline: "none" }}
               />
               <input
                 value={newKeyOps}
                 onChange={(e) => setNewKeyOps(e.target.value)}
                 placeholder="operators, comma-separated"
                 aria-label="signing key operators"
-                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "5px 8px", flex: "1 1 200px", outline: "none" }}
+                style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "5px 8px", flex: "1 1 200px", outline: "none" }}
               />
               <button
                 onClick={() => createKeyOnce()}
                 disabled={!newKeyId.trim() || createKey.isPending}
-                style={btn({ color: C.steel, fontSize: 10.5, padding: "4px 10px" })}
+                style={btn({ color: C.steel, fontSize: 12, padding: "4px 10px" })}
               >
                 {createKey.isPending ? <Loader2 size={11} className="animate-spin" /> : null} create signing key
               </button>
             </div>}
             {createKey.isError && (
-              <div style={{ fontFamily: MONO, fontSize: 10.5, color: C.red }}>
+              <div style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>
                 {(createKey.error as Error).message}
               </div>
             )}
-            <div style={{ fontFamily: MONO, fontSize: 10, color: signedPosture ? C.green : C.amber, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: MONO, fontSize: 12, color: signedPosture ? C.green : C.amber, lineHeight: 1.6 }}>
               {signedPosture
                 ? `● signed — commands from this browser are signed by the vault with ${signingKeyId}; the key itself never comes to the browser.`
                 : "○ unsigned — commands from this browser go out without a signature, and only a plane that allows that (AXOR_ALLOW_UNSIGNED=1) takes them. Pick or create a key to sign them."}
@@ -2799,8 +3366,8 @@ function FederationVault() {
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-      <div style={{ fontSize: 10, fontFamily: MONO, color: C.dim, letterSpacing: "0.1em", marginBottom: 12 }}>
+    <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 12 }}>
         {title}
       </div>
       {children}
@@ -2823,16 +3390,16 @@ function FunnelPanel() {
     v == null ? "—" : v > 1 ? "100%+" : `${Math.round(v * 100)}%`;
   return (
     <Section title="SIGN-UP FUNNEL · operator">
-      <div className="flex items-center gap-2 mb-2" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+      <div className="flex items-center gap-2 mb-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         last
         {[7, 30, 90].map((d) => (
           <button key={d} onClick={() => setDays(d)}
-            style={btn({ fontSize: 10.5, padding: "2px 8px", color: d === days ? C.text : C.dim,
+            style={btn({ fontSize: 12, padding: "2px 8px", color: d === days ? C.text : C.dim,
                          borderColor: d === days ? C.steel : C.line })}>{d}d</button>
         ))}
         <span style={{ color: C.dim }}>· anonymous tabs, first-party, Do Not Track honoured</span>
       </div>
-      <table data-testid="funnel-table" style={{ fontFamily: MONO, fontSize: 11.5, borderCollapse: "collapse", width: "100%" }}>
+      <table data-testid="funnel-table" style={{ fontFamily: SANS, fontSize: 13, borderCollapse: "collapse", width: "100%" }}>
         <thead>
           <tr style={{ color: C.dim, textAlign: "left" }}>
             <th style={{ padding: "4px 6px" }}>step</th>
@@ -2852,7 +3419,7 @@ function FunnelPanel() {
           ))}
         </tbody>
       </table>
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
         real agents connected: <span style={{ color: C.text }}>{r.agents_connected}</span>
         {Object.keys(r.signup_prompts).length > 0 && (
           <> · sign-up asked by: {Object.entries(r.signup_prompts)
@@ -2879,10 +3446,10 @@ function SharedLinks() {
   });
   const open = (links.data?.links ?? []).filter((l) => !l.revoked);
   if (links.isError || !mayList) {
-    return <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>only an operator sees the shared links</div>;
+    return <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>only an operator sees the shared links</div>;
   }
   return (
-    <div data-testid="shared-links" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+    <div data-testid="shared-links" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
       {open.length === 0 ? <span style={{ color: C.dim }}>none open — no receipt can be opened from outside</span>
         : open.map((l) => (
           <div key={l.token} className="flex items-center gap-2 py-1">
@@ -2890,7 +3457,7 @@ function SharedLinks() {
               onClick={() => navigate(`catch/${encodeURIComponent(l.run_id)}`)}>{l.run_id}</span>
             <span style={{ color: C.dim }}>case {l.case_index} · shared {localTime(l.created_ts)}</span>
             <button onClick={() => revoke.mutate(l.token)} disabled={revoke.isPending}
-              style={btn({ color: C.mut, fontSize: 10.5, padding: "2px 8px" })}>revoke</button>
+              style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>revoke</button>
           </div>
         ))}
     </div>

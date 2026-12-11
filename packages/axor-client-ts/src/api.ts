@@ -5,19 +5,20 @@
 // rest — listed there, nothing reached for as a global).
 import type {
   KernelEvent, RunSummary, IncidentKind, IncidentStatus, IncidentItem, ChaosRun, ChaosArmed,
+  InboxSuggestion, Handoff, HandoffDetail, HandoffEvidence,
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
-  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, NodeInfo, ProbeHealth,
+  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest,
-  PairNote, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
+  PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
   VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmSummary, Swarm, SwarmCheck, SignedDoc, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, SkillEvalSpec, TreeRunSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
-  PushRegisterRequest, PushUpdateRequest
+  PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
 } from "./types/index.ts";
 import { commandRefusal } from "./errors.ts";
 import { withHeader } from "./http.ts";
@@ -49,6 +50,10 @@ export interface ApiEnv {
   /** A local URL the platform can open for a downloaded blob. */
   blobUrl(blob: Blob): string;
 }
+
+/** How long an "allow once" from the phone holds: the agent repeats the call
+ *  when it is told, within minutes (the plane takes at most 20). */
+export const ALLOW_ONCE_MS = 15 * 60_000;
 
 export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
   const IDENTITY_BASE = env.identityBase;
@@ -225,6 +230,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<SwarmCheck>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
+    /** One run of a tree's step, read-only: what it was asked, said and did. */
+    treeRunSteps: (treeRun: string, nodeId: string) =>
+      af(`/v1/trees/${encodeURIComponent(treeRun)}/runs/${encodeURIComponent(nodeId)}/steps`)
+        .then((r) => j<{ node_id: string; steps: PairStep[] }>(r)),
 
     // What a node's axor-sentinel found across sessions — the one axis in the
     // product that survives between them. The cycle runs on the NODE (enforcement
@@ -560,10 +569,20 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/demo/seed-team-skill", { method: "POST" }).then((r) => j<{ name: string }>(r)),
     // the team's rules for coding agents (an admin's decision)
     codingRules: () => af("/v1/coding/rules").then((r) => j<CodingRules>(r)),
+    // which providers Claude Code may talk to: all, until an admin turns one off
+    codingProviders: () => af("/v1/coding/providers").then((r) => j<CodingProviders>(r)),
+    setCodingProviders: (off: string[], regions_off: string[], version?: number) =>
+      af("/v1/coding/providers", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ off, regions_off, ...(version !== undefined ? { version } : {}) }),
+      }).then((r) => j<CodingProviders>(r)),
+    // the model catalog (prices per 1M tokens) and what coding sessions cost
+    modelCatalog: () => af("/v1/models/catalog").then((r) => j<ModelCatalog>(r)),
+    modelCosts: () => af("/v1/models/costs").then((r) => j<ModelCosts>(r)),
     // `version`: the one the screen read — a save from an older one is refused
     // with what changed since (409 "stale", QA-212)
     setCodingRules: (allow: string[], mode: "enforce" | "observe",
-                     more: { exceptions?: CodingException[]; trusted_sources?: string[] } = {},
+                     more: { exceptions?: CodingException[]; trusted_sources?: string[]; own?: OwnRule[] } = {},
                      version?: number) =>
       af("/v1/coding/rules", {
         method: "PUT", headers: { "content-type": "application/json" },
@@ -601,6 +620,64 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // out to be a guest's — the page may ask before the token is there (QA-042)
     machines: () => guestHasNone({ machines: [] as Machine[] },
       () => af("/v1/machines").then((r) => j<{ machines: Machine[] }>(r))),
+    // the team's runners (Settings → runners): an owner's or admin's
+    // `admins`: who is on call for a runner that names nobody
+    runners: () => af("/v1/runners").then((r) => j<{ runners: Runner[]; admins: string[] }>(r)),
+    setRunnerResponders: (machineId: string, people: string[]) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/responders`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ people }),
+      }).then((r) => j<{ machine_id: string; responders: string[] }>(r)),
+    // a runner's GitHub token: only ever sent sealed to the runner's key (runnerSeal.ts)
+    setRunnerSecret: (machineId: string, name: string, sealed: string, sealedTo: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/secrets/${encodeURIComponent(name)}`, {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sealed, sealed_to: sealedTo }),
+      }).then((r) => j<RunnerSecret & { machine_id: string; name: string }>(r)),
+    removeRunnerSecret: (machineId: string, name: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/secrets/${encodeURIComponent(name)}`,
+         { method: "DELETE" }).then((r) => j<{ machine_id: string; name: string; removed: boolean }>(r)),
+    // a GitHub repository the runner reports, connected to it: the webhook's secret is in
+    // the answer — the only time it is shown (rotate shows a new one, once)
+    connectRunnerRepo: (machineId: string, path: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }),
+      }).then((r) => j<GitHubHook & { secret: string }>(r)),
+    rotateRunnerRepo: (machineId: string, hookId: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}/rotate`,
+         { method: "POST" }).then((r) => j<GitHubHook & { secret: string }>(r)),
+    removeRunnerRepo: (machineId: string, hookId: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}`,
+         { method: "DELETE" }).then((r) => j<{ hook_id: string; removed: boolean }>(r)),
+    // a new runner's key, shown once: it goes into the install command
+    addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
+    // `github_token`: what the admin still does at GitHub — the plane only deleted its sealed copy
+    removeRunner: (keyId: string) =>
+      af(`/v1/runners/${encodeURIComponent(keyId)}`, { method: "DELETE" })
+        .then((r) => j<{ revoked: string; machines: string[]; github_token?: string }>(r)),
+    // a new key a runner reported: accepted (its secrets are sealed to it from now) or rejected
+    decideRunnerSealKey: (machineId: string, decision: "accept" | "reject", key: string) =>
+      af(`/v1/runners/machines/${encodeURIComponent(machineId)}/seal-key/${decision}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }),
+      }).then((r) => j<{ machine_id: string; seal_key: string | null; seal_key_fingerprint: string | null }>(r)),
+    // your machine's accounts: names, colours, the default, folders (Settings → machines)
+    setMachineAccounts: (machineId: string, settings: MachineAccountSettings) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(settings),
+      }).then((r) => j<MachineAccountSettings>(r)),
+    // a provider account (DeepSeek, Kimi, …) on a machine: its key only ever sent
+    // sealed to the machine's key (runnerSeal.ts); the models picked from its list
+    addProviderAccount: (machineId: string, body: { id: string; provider: string; endpoint?: string;
+                                                     base_url?: string; sealed: string; sealed_to: string }) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<MachineAccount>(r)),
+    chooseProviderModels: (machineId: string, accountId: string, models: Partial<Record<ProviderSlot, string>>) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers/${encodeURIComponent(accountId)}`, {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ models }),
+      }).then((r) => j<MachineAccount>(r)),
+    removeProviderAccount: (machineId: string, accountId: string) =>
+      af(`/v1/machine-accounts/${encodeURIComponent(machineId)}/providers/${encodeURIComponent(accountId)}`,
+         { method: "DELETE" }).then((r) => j<{ id: string; removed: boolean }>(r)),
     // ── remote sessions (docs/remote-sessions-protocol-v0.1.md): coding-agent
     // sessions in terminals on the owner's machines, relayed by the plane ──────
     remoteHosts: () => af("/v1/remote/hosts").then((r) => j<{ hosts: RemoteHost[] }>(r)),
@@ -624,12 +701,23 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/pair`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
       }).then((r) => j<{ pairing_id: string }>(r)),
+    // a code to type (docs/remote-sessions-e2e-v0.1.md §3.2): the laptop's page
+    // leaves the box, the phone finds it by the lookup its typed code derives
+    remotePairCodePut: (machineId: string, body: { lookup: string; box: string }) =>
+      af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/pair-code`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<{ expires_in: number }>(r)),
+    remotePairCode: (lookup: string) =>
+      af(`/v1/remote/pair-codes/${encodeURIComponent(lookup)}`)
+        .then((r) => j<{ machine_id: string; box: string; expires_in: number }>(r)),
     // long-poll: waits up to `wait` seconds (≤ 25) for the status to change
     remotePairing: (pairingId: string, wait: number, signal?: AbortSignal) =>
       af(`/v1/remote/pairings/${encodeURIComponent(pairingId)}?wait=${Math.min(25, Math.max(0, wait))}`, { signal })
         .then((r) => j<RemotePairing>(r)),
     machineJobs: () => guestHasNone({ jobs: [] as MachineJob[] },
       () => af("/v1/machine-jobs?limit=10").then((r) => j<{ jobs: MachineJob[] }>(r))),
+    machineJob: (jobId: string) =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}`).then((r) => j<MachineJob>(r)),
     queueSkillEval: (machineId: string, spec: SkillEvalSpec) =>
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -640,6 +728,31 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "tree_run", spec }),
       }).then((r) => j<MachineJob>(r)),
+    queueRecipeDraft: (machineId: string, text: string, agent: string) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "recipe_draft", spec: { text, agent } }),
+      }).then((r) => j<MachineJob>(r)),
+    treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
+    pickTreeRecipe: (task: string) =>
+      af("/v1/tree-recipes/pick", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ task }),
+      }).then((r) => j<TreeRecipe & { why: string }>(r)),
+    saveTreeRecipe: (name: string, nodes: Record<string, TreeNodeSpec>) =>
+      af("/v1/tree-recipes", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, nodes }),
+      }).then((r) => j<TreeRecipe>(r)),
+    deleteTreeRecipe: (id: string) =>
+      af(`/v1/tree-recipes/${encodeURIComponent(id)}`, { method: "DELETE" }).then((r) => {
+        if (!r.ok) return j<unknown>(r);
+        return undefined;
+      }),
+    /** `text`: the answer to a step's question, or what to change in the plan */
+    continueMachineJob: (jobId: string, text = "") =>
+      af(`/v1/machine-jobs/${encodeURIComponent(jobId)}/continue`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }),
+      })
+        .then((r) => j<{ job_id: string; continues: string }>(r)),
     queueSetupHealth: (machineId: string, spec: SetupHealthSpec) =>
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
@@ -747,6 +860,42 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}/held/${id}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ send }),
       }).then((r) => j<{ id: number; status: string }>(r)),
+    // what agents keep running into: let exactly that through for the team,
+    // or do not offer it again (an owner's, an admin's, or whom Who may lets)
+    acceptSuggestion: (id: string) =>
+      af(`/v1/coding/suggestions/${encodeURIComponent(id)}/accept`, { method: "POST" })
+        .then((r) => j<{ accepted: InboxSuggestion }>(r)),
+    dismissSuggestion: (id: string) =>
+      af(`/v1/coding/suggestions/${encodeURIComponent(id)}/dismiss`, { method: "POST" })
+        .then((r) => j<{ dismissed: string }>(r)),
+    // a production agent's handoffs: who fixes it, the thread, the fix's fate
+    handoffs: () => af("/v1/handoffs").then((r) => j<{ handoffs: Handoff[] }>(r)),
+    handoff: (id: string) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}`).then((r) => j<HandoffDetail>(r)),
+    // a person hands a production agent's stored run to the coding agents
+    handRunOver: (runId: string, title?: string) =>
+      af("/v1/handoffs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ run_id: runId, ...(title ? { title } : {}) }),
+      }).then((r) => j<Handoff>(r)),
+    handoffEvidence: (id: string) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/evidence`).then((r) => j<HandoffEvidence>(r)),
+    handoffAct: (id: string, act: "take" | "decline" | "messages" | "status" | "verify",
+      body: Record<string, unknown>) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/${act}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+      }).then((r) => j<Handoff>(r)),
+    // the field names whose values never leave production: the team's, and the defaults
+    handoffFields: () =>
+      af("/v1/handoffs/settings/fields").then((r) => j<{ fields: string[]; defaults: string[] }>(r)),
+    setHandoffFields: (fields: string[]) =>
+      af("/v1/handoffs/settings/fields", {
+        method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ fields }),
+      }).then((r) => j<{ fields: string[] }>(r)),
+    decideHandoffMessage: (id: string, note: number, send: boolean) =>
+      af(`/v1/handoffs/${encodeURIComponent(id)}/messages/${note}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ send }),
+      }).then((r) => j<{ id: number; status: string }>(r)),
     agentMsgMode: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}/mode`).then((r) => j<{ mode: AgentMsgMode }>(r)),
     setAgentMsgMode: (nodeId: string, mode: AgentMsgMode) =>
@@ -766,6 +915,45 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/coding/brake", {
         method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ on, reason }),
       }).then((r) => j<{ on: boolean; by: string; ts: string; reason: string }>(r)),
+    // a call a rule refused, asked of its developer: the card, and the answers
+    allowAsk: (id: number) =>
+      af(`/v1/coding/asks/${id}`).then((r) => j<AllowAsk>(r)),
+    // exactly this call, in this session, once, for 15 minutes — signed with
+    // this browser's operator key (a widening; laptops with operator keys take
+    // it only signed). Unsigned when this browser has no key.
+    allowOnce: async (ask: AllowAsk) => {
+      const now = Date.now();
+      const payload = {
+        kind: "allow_once", node_id: ask.node_id, ask_id: ask.id, tool: ask.tool,
+        args_hash: ask.args_hash, rule: ask.rule,
+        expires_ts: new Date(now + ALLOW_ONCE_MS).toISOString(), ts: new Date(now).toISOString(),
+      };
+      const signed = await signer.signOwn(payload);
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "allow", allow: { payload, ...(signed ?? {}) } }),
+      });
+      return j<{ id: number; status: string; signed: boolean }>(r);
+    },
+    // refuse (closes the ask) or tell the agent something (it stays open): a
+    // note, signed like any other note from this browser
+    answerAsk: async (ask: AllowAsk, answer: "refuse" | "tell", text: string) => {
+      const signed = await signedStatement(signer, { kind: "note", node_id: ask.node_id, text, ts: new Date().toISOString() });
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer, text, ...(signed ? { signed } : {}) }),
+      });
+      return j<{ id: number; status: string; note?: number }>(r);
+    },
+    // the session paused through the signed command door, then recorded here
+    pauseForAsk: async (ask: AllowAsk) => {
+      await api.command(ask.node_id, ask.hold.desired_version + 1, { paused: true });
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "pause" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
     // what waits for the person: held agent messages, pair requests, incidents
     // that need a look, keys without a vouch — one request for the phone
     inbox: () => af("/v1/inbox").then((r) => j<Inbox>(r)),
@@ -1177,7 +1365,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     incidents: (q: { kind?: string; status?: string; agent?: string; since?: string; examples?: "1" } = {}) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
       return af(`/v1/incidents?${qs}`).then((r) => j<{
-        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number }>(r));
+        items: IncidentItem[]; new: Record<IncidentKind, number>; needs_a_look: number;
+        // each kind's count under the status and agent asked for, before the kind filter
+        counts: Record<IncidentKind, number> }>(r));
     },
     // "not a problem — don't flag this again" (detail may hold * as a wildcard)
     muteIncident: (m: { kind: IncidentKind; what: string; detail: string; on?: boolean }) =>
@@ -1274,7 +1464,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/auth/status").then((r) =>
         j<{ auth_enabled: boolean; authenticated: boolean; scopes: string[];
             guest_sessions?: boolean; guest?: boolean; operator?: boolean;
-            accounts?: boolean }>(r),
+            accounts?: boolean; runner?: boolean }>(r),
       ),
     listKeys: () =>
       af("/v1/keys").then((r) =>

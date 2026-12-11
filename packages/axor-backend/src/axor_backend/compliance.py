@@ -73,7 +73,8 @@ POLICY_ACTS = frozenset({
     "rule_allowed", "rule_refused", "rules_mode", "exception_granted",
     "exception_withdrawn", "source_trusted", "source_untrusted", "skill_off",
     "skill_on", "skill_shared_on", "skill_shared_off", "memory_on", "memory_off",
-    "memory_note", "memory_fresh_days", "agent_family",
+    "memory_note", "memory_fresh_days", "agent_family", "suggestion_dismissed",
+    "own_rule_added", "own_rule_changed", "own_rule_off", "own_rule_on", "own_rule_removed",
 })
 
 

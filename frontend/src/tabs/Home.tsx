@@ -1,14 +1,15 @@
 // Home — the funnel entry (spec section 3): a tab per kind of agent, each with
 // its way in, an example to explore and a recording. The same page once
 // something is connected, with a line back to it.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight } from "lucide-react";
 import { api } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import { navigate, useRoute } from "../router";
 import { isConnected, useApp } from "../store";
 import { useStartTour } from "../components/Tour";
+import { useWorkStarted } from "../workStarted";
 import { DemoStage } from "../demo/DemoLanding";
 import { CodingStage } from "../demo/CodingStage";
 import Tabs from "../components/Tabs";
@@ -52,7 +53,7 @@ function FirstVisit() {
   };
   const link: React.CSSProperties = {
     background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer",
-    fontSize: 13, textAlign: "left",
+    fontSize: 14.5, textAlign: "left",
   };
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid="first-visit">
@@ -78,13 +79,13 @@ function FirstVisit() {
             style={{ ...bigCta(C.steel, true), marginBottom: 12 }}>
             <span>
               <span style={{ display: "block", fontWeight: 700 }}>Connect your coding agents</span>
-              <span style={{ display: "block", fontSize: 12, opacity: 0.85, marginTop: 2 }}>
+              <span style={{ display: "block", fontSize: 13.5, opacity: 0.85, marginTop: 2 }}>
                 one install · no code change · every session shows up here
               </span>
             </span>
             <ArrowRight size={18} />
           </button>
-          <div style={{ fontSize: 13, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
+          <div style={{ fontSize: 14.5, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
             {!started && <>
               Not ready to install anything?{" "}
               <button data-testid="home-example-coding" onClick={() => void explore("coding")} disabled={loading} style={link}>
@@ -97,9 +98,9 @@ function FirstVisit() {
               Govern both on one plane →
             </button>
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 24 }}>
-            free for 1 developer and 1 agent · mixing agents or a team: $25 / developer / month ·{" "}
-            <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: MONO, fontSize: 11 }}>pricing →</button>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 24 }}>
+            free for up to 3 developers and 1 agent · mixing agents or a bigger team: $25 / developer / month ·{" "}
+            <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: SANS, fontSize: 12.5 }}>pricing →</button>
           </div>
         </>
       ) : (
@@ -116,13 +117,13 @@ function FirstVisit() {
             style={{ ...bigCta(C.steel, true), marginBottom: 12 }}>
             <span>
               <span style={{ display: "block", fontWeight: 700 }}>Govern my production agent</span>
-              <span style={{ display: "block", fontSize: 12, opacity: 0.85, marginTop: 2 }}>
+              <span style={{ display: "block", fontSize: 13.5, opacity: 0.85, marginTop: 2 }}>
                 wrap it in code · or put a proxy in front of its tools, no code change
               </span>
             </span>
             <ArrowRight size={18} />
           </button>
-          <div style={{ fontSize: 13, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
+          <div style={{ fontSize: 14.5, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
             {!started && <>
               Not ready to install anything?{" "}
               <button data-testid="home-example-fleet" onClick={() => void explore("production")} disabled={loading} style={link}>
@@ -139,18 +140,18 @@ function FirstVisit() {
               Govern both on one plane →
             </button>
           </div>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 24 }}>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 24 }}>
             1 production agent free · Team Workspace from $299 / month ·{" "}
-            <button onClick={() => navigate("pricing?for=production")} style={{ ...link, fontFamily: MONO, fontSize: 11 }}>pricing →</button>
+            <button onClick={() => navigate("pricing?for=production")} style={{ ...link, fontFamily: SANS, fontSize: 12.5 }}>pricing →</button>
           </div>
         </>
       )}
-      {err && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginBottom: 8 }}>{err}</div>}
 
       {/* a recorded demo is for someone deciding; once their own agents report,
           the plane is theirs and it is out of the way */}
       {!started && <>
-      <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 10 }}>
         watch it happen — 25 seconds:
       </div>
       {side === "coding"
@@ -158,7 +159,7 @@ function FirstVisit() {
         : <DemoStage key="production" autoplay cta={false} onTry={() => navigate("connect?for=production")} />}
       </>}
       {side === "coding" && (
-        <div data-testid="home-coding-more" style={{ fontSize: 13, color: C.mut, lineHeight: 1.7, marginTop: 14 }}>
+        <div data-testid="home-coding-more" style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.7, marginTop: 14 }}>
           Also: every tool call checked before it runs · trees of agents — a planner, parallel readers,
           an implementer — with findings checked against the files they opened · every session on the
           plane: pause, stop, cap.
@@ -167,9 +168,9 @@ function FirstVisit() {
 
       <LookAround side={side} />
 
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginTop: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 10 }}>
         open source ·{" "}
-        <button onClick={() => startTour(side)} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: MONO, fontSize: 11 }}>
+        <button onClick={() => startTour(side)} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 12.5 }}>
           Take the tour
         </button>{" "}
         — {started ? "a minute through the screens" : "a minute through it on example data"}
@@ -193,7 +194,7 @@ function LookAround({ side }: { side: Side }) {
   const { mode } = useApp((s) => s.connection);
   if (lookedAround || isConnected(mode)) return null;
   return (
-    <div data-testid="home-look-around" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginTop: 22,
+    <div data-testid="home-look-around" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 22,
       lineHeight: 1.8 }}>
       or look around first:{" "}
       {SECTIONS[side].map(([key, label], i) => (
@@ -201,7 +202,7 @@ function LookAround({ side }: { side: Side }) {
           {i > 0 && <span style={{ color: C.dim }}> · </span>}
           <button onClick={() => { setJourney(side); navigate(key); }} data-testid={`look-${key}`}
             style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer",
-                     fontFamily: MONO, fontSize: 11.5 }}>
+                     fontFamily: SANS, fontSize: 13 }}>
             {label}
           </button>
         </span>
@@ -223,9 +224,28 @@ function bigCta(color: string, filled: boolean): React.CSSProperties {
 
 /** One Home for everyone: the two ways in. Once something is connected — an
  * example, a proxy, an agent — a line on top leads back to it; the old Home
- * for the connected (a "pick a depth" ladder in internal words) is gone. */
+ * for the connected (a "pick a depth" ladder in internal words) is gone.
+ * Signed in, with the workspace's own agents connected, there is nothing left
+ * to pitch: the page hands over to the app's home tab. */
 export default function Home() {
-  return <FirstVisit />;
+  const done = useAgentsConnected();
+  useEffect(() => {
+    if (done) window.location.replace(`#/${HOME_TAB}`);
+  }, [done]);
+  return done ? null : <FirstVisit />;
+}
+
+/** The tab the app opens on (the installed app's start_url, the bottom bar's
+ * first): where the logo leads someone signed in. */
+export const HOME_TAB = "inbox";
+
+/** Signed in, and the workspace's own agents (or proxy) are connected — not
+ * just the example. */
+function useAgentsConnected(): boolean {
+  const signedIn = useApp((s) => s.identityEmail !== "");
+  const { mode } = useApp((s) => s.connection);
+  const started = useWorkStarted();
+  return signedIn && (mode === "adapter" || mode === "proxy" || started);
 }
 
 function BackToIt() {
@@ -237,10 +257,10 @@ function BackToIt() {
       ? ["Your proxy is connected.", "what it caught →", "evidence"]
       : ["Your agents are connected.", "open Agents →", "govern"];
   return (
-    <div data-testid="home-back" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, marginBottom: 18 }}>
+    <div data-testid="home-back" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 18 }}>
       {what}{" "}
       <button onClick={() => navigate(route)} style={{ background: "none", border: "none", padding: 0,
-        color: C.steel, cursor: "pointer", fontFamily: MONO, fontSize: 11.5 }}>
+        color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 13 }}>
         {label}
       </button>
     </div>

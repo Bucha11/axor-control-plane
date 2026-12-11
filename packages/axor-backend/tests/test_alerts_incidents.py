@@ -181,3 +181,23 @@ async def test_a_test_alert_goes_through_the_same_delivery(tmp_path: pathlib.Pat
     await n.drain()
     [(url, body)] = posted
     assert url == "https://hooks.example/x" and "this channel works" in body["text"]
+
+
+async def test_observe_mode_does_not_buzz_the_phone() -> None:
+    """A would-refuse call is a record the operator chose to keep: a webhook
+    that asked for it gets it, the workspace's phones are not pushed for it."""
+    from axor_backend.notifications import Notifier
+    from axor_backend.tenancy import PUBLIC_ORG, set_current_org
+
+    set_current_org(PUBLIC_ORG)
+    pushed: list[str] = []
+
+    class Push:
+        async def to_workspace(self, msg: object, debounce: str = "") -> None:
+            pushed.append(debounce.split(":")[0])
+
+    n = Notifier()
+    n.push = Push()
+    await n.emit("would_refuse", "coder-1", {"tool": "Bash"})
+    await n.emit("dangerous_let_through", "coder-1", {"tool": "Bash"})
+    assert pushed == ["dangerous_let_through"]

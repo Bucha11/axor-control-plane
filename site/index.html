@@ -69,6 +69,7 @@
   .cmd { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:14px 16px;
          font-family:var(--mono); font-size:13px; color:var(--text); overflow-x:auto; white-space:pre; margin-bottom:10px; }
   .cmd .c { color:var(--dim); }
+  .steps .cmd { white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:visible; }   /* a narrow column wraps, no scrollbar */
   .steps { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; margin-bottom:44px; }
   .steps .n { font-family:var(--mono); font-size:11.5px; color:var(--steel); letter-spacing:.1em; margin-bottom:8px; }
   .steps p { color:var(--mut); font-size:13.5px; margin-top:6px; }
@@ -153,6 +154,7 @@
     .doors, .grid, .grid.two, .pillars, .runs, .prices, .steps { grid-template-columns:minmax(0,1fr); }
     .lede { font-size:16px; }
     .btn { width:100%; justify-content:center; }
+    .cmd { white-space:pre-wrap; overflow-wrap:anywhere; overflow-x:visible; }
   }
 </style>
 </head>
@@ -168,7 +170,7 @@
       <a href="#pricing">pricing</a>
       <a href="#faq" class="hide-m">faq</a>
       <a href="https://github.com/Bucha11/axor-control-plane" class="hide-m">github</a>
-      <a href="https://plane.useaxor.net" class="cta-sm">sign up</a>
+      <a href="https://plane.useaxor.net/#/signin?mode=signup" class="cta-sm">sign up</a>
     </nav>
   </div>
 </header>
@@ -186,7 +188,7 @@
       <a class="btn" href="https://plane.useaxor.net">Start free on the hosted plane →</a>
       <a class="btn ghost" href="#run">Run it on your own server</a>
     </div>
-    <div class="fine">open source (Apache-2.0) · hosted or self-hosted · free for 1 developer and 1 production agent, forever</div>
+    <div class="fine">open source (Apache-2.0) · hosted or self-hosted · free for up to 3 developers and 1 production agent, forever</div>
     <figure class="shot"><img src="shots/agents.png" alt="Axor Agents screen: a tree of coding agents and two sessions, one refused at the shell" width="1440" height="900" fetchpriority="high"><figcaption>Agents: every session live — a tree of coding agents, a refusal, a claim that didn't match. Example data.</figcaption></figure>
 
     <div class="doors">
@@ -222,14 +224,15 @@
     <figure class="shot" style="margin:0 0 44px"><img src="shots/refused.png" alt="Codex session in Axor: the npx command refused because it came from text from outside" width="1440" height="560" loading="lazy"><figcaption>The Codex session from the story above: the command is refused at the shell.</figcaption></figure>
     <div class="steps">
       <div>
-        <div class="n">1 · INSTALL, ONCE</div>
-        <div class="cmd">uv tool install 'axor-wrap[plane]'</div>
-        <p>or <code>pipx install 'axor-wrap[plane]'</code></p>
+        <div class="n">1 · CREATE A KEY</div>
+        <div class="cmd">Connect → coding agents → create the key</div>
+        <p>the key is one click in your workspace — it gives you the line, the key in it</p>
       </div>
       <div>
-        <div class="n">2 · CONNECT THIS MACHINE</div>
-        <div class="cmd">axor-wrap connect https://plane.useaxor.net --key …</div>
-        <p>the key is one click in your workspace</p>
+        <div class="n">2 · CONNECT THIS MACHINE, ONCE</div>
+        <div class="cmd">curl -LsSf https://useaxor.net/install.sh | sh -s -- https://plane.useaxor.net ak_…</div>
+        <p>in Terminal on a Mac, a terminal on Linux — on Windows, in PowerShell:</p>
+        <div class="cmd">&amp; ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) https://plane.useaxor.net ak_…</div>
       </div>
       <div>
         <div class="n">3 · WORK AS USUAL</div>
@@ -269,8 +272,8 @@ claude   <span class="c">·</span>   codex</div>
       <div class="card"><h3>Audit trail<span class="pill">Coding</span></h3><p>Who did what to which agent, and when. Business keeps all of it and exports CSV or JSON for your archive.</p></div>
       <div class="card"><h3>Single sign-on<span class="pill">Business</span></h3><p>OpenID Connect or SAML (Okta, Entra ID, Google Workspace, ADFS), SCIM provisioning, and per-person rights to stop, brake or grant.</p></div>
     </div>
-    <p class="note"><b>Free:</b> 1 developer and 1 agent family, with hooks, trees, pause / stop / cap, any number of
-      repositories and sessions. <b>What gets blocked never depends on the plan.</b></p>
+    <p class="note"><b>Free:</b> up to 3 developers and 1 agent family, with hooks, trees, pause / stop / cap, any number of
+      repositories and sessions, and 1 team runner. <b>What gets blocked never depends on the plan.</b></p>
   </div>
 </section>
 
@@ -352,7 +355,7 @@ claude   <span class="c">·</span>   codex</div>
     <div class="cmd"><span class="c"># self-hosted, on your own domain (an A record and ports 80/443)</span>
 git clone https://github.com/Bucha11/axor-control-plane /opt/axor
 cd /opt/axor/deploy/self-hosted
-./bootstrap.sh axor.yourcompany.com you@yourcompany.com   <span class="c"># add --with-lab for Axor Lab</span></div>
+./bootstrap.sh axor.yourcompany.com you@yourcompany.com</div>
     <div class="cmd"><span class="c"># local</span>
 git clone https://github.com/Bucha11/axor-control-plane &amp;&amp; cd axor-control-plane
 cp .env.example .env &amp;&amp; docker compose up --build      <span class="c"># → http://localhost:8080</span></div>
@@ -369,12 +372,12 @@ cp .env.example .env &amp;&amp; docker compose up --build      <span class="c">#
     <div class="prices">
       <div class="price">
         <div class="name">Community</div><div class="amt">$0</div><div class="for">open source · forever</div>
-        <ul><li>1 developer, 1 agent family (Claude Code or Codex)</li><li>1 production agent operated — more connect and stay protected</li><li>policy, incidents, replay, regression, exports</li><li>hosted: runs kept 7 days</li></ul>
+        <ul><li>up to 3 developers, 1 agent family (Claude Code or Codex)</li><li>1 team runner — on call: the workspace's admins</li><li>1 production agent operated — more connect and stay protected</li><li>policy, incidents, replay, regression, exports</li><li>hosted: runs kept 7 days</li></ul>
         <a class="go" href="https://plane.useaxor.net">start free →</a>
       </div>
       <div class="price hl">
         <div class="name">Coding</div><div class="amt">$25 <small>/ developer / mo</small></div><div class="for">teams on Claude Code and Codex</div>
-        <ul><li>both agents together, in one tree</li><li>one workspace, one policy, team memory</li><li>pair with outside guests, reputation</li><li>a production agent included, then $75 each</li><li>30-day audit trail · runs kept 30 days</li></ul>
+        <ul><li>both agents together, in one tree</li><li>one workspace, one policy, team memory</li><li>team runners included, any number — pick who is on call</li><li>pair with outside guests, reputation</li><li>a production agent included, then $75 each</li><li>30-day audit trail · runs kept 30 days</li></ul>
         <a class="go" href="https://plane.useaxor.net/#/pricing?for=coding">get Coding →</a>
       </div>
       <div class="price">
@@ -426,7 +429,7 @@ cp .env.example .env &amp;&amp; docker compose up --build      <span class="c">#
 <section class="final">
   <div class="wrap">
     <h2>Put a policy and a brake on your agents today.</h2>
-    <p class="lede">Free for one developer and one production agent. Two minutes from sign-up to your first governed session.</p>
+    <p class="lede">Free for up to 3 developers and one production agent. Two minutes from sign-up to your first governed session.</p>
     <div class="btns">
       <a class="btn" href="https://plane.useaxor.net">Start free →</a>
       <a class="btn ghost" href="mailto:sales@useaxor.net?subject=Axor">Talk to us</a>

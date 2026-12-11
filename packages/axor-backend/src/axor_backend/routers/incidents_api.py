@@ -22,11 +22,23 @@ def _when(ts: object) -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
+async def _off_call(request: Request, store: object) -> set[str]:
+    """A team runner's job's sessions this caller is not on call for: their
+    incidents (the job's commands and task) are its on-call's alone
+    (routers/runners_api), as its asks are."""
+    from axor_backend.routers.runners_api import not_on_call
+
+    return await not_on_call(store, getattr(request.state, "principal", None),
+                             request.app.state)
+
+
 @router.get("")
-async def list_incidents(store: StoreDep, kind: str = "", status: str = "", agent: str = "",
-                         since: str = "", examples: str = "") -> dict:
+async def list_incidents(request: Request, store: StoreDep, kind: str = "", status: str = "",
+                         agent: str = "", since: str = "", examples: str = "") -> dict:
     # the product's examples stop counting once the workspace's own agents report
     items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
+    if off_call := await _off_call(request, store):
+        items = [i for i in items if str(i.get("node_id") or "") not in off_call]
     # the examples' and the demo node's incidents are the product showing
     # itself: a guest's session carried them into an account that connected
     # nothing. Listed only when this person asked for an example (?examples=1)
@@ -40,15 +52,19 @@ async def list_incidents(store: StoreDep, kind: str = "", status: str = "", agen
     lo = _when(since) if since else None
     if lo is not None:
         items = [i for i in items if (w := _when(i["ts"])) is None or w >= lo]
-    if kind:
-        wanted = set(kind.split(","))
-        items = [i for i in items if i["kind"] in wanted]
     if status:
         wanted = set(status.split(","))
         items = [i for i in items if i["status"] in wanted]
     if agent:
         items = [i for i in items if agent.lower() in i["node_id"].lower()]
-    return {"items": items[:500], "new": new,
+    # each kind's count under this status and session, as the list would show
+    # it: the chips counted the workspace's new items whatever the session
+    # picked, and read "dangerous 1" over an empty list
+    counts = {k: sum(1 for i in items if i["kind"] == k) for k in incidents.KINDS}
+    if kind:
+        wanted = set(kind.split(","))
+        items = [i for i in items if i["kind"] in wanted]
+    return {"items": items[:500], "new": new, "counts": counts,
             "needs_a_look": sum(new[k] for k in incidents.NEEDS_A_LOOK)}
 
 
@@ -59,7 +75,13 @@ async def set_status(body: dict, request: Request, store: StoreDep) -> dict:
         raise HTTPException(400, "id names an item of the feed")
     if status not in incidents.STATUSES:
         raise HTTPException(400, f"status is one of {', '.join(incidents.STATUSES)}")
-    await store.set_incident_status(item, status, now())
+    # the status covers the calls the item holds now; a later one reopens it
+    held = next((i for i in await incidents.incidents(store, SEARCH_SCAN) if i["id"] == item), None)
+    if held is not None and str(held.get("node_id") or "") in await _off_call(request, store):
+        raise HTTPException(403, {"code": "not_on_call",
+                                  "detail": "this is a team runner's job — its on-call "
+                                            "looks at it"})
+    await store.set_incident_status(item, status, str((held or {}).get("ts") or now()))
     from axor_backend import audit
 
     await audit.record(store, request, f"incident_{status}", item)

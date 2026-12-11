@@ -4,7 +4,7 @@
 // keyboard focus too), and it never intercepts the pointer so the wrapped
 // control stays clickable.
 import { ReactNode, useId, useState } from "react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export default function Tooltip({
   content,
@@ -49,10 +49,10 @@ export default function Tooltip({
             maxWidth: width,
             background: C.panel2,
             border: `1px solid ${C.line}`,
-            borderRadius: 6,
+            borderRadius: 10,
             color: C.text,
-            fontFamily: MONO,
-            fontSize: 11,
+            fontFamily: SANS,
+            fontSize: 12.5,
             lineHeight: 1.5,
             padding: "7px 9px",
             textAlign: "left",

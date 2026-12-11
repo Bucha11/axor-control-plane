@@ -16,7 +16,7 @@ import { X } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 export type TourSide = "coding" | "production";
 
@@ -37,7 +37,7 @@ const LEARN = "Lost later? “learn” at the top puts a short note on every scr
 export const TOURS: Record<TourSide, TourStep[]> = {
   coding: [
     {
-      route: "govern", target: sel("coding-example-story"), example: true, title: "Your coding agents, on one plane",
+      route: "sessions/team", target: sel("coding-example-story"), example: true, title: "Your coding agents, on one plane",
       body: "Example data: Claude Code and Codex in one repository. Claude Code read a docs page — what it brought back stays marked “from the web”. Codex then tried to run the command that page suggested and was refused at the shell, though Codex never saw the page. Every session shows up here live: pause it, stop it, cap it.",
     },
     {
@@ -70,7 +70,7 @@ export const TOURS: Record<TourSide, TourStep[]> = {
     },
     {
       route: "home?for=coding", target: sel("home-connect-coding"), title: "Now yours",
-      body: `One install, no code change: every session shows up here. Free for 1 developer and one kind of agent — Claude Code or Codex; a team, team memory and shared skills are on Coding. ${LEARN}`,
+      body: `One install, no code change: every session shows up here. Free for up to 3 developers and one kind of agent — Claude Code or Codex; a bigger team, both agents together and more runners are on Coding. ${LEARN}`,
       cta: { label: "Connect your coding agents →", route: "connect?for=coding" },
     },
   ],
@@ -282,7 +282,7 @@ export default function Tour() {
             position: "fixed",
             top: rect.top - 6, left: rect.left - 6,
             width: rect.width + 12, height: rect.height + 12,
-            borderRadius: 8,
+            borderRadius: 12,
             border: `1.5px solid ${C.steel}`,
             boxShadow: "0 0 0 9999px rgba(10,13,16,0.62)",
             transition: "top .25s, left .25s, width .25s, height .25s",
@@ -302,7 +302,7 @@ export default function Tour() {
         }}
       >
         <div className="flex items-start justify-between gap-2 mb-2">
-          <div style={{ fontFamily: MONO, fontSize: 12.5, fontWeight: 700, color: C.steel }}>
+          <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.steel }}>
             {step.title}
           </div>
           <button
@@ -313,26 +313,26 @@ export default function Tour() {
             <X size={14} />
           </button>
         </div>
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.65, marginBottom: 12 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.65, marginBottom: 12 }}>
           {step.body}
         </div>
         {step.cta && (
           <button
             onClick={() => { const r = step.cta!.route; end(); navigate(r); }}
-            style={{ width: "100%", marginBottom: 10, background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 11.5, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}
+            style={{ width: "100%", marginBottom: 10, background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}
           >
             {step.cta.label}
           </button>
         )}
         <div className="flex items-center justify-between">
-          <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {stepIdx + 1} / {TOUR.length}
           </span>
           <div className="flex gap-2">
             {stepIdx > 0 && (
               <button
                 onClick={() => setTourStep(stepIdx - 1)}
-                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }}
+                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }}
               >
                 back
               </button>
@@ -340,8 +340,8 @@ export default function Tour() {
             <button
               onClick={() => (last ? end() : setTourStep(stepIdx + 1))}
               style={step.cta
-                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: MONO, fontSize: 11, padding: "5px 12px", cursor: "pointer" }
-                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 11, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
+                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }
+                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 12.5, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
             >
               {last ? "done" : "next →"}
             </button>

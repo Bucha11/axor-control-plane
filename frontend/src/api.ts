@@ -11,7 +11,7 @@ import {
 } from "@axor/client";
 import type { ApiEnv, ErrorWords, KernelEvent, PairControl, PairNote, PairStep, Signer, Transport } from "@axor/client";
 import * as opKey from "./opKey";
-import { IDENTITY_BASE, refresh } from "./identity";
+import { IDENTITY_BASE, refresh, switchOrg } from "./identity";
 import { useApp } from "./store";
 import { track } from "./funnel";
 import { scopeWords } from "./refusal";
@@ -268,17 +268,37 @@ function claimedFingerprints(): string[] {
   }
 }
 
-/** Note guest sessions whose work moved into the account just signed in. */
-export async function noteGuestsClaimed(tokens: string[]): Promise<void> {
-  const fps = (await Promise.all(tokens.map(fingerprint))).filter(Boolean);
+function writeClaimed(fps: string[]): void {
   try {
-    window.localStorage.setItem(CLAIMED_KEY, JSON.stringify([...new Set([...fps, ...claimedFingerprints()])].slice(0, 20)));
+    window.localStorage.setItem(CLAIMED_KEY, JSON.stringify(fps.slice(0, 20)));
   } catch { /* storage unavailable: the tab says its guest session ended instead */ }
+}
+
+// The plane refuses a guest token the moment it claims it; the tab that signed
+// in hears so a round trip later, and another tab sees its note in local
+// storage later still. A duplicate tab refused in between found no note, took
+// the refusal for an expired guest and started a new one (QA-467). So a claim
+// is made holding this lock, noted before it is asked for, and a refused
+// guest waits for the lock before it reads the notes.
+const CLAIM_LOCK = "axor-guest-claim";
+
+/** Claim guest sessions into the account just signed in, each noted as
+ *  claimed first; a claim the plane refused takes its note back. */
+export function claimGuests(tokens: string[]): Promise<({ claimed: boolean; moved: Record<string, number> } | null)[]> {
+  return oneTabAtATime(async () => {
+    const before = claimedFingerprints();
+    const fps = await Promise.all(tokens.map(fingerprint));
+    writeClaimed([...new Set([...fps.filter(Boolean), ...before])]);
+    const results = await Promise.all(tokens.map((t) => api.claimGuest(t).catch(() => null)));
+    const refused = fps.filter((fp, i) => results[i] && !results[i].claimed && !before.includes(fp));
+    if (refused.length) writeClaimed(claimedFingerprints().filter((fp) => !refused.includes(fp)));
+    return results;
+  }, CLAIM_LOCK);
 }
 
 async function guestWasClaimed(token: string): Promise<boolean> {
   const fp = await fingerprint(token);
-  return Boolean(fp) && claimedFingerprints().includes(fp);
+  return Boolean(fp) && oneTabAtATime(async () => claimedFingerprints().includes(fp), CLAIM_LOCK);
 }
 
 /** A guest reached a feature that needs an account: tell the app, which asks
@@ -369,9 +389,28 @@ rotations?.addEventListener("message", (e: MessageEvent<Rotation | Ask>) => {
   });
 });
 
-function oneTabAtATime<T>(run: () => Promise<T>): Promise<T> {
+function oneTabAtATime<T>(run: () => Promise<T>, name = "axor-refresh"): Promise<T> {
   const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
-  return locks ? (locks.request("axor-refresh", run) as Promise<T>) : run();
+  return locks ? (locks.request(name, run) as Promise<T>) : run();
+}
+
+/** Move this sign-in to another workspace the person is in. The refresh
+ *  token it was is spent, so a duplicated tab still holding it is told what it
+ *  became (the same channel as a rotation) and follows, instead of finding its
+ *  sign-in ended. */
+export function switchWorkspace(orgId: string): Promise<void> {
+  return oneTabAtATime(async () => {
+    const held = useApp.getState().refreshToken;
+    if (!held) throw new Error("sign in first");
+    const next = await switchOrg(held, orgId);
+    const fp = await fingerprint(held);
+    if (fp) {
+      const r = { from: fp, access: next.access_token, refresh: next.refresh_token, email: next.user.email };
+      remember(r);
+      rotations?.postMessage(r);
+    }
+    useApp.getState().setSession(next.access_token, next.refresh_token, next.user.email);
+  });
 }
 
 async function refreshSession(staleToken: string | null): Promise<boolean> {

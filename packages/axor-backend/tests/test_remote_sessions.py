@@ -20,7 +20,7 @@ pytest.importorskip("jwt")
 
 SESSION = {"id": "claude-code:s1", "agent": "claude-code", "session_id": "s1",
            "cwd": "/home/ada/api", "title": "api", "profile": "Работа",
-           "profile_color": "#f59e0b", "status": "waiting", "last_tool": "Bash",
+           "profile_color": "#f59e0b", "status": "asks", "last_tool": "Bash",
            "terminal": "wezterm", "controllable": True, "updated": "2026-11-29T10:00:00Z"}
 READ_ONLY = {**SESSION, "id": "claude-code:s2", "session_id": "s2", "controllable": False,
              "terminal": ""}
@@ -41,7 +41,48 @@ async def _laptop(client: httpx.AsyncClient, key: dict) -> None:  # noqa: F811
             {"id": "u1", "role": "user", "text": "fix the test"},
             {"id": "a1", "role": "assistant", "text": "Done.", "secret": "dropped"}]},
     ])
-    assert r.status_code == 200 and r.json() == {"accepted": 2}, r.text
+    assert r.status_code == 200 and r.json()["accepted"] == 2, r.text
+
+
+async def test_a_read_only_session_says_why_in_true_words(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """An ended session is read-only because it ended — not because of where
+    it was started."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    ended = {**READ_ONLY, "id": "claude-code:s3", "session_id": "s3", "status": "ended"}
+    assert (await _up(client, key, [{"type": "sessions",
+                                     "sessions": [READ_ONLY, ended]}])).status_code == 200
+
+    async def why(session: str) -> str:
+        r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                              json={"type": "text", "session": session, "text": "hi"})
+        assert r.status_code == 409
+        return r.json()["detail"]
+
+    assert "has ended" in await why("claude-code:s3")
+    live = await why("claude-code:s2")
+    assert "cannot type into" in live and "before Axor was set up" not in live
+
+
+async def test_a_wsl_session_out_of_reach_says_to_restart_wsl(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """WSL interop broken and the Windows daemon silent: the laptop says so
+    (axor-wrap `unreachable`), and the phone is told what mends it."""
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    cut = {**READ_ONLY, "unreachable": "wsl_interop"}
+    odd = {**READ_ONLY, "id": "claude-code:s4", "session_id": "s4", "unreachable": "<b>x</b>"}
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [SESSION, cut, odd]}])
+            ).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    got = {s["id"]: s["unreachable"] for s in host["sessions"]}
+    assert got == {"claude-code:s1": "", "claude-code:s2": "wsl_interop", "claude-code:s4": ""}
+    r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
+                          json={"type": "text", "session": "claude-code:s2", "text": "hi"})
+    assert r.status_code == 409
+    assert r.json()["detail"] == ("WSL can't reach Windows — run wsl --shutdown on the "
+                                  "laptop, then Resume")
 
 
 async def test_the_phone_sees_what_the_laptop_reports_and_types_into_it(
@@ -147,6 +188,12 @@ async def test_commands_are_checked_before_they_reach_a_laptop(
                        "terminal": "ghostty; rm -rf ~"}) == 400
     assert await send({"type": "spawn", "agent": "codex", "cwd": "/w",
                        "terminal": "terminal_app"}) == 202
+    # a new folder goes by its name, as a tree run's does
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "my app"}) == 202
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "../up"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "nul"}) == 400
+    assert await send({"type": "spawn", "agent": "codex", "new_folder": "x",
+                       "cwd": "/w"}) == 400
 
 
 async def test_frames_are_checked_before_they_reach_a_phone(
@@ -163,6 +210,33 @@ async def test_frames_are_checked_before_they_reach_a_phone(
     (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
     (s,) = host["sessions"]
     assert (s["status"], s["profile_color"], s["agent"]) == ("unknown", None, "claude-code")
+
+
+async def test_a_turn_that_ended_and_a_question_keep_their_statuses(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    statuses = ("working", "done", "asks", "permission", "ended")
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [
+        {**SESSION, "id": f"claude-code:{st}", "session_id": st, "status": st}
+        for st in statuses]}])).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    assert {s["session_id"]: s["status"] for s in host["sessions"]} == {st: st for st in statuses}
+
+
+async def test_a_sessions_topic_and_start_pass_through_bounded(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    assert (await _up(client, key, [{"type": "sessions", "sessions": [
+        {**SESSION, "topic": "WSS-5372 " + "x" * 500, "started": "2026-12-04T09:00:00Z",
+         "finished": "2026-12-04T09:30:00Z"}]}])
+            ).status_code == 200
+    (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+    (s,) = host["sessions"]
+    assert s["topic"].startswith("WSS-5372 ") and len(s["topic"]) <= 120
+    assert s["started"] == "2026-12-04T09:00:00Z"
+    assert s["finished"] == "2026-12-04T09:30:00Z"
 
 
 async def test_a_machine_that_only_heartbeats_shows_as_offline(
@@ -195,6 +269,18 @@ async def test_input_typed_long_ago_is_dropped_not_delivered_late() -> None:
     clock.now += COMMAND_TTL + 1
     stale = await hub.inbox(who, "m", 0, 0)       # all stale: nothing, cursor past them
     assert (stale["commands"], stale["next"]) == ([], seq)
+
+
+async def test_every_answer_to_the_laptop_names_this_planes_boot(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A restart forgets every laptop's sessions; a new boot id tells the laptop
+    to resend its whole picture."""
+    _, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    up = (await _up(client, key, [{"type": "sessions", "sessions": [], "terminals": []}])).json()
+    inbox = (await client.get("/v1/remote/hosts/m-laptop/inbox?wait=0", headers=key)).json()
+    assert up["boot"] and up["boot"] == inbox["boot"]
+    assert RemoteHub().boot != RemoteHub().boot
 
 
 async def test_a_laptop_ahead_of_a_restarted_plane_resyncs() -> None:
@@ -320,6 +406,43 @@ async def test_a_sealed_machine_takes_only_sealed_commands_from_its_devices(
     got = (await client.get("/v1/remote/hosts/m-laptop/inbox?wait=0", headers=key)).json()
     assert got["commands"][-1] == {"type": "sealed", "from": DEV, **SEALED,
                                    "seq": got["next"]}
+
+
+async def test_a_laptops_act_for_a_device_is_logged_by_name_and_outcome_only(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,  # noqa: F811
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    """A commit or a pull request a paired device asked for: the laptop says
+    which and whether it went through; the plane logs that and relays nothing."""
+    from axor_backend import audit
+
+    logged: list[tuple] = []
+
+    async def record(store: object, request: object, action: str, target: str = "",
+                     **detail: object) -> None:
+        logged.append((action, target, detail))
+
+    monkeypatch.setattr(audit, "record", record)
+    me, key = await _developer(client, priv, "ada")
+    await _laptop(client, key)
+    await _up(client, key, [{"type": "devices", "sealed": True,
+                             "devices": [{"id": DEV, "rights": "control"}]}])
+    start = (await client.get("/v1/remote/feed?after=0", headers=me)).json()["next"]
+    r = await _up(client, key, [{"type": "audit", "act": "commit", "ok": True, "device": DEV,
+                                 "message": "never kept"},
+                                {"type": "audit", "act": "pr", "ok": False, "device": DEV},
+                                *({"type": "audit", "act": a, "ok": True, "device": DEV}
+                                  for a in ("git_identity", "branch", "pull"))])
+    assert r.status_code == 200 and r.json()["accepted"] == 5, r.text
+    assert logged == [("remote_commit", "m-laptop", {"device": DEV, "ok": True}),
+                      ("remote_pr", "m-laptop", {"device": DEV, "ok": False}),
+                      *((f"remote_{a}", "m-laptop", {"device": DEV, "ok": True})
+                        for a in ("git_identity", "branch", "pull"))]
+    feed = (await client.get(f"/v1/remote/feed?after={start}", headers=me)).json()
+    assert feed["items"] == []                       # nothing of it reaches a phone
+    for bad in ({"type": "audit", "act": "push --force", "ok": True, "device": DEV},
+                {"type": "audit", "act": "commit", "ok": "yes", "device": DEV},
+                {"type": "audit", "act": "commit", "ok": True, "device": "me"}):
+        assert (await _up(client, key, [bad])).status_code == 400
 
 
 # ── what the relay holds: bounded in bytes, not only in count ────────────────
@@ -468,6 +591,52 @@ async def test_only_the_laptop_decides_a_pairing_not_a_person(
         == "pending"
 
 
+async def test_a_code_to_type_is_a_box_only_its_owner_finds(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """No camera: the laptop's page leaves {lookup, box}; the phone finds the
+    box by the lookup its typed code derives. Only the owner finds it; the
+    plane never sees the code."""
+    me, key = await _developer(client, priv, "ada")
+    bob, _ = await _developer(client, priv, "bob")
+    await _machine(client, key)
+    lookup, box = "0123456789abcdef" * 2, "Ym94" * 20
+    r = await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                          json={"lookup": lookup, "box": box})
+    assert r.status_code == 201 and r.json()["expires_in"] == 300, r.text
+    found = (await client.get(f"/v1/remote/pair-codes/{lookup}", headers=me)).json()
+    assert (found["machine_id"], found["box"]) == ("m-laptop", box)
+    # someone else, a wrong lookup, a malformed one: the same 404
+    assert (await client.get(f"/v1/remote/pair-codes/{lookup}", headers=bob)).status_code == 404
+    assert (await client.get(f"/v1/remote/pair-codes/{'f' * 32}", headers=me)).status_code == 404
+    assert (await client.get("/v1/remote/pair-codes/nothex", headers=me)).status_code == 404
+    # only a person leaves one, for a machine of theirs, in the shape asked
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=key,
+                              json={"lookup": lookup, "box": box})).status_code == 403
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=bob,
+                              json={"lookup": lookup, "box": box})).status_code == 404
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                              json={"lookup": "x", "box": box})).status_code == 400
+    assert (await client.post("/v1/remote/hosts/m-laptop/pair-code", headers=me,
+                              json={"lookup": lookup, "box": "=" * 10})).status_code == 400
+
+
+def test_a_code_lives_five_minutes_and_a_person_holds_a_few() -> None:
+    from axor_backend.remote import PairCodes
+
+    now = [1000.0]
+    codes = PairCodes(clock=lambda: now[0])
+    ada = ("org", "ada")
+    for i in range(7):
+        codes.put(ada, "m", f"{i:032x}", "box")
+    # the oldest went: a page that made a newer code shows only that
+    assert codes.get(ada, f"{0:032x}") is None and codes.get(ada, f"{6:032x}") is not None
+    assert codes.get(("org", "bob"), f"{6:032x}") is None
+    with pytest.raises(ValueError):      # bob cannot take ada's lookup
+        codes.put(("org", "bob"), "m", f"{6:032x}", "box")
+    now[0] += 301
+    assert codes.get(ada, f"{6:032x}") is None
+
+
 # ── whether a machine encrypts: its own word, kept ───────────────────────────
 async def test_sealing_is_kept_across_a_restart_and_never_undone_from_up(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
@@ -476,7 +645,7 @@ async def test_sealing_is_kept_across_a_restart_and_never_undone_from_up(
     text = {"type": "text", "session": "claude-code:s1", "text": "hi"}
     # not said yet: nothing typed goes to it in the clear
     r = await client.post("/v1/remote/hosts/m-laptop/send", headers=me, json=text)
-    assert r.status_code == 409 and "has not said" in r.text
+    assert r.status_code == 409 and "has not reported yet" in r.text
     assert (await _up(client, key, [{"type": "devices", "sealed": True, "devices": [
         {"id": DEV, "rights": "control"}]}])).status_code == 200
 

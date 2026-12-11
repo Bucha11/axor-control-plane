@@ -2,7 +2,7 @@ import { askPrompt } from "./Ask";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Tooltip from "./Tooltip";
 import { NO_CUT, cannotCut } from "../agentName";
 import { useHasScope } from "../team";
@@ -38,11 +38,11 @@ export default function CutResult({ runId, valueRef, excised, nodeId: nodeProp }
   if (!nodeId || !node || !node.reported || !canOperate) return null;
   // a cut it cannot apply would sit "sent" forever
   if (cannotCut(node)) {
-    return <div className="mt-2" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>{NO_CUT}</div>;
+    return <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>{NO_CUT}</div>;
   }
   const queued = pending?.target_refs?.includes(valueRef);
   return (
-    <div className="mt-3 flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 11 }}>
+    <div className="mt-3 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
       {excised ? (
         <span style={{ color: C.green }}>cut — this result no longer reaches the model</span>
       ) : queued || cut.isSuccess ? (
@@ -56,7 +56,7 @@ export default function CutResult({ runId, valueRef, excised, nodeId: nodeProp }
               if (reason && reason.trim()) cut.mutate(reason.trim());
             }}
             disabled={cut.isPending}
-            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 11, padding: "4px 10px" })}>
+            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 12.5, padding: "4px 10px" })}>
             remove this text from the agent's memory
           </button>
         </Tooltip>

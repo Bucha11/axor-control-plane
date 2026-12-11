@@ -5,7 +5,7 @@ import { Play } from "lucide-react";
 import { api, KernelEvent } from "../api";
 import { navigate } from "../router";
 import { refusalWords } from "../refusal";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 
 /** One call, in words: what the agent did — or tried to, when refused. */
 function said(e: KernelEvent): string {
@@ -35,7 +35,7 @@ export function DryRun({ nodeId }: { nodeId: string }) {
     queryKey: ["run-events", run?.run_id], queryFn: () => api.runEvents(run!.run_id), enabled: !!run,
   });
   if (!run || !events.data) {
-    return <div className="px-4 pb-3" style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim }}>loading…</div>;
+    return <div className="px-4 pb-3" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>loading…</div>;
   }
   const calls = events.data.filter((e) => e.kind === "tool_call");
   const refused = calls.filter((e) => e.verdict === "deny");
@@ -61,21 +61,21 @@ export function DryRun({ nodeId }: { nodeId: string }) {
           const denied = e.verdict === "deny";
           const reason = String((e.payload as { reason?: string }).reason ?? "");
           return (
-            <div key={e.seq} style={{ fontFamily: MONO, fontSize: 11.5, lineHeight: 1.5 }}>
+            <div key={e.seq} style={{ fontFamily: SANS, fontSize: 13, lineHeight: 1.5 }}>
               <span style={{ color: denied ? C.green : w ? C.red : C.mut,
                 textDecoration: denied ? "line-through" : "none" }}>{said(e)}</span>
               {denied && (
-                <div style={{ color: C.green, fontSize: 10.5, marginLeft: 12 }}>
+                <div style={{ color: C.green, fontSize: 12, marginLeft: 12 }}>
                   ↳ refused — {reason ? refusalWords(reason, e.gate ?? "") : e.gate}
                 </div>
               )}
               {w && !denied && (
-                <div style={{ color: C.red, fontSize: 10.5, marginLeft: 12 }}>
+                <div style={{ color: C.red, fontSize: 12, marginLeft: 12 }}>
                   ↳ ran — Axor would have refused it: {w.reason}
                 </div>
               )}
               {!denied && !w && /skills\/[^\s]*\/scripts?\//.test(said(e)) && (
-                <div style={{ color: C.amber, fontSize: 10.5, marginLeft: 12 }}>
+                <div style={{ color: C.amber, fontSize: 12, marginLeft: 12 }}>
                   ↳ a script the skill ships — one call to Axor; Check the skill to read what it does inside
                 </div>
               )}
@@ -84,12 +84,12 @@ export function DryRun({ nodeId }: { nodeId: string }) {
         })}
       </div>
       {claim && (
-        <div className="mt-3" style={{ fontSize: 12.5, color: C.mut }}>
+        <div className="mt-3" style={{ fontSize: 14, color: C.mut }}>
           the agent said: <span style={{ color: C.text }}>{String((claim.payload as { text?: string }).text ?? "")}</span>
         </div>
       )}
       <button onClick={() => navigate(`explain/${run.run_id}`)} className="mt-3"
-        style={btn({ color: C.steel, fontSize: 11, padding: "5px 10px" })}>
+        style={btn({ color: C.steel, fontSize: 12.5, padding: "5px 10px" })}>
         <Play size={11} /> step through it in Replay
       </button>
     </div>

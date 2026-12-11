@@ -54,6 +54,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/swarms/{swarm}/report"): "ingest",
     ("GET", "/v1/swarms"): "read",
     ("GET", "/v1/swarms/{swarm}"): "read",
+    ("GET", "/v1/trees/{tree_run}/runs/{node_id}/steps"): "read",
     ("GET", "/v1/share/{token}"): "OPEN",
     # Not OPEN, deliberately: /v1/healthz above stays mute, and the version
     # belongs to callers who are already inside.
@@ -92,6 +93,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # agents of a pair, to each other: the sidecar finds peers, sends, reads a thread
     ("GET", "/v1/coding/peers/{node_id}"): "read",
     ("POST", "/v1/coding/notes/{node_id}/send"): "ingest",
+    # a call a rule refused, asked of the session's developer by its sidecar
+    ("POST", "/v1/coding/notes/{node_id}/ask"): "ingest",
     ("GET", "/v1/coding/notes/{node_id}/with/{peer}"): "ingest",
     ("POST", "/v1/demo/seed-pair"): "operate",
     ("GET", "/v1/coding/skill-bundles/{name}"): "ingest",
@@ -125,17 +128,39 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/coding/brake"): "read",
     ("PUT", "/v1/coding/brake"): "operate",
     ("PUT", "/v1/coding/exceptions"): "operate",
+    ("GET", "/v1/coding/suggestions"): "read",
+    ("POST", "/v1/coding/suggestions/{sid}/accept"): "operate",
+    ("POST", "/v1/coding/suggestions/{sid}/dismiss"): "operate",
+    # a production agent's handoffs: its own key reads and writes them; what a
+    # person decides there the handler checks (permissions: production)
+    ("GET", "/v1/handoffs"): "read|ingest",
+    ("POST", "/v1/handoffs"): "ingest",
+    ("GET", "/v1/handoffs/settings/fields"): "read|ingest",
+    ("PUT", "/v1/handoffs/settings/fields"): "ingest",
+    ("GET", "/v1/handoffs/{handoff_id}"): "read|ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/take"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/decline"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/messages"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/messages/{note_id}"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/status"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/verify"): "ingest",
+    ("GET", "/v1/handoffs/{handoff_id}/evidence"): "read|ingest",
     ("GET", "/v1/permissions"): "read",
     ("PUT", "/v1/permissions"): "operate",
     ("GET", "/v1/coding/say/{node_id}"): "read",
     ("POST", "/v1/coding/say/{node_id}"): "operate",
+    # the developer's card for that ask, and their answer: allow once (signed),
+    # refuse, tell the agent, pause
+    ("GET", "/v1/coding/asks/{ask_id}"): "read",
+    ("POST", "/v1/coding/asks/{ask_id}/answer"): "operate",
     # the receiving developer: a held agent message on or away; manual or auto
     ("POST", "/v1/coding/say/{node_id}/held/{note_id}"): "operate",
     ("GET", "/v1/identities"): "read",
     ("GET", "/v1/audit/verify"): "operate",
     # what widens for sidecars with operator keys: the document, and its signature
     ("GET", "/v1/coding/policy/document"): "ingest",
-    ("GET", "/v1/coding/operator-keys"): "read",
+    # ...and the keys `axor-wrap connect` pins, read on the key it was given
+    ("GET", "/v1/coding/operator-keys"): "read|ingest",
     ("GET", "/v1/operators"): "read",
     ("POST", "/v1/operators"): "operate",
     ("PUT", "/v1/operators/{op_id}/endorsement"): "operate",
@@ -161,6 +186,47 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/machine-jobs"): "read",
     ("GET", "/v1/machine-jobs/{job_id}"): "read",
     ("POST", "/v1/machine-jobs/{job_id}/cancel"): "operate",
+    # ...and continuing a tree that waits for you after its plan
+    ("POST", "/v1/machine-jobs/{job_id}/continue"): "operate",
+    # ...and naming your machine's accounts, giving them folders (console config)
+    ("PUT", "/v1/machine-accounts/{machine_id}"): "operate",
+    # ...and its provider accounts (DeepSeek, Kimi, …): the key only ever sealed
+    # to the machine, which fetches them on its own key and says the models
+    ("POST", "/v1/machine-accounts/{machine_id}/providers"): "operate",
+    ("PUT", "/v1/machine-accounts/{machine_id}/providers/{account_id}"): "operate",
+    ("DELETE", "/v1/machine-accounts/{machine_id}/providers/{account_id}"): "operate",
+    ("GET", "/v1/machines/{machine_id}/provider-accounts"): "read|ingest",
+    ("POST", "/v1/machines/{machine_id}/provider-accounts/{account_id}/models"): "ingest",
+    # the model catalog and what coding sessions cost: reads; the team's
+    # providers turned off: the admin's (handler); what a session spent: its sidecar's
+    ("GET", "/v1/models/catalog"): "read",
+    ("GET", "/v1/models/costs"): "read",
+    ("GET", "/v1/coding/providers"): "read",
+    ("PUT", "/v1/coding/providers"): "operate",
+    ("POST", "/v1/plane/{node_id}/usage"): "ingest",
+    # the team's runners: added, listed and removed by an owner or admin (the
+    # handler checks the role)
+    ("POST", "/v1/runners"): "operate",
+    ("GET", "/v1/runners"): "operate",
+    ("DELETE", "/v1/runners/{key_id}"): "operate",
+    ("PUT", "/v1/runners/machines/{machine_id}/responders"): "operate",
+    # ...and a runner's GitHub token, sealed to it in the admin's browser
+    ("PUT", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
+    ("DELETE", "/v1/runners/machines/{machine_id}/secrets/{name}"): "operate",
+    # ...and an admin's word on a new key a runner reported (accept / reject)
+    ("POST", "/v1/runners/machines/{machine_id}/seal-key/{decision}"): "operate",
+    # a GitHub repository connected to a runner (routers/github_api): an admin's;
+    # GitHub's deliveries are open — each is verified by its HMAC signature
+    ("POST", "/v1/runners/machines/{machine_id}/github"): "operate",
+    ("POST", "/v1/runners/machines/{machine_id}/github/{hook_id}/rotate"): "operate",
+    ("DELETE", "/v1/runners/machines/{machine_id}/github/{hook_id}"): "operate",
+    ("POST", "/v1/hooks/github/{hook_id}"): "OPEN",
+    # tree recipes: listed and "auto"'s pick are reads; the workspace's own
+    # are saved and deleted by an operator
+    ("GET", "/v1/tree-recipes"): "read",
+    ("POST", "/v1/tree-recipes/pick"): "read",
+    ("POST", "/v1/tree-recipes"): "operate",
+    ("DELETE", "/v1/tree-recipes/{recipe_id}"): "operate",
     ("POST", "/v1/mcp/snapshots"): "ingest",
     ("GET", "/v1/mcp/servers"): "read",
     ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",
@@ -187,6 +253,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/remote/hosts/{machine_id}/send"): "operate",
     ("POST", "/v1/remote/hosts/{machine_id}/pair"): "operate",
     ("GET", "/v1/remote/pairings/{pairing_id}"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/pair-code"): "operate",
+    ("GET", "/v1/remote/pair-codes/{lookup}"): "read",
     ("GET", "/v1/remote/hosts/{machine_id}/pairings"): "read|ingest",
     ("POST", "/v1/remote/hosts/{machine_id}/pairings/{pairing_id}/decision"): "ingest",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",

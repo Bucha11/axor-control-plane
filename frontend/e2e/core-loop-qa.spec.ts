@@ -77,11 +77,9 @@ test("a lie caught by a chaos test is not offered as keepable (QA-193)", async (
   await expect(page.getByText("and it can become a test.")).toHaveCount(0);
   await goHash(page, "evidence");
   const row = page.locator('[data-kind="made_up"]').filter({ hasText: node });
-  await expect(row.getByTestId("incident-status")).toBeVisible();
-  const options = await row.getByTestId("incident-status").locator("option").allTextContents();
-  expect(options).toContain("not a problem");
-  expect(options).not.toContain("kept as a test");
-  expect(options).not.toContain("made a rule");
+  // one action, no words that only label it ("kept as a test" made no test)
+  await expect(row.getByTestId("incident-status")).toHaveText("Mark as handled");
+  await expect(row.locator("select")).toHaveCount(0);
 });
 
 test.describe("operator keys (QA-173)", () => {
@@ -120,8 +118,10 @@ test.describe("operator keys (QA-173)", () => {
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     const panel = page.getByTestId("operator-keys");
-    await expect(panel.getByTestId("op-key-vouch-revoked")).toContainText("whose key was revoked");
-    await expect(panel.getByText(/^vouched for by ada@acme.io#377c9673$/)).toHaveCount(0);
+    await panel.getByTestId("op-keys-open").click();
+    await expect(panel.getByTestId("op-key-vouch-revoked")).toContainText(
+      "ada@acme.io vouched for it, but their key was revoked, so that no longer counts");
+    await expect(panel.getByText(/every machine that trusts their key/)).toHaveCount(0);
   });
 });
 
@@ -186,5 +186,5 @@ test("Connect on a paid workspace follows its plan, not the free one (QA-157)", 
   await goHash(page, "connect?for=coding");
   const box = page.getByTestId("coding-free");
   await expect(box).toContainText("your workspace is on the Business plan");
-  await expect(box).not.toContainText("free for 1 developer");
+  await expect(box).not.toContainText("free for up to 3 developers");
 });

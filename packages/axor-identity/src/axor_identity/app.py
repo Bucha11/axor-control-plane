@@ -112,6 +112,11 @@ class RefreshBody(BaseModel):
     refresh_token: str
 
 
+class SwitchBody(BaseModel):
+    refresh_token: str
+    org_id: str
+
+
 class MemberBody(BaseModel):
     email: EmailStr
     role: str
@@ -463,6 +468,37 @@ def create_app(database_url: str | None = None, *,
         return await _issue_session(user, org["org_id"], role, org["tier"],
                                     session_ts=record["session_ts"],
                                     family=record["family"], stored_refresh=successor)
+
+    @app.post("/v1/switch")
+    async def switch_workspace(body: SwitchBody) -> dict:
+        """The same sign-in, moved to another workspace the person is in — no
+        password again. The presented refresh token's session ends (its access
+        tokens with it, through the feed) and a new one starts in the chosen
+        workspace, carrying the time the person actually signed in, so that
+        workspace's "sign in again every N hours" counts from then."""
+        record = await store.get_refresh(hash_refresh(body.refresh_token))
+        if record is None or record["revoked"] or record["expires_ts"] <= _now_iso():
+            raise HTTPException(401, "this sign-in has ended — sign in again")
+        user = await store.get_user(record["user_id"])
+        if user is None:
+            raise HTTPException(401, "refresh subject no longer valid")
+        memberships = await store.memberships_for_user(user["user_id"])
+        chosen = next((m for m in memberships if m["org_id"] == body.org_id), None)
+        if chosen is None:
+            raise HTTPException(403, "not a member of that organization")
+        if chosen["org_id"] == record["org_id"]:
+            raise HTTPException(409, f"already signed in to {chosen['name']}")
+        org = await store.get_org(chosen["org_id"])
+        hours = (org or {}).get("session_hours")
+        if hours and _now_iso() >= _hours_after(record["session_ts"], hours):
+            raise HTTPException(401, f"{chosen['name']} asks everyone to sign in again "
+                                     f"every {hours} hour{'s' if hours != 1 else ''}")
+        # spent at once, so two switches racing on one token start one session
+        if not await store.revoke_live_refresh(record["token_hash"]):
+            raise HTTPException(401, "this sign-in has ended — sign in again")
+        await store.end_session(record["family"], "switch")
+        return await _issue_session(user, chosen["org_id"], chosen["role"], chosen["tier"],
+                                    session_ts=record["session_ts"])
 
     @app.post("/v1/logout", status_code=204)
     async def logout(body: RefreshBody) -> None:
@@ -2021,6 +2057,12 @@ def _pick_org(memberships: list[dict], org_id: str | None) -> dict:
         raise HTTPException(403, "not a member of that organization")
     if len(memberships) == 1:
         return memberships[0]
-    raise HTTPException(
-        400, "multiple organizations — specify org_id "
-        f"(one of {[m['org_id'] for m in memberships]})")
+    # Asked only once the password checked out (see login), so the list never
+    # answers someone who does not hold the account. The app shows it as a
+    # choice and signs in again with the chosen ``org_id``; an API client does
+    # the same. Still a 400, as before this answer had a shape.
+    raise HTTPException(400, {
+        "code": "choose_workspace",
+        "detail": "you are in more than one workspace — choose which to sign in to",
+        "workspaces": [{"org_id": m["org_id"], "name": m["name"], "role": m["role"]}
+                       for m in memberships]})

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   budgetCapOf, budgetCapState, budgetCapTarget, currentBudgetCap, injectionState, isCodingNode, nextCommandVersion,
-  pauseState, replanState, resumeState, stopState,
+  nodeBudgetCap, nodePaused, nodeStopped, pauseState, replanState, resumeState, stopState,
 } from "../src/control.ts";
 import { buildConfig, configToForm, fromPolicy, runCapOf, toPolicy, toSink } from "../src/config.ts";
 import type { PeerDecl, Sink } from "../src/config.ts";
@@ -25,6 +25,8 @@ test("control: the version a command carries, and the desired states", () => {
   assert.deepEqual(injectionState("t", "r", 6), { pending_injection: { id: "inj_6", text: "t", reason: "r", operator: "op_ui" } });
   assert.equal(isCodingNode({ profile: { kind: "tree", agent: "", developer: "" } }), true);
   assert.equal(isCodingNode({ profile: null }), false);
+  assert.equal(isCodingNode({ profile: null, node_id: "codex-KOMPUTER-041c3686" }), true);
+  assert.equal(isCodingNode({ profile: null, node_id: "support-bot" }), false);
 });
 
 test("control: the call cap typed, and what it sets", () => {
@@ -39,6 +41,21 @@ test("control: the call cap typed, and what it sets", () => {
   assert.equal(currentBudgetCap({ version: 1, state: { budget_cap_calls: 9 } }), 9);
   assert.equal(currentBudgetCap({ version: 1, state: {} }), null);
   assert.equal(currentBudgetCap(null), null);
+});
+
+test("control: held from a paired device as well as by an operator's command", () => {
+  const profile = { kind: "coding" as const, agent: "codex", developer: "me@x.io" };
+  const held = (state: "paused" | "stopped" | "running", cap: number | null = null) =>
+    ({ desired: { version: 1, state: { budget_cap_calls: 50 } },
+       profile: { ...profile, held: { state, cap, by: "iPhone", device: "d-1", ts: "t" } } });
+  assert.equal(nodePaused(held("paused")), true);
+  assert.equal(nodePaused(held("running")), false);
+  assert.equal(nodePaused({ desired: { version: 2, state: { paused: true } }, profile }), true);
+  assert.equal(nodeStopped(held("stopped")), true);
+  assert.equal(nodeStopped(undefined), false);
+  assert.equal(nodeBudgetCap(held("running", 20)), 20);     // the lower of the two
+  assert.equal(nodeBudgetCap(held("running", 90)), 50);
+  assert.equal(nodeBudgetCap({ desired: null, profile }), null);
 });
 
 test("config: rows from the scanner and the policy, the document, and back", () => {

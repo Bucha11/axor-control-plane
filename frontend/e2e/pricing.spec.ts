@@ -22,9 +22,15 @@ test("both ways in: the calculator names the cheapest plan and what the next one
   await expect(calc.getByTestId("calc-lines")).toContainText("20 developers × $40");
   await expect(calc.getByTestId("calc-lines")).toContainText("10 production agents included");
   await expect(calc.getByTestId("calc-all")).toContainText("Coding: $1,175");
-  // one developer, one agent: free
+  // up to three developers, one agent: free
   await set(1, 1);
   await expect(calc.getByTestId("calc-best")).toContainText("Community — $0 / month");
+  await set(3, 1);
+  await expect(calc.getByTestId("calc-best")).toContainText("Community — $0 / month");
+  // a fourth developer is the Coding plan
+  await set(4, 1);
+  await expect(calc.getByTestId("calc-best")).toContainText("Coding — $100 / month");
+  await expect(calc.getByTestId("calc-all")).toContainText("Community: — the free plan is up to 3 developers");
   // production only
   await set(0, 12);
   await expect(calc.getByTestId("calc-best")).toContainText("Team Workspace — $449 / month");

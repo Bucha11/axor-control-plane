@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { create } from "zustand";
 import { Fingerprint, Loader2, Lock } from "lucide-react";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import { wipeDevice } from "../signOut";
 import {
   enroll, failureWords, loadCredential, saveCredential, unavailableReason, unlock, type LockCredential,
@@ -133,32 +133,32 @@ function LockScreen({ cred }: { cred: LockCredential }) {
       position: "fixed", inset: 0, zIndex: 2147483647, background: C.bg, color: C.text,
       display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18,
       padding: "calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))",
-      fontFamily: MONO, textAlign: "center",
+      fontFamily: SANS, textAlign: "center",
     }}>
       <Lock size={34} color={C.steel} />
       <div style={{ fontSize: 15, fontWeight: 700 }}>Axor is locked</div>
-      <div style={{ fontSize: 12, color: C.mut, maxWidth: 300, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 13.5, color: C.mut, maxWidth: 300, lineHeight: 1.6 }}>
         open it with Face ID or a fingerprint
       </div>
       <button ref={button} data-testid="app-unlock" onClick={() => void tryUnlock()} disabled={busy}
-        style={btn({ color: C.text, borderColor: C.steel, padding: "12px 22px", fontSize: 13 })}>
+        style={btn({ color: C.text, borderColor: C.steel, padding: "12px 22px", fontSize: 14.5 })}>
         {busy ? <Loader2 size={15} className="animate-spin" /> : <Fingerprint size={15} />} Unlock
       </button>
-      {problem && <div role="alert" style={{ fontSize: 11.5, color: C.amber }}>{problem}</div>}
-      <div style={{ position: "absolute", bottom: "calc(18px + env(safe-area-inset-bottom))", fontSize: 11, color: C.dim }}>
+      {problem && <div role="alert" style={{ fontSize: 13, color: C.amber }}>{problem}</div>}
+      <div style={{ position: "absolute", bottom: "calc(18px + env(safe-area-inset-bottom))", fontSize: 12.5, color: C.dim }}>
         {resetAsk ? (
           <span>
             this signs out in this browser, removes from it the operator key, the storage tokens,
             push notifications and the keys for laptop sessions (they will have to be paired again), and turns the lock off{" "}
             <button onClick={() => void reset()} style={{ background: "none", border: "none", color: C.red,
-              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>sign out</button>
+              fontFamily: SANS, fontSize: 12.5, cursor: "pointer", padding: 0 }}>sign out</button>
             {" · "}
             <button onClick={() => setResetAsk(false)} style={{ background: "none", border: "none", color: C.mut,
-              fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>cancel</button>
+              fontFamily: SANS, fontSize: 12.5, cursor: "pointer", padding: 0 }}>cancel</button>
           </span>
         ) : (
           <button onClick={() => setResetAsk(true)} style={{ background: "none", border: "none", color: C.dim,
-            fontFamily: MONO, fontSize: 11, cursor: "pointer", padding: 0 }}>can't unlock?</button>
+            fontFamily: SANS, fontSize: 12.5, cursor: "pointer", padding: 0 }}>can't unlock?</button>
         )}
       </div>
     </div>,
@@ -195,25 +195,25 @@ export function LockToggle() {
   };
 
   return (
-    <div data-testid="lock-setting" style={{ fontFamily: MONO, fontSize: 12 }}>
+    <div data-testid="lock-setting" style={{ fontFamily: SANS, fontSize: 13.5 }}>
       <label className="flex items-center gap-2" style={{ cursor: disabled ? "default" : "pointer", color: disabled && !on ? C.dim : C.text }}>
         <input type="checkbox" data-testid="lock-toggle" checked={on} disabled={disabled}
           onChange={() => void toggle()} style={{ width: 16, height: 16, flexShrink: 0 }} />
         Lock with Face ID / fingerprint
         {busy && <Loader2 size={12} className="animate-spin" />}
       </label>
-      <div style={{ fontSize: 10.5, color: C.dim, lineHeight: 1.6, marginTop: 4, paddingLeft: 24 }}>
+      <div style={{ fontSize: 12, color: C.dim, lineHeight: 1.6, marginTop: 4, paddingLeft: 24 }}>
         locks the app when it opens and after 5 minutes in the background. Guards against someone who picks up
         your unlocked phone from the desk; not against the server that serves this page.
         The key stays on this device.
       </div>
       {why && !on && (
-        <div data-testid="lock-unavailable" style={{ fontSize: 10.5, color: C.amber, marginTop: 4, paddingLeft: 24 }}>
+        <div data-testid="lock-unavailable" style={{ fontSize: 12, color: C.amber, marginTop: 4, paddingLeft: 24 }}>
           unavailable: {why}
         </div>
       )}
       {problem && (
-        <div role="alert" style={{ fontSize: 10.5, color: C.amber, marginTop: 4, paddingLeft: 24 }}>{problem}</div>
+        <div role="alert" style={{ fontSize: 12, color: C.amber, marginTop: 4, paddingLeft: 24 }}>{problem}</div>
       )}
     </div>
   );

@@ -1,0 +1,191 @@
+// A session that finished its task, on a phone (390px): the laptop's session
+// list says `done` and when it last `finished` (axor-wrap host). The Inbox lists
+// it under Finished — to look at, not waiting — until its chat is opened here;
+// the chat ends with a quiet "✓ Done" while its turn is over.
+//
+// The plane's /v1/remote/* routes are answered by page.route; the laptop's
+// frames are sealed here with the vectors' pair key (test-vectors/remote-e2e-v1.json),
+// as prompt-card.spec.ts does.
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const v = JSON.parse(readFileSync(resolve(here, "../../test-vectors/remote-e2e-v1.json"), "utf8"));
+const M = v.machine_id as string;
+const DEV = v.device_id as string;
+
+const subtle = globalThis.crypto.subtle;
+const pairKey = () => subtle.importKey("raw", Buffer.from(v.pair_key, "base64url"), "AES-GCM", false, ["encrypt", "decrypt"]);
+const aad = (dir: string, n: number) => new TextEncoder().encode(`axor-remote-v1|${dir}|${M}|${DEV}|${n}`);
+let counter = 1842870000000000;
+
+async function sealed(inner: unknown, n = ++counter) {
+  const nonce = globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = await subtle.encrypt({ name: "AES-GCM", iv: nonce, additionalData: aad("h2d", n), tagLength: 128 },
+    await pairKey(), new TextEncoder().encode(JSON.stringify(inner)));
+  return { type: "sealed", to: DEV, n, nonce: Buffer.from(nonce).toString("base64url"),
+    ct: Buffer.from(new Uint8Array(ct)).toString("base64url") };
+}
+
+async function opened(body: { from: string; n: number; nonce: string; ct: string }) {
+  const pt = await subtle.decrypt({ name: "AES-GCM", iv: Buffer.from(body.nonce, "base64url"),
+    additionalData: aad("d2h", body.n), tagLength: 128 }, await pairKey(), Buffer.from(body.ct, "base64url"));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+interface Plane { feed: unknown[]; sent: { type: string; [k: string]: unknown }[] }
+
+async function mockPlane(page: Page): Promise<Plane> {
+  const plane: Plane = { feed: [], sent: [] };
+  const host = { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(), terminals: ["wezterm"],
+    sealed: true, devices: [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }], sessions: [] };
+  let seq = 0;
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host] } }));
+  await page.route("**/v1/remote/hosts/*/send", (r) => {
+    plane.sent.push(JSON.parse(r.request().postData()!));
+    return r.fulfill({ json: { seq: ++seq } });
+  });
+  await page.route("**/v1/remote/feed*", async (r) => {
+    if (!plane.feed.length) await new Promise((ok) => setTimeout(ok, 300));
+    const items = plane.feed.splice(0).map((frame) => ({ seq: ++seq, machine_id: M, frame }));
+    return r.fulfill({ json: { items, next: seq } }).catch(() => undefined);
+  });
+  return plane;
+}
+
+async function storeKeys(page: Page) {
+  await page.goto("/offline.html");
+  await page.evaluate(async ({ machineId, deviceId, hostPub, raw }) => {
+    const bytes = Uint8Array.from(atob(raw.replace(/-/g, "+").replace(/_/g, "/") + "="), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+    await new Promise<void>((done, fail) => {
+      const req = indexedDB.open("axor-remote", 1);
+      req.onupgradeneeded = () => req.result.createObjectStore("keys");
+      req.onerror = () => fail(req.error);
+      req.onsuccess = () => {
+        const t = req.result.transaction("keys", "readwrite");
+        t.objectStore("keys").put({ id: deviceId }, "device");
+        t.objectStore("keys").put({ machineId, deviceId, hostPub, key, created: Date.now() - 3_600_000, confirmed: true },
+          `machine:${machineId}`);
+        t.oncomplete = () => { req.result.close(); done(); };
+        t.onerror = () => fail(t.error);
+      };
+    });
+  }, { machineId: M, deviceId: DEV, hostPub: v.host_pub, raw: v.pair_key });
+}
+
+async function sentOf(plane: Plane, type: string, from = 0) {
+  const out = [];
+  for (const b of plane.sent.slice(from)) {
+    const c = await opened(b as never);
+    if (c.type === type) out.push(c);
+  }
+  return out;
+}
+
+async function waitFor(plane: Plane, type: string, from = 0) {
+  await expect.poll(async () => (await sentOf(plane, type, from)).length).toBeGreaterThan(0);
+  return (await sentOf(plane, type, from))[0];
+}
+
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+const session = (id: string, title: string, status: string, finished = "") => ({
+  id, agent: "claude-code", session_id: id, cwd: `/home/me/${title}`, title, status, profile: "personal",
+  profile_color: "#7FA8CC", controllable: true, last_tool: "", terminal: "wezterm", topic: "",
+  started: ago(30), updated: finished || ago(1), finished });
+
+test.describe("a session that finished its task", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the Inbox lists it under Finished, not as waiting, until its chat is opened", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    const done = session("s1", "api", "done", ago(2));
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [
+      done,
+      session("s2", "web", "working"),
+      session("s3", "docs", "done"),               // started, never finished a task
+    ] }));
+
+    const finished = page.getByTestId("inbox-finished");
+    await expect(finished.locator('[data-testid^="inbox-finished-s"]:not([data-testid*="seen"])')).toHaveCount(1);
+    await expect(page.getByTestId("inbox-finished-s1")).toContainText("api");
+    await expect(page.getByTestId("inbox-finished-s1")).toContainText("2 min ago");
+    await expect(page.getByTestId("inbox-to-look")).toBeVisible();
+    await expect(page.getByTestId("inbox-waiting")).toHaveCount(0);       // nobody waits on it
+    await expect(page.getByTestId("needs-you-count")).toHaveCount(0);
+
+    await page.getByTestId("inbox-finished-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.goto("/#/inbox");
+    await expect(page.getByTestId("inbox")).toBeVisible();
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+
+    // it worked again and finished again: back under Finished
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [{ ...done, finished: ago(0), updated: ago(0) }] }));
+    await expect(page.getByTestId("inbox-finished-s1")).toBeVisible();
+    // and after a reload too: what was opened is kept in this browser
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [done] }));
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("seen, or a swipe left, takes a finished one off without opening it", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    const both = [session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))];
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("inbox-finished-s1")).toBeVisible();
+    await page.getByTestId("inbox-finished-seen-s1").click();
+    await expect(page.getByTestId("inbox-finished-s1")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);                     // not opened
+    // a swipe left on the other
+    const row = page.getByTestId("inbox-finished-s4");
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await row.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: box.x + 300, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 150, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 60, clientY: y }] });
+    await row.dispatchEvent("touchend", { touches: [] });
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // and the next time the app opens, they stay off
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("inbox")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("its chat ends with a quiet Done, gone once it works again", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    const done = session("s1", "api", "done", ago(3));
+    plane.feed.push(await sealed({ type: "sessions", sessions: [done], terminals: ["wezterm"] }));
+    await page.getByTestId("session-row-s1").click();
+    const asked = await waitFor(plane, "history");
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: asked.id,
+      events: [{ id: "e1", role: "assistant", text: "All tests pass.", tool: "", is_error: false, ts: "" }] }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["All tests pass."]);
+    await expect(page.getByTestId("session-done")).toHaveText("✓ Done · 3 min ago");
+    if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/session-done-390.png` });
+
+    plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...done, status: "working", updated: ago(0) }],
+      terminals: ["wezterm"] }));
+    await expect(page.getByTestId("session-done")).toHaveCount(0);
+  });
+});

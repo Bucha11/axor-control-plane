@@ -150,7 +150,7 @@ test("a demo node past its last heartbeat says it left, before any command (QA-3
   });
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
-  await expect(page.getByTestId("fleet-count")).toBeVisible();
+  await expect(page.getByTestId("agents-header")).toBeVisible();
   // not a row, not counted, not "needs you"
   await expect(page.getByTestId(`agent-row-${node}`)).toHaveCount(0);
   await goHash(page, `govern/${node}`);
@@ -192,6 +192,7 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await goHash(page, "govern");
     await expect(page.getByTestId("example-badge-tree-writer")).toHaveText("example");
     await expect(page.getByTestId(`example-badge-${own}`)).toHaveCount(0);
+    await page.getByTestId("totals-details").click();
     await expect(page.getByTestId("fleet-count")).toContainText("1 agent · live");
     await expect(page.getByTestId("fleet-count-examples")).toContainText("not counted");
     await page.getByTestId("agent-row-tree-writer").click();
@@ -238,20 +239,24 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
         ts: new Date().toISOString(), node_id: n, run_id: `r${i}`, seq: 1, what: "send_email", detail: "",
         count: 1, status: "new" })),
       new: { made_up: 0, dangerous: 0, would_refuse: 0, refused: 2 }, needs_a_look: 2 } }));
+    // the Inbox counts the workspace's own (needsYou.ts): what the headline says
+    await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+      held_messages: [], pair_requests: [], incidents: { new: 1, items: [] }, observed: [], operator_keys: [],
+      nodes: { [own]: 1 }, total: 1 } }));
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "govern");
     await expect(page.getByTestId("agent-row-tree-orch")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "One agent needs attention." })).toBeVisible();
-    await expect(page.getByRole("heading", { name: /2 agents need attention/ })).toHaveCount(0);
-    // the "needs you" chip counts what the heading counts, and filters to it
+    await expect(page.getByTestId("needs-you")).toContainText("1 needs you");
+    await expect(page.getByTestId("needs-you")).not.toContainText("2 agents");
+    // the "needs you" chip counts what the row on top counts, and filters to it
     const needs = page.getByTestId("status-chips").getByRole("button", { name: /needs you/ });
-    await expect(needs).toHaveText(/needs you\s*1$/);
+    await expect(needs).toHaveText(/needs you\s*1$/i);
     await needs.click();
     await expect(page.getByTestId(`agent-row-${own}`)).toBeVisible();
     await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);
   });
 
-  test("\"production agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {
+  test("\"coding agents not shown\" leaves the example out (QA-370)", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     const prod = `gov-own-${hex6()}`;
     const coding = `claude-code-own-${hex6()}`;
@@ -266,12 +271,14 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await setConnection(page, { mode: "adapter" });
     await page.addInitScript(() => {
       const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
-      data.state.journey = "coding";
+      // a coding menu has no Agents: the production side counts the coding one
+      data.state.journey = "production";
       data.state.menuAll = false;
       localStorage.setItem("axor-app", JSON.stringify(data));
     });
     await goHash(page, "govern");
-    await expect(page.getByTestId("agents-show-other")).toHaveText("1 production agent not shown");
+    await page.getByTestId("totals-details").click();
+    await expect(page.getByTestId("agents-show-other")).toHaveText("1 coding agent not shown");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });
@@ -327,7 +334,8 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
       localStorage.setItem("axor-app", JSON.stringify(data));
     });
     await goHash(page, "govern");
-    await expect(page.getByTestId("brake-pull")).toHaveText("⏸ hold all your coding agents…");
+    await expect(page.getByTestId("brake-pull")).toHaveAttribute("aria-label", "hold all your coding agents");
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("a viewer reads the owner's agents are held, not \"of yours\"", async ({ page, request }) => {

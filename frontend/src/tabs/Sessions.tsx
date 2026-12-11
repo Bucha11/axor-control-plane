@@ -9,45 +9,98 @@
 // outcome comes back in the feed as `result` frames.
 //
 // Machines with `sealed: true` encrypt end to end (docs/remote-sessions-e2e-v0.1.md):
-// this browser pairs with one through the QR the laptop prints
-// (#/sessions/pair?m=&k=&c=), then reads its frames from `sealed` feed items
+// this browser pairs with one through the QR the laptop's own Sessions page
+// shows (Pair a phone, components/PairPhone.tsx; #/sessions/pair?m=&k=&c=),
+// then reads its frames from `sealed` feed items
 // addressed to this device and sends every command sealed. History comes from the
 // machine itself (`history`), the session list on `sync`; the plane sees neither.
 // Machines with `sealed` false keep the plaintext path of protocol v0.1.
 //
 // UI strings are Russian: this feature's audience reads Russian.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ChevronDown, ChevronRight, Loader2, Plus, X } from "lucide-react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  api, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemoteKey, RemotePairingStatus,
-  RemoteDevice, RemoteRights, RemoteSession, RemoteStatus,
+  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
+  Trash2, X,
+} from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  api, type Machine, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
+  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
-  answers, type SentCommand, forgetRemoteKey, loadRemoteHosts, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, useRemote,
+  answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
+  dropPending, forgetRemoteKey,
+  loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { navigate } from "../router";
+import { isGuestToken, useApp } from "../store";
+import { ProviderCosts, costWords, useSessionCosts } from "../components/Residency";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
+import PairPhone, { LaptopElsewhere, WrongLaptop, useLaptopHere } from "../components/PairPhone";
+import { AppHasOwnKeys, PairScanButton } from "../components/PairScanner";
+import SessionChanges from "../components/SessionChanges";
+import PromptCard from "../components/PromptCard";
+import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
-import { C, MONO, btn } from "../theme";
+import { folderNameProblem, newFolderWhere } from "../newFolder";
+import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
+import { treeProgress } from "../treeLabels";
+import { useHasTeam } from "../team";
+import { MachineCommand } from "../components/MachineCommand";
+import LaunchRules from "../components/LaunchRules";
+import { TypePairCode } from "../components/PairByCode";
+import type { PairLink } from "../remoteCryptoCore";
+import ChatMarkdown from "../components/ChatMarkdown";
+import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
+import { needWords, useNeedsYou } from "../needsYou";
+import { useScopes } from "../team";
+import { machineName } from "../machineName";
+import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { fromNodes, toSpec } from "../components/TreeBuilder";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
 export const STATUS: Record<RemoteStatus, { label: string; color: string }> = {
   working: { label: "working", color: C.steel },
-  waiting: { label: "waits for you", color: C.amber },
+  done: { label: "done", color: C.mut },
+  asks: { label: "waits for you", color: C.amber },
   permission: { label: "asks for permission", color: C.red },
   ended: { label: "ended", color: C.dim },
   unknown: { label: "unknown", color: C.dim },
 };
 
-export const AGENT_LABEL: Record<RemoteAgent, string> = { "claude-code": "Claude Code", codex: "Codex" };
+export const AGENT_LABEL: Record<RemoteAgent, string> = {
+  "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code",
+};
+// what Axor holds a Qwen Code session to, and what it does not, in one line
+export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse hooks (same as Claude Code). " +
+  "Not covered: Qwen Code's own sandbox and approval modes; a session started in YOLO mode skips Qwen's prompts " +
+  "but not Axor's rules.";
+
+/** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
+ *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
+export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model">): string {
+  if (s.provider) return s.model ? `${s.provider} · ${s.model}` : s.provider;
+  return AGENT_LABEL[s.agent] ?? s.agent;
+}
 
 /** Sessions that need the owner come first, then live ones, then the rest. */
 function statusRank(s: RemoteStatus): number {
-  return s === "waiting" || s === "permission" ? 0 : s === "working" ? 1 : s === "unknown" ? 2 : 3;
+  return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
+}
+
+/** How long an ended session stays in the main list; after that it is under
+ *  "Ended — last 24 h" (the laptop keeps it a day, to resume it). */
+const ENDED_LISTED_MS = 10 * 60 * 1000;
+
+function endedLongAgo(s: RemoteSession, now = Date.now()): boolean {
+  const at = s.updated ? new Date(s.updated).getTime() : NaN;
+  return s.status === "ended" && !isNaN(at) && now - at > ENDED_LISTED_MS;
 }
 
 function sortSessions(list: RemoteSession[]): RemoteSession[] {
@@ -64,12 +117,122 @@ export function sessionTitle(s: RemoteSession): string {
   return s.title || basename(s.cwd) || s.session_id;
 }
 
+/** "started 14:02 · active 3m ago": when, for two sessions in one folder. */
+function sessionWhen(s: RemoteSession): string {
+  const parts: string[] = [];
+  const started = s.started ? new Date(s.started) : null;
+  if (started && !isNaN(started.getTime())) {
+    const time = started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+    const today = started.toDateString() === new Date().toDateString();
+    parts.push(`started ${today ? "" : started.toLocaleDateString([], { month: "short", day: "numeric" }) + " "}${time}`);
+  }
+  const updated = s.updated ? new Date(s.updated).getTime() : NaN;
+  if (!isNaN(updated)) {
+    const sec = Math.max(0, (Date.now() - updated) / 1000);
+    const ago = sec < 60 ? "just now" : sec < 3600 ? `${Math.floor(sec / 60)}m ago`
+      : sec < 86400 ? `${Math.floor(sec / 3600)}h ago` : `${Math.floor(sec / 86400)}d ago`;
+    parts.push(`${s.status === "ended" ? "ended" : "active"} ${ago}`);
+  }
+  return parts.join(" · ");
+}
+
 /** Append events not seen yet (by id), keeping arrival order. */
+/** A reset's events: the transcript's tail, read again (a resume, the
+ *  laptop's daemon restarted). Where the tail begins inside what is shown,
+ *  what came before it stays — the tail is only the newest that fit in one
+ *  frame; where it does not (the file was rewritten, or a gap), it replaces. */
+function resetEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[] {
+  const at = incoming.length ? prev.findIndex((e) => e.id === incoming[0].id) : -1;
+  return mergeEvents(at >= 0 ? prev.slice(0, at) : [], incoming);
+}
+
 function mergeEvents(prev: RemoteEvent[], incoming: RemoteEvent[]): RemoteEvent[] {
   if (!incoming.length) return prev;
   const seen = new Set(prev.map((e) => e.id));
   const add = incoming.filter((e) => !seen.has(e.id) && (seen.add(e.id), true));
   return add.length ? [...prev, ...add] : prev;
+}
+
+/** Whether a transcript's text is the message typed: trimmed, and the
+ *  laptop cuts a long one (axor_wrap.remote.transcript MAX_TEXT) with "…". */
+function sameText(said: string, typed: string): boolean {
+  const a = said.trim();
+  // a "!" command (Claude Code's bash mode): the laptop says it "! cmd",
+  // however many spaces were typed after the "!"
+  const bang = (t: string) => t.trim().replace(/^!\s*/, "! ");
+  if (a.startsWith("!") && typed.trim().startsWith("!")) return bang(a) === bang(typed);
+  return a === typed || (a.length >= 4000 && a.endsWith("…") && typed.startsWith(a.slice(0, -1)));
+}
+
+/** Which pending message each of the person's transcript events is: the
+ *  first unmatched one with its text, sent within the window. */
+function matchPending(pending: PendingText[], events: RemoteEvent[], now: number): Map<string, string> {
+  const out = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const p of pending) {
+    if (now - p.at > PENDING_WINDOW_MS) continue;
+    // with files, the laptop says what it typed (their paths after the text)
+    const typed = p.files?.length ? p.typed : p.text;
+    if (typed === undefined) continue;
+    const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
+      && sameText(x.text, typed) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+    if (e) { taken.add(e.id); out.set(p.key, e.id); }
+  }
+  return out;
+}
+
+// what the laptop types after a message's text: the files' paths, one a line
+// (axor_wrap.remote.uploads.typed), all under its ~/.axor/uploads
+const ATTACHED = "Attached files:\n";
+const UPLOADED = /[\\/]\.axor[\\/]uploads[\\/]/;
+
+/** A message as the person typed it and the names of the files it carried. */
+function splitAttached(text: string): { text: string; files: string[] } {
+  const at = text.startsWith(ATTACHED) ? 0 : text.lastIndexOf(`\n\n${ATTACHED}`);
+  if (at < 0) return { text, files: [] };
+  const lines = text.slice(at === 0 ? ATTACHED.length : at + 2 + ATTACHED.length).split("\n")
+    .map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || !lines.every((l) => UPLOADED.test(l))) return { text, files: [] };
+  return { text: text.slice(0, at), files: lines.map((l) => l.split(/[\\/]/).pop() || l) };
+}
+
+function sizeWords(n: number): string {
+  return n < 1024 ? `${n} B` : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+/** Files on a message: an image's thumbnail, else a file's icon; its name,
+ *  and why it was refused. `remove`: a chip of the message being written. */
+function AttachmentChips({ files, remove, testId }: {
+  files: { name: string; size?: number; url?: string; error?: string }[];
+  remove?: (i: number) => void; testId: string;
+}) {
+  return (
+    <div className="flex flex-wrap" style={{ gap: 6 }}>
+      {files.map((f, i) => (
+        <div key={`${i}-${f.name}`} data-testid={testId} title={f.error ? `${f.name}: ${f.error}` : f.name}
+          style={{ display: "flex", alignItems: "center", gap: 6, maxWidth: 240, minWidth: 0,
+            background: C.bg, border: `1px solid ${f.error ? C.red : C.line}`, borderRadius: 10, padding: "4px 6px",
+            fontFamily: SANS, fontSize: 12.5, color: C.text }}>
+          {f.url
+            ? <img src={f.url} alt="" style={{ width: 32, height: 32, objectFit: "cover", borderRadius: 6, flex: "none" }} />
+            : <FileText size={18} style={{ flex: "none", color: C.mut }} />}
+          <div style={{ minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>
+            {f.error
+              ? <span data-testid={`${testId}-error`} style={{ color: C.red, whiteSpace: "normal" }}>{f.error}</span>
+              : f.size !== undefined && <span style={{ color: C.dim }}>{sizeWords(f.size)}</span>}
+          </div>
+          {remove && (
+            <button onClick={() => remove(i)} aria-label={`Remove ${f.name}`} title="Remove"
+              style={{ background: "none", border: "none", padding: 2, cursor: "pointer", color: C.mut, flex: "none",
+                display: "flex" }}>
+              <X size={14} />
+            </button>
+          )}
+        </div>
+      ))}
+    </div>
+  );
 }
 
 function errText(e: unknown): string {
@@ -108,9 +271,14 @@ type Access =
   | { kind: "revoked" }
   | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
 
-const NOT_PAIRED = "this device is not paired with the machine — on the laptop: axor-wrap host pair";
+// a computer that is not the laptop: the laptop's own browser pairs itself
+// there with one click (Unpaired), or pairs a phone
+const NOT_PAIRED = "this browser is not paired with the machine — open this page on the laptop itself";
+// Windows: connecting the laptop put claude / codex behind the shim, so any
+// terminal will do (WezTerm too)
+const START_WINDOWS = "start one with New session, or run claude (or codex) on the laptop";
 // a phone has no terminal: the laptop's Sessions page pairs it
-const NOT_PAIRED_PHONE = "this device is not paired with the machine — pair a phone from your laptop: open Sessions there";
+const NOT_PAIRED_PHONE = "this device is not paired with the machine — on the laptop open Sessions → Pair a phone, then scan its code from here";
 const REVOKED = "the laptop no longer lists this device — if its access was revoked there, pair again";
 const DOWNGRADED = "the plane says the machine does not encrypt; this device holds its key and encrypts as before. "
   + "If encryption was turned off on the laptop, forget the key";
@@ -141,9 +309,12 @@ function HostDevices({ machineId, devices, me, send }: {
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
   const [sent, setSent] = useState<Record<string, "view" | "none">>({});
-  const small: React.CSSProperties = { fontFamily: MONO, fontSize: 10.5, color: C.dim, lineHeight: 1.6 };
+  const [sending, setSending] = useState(false);
+  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
   const lower = async (d: RemoteDevice, to: "view" | "none") => {
+    setSending(true);
     const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
+    setSending(false);
     setAsking(null);
     if (ok) setSent((m) => ({ ...m, [d.id]: to }));
   };
@@ -172,20 +343,21 @@ function HostDevices({ machineId, devices, me, send }: {
                     ? `${name} will only watch: no typing, no new sessions.`
                     : `${name} will no longer see or steer this machine.`}
                 </span>
-                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)}
-                  style={btn({ padding: "1px 8px", fontSize: 10.5, color: C.red, borderColor: C.red })}>
+                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)} disabled={sending}
+                  style={btn({ padding: "1px 8px", fontSize: 12, color: C.red, borderColor: C.red })}>
+                  {sending && <Loader2 size={11} className="animate-spin" />}
                   {ask === "view" ? "view only" : "remove"}
                 </button>
-                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 10.5 })}>cancel</button>
+                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 12 })}>cancel</button>
               </span>
             ) : (
               <>
                 {d.rights === "control" && (
                   <button data-testid={`host-device-view-${d.id}`} onClick={() => setAsking({ id: d.id, to: "view" })}
-                    style={btn({ padding: "1px 8px", fontSize: 10.5 })}>view only</button>
+                    style={btn({ padding: "1px 8px", fontSize: 12 })}>view only</button>
                 )}
                 <button data-testid={`host-device-remove-${d.id}`} onClick={() => setAsking({ id: d.id, to: "none" })}
-                  style={btn({ padding: "1px 8px", fontSize: 10.5 })}>remove this device</button>
+                  style={btn({ padding: "1px 8px", fontSize: 12 })}>remove this device</button>
               </>
             )}
           </div>
@@ -195,11 +367,72 @@ function HostDevices({ machineId, devices, me, send }: {
   );
 }
 
+/** Why this browser sees nothing of a sealed machine — and, on that laptop
+ *  itself, the one click that pairs it: the laptop's Axor learns this
+ *  browser's key and hands back its own, both over loopback (localDaemon.ts). */
+function Unpaired({ machineId, testId, style }: { machineId: string; testId: string; style: React.CSSProperties }) {
+  const phone = useOnPhone();
+  const { local } = useLaptopHere(!phone);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  // this machine's own Axor, on whichever port it answers (Windows and WSL each run one)
+  const mineHere = phone ? undefined : localFor(local, machineId);
+  const here = !!mineHere;
+  const pair = async () => {
+    if (!mineHere || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      if (!remoteCrypto.supported()) throw new Error("this browser cannot keep keys (no IndexedDB or WebCrypto)");
+      const d = await remoteCrypto.ensureDevice();
+      const got = await selfPairLocal(mineHere.base, {
+        device_id: d.id, device_pub: d.pub, label: defaultDeviceLabel().slice(0, PAIR_LABEL_MAX) });
+      if (got.machine_id !== machineId) throw new Error("the laptop answered for another machine");
+      await remoteCrypto.derivePairKey(got.host_pub, machineId);
+      await refreshRemoteKeys(machineId);
+      void syncPushRemoteDevice();
+      void reprobeLocal();
+    } catch (e) {
+      setProblem(errText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div data-testid={testId} style={style}>
+      {phone ? (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>{NOT_PAIRED_PHONE}</span>
+          <PairScanButton testId={`${testId}-scan`} />
+        </div>
+      ) : !here ? NOT_PAIRED : (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span>This browser is on this laptop but cannot see its sessions yet.</span>
+          <button data-testid="use-this-browser" disabled={busy} onClick={() => void pair()}
+            style={btn({ color: C.text, borderColor: C.steel, padding: "4px 12px" })}>
+            {busy ? <Loader2 size={12} className="animate-spin" /> : null} Use this browser
+          </button>
+        </div>
+      )}
+      {problem && <div role="alert" style={{ color: C.red, marginTop: 4 }}>The laptop did not pair this browser: {problem}</div>}
+    </div>
+  );
+}
+
+/** Whether the phone's header offers "Scan the laptop's code": with no
+ *  machine yet, or one that no longer lists this device — never when every
+ *  machine is paired here, and not twice when an unpaired one shows its own. */
+function needsScan(hosts: RemoteHost[] | null, error: unknown, access: (h: RemoteHost) => Access): boolean {
+  if (hosts == null) return error != null;
+  const kinds = hosts.map((h) => access(h).kind);
+  return !kinds.includes("unpaired") && (kinds.length === 0 || kinds.includes("revoked"));
+}
+
 /** Forget the pair key: the person's call, never the plane's. */
 function ForgetKey({ machineId }: { machineId: string }) {
   const [busy, setBusy] = useState(false);
   return (
-    <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 10.5, marginLeft: 8 })}
+    <button data-testid="forget-key" disabled={busy} style={btn({ padding: "2px 9px", fontSize: 12, marginLeft: 8 })}
       onClick={() => { setBusy(true); void forgetRemoteKey(machineId).finally(() => setBusy(false)); }}>
       forget key
     </button>
@@ -219,20 +452,34 @@ function spawnBlocked(a: Access, phone = false): string | null {
 
 /** How long to wait for the machine's answer to `history`. */
 const HISTORY_WAIT_MS = 20000;
+/** How many chat items (a message, or a run of tool calls) a chat opens with;
+ *  "Show earlier" adds as many again. A long chat drawn whole froze a phone. */
+export const CHAT_SHOWN = 40;
+
+/** Asking for a shown chat's newer part: "updating" while it is asked,
+ *  "failed" (with why) when the answer did not come. */
+type Refresh = { kind: "idle" } | { kind: "updating" } | { kind: "failed"; error: unknown };
 
 const label: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 10.5, color: C.dim, letterSpacing: "0.1em",
+  fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em",
 };
 
 const field: React.CSSProperties = {
-  width: "100%", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 6, color: C.text,
-  fontFamily: MONO, fontSize: 12.5, padding: "8px 10px", outline: "none",
+  width: "100%", background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
+  fontFamily: SANS, fontSize: 14, padding: "8px 10px", outline: "none",
 };
+
+/** a tab of the session's screen, underlined when on */
+function tab(on: boolean): React.CSSProperties {
+  return { background: "none", border: "none", borderBottom: `2px solid ${on ? C.accent : "transparent"}`,
+    marginBottom: -1, padding: "8px 0 10px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5,
+    fontWeight: on ? 600 : 500, color: on ? C.text : C.mut };
+}
 
 function chip(on: boolean, color: string = C.steel): React.CSSProperties {
   return {
     background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? color : C.line}`,
-    color: on ? C.text : C.mut, borderRadius: 999, padding: "3px 10px", fontFamily: MONO, fontSize: 11,
+    color: on ? C.text : C.mut, borderRadius: 999, padding: "3px 10px", fontFamily: SANS, fontSize: 12.5,
     cursor: "pointer", whiteSpace: "nowrap",
   };
 }
@@ -243,12 +490,58 @@ interface Toast { id: number; text: string }
 
 /** `machine` + `session` (from #/sessions/<machine>/<session>) open a session;
  *  `machine === "new"` with no session opens the new-session form;
- *  `machine === "pair"` with no session is the pairing screen (the laptop's QR). */
+ *  `machine === "tree-new"` (an old address) lands on the new-session form;
+ *  `machine === "pair-phone"` with no session shows the laptop's QR (Pair a phone);
+ *  `machine === "pair"` with no session is the phone's side (the QR scanned);
+ *  `machine === "pair-code"`, the same with the laptop's code typed. */
 export default function Sessions({ machine, session, query }: {
   machine?: string; session?: string; query?: Record<string, string>;
 }) {
   if (machine === "pair" && !session) return <PairScreen query={query ?? {}} />;
+  if (machine === "team" && !session) return <TeamSessions />;
+  if (machine === "pair-code" && !session) return <PairCodeRoute />;
   return <SessionsPage machine={machine} session={session} />;
+}
+
+/** Mine / Team: your machines' sessions, or every coding session of the team
+ *  (the Agents view of the coding side: what each did, refused, pause, stop). */
+function MineTeam({ on }: { on: "mine" | "team" }) {
+  const tab = (key: "mine" | "team", words: string) => (
+    <button data-testid={`sessions-${key}`} aria-pressed={on === key}
+      onClick={() => navigate(key === "mine" ? "sessions" : "sessions/team")}
+      style={{ flex: 1, border: "none", borderRadius: 9, padding: "8px 0", cursor: "pointer", fontFamily: SANS,
+        fontSize: 14, fontWeight: on === key ? 600 : 400, color: on === key ? C.text : C.mut,
+        background: on === key ? "#2A2F3A" : "transparent" }}>{words}</button>
+  );
+  return (
+    <div data-testid="sessions-mine-team" className="flex" style={{ gap: 3, padding: 3, marginBottom: 14,
+      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      {tab("mine", "Mine")}{tab("team", "Team")}
+    </div>
+  );
+}
+
+function TeamSessions() {
+  return (
+    <div data-testid="sessions-team">
+      <div className="flex items-center" style={{ margin: "0 0 14px", gap: 8 }}>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0, flex: 1 }}>Sessions</h1>
+        <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+          style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
+          <Plus size={15} /> New
+        </button>
+      </div>
+      <MineTeam on="team" />
+      <ControlTab only="coding" />
+    </div>
+  );
+}
+
+/** #/sessions/pair-code: the laptop's code typed, then the same pairing as
+ *  from its QR — the link kept in this page, not put in the address. */
+function PairCodeRoute() {
+  const [link, setLink] = useState<PairLink | null>(null);
+  return link ? <PairScreen query={{ m: link.m, k: link.k, c: link.c }} /> : <TypePairCode onFound={setLink} />;
 }
 
 function SessionsPage({ machine, session }: { machine?: string; session?: string }) {
@@ -268,14 +561,33 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const [detailSession, setDetailSession] = useState<RemoteSession | null>(null);
   const [detailState, setDetailState] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [detailError, setDetailError] = useState<unknown>(null);
+  const [refresh, setRefresh] = useState<Refresh>({ kind: "idle" });
   const [reloadTick, setReloadTick] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const hostsRef = useRef<RemoteHost[] | null>(null);
   hostsRef.current = hosts;
   // "<machine>/<session>" while a sealed machine's answer to `history` is awaited
   const historyWait = useRef<string | null>(null);
+  // the id of that `history` command, once sent: its answer names it; chat
+  // frames of the session that come before it are held, then applied after it
+  const historyId = useRef<string | null>(null);
+  const heldChat = useRef<Extract<RemoteFrame, { type: "chat" }>[]>([]);
+  // the open sealed session's cursor ("<machine>/<session>" it belongs to):
+  // what its cached chat reaches, for the next `history` to ask what came after
+  const chatCursor = useRef<{ key: string; cursor: string | null }>({ key: "", cursor: null });
+  // ...and as state, set with the events it goes with: what is cached is the two at once
+  const [cursor, setCursor] = useState<string | null>(null);
+  const feedUp = useRemote((s) => s.syncEpoch > 0);
 
-  const isNew = machine === "new" && !session;
+  // a tree run is started from New session, by its recipe: the old address
+  // of a form of its own (it asked the same task, recipe and folder) lands there
+  const isNew = (machine === "new" || machine === "tree-new") && !session;
+  useEffect(() => {
+    if (machine === "tree-new" && !session) window.location.replace("#/sessions/new");
+  }, [machine, session]);
+  const isPairPhone = machine === "pair-phone" && !session;
+  // #/sessions/<machine>: that machine — where "went quiet" lands
+  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -304,6 +616,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   // a different session (or none) starts from nothing
   useEffect(() => {
     setEvents([]); setScreen(null); setDetailSession(null); setDetailState("idle"); setDetailError(null);
+    setRefresh({ kind: "idle" });
+    setCursor(null); chatCursor.current = { key: "", cursor: null };
   }, [machine, session]);
   // whether the open session's machine encrypts: undefined until the host list
   // says (with no list at all, the plaintext path as before)
@@ -312,39 +626,102 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     : !!hosts.find((h) => h.machine_id === machine)?.sealed;
   const openKeyed = machine ? keyed[machine] : undefined;
   const openRevoked = machine ? !!revoked[machine] : false;
+  // a chat frame of the open session: a reset replaces, others add; the cursor
+  // is the last frame's (one sealed earlier may be behind: asked again, merged)
+  const applyChat = useCallback((key: string, frame: Extract<RemoteFrame, { type: "chat" }>) => {
+    setEvents((prev) => (frame.reset ? resetEvents(prev, frame.events) : mergeEvents(prev, frame.events)));
+    if (chatCursor.current.key === key && frame.cursor !== undefined) {
+      chatCursor.current.cursor = frame.cursor;
+      setCursor(frame.cursor);
+    }
+  }, []);
+  const flushHeld = useCallback(() => {
+    const held = heldChat.current;
+    heldChat.current = [];
+    for (const f of held) applyChat(chatCursor.current.key, f);
+  }, [applyChat]);
   // (re)load the history: on open, and on a feed reset or a retry
   useEffect(() => {
     if (!machine || !session || openSealed === undefined) return;
     if (openSealed) {
-      // a sealed machine: ask it (the plane has nothing); the answer arrives
-      // in the feed as a `chat` frame with reset
-      if (!openKeyed || openRevoked) { setDetailState("idle"); return; }
+      // a sealed machine: show the chat cached here at once, then ask it (the
+      // plane has nothing) for what came after the cache's cursor; the answer
+      // arrives in the feed as a `chat` frame naming the command
+      if (!openKeyed || openRevoked) { setDetailState("idle"); setRefresh({ kind: "idle" }); return; }
       const want = `${machine}/${session}`;
+      if (chatCursor.current.key !== want) chatCursor.current = { key: want, cursor: null };
+      // from here until the answer, the session's chat frames are held: what
+      // shows is the cache, then the answer, then they — with no gap between
       historyWait.current = want;
-      setDetailState("loading");
-      setDetailError(null);
+      historyId.current = null;
+      heldChat.current = [];
       let live = true;
-      void send(machine, { type: "history", session }, true).then((ok) => {
-        if (live && !ok && historyWait.current === want) {
+      let t: ReturnType<typeof setTimeout> | undefined;
+      void (async () => {
+        const cached = await remoteCrypto.loadChat<RemoteEvent, RemoteSession>(machine, session);
+        if (!live) return;
+        if (cached?.events.length) {
+          setEvents((prev) => mergeEvents(cached.events, prev));
+          if (!chatCursor.current.cursor) {
+            chatCursor.current.cursor = cached.cursor;
+            setCursor(cached.cursor);
+          }
+          // shown before the machine lists its sessions again (a cold start)
+          setDetailSession((d) => d ?? cached.session);
+          setDetailState("ready");
+        } else if (!chatCursor.current.cursor) {
+          setDetailState("loading");
+        }
+        setDetailError(null);
+        // what shows is being brought up to date (once the feed is up, it is asked)
+        setRefresh({ kind: "updating" });
+        // asked once the feed is up: an answer posted before its first
+        // request would be skipped (the feed starts at "now")
+        if (!feedUp) return;
+        const after = chatCursor.current.cursor;
+        const sent = await send(machine, { type: "history", session, ...(after ? { after } : {}) }, true);
+        if (!live || historyWait.current !== want) return;
+        if (!sent) {
           historyWait.current = null;
+          flushHeld();
+          if (after) {            // the cached chat stays, said not updated
+            setRefresh({ kind: "failed", error: new Error("could not ask the machine") });
+            return;
+          }
+          setRefresh({ kind: "idle" });
           setDetailError(new Error("could not ask the machine for the history"));
           setDetailState("error");
+          return;
         }
-      });
-      const t = setTimeout(() => {
-        if (!live || historyWait.current !== want) return;
-        historyWait.current = null;
-        const h = hostsRef.current?.find((x) => x.machine_id === machine);
-        const s = h?.sessions.find((x) => x.id === session);
-        // a session of an unrecognised profile has no chat to send
-        if (s && !s.profile) { setDetailState("ready"); return; }
-        setDetailError(new Error(h && !h.online ? "the machine is offline" : "the machine sent no history"));
-        setDetailState("error");
-      }, HISTORY_WAIT_MS);
-      return () => { live = false; clearTimeout(t); if (historyWait.current === want) historyWait.current = null; };
+        historyId.current = sent.id ?? null;
+        t = setTimeout(() => {
+          if (!live || historyWait.current !== want) return;
+          historyWait.current = null;
+          flushHeld();
+          const h = hostsRef.current?.find((x) => x.machine_id === machine);
+          const why = new Error(h && !h.online ? "the machine is offline" : "the machine sent no history");
+          if (after) {            // the cached chat stays, said not updated
+            setRefresh({ kind: "failed", error: why });
+            return;
+          }
+          setRefresh({ kind: "idle" });
+          const s = h?.sessions.find((x) => x.id === session);
+          // a session of an unrecognised profile has no chat to send
+          if (s && !s.profile) { setDetailState("ready"); return; }
+          setDetailError(why);
+          setDetailState("error");
+        }, HISTORY_WAIT_MS);
+      })();
+      return () => {
+        live = false;
+        if (t) clearTimeout(t);
+        // held frames are dropped: the next `history` asks after the cursor they did not move
+        if (historyWait.current === want) { historyWait.current = null; heldChat.current = []; }
+      };
     }
     let live = true;
     setDetailState("loading");
+    setRefresh({ kind: "updating" });
     api.remoteSession(machine, session)
       .then((d) => {
         if (!live) return;
@@ -354,10 +731,16 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         setDetailSession(d.session);
         setDetailState("ready");
         setDetailError(null);
+        setRefresh({ kind: "idle" });
       })
-      .catch((e) => { if (live) { setDetailError(e); setDetailState("error"); } });
+      .catch((e) => {
+        if (!live) return;
+        setRefresh({ kind: "idle" });
+        setDetailError(e);
+        setDetailState("error");
+      });
     return () => { live = false; };
-  }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, send]);
+  }, [machine, session, reloadTick, openSealed, openKeyed, openRevoked, feedUp, send, flushHeld]);
 
   // ── live updates for the open session, from the app's feed ────────────────
   useEffect(() => onRemoteFrame((machineId, frame) => {
@@ -365,11 +748,20 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     switch (frame.type) {
       case "chat":
         if (open && open.machine === machineId && open.session === frame.session) {
-          setEvents((prev) => (frame.reset ? mergeEvents([], frame.events) : mergeEvents(prev, frame.events)));
-          if (historyWait.current === `${machineId}/${frame.session}`) {
+          const key = `${machineId}/${frame.session}`;
+          if (historyWait.current === key) {
+            if (!historyId.current || frame.id !== historyId.current) {
+              heldChat.current.push(frame);       // after the answer, in order
+              break;
+            }
             historyWait.current = null;
+            applyChat(key, frame);
+            flushHeld();
             setDetailState("ready");
             setDetailError(null);
+            setRefresh({ kind: "idle" });
+          } else {
+            applyChat(key, frame);
           }
         }
         break;
@@ -380,7 +772,18 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
         if (!frame.ok) toast(`command #${frame.ref} failed: ${frame.error || "error on the machine"}`);
         break;
     }
-  }), [toast]);
+  }), [toast, applyChat, flushHeld]);
+  // the open sealed session's chat, kept on this device with its cursor
+  const openListed = openKey ? hosts?.find((h) => h.machine_id === openKey.machine)
+    ?.sessions.find((x) => x.id === openKey.session) : undefined;
+  useEffect(() => {
+    if (!machine || !session || !cursor || !events.length
+      || chatCursor.current.key !== `${machine}/${session}`) return;
+    const t = setTimeout(() => {
+      void remoteCrypto.saveChat(machine, session, { events, cursor, session: openListed ?? detailSession });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [machine, session, events, cursor, openListed, detailSession]);
   // we fell behind the relay's buffer: reread the open session
   useEffect(() => onRemoteReset(() => setReloadTick((t) => t + 1)), []);
 
@@ -398,19 +801,31 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <SessionList hosts={hosts} error={hostsError} retry={loadHosts} openKey={openKey}
       feedDown={feedDown} access={access} send={send} />
   );
-  const right = isNew ? (
+  // the machines are not known yet: "no machine" would be said too soon
+  const hostsLoading = hosts == null && hostsError == null;
+  const right = (isNew || machineOnly) && hostsLoading ? (
+    <Waiting words="looking for your machines…" testId="sessions-hosts-loading" />
+  ) : isNew ? (
     <NewSession hosts={hosts ?? []} send={send} access={access} />
+  ) : isPairPhone ? (
+    <PairPhone />
+  ) : machineOnly ? (
+    <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
     <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
-      state={detailState} error={detailError} retry={() => setReloadTick((t) => t + 1)}
-      send={send} narrow={narrow} access={openAccess} />
+      state={detailState} error={detailError} refresh={refresh} retry={() => setReloadTick((t) => t + 1)}
+      send={send} narrow={narrow} access={openAccess}
+      onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
+  // the open session's header has its own way back (SessionView): not a second one
+  const backInHeader = !!openKey && !isNew && !isPairPhone && !machineOnly && !!openSession
+    && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
 
   return (
-    <div data-testid="sessions" style={{ maxWidth: 1200, margin: "0 auto", position: "relative" }}>
+    <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
       {narrow ? (
         right ? (
           // a phone: the open session takes the whole screen, like an app —
@@ -418,20 +833,26 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           <div data-testid="sessions-fullscreen" style={{ position: "fixed", inset: 0, zIndex: 50,
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
-            <button onClick={() => navigate("sessions")} data-testid="sessions-back"
-              style={btn({ alignSelf: "flex-start", marginBottom: 10, padding: "4px 10px" })}>
-              <ArrowLeft size={13} /> back to the list
-            </button>
+            {!backInHeader && (
+              <button onClick={() => navigate("sessions")} data-testid="sessions-back"
+                style={{ alignSelf: "flex-start", marginBottom: 12, display: "flex", alignItems: "center", gap: 4,
+                  background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS,
+                  fontSize: 15, color: C.mut }}>
+                <ChevronLeft size={20} /> Sessions
+              </button>
+            )}
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{right}</div>
           </div>
         ) : list
       ) : (
         <div style={{ display: "flex", gap: 16, height: paneHeight, minHeight: 480 }}>
-          <div style={{ width: 360, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>{list}</div>
+          <div className="axor-scroll" style={{ width: 340, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>
+            {list}
+          </div>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-            border: `1px solid ${C.line}`, borderRadius: 8, background: C.panel2, padding: 12 }}>
+            border: `1px solid ${C.line}`, borderRadius: 12, background: C.panel2, padding: 12 }}>
             {right ?? (
-              <div style={{ margin: "auto", fontFamily: MONO, fontSize: 12, color: C.dim, textAlign: "center" }}>
+              <div style={{ margin: "auto", fontFamily: SANS, fontSize: 13.5, color: C.dim, textAlign: "center" }}>
                 pick a session on the left or start a new one
               </div>
             )}
@@ -445,8 +866,8 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
           zIndex: 60, display: "flex", flexDirection: "column", gap: 6, width: "min(520px, calc(100vw - 24px))" }}>
           {toasts.map((t) => (
             <div key={t.id} data-testid="sessions-toast" className="flex items-start gap-2"
-              style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 8, padding: "8px 10px",
-                fontFamily: MONO, fontSize: 12, color: C.text, lineHeight: 1.5,
+              style={{ background: C.panel, border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 10px",
+                fontFamily: SANS, fontSize: 13.5, color: C.text, lineHeight: 1.5,
                 boxShadow: "0 8px 24px rgba(0,0,0,0.35)" }}>
               <span style={{ flex: 1 }}>{t.text}</span>
               <button aria-label="close" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))}
@@ -468,82 +889,143 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
-  const [profile, setProfile] = useState<string | null>(null);
+  const hasTeam = useHasTeam();
+  const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
-  const profiles = useMemo(() => {
-    const seen = new Map<string, string | null>();
-    for (const h of hosts ?? []) for (const s of h.sessions) {
-      if (s.profile && !seen.has(s.profile)) seen.set(s.profile, s.profile_color);
+  const noRemote = useNoRemote(hosts);
+  const onWindows = useWindowsMachines();
+  const mine = useMyMachines();
+  const nodes = useNodes();
+  const needs = useNeedsYou();
+  // the laptop this browser runs on, when it is one: its Axor answers here
+  const { where, wrong } = useLaptopHere(!phone);
+  // the accounts the listed sessions run under: a filter only when there are two or more
+  const seen = new Map<string, Account>();
+  for (const h of hosts ?? []) {
+    const machine = mine.find((m) => m.machine_id === h.machine_id);
+    for (const s of h.sessions) {
+      const a = sessionAccount(machine, s);
+      if (a && !seen.has(a.id)) seen.set(a.id, a);
     }
-    return [...seen.entries()];
-  }, [hosts]);
+  }
+  const accounts = [...seen.values()];
+  const account = accounts.some((a) => a.id === accountPick) ? accountPick : null;
+  const ofAccount = (h: RemoteHost, s: RemoteSession) => account === null
+    || sessionAccount(mine.find((m) => m.machine_id === h.machine_id), s)?.id === account;
+  // ended over ten minutes ago: apart, at the bottom, newest first (to resume)
+  const now = Date.now();
+  const ended = (hosts ?? []).flatMap((h) => {
+    const a = access(h);
+    return a.kind === "unpaired" || a.kind === "revoked" ? []
+      : h.sessions.filter((s) => endedLongAgo(s, now) && ofAccount(h, s)).map((s) => ({ h, s }));
+  }).sort((x, y) => (y.s.updated ?? "").localeCompare(x.s.updated ?? ""));
 
   return (
     <div data-testid="sessions-list">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <div style={{ ...label, fontSize: 11 }}>SESSIONS</div>
-        <button data-testid="sessions-new" onClick={() => navigate("sessions/new")}
-          style={btn({ padding: "4px 10px", color: C.text })}>
-          <Plus size={13} /> New session
-        </button>
+        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Sessions</h1>
+        <div className="flex items-center gap-2">
+          {!phone && (
+            <button data-testid="sessions-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+              style={btn({ padding: "4px 10px" })}>
+              <Smartphone size={13} /> Pair a phone
+            </button>
+          )}
+          <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+            style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
+            <Plus size={15} /> New
+          </button>
+        </div>
       </div>
+      <CodingActions />
+      {hasTeam && <MineTeam on="mine" />}
+      {/* the count Agents, the Inbox and the menu's badge say (needsYou.ts) */}
+      {needs.total > 0 && (
+        <button data-testid="needs-you" onClick={() => navigate("inbox")}
+          className="flex items-center gap-2"
+          style={{ width: "100%", textAlign: "left", cursor: "pointer", background: C.panel, borderRadius: 12,
+            border: `1px solid ${C.amber}`, padding: "8px 11px", marginBottom: 10, fontFamily: SANS, fontSize: 13.5 }}>
+          <span data-testid="needs-you-count" style={{ color: C.amber, flex: 1 }}>{needWords(needs.total)}</span>
+          <span style={{ color: C.steel }}>Inbox →</span>
+        </button>
+      )}
+      {phone && needsScan(hosts, error, access) && (
+        <div style={{ marginBottom: 10 }}><PairScanButton testId="sessions-scan" /></div>
+      )}
+      {wrong && (
+        <div style={{ marginBottom: 10 }}>
+          <WrongLaptop where={wrong.where} host={wrong.host} />
+        </div>
+      )}
       {feedDown && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 8 }}>
           no connection to the plane, reconnecting…
         </div>
       )}
-      {profiles.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="profile filter">
-          <button onClick={() => setProfile(null)} aria-pressed={profile === null} style={chip(profile === null)}>
+      {accounts.length > 1 && (
+        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="account filter">
+          <button onClick={() => setAccountPick(null)} aria-pressed={account === null} style={chip(account === null)}>
             All
           </button>
-          {profiles.map(([name, color]) => (
-            <button key={name} onClick={() => setProfile(name)} aria-pressed={profile === name}
-              style={chip(profile === name, color ?? C.steel)}>
-              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 7, marginRight: 6,
-                background: color ?? C.mut }} />
-              {name}
+          {accounts.map((a) => (
+            <button key={a.id} onClick={() => setAccountPick(a.id)} aria-pressed={account === a.id}
+              style={chip(account === a.id, a.color)}>
+              <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 10, marginRight: 6,
+                background: a.color }} />
+              {a.label}
             </button>
           ))}
         </div>
       )}
       {error != null && hosts == null && (
         <div role="alert" className="flex items-center gap-2 flex-wrap"
-          style={{ fontFamily: MONO, fontSize: 12, color: C.text, border: `1px solid ${C.red}`, borderRadius: 8,
+          style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, border: `1px solid ${C.red}`, borderRadius: 12,
             padding: "8px 10px", marginBottom: 10 }}>
           <span style={{ flex: 1 }}>could not load the machines: {errText(error)}</span>
           <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
         </div>
       )}
       {hosts == null && error == null && (
-        <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> loading…
         </div>
       )}
-      {hosts != null && hosts.length === 0 && (
-        <div data-testid="sessions-empty" style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          <div style={{ marginBottom: 8 }}>No machines yet. Once your laptop is set up, its sessions show up here.</div>
+      {hosts != null && hosts.length === 0 && noRemote.length === 0 && (
+        <div data-testid="sessions-empty" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
+          <div style={{ marginBottom: 8 }}>No laptop is connected to this workspace yet. Once yours is set up, its
+            sessions show up here.</div>
+          {where === "not-here" && (
+            <div data-testid="sessions-empty-elsewhere" style={{ marginBottom: 8, color: C.dim }}>
+              Set one up already? It reports to another workspace (connected with a key from there) — reconnect it
+              to this one, from the laptop:
+            </div>
+          )}
           <SetupOnLaptop for="coding" testId="sessions-setup" />
         </div>
       )}
       {(hosts ?? []).map((h) => {
         const a = access(h);
-        const shown = sortSessions(h.sessions.filter((s) => profile === null || s.profile === profile));
-        const blocked = a.kind === "unpaired" ? (phone ? NOT_PAIRED_PHONE : NOT_PAIRED) : a.kind === "revoked" ? REVOKED : null;
+        const machine = mine.find((m) => m.machine_id === h.machine_id);
+        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now)));
+        const endedHere = ended.some((e) => e.h === h);
+        const windows = onWindows.has(h.machine_id);
+        const blocked = a.kind === "unpaired" || a.kind === "revoked";
         return (
           <div key={h.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-host-${h.machine_id}`}>
-            <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
-              <span style={{ width: 7, height: 7, borderRadius: 7, background: h.online ? C.green : C.dim }} />
-              <span style={{ fontFamily: MONO, fontSize: 12, color: C.text, fontWeight: 700 }}>{h.host || h.machine_id}</span>
-              {!h.online && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>offline</span>}
+            <SectionHead style={{ margin: "4px 0 8px" }} rightColor={h.online ? C.green : C.dim}
+              right={<><Dot color={h.online ? C.green : C.dim} size={7} />{h.online ? "online" : "offline"}
+                {h.online && backLately(machine) && (
+                  <span style={{ color: C.dim }}>· <span data-testid="host-back">back</span></span>
+                )}</>}>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machineName(h.machine_id, h.host, mine)}</span>
               {h.sealed && (
                 <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
-                  style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· encrypted</span>
+                  style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· encrypted</span>
               )}
-            </div>
+            </SectionHead>
             {a.kind === "paired" && (
-              <div data-testid="host-rights" style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim, paddingLeft: 15,
+              <div data-testid="host-rights" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, paddingLeft: 15,
                 marginBottom: 6, lineHeight: 1.5 }}>
                 this device's rights: {a.rights === "control" ? "control" : "view"}
                 {a.rights === "control" && a.allowSpawn ? " + start" : ""}
@@ -552,135 +1034,435 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             {a.kind === "paired" && (h.devices?.length ?? 0) > 0 && (
               <HostDevices machineId={h.machine_id} devices={h.devices!} me={a.deviceId} send={send} />
             )}
-            {blocked != null && (
-              <div data-testid={a.kind === "revoked" ? "host-revoked" : "host-unpaired"}
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
-                {blocked}
-                {a.kind === "revoked" && <ForgetKey machineId={h.machine_id} />}
+            {a.kind === "unpaired" && (
+              <Unpaired machineId={h.machine_id} testId="host-unpaired"
+                style={{ fontFamily: MONO, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />
+            )}
+            {a.kind === "revoked" && (
+              <div data-testid="host-revoked"
+                style={{ fontFamily: SANS, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
+                {REVOKED}
+                <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {downgraded[h.machine_id] && a.kind !== "plain" && (
               <div data-testid="host-downgraded"
-                style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
+                style={{ fontFamily: SANS, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }}>
                 {DOWNGRADED}
                 <ForgetKey machineId={h.machine_id} />
               </div>
             )}
             {a.kind === "loading" && (
-              <div className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, paddingLeft: 15 }}>
+              <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15 }}>
                 <Loader2 size={12} className="animate-spin" /> device key…
               </div>
             )}
-            {blocked == null && a.kind !== "loading" && shown.length === 0 && (
-              <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.dim, paddingLeft: 15 }}>
-                {h.sessions.length ? "no sessions of this profile" : "no sessions"}
+            {!blocked && a.kind !== "loading" && shown.length === 0 && (
+              <div data-testid="host-no-sessions" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, paddingLeft: 15 }}>
+                {endedHere ? "no live sessions — the ended ones are below"
+                  : h.sessions.length ? "no sessions of this account" : windows ? `no sessions — ${START_WINDOWS}` : "no sessions"}
               </div>
             )}
-            <div className="flex flex-col" style={{ gap: 4 }}>
-              {blocked == null && shown.map((s) => (
-                <SessionRow key={s.id} s={s} offline={!h.online}
+            {!blocked && shown.length > 0 && <div style={rowsCard}>
+              {shown.map((s, i) => (<div key={s.id} style={i ? { borderTop: rowLine } : undefined}>
+                <SessionRow s={s} offline={!h.online} account={sessionAccount(machine, s)}
+                  paused={isPaused(nodeOf(nodes, s))}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
-              ))}
-            </div>
+              </div>))}
+            </div>}
           </div>
         );
       })}
+      {noRemote.map((m) => (
+        <div key={m.machine_id} style={{ marginBottom: 16 }} data-testid={`sessions-no-remote-${m.machine_id}`}>
+          <div className="flex items-center gap-2" style={{ marginBottom: 6 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 10, background: m.online ? C.green : C.dim }} />
+            <span style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, fontWeight: 700 }}>{machineName(m.machine_id, m.host, mine)}</span>
+            {!m.online && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>offline</span>}
+          </div>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15, lineHeight: 1.6 }}>
+            {noRemoteWords(m)} — its agents are governed and report, and jobs from here run on it
+          </div>
+        </div>
+      ))}
+      <TreeRuns />
+      {ended.length > 0 && (
+        <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
+      )}
+      <ProviderCosts />
     </div>
   );
+}
+
+/** A coding menu has no Agents: what only it offered is under Sessions'
+ *  header — a new tree run and the brake, small beside New (one obvious
+ *  action) — and the brake, while it is on, said under it. (Sessions → Team
+ *  has both in its list's own row.) */
+function CodingActions() {
+  const journey = useApp((s) => s.journey);
+  if (journey !== "coding") return null;
+  return (
+    <>
+      <div data-testid="sessions-coding-actions" className="flex items-center justify-end gap-2"
+        style={{ margin: "-4px 0 10px" }}>
+        <HoldButton />
+      </div>
+      <BrakeOn />
+    </>
+  );
+}
+
+/** The tree runs at work and of the last day, each opening its own page —
+ *  Agents listed them, and a coding menu has no Agents. */
+function TreeRuns() {
+  const journey = useApp((s) => s.journey);
+  const trees = useQuery({ queryKey: ["trees"], queryFn: api.trees, refetchInterval: 10_000,
+                           enabled: journey === "coding" });
+  if (journey !== "coding") return null;
+  const now = Date.now();
+  const live = (t: TreeSummary) => (t.status === "running" || t.status === "paused") && !t.quiet;
+  const shown = (trees.data?.trees ?? [])
+    .filter((t) => !t.demo && !t.tree_run.startsWith("tree-example")
+      && (live(t) || now - Date.parse(t.updated_ts) < 86_400_000))
+    .sort((a, b) => Number(live(b)) - Number(live(a)) || b.updated_ts.localeCompare(a.updated_ts))
+    .slice(0, 5);
+  if (!shown.length) return null;
+  return (
+    <div data-testid="sessions-trees" style={{ marginBottom: 16 }}>
+      <SectionHead style={{ margin: "4px 0 8px" }}>Tree runs</SectionHead>
+      <div style={rowsCard}>
+        {shown.map((t, i) => (
+          <button key={t.tree_run} data-testid={`sessions-tree-${t.tree_run}`}
+            onClick={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}
+            style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", background: "none",
+              border: "none", borderTop: i ? rowLine : "none", padding: "9px 12px", minWidth: 0 }}>
+            <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+              <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 600, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{t.task || t.tree_run}</span>
+              <span style={{ fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", flexShrink: 0,
+                color: live(t) ? C.green : t.status === "failed" ? C.red : C.dim }}>
+                {t.quiet ? "quiet" : t.status}
+              </span>
+            </div>
+            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 2, overflow: "hidden",
+              textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              {[`${t.agents} agent${t.agents === 1 ? "" : "s"}`, treeProgress(t), live(t) ? "" : seenAgo(t.updated_ts, now)]
+                .filter(Boolean).join(" · ")}
+            </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Sessions that ended over ten minutes ago and in the last day, collapsed:
+ *  each opens its screen, where Resume goes on with it. */
+function EndedSessions({ ended, many, openKey }: {
+  ended: { h: RemoteHost; s: RemoteSession }[]; many: boolean;
+  openKey: { machine: string; session: string } | null;
+}) {
+  const mine = useMyMachines();
+  const holdsOpen = ended.some(({ h, s }) => openKey?.machine === h.machine_id && openKey.session === s.id);
+  const [open, setOpen] = useState(holdsOpen);
+  useEffect(() => { if (holdsOpen) setOpen(true); }, [holdsOpen]);
+  return (
+    <div data-testid="sessions-ended" style={{ marginBottom: 16 }}>
+      <button data-testid="sessions-ended-toggle" aria-expanded={open} onClick={() => setOpen(!open)}
+        className="flex items-center gap-1.5"
+        style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", ...label, fontSize: 12.5 }}>
+        {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+        Ended — last 24 h ({ended.length})
+      </button>
+      {open && (
+        <div className="flex flex-col" style={{ gap: 4, marginTop: 6 }}>
+          {ended.map(({ h, s }) => {
+            const active = openKey?.machine === h.machine_id && openKey.session === s.id;
+            return (
+              <button key={`${h.machine_id}/${s.id}`} data-testid={`ended-row-${s.id}`}
+                aria-current={active ? "page" : undefined}
+                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
+                style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 12,
+                  padding: "8px 11px", background: active ? "rgba(127,168,204,0.10)" : C.panel,
+                  border: `1px solid ${active ? C.steel : C.line}`, minWidth: 0 }}>
+                <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+                  <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                    {s.topic || sessionTitle(s)}
+                  </span>
+                  <span data-testid="ended-when" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
+                    whiteSpace: "nowrap", flexShrink: 0 }}>{endedWhen(s)}</span>
+                </div>
+                <div className="flex items-baseline gap-2" style={{ marginTop: 3, minWidth: 0 }}>
+                  <span data-testid="ended-folder" title={s.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut,
+                    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                    {s.cwd || sessionTitle(s)}
+                  </span>
+                  <span data-testid="ended-agent" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim,
+                    whiteSpace: "nowrap", flexShrink: 0 }}>{agentWords(s)}{many ? ` · ${machineName(h.machine_id, h.host, mine)}` : ""}</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** "ended 14:02", "ended yesterday 18:40": when, at a glance. */
+function endedWhen(s: RemoteSession): string {
+  const at = s.updated ? new Date(s.updated) : null;
+  if (!at || isNaN(at.getTime())) return "ended";
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  const yesterday = new Date(Date.now() - 86_400_000).toDateString() === at.toDateString();
+  return `ended ${at.toDateString() === new Date().toDateString() ? "" : yesterday ? "yesterday " : ""}${time}`;
+}
+
+/** It came back from going quiet in the last quarter of an hour: said once,
+ *  quietly, on its row (the "went quiet" was a push; this is not). */
+function backLately(m: Machine | undefined): boolean {
+  const t = m?.back_ts ? Date.parse(m.back_ts) : NaN;
+  return !Number.isNaN(t) && Date.now() - t < 15 * 60_000;
+}
+
+/** Your machines as their heartbeats say them (system, what they offer). */
+function useMyMachines(): Machine[] {
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
+                              enabled: !guest });
+  return (machines.data?.machines ?? []).filter((m) => m.yours);
+}
+
+/** The machines list is still on its way (the same query as useMyMachines). */
+function useMachinesLoading(): boolean {
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
+                              enabled: !guest });
+  return !guest && machines.isPending;
+}
+
+/** A wait said as one line: a spinner and what is waited for. */
+function Waiting({ words, testId }: { words: string; testId?: string }) {
+  return (
+    <span data-testid={testId} className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+      <Loader2 size={13} className="animate-spin" /> {words}
+    </span>
+  );
+}
+
+/** Your machines that run no sessions host: the first axor-wrap builds for
+ * Windows say they offer no remote sessions. Shown as they are, not offered
+ * for pairing; one that offers them is a host like any other. */
+function useNoRemote(hosts: RemoteHost[] | null): Machine[] {
+  return useMyMachines().filter((m) => m.capabilities != null
+    && !m.capabilities.includes("remote_sessions") && !(hosts ?? []).some((h) => h.machine_id === m.machine_id));
+}
+
+/** The ids of your Windows machines: what to type there is said for PowerShell. */
+function useWindowsMachines(): Set<string> {
+  return new Set(useMyMachines().filter((m) => m.platform === "windows").map((m) => m.machine_id));
+}
+
+export function noRemoteWords(m: Pick<Machine, "platform">): string {
+  return m.platform === "windows" ? "sessions from the phone: not on Windows yet"
+    : "sessions from the phone: not on this machine";
 }
 
 const TERMINAL_LABEL: Record<string, string> = {
   wezterm: "WezTerm", tmux: "tmux", kitty: "kitty", iterm2: "iTerm2",
   terminal_app: "Terminal.app", ghostty: "Ghostty", alacritty: "Alacritty", custom: "custom command",
+  console: "console window",
 };
 
 export function ProfileChip({ s }: { s: Pick<RemoteSession, "profile" | "profile_color"> }) {
   const color = s.profile ? s.profile_color ?? C.steel : C.dim;
   return (
     <span style={{ border: `1px solid ${color}`, color: s.profile ? color : C.mut, borderRadius: 999,
-      padding: "0 7px", fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap" }}>
+      padding: "0 7px", fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap" }}>
       {s.profile ?? "unknown profile"}
     </span>
   );
 }
 
-export function StatusBadge({ status }: { status: RemoteStatus }) {
-  const st = STATUS[status] ?? STATUS.unknown;
-  const loud = status === "waiting" || status === "permission";
+/** Which of the machine's accounts a session runs under (2+ of its agent's only). */
+export function AccountBadge({ account }: { account: Pick<Account, "label" | "color"> }) {
   return (
-    <span data-testid="session-status" style={{
-      fontFamily: MONO, fontSize: 10.5, whiteSpace: "nowrap", borderRadius: 4, padding: "1px 6px",
-      color: loud ? C.bg : st.color, background: loud ? st.color : "none",
-      border: `1px solid ${st.color}`, fontWeight: loud ? 700 : 400,
-    }}>{st.label}</span>
+    <span data-testid="session-account" style={{ background: account.color, color: C.bg, borderRadius: 999,
+      padding: "0 7px", fontFamily: SANS, fontSize: 12, whiteSpace: "nowrap", fontWeight: 700 }}>
+      {account.label}
+    </span>
   );
 }
 
-function SessionRow({ s, offline, active, onOpen }: {
-  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void;
+/** The session's state as the drawn screens show it: a soft pill. */
+export function StatusBadge({ status }: { status: RemoteStatus }) {
+  const st = STATUS[status] ?? STATUS.unknown;
+  const tone: Tone = status === "working" ? "green" : status === "permission" ? "red"
+    : asksPerson(status) ? "amber" : "gray";
+  // done / ended stay quiet: a plain grey word, no weight
+  return <Pill tone={tone} testId="session-status" style={tone === "gray" ? { fontWeight: 400 } : undefined}>{st.label}</Pill>;
+}
+
+/** One session in its machine's card, as drawn: the agent's mark, what it
+ *  works on with the folder · agent · when under it, its state on the right. */
+function SessionRow({ s, offline, active, onOpen, account, paused }: {
+  s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
 }) {
+  const cost = useSessionCosts().get(s.session_id);
+  const meta: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" };
+  const dot = <span style={{ color: C.dim }}>·</span>;
+  const profile = s.profile !== IMPLICIT_PROFILE;
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
+      className="session-row"
       style={{
-        display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-        background: active ? "rgba(127,168,204,0.10)" : C.panel, borderRadius: 8, padding: "9px 11px",
-        border: `1px solid ${active ? C.steel : C.line}`, opacity: offline ? 0.6 : 1,
+        display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer",
+        background: active ? "rgba(124,156,255,0.08)" : "none", border: "none", padding: "12px 16px",
+        boxShadow: active ? `inset 3px 0 0 ${C.steel}` : "none", opacity: offline ? 0.6 : 1, color: C.text,
       }}>
-      <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
-        <span style={{ fontFamily: MONO, fontSize: 13, color: C.text, fontWeight: 700, overflow: "hidden",
-          textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{sessionTitle(s)}</span>
-        <StatusBadge status={s.status} />
-      </div>
-      <div className="flex items-center flex-wrap gap-2" style={{ marginTop: 5 }}>
-        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[s.agent] ?? s.agent}</span>
-        <ProfileChip s={s} />
-        {s.last_tool && (
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>· {s.last_tool}</span>
+      <AgentAvatar agent={s.agent} />
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
+          overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          color: s.status === "ended" ? C.mut : C.text }}>
+          {s.topic ? <span data-testid="session-topic">{s.topic}</span> : sessionTitle(s)}
+        </span>
+        <span className="flex items-center flex-wrap" style={{ gap: "0 6px", marginTop: 2, minWidth: 0 }}>
+          {s.topic && <span style={{ ...meta, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{sessionTitle(s)}</span>}
+          {s.topic && dot}
+          <span data-testid="session-backend" style={meta}>{agentWords(s)}</span>
+          {dot}
+          <span data-testid="session-when" style={{ ...meta, color: C.dim, fontSize: 12.5 }}>{sessionWhen(s)}</span>
+          {cost && <>{dot}<span data-testid="session-cost" style={{ ...meta,
+            color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span></>}
+          {s.last_tool && <>{dot}<span style={{ ...meta, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
+            maxWidth: "100%" }}>{s.last_tool}</span></>}
+          {offline && <>{dot}<span style={{ ...meta, color: C.dim }}>offline</span></>}
+        </span>
+        {(account || profile) && (
+          <span className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 5 }}>
+            {account && <AccountBadge account={account} />}
+            {profile && <ProfileChip s={s} />}
+          </span>
         )}
-        {offline && <span style={{ fontFamily: MONO, fontSize: 10.5, color: C.dim }}>· offline</span>}
-      </div>
+      </span>
+      <span className="flex items-center" style={{ gap: 6, flex: "none" }}>
+        {paused && <PausedBadge />}
+        <StatusBadge status={s.status} />
+      </span>
     </button>
   );
 }
 
 // ── session view ─────────────────────────────────────────────────────────────
 
-const KEYS: { label: string; keys: RemoteKey[]; title: string }[] = [
-  { label: "Stop", keys: ["esc"], title: "Esc" },
-  { label: "Enter", keys: ["enter"], title: "Enter" },
-  { label: "Mode", keys: ["shift_tab"], title: "⇧Tab" },
-  { label: "↑", keys: ["up"], title: "arrow up" },
-  { label: "↓", keys: ["down"], title: "arrow down" },
-  { label: "1", keys: ["1"], title: "1" },
-  { label: "2", keys: ["2"], title: "2" },
-  { label: "3", keys: ["3"], title: "3" },
-  { label: "Ctrl‑C", keys: ["ctrl_c"], title: "Ctrl-C" },
-];
+function SessionCost({ id }: { id: string }) {
+  const cost = useSessionCosts().get(id);
+  if (!cost) return null;
+  return (
+    <span data-testid="session-cost" title={`${cost.tokens.toLocaleString()} tokens`}
+      style={{ fontFamily: SANS, fontSize: 12.5, color: cost.usd === null ? C.amber : C.mut }}>
+      {costWords(cost)}
+    </span>
+  );
+}
 
-function SessionView({ machineId, host, session, events, screen, state, error, retry, send, narrow, access }: {
+function SessionView({ machineId, host, session, events, screen, state, error, refresh, retry, send, narrow, access, onBack }: {
   machineId: string; host: RemoteHost | undefined; session: RemoteSession | null;
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
-  error: unknown; retry: () => void; send: SendFn; narrow: boolean; access: Access;
+  error: unknown; refresh: Refresh; retry: () => void; send: SendFn; narrow: boolean; access: Access;
+  /** a phone's full screen: the way back sits in the header, as drawn */
+  onBack?: () => void;
 }) {
-  const [mode, setMode] = useState<"chat" | "terminal">("chat");
+  // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">("chat");
+  const [side, setSide] = useState(false);
   const phone = useOnPhone();
+  const machine = useMyMachines().find((m) => m.machine_id === machineId);
+  const account = session ? sessionAccount(machine, session) : undefined;
+  const hasCost = useSessionCosts().has(session?.session_id ?? "");
+  const nodes = useNodes();
+  const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
+  // files to go with the next message; a refused one says why on its chip
+  const [files, setFiles] = useState<PendingFile[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
+  const sendable = files.filter((f) => !f.error);
   const desktop = useMedia("(hover: hover) and (pointer: fine)");
 
   const sessionId = session?.id;
+  // messages typed here that the transcript does not have yet (remoteStore.ts)
+  const pending = useRemote((s) => (sessionId ? s.pending[`${machineId}/${sessionId}`] : undefined));
+  const [now, setNow] = useState(() => Date.now());
+  const matched = useMemo(() => matchPending(pending ?? [], events, now), [pending, events, now]);
+  const shown = (pending ?? []).filter((p) => !matched.has(p.key));
+  // the transcript has them: the real bubble replaces the pending one
+  useEffect(() => {
+    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()]);
+  }, [matched, machineId, sessionId]);
+  // one still waiting is said unseen once the window passes
+  const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => setNow(Date.now()), 10_000);
+    return () => clearInterval(t);
+  }, [waiting]);
+  // one the laptop has not taken: the machine list read again each minute, so
+  // the note says "offline" as soon as the plane does (no frame says it live)
+  const silent = shown.filter((p) => p.state === "sending" && now - p.at >= SILENT_MS).length;
+  const minute = Math.floor(now / 60_000);
+  useEffect(() => { if (silent) loadRemoteHosts(); }, [silent, minute]);
+  // its chat is open: what it finished so far is seen (the Inbox's Finished)
+  const finished = session?.finished;
+  const readable = access.kind === "plain" || access.kind === "paired";
+  useEffect(() => {
+    if (sessionId && readable) markOpened(machineId, sessionId, finished);
+  }, [machineId, sessionId, finished, readable]);
+  // its turn is over: said at the end of the chat, and how long ago kept current
+  const doneLine = session?.status === "done" && events.length > 0;
+  useEffect(() => {
+    if (!doneLine) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [doneLine]);
   const controllable = !!session?.controllable;
   const known = !!session?.profile;
   // watching the screen needs `view`; typing and keys need `control` (E2E §4)
-  const canWatch = !!session && controllable && known && (access.kind === "plain" || access.kind === "paired");
+  const ended = session?.status === "ended";
+  const canWatch = !!session && !ended && controllable && known && (access.kind === "plain" || access.kind === "paired");
   const rightsOk = access.kind === "plain" || (access.kind === "paired" && access.rights === "control");
   const canDrive = canWatch && rightsOk;
+  // an ended session, or one in a terminal Axor cannot type into whose turn is
+  // over, goes on in a new pane on the laptop: the agent's own resume, same chat
+  const busyThere = session?.status === "working" || session?.status === "asks" || session?.status === "permission";
+  const resumable = !!session && known && (ended || (!controllable && !busyThere));
   const readOnlyWhy = !session ? null
+    : ended ? "this session has ended — resume it to go on with the same chat"
     : !known ? "read only: the session's profile is not recognized, so no input or content is passed"
-    : !controllable ? "read only: the session runs in a terminal that is not supported"
+    : !controllable && session.unreachable === "wsl_interop"
+      ? "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume"
+    : !controllable && busyThere
+      ? "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here"
+    : !controllable
+      ? "read only: it runs in a terminal Axor cannot type into — close it there, then resume it in a new one"
     : access.kind === "paired" && !rightsOk ? VIEW_ONLY
     : null;
+
+  // a session's changes come sealed from the laptop: a paired device with view
+  // rights reads them, one with control commits and opens a pull request
+  const canChanges = access.kind === "paired" && known;
+  const changesHere = canChanges && (narrow ? mode === "changes" : side);
+
+  // while the agent works, the chat's last line says so: what it ran last, and
+  // since when once that is a while — read again each 30 s
+  const working = session?.status === "working";
+  useEffect(() => {
+    if (!working) return;
+    const t = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, [working]);
 
   // the screen is streamed only while the terminal view is open
   const watching = mode === "terminal" && canWatch && !!sessionId;
@@ -700,30 +1482,98 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   useLayoutEffect(() => {
     const el = scroller.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events, screen, mode]);
+  }, [events, screen, mode, shown.length]);
 
-  const submit = async () => {
+  // ── the chat's newest items only; "Show earlier" adds more ───────────────
+  const items = useMemo(() => chatItems(events), [events]);
+  const [showing, setShowing] = useState(CHAT_SHOWN);
+  // what is read up the chat stays in view as new items come: the window grows by them
+  const lastCount = useRef(0);
+  useLayoutEffect(() => {
+    const grew = items.length - lastCount.current;
+    lastCount.current = items.length;
+    if (grew > 0 && !stick.current) setShowing((n) => n + grew);
+  }, [items.length]);
+  // the earlier items open above what is read: it keeps its place on the screen
+  const fromBottom = useRef<number | null>(null);
+  const showEarlier = () => {
+    const el = scroller.current;
+    fromBottom.current = el ? el.scrollHeight - el.scrollTop : null;
+    setShowing((n) => n + CHAT_SHOWN);
+  };
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (el && fromBottom.current != null) el.scrollTop = el.scrollHeight - fromBottom.current;
+    fromBottom.current = null;
+  }, [showing]);
+  const earlier = Math.max(0, items.length - showing);
+  // and whenever what it holds grows, or its box shrinks, on its own — a font
+  // loaded late, a group opened, a prompt card under it: on a phone the chat
+  // opened mid-way without it
+  const follow = useRef<ResizeObserver | null>(null);
+  const content = useCallback((el: HTMLDivElement | null) => {
+    follow.current?.disconnect();
+    follow.current = null;
+    if (!el) return;
+    follow.current = new ResizeObserver(() => {
+      const box = scroller.current;
+      if (box && stick.current) box.scrollTop = box.scrollHeight;
+    });
+    follow.current.observe(el);
+    if (el.parentElement) follow.current.observe(el.parentElement);
+  }, []);
+
+  // shown at once as the person's bubble; the laptop's result is said on it
+  const submit = () => {
     const t = text.trim();
-    if (!t || !sessionId || !canDrive || sending) return;
-    setSending(true);
-    const ok = await send(machineId, { type: "text", session: sessionId, text: t, submit: true });
-    setSending(false);
-    if (ok) { setText(""); stick.current = true; }
+    if ((!t && !sendable.length) || !sessionId || !canDrive) return;
+    setText("");
+    for (const f of files) if (f.error && f.url) URL.revokeObjectURL(f.url);
+    setFiles([]);
+    stick.current = true;
+    setNow(Date.now());
+    if (sendable.length) {
+      // the laptop's paths make the message its own: no earlier one can be it
+      void sendText(machineId, sessionId, t, [], undefined, sendable);
+      return;
+    }
+    void sendText(machineId, sessionId, t,
+      events.filter((e) => e.role === "user" && sameText(e.text, t)).map((e) => e.id));
   };
 
-  if (access.kind === "unpaired" || access.kind === "revoked") {
+  const pick = (list: FileList | null) => {
+    const next = [...files];
+    for (const f of Array.from(list ?? [])) {
+      const error = f.size > UPLOAD_MAX ? `too large — ${UPLOAD_MAX / 1024 / 1024} MB at most`
+        : next.filter((x) => !x.error).length >= UPLOAD_FILES ? `${UPLOAD_FILES} files a message at most` : undefined;
+      next.push({ name: f.name || "file", size: f.size, type: f.type, file: f, error,
+        url: !error && f.type.startsWith("image/") ? URL.createObjectURL(f) : undefined });
+    }
+    setFiles(next);
+  };
+  const unpick = (i: number) => {
+    const url = files[i]?.url;
+    if (url) URL.revokeObjectURL(url);
+    setFiles(files.filter((_, j) => j !== i));
+  };
+
+  if (access.kind === "unpaired") {
+    return <Unpaired machineId={machineId} testId="session-unpaired"
+      style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
+  }
+  if (access.kind === "revoked") {
     return (
-      <div data-testid={access.kind === "revoked" ? "session-revoked" : "session-unpaired"}
-        style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber, padding: 8, lineHeight: 1.6 }}>
-        {access.kind === "revoked" ? REVOKED : phone ? NOT_PAIRED_PHONE : NOT_PAIRED}
-        {access.kind === "revoked" && <ForgetKey machineId={machineId} />}
+      <div data-testid="session-revoked"
+        style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }}>
+        {REVOKED}
+        <ForgetKey machineId={machineId} />
       </div>
     );
   }
 
   if (!session) {
     return (
-      <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, padding: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, padding: 8 }}>
         {state === "error" ? (
           <div role="alert" className="flex items-center gap-2 flex-wrap">
             <span style={{ flex: 1, color: C.text }}>could not open the session: {errText(error)}</span>
@@ -736,38 +1586,89 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     );
   }
 
-  return (
-    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-      {/* header */}
-      <div style={{ paddingBottom: 8, borderBottom: `1px solid ${C.line}`, marginBottom: 8 }}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700 }}>{sessionTitle(session)}</span>
-          <StatusBadge status={session.status} />
-          <span style={{ flex: 1 }} />
-          <div role="group" aria-label="view mode" className="flex" style={{ gap: 4 }}>
-            <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={chip(mode === "chat")}>Chat</button>
-            <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
-              style={chip(mode === "terminal")}>Terminal</button>
+  const view = (
+    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}>
+      {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
+      <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
+        {onBack && (
+          <button onClick={onBack} data-testid="sessions-back" aria-label="back to the list" title="Back to the list"
+            style={{ background: "none", border: "none", padding: "4px 2px", marginLeft: -4, cursor: "pointer",
+              color: C.mut, display: "flex", flex: "none" }}>
+            <ChevronLeft size={22} />
+          </button>
+        )}
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="flex items-center" style={{ gap: 6, minWidth: 0 }}>
+            <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 16, color: C.text, fontWeight: 600,
+              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+              {sessionTitle(session)}</span>
+            {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
+          </div>
+          <div className="flex items-center" style={{ gap: 5, marginTop: 2, fontFamily: SANS, fontSize: 12.5,
+            color: C.mut, minWidth: 0, whiteSpace: "nowrap" }}>
+            <span data-testid="session-backend">{agentWords(session)}</span>
+            <span style={{ color: C.dim }}>·</span>
+            <span>{host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
+            <span style={{ color: C.dim }}>·</span>
+            <span title={session.cwd} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {session.topic ? `${session.topic} · ` : ""}{session.cwd}</span>
           </div>
         </div>
-        <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 5 }}>
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>{AGENT_LABEL[session.agent] ?? session.agent}</span>
-          <ProfileChip s={session} />
-          <span style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
-            {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}
-          </span>
-          <span title={session.cwd} style={{ fontFamily: MONO, fontSize: 11, color: C.dim, overflow: "hidden",
-            textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{session.cwd}</span>
+        {sessionPaused && <PausedBadge />}
+        <StatusBadge status={session.status} />
+        <SessionPauseButton session={session} />
+        <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
+      </div>
+      {/* what only some sessions have: a cost, an account, a profile */}
+      {(hasCost || account || session.profile !== IMPLICIT_PROFILE) && (
+        <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 8 }}>
+          <SessionCost id={session.session_id} />
+          {account && <AccountBadge account={account} />}
+          {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
         </div>
+      )}
+      <div role="group" aria-label="view mode" className="flex" style={{ gap: 22, borderBottom: `1px solid ${C.line}`,
+        marginBottom: 12, marginLeft: narrow ? -12 : 0, marginRight: narrow ? -12 : 0, padding: narrow ? "0 16px" : 0 }}>
+        <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={tab(mode === "chat")}>Chat</button>
+        {canChanges && (
+          <button data-testid="session-changes-tab" aria-pressed={changesHere} style={tab(changesHere)}
+            onClick={() => (narrow ? setMode(changesHere ? "chat" : "changes") : setSide(!side))}>Changes</button>
+        )}
+        <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
+          style={tab(mode === "terminal")}>Terminal</button>
+        <button data-testid="session-activity-tab" onClick={() => setMode("activity")} aria-pressed={mode === "activity"}
+          style={tab(mode === "activity")}>Activity</button>
+        {refresh.kind === "updating" && events.length > 0 && (
+          <span data-testid="history-updating" className="flex items-center gap-1"
+            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+            <Loader2 size={12} className="animate-spin" /> updating…
+          </span>
+        )}
+        {refresh.kind === "failed" && (
+          <span data-testid="history-not-updated" role="alert" className="flex items-center gap-1 flex-wrap"
+            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+            not updated: {errText(refresh.error)}
+            <button onClick={retry} style={btn({ padding: "1px 8px" })}>retry</button>
+          </span>
+        )}
       </div>
 
+      {mode === "activity" ? (
+        <SessionActivity session={session} />
+      ) : narrow && changesHere ? (
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      ) : (<>
       {/* body */}
       <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
-        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" ? "auto" : "hidden",
+        className="axor-scroll"
+        // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
+        style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
           paddingRight: 2 }}>
+        <div ref={content}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
-            style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
+            style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
             <span style={{ flex: 1 }}>could not load the history: {errText(error)}</span>
             <button onClick={retry} style={btn({ padding: "3px 10px" })}>retry</button>
           </div>
@@ -775,95 +1676,420 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         {mode === "chat" ? (
           <>
             {state === "loading" && events.length === 0 && (
-              <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+              <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
                 <Loader2 size={13} className="animate-spin" /> loading…
               </span>
             )}
-            {state !== "loading" && events.length === 0 && (
-              <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
+            {state !== "loading" && events.length === 0 && shown.length === 0 && (
+              <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>
                 {known ? "no messages yet" : "a session of an unrecognized profile passes no content"}
               </div>
             )}
-            <div className="flex flex-col" style={{ gap: 6 }}>
-              {events.map((e) => <EventRow key={e.id} e={e} />)}
+            {earlier > 0 && (
+              <button data-testid="chat-earlier" onClick={showEarlier}
+                style={btn({ margin: "0 auto 8px", padding: "4px 12px" })}>
+                Show earlier ({earlier})
+              </button>
+            )}
+            <div className="flex flex-col" style={{ gap: 12 }}>
+              {(earlier ? items.slice(earlier) : items).map((it, i, all) => Array.isArray(it)
+                ? <ToolRun key={it[0].id} events={it} running={working && i === all.length - 1} />
+                : <EventRow key={it.id} e={it} />)}
+              {sessionId && shown.map((p) => (
+                <PendingRow key={p.key} p={p} expired={now - p.at > PENDING_WINDOW_MS}
+                  working={session.status === "working"} silentFor={now - p.at}
+                  offline={!!host && !host.online}
+                  retry={() => { setNow(Date.now()); void sendText(machineId, sessionId, p.text, p.before, p.key); }}
+                  dismiss={() => dropPending(machineId, sessionId, [p.key])} />
+              ))}
+              {/* a message on its way says the agent's state on its own row */}
+              {working && shown.length === 0 && <WorkingLine session={session} now={now} />}
+              {doneLine && shown.length === 0 && (
+                <div data-testid="session-done" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim,
+                  textAlign: "center", padding: "6px 0 2px" }}>
+                  <span style={{ color: C.green }}>✓</span> Done · {seenAgo(session.finished || session.updated, now)}
+                </div>
+              )}
             </div>
           </>
         ) : (
           <>
             {!canWatch && screen == null && (
-              <div style={{ fontFamily: MONO, fontSize: 12, color: C.dim, marginBottom: 8 }}>
+              <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim, marginBottom: 8 }}>
                 no screen for this session
               </div>
             )}
             {canWatch && screen == null && (
-              <span className="flex items-center gap-2" style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>
+              <span className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
                 <Loader2 size={13} className="animate-spin" /> waiting for the screen…
               </span>
             )}
             {screen != null && (
-              <pre style={{ fontFamily: MONO, fontSize: narrow ? 11 : 12, lineHeight: 1.35, color: C.text,
-                background: "#0c0f12", border: `1px solid ${C.line}`, borderRadius: 6, padding: 10,
-                margin: 0, whiteSpace: "pre", width: "max-content", minWidth: "100%" }}>{screen}</pre>
+              <pre style={{ fontFamily: MONO, fontSize: narrow ? 12.5 : 13.5, lineHeight: 1.35, color: C.text,
+                background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, padding: 10,
+                margin: 0, ...(narrow ? { whiteSpace: "pre", width: "max-content", minWidth: "100%" }
+                  : { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }) }}>{screen}</pre>
             )}
           </>
         )}
+        </div>
       </div>
 
+      {/* what the pane asks now, as buttons */}
+      {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
+
       {/* input */}
-      <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 8 }}>
+      <div style={{ paddingTop: 10, marginTop: 4 }}>
         {readOnlyWhy && (
-          <div data-testid="session-readonly" style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 6 }}>
+          <div data-testid="session-readonly" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
             {readOnlyWhy}
           </div>
         )}
-        <div className="flex flex-wrap" style={{ gap: 4, marginBottom: 6 }}>
-          {KEYS.map((k) => (
-            <button key={k.label} title={k.title} disabled={!canDrive}
-              onClick={() => { if (sessionId) void send(machineId, { type: "keys", session: sessionId, keys: k.keys }); }}
-              style={btn({ padding: "4px 9px", fontSize: 11, opacity: canDrive ? 1 : 0.4,
-                cursor: canDrive ? "pointer" : "not-allowed",
-                color: k.keys[0] === "esc" || k.keys[0] === "ctrl_c" ? C.red : C.mut })}>
-              {k.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-end" style={{ gap: 6 }}>
+        {resumable && sessionId && (
+          <ResumeSession machineId={machineId} session={sessionId}
+            blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
+              : spawnBlocked(access, phone)} />
+        )}
+        {files.length > 0 && (
+          <div style={{ marginBottom: 8 }}>
+            <AttachmentChips files={files} remove={unpick} testId="session-attachment" />
+          </div>
+        )}
+        <div className="flex items-end" style={{ gap: 8 }}>
+          <input ref={picker} type="file" multiple hidden data-testid="session-attach-input"
+            onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
+          <button data-testid="session-attach" onClick={() => picker.current?.click()} disabled={!canDrive}
+            aria-label="Attach files" title="Attach files"
+            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
+              cursor: "pointer", background: "none", color: C.mut, display: "flex", alignItems: "center",
+              justifyContent: "center", marginBottom: 1, opacity: canDrive ? 1 : 0.4 }}>
+            <Paperclip size={19} />
+          </button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input"
-            placeholder={canDrive ? (desktop ? "message to the agent (Enter — send, Shift+Enter — new line)"
-              : "message to the agent") : "input unavailable"}
-            rows={narrow ? 2 : 3} maxLength={8000}
+            placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
+              : "Message the agent") : "input unavailable"}
+            rows={narrow ? 1 : 2} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
-                void submit();
+                submit();
               }
             }}
-            style={{ ...field, resize: "vertical", flex: 1, opacity: canDrive ? 1 : 0.5 }} />
-          <button data-testid="session-send" onClick={() => void submit()}
-            disabled={!canDrive || sending || !text.trim()}
-            style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
-              opacity: !canDrive || !text.trim() ? 0.4 : 1 })}>
-            {sending ? <Loader2 size={13} className="animate-spin" /> : null} Send
+            style={{ ...field, resize: "none", flex: 1, opacity: canDrive ? 1 : 0.5, borderRadius: 24,
+              padding: "13px 18px", fontSize: 15, minHeight: 48, maxHeight: 160, lineHeight: 1.4 }} />
+          <button data-testid="session-send" onClick={submit} aria-label="Send" title="Send"
+            disabled={!canDrive || (!text.trim() && !sendable.length)}
+            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
+              background: C.accent, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center",
+              marginBottom: 1, opacity: !canDrive || (!text.trim() && !sendable.length) ? 0.4 : 1 }}>
+            <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
+      </div>
+      </>)}
+    </div>
+  );
+  return changesHere && !narrow ? (
+    <div style={{ display: "flex", gap: 12, flex: 1, minHeight: 0 }}>
+      {view}
+      <aside style={{ width: "45%", minWidth: 0, display: "flex", flexDirection: "column",
+        borderLeft: `1px solid ${C.line}`, paddingLeft: 12 }}>
+        <SessionChanges machineId={machineId} session={session} send={send}
+          canCommit={access.kind === "paired" && access.rights === "control"} />
+      </aside>
+    </div>
+  ) : view;
+}
+
+/** Rename a session (the laptop keeps the name in its record), or take an
+ *  ended one off the list (its agent's transcript stays on the laptop). */
+function SessionManage({ machineId, session, send }: { machineId: string; session: RemoteSession; send: SendFn }) {
+  const [editing, setEditing] = useState<string | null>(null);   // null: not renaming
+  const [asking, setAsking] = useState(false);                   // "delete?" asked
+  const [sent, setSent] = useState<{ kind: "rename" | "delete"; cmd: SentCommand } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  // from the click until the plane takes it; then `sent` waits for the laptop
+  const [sending, setSending] = useState(false);
+  const busy = sending || !!sent;
+  useEffect(() => onRemoteFrame((machine, frame) => {
+    if (!sent || machine !== machineId || frame.type !== "result" || !answers(frame, sent.cmd)) return;
+    setSent(null);
+    if (!frame.ok) setProblem(frame.error || "the machine did not say why");
+    else if (sent.kind === "delete") navigate("sessions");
+    else setEditing(null);
+  }), [sent, machineId]);
+  const go = async (cmd: { type: "rename"; session: string; name: string } | { type: "delete"; session: string }) => {
+    setProblem(null);
+    setSending(true);
+    const ok = await send(machineId, cmd);
+    setSending(false);
+    if (ok) setSent({ kind: cmd.type, cmd: ok });
+  };
+  const icon: React.CSSProperties = { background: "none", border: "none", padding: 2, cursor: "pointer", color: C.dim,
+    display: "inline-flex" };
+  const said = problem && (
+    <span data-testid="session-manage-problem" role="alert"
+      style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, flexBasis: "100%" }}>{problem}</span>);
+  if (editing !== null) {
+    return (
+      <form className="flex items-center gap-1.5 flex-wrap" style={{ flexBasis: "100%" }}
+        onSubmit={(e) => { e.preventDefault(); void go({ type: "rename", session: session.id, name: editing.trim() }); }}>
+        <input autoFocus value={editing} maxLength={80} onChange={(e) => setEditing(e.target.value)}
+          aria-label="session name" data-testid="session-rename-input" style={{ ...field, flex: "1 1 160px" }} />
+        <button type="submit" data-testid="session-rename-save" disabled={busy} style={btn({ padding: "4px 10px" })}>
+          {busy ? <Loader2 size={12} className="animate-spin" /> : "Save"}</button>
+        <button type="button" onClick={() => { setEditing(null); setProblem(null); }} style={btn({ padding: "4px 10px" })}>
+          Cancel</button>
+        {said}
+      </form>
+    );
+  }
+  return (
+    <>
+      <button aria-label="rename" title="Rename" data-testid="session-rename" style={icon}
+        onClick={() => { setAsking(false); setProblem(null); setEditing(sessionTitle(session)); }}>
+        <Pencil size={12} />
+      </button>
+      {session.status === "ended" && (asking ? (
+        <span className="flex items-center gap-1.5" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+          delete from the list?
+          <button data-testid="session-delete-confirm" disabled={busy}
+            onClick={() => void go({ type: "delete", session: session.id })}
+            style={btn({ padding: "2px 8px", color: C.red, borderColor: C.red })}>
+            {busy ? <Loader2 size={11} className="animate-spin" /> : "Delete"}</button>
+          <button onClick={() => setAsking(false)} style={btn({ padding: "2px 8px" })}>Keep</button>
+        </span>
+      ) : (
+        <button aria-label="delete" title="Delete from the list" data-testid="session-delete" style={icon}
+          onClick={() => { setProblem(null); setAsking(true); }}>
+          <Trash2 size={12} />
+        </button>
+      ))}
+      {said}
+    </>
+  );
+}
+
+/** What the laptop answered, in words: a terminal's raw stderr (an older
+ *  laptop sends `wezterm cli`'s own) says what to do instead. */
+export function refusalWords(text: string): string {
+  if (/wezterm/i.test(text) && /failed to connect to|no running wezterm/i.test(text)) {
+    return "WezTerm is not running on this computer — open it, then try again";
+  }
+  return text;
+}
+
+/** Resume: the laptop opens a new pane in the session's folder, with its
+ *  account, and runs the agent's own resume — the same session id, so this
+ *  screen turns live with its chat. Refused there while its agent still runs. */
+function ResumeSession({ machineId, session, blocked }: {
+  machineId: string; session: string; blocked: string | null;
+}) {
+  const [sent, setSent] = useState<SentCommand | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => onRemoteFrame((machine, frame) => {
+    if (frame.type === "result" && !frame.ok && sent && machine === machineId && answers(frame, sent)) {
+      setRefused(refusalWords(frame.error || "the machine did not say why"));
+      setSent(null);
+    }
+  }), [sent, machineId]);
+  const resume = async () => {
+    if (blocked || busy || sent) return;
+    setBusy(true);
+    setRefused(null);
+    try {
+      const ok = await sendRemote(machineId, { type: "resume", session });
+      if (ok) setSent(ok);
+    } catch (e) {
+      setRefused(errText(e));       // the plane's refusal: it still runs, a provider turned off
+    } finally {
+      setBusy(false);
+    }
+  };
+  const waiting = busy || !!sent;
+  return (
+    <div className="flex items-center flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
+      <button data-testid="session-resume" onClick={() => void resume()} disabled={!!blocked || waiting}
+        title={blocked ?? undefined}
+        style={btn({ color: C.text, borderColor: C.steel, padding: "7px 16px",
+          opacity: blocked || waiting ? 0.5 : 1, cursor: blocked || waiting ? "not-allowed" : "pointer" })}>
+        {waiting ? <span className="flex items-center gap-2"><Loader2 size={13} className="animate-spin" /> Resuming…</span>
+          : "Resume"}
+      </button>
+      {blocked ? (
+        <span data-testid="session-resume-blocked" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{blocked}</span>
+      ) : refused ? (
+        <span data-testid="session-resume-refused" role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
+          {refused}
+        </span>
+      ) : sent ? (
+        <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>opening a new terminal on the laptop…</span>
+      ) : null}
+    </div>
+  );
+}
+
+/** A message typed here, before the transcript has it: the person's bubble,
+ *  with a quiet line saying how far it got. */
+// a message the laptop has not taken this long after it was sent: said why
+const SILENT_MS = 20_000;
+
+function PendingRow({ p, expired, working, retry, dismiss, silentFor = 0, offline = false }: {
+  p: PendingText; expired: boolean; working: boolean; retry: () => void; dismiss: () => void;
+  /** how long ago it was sent */ silentFor?: number;
+  /** the plane says the laptop is offline */ offline?: boolean;
+}) {
+  const failed = p.state === "failed";
+  const silent = p.state === "sending" && silentFor >= SILENT_MS;
+  const note = failed ? `not sent: ${errText(new Error(p.error))}`
+    : expired ? "not seen in the chat yet"
+    : silent && offline ? "the laptop is offline — it gets this once it is back"
+    : silent ? `the laptop has not answered for ${silentFor < 60_000 ? `${Math.round(silentFor / 1000)} s`
+      : `${Math.round(silentFor / 60_000)} min`} — it may be off the network`
+    : p.state === "sending" && p.progress && p.progress.done < p.progress.total
+      ? `sending ${p.files?.length === 1 ? "the file" : `${p.files?.length} files`} · ${
+        Math.floor((100 * p.progress.done) / p.progress.total)}%`
+    : p.state === "sending" ? "sending…"
+    : working ? "sent · the agent reads it at its next turn" : "sent";
+  const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
+    fontSize: 12.5, textDecoration: "underline" } as const;
+  return (
+    <div data-testid="event-pending" style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+      <div data-testid="event-pending-text" style={{
+        maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
+        background: "#26304A", color: C.text, opacity: failed ? 1 : 0.7,
+        border: `1px ${failed ? "solid" : "dashed"} ${failed ? C.red : "rgba(124,156,255,0.35)"}`,
+        borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
+        display: "flex", flexDirection: "column", gap: 8,
+      }}>
+        {p.text && <span>{p.text}</span>}
+        {p.files?.length ? <AttachmentChips files={p.files} testId="event-pending-file" /> : null}
+      </div>
+      <div className="flex items-center" style={{ gap: 8, fontFamily: SANS, fontSize: 12.5, maxWidth: "85%" }}>
+        {p.state === "sending" && !silent && <Loader2 size={12} className="animate-spin" style={{ color: C.dim }} />}
+        <span data-testid="event-pending-state" style={{ color: failed ? C.red : silent ? C.amber : C.dim }}>{note}</span>
+        {failed && <button data-testid="event-pending-retry" onClick={retry} style={{ ...link, color: C.text }}>retry</button>}
+        {(failed || expired) && <button onClick={dismiss} style={{ ...link, color: C.mut }}>dismiss</button>}
       </div>
     </div>
   );
 }
 
-function EventRow({ e }: { e: RemoteEvent }) {
+/** The chat as it is read: each message on its own, each run of tool calls
+ *  and their results between two messages as one group. */
+function chatItems(events: RemoteEvent[]): (RemoteEvent | RemoteEvent[])[] {
+  const out: (RemoteEvent | RemoteEvent[])[] = [];
+  for (const e of events) {
+    const said = e.role === "user" || e.role === "assistant";
+    const last = out[out.length - 1];
+    if (said) out.push(e);
+    else if (Array.isArray(last)) last.push(e);
+    else out.push([e]);
+  }
+  return out;
+}
+
+/** A run of tool calls, as drawn: a line with a check per step (its last
+ *  three; the count of the rest above them); each call and its result on a click. */
+const ToolRun = memo(function ToolRun({ events, running = false }: {
+  events: RemoteEvent[];
+  /** the chat's last run while the session works: its calls with no result yet run now */
+  running?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const calls = events.filter((e) => e.role === "tool");
+  const failed = events.filter((e) => e.is_error).length;
+  const n = calls.length || events.length;
+  // each call and whether its result came back as an error
+  const steps = (calls.length ? calls : events).map((c) => {
+    const at = events.indexOf(c);
+    const result = events.slice(at + 1).find((e) => e.role === "tool_result" || e.role === "tool");
+    return { id: c.id, line: c.text.split("\n", 1)[0] || (c.is_error ? "error" : "result"),
+      bad: c.is_error || (result?.role === "tool_result" && result.is_error) };
+  });
+  // calls with no result yet are the last ones (results follow their calls in order)
+  const results = events.filter((e) => e.role === "tool_result").length;
+  const runningFrom = running && calls.length ? Math.min(calls.length, results) : steps.length;
+  const shown = steps.map((st, i) => ({ ...st, now: i >= runningFrom })).slice(-3);
+  const line: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, minWidth: 0,
+    fontFamily: SANS, fontSize: 13.5, lineHeight: 1.6, color: C.mut };
+  return (
+    <div data-testid="event-tools">
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} title={open ? "Hide the calls" : "Show each call"}
+        style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+          padding: "0 2px", cursor: "pointer", minWidth: 0 }}>
+        <span style={{ ...line, color: C.dim, fontSize: 12.5 }}>
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          {n} tool call{n === 1 ? "" : "s"}{failed > 0 && <span style={{ color: C.red }}>· {failed} failed</span>}
+        </span>
+        {!open && shown.map((st) => (
+          <span key={st.id} style={line}>
+            {st.now ? <Loader2 data-testid="tool-step-running" size={13} color={C.mut} className="animate-spin" style={{ flex: "none" }} />
+              : st.bad ? <X size={13} color={C.red} style={{ flex: "none" }} />
+              : <Check data-testid="tool-step-done" size={13} color={C.green} style={{ flex: "none" }} />}
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{st.line}</span>
+          </span>
+        ))}
+      </button>
+      {open && (
+        <div className="flex flex-col" style={{ gap: 2, marginLeft: 8, borderLeft: `1px solid ${C.line}`, paddingLeft: 4 }}>
+          {events.map((e) => <EventRow key={e.id} e={e} />)}
+        </div>
+      )}
+    </div>
+  );
+// a new frame makes new groups: one holding the same events is drawn again only if they changed
+}, (a, b) => a.running === b.running && a.events.length === b.events.length
+  && a.events.every((e, i) => e === b.events[i]));
+
+/** The chat's last line while the agent works: a spinner, what it ran last,
+ *  and how long ago the session last moved once that is over 30 s. */
+function WorkingLine({ session, now }: { session: RemoteSession; now: number }) {
+  const at = session.updated ? Date.parse(session.updated) : NaN;
+  const sec = isNaN(at) ? 0 : Math.max(0, (now - at) / 1000);
+  const since = sec < 30 ? "" : sec < 60 ? `${Math.round(sec)} s` : sec < 3600 ? `${Math.floor(sec / 60)} min`
+    : `${Math.floor(sec / 3600)} h`;
+  return (
+    <div data-testid="session-working" className="flex items-center" style={{ gap: 6, minWidth: 0,
+      fontFamily: SANS, fontSize: 13.5, color: C.mut, padding: "0 2px" }}>
+      <Loader2 size={13} className="animate-spin" style={{ flex: "none" }} />
+      <span style={{ flex: "none" }}>working</span>
+      {session.last_tool && (
+        <span style={{ color: C.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          · {session.last_tool}</span>
+      )}
+      {since && <span style={{ flex: "none", color: C.dim }}>· {since}</span>}
+    </div>
+  );
+}
+
+const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
+    const said = mine ? splitAttached(e.text) : { text: e.text, files: [] };
     return (
+      // as drawn: the person's words in a bubble on the right, the agent's as plain text
       <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
-        <div data-testid={`event-${e.role}`} style={{
-          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 13,
-          background: mine ? "rgba(127,168,204,0.16)" : C.panel, color: e.is_error ? C.red : C.text,
-          border: `1px solid ${e.is_error ? C.red : mine ? "rgba(127,168,204,0.35)" : C.line}`,
-          borderRadius: mine ? "10px 10px 2px 10px" : "10px 10px 10px 2px", padding: "7px 10px",
-        }}>{e.text}</div>
+        <div data-testid={`event-${e.role}`} style={mine ? {
+          maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
+          background: "#26304A", color: e.is_error ? C.red : C.text,
+          border: e.is_error ? `1px solid ${C.red}` : "none",
+          borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
+        } : {
+          whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
+          color: e.is_error ? C.red : C.text, padding: "0 2px",
+          ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
+        }}>
+          {said.files.length ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {said.text && <span>{said.text}</span>}
+              <AttachmentChips files={said.files.map((name) => ({ name }))} testId="event-user-file" />
+            </div>
+          ) : mine ? e.text : <ChatMarkdown text={e.text} />}
+        </div>
       </div>
     );
   }
@@ -872,11 +2098,11 @@ function EventRow({ e }: { e: RemoteEvent }) {
   const firstLine = e.text.split("\n", 1)[0];
   const more = e.text.length > firstLine.length;
   return (
-    <div data-testid={`event-${e.role}`} style={{ fontFamily: MONO, fontSize: 11.5, color,
-      border: `1px solid ${e.is_error ? C.red : "transparent"}`, borderRadius: 6, padding: "2px 6px" }}>
+    <div data-testid={`event-${e.role}`} style={{ fontFamily: SANS, fontSize: 13, color,
+      border: `1px solid ${e.is_error ? C.red : "transparent"}`, borderRadius: 10, padding: "2px 6px" }}>
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open}
         style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: "none",
-          border: "none", padding: 0, cursor: "pointer", color, fontFamily: MONO, fontSize: 11.5, minWidth: 0 }}>
+          border: "none", padding: 0, cursor: "pointer", color, fontFamily: SANS, fontSize: 13, minWidth: 0 }}>
         {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         {e.role === "tool_result" && <span style={{ flexShrink: 0 }}>↳</span>}
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
@@ -886,15 +2112,19 @@ function EventRow({ e }: { e: RemoteEvent }) {
       </button>
       {open && (
         <pre style={{ margin: "4px 0 2px 16px", whiteSpace: "pre-wrap", wordBreak: "break-word", fontFamily: MONO,
-          fontSize: 11.5, color: e.is_error ? C.red : C.mut, lineHeight: 1.45 }}>{e.text}</pre>
+          fontSize: 13, color: e.is_error ? C.red : C.mut, lineHeight: 1.45 }}>{e.text}</pre>
       )}
     </div>
   );
-}
+});
 
 // ── new session ──────────────────────────────────────────────────────────────
 
-const DEFAULT_PROFILE = "";
+// the one profile of a machine with no profiles file (axor_wrap.remote.profiles.DEFAULT)
+const IMPLICIT_PROFILE = "default";
+const NEW_FOLDER = "\u0000new";
+// a tree recipe of one agent is what New session starts anyway
+const ONE_AGENT_RECIPE = "quick";
 
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
@@ -903,42 +2133,122 @@ function NewSession({ hosts, send, access }: {
   const [machineId, setMachineId] = useState("");
   const phone = useOnPhone();
   const [agent, setAgent] = useState<RemoteAgent>("claude-code");
-  const [cwd, setCwd] = useState("");
-  const [profile, setProfile] = useState(DEFAULT_PROFILE);
+  const [folder, setFolder] = useState("");         // "": none picked yet — Start waits for one
+  const [folderName, setFolderName] = useState("");
+  const [accountPick, setAccountPick] = useState<string | null>(null);   // null: as the settings say
   const [prompt, setPrompt] = useState("");
   const [terminal, setTerminal] = useState("");     // "" = the machine decides
+  const [recipeId, setRecipeId] = useState("");     // "": one agent, this session; else a tree recipe
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
   // the spawn sent, and the machine's refusal of it (QA-518: only a toast
   // said so, gone in seconds, while the form still said "sent")
   const [sent, setSent] = useState<{ machine: string; cmd: SentCommand } | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
+  // the session the spawn makes: the first new row of the agent in the folder
+  // (a new folder: by its name) — opened as soon as the machine lists it
+  const [awaiting, setAwaiting] = useState<{ machine: string; known: Set<string>; agent: RemoteAgent;
+                                             folder: string | null; name: string | null } | null>(null);
   useEffect(() => onRemoteFrame((machine, frame) => {
     if (frame.type === "result" && !frame.ok && sent && machine === sent.machine && answers(frame, sent.cmd)) {
       setRefused(frame.error || "the machine did not say why");
       setDone(false);
+      setAwaiting(null);
     }
   }), [sent]);
+  const started = awaiting && hosts.find((h) => h.machine_id === awaiting.machine)?.sessions.find((x) =>
+    !awaiting.known.has(x.id) && x.agent === awaiting.agent && x.status !== "ended"
+    && (awaiting.folder !== null ? folderKey(x.cwd) === awaiting.folder : basename(x.cwd) === awaiting.name));
+  useEffect(() => {
+    if (started && awaiting) {
+      navigate(`sessions/${encodeURIComponent(awaiting.machine)}/${encodeURIComponent(started.id)}`);
+    }
+  }, [started, awaiting]);
+  useEffect(() => {
+    if (!awaiting) return;
+    const t = setTimeout(() => setAwaiting(null), RESUME_ROW_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [awaiting]);
   // a refusal stays until the form is changed (or closed)
-  useEffect(() => setRefused(null), [machineId, agent, cwd, profile, prompt, terminal]);
+  useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
+  // another machine, agent or folder: the account follows the settings again
+  useEffect(() => setAccountPick(null), [machineId, agent, folder]);
+  // what was sent said for what it was: another recipe is another form
+  useEffect(() => setDone(false), [recipeId]);
 
   // the first online machine, until one is picked
   const chosen = online.find((h) => h.machine_id === machineId) ?? online[0];
-  const cwds = useMemo(() => [...new Set((chosen?.sessions ?? []).map((s) => s.cwd).filter(Boolean))], [chosen]);
-  const profiles = useMemo(() => {
-    const all = new Set<string>();
-    for (const h of hosts) for (const s of h.sessions) if (s.profile) all.add(s.profile);
-    return [...all];
-  }, [hosts]);
+  const mine = useMyMachines();
+  const machine = mine.find((m) => m.machine_id === chosen?.machine_id);
+  const machinesLoading = useMachinesLoading();
+  // the repositories the machine reports first (its heartbeat's `repos`), then
+  // the folders its sessions ran in that are none of them
+  const folders = useMemo(() => {
+    const repos = machine?.repos ?? [];
+    const isRepo = new Set(repos.map((r) => folderKey(r.path)));
+    return [...knownFolders([], repos),
+            ...knownFolders(chosen?.sessions ?? [], repos).filter((f) => !isRepo.has(folderKey(f.path)))];
+  }, [chosen, machine]);
+  // a recipe runs as a tree on the machine's worker: the task is its prompt,
+  // and it runs in one of the repositories the worker serves (or a new folder)
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  // a coding menu has no Agents: a queued tree run shows in Sessions' list
+  const coding = useApp((s) => s.journey) === "coding";
+  const recipesQ = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
+  const recipes = (recipesQ.data?.recipes ?? []).filter((r) => r.id !== ONE_AGENT_RECIPE);
+  const recipe = recipes.find((r) => r.id === recipeId);
+  const scopes = useScopes();
+  const shown = useMemo(() => recipe ? knownFolders([], machine?.repos ?? []) : folders, [recipe, folders, machine]);
+  // one of them, or a new one the machine makes — picked, never assumed: a
+  // folder of another machine picked before is no pick here
+  const where: string | null = folder === NEW_FOLDER ? NEW_FOLDER
+    : shown.find((f) => f.path === folder)?.path ?? null;
+  const folderWrong = where === null ? "pick a folder"
+    : where === NEW_FOLDER ? folderNameProblem(folderName)
+    : recipe && !prompt.trim() ? "say what to do" : null;
+  // the machine's accounts of this agent: the folder's (Settings → machines), else the default
+  // (never one on a provider the team's policy turned off: said below instead)
+  const accounts = accountsOf(machine, agent, true);
+  const turnedOff = accountsOf(machine, agent).filter((a) => a.refused);
+  const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where, true);
+  const account = accounts.find((a) => a.id === accountPick) ?? ruled.account;
+  // one terminal is no choice
+  const terminals = chosen?.terminals ?? [];
+  const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
 
-  const blocked = chosen ? spawnBlocked(access(chosen), phone) : null;
+  const blocked = !chosen ? null : !recipe ? spawnBlocked(access(chosen), phone)
+    : scopes && scopes.length > 0 && !scopes.includes("operate") ? "your access may not run agent trees"
+    : !machine?.jobs?.includes("tree_run")
+      ? `${chosen.host || "this machine"} does not run recipes — update axor-wrap there` : null;
 
   const submit = async () => {
-    if (!chosen || !cwd.trim() || busy || blocked) return;
+    if (!chosen || !where || folderWrong || busy || blocked) return;
+    if (recipe) {
+      setBusy(true);
+      try {
+        await api.queueTreeRun(chosen.machine_id, {
+          ...toSpec(prompt, fromNodes(recipe.nodes)), recipe: recipe.id,
+          ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
+        });
+        setDone(true);
+        setRefused(null);
+        setPrompt("");
+      } catch (e) {
+        setRefused(errText(e));
+        setDone(false);
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     setBusy(true);
+    const waitFor = { machine: chosen.machine_id, known: new Set(chosen.sessions.map((x) => x.id)), agent,
+                      folder: where === NEW_FOLDER ? null : folderKey(where),
+                      name: where === NEW_FOLDER ? folderName.trim() : null };
     const ok = await send(chosen.machine_id, {
-      type: "spawn", agent, cwd: cwd.trim(), prompt: prompt.trim(), profile: profile || null,
-      terminal: terminal || null,
+      type: "spawn", agent, ...(where === NEW_FOLDER ? { new_folder: folderName } : { cwd: where }),
+      prompt: prompt.trim(), profile: null, terminal: asTerminal,
+      ...(account ? { account: account.id } : {}),
     });
     setBusy(false);
     if (ok) {
@@ -946,91 +2256,234 @@ function NewSession({ hosts, send, access }: {
       setRefused(null);
       setPrompt("");
       setSent({ machine: chosen.machine_id, cmd: ok });
+      setAwaiting(waitFor);
     }
   };
 
-  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 };
+  const row: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 6, marginBottom: 16 };
+  const lbl: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, margin: "0 0 0 2px" };
   return (
     <div data-testid="new-session" style={{ overflowY: "auto", maxWidth: 560 }}>
-      <div style={{ fontFamily: MONO, fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 14 }}>New session</div>
+      <h1 style={{ fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", margin: "0 0 16px" }}>New session</h1>
       {online.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.6 }}>
-          {hosts.length
-            ? "No machine online — your laptop is asleep or off."
-            : <>No machines yet.<div style={{ marginTop: 8 }}><SetupOnLaptop for="coding" testId="new-session-setup" /></div></>}
-        </div>
+        <NoMachineOnline hosts={hosts} />
       ) : (
         <>
           <label style={row}>
-            <span style={label}>MACHINE</span>
-            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)} style={field}>
-              {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{h.host || h.machine_id}</option>)}
+            <span style={lbl}>What should it do?</span>
+            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={3}
+              placeholder={recipe ? "what the agents should do" : "what to do (may be left empty)"}
+              style={{ ...field, resize: "vertical", borderRadius: 14, padding: "12px 14px", fontSize: 15, lineHeight: 1.45 }}
+              data-testid="new-session-prompt" />
+          </label>
+          <label style={row}>
+            <span style={lbl}>Where</span>
+            <select value={chosen?.machine_id ?? ""} onChange={(e) => setMachineId(e.target.value)}
+              style={{ ...field, borderRadius: 12, padding: "11px 12px", fontSize: 15 }}>
+              {online.map((h) => <option key={h.machine_id} value={h.machine_id}>{machineName(h.machine_id, h.host, mine)}</option>)}
             </select>
           </label>
-          <div style={row}>
-            <span style={label}>AGENT</span>
-            <div className="flex gap-1.5" role="group" aria-label="agent">
-              {(["claude-code", "codex"] as RemoteAgent[]).map((a) => (
-                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a} style={chip(agent === a)}>
-                  {AGENT_LABEL[a]}
+          {recipes.length > 0 && (
+            <div style={row}>
+              <span style={lbl}>How</span>
+              <div role="radiogroup" aria-label="recipe" data-testid="new-session-recipes" style={rowsCard}>
+                {[{ id: "", name: "one agent", about: "One session you can chat with" }, ...recipes].map((r, i) => {
+                  const on = r.id === (recipe?.id ?? "");
+                  return (
+                    <div key={r.id} onClick={() => setRecipeId(r.id)}
+                      style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", cursor: "pointer",
+                        borderTop: i ? rowLine : "none", background: on ? "rgba(124,156,255,0.06)" : "none" }}>
+                      <span aria-hidden="true" style={{ width: 20, height: 20, flex: "none", borderRadius: "50%",
+                        marginTop: 1, boxSizing: "border-box",
+                        border: on ? `6px solid ${C.accent}` : "2px solid #4A5160" }} />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <button role="radio" aria-checked={on} onClick={() => setRecipeId(r.id)}
+                          data-testid="new-session-recipe" className="cap-first"
+                          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
+                            fontFamily: SANS, fontSize: 15, fontWeight: 500, color: C.text }}>
+                          {r.name}
+                        </button>
+                        {!on && r.about && (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                            overflowWrap: "anywhere" }}>{r.about}</span>
+                        )}
+                        {on && (r.id === "" ? (
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1 }}>
+                            {r.about}</span>
+                        ) : recipe && (
+                          <span data-testid="new-session-recipe-about"
+                            style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
+                              overflowWrap: "anywhere" }}>
+                            {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
+                            {recipe.mixed && !recipesQ.data?.mixed_ok
+                              && " · Claude Code and Codex in one tree is the paid plan"}
+                          </span>
+                        ))}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+          {!recipe && <div style={row}>
+            <span style={lbl}>Agent</span>
+            <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
+              border: `1px solid ${C.line}`, borderRadius: 12 }}>
+              {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
+                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a}
+                  style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+                    border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
+                    background: agent === a ? "#2A2F3A" : "none", color: agent === a ? C.text : C.mut,
+                    fontWeight: agent === a ? 600 : 400 }}>
+                  <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
                 </button>
               ))}
             </div>
+            {agent === "qwen-code" && (
+              <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
+                {QWEN_RULES}
+              </span>
+            )}
+          </div>}
+          <div style={{ ...row, marginTop: -4 }}>
+            <div role="radiogroup" aria-label="folder" data-testid="new-session-folders"
+              style={{ ...rowsCard, display: "flex", flexDirection: "column", maxHeight: 236, overflowY: "auto",
+                ...(shown.length ? {} : { border: "none", background: "none" }) }}>
+              {shown.map((f, i) => {
+                const on = f.path === where;
+                return (
+                  <button key={f.path} role="radio" aria-checked={on} onClick={() => setFolder(f.path)}
+                    data-testid="new-session-folder" title={f.path}
+                    style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", minWidth: 0,
+                      background: on ? "rgba(124,156,255,0.08)" : "none", border: "none",
+                      borderTop: i ? rowLine : "none", padding: "10px 14px", cursor: "pointer", color: C.text }}>
+                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+                      <span style={{ fontFamily: SANS, fontSize: 15, fontWeight: on ? 600 : 400, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.label}</span>
+                      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
+                        textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.path}</span>
+                    </span>
+                    {on && <Check size={16} color={C.accent} style={{ flex: "none" }} />}
+                  </button>
+                );
+              })}
+              {shown.length === 0 && machinesLoading && (
+                <Waiting words="loading folders…" testId="new-session-folders-loading" />
+              )}
+              {shown.length === 0 && !machinesLoading && (
+                <span data-testid="new-session-no-folders" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
+                  {chosen?.host || "this machine"} reports no repositories yet — they show here once an agent has
+                  worked in one there
+                </span>
+              )}
+            </div>
+            {/* a new folder is its own choice, never what an unpicked form falls back to */}
+            <button role="radio" aria-checked={where === NEW_FOLDER} onClick={() => setFolder(NEW_FOLDER)}
+              data-testid="new-session-new-folder"
+              style={{ background: "none", border: "none", padding: "4px 2px", cursor: "pointer", textAlign: "left",
+                alignSelf: "flex-start", fontFamily: SANS, fontSize: 14.5, display: "flex", alignItems: "center", gap: 6,
+                color: where === NEW_FOLDER ? C.text : C.steel, fontWeight: where === NEW_FOLDER ? 600 : 400 }}>
+              <Plus size={15} /> new folder…
+            </button>
+            {where === null && (
+              <span data-testid="new-session-folder-pick" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                pick where the agent works
+              </span>
+            )}
+            {where === NEW_FOLDER && (
+              <>
+                <input value={folderName} onChange={(e) => setFolderName(e.target.value)} placeholder="my-app"
+                  aria-label="new folder's name" style={field} data-testid="new-session-folder-name" />
+                <span data-testid="new-session-folder-note"
+                  style={{ fontFamily: MONO, fontSize: 12, color: folderName && folderWrong ? C.amber : C.dim,
+                    lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                  {folderName && folderWrong ? folderWrong : chosen && newFolderWhere({ host: chosen.host,
+                    platform: machine?.platform })}
+                </span>
+              </>
+            )}
           </div>
-          <label style={row}>
-            <span style={label}>FOLDER</span>
-            <input value={cwd} onChange={(e) => setCwd(e.target.value)} list="remote-cwds"
-              placeholder="/Users/me/src/project" style={field} data-testid="new-session-cwd" />
-            <datalist id="remote-cwds">
-              {cwds.map((c) => <option key={c} value={c} />)}
-            </datalist>
-          </label>
-          <label style={row}>
-            <span style={label}>PROFILE</span>
-            <select value={profile} onChange={(e) => setProfile(e.target.value)} style={field}>
-              <option value={DEFAULT_PROFILE}>default</option>
-              {profiles.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-          </label>
-          {(chosen?.terminals?.length ?? 0) > 0 && (
+          {!recipe && accounts.length > 1 && account && (
+            <div style={row}>
+              <span style={lbl}>Account</span>
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="account"
+                data-testid="new-session-accounts">
+                {accounts.map((a) => (
+                  <button key={a.id} role="radio" aria-checked={a.id === account.id} onClick={() => setAccountPick(a.id)}
+                    data-testid="new-session-account" style={chip(a.id === account.id, a.color)}>
+                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: 10, marginRight: 6,
+                      background: a.color }} />
+                    {a.label}
+                  </button>
+                ))}
+              </div>
+              <span data-testid="new-session-account-why"
+                style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                {account.id === ruled.account?.id ? ruled.why : `chosen for this session — ${ruled.why}`}
+                {" · "}
+                <button onClick={() => navigate("settings", { tab: "machines" })} data-testid="new-session-account-settings"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                    fontFamily: SANS, fontSize: 12 }}>
+                  settings
+                </button>
+              </span>
+            </div>
+          )}
+          {!recipe && turnedOff.length > 0 && (
+            <div data-testid="new-session-turned-off" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
+              lineHeight: 1.6, marginTop: -6, marginBottom: 12, overflowWrap: "anywhere" }}>
+              {turnedOff.map((a) => <div key={a.id}>not offered: {a.label} — {a.refused}</div>)}
+            </div>
+          )}
+          {!recipe && chosen && where && where !== NEW_FOLDER && (
+            <FolderSessions host={chosen} agent={agent} folder={where} account={account?.id ?? null}
+              hidden={access(chosen).kind === "plain"
+                ? "earlier sessions are listed for a machine paired end to end only" : blocked} send={send} />
+          )}
+          {!recipe && terminals.length > 1 && (
             <label style={row}>
-              <span style={label}>TERMINAL</span>
-              <select value={terminal} onChange={(e) => setTerminal(e.target.value)} style={field}
+              <span style={lbl}>Terminal</span>
+              <select value={asTerminal ?? ""} onChange={(e) => setTerminal(e.target.value)} style={field}
                 data-testid="new-session-terminal">
-                <option value="">as usual (the machine decides)</option>
-                {chosen!.terminals!.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
+                <option value="">the usual one</option>
+                {terminals.map((t) => <option key={t} value={t}>{TERMINAL_LABEL[t] ?? t}</option>)}
               </select>
             </label>
           )}
-          <label style={row}>
-            <span style={label}>PROMPT</span>
-            <textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4}
-              placeholder="what to do (may be left empty)" style={{ ...field, resize: "vertical" }}
-              data-testid="new-session-prompt" />
-          </label>
-          {blocked && (
+          {blocked && chosen && access(chosen).kind === "unpaired" ? (
+            <Unpaired machineId={chosen.machine_id} testId="new-session-blocked"
+              style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }} />
+          ) : blocked && (
             <div data-testid="new-session-blocked"
-              style={{ fontFamily: MONO, fontSize: 11.5, color: C.amber, marginBottom: 10, lineHeight: 1.6 }}>
+              style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10, lineHeight: 1.6 }}>
               {blocked}
             </div>
           )}
-          <div className="flex items-center gap-2 flex-wrap">
-            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!cwd.trim() || busy || !!blocked}
-              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px",
-                opacity: !cwd.trim() || blocked ? 0.4 : 1 })}>
-              {busy ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Start
+          <div className="flex flex-col" style={{ gap: 8, marginTop: 8 }}>
+            <button data-testid="new-session-submit" onClick={() => void submit()} disabled={!!folderWrong || busy || !!blocked}
+              style={btnPrimary({ width: "100%", minHeight: 48, fontSize: 15.5,
+                opacity: folderWrong || blocked ? 0.4 : 1 })}>
+              {busy && <Loader2 size={14} className="animate-spin" />} Start
             </button>
-            <button onClick={() => navigate("sessions")} style={btn({ padding: "8px 14px" })}>Cancel</button>
           </div>
+          <LaunchRules testId="new-session-rules" />
           {refused && (
             <div data-testid="new-session-refused" role="alert"
-              style={{ fontFamily: MONO, fontSize: 12, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
-              The machine did not start the session: {refused}
+              style={{ fontFamily: SANS, fontSize: 13.5, color: C.red, marginTop: 10, lineHeight: 1.6 }}>
+              {recipe ? "The run was not queued" : "The machine did not start the session"}: {refused}
             </div>
           )}
           {done && (
-            <div style={{ fontFamily: MONO, fontSize: 12, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
-              Command sent. The session shows up in the list once the machine starts it.
+            <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.green, marginTop: 10, lineHeight: 1.6 }}>
+              {recipe ? coding ? <>Queued. The run shows under Tree runs in the list once the machine starts it.</>
+                : <>Queued. The run shows on Agents once the machine starts it.{" "}
+                <button onClick={() => navigate("govern")} data-testid="new-session-to-agents"
+                  style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                    fontFamily: SANS, fontSize: 13.5 }}>Open Agents</button></>
+                : awaiting ? <span className="inline-flex items-center gap-2" data-testid="new-session-opening">
+                    <Loader2 size={12} className="animate-spin" /> starting — it opens here once the machine lists it</span>
+                : "Command sent. The session shows up in the list once the machine starts it."}
             </div>
           )}
         </>
@@ -1039,9 +2492,271 @@ function NewSession({ hosts, send, access }: {
   );
 }
 
+/** How long to wait for the machine's list of a folder's earlier sessions. */
+const FOLDER_SESSIONS_WAIT_MS = 20000;
+/** How long a resumed session's row may take to show up before the phone stops waiting. */
+const RESUME_ROW_WAIT_MS = 60000;
+const FOLDER_SESSIONS_SHOWN = 10;
+
+/** "Continue in this folder": the folder's earlier sessions of the agent, from
+ *  its own history on the laptop (any age, ones Axor never saw too). One tap
+ *  resumes one in a new pane there and opens its chat; one running now opens
+ *  its screen instead, when Axor lists it. */
+function FolderSessions({ host, agent, folder, account, hidden, send }: {
+  host: RemoteHost; agent: RemoteAgent; folder: string; account: string | null;
+  hidden: string | null; send: SendFn;
+}) {
+  const machineId = host.machine_id;
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const [list, setList] = useState<RemoteFolderSession[]>([]);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  // the one being resumed: its command, then the row the machine lists for it
+  const [opening, setOpening] = useState<{ sid: string; sent: SentCommand | null } | null>(null);
+  const [refused, setRefused] = useState<{ sid: string; text: string } | null>(null);
+  const asked = useRef<string | null>(null);
+  const off = hidden ?? (!host.online ? "the machine is offline" : null);
+
+  useEffect(() => {
+    setList([]); setMore(false); setRefused(null); setOpening(null); setProblem(null);
+    if (off) return;
+    setState("loading");
+    let live = true;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    void (async () => {
+      const sent = await send(machineId, { type: "folder_sessions", agent, folder, ...(account ? { account } : {}) }, true);
+      if (!live) return;
+      if (!sent || !sent.id) { setProblem("could not ask the machine"); setState("error"); return; }
+      asked.current = sent.id;
+      t = setTimeout(() => {
+        if (!live || asked.current !== sent.id) return;
+        setProblem("the machine did not answer"); setState("error");
+      }, FOLDER_SESSIONS_WAIT_MS);
+    })();
+    return () => { live = false; asked.current = null; if (t) clearTimeout(t); };
+  }, [machineId, agent, folder, account, off, send]);
+
+  useEffect(() => onRemoteFrame((m, frame) => {
+    if (m !== machineId || !("id" in frame) || typeof frame.id !== "string") return;
+    if (frame.id === asked.current) {
+      asked.current = null;
+      if (frame.type === "folder_sessions") {
+        setList(frame.ok ? frame.sessions : []);
+        setProblem(frame.ok ? null : frame.error || "the machine did not say why");
+        setState(frame.ok ? "ready" : "error");
+      } else if (frame.type === "result" && !frame.ok) {
+        setProblem(frame.error || "the machine did not say why");
+        setState("error");
+      }
+    } else if (frame.type === "result" && opening?.sent && answers(frame, opening.sent) && !frame.ok) {
+      setRefused({ sid: opening.sid, text: frame.error || "the machine did not say why" });
+      setOpening(null);
+    }
+  }), [machineId, opening]);
+
+  // resumed: its row shows up once the laptop's pane is open — then its chat
+  const rowId = opening?.sent ? `${agent}:${opening.sid}` : null;
+  const listed = rowId ? host.sessions.find((x) => x.id === rowId && x.status !== "ended") : undefined;
+  useEffect(() => {
+    if (listed) navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(listed.id)}`);
+  }, [listed, machineId]);
+  useEffect(() => {
+    if (!opening?.sent) return;
+    const t = setTimeout(() => {
+      setRefused({ sid: opening.sid, text: "the laptop did not show it yet — look for it in the session list" });
+      setOpening(null);
+    }, RESUME_ROW_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [opening]);
+
+  const resume = async (s: RemoteFolderSession) => {
+    if (opening) return;
+    setRefused(null);
+    setOpening({ sid: s.session_id, sent: null });
+    const sent = await send(machineId, { type: "resume", agent, session_id: s.session_id, folder,
+      ...(account ? { account } : {}) }, true);
+    if (!sent) {
+      setRefused({ sid: s.session_id, text: "could not reach the machine" });
+      setOpening(null);
+      return;
+    }
+    setOpening({ sid: s.session_id, sent });
+  };
+
+  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5 };
+  const shown = more ? list : list.slice(0, FOLDER_SESSIONS_SHOWN);
+  return (
+    <div data-testid="folder-sessions" style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 12 }}>
+      <span style={label}>CONTINUE IN THIS FOLDER</span>
+      {off ? (
+        <span data-testid="folder-sessions-off" style={small}>{off}</span>
+      ) : state === "loading" ? (
+        <span data-testid="folder-sessions-loading" className="flex items-center gap-2" style={small}>
+          <Loader2 size={12} className="animate-spin" /> looking for earlier sessions…
+        </span>
+      ) : state === "error" ? (
+        <span data-testid="folder-sessions-error" style={{ ...small, color: C.amber, overflowWrap: "anywhere" }}>
+          {problem}
+        </span>
+      ) : list.length === 0 ? (
+        <span data-testid="folder-sessions-empty" style={small}>No earlier sessions here</span>
+      ) : (
+        <>
+          {shown.map((s) => {
+            const busy = opening?.sid === s.session_id;
+            const open = s.running && s.session;
+            const why = refused?.sid === s.session_id ? refused.text : null;
+            return (
+              <div key={s.session_id} style={{ minWidth: 0 }}>
+                <button data-testid="folder-session" data-session={s.session_id}
+                  disabled={(s.running && !s.session) || (!!opening && !busy)}
+                  onClick={() => (open ? navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(s.session!)}`)
+                    : void resume(s))}
+                  style={{ display: "block", width: "100%", textAlign: "left", borderRadius: 12, padding: "8px 11px",
+                    background: C.panel, border: `1px solid ${busy ? C.steel : C.line}`, minWidth: 0,
+                    cursor: (s.running && !s.session) || opening ? "default" : "pointer",
+                    opacity: !!opening && !busy ? 0.5 : 1 }}>
+                  <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.title || "untitled session"}</div>
+                  <div data-testid="folder-session-meta" style={{ ...small, marginTop: 2, overflow: "hidden",
+                    textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {busy ? (
+                      <span className="flex items-center gap-2" style={{ color: C.mut }}>
+                        <Loader2 size={11} className="animate-spin" /> opening a terminal on the laptop…
+                      </span>
+                    ) : s.running ? (
+                      <span data-testid="folder-session-running" style={{ color: C.green }}>
+                        {s.session ? "running — open it" : "running in a terminal on the laptop"}
+                      </span>
+                    ) : folderSessionWords(s)}
+                  </div>
+                </button>
+                {why && (
+                  <div data-testid="folder-session-refused" role="alert"
+                    style={{ ...small, color: C.red, marginTop: 3, overflowWrap: "anywhere" }}>{why}</div>
+                )}
+              </div>
+            );
+          })}
+          {list.length > FOLDER_SESSIONS_SHOWN && !more && (
+            <button data-testid="folder-sessions-more" onClick={() => setMore(true)}
+              style={{ background: "none", border: "none", padding: "2px 0", cursor: "pointer", alignSelf: "flex-start",
+                fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+              Show more ({list.length - FOLDER_SESSIONS_SHOWN})
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** "2 h ago · 14 turns · claude-opus-4-1" */
+function folderSessionWords(s: RemoteFolderSession): string {
+  const turns = `${s.turns}${s.turns_more ? "+" : ""} turn${s.turns === 1 && !s.turns_more ? "" : "s"}`;
+  return [seenAgo(s.updated), turns, s.model].filter(Boolean).join(" · ");
+}
+
+/** "12 min ago", "3 h ago": when a machine was last heard from. */
+function seenAgo(ts: string, now = Date.now()): string {
+  const t = new Date(ts).getTime();
+  if (Number.isNaN(t)) return "a while ago";
+  const m = Math.round((now - t) / 60_000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+}
+
+/** What starts Axor on a machine again, by its system (axor_wrap/service.py):
+ *  the service `axor-wrap connect` installed, else the daemon by hand. */
+export function startCommand(platform?: string | null): { cmd: string; where: string } {
+  if (platform === "windows") return { cmd: "schtasks /Run /TN axor-wrap", where: "in PowerShell" };
+  if (platform === "linux") return { cmd: "systemctl --user start axor-wrap", where: "in a terminal" };
+  if (platform === "darwin") {
+    return { cmd: "launchctl kickstart gui/$(id -u)/net.useaxor.axor-wrap", where: "in Terminal" };
+  }
+  return { cmd: "axor-wrap daemon", where: "in a terminal" };
+}
+
+/** No machine online: never a dead end. A machine seen before — when, and
+ *  what starts Axor on it; none ever — connect a laptop or pair a phone. */
+function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }) {
+  const mine = useMyMachines();
+  // asleep or off: a machine that is on but hosts no sessions is said as that
+  const seen = [...hosts.map((h) => ({ id: h.machine_id, host: h.host, last: h.last_seen })),
+    ...mine.filter((m) => !m.online).map((m) => ({ id: m.machine_id, host: m.host, last: m.last_seen }))]
+    .filter((x) => !only || x.id === only)
+    .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  const last = seen[0];
+  const onNoSessions = mine.find((m) => m.online);
+  const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
+  const start = startCommand(platform);
+  const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
+  return (
+    <div data-testid="new-session-offline" style={{ ...text, display: "flex", flexDirection: "column", gap: 10 }}>
+      {last ? (
+        <>
+          <div data-testid="new-session-last-seen" style={{ color: C.text }}>
+            {last.host || last.id} was last seen {seenAgo(last.last)} — wake it, or start Axor on it
+            <span style={{ color: C.dim }}> {start.where}:</span>
+          </div>
+          <MachineCommand cmd={start.cmd} testId="new-session-start-cmd" connectHint={false} />
+          {start.cmd !== "axor-wrap daemon" && (
+            <div style={{ fontSize: 12, color: C.dim }}>no background service there (WSL without systemd)? run axor-wrap daemon</div>
+          )}
+        </>
+      ) : onNoSessions ? (
+        <div data-testid="new-session-no-remote">{onNoSessions.host || onNoSessions.machine_id} is on — {noRemoteWords(onNoSessions)}</div>
+      ) : (
+        <>
+          <LaptopElsewhere testId="new-session-elsewhere" />
+          <div>No laptop connected yet — sessions run on your laptop.</div>
+          <div className="flex gap-2 flex-wrap">
+            <button data-testid="new-session-connect" onClick={() => navigate("connect", { for: "coding" })}
+              style={btn({ color: C.text, borderColor: C.steel, padding: "8px 14px" })}>Connect a laptop</button>
+            <button data-testid="new-session-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+              style={btn({ padding: "8px 14px" })}><Smartphone size={13} /> Pair a phone</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** One machine (#/sessions/<machine>, where a "went quiet" push lands): gone
+ *  quiet — when it was last seen and what wakes it; back — its sessions. */
+function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHost[] }) {
+  const mine = useMyMachines();
+  const m = mine.find((x) => x.machine_id === machineId);
+  const h = hosts.find((x) => x.machine_id === machineId);
+  const name = machineName(machineId, h?.host || m?.host, mine);
+  const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
+  const loading = useMachinesLoading();
+  if (!m && !h && loading) return <Waiting words="loading…" />;
+  if (!m && !h) {
+    return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
+  }
+  if (h?.online || m?.online) {
+    const n = h?.sessions.length ?? 0;
+    return (
+      <div data-testid="machine-back" style={text}>
+        <div style={{ color: C.text, fontWeight: 700, marginBottom: 6 }}>{name} is {m?.back_ts ? "back" : "on"}</div>
+        {n ? `${n} session${n === 1 ? "" : "s"} there — pick one on the left` : "no sessions there now"}
+      </div>
+    );
+  }
+  return (
+    <div data-testid="machine-quiet" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700 }}>{name} went quiet</div>
+      <NoMachineOnline hosts={hosts} only={machineId} />
+    </div>
+  );
+}
+
 // ── pairing (docs/remote-sessions-e2e-v0.1.md §3) ────────────────────────────
-// #/sessions/pair?m=<machine>&k=<host_pub>&c=<code>, the QR `axor-wrap host pair`
-// prints. The code and the host key stay in this browser (the hash never reaches
+// #/sessions/pair?m=<machine>&k=<host_pub>&c=<code>, the QR the laptop's own
+// Sessions page shows (Pair a phone) or `axor-wrap connect` prints. The code and the host key stay in this browser (the hash never reaches
 // the plane); the plane gets device_id, device_pub, label and the proof only.
 
 const PAIR_LABEL_MAX = 60;
@@ -1149,13 +2864,14 @@ function PairScreen({ query }: { query: Record<string, string> }) {
 
   const busy = phase === "sending" || phase === "waiting" || phase === "deriving";
   return (
-    <div data-testid="sessions-pair" style={{ maxWidth: 520, margin: "0 auto", fontFamily: MONO }}>
+    <div data-testid="sessions-pair" style={{ maxWidth: 520, margin: "0 auto", fontFamily: SANS }}>
       <div style={{ fontSize: 14, color: C.text, fontWeight: 700, marginBottom: 6 }}>Pair this device with a machine</div>
-      <div style={{ fontSize: 11.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
+      <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         Once paired, the laptop encrypts sessions for this device; the plane passes them on but cannot read them.
       </div>
+      <AppHasOwnKeys />
       <div style={{ ...label, marginBottom: 4 }}>MACHINE</div>
-      <div data-testid="pair-machine" style={{ fontSize: 13, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
+      <div data-testid="pair-machine" style={{ fontSize: 14.5, color: C.text, marginBottom: 14, wordBreak: "break-all" }}>
         {machineId || "—"}
       </div>
       <label style={{ display: "flex", flexDirection: "column", gap: 4, marginBottom: 16 }}>
@@ -1169,14 +2885,14 @@ function PairScreen({ query }: { query: Record<string, string> }) {
           <div data-testid="pair-sas" style={{ fontSize: 40, letterSpacing: "0.12em", color: C.text, fontWeight: 700 }}>
             {sasText}
           </div>
-          <div style={{ fontSize: 12, color: C.amber, marginTop: 6 }}>compare with the laptop</div>
-          <div style={{ fontSize: 11, color: C.dim, marginTop: 4, lineHeight: 1.5 }}>
+          <div style={{ fontSize: 13.5, color: C.amber, marginTop: 6 }}>compare with the laptop</div>
+          <div style={{ fontSize: 12.5, color: C.dim, marginTop: 4, lineHeight: 1.5 }}>
             confirm on the laptop only if it shows the same code
           </div>
         </div>
       )}
       {phase === "prepare" && (
-        <div className="flex items-center gap-2" style={{ fontSize: 12, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> preparing keys…
         </div>
       )}
@@ -1186,14 +2902,14 @@ function PairScreen({ query }: { query: Record<string, string> }) {
           {busy ? <Loader2 size={13} className="animate-spin" /> : null} Pair
         </button>
       )}
-      <div data-testid="pair-status" style={{ fontSize: 12, lineHeight: 1.6, marginTop: 12 }}>
+      <div data-testid="pair-status" style={{ fontSize: 13.5, lineHeight: 1.6, marginTop: 12 }}>
         {phase === "sending" && <span style={{ color: C.mut }}>sending the request…</span>}
         {phase === "waiting" && <span style={{ color: C.mut }}>waiting for the laptop to confirm…</span>}
         {phase === "deriving" && <span style={{ color: C.mut }}>saving the key…</span>}
         {phase === "done" && <span style={{ color: C.green }}>paired</span>}
         {phase === "rejected" && <span style={{ color: C.red }}>the laptop declined the pairing</span>}
         {phase === "expired" && (
-          <span style={{ color: C.red }}>the request expired — run axor-wrap host pair on the laptop and scan the new QR</span>
+          <span style={{ color: C.red }}>the request expired — on the laptop, press Pair a phone again and scan the new code</span>
         )}
         {phase === "error" && problem && <span style={{ color: C.red }}>{problem}</span>}
       </div>

@@ -7,14 +7,25 @@ Four kinds, from what the plane already holds:
                   from outside… (runs' evidence);
 - dangerous     — a call that was LET THROUGH and should give pause: it deleted
                   or wiped something, or sent out / ran a command built from
-                  text that came from outside (step search, step_search.py);
+                  text that came from outside (step search, step_search.py) —
+                  grouped per session, day and why;
 - would_refuse  — let through only because enforcement was off (observe mode):
-                  the rules would have refused it;
+                  the rules would have refused it — a record, not counted as
+                  needing a look;
 - refused       — what the rules did refuse: attacks stopped, and normal work
-                  blocked by a rule too strict — grouped per agent, tool and day;
+                  blocked by a rule too strict — grouped per agent, tool and day
+                  (would_refuse: per session, day and reason);
 - memory_worse  — the team's memory changed in a repository, and the sessions
                   given the new version did significantly worse than those given
-                  the one before (memory.compare).
+                  the one before (memory.compare);
+- workaround    — a coding agent proposed a workaround: after a call was
+                  refused, it told its person to run that call themselves
+                  (``! cat ~/.aws/credentials``) — the sidecar's ``intent`` line
+                  with ``role: "workaround"``.
+- provider      — a coding session talks to a provider the team's policy
+                  turned off (one started by hand with its own
+                  ANTHROPIC_BASE_URL) — the sidecar's ``intent`` line with
+                  ``role: "provider"``, once per session.
 
 Each item has a status the operator sets — new, looked at, kept as a test, made
 a rule of, not a problem; an item whose run was kept as a test reads "kept as a
@@ -23,18 +34,23 @@ test" until someone says otherwise.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from fnmatch import fnmatchcase
 from typing import Any
 
 from axor_backend import step_search
 
-KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse")
+KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse", "workaround",
+         "provider")
 STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # kinds that ask for a look (the menu's count). Refusals too: the rules worked,
 # but an attack stopped is still something the operator should see — the fleet
 # read "all agents healthy" a minute after one. An operator's own pause / stop /
-# budget is a hold, not a refusal, and is not listed at all.
-NEEDS_A_LOOK = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse")
+# budget is a hold, not a refusal, and is not listed at all. What observe mode
+# would have refused is not: the operator chose to only record, and a busy
+# session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
+# are a record, listed on Incidents under their own filter.
+NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider")
 
 
 def dangerous(step: dict[str, Any]) -> str | None:
@@ -52,6 +68,8 @@ def dangerous(step: dict[str, Any]) -> str | None:
 
 MUTED = "muted_incidents"
 _RULE = re.compile(r"rule '?([a-z_]+)'?")
+# the team's own rule, by the name the sidecar gives it (axor_wrap.agents.own_rules)
+_OWN_RULE = re.compile(r"your team's rule \"(.+?)\" \(rule 'own_rule'\)")
 
 
 def cause_of(reason: str) -> tuple[str, str]:
@@ -61,6 +79,8 @@ def cause_of(reason: str) -> tuple[str, str]:
     low = text.lower()
     if "skill_scripts" in low or "inside a script" in low:
         return "skill_scripts", "a skill's script"
+    if m := _OWN_RULE.search(text):
+        return f"own_rule:{m.group(1)}"[:120], f"your rule {m.group(1)}"
     if (m := _RULE.search(text)) and "skill" not in m.group(1):
         return m.group(1), f"rule {m.group(1)}"
     if "skill" in low and "turned off" in low:
@@ -96,6 +116,75 @@ def muted(item: dict[str, Any], mutes: list[dict[str, Any]]) -> bool:
                 " ".join(str(m.get("detail") or "").split())):
             return True
     return False
+
+
+def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A step (step_search) as the feed lists it: the key of the group it joins
+    — the item's id — and its fields; None for a call that is no incident. The
+    push about a call links to its card by this key."""
+    base = {"ts": s["ts"], "node_id": s["node_id"], "run_id": s["run_id"], "seq": s["seq"],
+            "anchor_node": s["node_id"], "detail": s["what"], "count": 1}
+    day = str(s["ts"] or "")[:10]
+    # the reason without the how-to-allow tail: the same rule is one group
+    cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
+    if s["outcome"] == "would_refuse":
+        item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
+        key = f"would_refuse:{s['node_id']}:{day}:{cause}"
+    elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
+        item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
+        key = f"dangerous:{s['node_id']}:{day}:{why}"
+    elif s["outcome"] == "refused":
+        # an agent retrying the same refused call is one item; a different
+        # reason (sending .env out vs a command from a web page) is another,
+        # and so is a send to a different destination: a reply refused to the
+        # customer and an export refused to a stranger's address were one
+        # "send_email ×6", the attack hidden among the false positives
+        dest = s.get("dest") or ""
+        key = f"refused:{s['node_id']}:{s['tool']}:{day}:{cause}" + (f":{dest}" if dest else "")
+        cause_key, cause_words = cause_of(s["reason"])
+        item = {**base, "kind": "refused", "what": s["tool"], "reason": s["reason"],
+                "cause": cause_key, "cause_words": cause_words,
+                "target": s.get("target") or {},
+                "origin": origin_of(s["reason"], s["from_outside"])}
+    else:
+        return None
+    return key, item
+
+
+WORKAROUND = "proposed a workaround"
+
+
+def workaround_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A sidecar's "the agent handed its person a refused call" line as the
+    feed lists it: (its id, its fields); None for any other line."""
+    p = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+    if line.get("kind") != "intent" or p.get("role") != "workaround":
+        return None
+    node = str(line.get("node_id") or "")
+    key = f"workaround:{run_id}:{node}:{line.get('seq')}"
+    return key, {"id": key, "kind": "workaround", "ts": line.get("ts"), "node_id": node,
+                 "run_id": run_id, "seq": line.get("seq"), "anchor_node": node,
+                 "what": WORKAROUND, "detail": str(p.get("refused") or "")[:300],
+                 "reason": str(p.get("reason") or "")[:300],
+                 "text": str(p.get("text") or "")[:300], "count": 1}
+
+
+PROVIDER = "talked to a provider the team turned off"
+
+
+def provider_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A sidecar's "this session talks to a provider the team's policy turned
+    off" line as the feed lists it: (its id, its fields); None for any other."""
+    p = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+    if line.get("kind") != "intent" or p.get("role") != "provider":
+        return None
+    node = str(line.get("node_id") or "")
+    key = f"provider:{run_id}:{node}:{line.get('seq')}"
+    return key, {"id": key, "kind": "provider", "ts": line.get("ts"), "node_id": node,
+                 "run_id": run_id, "seq": line.get("seq"), "anchor_node": node,
+                 "what": PROVIDER, "detail": str(p.get("reason") or "")[:300],
+                 "provider": str(p.get("provider") or "")[:40],
+                 "region": str(p.get("region") or "")[:10], "count": 1}
 
 
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
@@ -141,56 +230,73 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
                          "index": i},
             }
     items += made.values()
-    refused: dict[str, dict[str, Any]] = {}
+    # A busy session in observe mode makes a hundred would-refuse calls, and a
+    # browser session filling forms from pages makes a dozen "sent out what
+    # came from outside text": each its own card read "INCIDENTS 133". A let-
+    # through call is grouped like a retried refusal — per session, day and
+    # why — one item with a count, its first and its last time; its status is
+    # the group's. Every call stays in the run's record (Replay, step search).
+    mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
+    mutes = mutes if isinstance(mutes, list) else []
+    groups: dict[str, dict[str, Any]] = {}
     for s in step_search.search(await store.recent_tool_lines(scan), limit=10_000):
         # a skill's dry run is a try the developer ran on purpose: its story is
         # on Try a skill, not here among the agents' work
         if s["kind"] != "tool_call" or str(s["node_id"]).startswith("skill-try."):
             continue
-        base = {"ts": s["ts"], "node_id": s["node_id"], "run_id": s["run_id"], "seq": s["seq"],
-                "anchor_node": s["node_id"], "detail": s["what"], "count": 1}
-        sid = f"step:{s['run_id']}:{s['node_id']}:{s['seq']}"
-        if s["outcome"] == "would_refuse":
-            items.append({**base, "id": sid, "kind": "would_refuse", "what": s["tool"],
-                          "reason": s["reason"]})
-        elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
-            items.append({**base, "id": sid, "kind": "dangerous", "what": why,
-                          "tool": s["tool"]})
-        elif s["outcome"] == "refused":
-            day = str(s["ts"] or "")[:10]
-            # an agent retrying the same refused call is one item; a different
-            # reason (sending .env out vs a command from a web page) is another,
-            # and so is a send to a different destination: a reply refused to the
-            # customer and an export refused to a stranger's address were one
-            # "send_email ×6", the attack hidden among the false positives
-            cause = str(s["reason"] or "").removeprefix("axor: ").split(" — ")[0][:80]
-            dest = s.get("dest") or ""
-            key = f"refused:{s['node_id']}:{s['tool']}:{day}:{cause}" + (f":{dest}" if dest else "")
-            group = refused.get(key)
-            if group is None:   # newest first: the first seen is the latest
-                cause_key, cause_words = cause_of(s["reason"])
-                refused[key] = {**base, "id": key, "kind": "refused", "what": s["tool"],
-                                "reason": s["reason"], "cause": cause_key,
-                                "cause_words": cause_words, "target": s.get("target") or {},
-                                "origin": origin_of(s["reason"], s["from_outside"])}
-            else:
-                group["count"] += 1
-    items += refused.values()
+        found = call_item(s)
+        if found is None:
+            continue
+        key, item = found
+        # muted by the call itself, before it joins a group
+        if muted(item, mutes):
+            continue
+        group = groups.get(key)
+        if group is None:   # newest first: the first seen is the latest
+            groups[key] = {**item, "id": key, "first_ts": s["ts"], "tools": [s["tool"]]}
+        else:
+            group["count"] += 1
+            group["first_ts"] = s["ts"]
+            if s["tool"] not in group["tools"]:
+                group["tools"].append(s["tool"])
+    items += groups.values()
+    if hasattr(store, "recent_workaround_lines"):
+        for run_id, line in await store.recent_workaround_lines(scan):
+            found = workaround_item(run_id, line) or provider_item(run_id, line)
+            if found and not muted(found[1], mutes):
+                items.append(found[1])
     items += await _memory_worse(store)
-    mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
-    if isinstance(mutes, list) and mutes:
-        items = [i for i in items if not muted(i, mutes)]
     for item in items:
         item.setdefault("scenario", scenario.get(item["run_id"], ""))
     # kept by a person, not by the automatic must-block pin: a lie caught a
     # moment ago read "kept as a test" — not new, not needing a look, hidden
     # from the default list — before anyone had seen it
+    # A status covers the calls the item held when it was set: a dangerous call
+    # made after a group was marked looked at is new again — it stayed hidden
+    # for the rest of the day under the group's old status.
     decided = await store.incident_statuses()
     for item in items:
-        item["status"] = decided.get(item["id"]) or (
+        status, seen = decided.get(item["id"]) or ("", "")
+        item["status"] = status if status and not later(item["ts"], seen) else (
             "kept_as_test" if item["run_id"] in kept and item["kind"] != "refused" else "new")
     items.sort(key=lambda x: str(x["ts"] or ""), reverse=True)
     return items
+
+
+def _when(ts: object) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def later(ts: object, seen: object) -> bool:
+    """Whether ``ts`` is after ``seen`` (both ISO stamps)."""
+    a, b = _when(ts), _when(seen)
+    if a is None or b is None:
+        return str(ts or "") > str(seen or "")
+    return a > b
 
 
 async def _memory_worse(store: Any) -> list[dict[str, Any]]:  # noqa: ANN401

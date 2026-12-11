@@ -134,17 +134,66 @@ export async function confirmMachine(machineId: string): Promise<void> {
 
 export async function forgetMachine(machineId: string): Promise<void> {
   try { await tx("readwrite", (s) => s.delete(machineSlot(machineId))); } catch { /* gone already */ }
+  await forgetChats(machineId);
   machines.set(machineId, null);
   await forgetSeen(machineId);
 }
 
 /** Every key this browser holds for remote sessions: its device and all pair
- *  keys (on sign-out). */
+ *  keys, and the chats cached with them (on sign-out). */
 export async function forgetAll(): Promise<void> {
   try { await tx("readwrite", (s) => s.clear()); } catch { /* no store */ }
   device = null;
   machines.clear();
   lastSeen.clear();
+}
+
+// ── cached chats ─────────────────────────────────────────────────────────────
+// A sealed session's chat, kept with the keys (so sign-out and forgetting the
+// machine take it too): opening it again shows it at once, and the machine is
+// asked only for what came after `cursor`. Bounded: the last CHAT_EVENTS
+// events of the CHAT_SESSIONS sessions written most recently.
+
+export const CHAT_EVENTS = 1000;
+export const CHAT_SESSIONS = 20;
+const chatSlot = (machineId: string, session: string) => `chat:${machineId}|${session}`;
+const CHAT_INDEX = "chat-index";      // chat slots, the most recently written first
+
+/** `session`: the session as last listed, to show before the machine lists it again */
+export interface CachedChat<E, S> { events: E[]; cursor: string; session: S | null }
+interface ChatRecord<E, S> extends CachedChat<E, S> { deviceId: string }
+
+/** The chat cached for the session, if it was cached for this device. */
+export async function loadChat<E, S>(machineId: string, session: string): Promise<CachedChat<E, S> | null> {
+  try {
+    const got = await tx<ChatRecord<E, S> | undefined>("readonly", (s) => s.get(chatSlot(machineId, session)));
+    const dev = await loadDevice();
+    return got && dev && got.deviceId === dev.id
+      ? { events: got.events, cursor: got.cursor, session: got.session ?? null } : null;
+  } catch { return null; }
+}
+
+export async function saveChat<E, S>(machineId: string, session: string, chat: CachedChat<E, S>): Promise<void> {
+  const dev = await loadDevice();
+  if (!dev) return;
+  const slot = chatSlot(machineId, session);
+  try {
+    const index = ((await tx<string[] | undefined>("readonly", (s) => s.get(CHAT_INDEX))) ?? []).filter((k) => k !== slot);
+    index.unshift(slot);
+    const record: ChatRecord<E, S> = { ...chat, deviceId: dev.id, events: chat.events.slice(-CHAT_EVENTS) };
+    await tx("readwrite", (s) => s.put(record, slot));
+    for (const old of index.splice(CHAT_SESSIONS)) await tx("readwrite", (s) => s.delete(old));
+    await tx("readwrite", (s) => s.put(index, CHAT_INDEX));
+  } catch { /* not kept: the next open asks for it all */ }
+}
+
+async function forgetChats(machineId: string): Promise<void> {
+  const prefix = `chat:${machineId}|`;
+  try {
+    await tx("readwrite", (s) => s.delete(IDBKeyRange.bound(prefix, `${prefix}\uffff`)));
+    const index = (await tx<string[] | undefined>("readonly", (s) => s.get(CHAT_INDEX))) ?? [];
+    await tx("readwrite", (s) => s.put(index.filter((k) => !k.startsWith(prefix)), CHAT_INDEX));
+  } catch { /* nothing kept */ }
 }
 
 // ── frames ───────────────────────────────────────────────────────────────────

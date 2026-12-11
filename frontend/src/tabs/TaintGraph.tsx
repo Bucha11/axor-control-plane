@@ -11,7 +11,7 @@ import { askPrompt } from "../components/Ask";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { api, GraphKhop } from "../api";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 import Tooltip from "../components/Tooltip";
 
 // Deterministic circular layout: focus at centre, neighbours evenly on a ring.
@@ -68,14 +68,14 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
   const short = (ref: string) => (ref.length > 14 ? ref.slice(0, 12) + "…" : ref);
 
   return (
-    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
-      <div style={{ fontFamily: MONO, fontSize: 12, color: C.text, marginBottom: 8 }}>
+    <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
         provenance · run <span style={{ color: C.steel }}>{runId}</span> · focus{" "}
         <span style={{ color: C.steel }}>{short(current)}</span>
         {current !== focus && (
           <button
             onClick={() => setCurrent(focus)}
-            style={{ marginLeft: 10, fontFamily: MONO, fontSize: 10.5, color: C.dim, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}
+            style={{ marginLeft: 10, fontFamily: SANS, fontSize: 12, color: C.dim, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}
           >
             reset
           </button>
@@ -87,7 +87,7 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
               if (reason && reason.trim()) attest.mutate(reason.trim());
             }}
             disabled={attest.isPending}
-            style={{ marginLeft: 10, fontFamily: MONO, fontSize: 10.5, color: C.steel, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}
+            style={{ marginLeft: 10, fontFamily: MONO, fontSize: 12, color: C.steel, background: "none", border: `1px solid ${C.line}`, borderRadius: 5, padding: "1px 7px", cursor: "pointer" }}
           >
             {attest.isPending ? "attesting…" : "attest branch"}
           </button>
@@ -95,11 +95,11 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
       </div>
 
       {khop.isPending ? (
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>loading…</div>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>loading…</div>
       ) : khop.isError ? (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.red }}>{(khop.error as Error).message}</div>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(khop.error as Error).message}</div>
       ) : khop.data && khop.data.nodes.length <= 1 && khop.data.edges.length === 0 ? (
-        <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           no derivation in this run touches this value.
         </div>
       ) : khop.data ? (
@@ -140,20 +140,20 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
         })()
       ) : null}
 
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.dim, marginTop: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
         click a node to expand · derivations recorded in this run
       </div>
 
       {atts.data && atts.data.length > 0 && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.text, marginBottom: 6 }}>
+          <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginBottom: 6 }}>
             attestations covering this branch
           </div>
           {atts.data.map((a) => (
             <div
               key={a.fact_id}
               style={{
-                fontFamily: MONO, fontSize: 10.5, marginBottom: 3,
+                fontFamily: SANS, fontSize: 12, marginBottom: 3,
                 color: a.in_effect || a.revokes ? C.mut : C.dim,
                 textDecoration: a.revokes || a.in_effect ? "none" : "line-through",
               }}

@@ -2,7 +2,7 @@
 // the connection badge (App.tsx). These are the spine every other surface hangs
 // off — if routing or the store hydration breaks, everything else does too.
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 test.describe("shell", () => {
   test("a first visit leads with governance: a tab per kind of agent, a way in each, the recording — no menu", async ({ page }) => {
@@ -61,14 +61,19 @@ test.describe("shell", () => {
   });
 
   test("the product is visible first; sign-in is one click from the header", async ({ page }) => {
-    // a deployment with auth ON (this suite's backend runs with it off)
+    // a deployment with auth ON (this suite's backend runs with it off) and
+    // guest sessions: with neither a sign-in nor a guest, the app is the
+    // sign-in screen (access.spec, QA-170)
     await page.route("**/v1/auth/status", (route) =>
       route.fulfill({
         status: 200,
         contentType: "application/json",
-        body: JSON.stringify({ auth_enabled: true, authenticated: false, scopes: [] }),
+        body: JSON.stringify({ auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] }),
       }),
     );
+    await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 201, json: {
+      token: "gs_e2e_guest_token", org: "guest_e2e", ttl_seconds: 1800,
+      expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "home");
     // No wall: the funnel is on screen before anyone has an account.
     await expect(page.getByText("Govern Claude Code and Codex.")).toBeVisible();
@@ -113,6 +118,7 @@ test.describe("shell", () => {
       ["Agents", "govern"], ["Policy", "policy"], ["Incidents", "evidence"],
       ["Replay", "explain"], ["Safe to ship?", "prevent"],
     ]) {
+      await openSideMore(page);
       await page.getByRole("button", { name: label, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`#/${route}$`));
     }

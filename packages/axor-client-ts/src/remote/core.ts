@@ -179,6 +179,78 @@ export async function sas(hostPubB64: string, devicePubB64: string): Promise<str
   return `${x.slice(0, 4)}-${x.slice(4)}`;
 }
 
+// ── a code to type (docs/remote-sessions-e2e-v0.1.md §3.2) ───────────────────
+// For a phone without a camera: the laptop's page makes an 8-character code,
+// derives from it (PBKDF2, slow on purpose) a lookup id and a key, and leaves
+// on the plane only {lookup, box}: the QR's link (machine, host key, pairing
+// code) sealed with that key. The phone types the code, derives the same two,
+// fetches the box by its lookup and opens it — then pairs exactly as from the
+// QR, SAS and all. The plane never holds the code, and finding it from the
+// lookup costs 2^40 PBKDF2 runs within the code's five minutes.
+
+/** 32 letters and digits a person tells apart: no I, O, 0 or 1. */
+export const PAIR_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const PAIR_CODE_LENGTH = 8;
+export const PAIR_CODE_ITERATIONS = 200_000;
+const PAIR_CODE_INFO = "axor-pair-code-v1";
+
+/** A fresh code, "ABCD-EFGH". */
+export function newPairCode(): string {
+  const r = globalThis.crypto.getRandomValues(new Uint8Array(PAIR_CODE_LENGTH));
+  const s = [...r].map((b) => PAIR_CODE_ALPHABET[b & 31]).join("");
+  return `${s.slice(0, 4)}-${s.slice(4)}`;
+}
+
+/** The code as typed, made canonical ("abcd efgh" → "ABCDEFGH"); null when
+ *  it is not one. */
+export function normalPairCode(typed: string): string | null {
+  const s = typed.toUpperCase().replace(/[\s-]+/g, "");
+  if (s.length !== PAIR_CODE_LENGTH) return null;
+  return [...s].every((c) => PAIR_CODE_ALPHABET.includes(c)) ? s : null;
+}
+
+export interface PairCodeKeys { lookup: string; key: CryptoKey }
+
+/** PBKDF2-SHA256(code, salt "axor-pair-code-v1") → 48 bytes: the first 16 are
+ *  the lookup (hex), the last 32 the AES-256-GCM key of the box. */
+export async function pairCodeKeys(code: string, iterations = PAIR_CODE_ITERATIONS): Promise<PairCodeKeys> {
+  const norm = normalPairCode(code);
+  if (!norm) throw new Error("a code is 8 letters and digits");
+  const base = await subtle().importKey("raw", utf8(norm), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await subtle().deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: utf8(PAIR_CODE_INFO), iterations }, base, 48 * 8));
+  const key = await subtle().importKey("raw", buf(bits.slice(16)), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+  return { lookup: hex(bits.slice(0, 16)), key };
+}
+
+export interface PairLink { m: string; k: string; c: string }
+
+/** The link's three, sealed for the plane to hold: base64url(nonce ‖ ct). */
+export async function sealPairLink(key: CryptoKey, link: PairLink, nonce?: Uint8Array): Promise<string> {
+  const iv = nonce ?? globalThis.crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await subtle().encrypt(
+    { name: "AES-GCM", iv: buf(iv), additionalData: utf8(PAIR_CODE_INFO), tagLength: 128 }, key,
+    utf8(JSON.stringify({ m: link.m, k: link.k, c: link.c }))));
+  const out = new Uint8Array(12 + ct.length);
+  out.set(iv, 0);
+  out.set(ct, 12);
+  return b64u(out);
+}
+
+/** Opens a box: throws when the key is not its code's, or it was changed. */
+export async function openPairLink(key: CryptoKey, box: string): Promise<PairLink> {
+  const raw = unb64u(box);
+  if (raw.length < 12 + 16) throw new Error("the box is too short");
+  const pt = await subtle().decrypt(
+    { name: "AES-GCM", iv: raw.slice(0, 12), additionalData: utf8(PAIR_CODE_INFO), tagLength: 128 }, key,
+    raw.slice(12));
+  const v = JSON.parse(dec.decode(pt)) as Record<string, unknown>;
+  if (typeof v.m !== "string" || typeof v.k !== "string" || typeof v.c !== "string") {
+    throw new Error("the box holds no pairing link");
+  }
+  return { m: v.m, k: v.k, c: v.c };
+}
+
 /** `d-` + 16 random hex. */
 export function newDeviceId(): string {
   return "d-" + hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));

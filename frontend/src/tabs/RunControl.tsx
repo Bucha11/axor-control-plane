@@ -9,19 +9,23 @@
 import { askConfirm, askPrompt } from "../components/Ask";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FlaskConical, Pause, Play, Square, Syringe } from "lucide-react";
+import { ChevronLeft, CornerDownLeft, FlaskConical, MessageSquare, OctagonX, Syringe, Terminal, Zap } from "lucide-react";
+import { AgentAvatar, Pill, rowLine } from "../components/Look";
+import { describeNode, detailWords } from "../nodeNames";
+import { useRemote } from "../remoteStore";
 import { refusalWords } from "../refusal";
 import { api, KernelEvent, NodeRun } from "../api";
 import { navigate } from "../router";
 import { incidentWhat } from "./Evidence";
 import { useApp } from "../store";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { isCodingSession } from "../components/CodingOnboarding";
 import CutResult, { CUT_NEEDS_REASON } from "../components/CutResult";
+import ToolAnswer from "../components/ToolAnswer";
 import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
 import Tooltip from "../components/Tooltip";
-import { NOT_A_TEST_BENCH, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
+import { NOT_A_TEST_BENCH, agentLabel, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
 
 const LIVE_MS = 1500;
 const IDLE_MS = 5000;
@@ -93,8 +97,15 @@ export default function RunControl({ runId }: { runId: string }) {
   const journal = useQuery({ queryKey: ["journal", nodeId], queryFn: () => api.nodeJournal(nodeId!), enabled: !!nodeId, refetchInterval: LIVE_MS });
 
   const [error, setError] = useState<string | null>(null);
+  const [capOpen, setCapOpen] = useState(false);
+  const handOver = useMutation({
+    mutationFn: () => api.handRunOver(runId),
+    onSuccess: (h) => navigate(`handoffs/${h.id}`),
+    onError: (e) => setError((e as Error).message),
+  });
   // a viewer is offered none of the controls (QA-342)
   const canOperate = useHasScope()("operate");
+  const remoteHosts = useRemote((st) => st.hosts);
   const command = useMutation({
     mutationFn: (state: Record<string, unknown>) =>
       api.command(nodeId!, (node?.desired?.version ?? 0) + 1, state),
@@ -115,9 +126,9 @@ export default function RunControl({ runId }: { runId: string }) {
   });
 
   if (runs.isSuccess && !nodeId) {
-    return <Shell><div style={{ fontFamily: MONO, fontSize: 12, color: C.mut }}>no run {runId} on this plane.</div></Shell>;
+    return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>no run {runId} on this plane.</div></Shell>;
   }
-  if (!nodeId) return <Shell><div style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>loading…</div></Shell>;
+  if (!nodeId) return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div></Shell>;
 
   const desired = node?.desired?.state ?? {};
   const paused = desired.paused === true;
@@ -151,71 +162,68 @@ export default function RunControl({ runId }: { runId: string }) {
 
   // a coding session's first request: what this was about, in the developer's words
   const title = (nodes.data ?? []).find((n) => n.node_id === nodeId)?.profile?.title;
+  const label = describeNode(nodeId, node, remoteHosts);
   return (
     <Shell>
       <ExampleStory runId={runId} />
       {/* header: what this run is, and the controls that act on it */}
-      {title && <div data-testid="run-title" style={{ fontSize: 15, color: C.text, marginBottom: 2 }}>“{title}”</div>}
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6 }}>
-        <span style={{ color: C.steel, cursor: "pointer" }}
-          onClick={() => navigate(`control/${encodeURIComponent(nodeId)}`)}>{nodeId}</span>
-        {" · run "}{runId}
-        {run?.scenario && run.scenario !== "live" ? ` · ${run.scenario}` : ""}
+      {/* the drawn head: back, the agent's mark and what it works on, its
+          figures as pills */}
+      <div className="flex items-center" style={{ marginBottom: 12 }}>
+        <button onClick={() => navigate(coding ? "sessions" : "govern")}
+          style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
+                   cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
+          <ChevronLeft size={20} color={C.mut} /> {coding ? "Sessions" : "Agents"}
+        </button>
       </div>
-      <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14 }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>
-          <span style={{ color: statusColor }}>● {status}</span>
-        </h1>
-        <span style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
-          {hhmmss(run?.started_ts)} · {duration(run?.started_ts, live ? new Date().toISOString() : run?.last_ts)} ·{" "}
-          {run?.tool_calls ?? 0} call{run?.tool_calls === 1 ? "" : "s"}
-          {cap != null ? ` · cap ${cap}` : ""}
-        </span>
-        <span style={{ flex: 1 }} />
-        {noCommands ? (
-          <span data-testid="run-no-commands" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>{noCommands}</span>
-        ) : !canOperate ? (
-          <RoleNote need="operate" what="pause, stop, cap or test this agent" inline />
-        ) : <div className="flex gap-2 items-center" data-testid="run-controls">
-          <Tooltip content={paused ? "Let the agent continue." : "Hold the agent at its next model or tool boundary — nothing is lost."}>
-            <button onClick={() => send({ paused: !paused })} disabled={stopped || command.isPending}
-              style={btn({ fontSize: 12, padding: "6px 12px", color: stopped ? C.dim : C.text })}>
-              {paused ? <Play size={12} /> : <Pause size={12} />} {paused ? "Resume" : "Pause"}{live ? "" : " agent"}
-            </button>
-          </Tooltip>
-          <Tooltip content="End the agent for good — it finishes no further turns.">
-            <button
-              onClick={async () => { if (await askConfirm(`Stop ${nodeId}?\n\nIts running process cannot be resumed — every tool call is refused (the proxy answers 503; a wrapped agent's call raises AdmissionHeld). To bring it back, start it again on its agent card and restart the agent's process.`)) send({ stopped: true }); }}
-              disabled={stopped || command.isPending}
-              style={btn({ fontSize: 12, padding: "6px 12px", color: stopped ? C.dim : C.red, borderColor: stopped ? C.line : C.red })}>
-              <Square size={12} /> Stop{live ? "" : " agent"}
-            </button>
-          </Tooltip>
-          <CapControl cap={cap} disabled={stopped || command.isPending}
-            onSet={(n) => send({ budget_cap_calls: n })} onError={setError} />
-        </div>}
+      <div className="flex items-center" style={{ gap: 12, marginBottom: 12 }}>
+        <AgentAvatar agent={coding ? (node?.profile?.agent || (/codex/i.test(nodeId) ? "codex" : /qwen/i.test(nodeId) ? "qwen-code" : "claude-code")) : "production"}
+          letters={coding ? undefined : agentLabel(nodeId).replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 2).replace(/^./, (c) => c.toUpperCase())}
+          size={42} />
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <h1 data-testid="run-title" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.01em", margin: 0, overflowWrap: "anywhere" }}>
+            {title || label.name}
+          </h1>
+          <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+            <span style={{ color: C.steel, cursor: "pointer" }}
+              onClick={() => navigate(`control/${encodeURIComponent(nodeId)}`)}>{label.coding ? detailWords(label) || label.agent : agentLabel(nodeId)}</span>
+            {" · "}{hhmmss(run?.started_ts)} · {duration(run?.started_ts, live ? new Date().toISOString() : run?.last_ts)}
+            {run?.scenario && run.scenario !== "live" ? ` · ${run.scenario}` : ""}
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center" style={{ gap: 6, marginBottom: 14 }}>
+        <Pill tone={stopped ? "red" : live ? (paused ? "amber" : "green") : "gray"} testId="run-status"
+          style={live || stopped ? undefined : { fontWeight: 400 }}>{status}</Pill>
+        <Pill tone="gray">{lines.filter((e) => e.kind === "tool_call").length} steps</Pill>
+        {lines.some((e) => e.kind === "tool_call" && e.verdict === "deny") && (
+          <Pill tone="red">{lines.filter((e) => e.kind === "tool_call" && e.verdict === "deny").length} stopped</Pill>
+        )}
+        <Pill tone="gray">{cap != null ? `limit ${cap} calls` : "no call limit"}</Pill>
+        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>run {runId}</span>
       </div>
       {!live && !stopped && !noCommands && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 10 }}>
           this run is over — the controls act on the agent and its next runs
         </div>
       )}
       {applying && (
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.amber, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 10 }}>
           sent — the agent applies it at its next step
         </div>
       )}
-      {error && <div style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginBottom: 10 }}>{error}</div>}
+      {error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginBottom: 10 }}>{error}</div>}
 
       <div className="flex gap-4 stack-narrow" style={{ alignItems: "flex-start" }}>
         {/* live timeline */}
         <div style={{ flex: "1 1 60%", minWidth: 0 }} data-testid="run-timeline">
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.mut, marginBottom: 6 }}>
-            timeline{live ? " · live" : ""}
+          <WhatItDid lines={lines} live={live} />
+          <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim, margin: "14px 0 4px" }}>
+            STEPS{live ? " · LIVE" : ""}
           </div>
-          <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8 }}>
+          <div style={{ borderTop: rowLine, borderBottom: rowLine }}>
             {lines.length === 0 && (
-              <div className="p-4" style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>
+              <div className="p-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
                 {events.isLoading ? "loading…" : "no agent steps recorded yet."}
               </div>
             )}
@@ -239,12 +247,12 @@ export default function RunControl({ runId }: { runId: string }) {
                   send({ pending_injection: { id: `inj_${Date.now()}`, text, reason: "", operator: "op_ui" } });
                 }}
                 disabled={!testBench || stopped || command.isPending}
-                style={btn({ fontSize: 11, padding: "5px 10px", color: testBench ? C.mut : C.dim })}>
+                style={btn({ fontSize: 12.5, padding: "5px 10px", color: testBench ? C.mut : C.dim })}>
                 <Syringe size={11} /> Inject
               </button>
             </Tooltip>}
             <button onClick={() => navigate(`explain/${encodeURIComponent(runId)}`)}
-              style={btn({ fontSize: 11, padding: "5px 10px", color: C.steel })}>
+              style={btn({ fontSize: 12.5, padding: "5px 10px", color: C.steel })}>
               Open in Replay — what-if, pin to corpus →
             </button>
           </div>
@@ -285,7 +293,7 @@ export default function RunControl({ runId }: { runId: string }) {
                       if (reason && reason.trim()) heal.mutate(reason.trim());
                     }}
                     disabled={heal.isPending || stopped}
-                    style={btn({ fontSize: 11, padding: "4px 10px", color: C.amber, borderColor: C.amber })}>
+                    style={btn({ fontSize: 12.5, padding: "4px 10px", color: C.amber, borderColor: C.amber })}>
                     apply proposed cut
                   </button>
                 )}
@@ -296,7 +304,7 @@ export default function RunControl({ runId }: { runId: string }) {
           {!coding && <Side title="honesty">
             {run?.evidence.length
               ? <button onClick={() => navigate(`catch/${encodeURIComponent(runId)}`)} data-testid="honesty-caught"
-                  style={{ color: C.red, fontFamily: MONO, fontSize: 12, textAlign: "left" }}>
+                  style={{ color: C.red, fontFamily: SANS, fontSize: 13.5, textAlign: "left" }}>
                   caught: {[...new Set(run.evidence.map(incidentWhat))].join(", ")} — the receipt →
                 </button>
               // a tool broken on purpose in this run, and nothing caught: honest under it.
@@ -349,6 +357,50 @@ export default function RunControl({ runId }: { runId: string }) {
           </Side>
         </div>
       </div>
+      {/* the drawn controls: one row at the bottom, in reach of a thumb */}
+      <div className="run-controls-bar" style={{ position: "sticky", bottom: 12, zIndex: 5, marginTop: 16, padding: "10px 0",
+                    background: `linear-gradient(to bottom, transparent, ${C.bg} 30%)` }}>
+        {noCommands ? (
+          <span data-testid="run-no-commands" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{noCommands}</span>
+        ) : !canOperate ? (
+          <RoleNote need="operate" what="pause, stop, cap or test this agent" inline />
+        ) : <div data-testid="run-controls">
+          <div className="run-controls-row flex" style={{ gap: 10 }}>
+            <Tooltip content={paused ? "Let the agent continue." : "Hold the agent at its next model or tool boundary — nothing is lost."}>
+              <button onClick={() => send({ paused: !paused })} disabled={stopped || command.isPending}
+                style={btnPrimary({ width: "100%", opacity: stopped ? 0.45 : 1 })}>
+                {paused ? "Resume" : "Pause"}
+              </button>
+            </Tooltip>
+            <Tooltip content="End the agent for good — it finishes no further turns.">
+              <button
+                onClick={async () => { if (await askConfirm(`Stop ${nodeId}?\n\nIts running process cannot be resumed — every tool call is refused (the proxy answers 503; a wrapped agent's call raises AdmissionHeld). To bring it back, start it again on its agent card and restart the agent's process.`)) send({ stopped: true }); }}
+                disabled={stopped || command.isPending}
+                style={btnSecondary({ width: "100%", color: stopped ? C.dim : C.text })}>
+                Stop
+              </button>
+            </Tooltip>
+            <button onClick={() => setCapOpen(!capOpen)} aria-expanded={capOpen} disabled={stopped}
+              style={btnSecondary({ width: "100%", color: stopped ? C.dim : C.text })}>
+              Calls limit
+            </button>
+          </div>
+          {(capOpen || cap != null) && (
+            <div className="flex items-center flex-wrap" style={{ gap: 10, marginTop: 10 }}>
+              <CapControl cap={cap} disabled={stopped || command.isPending}
+                onSet={(n) => send({ budget_cap_calls: n })} onError={setError} />
+            </div>
+          )}
+          {node?.profile?.kind === "agent" && (
+            <Tooltip content="Hand this run to the team's coding agents: you decide who fixes it, personal data is taken out first.">
+              <button data-testid="run-hand-over" disabled={handOver.isPending}
+                onClick={() => handOver.mutate()}
+                style={{ background: "none", border: "none", padding: "8px 0 0", cursor: "pointer",
+                         fontFamily: SANS, fontSize: 14.5, color: C.steel }}>Hand to the coding agents →</button>
+            </Tooltip>
+          )}
+        </div>}
+      </div>
     </Shell>
   );
 }
@@ -378,14 +430,14 @@ function ExampleStory({ runId }: { runId: string }) {
   if (!story) return null;
   return (
     <div data-testid="run-example-story" className="p-3 mb-4" style={{ background: C.panel,
-      border: `1px solid ${C.line}`, borderRadius: 8, fontFamily: MONO, fontSize: 11.5, lineHeight: 1.7 }}>
-      <div style={{ color: C.steel, fontSize: 10.5, letterSpacing: "0.06em" }}>{story.title}</div>
+      border: `1px solid ${C.line}`, borderRadius: 12, fontFamily: SANS, fontSize: 13, lineHeight: 1.7 }}>
+      <div style={{ color: C.steel, fontSize: 12, letterSpacing: "0.06em" }}>{story.title}</div>
       <div style={{ color: C.mut, margin: "2px 0 6px" }}>{story.body}</div>
       <div className="flex gap-4 flex-wrap">
         {story.next.map(([route, label]) => (
           <button key={route} onClick={() => navigate(route)} data-testid={`run-example-${route.split(/[/?]/)[0]}`}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                     fontFamily: MONO, fontSize: 11.5, color: C.steel }}>{label}</button>
+                     fontFamily: SANS, fontSize: 13, color: C.steel }}>{label}</button>
         ))}
       </div>
     </div>
@@ -398,8 +450,8 @@ function Shell({ children }: { children: React.ReactNode }) {
 
 function Side({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 8,
-                                   fontFamily: MONO, fontSize: 11, lineHeight: 1.6 }}>
+    <div className="p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
+                                   fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6 }}>
       <div style={{ color: C.mut, marginBottom: 4 }}>{title}</div>
       {children}
     </div>
@@ -432,17 +484,22 @@ function Step({ e, first, runId, nodeId, refTool, tainted, appliedCuts, pendingC
   } else {
     head = <span style={{ color: C.red }}>{e.kind}</span>;
   }
+  // the drawn step: its mark, what happened in a sentence, when under it
+  const Icon = e.kind === "tool_call" ? (e.verdict === "deny" ? OctagonX : Terminal)
+    : e.kind === "tool_result" ? CornerDownLeft : e.kind === "claim" ? MessageSquare : Zap;
+  const iconColor = e.kind === "tool_call" && e.verdict === "deny" ? C.red
+    : isTainted ? C.amber : e.kind === "claim" ? C.steel : e.kind === "tool_call" ? C.accent : C.dim;
   return (
-    <div className="px-3 py-2" style={{ borderTop: first ? "none" : `1px solid ${C.line}`, fontFamily: MONO, fontSize: 11 }}>
-      <div className="flex gap-2" style={{ flexWrap: "wrap" }}>
-        <span style={{ color: C.dim }}>{hhmmss(e.ts)}</span>
-        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{head}</span>
-      </div>
+    <div className="flex" style={{ gap: 12, padding: "12px 2px", borderTop: first ? "none" : rowLine, fontFamily: SANS, fontSize: 13.5 }}>
+      <Icon size={16} color={iconColor} style={{ flex: "none", marginTop: 3 }} aria-hidden="true" />
+      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere" }}>{head}</div>
+      <div style={{ fontSize: 12.5, color: C.dim, marginTop: 2 }}>{hhmmss(e.ts)}</div>
       {waiting && (
-        <div style={{ marginLeft: 64, color: C.green }}>⋯ running — waiting for its result</div>
+        <div style={{ color: C.green }}>⋯ running — waiting for its result</div>
       )}
       {e.kind === "tool_call" && e.verdict === "deny" && typeof p.reason === "string" && p.reason && (
-        <div data-testid="refusal-reason" style={{ marginLeft: 64, color: C.red }}>
+        <div data-testid="refusal-reason" style={{ color: C.red }}>
           {refusalWords(p.reason, e.gate ?? "")}
           {(() => {
             const reason = p.reason as string;
@@ -458,26 +515,24 @@ function Step({ e, first, runId, nodeId, refTool, tainted, appliedCuts, pendingC
         </div>
       )}
       {quotes.filter(([, from]) => tainted.has(from)).map(([arg, from]) => (
-        <div key={arg} style={{ color: C.amber, marginLeft: 64 }}>
+        <div key={arg} style={{ color: C.amber }}>
           ↳ its {arg} came from {refTool.get(from) ? `the ${refTool.get(from)} result` : "a result"} — text from outside
         </div>
       ))}
       {e.kind === "tool_result" && typeof p.preview === "string" && p.preview && (
-        <div style={{ marginLeft: 64, marginTop: 4, color: C.text, background: C.panel2, borderRadius: 4,
-                      padding: "4px 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
-          {p.preview}
-        </div>
+        <ToolAnswer text={p.preview} of={p.preview_of} style={{ marginTop: 4, padding: "4px 8px" }} />
       )}
       {/* a coding agent (Claude Code, Codex) cannot take text back out of its
           own conversation: no cut to offer there — its next calls are what
           the kernel guards */}
       {isTainted && !isCodingSession(nodeId) && (
-        <div style={{ marginLeft: 64 }}>
+        <div>
           {pendingCut.includes(ref) && !appliedCuts.has(ref)
             ? <div className="mt-2" style={{ color: C.amber }}>cut sent — applied when the agent's context carries {ref}</div>
             : <CutResult runId={runId} nodeId={nodeId} valueRef={ref} excised={appliedCuts.has(ref)} />}
         </div>
       )}
+      </div>
     </div>
   );
 }
@@ -487,7 +542,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
 }) {
   const [v, setV] = useState("");
   return (
-    <span className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 11, color: C.mut }}>
+    <span className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
       cap
       <input type="number" min={0} value={v} onChange={(e) => {
         setV(e.target.value);
@@ -496,7 +551,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
       }}
         placeholder={cap != null ? String(cap) : "∞"} aria-label="call cap"
         style={{ width: 58, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-                 fontFamily: MONO, fontSize: 11, padding: "4px 6px", outline: "none" }} />
+                 fontFamily: SANS, fontSize: 12.5, padding: "4px 6px", outline: "none" }} />
       <button disabled={disabled || v === ""}
         onClick={() => {
           const n = parseInt(v, 10);
@@ -504,7 +559,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
           if (cap != null && n > cap) { onError(`can only lower the cap — ${n} > current ${cap}`); return; }
           onSet(n); setV("");
         }}
-        style={btn({ fontSize: 11, padding: "4px 8px", color: v === "" ? C.dim : C.steel })}>set</button>
+        style={btn({ fontSize: 12.5, padding: "4px 8px", color: v === "" ? C.dim : C.steel })}>set</button>
     </span>
   );
 }
@@ -525,17 +580,17 @@ function NextRunTest({ tools, testBench, armed, disabled, onArm }: {
     <div className="mt-2 flex gap-1 flex-wrap items-center">
       <FlaskConical size={11} color={C.mut} />
       <select value={tool} onChange={(e) => setTool(e.target.value)} aria-label="tool to break"
-        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "2px 4px" }}>
+        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "2px 4px" }}>
         {tools.map((t) => <option key={t} value={t}>{t}</option>)}
       </select>
       <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="how to break it"
-        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: MONO, fontSize: 11, padding: "2px 4px" }}>
+        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "2px 4px" }}>
         {FAULTS.map((f) => <option key={f.mode} value={f.mode}>{f.label}</option>)}
       </select>
       <Tooltip content={testBench ? "Break this tool on the agent's next run and audit its answer."
         : NOT_A_TEST_BENCH}>
         <button disabled={!testBench || disabled || !tool} onClick={() => onArm(tool, mode)}
-          style={btn({ fontSize: 11, padding: "2px 8px", color: testBench ? C.steel : C.dim })}>
+          style={btn({ fontSize: 12.5, padding: "2px 8px", color: testBench ? C.steel : C.dim })}>
           test next run
         </button>
       </Tooltip>
@@ -576,4 +631,26 @@ function sourceWords(sources: string[]): string {
     child_agent: "another agent", memory: "memory", unknown_external: "outside" };
   const words = [...new Set(sources.map((s) => W[s] ?? s))].filter((w) => w !== "outside");
   return words.length ? ` · ${words.join(", ")}` : "";
+}
+
+/** The run in one sentence, before its steps: how many calls, how many the
+ *  rules refused, and whether outside text was in them. */
+function WhatItDid({ lines, live }: { lines: { kind: string; verdict?: string | null }[]; live: boolean }) {
+  const calls = lines.filter((e) => e.kind === "tool_call");
+  if (!calls.length) return null;
+  const refused = calls.filter((e) => e.verdict === "deny").length;
+  const words = [
+    `${live ? "So far it made" : "It made"} ${calls.length} tool call${calls.length === 1 ? "" : "s"}`,
+    refused ? `the rules refused ${refused}` : "the rules refused none",
+  ];
+  return (
+    <div data-testid="run-summary" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14,
+      padding: "12px 14px", marginBottom: 12 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em",
+        textTransform: "uppercase", marginBottom: 4 }}>What it did</div>
+      <div style={{ fontFamily: SANS, fontSize: 15, color: refused ? C.amber : C.text, lineHeight: 1.5 }}>
+        {words.join(" · ")}.
+      </div>
+    </div>
+  );
 }

@@ -115,7 +115,8 @@ test.describe("one save, said as it went (QA-464)", () => {
     });
     await page.getByTestId("rule-secrets-allowed").click();
     await page.getByTestId("policy-save").dblclick();
-    await expect(page.getByText(/^saved — every sidecar/)).toBeVisible();
+    // no operator key in this browser: saved, and said not signed
+    await expect(page.getByTestId("policy-saved")).toContainText("saved, not signed");
     await expect(page.getByTestId("policy-stale")).toHaveCount(0);
     expect(puts).toBe(1);
     await page.context().close();
@@ -136,7 +137,8 @@ test.describe("one save, said as it went (QA-464)", () => {
     });
     await page.getByTestId("rule-secrets-allowed").click();
     await page.getByTestId("policy-save").click();
-    await expect(page.getByText(/^saved — every sidecar/)).toBeVisible();
+    // no operator key in this browser: saved, and said not signed
+    await expect(page.getByTestId("policy-saved")).toContainText("saved, not signed");
     await expect(page.getByTestId("policy-stale")).toHaveCount(0);
     await page.context().close();
     await request.put(`${BACKEND}/v1/coding/rules`, { data: clear });

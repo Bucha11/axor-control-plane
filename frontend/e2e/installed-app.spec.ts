@@ -2,7 +2,7 @@
 // not a browser tab. Standalone display is not something Playwright emulates,
 // so `navigator.standalone` is set the way iOS sets it.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { goHash, setConnection, openSideMore } from "./helpers";
 
 const SESSION = {
   access_token: "acc-token",
@@ -89,17 +89,15 @@ test.describe("on a phone", () => {
   });
 });
 
-test("signed out, Settings has no sign-in form: signing in is its own screen", async ({ page }) => {
+test("signed out, Settings is not shown with a sign-in form: signing in is its own screen", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: r.request().headers()["authorization"]
     ? { auth_enabled: true, authenticated: true, guest_sessions: false, scopes: ["admin"] }
     : { auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
   await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "settings?tab=workspace");
-  await expect(page.getByTestId("account-signed-out")).toBeVisible();
-  await expect(page.getByLabel("password")).toHaveCount(0);
-  await expect(page.getByText("use an access token instead")).toHaveCount(0);
-  await page.getByTestId("account-signed-out").getByRole("button", { name: "sign in →" }).click();
+  // at any width, the sign-in screen in its place, not Settings saying "not signed in"
+  await expect(page.getByTestId("account-signed-out")).toHaveCount(0);
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
   await expect(screen.getByText("use an access token instead")).toBeVisible();
@@ -139,10 +137,17 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await goHash(page, "inbox");
   const bar = page.getByTestId("bottom-bar");
   await expect(bar.getByTestId("bar-sessions")).toBeVisible();
-  await expect(bar.getByTestId("bar-skills")).toBeVisible();
+  // coding: what you decide and where you work; the rest is in "more"
+  await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
+  await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
   await bar.getByTestId("bar-more").click();
-  const sw = page.getByTestId("more-sheet").getByTestId("journey-switch");
+  const sheet = page.getByTestId("more-sheet");
+  for (const name of ["Incidents", "Skills", "Team memory"])
+    await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
+  // a coding menu has no Agents: its sessions are on Sessions
+  await expect(sheet.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
+  const sw = sheet.getByTestId("journey-switch");
   await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
   await sw.getByRole("button", { name: "Production" }).click();
   await expect(bar.getByTestId("bar-govern")).toBeVisible();
@@ -164,6 +169,7 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
   });
   await goHash(page, "inbox");
   const side = page.getByRole("complementary");
+  await openSideMore(page);
   await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");
@@ -191,7 +197,7 @@ test("on a phone nothing scrolls under the status bar, and the bottom bar clears
   expect(Math.round(bar.height)).toBe(58 + 34);
 });
 
-test("on a phone the sign-in keeps the workspace id one tap away, and Settings' tabs stay one row", async ({ page }) => {
+test("on a phone the sign-in asks for no workspace id, and Settings' tabs stay one row", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: true, authenticated: false, guest_sessions: false, scopes: [] } }));
@@ -199,9 +205,9 @@ test("on a phone the sign-in keeps the workspace id one tap away, and Settings' 
   await goHash(page, "signin");
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
+  // which workspace is asked after the password, by name (workspace-picker.spec.ts)
   await expect(screen.getByLabel("organization id")).toHaveCount(0);
-  await screen.getByRole("button", { name: "sign in to a specific workspace" }).click();
-  await expect(screen.getByLabel("organization id")).toBeVisible();
+  await expect(screen.getByRole("button", { name: "sign in to a specific workspace" })).toHaveCount(0);
 
   await page.unroute("**/v1/auth/status");
   await goHash(page, "settings");

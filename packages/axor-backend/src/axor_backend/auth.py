@@ -105,6 +105,9 @@ _READ_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/keys/mine", "ingest"),
     # Listing keys is credential enumeration: ids, scopes, labels, dates.
     ("/v1/keys", "admin"),
+    # The team's runners and their keys' ids: an owner's or admin's (checked by
+    # role in the handler, permissions.require_admin)
+    ("/v1/runners", "operate"),
     # Who did what to whose agent — and the export of it: an owner or admin
     # (checked by role in the handler, permissions.require_admin).
     ("/v1/audit", "operate"),
@@ -158,6 +161,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # A node saying what it is (production agent / coding session / tree run):
     # out-dial, about itself, on its own credential — like telemetry.
     ("/v1/plane/", "/profile", "ingest"),
+    # ...and, a coding session, what it spent so far (priced from the catalog)
+    ("/v1/plane/", "/usage", "ingest"),
     # ...and, a coding session, what it was asked first: its title
     ("/v1/plane/", "/title", "ingest"),
     # ...and, a proxy, which of its tools' new addresses wait for a signature
@@ -180,6 +185,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # pairing a device with a laptop: a person on the phone asks (operate, and
     # the handler refuses API keys), the laptop decides on its own key
     ("/v1/remote/hosts/", "/pair", "operate"),
+    # ...or the laptop's own page leaves a code to type (a person, like /pair)
+    ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
     ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
     # Mass swarms (routers/swarms_api): launching or changing a swarm, and a
@@ -210,6 +217,14 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "ingest"),
     # queueing or cancelling a job on your own machine: an operator's act
     ("/v1/machine-jobs", "operate"),
+    # adding and removing the team's runners: an owner's or admin's (handler)
+    ("/v1/runners", "operate"),
+    # naming your machine's accounts and giving them folders: console config
+    ("/v1/machine-accounts", "operate"),
+    # which recipe "auto" picks for a task: a read; saving or deleting one of
+    # the workspace's recipes: an operator's
+    ("/v1/tree-recipes/pick", "read"),
+    ("/v1/tree-recipes", "operate"),
     # MCP tool pinning: a proxy reports what its servers list on its ingest
     # key; deciding to trust a changed tool is an operator's (routers/mcp_api)
     ("/v1/mcp/snapshots", "ingest"),
@@ -220,6 +235,11 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     # the sidecar says a note was given, and sends its agent's message to a
     # peer session (routers/pair_api: agent-to-agent)
     ("/v1/coding/notes/", "ingest"),
+    # a production agent hands a problem to the coding agents, writes in its
+    # thread and says whether the fix worked — on its own key; what a person
+    # decides there (who fixes it, a held message) the handler checks
+    # (routers/handoffs_api: permissions production)
+    ("/v1/handoffs", "ingest"),
     ("/v1/coding/memory/", "ingest"),  # ...and which memory it gave a session
     # what reaches every agent of the team is an operator's decision
     ("/v1/memory", "operate"),
@@ -296,6 +316,9 @@ _OPEN_ROUTES: tuple[tuple[str, str], ...] = (
     ("POST", "/v1/auth/guest"),
     # sign-up funnel steps (funnel.py): anonymous, whitelisted, rate-limited
     ("POST", "/v1/funnel"),
+    # GitHub's deliveries to a connected repository's hook (routers/github_api):
+    # GitHub has no credential of ours — each is verified by its HMAC signature
+    ("POST", "/v1/hooks/github/"),
     ("GET", "/v1/share/"),
     ("HEAD", "/v1/healthz"),
     ("HEAD", "/v1/share/"),
@@ -311,6 +334,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/plane/", "/desired"),        # the node's own desired state (pause/stop/cap)
     ("/v1/plane/", "/policy"),         # ...and the tools and manifests its proxy runs with
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
+    ("/v1/machines/", "/provider-accounts"),  # its provider accounts, keys sealed to it
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
     ("/v1/swarms/", "/spec"),          # a swarm's signer and hosts fetch the signed spec
@@ -318,6 +342,12 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
     "/v1/license/entitlements",        # what the plan allows (a mixed tree is paid)
     "/v1/setup-health/latest",         # the baseline the next check compares with
+    # the operators' public keys `axor-wrap connect` pins, on the key it was
+    # given — the coding preset's is ingest only
+    "/v1/coding/operator-keys",
+    # a production agent's own handoffs and what was let through to it
+    # (routers/handoffs_api narrows a key to its node's)
+    "/v1/handoffs",
 )
 
 
@@ -447,6 +477,11 @@ class Principal:
     # ingest key can forge a neighbour's heartbeat, level or health verdict.
     # None = unbound, the pre-existing behaviour for fleet-wide operator keys.
     node_id: str | None = None
+    # A key minted for ONE team-runner job as it was claimed (machines_api.claim,
+    # its `job_key`): what that job's agents report with instead of the runner's
+    # own key. Ingest only, and the middleware keeps it off the runner's routes
+    # (runners_api.job_key_refusal). None for every other credential.
+    job_id: str | None = None
 
     def may(self, scope: str) -> bool:
         """Whether this principal meets ``scope`` — one scope, or alternatives
@@ -464,6 +499,8 @@ class Principal:
 
 
 MASTER = "master"
+# `created_by` of a key minted for one team-runner job (Principal.job_id)
+JOB_KEY_PREFIX = "job:"
 
 # An axor-identity role grants a SET of scopes (least-privilege ladder). A human
 # who logs in never mints API keys unless they own/administer the org.

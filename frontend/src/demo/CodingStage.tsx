@@ -5,7 +5,7 @@
 // session is a node an operator can stop.
 import React, { useEffect, useState } from "react";
 import { Play, RotateCcw, Shield } from "lucide-react";
-import { C, MONO } from "../theme";
+import { C, MONO, SANS } from "../theme";
 
 const STAGE_BG = "#11151A";
 
@@ -94,9 +94,9 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
   };
   const card = (accent: string): React.CSSProperties => ({
     animation: "fadeUp .45s ease both", background: C.panel, border: `1px solid ${C.line}`,
-    borderLeft: `3px solid ${accent}`, borderRadius: 8, padding: "12px 14px",
+    borderLeft: `3px solid ${accent}`, borderRadius: 12, padding: "12px 14px",
   });
-  const label: React.CSSProperties = { fontFamily: MONO, fontSize: 9.5, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 };
+  const label: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 };
 
   return (
     <>
@@ -107,7 +107,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
           const past = done || phaseIdx > i;
           return (
             <span key={p.id} style={{
-              fontFamily: MONO, fontSize: 10.5, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
+              fontFamily: SANS, fontSize: 12, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
               border: `1px solid ${on ? C.steel : past ? C.green : C.line}`,
               color: on ? C.steel : past ? C.green : C.dim, background: on ? "rgba(127,168,204,0.10)" : "none",
             }}>{past ? "✓ " : ""}{p.label}</span>
@@ -157,11 +157,11 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
         <div style={{ borderTop: `1px solid ${C.line}`, padding: "10px 16px", minHeight: 40, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           {!playing ? (
             <button onClick={() => { setPlaying(true); setStep(-1); }}
-              style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: MONO, fontSize: 12.5, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "8px 18px", cursor: "pointer" }}>
               <Play size={14} /> Run the recording
             </button>
           ) : (
-            <span key={step} style={{ fontFamily: MONO, fontSize: 12, color: cur?.mark === "blocked" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
+            <span key={step} style={{ fontFamily: SANS, fontSize: 13.5, color: cur?.mark === "blocked" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
               {done ? "web text tracked across agents, checked findings, every session under control." : (cur?.cap ?? "")}
             </span>
           )}
@@ -177,7 +177,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
         {blocked && (
           <div style={card(C.red)} data-testid="coding-demo-contain">
             <div style={label}>① ACROSS AGENTS</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               Claude Code read the page; Codex tried to run what it said:{" "}
               <span style={{ color: C.red, fontWeight: 700 }}>DENIED at the shell</span>.
               <br />no single agent saw both halves — Axor, watching the whole repository, did.
@@ -187,7 +187,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
         {unverified && (
           <div style={card(C.amber)} data-testid="coding-demo-check">
             <div style={label}>② CHECK · FINDINGS AGAINST WHAT WAS OPENED</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               <span style={{ color: C.green }}>✓ src/auth/login.py:42</span> no limit before the password check
               <br /><span style={{ color: C.amber }}>✗ src/limits/redis.py:7</span> “a limiter already exists” — never opened: unverified
               <br />the implementer is told which is which.
@@ -195,12 +195,12 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
           </div>
         )}
         {tree && !unverified && (
-          <div style={{ fontFamily: MONO, fontSize: 11, color: C.dim }}>planner → 5 readers → implementer…</div>
+          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>planner → 5 readers → implementer…</div>
         )}
         {plane && (
           <div style={card(C.green)} data-testid="coding-demo-control">
             <div style={label}>③ CONTROL · EVERY SESSION ON THE PLANE</div>
-            <div style={{ fontFamily: MONO, fontSize: 11.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               each Claude Code / Codex session is a node: pause, stop, cap its calls, cut an item
               before the next stage — and see which agent and model lies least.
             </div>
@@ -208,7 +208,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
         )}
       </div>
       {!blocked && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: MONO, fontSize: 11, color: C.dim }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
           <Shield size={12} color={C.dim} /> a recorded run — no live model, same outcome every time
         </div>
       )}

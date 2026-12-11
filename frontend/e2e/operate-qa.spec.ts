@@ -1,6 +1,6 @@
 // Operating screens: findings of the 2026-11-27 QA run on 0.7.2.
 import { expect, test } from "@playwright/test";
-import { BACKEND, answerAsk, askedForExamples, goHash, openLiveExamples, seedNode, setConnection, uniqueNode } from "./helpers";
+import { BACKEND, answerAsk, askedForExamples, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 test.describe("times on the operating screens", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });   // +05:45: never equal to UTC
@@ -89,8 +89,6 @@ test("the example fleet keeps the spawn actions and can be hidden (QA-082)", asy
   await expect(story).toHaveCount(0);
   await expect(page.getByTestId("agent-row-tree-orch")).toHaveCount(0);
   await expect(page.getByTestId("topo-node-tree-orch")).toHaveCount(0);
-  await openLiveExamples(page);
-  await expect(page.getByRole("button", { name: "Start a live example agent" })).toBeVisible();
   // hidden for good (the store keeps it), until asked for again
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app")!).state.fleetExampleHidden)).toBe(true);
   await page.getByRole("button", { name: "Show an example" }).click();
@@ -189,6 +187,7 @@ test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ 
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "control");
   await page.getByTestId(`agent-row-${node}`).click();
+  await page.getByTestId("panel-budget").click();
   const input = page.getByPlaceholder("set / lower");
   const apply = page.getByRole("button", { name: /apply/ });
   for (const bad of ["1.5", "12345678901234567890123", "1e309", "abc"]) {
@@ -375,6 +374,7 @@ test.describe("operating screens say what is going on (QA-090, QA-091)", () => {
     await seedNode(request, node);
     await setConnection(page, { mode: "adapter" });
     await goHash(page, `govern/${node}`);
+    await page.getByTestId("panel-budget").click();
     const cap = page.getByPlaceholder("set / lower");
     await expect(cap).toBeVisible();
     const fits = await cap.evaluate((el: HTMLInputElement) => {
@@ -433,7 +433,7 @@ test.describe("layout at 390 and 1366 (QA-104, QA-106, QA-107)", () => {
     await goHash(page, "evidence");
     const card = page.getByTestId("evidence-list").locator(":scope > [data-kind]").first();
     await expect(card).toBeVisible();
-    const replay = card.getByRole("button", { name: /replay it|where it came from/ });
+    const replay = card.getByRole("button", { name: /What it did|Where it came from/ });
     const c = (await card.boundingBox())!;
     const b = (await replay.boundingBox())!;
     expect(b.x + b.width).toBeLessThanOrEqual(c.x + c.width - 8);

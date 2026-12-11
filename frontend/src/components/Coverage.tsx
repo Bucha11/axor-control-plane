@@ -13,7 +13,7 @@ import { askPrompt } from "./Ask";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Shield } from "lucide-react";
 import { api, DrivingFact } from "../api";
-import { C, MONO, btn } from "../theme";
+import { C, MONO, btn, SANS } from "../theme";
 import Tooltip from "./Tooltip";
 import { useHasScope } from "../team";
 
@@ -35,7 +35,7 @@ function Row({ fact, onAttest, pending, mayAttest }: {
   const covered = fact.covered_by.length > 0;
   return (
     <div style={{ marginBottom: 7 }}>
-      <div style={{ fontFamily: MONO, fontSize: 10.5, color: covered ? C.dim : C.text }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: covered ? C.dim : C.text }}>
         <span style={{ color: covered ? C.dim : levelColor("LOCKED") }}>sev {fact.severity}</span>
         {" · "}{fact.fact_type}
         {" · "}<span style={{ color: C.mut }}>{fact.fact_id}</span>
@@ -44,19 +44,19 @@ function Row({ fact, onAttest, pending, mayAttest }: {
         )}
       </div>
       {fact.reason && (
-        <div style={{ fontFamily: MONO, fontSize: 10, color: C.mut, marginTop: 1 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, marginTop: 1 }}>
           {fact.reason}
         </div>
       )}
       {covered ? (
-        <div style={{ fontFamily: MONO, fontSize: 10, color: C.green, marginTop: 2 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.green, marginTop: 2 }}>
           discharged · attested by {fact.covered_by.join(", ")}
         </div>
       ) : mayAttest && (
         <button
           onClick={() => onAttest(fact)}
           disabled={pending}
-          style={btn({ color: C.mut, fontSize: 10.5, padding: "3px 8px", marginTop: 3 })}
+          style={btn({ color: C.mut, fontSize: 12, padding: "3px 8px", marginTop: 3 })}
         >
           <Shield size={11} /> attest this
         </button>
@@ -106,7 +106,7 @@ export default function Coverage({ nodeId, refetchMs }: {
   // panel then reads as "nothing to cover".
   if (cov.isError) {
     return (
-      <div style={{ fontFamily: MONO, fontSize: 11, color: C.red, marginTop: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 10 }}>
         {(cov.error as Error).message}
       </div>
     );
@@ -118,16 +118,16 @@ export default function Coverage({ nodeId, refetchMs }: {
   if (facts.length === 0) return null;
 
   return (
-    <div className="mt-3 p-3" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 6 }}>
+    <div className="mt-3 p-3" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10 }}>
       <Tooltip content="Every recorded fact that counts toward this node's degradation. Vouching for one discharges it from the level — with your reason, append-only, and revocable as its own event.">
-        <div style={{ fontFamily: MONO, fontSize: 11, color: C.text, marginBottom: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, marginBottom: 8 }}>
           facts behind this node's level
         </div>
       </Tooltip>
       {facts.map((f) => (
         <Row key={f.fact_id} fact={f} onAttest={onAttest} pending={attest.isPending} mayAttest={mayAttest} />
       ))}
-      <div style={{ fontFamily: MONO, fontSize: 10, color: C.mut, borderTop: `1px solid ${C.line}`, paddingTop: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, borderTop: `1px solid ${C.line}`, paddingTop: 6 }}>
         with coverage: <span style={{ color: levelColor(level) }}>{level}</span>
         {level !== reported && (
           <>
@@ -138,7 +138,7 @@ export default function Coverage({ nodeId, refetchMs }: {
         )}
       </div>
       {attest.isError && (
-        <div style={{ fontFamily: MONO, fontSize: 10, color: C.red, marginTop: 5 }}>
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.red, marginTop: 5 }}>
           {(attest.error as Error).message}
         </div>
       )}

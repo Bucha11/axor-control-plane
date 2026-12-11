@@ -26,8 +26,9 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from axor_backend.remote import BODY_BYTES, Pairings, RemoteHub
-from axor_backend.routers.machines_api import _owner
+from axor_backend import push_text
+from axor_backend.remote import BODY_BYTES, PAIRING_TTL, PairCodes, Pairings, RemoteHub
+from axor_backend.routers.machines_api import _ACCOUNT, _owner, new_folder_name
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/remote", tags=["remote"])
@@ -45,9 +46,23 @@ MAX_SEALED = 1_500_000           # base64 of a sealed frame: a screen, a long ch
 MAX_DEVICES = 20
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
                   "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
-AGENTS = ("claude-code", "codex")
-STATUSES = ("working", "waiting", "permission", "ended", "unknown")
+AGENTS = ("claude-code", "codex", "qwen-code")
+# done: a turn ended, nothing asked; asks / permission: the agent asks its person
+STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")
+# why a session cannot be typed into, as the laptop says it (axor-wrap 0.5.18)
+UNREACHABLE = ("wsl_interop",)
+WSL_INTEROP = "WSL can't reach Windows — run wsl --shutdown on the laptop, then Resume"
 ROLES = ("user", "assistant", "tool", "tool_result")
+# what a laptop reports doing for a paired device, in an `audit` frame
+AUDITED_ACTS = ("commit", "pr", "git_identity", "branch", "pull")
+# what a laptop reports doing to a session's agent for a paired device with
+# control, in a `control` frame: the device's sealed command authorized it on
+# the laptop, with no operator key — the plane only records the outcome
+CONTROL_ACTS = ("allow_once", "pause", "resume", "stop", "cap", "uncap")
+HELD_STATES = {"pause": "paused", "resume": "running", "stop": "stopped"}
+_NODE = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
+# the browser's allow is good this long (routers/asks_api); the laptop's too
+DEVICE_ALLOW_MINUTES = 15
 
 
 def _pairings(request: Request) -> Pairings:
@@ -55,6 +70,13 @@ def _pairings(request: Request) -> Pairings:
     if p is None:
         p = request.app.state.remote_pairings = Pairings()
     return p
+
+
+def _codes(request: Request) -> PairCodes:
+    c = getattr(request.app.state, "remote_pair_codes", None)
+    if c is None:
+        c = request.app.state.remote_pair_codes = PairCodes()
+    return c
 
 
 def _sealed(raw: dict, side: str) -> dict[str, Any]:
@@ -98,8 +120,11 @@ async def _own(request: Request, machine_id: str) -> tuple[str, str]:
     who = await _who(request)
     machine = await request.app.state.store.get_machine(machine_id)
     if machine is None or machine["owner"] != who[1]:
-        raise HTTPException(404, "no such machine for this account — start "
-                                 "`axor-wrap host` on it first")
+        # said on a phone that scans a laptop's code: most often the laptop
+        # was connected with a key from another workspace
+        raise HTTPException(404, "no such machine for this account in this workspace — "
+                                 "if the laptop was connected with a key from another "
+                                 "workspace, reconnect it here (Connect)")
     return who
 
 
@@ -154,14 +179,36 @@ def _session(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         "session_id": _str(raw.get("session_id"), 128),
         "cwd": _str(raw.get("cwd"), 1000),
         "title": _str(raw.get("title"), 200),
+        # its folder is the machine's home: New session does not offer it
+        "home_folder": bool(raw.get("home_folder")),
         "profile": _str(raw.get("profile"), 80) or None,
         "profile_color": color if isinstance(color, str) and
         re.fullmatch(r"#[0-9a-fA-F]{3,8}", color) else None,
+        # the machine's account it runs under (machines_api: accounts), or null
+        "account": raw["account"] if isinstance(raw.get("account"), str)
+        and _ACCOUNT.match(raw["account"]) else None,
         "status": raw.get("status") if raw.get("status") in STATUSES else "unknown",
+        # what it really talks to: another provider's name (axor-wrap's
+        # presets) and the model its transcript names
+        "provider": _str(raw.get("provider"), 40),
+        "model": _str(raw.get("model"), 128),
+        # the provider's id and its region: the session's data-residency label
+        "provider_id": raw["provider_id"] if isinstance(raw.get("provider_id"), str)
+        and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", raw["provider_id"]) else "",
+        "region": raw.get("region") if raw.get("region") in ("cn", "global", "local") else "",
         "last_tool": _str(raw.get("last_tool"), 80),
         "terminal": _str(raw.get("terminal"), 40),
         "controllable": bool(raw.get("controllable")),
+        # why it cannot be typed into, when the laptop knows: "wsl_interop" —
+        # WSL cannot reach Windows (its interop is broken) to drive WezTerm
+        "unreachable": raw["unreachable"] if raw.get("unreachable") in UNREACHABLE else "",
+        # what tells it from another session in the same folder: its pane's
+        # title or its first prompt (axor-wrap host), and when it started
+        "topic": _str(raw.get("topic"), 120),
+        "started": _str(raw.get("started"), 40),
         "updated": _str(raw.get("updated"), 40),
+        # when it last finished a task (a turn of work that ended), "" never
+        "finished": _str(raw.get("finished"), 40),
     }
 
 
@@ -223,6 +270,26 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
                           "allow_spawn": bool(d.get("allow_spawn")),
                           "kind": _str(d.get("kind"), 20) or "browser"})
         return {"type": "devices", "devices": clean, "sealed": bool(raw.get("sealed"))}
+    if kind == "audit":
+        # an act a paired device asked of the laptop (a commit, a pull request):
+        # its name and outcome, for the audit log — the content stays sealed
+        device = raw.get("device")
+        if raw.get("act") not in AUDITED_ACTS or not isinstance(raw.get("ok"), bool) \
+                or not isinstance(device, str) or not _DEVICE.match(device):
+            raise HTTPException(400, f"an audit frame is {{act: {' | '.join(AUDITED_ACTS)}, "
+                                     "ok: bool, device}")
+        return {"type": "audit", "act": raw["act"], "ok": raw["ok"], "device": device}
+    if kind == "control":
+        device, node, ask, cap = raw.get("device"), raw.get("node"), raw.get("ask"), raw.get("cap")
+        if raw.get("act") not in CONTROL_ACTS or not isinstance(device, str) \
+                or not _DEVICE.match(device) or not isinstance(node, str) \
+                or not _NODE.match(node) \
+                or not (ask is None or (isinstance(ask, int) and not isinstance(ask, bool))) \
+                or not (cap is None or (isinstance(cap, int) and not isinstance(cap, bool))):
+            raise HTTPException(400, f"a control frame is {{act: {' | '.join(CONTROL_ACTS)}, "
+                                     "node, device, label, ask?, cap?}")
+        return {"type": "control", "act": raw["act"], "node": node, "device": device,
+                "label": _str(raw.get("label"), 60) or device, "ask": ask, "cap": cap}
     if kind == "result":
         ref = raw.get("ref")
         if not isinstance(ref, int):
@@ -230,7 +297,7 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
         return {"type": "result", "ref": ref, "ok": bool(raw.get("ok")),
                 "error": _str(raw.get("error"), 500) or None}
     raise HTTPException(400, "frame type is one of sessions, chat, screen, result, "
-                             "sealed, devices")
+                             "sealed, devices, audit, control")
 
 
 @router.post("/hosts/{machine_id}/up")
@@ -241,6 +308,9 @@ async def up(machine_id: str, request: Request) -> dict:
     if not isinstance(frames, list) or len(frames) > MAX_FRAMES:
         raise HTTPException(400, f"`frames` is a list of at most {MAX_FRAMES}")
     checked = [_frame(f) for f in frames]
+    acts = [f for f in checked if f["type"] == "audit"]
+    controls = [f for f in checked if f["type"] == "control"]
+    checked = [f for f in checked if f["type"] not in ("audit", "control")]
     store = request.app.state.store
     machine = await store.get_machine(machine_id) or {}
     # Whether it encrypts is the machine's word, kept with its record: a
@@ -256,8 +326,68 @@ async def up(machine_id: str, request: Request) -> dict:
     now = True if True in says else (False if was is None and (says or clear) else was)
     if now != was:
         await store.set_machine_sealed(machine_id, now)
-    return {"accepted": _hub(request).up(who, machine_id, checked,
-                                         host=str(machine.get("host") or ""))}
+    hub = _hub(request)
+    accepted = hub.up(who, machine_id, checked, host=str(machine.get("host") or ""))
+    if acts:
+        from axor_backend import audit
+
+        for act in acts:
+            # written by the laptop's key: who asked is the sealed send's own row
+            await audit.record(store, request, f"remote_{act['act']}", machine_id,
+                               device=act["device"], ok=act["ok"])
+    # the laptop's person, by the email their personal key carries
+    email = str(getattr(getattr(request.state, "principal", None), "email", None) or "")
+    for control in controls:
+        await _control(request, store, machine_id, email, control)
+    return {"accepted": accepted + len(acts) + len(controls), "boot": hub.boot}
+
+
+async def _control(request: Request, store: Any, machine_id: str, email: str,  # noqa: ANN401
+                   c: dict[str, Any]) -> None:
+    """What the laptop did for a paired device with control — an allow once,
+    a pause, a stop, a calls limit — kept so the Inbox, Agents and the audit
+    say it: the ask answered, the session held. Only a node of the machine's
+    own person (or one that names nobody); the plane cannot make the laptop
+    do any of it, so a false record changes what is shown, never the agent."""
+    from datetime import UTC, datetime, timedelta
+
+    from axor_backend import audit
+    from axor_backend.routers.pair_api import wake
+
+    profile = (await store.node_kinds()).get(c["node"])
+    developer = str((profile or {}).get("developer") or "").lower()
+    if profile is None or ("@" in developer and developer != email.lower()):
+        return
+    now = datetime.now(UTC)
+    by = f"{c['label']} (paired device)"
+    said = {"via": "paired_device", "device": c["device"], "device_label": c["label"],
+            "machine": machine_id}
+    ask = await store.ask(c["ask"]) if c["ask"] is not None else None
+    if ask is not None and ask["node_id"] != c["node"]:
+        ask = None
+    if c["act"] == "allow_once":
+        if ask is not None:
+            expires = (now + timedelta(minutes=DEVICE_ALLOW_MINUTES)).isoformat()
+            await store.answer_ask(ask["id"], "allowed", by, now.isoformat(), expires_ts=expires)
+        await audit.record(store, request, "allow_once", c["node"], who=by,
+                           **({"ask": ask["id"], "rule": ask["rule"],
+                               "call": audit.first_words(ask["detail"])} if ask else {}),
+                           signed=False, **said)
+    else:
+        held = dict(profile.get("held") or {})
+        if c["act"] in HELD_STATES:
+            held["state"] = HELD_STATES[c["act"]]
+        else:
+            held["cap"] = c["cap"] if c["act"] == "cap" else None
+        held.update(by=c["label"], device=c["device"], ts=now.isoformat())
+        await store.set_node_held(c["node"], held)
+        act = {"cap": "budget", "uncap": "budget"}.get(c["act"], c["act"])
+        await audit.record(store, request, act, c["node"], who=by,
+                           **({"calls": c["cap"]} if act == "budget" else {}), **said)
+        if c["act"] == "pause" and ask is not None:
+            await audit.record(store, request, "ask_paused", c["node"], who=by, ask=ask["id"],
+                               call=audit.first_words(ask["detail"]), **said)
+    wake(request, c["node"])
 
 
 @router.get("/hosts/{machine_id}/inbox")
@@ -310,21 +440,32 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         agent = body.get("agent")
         if agent not in AGENTS:
             raise HTTPException(400, f"agent is one of {', '.join(AGENTS)}")
-        cwd = body.get("cwd")
-        if not isinstance(cwd, str) or not cwd.strip() or len(cwd) > 1000:
+        cwd, folder = body.get("cwd"), body.get("new_folder")
+        if folder not in (None, ""):
+            if cwd not in (None, ""):
+                raise HTTPException(400, "a session starts in a folder or a new one, not both")
+            where = {"new_folder": new_folder_name(folder)}
+        elif not isinstance(cwd, str) or not cwd.strip() or len(cwd) > 1000:
             raise HTTPException(400, "cwd is the folder to start in")
+        else:
+            where = {"cwd": cwd}
         prompt = body.get("prompt") or ""
         if not isinstance(prompt, str) or len(prompt) > MAX_TEXT:
             raise HTTPException(400, f"prompt is at most {MAX_TEXT} characters")
         profile = body.get("profile")
         if profile is not None and (not isinstance(profile, str) or len(profile) > 80):
             raise HTTPException(400, "profile is a profile name or null")
+        account = body.get("account")
+        if account not in (None, "") and (not isinstance(account, str)
+                                          or not _ACCOUNT.match(account)):
+            raise HTTPException(400, "account is one of the machine's account ids, or null")
         terminal = body.get("terminal")
         if terminal is not None and (not isinstance(terminal, str)
                                      or not _TERMINAL.match(terminal)):
             raise HTTPException(400, "terminal is a terminal name the host offered, or null")
-        return {"type": "spawn", "agent": agent, "cwd": cwd, "prompt": prompt,
-                "profile": profile or None, "terminal": terminal or None}
+        return {"type": "spawn", "agent": agent, **where, "prompt": prompt,
+                "profile": profile or None, "account": account or None,
+                "terminal": terminal or None}
     session = body.get("session")
     if not isinstance(session, str) or not _ID.match(session):
         raise HTTPException(400, "the command names its `session`")
@@ -344,7 +485,24 @@ def _command(body: Any) -> dict[str, Any]:  # noqa: ANN401
         return {"type": "keys", "session": session, "keys": keys}
     if kind == "screen":
         return {"type": "screen", "session": session, "watch": bool(body.get("watch"))}
-    raise HTTPException(400, "command type is one of text, keys, screen, spawn")
+    if kind == "resume":
+        return {"type": "resume", "session": session}
+    raise HTTPException(400, "command type is one of text, keys, screen, spawn, resume")
+
+
+def resume_refusal(session: dict[str, Any]) -> str | None:
+    """Why a session is not resumed in a new pane, or None: never while its
+    agent still runs (two agents would write one history). The laptop checks
+    its pane again before it opens one."""
+    if session.get("status") == "ended":
+        return None
+    if session.get("controllable"):
+        return (f"it still runs in its {session.get('terminal') or 'terminal'} pane on the "
+                "laptop — type into it here")
+    if session.get("status") in ("working", "asks", "permission"):
+        return ("it still runs in a terminal on the laptop that Axor cannot type into — "
+                "close it there first, then resume")
+    return None
 
 
 @router.post("/hosts/{machine_id}/send", status_code=202)
@@ -376,15 +534,48 @@ async def send(machine_id: str, request: Request) -> dict:
     if sealed is None and command["type"] != "screen":
         # not known to be in the clear (the laptop has not reported yet):
         # nothing typed goes to it in the clear
-        raise HTTPException(409, "this machine has not said yet whether it encrypts — "
-                                 "wait for `axor-wrap host` to report")
-    if command["type"] != "spawn":
+        raise HTTPException(409, "the laptop has not reported yet — try again in a few "
+                                 "seconds")
+    if command["type"] == "spawn":
+        from axor_backend.routers.provider_accounts_api import account_refusal
+
+        # a provider the team's policy turned off: refused here, in words
+        # (the laptop refuses it too — a sealed spawn is read only there)
+        why = await account_refusal(request.app.state.store, machine_id, command["account"],
+                                    command["agent"])
+        if why:
+            raise HTTPException(403, f"{why} — pick another account")
+    if command["type"] == "resume":
+        target = hub.session_of(who, machine_id, command["session"])
+        if target is None:
+            raise HTTPException(404, "no such session on this machine")
+        why = resume_refusal(target)
+        if why is None:
+            from axor_backend.routers.coding_api import provider_refusal
+            from axor_backend.routers.provider_accounts_api import account_refusal
+
+            # the provider it talks to, as the laptop reported it; else its account's
+            store = request.app.state.store
+            why = await provider_refusal(store, target["provider_id"], target.get("region") or "",
+                                         target.get("provider") or "") \
+                if target.get("provider_id") else \
+                await account_refusal(store, machine_id, target.get("account"), target["agent"])
+            why = why and f"{why} — start a new session on another account"
+        if why:
+            raise HTTPException(409, why)
+    elif command["type"] != "spawn":
         target = hub.session_of(who, machine_id, command["session"])
         if target is None:
             raise HTTPException(404, "no such session on this machine")
         if not target["controllable"]:
-            raise HTTPException(409, "this session is read-only from here: it does not "
-                                     "run in a terminal axor-wrap host can type into")
+            if target.get("status") == "ended":
+                raise HTTPException(409, "this session has ended — resume it to go on "
+                                         "with the same chat")
+            if target.get("unreachable") == "wsl_interop":
+                raise HTTPException(409, WSL_INTEROP)
+            raise HTTPException(409, "this session is read-only from here: it runs in a "
+                                     "terminal Axor cannot type into — close it there, "
+                                     "then resume it in a new one")
     seq = hub.send(who, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit
@@ -418,6 +609,41 @@ async def pair(machine_id: str, body: dict, request: Request) -> dict:
     except ValueError as exc:
         raise HTTPException(429, str(exc)) from exc
     return {"pairing_id": pid}
+
+
+_LOOKUP = re.compile(r"^[0-9a-f]{32}$")
+MAX_BOX = 1000
+
+
+@router.post("/hosts/{machine_id}/pair-code", status_code=201)
+async def put_pair_code(machine_id: str, body: dict, request: Request) -> dict:
+    """The laptop's own page leaves a code's box (§3.2): `{lookup, box}`."""
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind not in ("user", "master"):
+        raise HTTPException(403, "a person shows a pairing code, not an API key")
+    who = await _own(request, machine_id)
+    lookup, box = body.get("lookup"), body.get("box")
+    if not isinstance(lookup, str) or not _LOOKUP.match(lookup):
+        raise HTTPException(400, "lookup is 32 hex")
+    if not isinstance(box, str) or not 0 < len(box) <= MAX_BOX or not _B64.match(box):
+        raise HTTPException(400, f"box is base64url, at most {MAX_BOX} characters")
+    try:
+        _codes(request).put(who, machine_id, lookup, box)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return {"expires_in": int(PAIRING_TTL)}
+
+
+@router.get("/pair-codes/{lookup}")
+async def get_pair_code(lookup: str, request: Request) -> dict:
+    """The phone finds a typed code's box: only its owner's, and the same 404
+    for "not yours", "expired" and "no such"."""
+    if not _LOOKUP.match(lookup):
+        raise HTTPException(404, "no such code")
+    found = _codes(request).get(await _who(request), lookup)
+    if found is None:
+        raise HTTPException(404, "no such code — check it, or make a new one on the laptop")
+    return found
 
 
 @router.get("/pairings/{pairing_id}")
@@ -457,8 +683,7 @@ async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
 
 
 # ── push from the laptop (docs/push-v0.1.md) ─────────────────────────────────
-NOTIFY_KINDS = {"session_waiting": "A session waits for you",
-                "session_permission": "A session asks for permission"}
+NOTIFY_KINDS = push_text.SESSION_WORDS
 
 
 @router.post("/hosts/{machine_id}/notify", status_code=202)
@@ -485,8 +710,7 @@ async def notify(machine_id: str, body: dict, request: Request) -> dict:
     machine = await request.app.state.store.get_machine(machine_id)
     push = request.app.state.push
     sent = await push.to_remote_device(who[1], device, {
-        "kind": kind, "title": NOTIFY_KINDS[kind],
-        "body": f"machine {(machine or {}).get('host') or machine_id}"[:80],
-        "url": "/#/sessions", "tag": tag or kind,
+        **push_text.session_notice(kind, str((machine or {}).get("host") or ""), machine_id),
+        "tag": tag or kind,
         "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}})
     return {"devices": sent}

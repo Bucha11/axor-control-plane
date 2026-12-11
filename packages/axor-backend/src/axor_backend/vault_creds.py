@@ -102,6 +102,14 @@ _MIN_SEALED_BYTES = 48
 # additional headers into every call the credential is injected into.
 _HEADER_NAME = re.compile(r"^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 
+# Tools whose credentials are only ever held sealed, whatever the deployment:
+# a team runner's secrets (routers/runners_api), sealed in the admin's browser
+# to the runner's own key. A plaintext enroll or rotate of one is refused, so
+# no route — this module's own included — can put a readable copy here.
+# A provider account's key (routers/provider_accounts_api) likewise, sealed to
+# the machine its sessions start on.
+SEALED_ONLY = ("runner", "provider")
+
 
 @dataclass(frozen=True)
 class Enrollment:
@@ -165,9 +173,12 @@ class ToolCredentialVault:
     async def enroll(
         self, tool: str, endpoint: str, secret: str, scope_nodes: list[str],
         header: str = DEFAULT_HEADER, scheme: str = DEFAULT_SCHEME,
-        sealed_secret: str = "",
+        sealed_secret: str = "", meta: dict | None = None,
     ) -> dict:
         """The grant path (the plane may narrow, never grant), and the only one.
+
+        ``meta``: what is kept beside the credential and said by :meth:`held`
+        (never the secret) — when it was set, the key it was sealed to.
 
         Validated rather than stored as given: an enrollment with no tool, no
         endpoint or no secret is not a credential, and one with an empty scope
@@ -176,6 +187,9 @@ class ToolCredentialVault:
         """
         if not tool or not endpoint:
             raise EnrollmentInvalid("enrollment requires both a tool and an endpoint")
+        if tool in SEALED_ONLY and (secret or not sealed_secret):
+            raise EnrollmentInvalid(f"a {tool} credential is only ever held sealed — "
+                                    "send `sealed_secret`")
         sealing = await self.sealing_key()
         if sealing and secret:
             raise EnrollmentInvalid(
@@ -219,6 +233,8 @@ class ToolCredentialVault:
                 entry["sealed_secret"] = sealed_secret
             else:
                 entry["secret"] = secret
+            if meta:
+                entry["meta"] = dict(meta)
             data[_key(tool, endpoint)] = entry
             return {"tool": tool, "endpoint": endpoint, "version": version}
 
@@ -265,6 +281,9 @@ class ToolCredentialVault:
         is the module's, and rotate was the one operation quietly breaking it.
         So a revoked credential refuses rotation and says what to do instead.
         """
+        if tool in SEALED_ONLY and (new_secret or not sealed_secret):
+            raise EnrollmentInvalid(f"a {tool} credential is only ever held sealed — "
+                                    "rotate with `sealed_secret`")
         sealing = await self.sealing_key()
         if sealing and new_secret:
             raise EnrollmentInvalid(
@@ -310,6 +329,21 @@ class ToolCredentialVault:
             return {"revoked": True, "version": entry["version"]}
 
         return await self._mutate(change)
+
+    async def remove(self, tool: str, endpoint: str) -> bool:
+        """Gone, not revoked: what its owner took away (a runner removed, its
+        token removed). Whether there was one."""
+        def change(data: dict[str, dict]) -> bool:
+            return data.pop(_key(tool, endpoint), None) is not None
+
+        return await self._mutate(change)
+
+    async def held(self, tool: str) -> dict[str, dict]:
+        """A tool's credentials by endpoint — version, revoked and what was
+        kept beside each (``meta``), never the secret."""
+        return {e["endpoint"]: {"version": e["version"], "revoked": e["revoked"],
+                                **(e.get("meta") or {})}
+                for e in (await self._load()).values() if e["tool"] == tool}
 
     async def health(self) -> dict:
         data = await self._load()

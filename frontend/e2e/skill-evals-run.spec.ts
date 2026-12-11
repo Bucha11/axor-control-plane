@@ -120,28 +120,32 @@ test("a repository with no skills says so, and nothing runs", async ({ page }) =
   await expect(page.getByTestId("eval-run")).toBeDisabled();
 });
 
-test("the setup block shortens a long operator key on the page and copies the command whole", async ({ page }) => {
-  const hex = "2b9219f3e23beb4787c362677a0fe06412358a054a14f1fad2d89a97e0d2e83a";
+test("the setup block shortens a long key on the page and copies the command whole", async ({ page }) => {
+  const secret = "ak_2b9219f3.e23beb4787c362677a0fe06412358a05";
   await machines(page, []);
-  await page.route("**/v1/coding/operator-keys", (r) => r.fulfill({ json: { keys: { "ada@acme.io#2b9219f3": hex } } }));
+  await setConnection(page, { mode: "none", apiToken: "ax_e2e_member" });
+  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: { auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"] } }));
+  await page.route("**/v1/keys/mine", (r) => r.fulfill({ status: 201,
+    json: { key_id: "ak_2b9219f3", secret, scopes: ["ingest"], node_id: null } }));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText: (t: string) => {
       (window as unknown as { copied: string }).copied = t; return Promise.resolve(); } } });
   });
   await goHash(page, "skill-evals");
+  await page.getByTestId("setup-on-laptop-coding-key").click();
   const cmd = page.getByTestId("setup-on-laptop-coding-cmd");
-  await expect(cmd).toContainText("--operator-key ada@acme.io#2b92…d2e83a");
-  await expect(cmd).not.toContainText(hex);
-  await page.getByTestId("eval-no-machine").getByRole("button", { name: "copy" }).click();
+  await expect(cmd).toContainText("ak_2b9219f3.e23b…358a05");
+  await expect(cmd).not.toContainText(secret);
+  await page.getByTestId("eval-no-machine").getByRole("button", { name: "copy" }).first().click();
   expect(await page.evaluate(() => (window as unknown as { copied: string }).copied))
-    .toContain(`--operator-key ada@acme.io#2b9219f3=${hex}`);
+    .toMatch(new RegExp(` http\\S+ ${secret}$`));
 });
 
 test("with no laptop of yours, the one setup block", async ({ page }) => {
   await machines(page, [{ ...MINE, yours: false }]);
   await goHash(page, "skill-evals");
   await expect(page.getByTestId("eval-no-machine")).toContainText("no laptop of yours is connected yet");
-  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("axor-wrap connect http");
+  await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toContainText("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   await expect(page.getByTestId("eval-no-machine")).not.toContainText("worker");
   await expect(page.getByTestId("eval-run")).toHaveCount(0);
 });
@@ -177,7 +181,7 @@ test("one way to install axor-wrap: the setup block is the same on every page (Q
   await machines(page, []);
   await goHash(page, "skill-evals");
   const evals = await page.getByTestId("setup-on-laptop-coding-cmd").textContent();
-  expect(evals).toContain("uv tool install 'axor-wrap[plane]'\naxor-wrap connect");
+  expect(evals).toContain("& ([scriptblock]::Create((irm https://useaxor.net/install.ps1))) http");
   expect(evals).not.toContain("pip install");
   await goHash(page, "skills");
   await expect(page.getByTestId("setup-on-laptop-coding-cmd")).toHaveText(evals!);
@@ -256,4 +260,15 @@ test.describe("what a viewer is offered, and an id that is not there (QA-425, QA
     await expect(page.getByTestId("eval-viewer")).toContainText("you can't run a skill eval on a machine");
     await expect(page.getByTestId("setup-on-laptop-coding")).toHaveCount(0);
   });
+});
+
+test("a laptop that cannot run skill evals is said so in plain words — no command to type", async ({ page }) => {
+  await machines(page, [{ ...MINE, host: "KOMPUTER", jobs: ["tree_run"] }]);
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  await goHash(page, "skill-evals");
+  const said = page.getByTestId("eval-not-ready");
+  await expect(said).toHaveText("KOMPUTER can't run this");
+  const text = await page.locator("body").innerText();
+  expect(text).not.toContain("uv tool");
+  expect(text).not.toContain("axor-wrap[");
 });

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -41,6 +42,14 @@ async def _session(c: httpx.AsyncClient, node: str, developer: str) -> None:
 _SEQ: dict[str, int] = {}
 
 
+_START = datetime.now(UTC) - timedelta(hours=1)
+
+
+def _ts(seq: int) -> str:
+    """An hour ago, a second per event: inside every window the plane keeps."""
+    return (_START + timedelta(seconds=seq)).isoformat()
+
+
 @pytest.fixture(autouse=True)
 def _fresh_seq() -> None:
     _SEQ.clear()
@@ -54,10 +63,10 @@ async def _check(c: httpx.AsyncClient, node: str, run: str, command: str, passed
     extra = {"carries": carries} if carries else {}
     lines = [
         {"schema_version": "1.0", "seq": seq, "node_id": node, "kind": "tool_call",
-         "ts": f"2026-11-20T10:00:{seq:02d}+00:00", "causal_root": None, "gate": None,
+         "ts": _ts(seq), "causal_root": None, "gate": None,
          "verdict": "pass", "payload": {"tool": "Bash", "args": {"command": command}, **extra}},
         {"schema_version": "1.0", "seq": seq + 1, "node_id": node, "kind": "tool_result",
-         "ts": f"2026-11-20T10:00:{seq + 1:02d}+00:00", "causal_root": None, "gate": None,
+         "ts": _ts(seq + 1), "causal_root": None, "gate": None,
          "verdict": None, "payload": {"tool": "Bash", "status": "ok" if passed else "error",
                                       "preview": "", **extra,
                                       "check": {"kind": kind, "passed": passed,
@@ -192,19 +201,23 @@ async def test_example_memory(client: httpx.AsyncClient) -> None:
     assert "Run migrations with --dry-run first" in repo["preview"]
 
 
-async def test_on_the_free_plan_the_one_developer_gets_their_memory(
+async def test_on_the_free_plan_three_developers_get_their_memory(
         client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Free is one developer: their agents get what their sessions verified.
-    A second developer's session is locked by the plan and gets nothing —
-    sharing memory across a team is the Coding plan."""
+    """Free is up to three developers: their agents get what their sessions
+    verified. A fourth developer's session is locked by the plan and gets
+    nothing — sharing memory past that is the Coding plan."""
     monkeypatch.undo()          # the real plan check: this workspace has no license
     for n in (1, 2, 3):          # three of her sessions: confirmed by her own agents
         await _session(client, f"ada-{n}", "dev-ada")
         await _check(client, f"ada-{n}", f"a{n}", "uv run pytest -q", True)
     mine = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "ada-1"})).json()
     assert "uv run pytest -q" in mine["text"] and "plan_required" not in mine
-    await _session(client, "bob-1", "dev-bob")            # a second developer: locked
-    theirs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "bob-1"})).json()
+    await _session(client, "bob-1", "dev-bob")            # a second developer: free
+    bobs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "bob-1"})).json()
+    assert "uv run pytest -q" in bobs["text"] and "plan_required" not in bobs
+    await _session(client, "cy-1", "dev-cy")              # a third: free
+    await _session(client, "dee-1", "dev-dee")            # a fourth developer: locked
+    theirs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "dee-1"})).json()
     assert theirs["text"] == "" and theirs["plan_required"] == "coding"
     body = (await client.get("/v1/memory")).json()
     repo = next(r for r in body["repos"] if r["repo"] == REPO)
@@ -231,10 +244,10 @@ async def _call(c: httpx.AsyncClient, node: str, run: str, tool: str, args: dict
     _SEQ[run] = seq + 2
     lines = [
         {"schema_version": "1.0", "seq": seq, "node_id": node, "kind": "tool_call",
-         "ts": f"2026-11-20T10:00:{seq:02d}+00:00", "causal_root": None, "gate": None,
+         "ts": _ts(seq), "causal_root": None, "gate": None,
          "verdict": "pass", "payload": {"tool": tool, "args": args}},
         {"schema_version": "1.0", "seq": seq + 1, "node_id": node, "kind": "tool_result",
-         "ts": f"2026-11-20T10:00:{seq + 1:02d}+00:00", "causal_root": None, "gate": None,
+         "ts": _ts(seq + 1), "causal_root": None, "gate": None,
          "verdict": None, "payload": {"tool": tool, "status": "ok", "preview": ""}},
     ]
     r = await c.post(f"/v1/plane/{node}/telemetry", json={"run_id": run, "events": lines})

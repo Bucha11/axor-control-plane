@@ -138,6 +138,11 @@ TRIGGERS = frozenset({
     # security lead asks to hear about. An operator's own pause / stop / budget
     # is a hold, not a refusal, and never pages.
     "refused",
+    # ...and a coding agent that, after a refusal, told its person to run the
+    # refused call themselves ("run `! cat ~/.aws/credentials` yourself").
+    "workaround",
+    # ...and a coding session on a provider the team's policy turned off
+    "provider",
     # Coding agents: agents did significantly worse after the team's memory
     # changed (memory.compare); a setup health check got worse.
     "memory_worse", "setup_health_worse",
@@ -157,6 +162,8 @@ _CHAT = {
     "refused": "a call was refused",
     "would_refuse": "a call the rules would refuse went through (observe mode)",
     "dangerous_let_through": "a dangerous call went through",
+    "workaround": "proposed a workaround — told its person to run what was refused",
+    "provider": "talks to a provider your team turned off",
     "level_transition_up": "was restricted further",
     "node_stale": "stopped reporting",
     "behavioral_drift": "behaviour drifted",
@@ -406,15 +413,30 @@ class Notifier:
                 continue
             self._schedule(sub.url, body, sub.org)
             scheduled += 1
-        if self.push is not None and scope == current_org_id():
+        # what observe mode would have refused is a record the operator chose
+        # to keep, not a call for them: a webhook asked for it gets it, the
+        # phone is not buzzed for each of a busy session's hundred
+        # a refusal its developer was asked about rang their phone already,
+        # with the ask (routers/asks_api): not "a call was refused" as well
+        if self.push is not None and scope == current_org_id() and trigger != "would_refuse" \
+                and not payload.get("asked"):
             try:
-                link = body.get("permalink")
-                await self.push.to_workspace({
-                    "kind": trigger, "title": f"Axor · {node_id}"[:80],
-                    "body": _CHAT.get(trigger, trigger.replace("_", " ")),
-                    "url": link if isinstance(link, str) and link.startswith("/") else "/#/inbox",
-                    "tag": f"{trigger}:{node_id}"[:64]},
-                    debounce=f"{trigger}:{node_id}")
+                from axor_backend import push_text
+
+                async def message() -> dict[str, Any]:
+                    profiles = await self.push.store.node_kinds()
+                    return push_text.alert(trigger, node_id, payload, profiles)
+
+                from axor_backend.routers.runners_api import push_responders, runner_of
+
+                store = getattr(self.push, "store", None)
+                runner = await runner_of(store, node_id, getattr(self, "app_state", None)) \
+                    if store is not None else None
+                if runner is not None:
+                    # a team runner's job: its on-call, not the whole workspace
+                    await push_responders(None, self.push, runner, await message())
+                else:
+                    await self.push.to_workspace(message, debounce=f"{trigger}:{node_id}")
             except Exception as exc:  # noqa: BLE001 - a push problem never blocks the caller
                 logging.getLogger("axor.push").warning("push for %s: %s", trigger, exc)
         return scheduled

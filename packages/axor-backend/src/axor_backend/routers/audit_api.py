@@ -165,7 +165,8 @@ async def compliance_report(request: Request, store: StoreDep, principal: Princi
             on_others.append({"ts": r["ts"], "who": r["who"], "action": r["action"],
                               "session": r["target"], "developer": dev})
     pick = ("exception_granted", "exception_withdrawn", "source_trusted", "source_untrusted",
-            "rule_allowed", "rule_refused", "rules_mode")
+            "rule_allowed", "rule_refused", "rules_mode", "own_rule_added", "own_rule_changed",
+            "own_rule_off", "own_rule_on", "own_rule_removed")
     return {
         "month": month, "acts": len(rows), "by_action": dict(sorted(by_action.items())),
         "by_person": dict(sorted(by_person.items())),
@@ -202,6 +203,13 @@ async def from_identity(body: dict, request: Request, store: StoreDep,
                        who=str(body.get("who") or "the login service")[:300],
                        as_role=role if role in ("owner", "admin", "member", "viewer") else None,
                        **detail)
+    # who is on call for the team's runners follows: an admin made a member is
+    # no longer one of its admins; someone removed or made a viewer is off call
+    if action in ("member_role", "scim_role", "member_removed", "scim_removed"):
+        from axor_backend.routers.runners_api import person_changed
+
+        await person_changed(store, str(body.get("target") or ""),
+                             None if action.endswith("_removed") else str(detail.get("to") or ""))
 
 
 # ── Enterprise: the compliance pack, and the hold that keeps it alive ───────

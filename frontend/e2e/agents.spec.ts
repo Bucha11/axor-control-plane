@@ -23,13 +23,12 @@ async function as(page: Page, journey: string): Promise<void> {
     new: { made_up: 1, dangerous: 0, would_refuse: 0, refused: 0 }, needs_a_look: 1 } }));
 }
 
-test("coding agents only, and the rest one click away", async ({ page }) => {
+test("coding agents only: a coding menu's #/govern lands on Sessions → Team", async ({ page }) => {
   await as(page, "coding");
   await goHash(page, "govern");
+  await expect(page).toHaveURL(/#\/sessions\/team$/);
   await expect(page.getByTestId(`agent-row-${CODER}`)).toBeVisible();
   await expect(page.getByTestId(`agent-row-${PROD}`)).toHaveCount(0);
-  await page.getByTestId("agents-show-other").click();
-  await expect(page.getByTestId(`agent-row-${PROD}`)).toBeVisible();
 });
 
 test("production agents only, without the coding sessions", async ({ page }) => {
@@ -62,8 +61,12 @@ test("a refusal asks for a look: the fleet is not 'all healthy' a minute after a
               node_id: PROD, run_id: "r2", seq: 7, what: "send_email", detail: "<31 chars sha256:118cba43>",
               count: 2, status: "new" }],
     new: { made_up: 0, dangerous: 0, would_refuse: 0, refused: 1 }, needs_a_look: 1 } }));
+  // the Inbox's count of the same (one card for the group): what "needs you" is
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], incidents: { new: 1, items: [] }, observed: [], operator_keys: [],
+    nodes: { [PROD]: 1 }, total: 1 } }));
   await goHash(page, "govern");
-  await expect(page.getByRole("heading", { name: "One agent needs attention." })).toBeVisible();
+  await expect(page.getByTestId("needs-you")).toContainText("1 needs you");
   await page.getByTestId(`agent-row-${PROD}`).click();
   await expect(page.getByTestId("agent-panel").getByTestId("agent-needs-a-look"))
     .toContainText("send_email — refused ×2");
