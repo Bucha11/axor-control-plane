@@ -187,8 +187,12 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const firstLine = message.trim().split("\n")[0];
   // one next step, the main button: a branch first when the changes sit on the
   // default branch, then the commit, then the pull request
+  // nothing to commit and no commit of its own to open a pull request for:
+  // the session changed nothing here — no next step, no buttons (it read
+  // "Next: open a pull request" over a branch 0 ahead, merged long ago)
+  const idle = files.length === 0 && !committed && data?.ahead === 0;
   const nextStep: "branch" | "commit" | "pr" | null = files.length > 0 ? (onBranch ? "commit" : "branch")
-    : committed || onBranch ? "pr" : null;
+    : idle ? null : committed || onBranch ? "pr" : null;
   const stepStyle = (step: "branch" | "commit" | "pr", off: boolean) => (nextStep === step
     ? btnPrimary({ minHeight: 40, padding: "8px 16px", fontSize: 14.5, opacity: off ? 0.4 : 1, maxWidth: "100%" })
     : btnSecondary({ minHeight: 40, padding: "8px 14px", fontSize: 14, opacity: off ? 0.4 : 1, maxWidth: "100%" }));
@@ -241,7 +245,10 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
         <div data-testid="changes-no-repo" style={{ ...small, color: C.mut }}>{data.message}</div>
       )}
       {data?.repo && (files.length === 0 ? (
-        <div data-testid="changes-none" style={{ ...small, color: C.mut }}>no changes</div>
+        <div data-testid="changes-none" style={{ ...small, color: C.mut }}>
+          {idle ? <>Nothing changed here: no file differs, and {data.branch || "this branch"} has no commit
+            that {data.base || "its base"} lacks — nothing to commit or open a pull request for.</> : "no changes"}
+        </div>
       ) : (
         <>
           <div data-testid="changes-summary" style={{ ...small, color: C.mut }}>
@@ -260,7 +267,7 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
       ))}
       {data?.note && <div data-testid="changes-note" style={{ ...small, color: C.amber }}>{data.note}</div>}
 
-      {data?.repo && (canCommit ? (
+      {data?.repo && !idle && (canCommit ? (
         <div data-testid="changes-actions" style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 4,
           display: "flex", flexDirection: "column", gap: 6 }}>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} maxLength={5000}

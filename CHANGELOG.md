@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A session's Changes says when nothing changed, and offers no pull request.** With no file changed and no commit the base lacks — a branch merged long ago, 5 behind master — it read "no changes" under "Next: open a pull request", with Commit, New branch and Open PR. It now says nothing changed here: no file differs and the branch has no commit its base lacks, and shows no commit, branch or PR.
+
 ## 0.7.44 — 2026-12-11
 
 ### Changed
