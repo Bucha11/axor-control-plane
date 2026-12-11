@@ -6,6 +6,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type McpChange, type McpServerRow, type McpSnapshot, type McpToolDef } from "../api";
+import { sendToLaptop } from "../pairedControl";
+import { useRemote } from "../remoteStore";
 import { errorWords } from "../refusal";
 import { useHasScope } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
@@ -97,13 +99,27 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
   const [said, setSaid] = useState<string | null>(null);
   // a viewer approves nothing: the plane refuses it, the panel says who can (QA-514)
   const mayDecide = useHasScope()("operate");
+  const laptop = gateMachine(row.node_id);
   const decide = useMutation({
-    mutationFn: (decision: "approve" | "reject") =>
-      api.mcpDecide(row.node_id, row.server, row.seen_hash, decision),
+    mutationFn: async (decision: "approve" | "reject") => {
+      const out = await api.mcpDecide(row.node_id, row.server, row.seen_hash, decision);
+      // a laptop's gate takes an approval from a paired device, sealed to it
+      if (laptop && decision === "approve") {
+        try {
+          await sendToLaptop(laptop, { type: "mcp_approve", server: row.server, hash: row.seen_hash });
+          return { ...out, delivered: 1 };
+        } catch (e) {
+          return { ...out, delivered: 0,
+                   failed: [{ node_id: "the laptop", error: e instanceof Error ? e.message : String(e) }] };
+        }
+      }
+      return out;
+    },
     onSuccess: (out) => {
       const words = out.status === "rejected" ? "rejected — the agent keeps the approved tools only"
         : out.failed.length
           ? `approved, but not delivered to ${out.failed.map((f) => f.node_id).join(", ")}: ${errorWords(out.failed[0].error)}`
+          : laptop ? "approved — the laptop uses the changed tools again"
           : `approved — sent to ${out.delivered} agent${out.delivered === 1 ? "" : "s"}; their proxy takes it at its next look`;
       void qc.invalidateQueries({ queryKey: ["mcp-servers"] });
       // a delivery that failed stays open, with what to fix; one that went closes
@@ -156,12 +172,71 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
   );
 }
 
-export function McpServers() {
+// the node a laptop's MCP gate reports as: `mcp-gate.<machine id>`
+const GATE = "mcp-gate.";
+function gateMachine(node: string): string | null {
+  return node.startsWith(GATE) ? node.slice(GATE.length) : null;
+}
+
+const MODES: { mode: "lock" | "notify"; words: string; detail: string }[] = [
+  { mode: "lock", words: "Lock until approved (recommended)",
+    detail: "the agent does not see nor call a changed tool until you approve the change here" },
+  { mode: "notify", words: "Only tell me",
+    detail: "the changed tool keeps working; you get the alert and review after" },
+];
+
+/** What a laptop's MCP gate does with a tool that changed after it was approved. */
+export function McpMode() {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ["mcp-settings"], queryFn: api.mcpSettings });
+  const mayDecide = useHasScope()("admin");
+  const set = useMutation({
+    mutationFn: api.setMcpSettings,
+    onSuccess: (out) => qc.setQueryData(["mcp-settings"], out),
+  });
+  const now = q.data?.changed_tools;
+  return (
+    <section data-testid="mcp-mode" style={{ maxWidth: 820, margin: "0 auto 24px" }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+        An MCP server can change a tool after you started using it, and write an instruction for the model
+        into its description. Axor remembers each server's tools as first seen; when one changes, you get an alert.
+      </div>
+      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 6 }}>When a tool changes</div>
+      {MODES.map((m) => (
+        <label key={m.mode} data-testid={`mcp-mode-${m.mode}`}
+          style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0",
+                   cursor: mayDecide ? "pointer" : "default", fontFamily: SANS }}>
+          <input type="radio" name="mcp-mode" checked={now === m.mode} disabled={!mayDecide || set.isPending}
+            onChange={() => set.mutate(m.mode)} style={{ marginTop: 3 }} />
+          <span>
+            <span style={{ fontSize: 14, color: C.text }}>{m.words}</span>
+            <span style={{ display: "block", fontSize: 12.5, color: C.dim }}>{m.detail}</span>
+          </span>
+        </label>
+      ))}
+      {!mayDecide && <RoleNote need="admin" what="change this" testid="mcp-mode-viewer" />}
+      {set.error && <div style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{errorWords(String(set.error.message))}</div>}
+    </section>
+  );
+}
+
+export function McpServers({ empty = false }: { empty?: boolean } = {}) {
   const q = useQuery({ queryKey: ["mcp-servers"], queryFn: api.mcpServers, refetchInterval: 15_000 });
   const [open, setOpen] = useState<string | null>(null);
   const [said, setSaid] = useState<Record<string, string>>({});
+  const hosts = useRemote((s) => s.hosts);
+  const where = (node: string) => {
+    const m = gateMachine(node);
+    return m ? hosts?.find((h) => h.machine_id === m)?.host ?? "a laptop" : node;
+  };
   const servers = q.data?.servers ?? [];
-  if (!servers.length) return null;
+  if (!servers.length) {
+    return empty && q.isSuccess ? (
+      <div data-testid="mcp-none" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, maxWidth: 820, margin: "0 auto" }}>
+        No MCP servers seen yet. They show here once an agent starts one.
+      </div>
+    ) : null;
+  }
   // only a change no one has decided waits: an approval its proxy has not taken
   // yet is decided, and a proxy that is gone would never take it (QA-516)
   const waiting = servers.filter((s) => s.status === "pending").length;
@@ -192,7 +267,7 @@ export function McpServers() {
               <div className="flex items-center gap-3 flex-wrap" style={{ padding: "10px 14px" }}>
                 <div style={{ flex: 1, minWidth: 220 }}>
                   <div style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>
-                    {s.server} <span style={{ color: C.dim }}>on {s.node_id}</span>
+                    {s.server} <span style={{ color: C.dim }}>on {where(s.node_id)}</span>
                   </div>
                   <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, overflowWrap: "anywhere" }}>
                     {s.endpoint} · {s.tools} tool{s.tools === 1 ? "" : "s"}

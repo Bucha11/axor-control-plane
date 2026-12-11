@@ -336,6 +336,8 @@ _AGENT_READ_PREFIXES: tuple[str, ...] = (
     # the operators' public keys `axor-wrap connect` pins, on the key it was
     # given — the coding preset's is ingest only
     "/v1/coding/operator-keys",
+    # what a laptop's MCP gate does with a changed tool (lock or notify)
+    "/v1/mcp/settings",
     # a production agent's own handoffs and what was let through to it
     # (routers/handoffs_api narrows a key to its node's)
     "/v1/handoffs",

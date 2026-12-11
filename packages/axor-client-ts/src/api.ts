@@ -383,6 +383,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         (r) => j<{ seeded: string[]; config: Record<string, unknown> }>(r),
       ),
     // ── MCP tool pinning: what each proxy's MCP servers list, and the operator's decision ──
+    mcpSettings: () => af("/v1/mcp/settings").then((r) => j<{ changed_tools: "lock" | "notify" }>(r)),
+    setMcpSettings: (changed_tools: "lock" | "notify") =>
+      af("/v1/mcp/settings", { method: "PUT", headers: { "content-type": "application/json" },
+                               body: JSON.stringify({ changed_tools }) })
+        .then((r) => j<{ changed_tools: "lock" | "notify" }>(r)),
     mcpServers: () => af("/v1/mcp/servers").then((r) => j<{ servers: McpServerRow[] }>(r)),
     mcpDrift: (node: string, server: string) =>
       af(`/v1/mcp/servers/${encodeURIComponent(node)}/${encodeURIComponent(server)}/drift`)
