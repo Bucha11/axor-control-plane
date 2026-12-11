@@ -90,11 +90,6 @@ export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model"
   return AGENT_LABEL[s.agent] ?? s.agent;
 }
 
-/** Sessions that need the owner come first, then live ones, then the rest. */
-function statusRank(s: RemoteStatus): number {
-  return asksPerson(s) ? 0 : s === "working" ? 1 : s === "done" ? 2 : s === "unknown" ? 3 : 4;
-}
-
 /** How long an ended session stays in the main list; after that it is under
  *  "Ended — last 24 h" (the laptop keeps it a day, to resume it). */
 const ENDED_LISTED_MS = 10 * 60 * 1000;
@@ -104,10 +99,29 @@ function endedLongAgo(s: RemoteSession, now = Date.now()): boolean {
   return s.status === "ended" && !isNaN(at) && now - at > ENDED_LISTED_MS;
 }
 
+/** The last one active first: whatever its state, by when it last moved. */
 function sortSessions(list: RemoteSession[]): RemoteSession[] {
-  return [...list].sort((a, b) =>
-    statusRank(a.status) - statusRank(b.status) || (b.updated ?? "").localeCompare(a.updated ?? ""));
+  return [...list].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
 }
+
+/** A swipe right from the screen's left edge: back, as a phone's own apps do
+ *  (a PWA on the home screen has no back gesture of its own). */
+function edgeSwipe(back: () => void): React.HTMLAttributes<HTMLDivElement> {
+  let start: { x: number; y: number } | null = null;
+  return {
+    onTouchStart: (e) => {
+      const t = e.touches[0];
+      start = e.touches.length === 1 && t.clientX <= EDGE_PX ? { x: t.clientX, y: t.clientY } : null;
+    },
+    onTouchEnd: (e) => {
+      const t = e.changedTouches[0];
+      if (start && t && t.clientX - start.x > SWIPE_PX && Math.abs(t.clientY - start.y) < t.clientX - start.x) back();
+      start = null;
+    },
+  };
+}
+const EDGE_PX = 32;
+const SWIPE_PX = 70;
 
 function basename(p: string): string {
   const parts = p.replace(/[\\/]+$/, "").split(/[\\/]/);
@@ -501,7 +515,7 @@ export default function Sessions({ machine, session, query }: {
   if (machine === "pair" && !session) return <PairScreen query={query ?? {}} />;
   if (machine === "team" && !session) return <TeamSessions />;
   if (machine === "pair-code" && !session) return <PairCodeRoute />;
-  return <SessionsPage machine={machine} session={session} />;
+  return <SessionsPage machine={machine} session={session} from={query?.from} />;
 }
 
 /** Mine / Team: your machines' sessions, or every coding session of the team
@@ -545,7 +559,8 @@ function PairCodeRoute() {
   return link ? <PairScreen query={{ m: link.m, k: link.k, c: link.c }} /> : <TypePairCode onFound={setLink} />;
 }
 
-function SessionsPage({ machine, session }: { machine?: string; session?: string }) {
+/** ``from``: "inbox" when the session was opened from the Inbox — back leads there. */
+function SessionsPage({ machine, session, from }: { machine?: string; session?: string; from?: string }) {
   const narrow = useMedia("(max-width: 767px)");
   // the host-level picture (machines, E2E keys, the feed) is the app's: one
   // loop in remoteStore.ts, mounted in App.tsx, runs whichever tab is open
@@ -822,7 +837,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       host={openHost} session={openSession ?? null} events={events} screen={screen}
       state={detailState} error={detailError} refresh={refresh} retry={() => setReloadTick((t) => t + 1)}
       send={send} narrow={narrow} access={openAccess}
-      onBack={narrow ? () => navigate("sessions") : undefined} />
+      onBack={narrow ? () => navigate(from === "inbox" ? "inbox" : "sessions") : undefined} />
   ) : null;
   // the open session's header has its own way back (SessionView): not a second one
   const backInHeader = !!openKey && !isNew && !isPairPhone && !isRecipes && !machineOnly && !!openSession
@@ -1598,7 +1613,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   }
 
   const view = (
-    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}>
+    <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}
+      {...(onBack ? edgeSwipe(onBack) : {})}>
       {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
       <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
         {onBack && (

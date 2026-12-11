@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Sessions: the last active first.** Each machine's list is ordered by when a session last moved, whatever its state (was: those asking first, then working, then done).
+- **Back from a session opened in the Inbox leads to the Inbox** (`?from=inbox`), not to Sessions.
+
+### Added
+
+- **A swipe right from the left edge leaves a session** for the list it was opened from (a home-screen app has no back gesture of its own).
+
 ## 0.7.49 — 2026-12-11
 
 ### Fixed

@@ -228,7 +228,7 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("bar-badge-sessions")).toHaveText("2");
     await expect(page.getByTestId("bar-badge-inbox")).toHaveText("2");
     await rows.nth(0).click();
-    await expect(page).toHaveURL(/#\/sessions\/m-laptop\/asks$/);
+    await expect(page).toHaveURL(/#\/sessions\/m-laptop\/asks\?from=inbox$/);
     // the list on a phone fits, with the bar under it
     await goHash(page, "sessions");
     await expect(page.getByTestId("session-row-asks")).toBeVisible();
