@@ -1386,7 +1386,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       ),
     searchSteps: (q: StepQuery) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-      return af(`/v1/runs/search?${qs}`).then((r) => j<{ steps: FoundStep[]; scanned: number; more: boolean }>(r));
+      // `tools`: every tool called among the steps scanned, the most called first
+      return af(`/v1/runs/search?${qs}`).then((r) =>
+        j<{ steps: FoundStep[]; scanned: number; more: boolean; tools?: string[] }>(r));
     },
     seedAdapterRuns: () =>
       af("/v1/demo/seed-adapter-runs", { method: "POST" }).then(
