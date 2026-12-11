@@ -1483,7 +1483,9 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
       { ...session("running", "done") },
       { ...session("ended", "ended"), controllable: false, terminal: "" },
       { ...session("readonly", "done"), controllable: false, terminal: "" },
-      { ...session("busy", "working"), controllable: false, terminal: "" }];
+      { ...session("busy", "working"), controllable: false, terminal: "" },
+      // its WezTerm did not answer, yet its agent still runs there
+      { ...session("quiet", "done"), controllable: false, terminal: "", runs_there: true }];
     const open = (page: Page, id: string) => page.evaluate(({ m, id }) => { location.hash = `#/sessions/${m}/${id}`; },
       { m: M, id });
 
@@ -1500,6 +1502,10 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
       await open(page, "busy");
       await expect(page.getByTestId("session-readonly")).toHaveText(
         "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here");
+      await expect(page.getByTestId("session-resume")).toHaveCount(0);
+      await open(page, "quiet");
+      await expect(page.getByTestId("session-readonly")).toHaveText(
+        "read only for now: it is open on the laptop, but its terminal did not answer — type there, or wait a moment");
       await expect(page.getByTestId("session-resume")).toHaveCount(0);
       await open(page, "readonly");
       await expect(page.getByTestId("session-resume")).toBeEnabled();
