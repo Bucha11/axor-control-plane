@@ -546,6 +546,16 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
       task: "add rate limiting", recipe: "plan-build", repo: "C:\\Users\\me\\projects\\axor-api",
       nodes: { plan: { agent: "claude-code", access: "read", out: "plan" }, build: { agent: "claude-code" } } } });
     expect(await spawns(plane)).toHaveLength(0);
+    // recipes are changed on their own page, a link away: nothing runs there
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-edit-recipes").click();
+    await expect(page).toHaveURL(/#\/sessions\/recipes$/);
+    await expect(page.getByTestId("recipe-plan-build")).toContainText("plan · Claude Code → build · Claude Code");
+    // a phone: one way back, the header's, to New session
+    await expect(page.getByTestId("recipes-back")).toHaveCount(0);
+    await expect(page.getByTestId("sessions-back")).toHaveText("New session");
+    await page.getByTestId("sessions-back").click();
+    await expect(page).toHaveURL(/#\/sessions\/new$/);
   });
 
   test("Start opens the session it started as soon as the laptop lists it", async ({ page }) => {
