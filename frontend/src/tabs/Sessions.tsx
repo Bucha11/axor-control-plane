@@ -1681,11 +1681,13 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               {sessionTitle(session)}</span>
             {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
           </div>
-          <div className="flex items-center" style={{ gap: 5, marginTop: 2, fontFamily: SANS, fontSize: 12.5,
-            color: C.mut, minWidth: 0, whiteSpace: "nowrap" }}>
-            <span data-testid="session-backend">{agentWords(session)}</span>
+          {/* clipped: run on, it went under the state and Pause */}
+          <div data-testid="session-where" className="flex items-center" style={{ gap: 5, marginTop: 2, fontFamily: SANS,
+            fontSize: 12.5, color: C.mut, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" }}>
+            <span data-testid="session-backend" style={{ flex: "none" }}>{agentWords(session)}</span>
             <span style={{ color: C.dim }}>·</span>
-            <span>{host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+              {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
             <span style={{ color: C.dim }}>·</span>
             <span title={session.cwd} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
               {session.topic ? `${session.topic} · ` : ""}{session.cwd}</span>

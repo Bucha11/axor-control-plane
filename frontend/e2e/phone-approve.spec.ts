@@ -74,7 +74,7 @@ interface Laptop { sent: Record<string, unknown>[]; feed: unknown[]; signedDoors
 async function plane(page: Page, rights: "control" | "view" = "control"): Promise<Laptop> {
   const p: Laptop = { sent: [], feed: [], signedDoors: [], held: null, allowed: false };
   let seq = 0;
-  const host = { machine_id: M, host: "laptop", online: true, last_seen: now(), terminals: ["tmux"], sealed: true,
+  const host = { machine_id: M, host: "KOMPUTER (WSL) on the desk", online: true, last_seen: now(), terminals: ["tmux"], sealed: true,
     devices: [{ id: DEV, label: "phone", rights, allow_spawn: false }], sessions: [] };
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host] } }));
   await page.route("**/v1/remote/hosts/*/send", (r) => {
@@ -143,7 +143,7 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     const answer = await laptopAnswers(p, (cmd) => { commands.push(cmd); if (cmd.type === "allow_once") p.allowed = true; });
     await page.goto("/#/ask/7");
     const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-sign-note")).toContainText("sent to laptop, which this device is paired with");
+    await expect(card.getByTestId("ask-sign-note")).toContainText("sent to KOMPUTER (WSL) on the desk, which this device is paired with");
     await card.getByTestId("ask-allow").click();
     let cmd = await answer();
     while (cmd === null) cmd = await answer();
@@ -173,6 +173,23 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(cmd).toMatchObject({ type: "hold", session: SID, state: "running" });
     await expect(pause).toHaveText("Pause");
     expect(p.signedDoors).toEqual([]);
+  });
+
+  test("on a phone the session's state and Pause sit side by side, not on each other", async ({ page }) => {
+    const p = await plane(page);
+    await storeKeys(page);
+    await laptopAnswers(p, () => undefined);
+    await page.goto(`/#/sessions/${M}/${encodeURIComponent(SID)}`);
+    const state = page.getByTestId("session-view").getByTestId("session-status");
+    const pause = page.getByTestId("session-pause");
+    await expect(pause).toBeVisible();
+    const a = (await state.boundingBox())!, b = (await pause.boundingBox())!;
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+    // where it runs, however long, ends before the state: nothing of it shows under the pill
+    const where = page.getByTestId("session-where");
+    const w = (await where.boundingBox())!;
+    expect(w.x + w.width).toBeLessThanOrEqual(a.x);
+    expect(await where.evaluate((e) => getComputedStyle(e).overflow)).toBe("hidden");
   });
 
   test("a phone that only watches the laptop is told, in one line, to pair it", async ({ page }) => {
