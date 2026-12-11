@@ -53,6 +53,12 @@ interface RemoteState {
   opened: Record<string, string>;
 }
 
+// what was seen of finished sessions (below): declared before the store, which
+// reads it as the module loads — declared after, the read threw and was
+// swallowed, and every finished session was new again on each app start
+const OPENED_KEY = "axor-sessions-opened";
+const OPENED_MAX = 300;
+
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
   syncEpoch: 0, pending: {}, prompts: {}, opened: loadOpened(),
@@ -677,8 +683,7 @@ export function useWaitingSessions(): WaitingSession[] {
 
 // Kept in this browser: the session's own `finished` (the laptop's clock, so a
 // phone whose clock is off does not matter) as it was when its chat was open.
-const OPENED_KEY = "axor-sessions-opened";
-const OPENED_MAX = 300;
+// (OPENED_KEY is declared at the top: the store reads it as the module loads.)
 
 function loadOpened(): Record<string, string> {
   try {

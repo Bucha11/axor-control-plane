@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A finished session marked seen stays off the Inbox when the app opens again.** What was seen was kept in this browser but never read back: its storage key was declared after the store that reads it as the app loads, the read threw and was swallowed, and every finished session — opened, ×-ed or swiped — was new again on each start.
+
 ## 0.7.45 — 2026-12-11
 
 ### Fixed
