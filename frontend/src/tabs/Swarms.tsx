@@ -311,6 +311,8 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "peer_signal" ? `host ${String(rest.host)} signed with its own key: ${String(rest.what)} (${String(rest.signal)})`
               : kind === "budget" ? `spend ${usd(Number(rest.spent_last_hour))} in the last hour (limit ${usd(Number(rest.usd_per_hour))}), `
                 + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start until spend falls under the limits`
+              : kind === "level" ? `agent ${String(rest.agent)} is ${String(rest.level)}${rest.finished ? " (ended)" : ""}`
+              : kind === undefined ? `agent ${String(rest.agent ?? "?")}: ${String(rest.level ?? JSON.stringify(rest))}`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
               : `${kind}: ${String(rest.reason ?? JSON.stringify(rest))}`;
   const warn = ["budget", "signer_refused", "breaker", "revert_proposal", "main_broken", "shared_wrong", "shared_source", "source_flagged", "exfil_flagged", "peer_signal"].includes(kind);
