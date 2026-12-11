@@ -69,7 +69,11 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     if (_SENDS_OUT_NAME.search(name) or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
             or dest not in (None, "none", "workdir", "local")):
         out.append("sends_out")
-    if _DELETES.search(text) or _DELETES_NAME.search(name):
+    # a file written or edited holds text, not commands: a plan that names
+    # `git reset --hard` deletes nothing — only where it writes is checked
+    where = {k: v for k, v in args.items() if k in ("file_path", "path", "notebook_path")}
+    said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
+    if _DELETES.search(said) or _DELETES_NAME.search(name):
         out.append("deletes")
     return out
 
