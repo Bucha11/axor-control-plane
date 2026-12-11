@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Replay's agent picker names sessions.** It listed node ids (`claude-code-KOMPUTER-12f16a05.general-purpose-6fed8f6e`); each is now what it works on and where ("plan the swarm · KOMPUTER (WSL)"), the newest first, and a session's subagents are not listed apart — picking the session finds their steps too. Found steps name their agent the same way.
+
 ## 0.7.60 — 2026-12-12
 
 ### Fixed
