@@ -9,6 +9,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Added
 
+- **Pictures from the laptop show in a session's chat.** A picture pasted into Claude Code on the laptop, and one sent with a message from another device, are asked of the laptop when shown — sealed, a piece at a time — and shown as themselves; a tap opens one whole, a failed one says why and is asked again on a tap. Needs axor-wrap 0.5.30.
+
+## Unreleased
+
+### Added
+
 - **Paste an image into a session's message box** (a screenshot from the clipboard): it is attached as a picked file is, under a name of its own (`pasted-HHMMSS.png`).
 - **Images sent from this device show in the chat as images** (pending and sent), a tap opens one whole — was: a 32-px chip, then only its name. For as long as the app stays open; an image sent from elsewhere is still its name.
 
