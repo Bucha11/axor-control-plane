@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Recipes page (Sessions → New session → edit recipes).** Every recipe with its steps in a line; a built-in one is copied under a new name, a team one changed in place (same name) or deleted, a new one starts from a preset or is drafted from words by the laptop's agent. Nothing runs there: a recipe is picked in New session. On a phone the header's back leads to New session.
+
 ## 0.7.47 — 2026-12-11
 
 ### Changed
