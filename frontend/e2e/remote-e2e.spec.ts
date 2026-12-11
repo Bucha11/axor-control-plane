@@ -1238,6 +1238,57 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-pending")).toHaveCount(1);
   });
 
+  test("a picture pasted on the laptop, and one sent from another device, come from the laptop in sealed pieces", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const before = plane.sent.length;
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array(600).fill(7)]);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [
+        { id: "u1:0", role: "user", text: "what is wrong here", tool: "", is_error: false, ts: new Date().toISOString() },
+        { id: "u1:1", role: "user", text: "", tool: "", is_error: false, ts: new Date().toISOString(),
+          image: { type: "image/png", size: png.length } },
+        { id: "u2", role: "user", tool: "", is_error: false, ts: new Date().toISOString(),
+          text: "and this\n\nAttached files:\n/home/me/.axor/uploads/claude-code_s1/other.png" }] }));
+    // each asked for, sealed; the answers come in two pieces
+    const asked = async () => {
+      const out = [];
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "image") out.push(c);
+      }
+      return out;
+    };
+    await expect.poll(async () => (await asked()).length).toBe(2);
+    expect(plane.sent.slice(before).every((b) => b.type === "sealed")).toBe(true);
+    const [byEvent, byPath] = await asked();
+    expect(byEvent).toMatchObject({ session: "s1", event: "u1:1", offset: 0 });
+    expect(byPath).toMatchObject({ session: "s1", path: "/home/me/.axor/uploads/claude-code_s1/other.png", offset: 0 });
+    await expect(page.getByTestId("event-user-image")).toContainText("picture");
+    const piece = (c: { id: unknown }, from: number, to: number, ref: number) => sealed({ type: "result", ref, ok: true,
+      error: null, id: c.id, image: { type: "image/png", size: png.length, data: png.subarray(from, to).toString("base64") } });
+    plane.feed.push(await piece(byEvent, 0, 300, 1));
+    await expect.poll(async () => (await asked()).length).toBe(3);
+    const next = (await asked())[2];
+    expect(next).toMatchObject({ event: "u1:1", offset: 300 });
+    plane.feed.push(await piece(next, 300, png.length, 2));
+    await expect(page.getByTestId("event-user-image-image")).toBeVisible();
+    // the two pieces, put together, are what the image shows
+    const shown = await page.getByTestId("event-user-image-image").evaluate(async (img: HTMLImageElement) =>
+      [...new Uint8Array(await (await fetch(img.src)).arrayBuffer())]);
+    expect(Buffer.from(shown)).toEqual(png);
+    // the other device's file: refused, said, and asked again on a tap
+    plane.feed.push(await sealed({ type: "result", ref: 3, ok: false, id: byPath.id,
+      error: "that picture is not on this machine any more" }));
+    await expect(page.getByTestId("event-user-file-error")).toContainText("not on this machine any more");
+  });
+
   test("files attached to a message go sealed in pieces, and the laptop's paths match the transcript", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

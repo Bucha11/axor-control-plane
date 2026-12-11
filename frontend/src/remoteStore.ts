@@ -158,7 +158,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
     || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
-    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload"
+    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image"
     || cmd.type === "allow_once" || cmd.type === "hold" || cmd.type === "cap"
     || (cmd.type === "text" && cmd.files?.length)) return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
@@ -250,6 +250,41 @@ function base64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
+}
+
+// pictures of the chat already taken from the laptop, as object URLs, for as long as the app is open
+const laptopImages = new Map<string, Promise<string>>();
+
+/** A picture of a session's chat, from the laptop a piece at a time (sealed
+ *  like the rest of the chat): an object URL. Asked once while the app is open. */
+export function laptopImage(machineId: string, session: string,
+  of: { event: string } | { path: string }): Promise<string> {
+  const key = `${machineId}|${session}|${"event" in of ? of.event : of.path}`;
+  let got = laptopImages.get(key);
+  if (!got) {
+    got = (async () => {
+      const parts: Uint8Array[] = [];
+      let offset = 0, size = 0, type = "image/png";
+      do {
+        const sent = await sendRemote(machineId, { type: "image", session, offset, ...of });
+        if (!sent || !sent.id) throw new Error("pictures come only from a laptop this device is paired with");
+        const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+        if (!r.ok || !r.image) throw new Error(r.error || "the laptop did not send the picture");
+        const bin = atob(r.image.data);
+        const piece = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) piece[i] = bin.charCodeAt(i);
+        if (!piece.length) break;
+        parts.push(piece);
+        offset += piece.length;
+        size = r.image.size;
+        type = r.image.type;
+      } while (offset < size);
+      return URL.createObjectURL(new Blob(parts as BlobPart[], { type }));
+    })();
+    got.catch(() => laptopImages.delete(key));        // asked again next time
+    laptopImages.set(key, got);
+  }
+  return got;
 }
 
 /** Sends a message's files, piece by piece, each answered before the next;
