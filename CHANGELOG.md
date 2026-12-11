@@ -10,6 +10,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **A call observe mode let through, but the rules would refuse, says so in Replay.** An incident's "What it did" opened its step marked "let through", green, with nothing on why it was an incident. The step is now marked "would be refused" and says why and that observe mode let it run; the "refused" filter counts it; opened from an incident, the way back is "← Incidents", not "find another step".
+- **Replay says what the person asked and what the agent said.** A coding session's `intent` steps read as a bare "intent": now "you asked · <their words>", "agent said · …", where the model runs, a refusal worked around — each with its words when opened.
+- **A session's title no longer shows `<pasted_content id=…>`.** The tag Claude Code wraps around a paste is left out of the title, when it is set and when it is read (titles stored before read clean too).
 
 ## 0.7.53 — 2026-12-11
 
