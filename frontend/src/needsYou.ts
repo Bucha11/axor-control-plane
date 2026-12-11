@@ -10,7 +10,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import type { Inbox, RemoteSession } from "./api";
-import { useWaitingSessions, type WaitingSession } from "./remoteStore";
+import { useFinishedSessions, useWaitingSessions, type WaitingSession } from "./remoteStore";
 
 export const INBOX_POLL_MS = 15_000;
 
@@ -39,6 +39,10 @@ export interface NeedsYou {
   total: number;
   /** to look at, nobody waiting: new incidents and rules to offer */
   toLook: number;
+  /** everything else the Inbox lists, nobody waiting: the plane's to-look
+   *  items and sessions that finished a task since last opened here — the
+   *  quiet number on the Inbox's tab when nothing waits */
+  quiet: number;
   inbox: Inbox | undefined;
   sessions: WaitingSession[];
   /** the plane's items by the agent they are about */
@@ -48,7 +52,9 @@ export interface NeedsYou {
 export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
   const q = useInbox(pollMs);
   const sessions = useWaitingSessions();
+  const finished = useFinishedSessions();
   return {
+    quiet: (q.data?.to_look ?? 0) + finished.length,
     // a plane before `waiting` counted everything in `total`
     total: (q.data?.waiting ?? q.data?.total ?? 0) + sessions.length,
     toLook: q.data?.to_look ?? 0,

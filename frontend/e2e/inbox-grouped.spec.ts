@@ -51,9 +51,10 @@ test("observe mode is one quiet line, twelve dangerous calls one card ×12, noth
     const line = page.getByTestId("inbox-observed-line");
     await expect(line).toHaveCount(1);
     await expect(line).toContainText(`observe mode: 130 calls would have been refused in ${folder}`);
-    // the badge counts what waits: an incident is to look at, nobody waits on it
+    // nobody waits on an incident: the badge says it is there, quietly (not red)
     await expect(page.getByTestId("inbox-to-look")).toContainText("nobody is waiting");
-    await expect(page.getByTestId("bar-badge-inbox")).toHaveCount(0);
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveText("1");
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveAttribute("data-quiet", "true");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
     // review: the record, grouped, on Incidents

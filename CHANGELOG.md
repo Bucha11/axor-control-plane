@@ -9,6 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **The Inbox tab shows a number whenever there is something in it.** Red, as before, for what waits on you; when nothing waits, a quieter (steel) number for what is there to look at — sessions that finished a task since last opened, new incidents. Was: no badge at all then.
 - **A swipe right anywhere on a session leaves it**, not only from the screen's very edge (which was too narrow to catch). Not from the message box, nor from a code block scrolled sideways; the swipe's start survives the chat re-rendering mid-gesture.
 
 ## 0.7.50 — 2026-12-11

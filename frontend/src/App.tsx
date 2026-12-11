@@ -435,7 +435,8 @@ function RemoteFeed({ open }: { open: string }) {
 function PhoneNav({ active }: { active: string }) {
   const menu = useMenu();
   const needs = useNeedsYou(60_000);
-  const inbox = needs.total;
+  // what waits on you (red); else, quieter, what is there to look at
+  const inbox = needs.total || needs.quiet;
   const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
   const bar = BAR_FOR[menu.journey ?? "both"];
@@ -447,6 +448,7 @@ function PhoneNav({ active }: { active: string }) {
     .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+      quiet={needs.total ? [] : ["inbox"]}
       bar={bar} top={<JourneySwitch />} extra={extra}
       extraTitle={menu.items.some((l) => l.key === "govern") ? "Agents" : "Sessions"}
       scope={<>
@@ -616,7 +618,8 @@ function Sidebar({ active, view }: { active: string; view: string }) {
   const hasTeam = useHasTeam();
   const menu = useMenu();
   const incidentCount = useIncidentCount();
-  const needsYou = useNeedsYou(60_000).total;
+  const needs = useNeedsYou(60_000);
+  const needsYou = needs.total || needs.quiet;
   // signed in, the logo leads to the app's home tab, not the marketing Home
   const signedIn = useApp((s) => s.identityEmail !== "");
   const item = (on: boolean, indent: boolean): React.CSSProperties => ({
@@ -640,7 +643,8 @@ function Sidebar({ active, view }: { active: string; view: string }) {
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
               )}
               {l.key === "inbox" && needsYou > 0 && (
-                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
+                <span data-testid="inbox-count" aria-hidden="true" title={needs.total ? "waiting on your decision" : "to look at"}
+                  style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: needs.total ? C.amber : C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
               )}
               {l.key === "evidence" && incidentCount > 0 && (
