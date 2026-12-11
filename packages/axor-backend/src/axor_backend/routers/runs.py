@@ -220,7 +220,8 @@ async def search_steps(
     steps = step_search.search(rows, since=since, until=until, agent=agent, tool=tool,
                                outcome=outcome, does=does, text=text,
                                limit=max(1, min(limit, 500)))
-    return {"steps": steps, "scanned": len(rows), "more": len(rows) >= SEARCH_SCAN}
+    return {"steps": steps, "scanned": len(rows), "more": len(rows) >= SEARCH_SCAN,
+            "tools": step_search.tools_in(rows)}
 
 
 @router.get("/runs/{run_id}/events")

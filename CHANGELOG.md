@@ -11,6 +11,16 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Settings → MCP tools.** What happens when an MCP server changes a tool after you started using it: lock it until you approve the change (the default) or only tell you. The page lists the servers your agents and laptops use, with the changes waiting. A laptop's approval goes to it sealed from your paired device. `GET/PUT /v1/mcp/settings` (`changed_tools`: `lock` | `notify`; a laptop's key reads it, an owner or admin sets it).
 
+## 0.7.62 — 2026-12-12
+
+### Changed
+
+- **Replay's tool is picked, not typed.** A list of the tools the agents called, the most called first, on its own line (it was pushed beside the agent and cut off).
+
+### Fixed
+
+- **`grep "rm -rf"` and `sed 's|rm -rf a|rm -rf b|'` are not "deleted or wiped".** A part of a shell line that only reads or prints text (grep, sed, echo, awk…) is left out of the check for deleting commands; `… | xargs rm -rf`, `psql -c "DROP TABLE …"`, `bash -c 'rm -rf …'` still count.
+
 ## 0.7.61 — 2026-12-12
 
 ### Changed
