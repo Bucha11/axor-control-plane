@@ -12,6 +12,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Paste an image into a session's message box** (a screenshot from the clipboard): it is attached as a picked file is, under a name of its own (`pasted-HHMMSS.png`).
 - **Images sent from this device show in the chat as images** (pending and sent), a tap opens one whole — was: a 32-px chip, then only its name. For as long as the app stays open; an image sent from elsewhere is still its name.
 
+## 0.7.52 — 2026-12-11
+
+### Changed
+
+- **The Inbox tab shows a number whenever there is something in it.** Red, as before, for what waits on you; when nothing waits, a quieter (steel) number for what is there to look at — sessions that finished a task since last opened, new incidents. Was: no badge at all then.
+
 ## 0.7.51 — 2026-12-11
 
 ### Changed
