@@ -81,6 +81,8 @@ function wouldRefuse(s: ScrubberStep): string | null {
 function intentWords(s: ScrubberStep): { kind: string; name: string } {
   const p = s.payload as { role?: string; text?: string; provider?: string; refused?: string };
   const text = firstLine(untagged(String(p.text ?? "")));
+  // Claude Code hands a background subagent's report back as a user turn: not the person's words
+  if (p.role === "developer" && /^\[Subagent hand-back\]/.test(text)) return { kind: "subagent reported", name: "a subagent's report" };
   if (p.role === "developer") return { kind: "you asked", name: text || "a request (its words are not shared)" };
   if (p.role === "assistant") return { kind: "agent said", name: text || "…" };
   if (p.role === "provider") return { kind: "model", name: `runs on ${p.provider || "another provider"}` };
@@ -161,6 +163,9 @@ function said(steps: ScrubberStep[], s: ScrubberStep): string {
   if (s.kind === "intent") {
     const p = s.payload as { role?: string; text?: string; reason?: string };
     const text = untagged(String(p.text ?? "")).slice(0, 600);
+    if (p.role === "developer" && /^\[Subagent hand-back\]/.test(text)) {
+      return `A subagent handed its report back: “${text.replace(/^\[Subagent hand-back\]\s*/, "").slice(0, 400)}”`;
+    }
     if (p.role === "developer") return text ? `You asked: “${text}”` : "You asked the agent something — its words are not shared.";
     if (p.role === "assistant") return `The agent said: “${text}”`;
     if (p.role === "provider") return `${intentWords(s).name}${p.reason ? ` — ${p.reason}` : ""}.`;

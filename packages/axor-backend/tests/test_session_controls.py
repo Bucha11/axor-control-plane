@@ -78,6 +78,14 @@ async def test_a_pasted_title_reads_as_its_words(client: httpx.AsyncClient) -> N
     assert prof["title"] == "Hi! look at this: og:image preview"
 
 
+def test_a_file_named_with_at_reads_as_its_name() -> None:
+    from axor_backend.storage import untagged
+
+    said = '@"/home/me/.claude/uploads/8fa4d3b4/9622fdd5-swarm-plan.md" pull every step'
+    assert untagged(said) == "9622fdd5-swarm-plan.md pull every step"
+    assert untagged("mail me@example.com") == "mail me@example.com"
+
+
 async def test_a_title_before_the_profile_is_kept(client: httpx.AsyncClient) -> None:
     node = "codex-race-1"
     r = await client.post(f"/v1/plane/{node}/title", json={"title": "write integration tests"})

@@ -18,7 +18,7 @@ test("each chip counts what its list shows under the session picked; the menu op
       verdict: null, payload });
     for (const [node, payload] of [
       [quiet, { tool: "Bash", args: { command: "curl x" }, would_deny: { reason: "axor: outside text driving it" } }],
-      [wiper, { tool: "Bash", args: { command: "rm -rf build" } }],
+      [wiper, { tool: "Bash", args: { command: "rm -rf data" } }],
     ] as const) {
       expect((await request.post(`${BACKEND}/v1/plane/${node}/profile`, { data: {
         kind: "coding", agent: "claude-code", developer: "dev-e2e", title: `${node.slice(-10)} task` } })).ok()).toBeTruthy();
@@ -55,7 +55,7 @@ test("each chip counts what its list shows under the session picked; the menu op
     await expect(picker).toHaveValue("");
     await expect(picker.locator("option:checked")).toHaveText("all sessions");
     const listed = page.getByTestId("evidence-list").locator(":scope > [data-kind]");
-    await expect(listed.filter({ hasText: "rm -rf build" })).toHaveCount(1);
+    await expect(listed.filter({ hasText: "rm -rf data" })).toHaveCount(1);
     const n = await listed.count();
     await expect(dangerous).toHaveText(`dangerous, let through ${n}`);
 
