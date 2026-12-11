@@ -232,7 +232,7 @@ export default function App() {
   const noAgents = !menu.items.some((l) => l.key === "govern");
   useEffect(() => {
     if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
-    window.location.replace(route.query.build === "1" ? "#/sessions/tree-new" : "#/sessions/team");
+    window.location.replace(route.query.build === "1" ? "#/sessions/new" : "#/sessions/team");
   }, [noAgents, head, runIdParam, route.query.build]);
   // ...and what is still under the govern route (a tree, a run, pair sessions,
   // team memory, context health) belongs to Sessions there

@@ -49,8 +49,6 @@ import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
-import TreeBuilder from "../components/TreeBuilder";
-import { useMachinePick } from "../components/MachinePicker";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
 import { MachineCommand } from "../components/MachineCommand";
@@ -492,7 +490,7 @@ interface Toast { id: number; text: string }
 
 /** `machine` + `session` (from #/sessions/<machine>/<session>) open a session;
  *  `machine === "new"` with no session opens the new-session form;
- *  `machine === "tree-new"` with no session, the new-tree-run form;
+ *  `machine === "tree-new"` (an old address) lands on the new-session form;
  *  `machine === "pair-phone"` with no session shows the laptop's QR (Pair a phone);
  *  `machine === "pair"` with no session is the phone's side (the QR scanned);
  *  `machine === "pair-code"`, the same with the laptop's code typed. */
@@ -581,11 +579,15 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
   const [cursor, setCursor] = useState<string | null>(null);
   const feedUp = useRemote((s) => s.syncEpoch > 0);
 
-  const isNew = machine === "new" && !session;
+  // a tree run is started from New session, by its recipe: the old address
+  // of a form of its own (it asked the same task, recipe and folder) lands there
+  const isNew = (machine === "new" || machine === "tree-new") && !session;
+  useEffect(() => {
+    if (machine === "tree-new" && !session) window.location.replace("#/sessions/new");
+  }, [machine, session]);
   const isPairPhone = machine === "pair-phone" && !session;
-  const isTreeNew = machine === "tree-new" && !session;
   // #/sessions/<machine>: that machine — where "went quiet" lands
-  const machineOnly = machine && !session && !isNew && !isPairPhone && !isTreeNew ? machine : null;
+  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -807,10 +809,6 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
-  ) : isTreeNew ? (
-    <div className="axor-scroll" style={{ overflowY: "auto", minHeight: 0 }}>
-      <TreeBuilder onClose={() => navigate("sessions")} />
-    </div>
   ) : machineOnly ? (
     <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
@@ -821,7 +819,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
   // the open session's header has its own way back (SessionView): not a second one
-  const backInHeader = !!openKey && !isNew && !isPairPhone && !isTreeNew && !machineOnly && !!openSession
+  const backInHeader = !!openKey && !isNew && !isPairPhone && !machineOnly && !!openSession
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
@@ -1103,19 +1101,11 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
  *  has both in its list's own row.) */
 function CodingActions() {
   const journey = useApp((s) => s.journey);
-  // a tree runs on a laptop of yours: with none there is nothing to run it on
-  const laptops = useMachinePick("tree_run");
   if (journey !== "coding") return null;
   return (
     <>
       <div data-testid="sessions-coding-actions" className="flex items-center justify-end gap-2"
         style={{ margin: "-4px 0 10px" }}>
-        {laptops.mine.length > 0 && (
-          <button data-testid="sessions-new-tree" onClick={() => navigate("sessions/tree-new")}
-            style={btn({ fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
-            New tree run
-          </button>
-        )}
         <HoldButton />
       </div>
       <BrakeOn />
@@ -2690,8 +2680,7 @@ export function startCommand(platform?: string | null): { cmd: string; where: st
 }
 
 /** No machine online: never a dead end. A machine seen before — when, and
- *  what starts Axor on it; none ever — connect a laptop or pair a phone. A
- *  laptop that runs trees and is on is the other way out. */
+ *  what starts Axor on it; none ever — connect a laptop or pair a phone. */
 function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }) {
   const mine = useMyMachines();
   // asleep or off: a machine that is on but hosts no sessions is said as that
@@ -2703,7 +2692,6 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
   const onNoSessions = mine.find((m) => m.online);
   const platform = last && mine.find((m) => m.machine_id === last.id)?.platform;
   const start = startCommand(platform);
-  const trees = mine.some((m) => m.online && m.jobs?.includes("tree_run"));
   const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   return (
     <div data-testid="new-session-offline" style={{ ...text, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -2731,13 +2719,6 @@ function NoMachineOnline({ hosts, only }: { hosts: RemoteHost[]; only?: string }
               style={btn({ padding: "8px 14px" })}><Smartphone size={13} /> Pair a phone</button>
           </div>
         </>
-      )}
-      {trees && (
-        <button data-testid="new-session-tree" onClick={() => navigate("sessions/tree-new")}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left",
-            fontFamily: SANS, fontSize: 13.5, color: C.steel }}>
-          or start a tree run — a laptop that runs them is on →
-        </button>
       )}
     </div>
   );

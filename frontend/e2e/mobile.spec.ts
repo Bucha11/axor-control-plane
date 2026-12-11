@@ -360,7 +360,8 @@ test("no agents yet: one thing to do, one example to look at", async ({ page }) 
 // (New session sends it to Connect, with Pair a phone beside: launch-clarity.spec.ts)
 const SETUP_PAGES: [string, "coding" | "production"][] = [
   ["connect?for=coding", "coding"], ["sessions", "coding"],
-  ["settings?tab=connect", "coding"], ["trees?build=1", "coding"],
+  // (a coding tree run is started from New session: no setup page of its own)
+  ["settings?tab=connect", "coding"],
   ["connect?for=production&how=code", "production"], ["connect?for=production&how=guard", "production"],
 ];
 

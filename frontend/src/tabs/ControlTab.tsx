@@ -559,10 +559,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const looseTrees = side === "production" ? [] : (treesQ.data?.trees ?? []).filter((t) =>
     ![t.tree_run, ...(t.members ?? [])].some((id) => listedIds.has(id) || hiddenIds.has(id)));
   const laptops = useMachinePick("tree_run");
-  const newTree = side !== "production" && (
-    // on Sessions → Team the form opens on Sessions, beside the list
+  // coding: a tree run is New session's, by its recipe — no second form
+  const newTree = side !== "production" && side !== "coding" && (
     <button data-testid="agents-new-tree"
-      onClick={() => (only === "coding" ? navigate("sessions/tree-new") : navigate("govern", { build: 1 }))}
+      onClick={() => navigate("govern", { build: 1 })}
       style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
       New tree run
     </button>

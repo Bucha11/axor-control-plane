@@ -77,9 +77,10 @@ test.describe("coding: no Agents", () => {
     await goHash(page, "govern");
     await expect(page).toHaveURL(/#\/sessions\/team$/);
     await expect(page.getByTestId("sessions-mine-team")).toBeVisible();
+    // a tree run is New session's, by its recipe: no form of its own
     await goHash(page, "trees?build=1");
-    await expect(page).toHaveURL(/#\/sessions\/tree-new$/);
-    await expect(page.getByTestId("tree-builder")).toBeVisible();
+    await expect(page).toHaveURL(/#\/sessions\/new$/);
+    await expect(page.getByTestId("tree-builder")).toHaveCount(0);
     // a tree's own page stays, and its way back is Sessions
     await goHash(page, `govern/tree/${tree}`);
     await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
@@ -88,7 +89,7 @@ test.describe("coding: no Agents", () => {
     await expect(page).toHaveURL(/#\/sessions$/);
   });
 
-  test("Sessions: New tree run opens its form, tree runs are listed, the brake asks first", async ({ page }) => {
+  test("Sessions: tree runs are listed, no second form to start one, the brake asks first", async ({ page }) => {
     await as(page, "coding");
     await laptop(page);
     let held = false;
@@ -105,11 +106,8 @@ test.describe("coding: no Agents", () => {
     await expect(page).toHaveURL(/#\/govern\/tree\/tree-run-live$/);
     await goHash(page, "sessions");
 
-    await page.getByTestId("sessions-new-tree").click();
-    await expect(page).toHaveURL(/#\/sessions\/tree-new$/);
-    await expect(page.getByTestId("tree-builder")).toBeVisible();
-    await page.getByTestId("tree-builder-close").click();
-    await expect(page).toHaveURL(/#\/sessions$/);
+    // no "New tree run" beside New: a tree is a recipe of New session
+    await expect(page.getByTestId("sessions-new-tree")).toHaveCount(0);
 
     await page.getByTestId("brake-pull").click();
     const ask = page.getByTestId("ask");
@@ -125,7 +123,7 @@ test.describe("coding: no Agents", () => {
     await laptop(page);
     await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: { on: false } }));
     await goHash(page, "sessions");
-    for (const id of ["sessions-new", "sessions-new-tree", "brake-pull"]) {
+    for (const id of ["sessions-new", "brake-pull"]) {
       const box = (await page.getByTestId(id).boundingBox())!;
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(390);
