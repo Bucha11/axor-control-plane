@@ -6,13 +6,16 @@ import { useQuery } from "@tanstack/react-query";
 import { api, type Capability } from "./api";
 import { useApp } from "./store";
 
-export function useHasTeam(): boolean {
+/** ``whileLoading``: the answer before the members are read — true where a
+ *  team's controls must not flash away, false where they must not flash in. */
+export function useHasTeam(whileLoading = true): boolean {
   const email = useApp((s) => s.identityEmail);
   const me = useQuery({ queryKey: ["identity-me"], queryFn: api.identityMe, enabled: !!email, retry: false });
   const org = me.data?.active_org ?? "";
   const members = useQuery({ queryKey: ["org-members", org], queryFn: () => api.orgMembers(org),
                              enabled: !!org, retry: false, staleTime: 60_000 });
-  if (!email || !members.data) return true;
+  if (!email) return true;
+  if (!members.data) return me.isError || members.isError ? true : whileLoading;
   return members.data.members.length > 1;
 }
 

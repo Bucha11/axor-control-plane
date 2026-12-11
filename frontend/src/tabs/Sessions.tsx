@@ -48,7 +48,7 @@ import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
-import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
+import ControlTab, { BrakeOn, HoldButton, useLooks } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
 import { MachineCommand } from "../components/MachineCommand";
@@ -947,7 +947,9 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
-  const hasTeam = useHasTeam();
+  // the Team switch only once the members say there is a team: not flashed in
+  const hasTeam = useHasTeam(false);
+  const { lookOf } = useLooks();
   const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
@@ -1124,7 +1126,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
             {!blocked && shown.length > 0 && <div style={rowsCard}>
               {shown.map((s, i) => (<div key={s.id} style={i ? { borderTop: rowLine } : undefined}>
                 <SessionRow s={s} offline={!h.online} account={sessionAccount(machine, s)}
-                  paused={isPaused(nodeOf(nodes, s))}
+                  paused={isPaused(nodeOf(nodes, s))} node={nodeOf(nodes, s)?.node_id}
+                  look={lookOf.get(nodeOf(nodes, s)?.node_id ?? "")}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
               </div>))}
@@ -1365,8 +1368,10 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
 
 /** One session in its machine's card, as drawn: the agent's mark, what it
  *  works on with the folder · agent · when under it, its state on the right. */
-function SessionRow({ s, offline, active, onOpen, account, paused }: {
+function SessionRow({ s, offline, active, onOpen, account, paused, node, look }: {
   s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
+  /** what Axor knows this session as, and its newest incident still to look at */
+  node?: string; look?: { label: string; more: number };
 }) {
   const cost = useSessionCosts().get(s.session_id);
   const meta: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" };
@@ -1406,9 +1411,21 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
           </span>
         )}
       </span>
-      <span className="flex items-center" style={{ gap: 6, flex: "none" }}>
-        {paused && <PausedBadge />}
-        <StatusBadge status={s.status} />
+      <span className="flex flex-col items-end" style={{ gap: 6, flex: "none", maxWidth: "45%" }}>
+        {look && node && (
+          // the row is a button: its incident opens the Incidents page, not the session
+          <span role="link" tabIndex={0} data-testid={`session-look-${s.id}`}
+            onClick={(e) => { e.stopPropagation(); navigate("evidence", { agent: node }); }}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.stopPropagation(); navigate("evidence", { agent: node }); } }}>
+            <Pill tone="red" style={{ whiteSpace: "normal", display: "inline-block", textAlign: "right" }}>
+              {look.label}{look.more ? ` · ${look.more} more` : ""} →
+            </Pill>
+          </span>
+        )}
+        <span className="flex items-center" style={{ gap: 6 }}>
+          {paused && <PausedBadge />}
+          <StatusBadge status={s.status} />
+        </span>
       </span>
     </button>
   );

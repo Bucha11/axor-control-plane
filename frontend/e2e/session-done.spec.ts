@@ -248,3 +248,36 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("session-done")).toHaveCount(0);
   });
 });
+
+// The Team screen's per-session view, on Mine: a session's newest incident on
+// its row (a one-person workspace never saw the Team switch); every call, on
+// the Incidents page.
+test.describe("Mine says what needs a look", () => {
+  test("a session's incident on its row, leading to Incidents; the activity list there", async ({ page }) => {
+    const plane = await mockPlane(page);
+    const node = "claude-code-laptop-abcd1234";
+    const incident = (id: string, what: string) => ({ id, kind: "dangerous", ts: ago(1), node_id: node, run_id: "r1",
+      seq: 1, what, detail: "", count: 1, status: "new" });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [{ node_id: node,
+      profile: { agent: "claude-code", title: "api" } }] }));
+    await page.route("**/v1/incidents?*", (r) => r.fulfill({ json: { items: [
+      incident("i1", "ran a command built from outside text"), incident("i2", "sent out what came from outside text")],
+      total: 2 } }));
+    await page.route("**/v1/plane/activity", (r) => r.fulfill({ json: { events: [
+      { ts: ago(1), node_id: node, kind: "tool_call", run_id: "r1", verdict: "allow",
+        payload: { tool_call_id: "t1", tool: "Bash", args: { command: "ls -la src" } } }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [
+      session("abcd1234-0000", "api", "working"), session("ffff0000-0000", "web", "working")] }));
+    const look = page.getByTestId("session-look-abcd1234-0000");
+    await expect(look).toHaveText("ran a command built from outside text · 1 more →");
+    await expect(page.getByTestId("session-look-ffff0000-0000")).toHaveCount(0);
+    await look.click();
+    await expect(page).toHaveURL(new RegExp(`#/evidence\\?agent=${node}$`));
+    await expect(page.getByTestId("incidents-activity")).toBeVisible();
+    await page.getByTestId("incidents-activity").getByTestId("activity-toggle").click();
+    await expect(page.getByTestId("incidents-activity")).toContainText("Bash");
+  });
+});
