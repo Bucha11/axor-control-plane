@@ -11,6 +11,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **No Resume on a session still open in its terminal.** A laptop whose WezTerm did not answer once made such a session read only, and Resume opened a second agent on the same chat. A row with `runs_there` (axor-wrap 0.5.28) says "read only for now: it is open on the laptop…" and offers no Resume.
 
+## 0.7.48 — 2026-12-11
+
+### Added
+
+- **Recipes page (Sessions → New session → edit recipes).** Every recipe with its steps in a line; a built-in one is copied under a new name, a team one changed in place (same name) or deleted, a new one starts from a preset or is drafted from words by the laptop's agent. Nothing runs there: a recipe is picked in New session. On a phone the header's back leads to New session.
+
 ## 0.7.47 — 2026-12-11
 
 ### Changed

@@ -62,6 +62,7 @@ import { useScopes } from "../team";
 import { machineName } from "../machineName";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { fromNodes, toSpec } from "../components/TreeBuilder";
+import Recipes from "../components/Recipes";
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -586,8 +587,9 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     if (machine === "tree-new" && !session) window.location.replace("#/sessions/new");
   }, [machine, session]);
   const isPairPhone = machine === "pair-phone" && !session;
+  const isRecipes = machine === "recipes" && !session;
   // #/sessions/<machine>: that machine — where "went quiet" lands
-  const machineOnly = machine && !session && !isNew && !isPairPhone ? machine : null;
+  const machineOnly = machine && !session && !isNew && !isPairPhone && !isRecipes ? machine : null;
   const openKey = machine && session ? { machine, session } : null;
   // the frame listener reads the open session through a ref: it outlives renders
   const openRef = useRef(openKey);
@@ -809,6 +811,10 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
     <NewSession hosts={hosts ?? []} send={send} access={access} />
   ) : isPairPhone ? (
     <PairPhone />
+  ) : isRecipes ? (
+    <div className="axor-scroll" style={{ overflowY: "auto", minHeight: 0 }}>
+      <Recipes back={!narrow} />
+    </div>
   ) : machineOnly ? (
     <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
@@ -819,7 +825,7 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
       onBack={narrow ? () => navigate("sessions") : undefined} />
   ) : null;
   // the open session's header has its own way back (SessionView): not a second one
-  const backInHeader = !!openKey && !isNew && !isPairPhone && !machineOnly && !!openSession
+  const backInHeader = !!openKey && !isNew && !isPairPhone && !isRecipes && !machineOnly && !!openSession
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
@@ -834,11 +840,11 @@ function SessionsPage({ machine, session }: { machine?: string; session?: string
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
             {!backInHeader && (
-              <button onClick={() => navigate("sessions")} data-testid="sessions-back"
+              <button onClick={() => navigate(isRecipes ? "sessions/new" : "sessions")} data-testid="sessions-back"
                 style={{ alignSelf: "flex-start", marginBottom: 12, display: "flex", alignItems: "center", gap: 4,
                   background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS,
                   fontSize: 15, color: C.mut }}>
-                <ChevronLeft size={20} /> Sessions
+                <ChevronLeft size={20} /> {isRecipes ? "New session" : "Sessions"}
               </button>
             )}
             <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>{right}</div>
@@ -2328,6 +2334,12 @@ function NewSession({ hosts, send, access }: {
                     </div>
                   );
                 })}
+                <button data-testid="new-session-edit-recipes" onClick={() => navigate("sessions/recipes")}
+                  style={{ display: "block", width: "100%", background: "none", border: "none", borderTop: rowLine,
+                    padding: "10px 16px", cursor: "pointer", textAlign: "left",
+                    fontFamily: SANS, fontSize: 13.5, color: C.steel }}>
+                  edit recipes →
+                </button>
               </div>
             </div>
           )}
