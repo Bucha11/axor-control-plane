@@ -169,6 +169,58 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
   });
 
+  test("opened from the Inbox, back leads to the Inbox; a swipe from the left edge is back too", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))] }));
+    await page.getByTestId("inbox-finished-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.getByTestId("sessions-back").click();
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // the other, by a swipe right from the edge
+    await page.getByTestId("inbox-finished-s4").click();
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    const view = page.getByTestId("session-view");
+    const swipe = async (fromX: number, toX: number) => {
+      await view.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: fromX, clientY: 400 }] });
+      await view.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: toX, clientY: 410 }] });
+    };
+    await swipe(200, 360);                           // not from the edge: a swipe inside the chat
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await swipe(10, 200);
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // opened from Sessions: back (and a swipe) lead to Sessions
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.getByTestId("session-view").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 8, clientY: 400 }] });
+    await page.getByTestId("session-view").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 180, clientY: 400 }] });
+    await expect(page).toHaveURL(/#\/sessions$/);
+  });
+
+  test("opened from Sessions, it is off the Inbox; the list puts the last active first", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [
+      { ...session("s2", "waits", "asks"), updated: ago(20) },
+      { ...session("s3", "busy", "working"), updated: ago(10) },
+      session("s1", "api", "done", ago(2))] }));
+    // by when each last moved, whatever its state
+    await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(3);
+    const ids = await page.locator('[data-testid^="session-row-"]').evaluateAll(
+      (els) => els.map((e) => e.getAttribute("data-testid")));
+    expect(ids).toEqual(["session-row-s1", "session-row-s3", "session-row-s2"]);
+    await page.getByTestId("session-row-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.goto("/#/inbox");
+    await expect(page.getByTestId("inbox")).toBeVisible();
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
   test("its chat ends with a quiet Done, gone once it works again", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);

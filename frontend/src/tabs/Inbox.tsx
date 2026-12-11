@@ -298,7 +298,7 @@ function Today() {
           <div style={{ ...card, padding: 0, overflow: "hidden" }}>
             {working.slice(0, 5).map(({ h, s }, i) => (
               <button key={`${h.machine_id}/${s.id}`}
-                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
+                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
                 className="flex items-center gap-3" style={{ width: "100%", background: "none", border: "none",
                   cursor: "pointer", textAlign: "left", padding: "11px 16px", color: C.text,
                   borderTop: i ? "1px solid #20242D" : "none" }}>
@@ -390,7 +390,7 @@ function WaitingRow({ w }: { w: WaitingSession }) {
   const asks = prompt ? (prompt.kind === "question" ? prompt.detail : prompt.detail.split("\n")[0] || prompt.title) : "";
   return (
     <button data-testid={`inbox-session-${s.id}`}
-      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
+      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
       style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
       <CardHead agent={s.agent}
         title={s.topic || sessionTitle(s)}
@@ -414,7 +414,7 @@ function FinishedRow({ w }: { w: WaitingSession }) {
   const [dx, setDx] = useState(0);
   const start = useRef<{ x: number; y: number } | null>(null);
   const seen = () => markOpened(w.machineId, s.id, s.finished);
-  const open = () => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`);
+  const open = () => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" });
   return (
     <div data-testid={`inbox-finished-${s.id}`} role="button" tabIndex={0}
       onClick={() => { if (dx === 0) open(); }}
