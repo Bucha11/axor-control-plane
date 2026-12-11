@@ -476,19 +476,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // counted as "not shown" (QA-370)
   const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
   // what each agent did that needs a look (the Incidents feed, newest first)
-  const examples = useExamplesAsked();
-  const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
-                                refetchInterval: REFETCH_MS });
-  const lookOf = new Map<string, { label: string; more: number }>();
-  for (const i of incidentsQ.data?.items ?? []) {
-    // refusals count too: an attack the rules stopped is something to look at,
-    // not "all agents healthy" (an operator's own pause / stop is not a refusal)
-    // (what observe mode would have refused is a record, not a look)
-    if (i.status !== "new" || i.kind === "would_refuse") continue;
-    const had = lookOf.get(i.node_id);
-    if (had) { had.more += 1; continue; }
-    lookOf.set(i.node_id, { more: 0, label: lookLabel(i) });
-  }
+  const { incidentsQ, lookOf } = useLooks();
   const topo = useQuery({
     queryKey: ["topology"],
     queryFn: api.topology,
@@ -2996,7 +2984,7 @@ const FEED_PAGE = 20;
 
 /** Every call across the agents, newest first: folded to one line on a phone
  * (open beside the list on a wide screen), then the latest 20 at a time. */
-function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: number; openFirst: boolean }) {
+export function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: number; openFirst: boolean }) {
   const [open, setOpen] = useFold("activity", openFirst);
   const [limit, setLimit] = useState(FEED_PAGE);
   const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 2000 });
@@ -3146,6 +3134,25 @@ export function confirmStop(nodeId: string, cascade: boolean, under: string[] = 
 
 
 /** One incident in a few words, for "needs a look". */
+/** What each agent did that needs a look (the Incidents feed, newest first):
+ *  per node, its newest one in a few words and how many more. */
+export function useLooks() {
+  const examples = useExamplesAsked();
+  const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
+                                refetchInterval: REFETCH_MS });
+  const lookOf = new Map<string, { label: string; more: number }>();
+  for (const i of incidentsQ.data?.items ?? []) {
+    // refusals count too: an attack the rules stopped is something to look at,
+    // not "all agents healthy" (an operator's own pause / stop is not a refusal)
+    // (what observe mode would have refused is a record, not a look)
+    if (i.status !== "new" || i.kind === "would_refuse") continue;
+    const had = lookOf.get(i.node_id);
+    if (had) { had.more += 1; continue; }
+    lookOf.set(i.node_id, { more: 0, label: lookLabel(i) });
+  }
+  return { incidentsQ, lookOf };
+}
+
 function lookLabel(i: IncidentItem): string {
   if (i.kind === "made_up") return incidentWhat(i.what);
   if (i.kind === "would_refuse") return `${i.what} — would have been refused`;

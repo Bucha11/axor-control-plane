@@ -13,7 +13,19 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **Replay says what the person asked and what the agent said.** A coding session's `intent` steps read as a bare "intent": now "you asked · <their words>", "agent said · …", where the model runs, a refusal worked around — each with its words when opened.
 - **A session's title no longer shows `<pasted_content id=…>`.** The tag Claude Code wraps around a paste is left out of the title, when it is set and when it is read (titles stored before read clean too).
 
+## 0.7.55 — 2026-12-11
+
+### Changed
+
+- **Mine says what needs a look.** A session's row on Sessions → Mine shows its newest incident still to look at (and how many more), leading to Incidents — what only the Team screen showed, which a one-person workspace never reached. The list of every call (activity) is on the Incidents page, folded. The Mine / Team switch shows only once the workspace's members say there is a team: it no longer flashes in while they load.
+
 ## 0.7.53 — 2026-12-11
+
+### Added
+
+- **Pictures from the laptop show in a session's chat.** A picture pasted into Claude Code on the laptop, and one sent with a message from another device, are asked of the laptop when shown — sealed, a piece at a time — and shown as themselves; a tap opens one whole, a failed one says why and is asked again on a tap. Needs axor-wrap 0.5.30.
+
+## 0.7.54 — 2026-12-11
 
 ### Added
 
