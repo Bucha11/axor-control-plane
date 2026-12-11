@@ -322,7 +322,8 @@ export default function App() {
         agent={route.query.agent} kind={route.query.kind} incident={route.query.incident} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
-        ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />
+        ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node}
+            from={route.query.from} />
         : <ReplaySearch query={route.query} />)}
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (

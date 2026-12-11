@@ -67,10 +67,18 @@ function stepRow(s: ScrubberStep): { kind: string; name: string } {
   return { kind: "", name: s.kind.replace(/_/g, " ") };
 }
 
+/** A call observe mode let through that the rules, enforced, would refuse:
+ *  its reason. */
+function wouldRefuse(s: ScrubberStep): string | null {
+  const w = s.kind === "tool_call" ? (s.payload as { would_deny?: { reason?: string } }).would_deny : undefined;
+  return w ? String(w.reason || "the rules refuse it") : null;
+}
+
 /** A step's mark, in words (the colour only repeats them). */
 function stepMark(steps: ScrubberStep[], s: ScrubberStep): { word: string; color: string } | null {
   if (isRefused(s)) return { word: "refused", color: C.red };
   if (checkFailed(s)) return { word: "check failed", color: C.red };
+  if (wouldRefuse(s)) return { word: "would be refused", color: C.amber };
   if (isTainted(s)) return { word: "outside text", color: C.amber };
   if (stepUsedOutside(steps, s)) return { word: "used outside text", color: C.amber };
   if (s.kind === "tool_call") return { word: "let through", color: C.green };
@@ -81,7 +89,7 @@ type Filter = "all" | "outside" | "refused";
 const FILTERS: { id: Filter; label: string; test: (steps: ScrubberStep[], s: ScrubberStep) => boolean }[] = [
   { id: "all", label: "all", test: () => true },
   { id: "outside", label: "outside text", test: (steps, s) => isTainted(s) || stepUsedOutside(steps, s) },
-  { id: "refused", label: "refused", test: (_steps, s) => isRefused(s) },
+  { id: "refused", label: "refused", test: (_steps, s) => isRefused(s) || !!wouldRefuse(s) },
 ];
 
 /** A coding session's node id says its agent and machine:
@@ -120,7 +128,11 @@ function sentence(steps: ScrubberStep[], s: ScrubberStep): string {
 function said(steps: ScrubberStep[], s: ScrubberStep): string {
   const tool = toolOf(s);
   if (s.kind === "tool_call") {
-    return isRefused(s) ? `${tool} — refused: ${plainReason(steps, s)}.` : `The agent called ${tool}.`;
+    const would = wouldRefuse(s);
+    return isRefused(s) ? `${tool} — refused: ${plainReason(steps, s)}.`
+      : would ? `The agent called ${tool}. Your rules refuse this call — ${would} — but they only watch `
+        + "for now (observe mode), so it ran."
+      : `The agent called ${tool}.`;
   }
   if (s.kind === "tool_result") {
     return isTainted(s)
@@ -146,8 +158,10 @@ function decoded(id: string | undefined): string | undefined {
   try { return decodeURIComponent(id); } catch { return id; }
 }
 
-export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: seqProp, node: nodeProp }: {
+export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: seqProp, node: nodeProp, from }: {
   runId?: string; cursor?: string; seq?: string; node?: string;
+  /** "incidents": opened from an incident — the way back leads there */
+  from?: string;
 }) {
   const runIdProp = decoded(rawRunId);
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
@@ -404,7 +418,9 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
         changed the run: the same recorded steps are decided again — no model is called.
       </Coach>
       <div data-tour="replay-picker" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
-        <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>
+        {from === "incidents"
+          ? <button onClick={() => window.history.back()} data-testid="replay-back" style={link}>← Incidents</button>
+          : <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>}
       </div>
 
       <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px", overflowWrap: "anywhere" }}>
