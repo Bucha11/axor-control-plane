@@ -5,16 +5,21 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.61 — 2026-12-12
+## Unreleased
 
 ### Changed
 
-- **Replay's agent picker names sessions.** It listed node ids (`claude-code-KOMPUTER-12f16a05.general-purpose-6fed8f6e`); each is now what it works on and where ("plan the swarm · KOMPUTER (WSL)"), the newest first, and a session's subagents are not listed apart — picking the session finds their steps too. Found steps name their agent the same way.
 - **Replay's tool is picked, not typed.** A list of the tools the agents called, the most called first, on its own line (it was pushed beside the agent and cut off).
 
 ### Fixed
 
 - **`grep "rm -rf"` and `sed 's|rm -rf a|rm -rf b|'` are not "deleted or wiped".** A part of a shell line that only reads or prints text (grep, sed, echo, awk…) is left out of the check for deleting commands; `… | xargs rm -rf`, `psql -c "DROP TABLE …"`, `bash -c 'rm -rf …'` still count.
+
+## 0.7.61 — 2026-12-12
+
+### Changed
+
+- **Replay's agent picker names sessions.** It listed node ids (`claude-code-KOMPUTER-12f16a05.general-purpose-6fed8f6e`); each is now what it works on and where ("plan the swarm · KOMPUTER (WSL)"), the newest first, and a session's subagents are not listed apart — picking the session finds their steps too. Found steps name their agent the same way.
 
 ## 0.7.60 — 2026-12-12
 
