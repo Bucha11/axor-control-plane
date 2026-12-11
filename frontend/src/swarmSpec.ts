@@ -26,8 +26,9 @@ export function templateSpec(swarm: string): Doc {
   };
 }
 
-/** The agents a lane may run (axor-core kernel.swarm.AGENT_KINDS). Codex runs
- *  on OpenAI's API (the host's OPENAI_API_KEY), behind the host's meter. */
+/** The agents a lane may run (axor-core kernel.swarm.AGENT_KINDS): on the
+ *  host machine's sign-in when the lane names no provider (or the agent's own),
+ *  else on its provider account. */
 export const AGENT_KINDS = ["claude-code", "qwen-code", "codex"];
 const MODEL = /^[A-Za-z0-9._:/~[\]-]{1,80}$/;
 const PROVIDER = /^[a-z0-9][a-z0-9_-]{0,39}$/;
@@ -46,8 +47,7 @@ export function laneRuntime(ln: Doc, prefix = "", base?: Runtime): Runtime | nul
 /** "qwen-code · qwen · qwen3-coder-plus", for a lane's row. */
 export function runtimeWords(r: Runtime | null): string {
   if (!r || !r.agent) return "the hosts' --run command";
-  return [r.agent, r.provider || ({ "claude-code": "anthropic", codex: "openai" } as Record<string, string>)[r.agent] || "",
-    r.model || "its account's default"]
+  return [r.agent, r.provider || "sign-in", r.model || "its default model"]
     .filter(Boolean).join(" · ");
 }
 
@@ -60,8 +60,7 @@ function checkRuntime(ln: Doc, prefix: string, where: string, errors: string[], 
   if (typeof agent === "string" && agent && !AGENT_KINDS.includes(agent))
     errors.push(`${where}${prefix}agent: one of ${AGENT_KINDS.join(", ")}`);
   if (agent === "codex" && typeof provider === "string" && provider && provider !== "openai")
-    errors.push(`${where}${prefix}provider: codex runs on openai only`);
-  if (agent === "codex" && !model) errors.push(`${where}${prefix}model: a codex lane names its model (gpt-…)`);
+    errors.push(`${where}${prefix}provider: codex runs on its own sign-in (openai) only`);
   if (agent === "claude-code" && provider === "openai")
     errors.push(`${where}${prefix}provider: claude-code reaches GPT through an openrouter account, not openai`);
   if (typeof provider === "string" && provider && !PROVIDER.test(provider)) errors.push(`${where}${prefix}provider: a provider id (qwen, deepseek, openrouter…)`);

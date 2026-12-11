@@ -215,6 +215,8 @@ const hostsOf = (doc: Doc): string[] =>
     p && typeof p === "object" && Array.isArray((p as Doc).hosts) ? ((p as Doc).hosts as unknown[]).map(String) : []);
 const lanesOf = (doc: Doc): Doc[] =>
   (Array.isArray(doc.lanes) ? doc.lanes : []).filter((l): l is Doc => !!l && typeof l === "object");
+// the provider an agent's own sign-in is (axor_wrap.swarm.spend.SIGN_IN)
+const SIGN_IN: Record<string, string> = { "claude-code": "anthropic", codex: "openai", "qwen-code": "qwen" };
 const canHost = (m: Machine) => m.usable !== false && (m.jobs ?? []).includes("swarm_host") && !!m.swarm_key;
 
 /** The providers a machine's accounts start an agent on ("qwen" for Qwen Code…). */
@@ -231,9 +233,15 @@ function unserved(doc: Doc, machines: Machine[]): string[] {
   for (const ln of lanesOf(doc)) {
     const base = laneRuntime(ln);
     for (const [r, what] of [[base, ""], [laneRuntime(ln, "cohort_", base ?? undefined), " (cohort)"]] as const) {
-      if (!r?.agent || !r.provider || r.provider === "anthropic" || r.provider === "openai") continue;
-      if (!pooled.some((m) => servesOn(m, r.agent, r.provider)))
-        out.push(`lane ${String(ln.name)}${what}: no machine in the pools has a ready ${r.provider} account for ${r.agent}`);
+      if (!r?.agent) continue;
+      const own = SIGN_IN[r.agent];
+      const provider = r.provider || own;
+      if (pooled.some((m) => servesOn(m, r.agent, provider))) continue;
+      if (provider === own && pooled.some((m) => (m.accounts ?? []).some((a) => a.agent === r.agent && !a.provider)))
+        continue;
+      out.push(provider === own
+        ? `lane ${String(ln.name)}${what}: no machine in the pools is signed in to ${r.agent}`
+        : `lane ${String(ln.name)}${what}: no machine in the pools has a ready ${provider} account for ${r.agent}`);
     }
   }
   return out;
@@ -258,7 +266,7 @@ function SpecMachines({ doc, edit }: { doc: Doc; edit: (d: Doc) => void }) {
   const pooled = new Set(hostsOf(doc));
   return (
     <div style={{ margin: "10px 0" }}>
-      <div style={{ color: C.mut, marginBottom: 4 }}>Machines that can host it — lanes pick an agent, a provider (one of the machine's accounts) and a model:</div>
+      <div style={{ color: C.mut, marginBottom: 4 }}>Machines that can host it — a lane picks an agent (on the machine's sign-in), or a provider (one of its accounts), and a model:</div>
       <table style={{ borderCollapse: "collapse", width: "100%" }}>
         <tbody>{machines.map((m) => {
           const pinned = keys[m.machine_id];
@@ -269,7 +277,7 @@ function SpecMachines({ doc, edit }: { doc: Doc; edit: (d: Doc) => void }) {
                 <span style={{ color: C.dim }}> {m.machine_id}</span></td>
               <td style={cell}>{accounts.length
                 ? accounts.map((a) => `${a.provider!.id} (${(a.agents ?? [a.agent]).join(", ")})`).join(" · ")
-                : <span style={{ color: C.dim }}>no provider accounts — lanes on Anthropic (claude-code) or OpenAI (codex) need ANTHROPIC_API_KEY / OPENAI_API_KEY there</span>}</td>
+                : <span style={{ color: C.dim }}>no provider accounts — lanes run on its sign-ins ({(m.agents ?? []).join(", ") || "none"})</span>}</td>
               <td style={cell}>
                 {pooled.has(m.machine_id) && pinned === m.swarm_key
                   ? <span style={{ color: C.green }}>in a pool, key pinned</span>
@@ -470,7 +478,7 @@ function Entry({ e, ask }: { e: SwarmEntry; ask: (what: string, name: string, fi
               : kind === "exfil_flagged" ? `${String(rest.resource)}: sentinel flags an exfiltration pattern (${(rest.facts as string[] ?? []).join("; ")}) — touched by ${(rest.agents as string[] ?? []).join(", ")}; their PRs now need a review`
               : kind === "peer_signal" ? `host ${String(rest.host)} signed with its own key: ${String(rest.what)} (${String(rest.signal)})`
               : kind === "budget" ? `spend ${usd(Number(rest.spent_last_hour))} in the last hour (limit ${usd(Number(rest.usd_per_hour))}), `
-                + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start and no model calls go out until spend falls under the limits`
+                + `${usd(Number(rest.spent_total))} in all (limit ${usd(Number(rest.usd_total))}) — no new agents start and every agent is paused until spend falls under the limits`
               : kind === "level" ? `agent ${String(rest.agent)} is ${String(rest.level)}${rest.finished ? " (ended)" : ""}`
               : kind === undefined ? `agent ${String(rest.agent ?? "?")}: ${String(rest.level ?? JSON.stringify(rest))}`
               : kind === "main_broken" ? `main ${String(rest.sha).slice(0, 10)} breaks invariants: ${(rest.invariants_failed as string[] ?? []).join(", ")}`
@@ -620,14 +628,14 @@ function MainLine({ main }: { main?: Record<string, SwarmMain> }) {
 
 const usd = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
-/** What the hosts' meters priced, against the spec's limits. */
+/** What the agents spent, read from their transcripts and priced from the catalog, against the spec's limits. */
 function Spend({ spend, spec }: { spend?: SwarmSpend; spec: Record<string, unknown> }) {
   if (!spend) return null;
   const total = Number(spec.usd_total ?? 0), hour = Number(spec.usd_per_hour ?? 0);
   return (
     <div style={{ marginBottom: 12, color: spend.budget_out ? C.red : C.mut }}>
       spend {usd(spend.usd_cents_total)} of {usd(total)} · last hour {usd(spend.usd_cents_last_hour)} of {usd(hour)}
-      {spend.budget_out && " — the budget is out: no new agents start, model calls are held"}
+      {spend.budget_out && " — the budget is out: no new agents start, every agent is paused"}
     </div>
   );
 }
