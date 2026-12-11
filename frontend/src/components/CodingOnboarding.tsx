@@ -289,7 +289,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
 
       <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
         <span>several agents on one task — planner → readers → implementer — a tree.</span>
-        <button data-testid="coding-build-tree" onClick={() => navigate("sessions/tree-new")}
+        <button data-testid="coding-build-tree" onClick={() => navigate("sessions/new")}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
                    fontSize: 12.5, color: C.steel }}>build a tree →</button>
       </div>

@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **A coding workspace starts a tree run from New session only.** Sessions had a second form, New tree run, asking the same task, recipe, machine and folder as New session (whose recipes already start a tree). It is gone from the coding menu: no New tree run beside New, no "or start a tree run" link, and Connect's "build a tree", an old #/sessions/tree-new or #/trees?build=1 open New session. Agents (production and both) keep their builder.
+
 ## 0.7.46 — 2026-12-11
 
 ### Fixed

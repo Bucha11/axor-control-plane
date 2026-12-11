@@ -84,16 +84,13 @@ test.describe("New session with no laptop online is no dead end", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
-  test("a Windows laptop: its scheduled task; another laptop on that runs trees: a tree run", async ({ page }) => {
+  test("a Windows laptop: its scheduled task", async ({ page }) => {
     await sessionsPlane(page, [hostRow("h-win", "WIN-DESK", false, ago(30))], [
       machineRow("h-win", "WIN-DESK", false, ago(30), "windows"),
       machineRow("h-box", "devbox", true, now(), "linux", { capabilities: [] })]);
     await goHash(page, "sessions/new");
     await expect(page.getByTestId("new-session-last-seen")).toContainText("WIN-DESK was last seen 30 min ago");
     await expect(page.getByTestId("new-session-start-cmd")).toHaveText("schtasks /Run /TN axor-wrap");
-    await page.getByTestId("new-session-tree").click();
-    await expect(page).toHaveURL(/#\/sessions\/tree-new$/);
-    await expect(page.getByTestId("tree-builder")).toBeVisible();
   });
 
   test("never connected: Connect a laptop, or Pair a phone", async ({ page }) => {
@@ -132,9 +129,10 @@ test.describe("the launch screens say the rules the agent runs under", () => {
     await expect(page).toHaveURL(/#\/policy/);
   });
 
-  test("New tree run: not signed, and where its attempts work", async ({ page }) => {
+  test("New tree run (Agents, both kinds): not signed, and where its attempts work", async ({ page }) => {
+    // a coding menu starts a tree from New session, by its recipe; Agents keeps the builder
     await page.addInitScript(() => window.localStorage.setItem("axor-app", JSON.stringify({
-      state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "coding" }, version: 0 })));
+      state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "both" }, version: 0 })));
     let worktrees = true;
     await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
       machineRow("h-lap", "ada-laptop", true, now(), "linux",
