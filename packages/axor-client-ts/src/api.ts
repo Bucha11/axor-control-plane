@@ -1363,6 +1363,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<{ muted: { kind: string; what: string; detail: string; ts: string }[] }>(r)),
     incidentMutes: () => af("/v1/incidents/mute").then((r) =>
       j<{ muted: { kind: IncidentKind; what: string; detail: string; ts: string }[] }>(r)),
+    /** every new item of a kind at once (the Inbox's observe-mode line) */
+    setIncidentStatusAll: (kind: string, status: IncidentStatus) =>
+      af("/v1/incidents/status/all", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, status }),
+      }).then((r) => j<{ kind: string; status: IncidentStatus; set: number }>(r)),
     setIncidentStatus: (id: string, status: IncidentStatus) =>
       af("/v1/incidents/status", {
         method: "PUT", headers: { "content-type": "application/json" },

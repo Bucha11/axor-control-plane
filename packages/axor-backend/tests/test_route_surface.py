@@ -92,6 +92,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/setup-health/latest"): "read|ingest",
     ("POST", "/v1/demo/seed-setup-health"): "operate",
     ("PUT", "/v1/incidents/status"): "operate",
+    ("PUT", "/v1/incidents/status/all"): "operate",
     ("GET", "/v1/incidents/mute"): "read",
     ("PUT", "/v1/incidents/mute"): "operate",
     ("GET", "/v1/chaos/tools/{node_id}"): "read",

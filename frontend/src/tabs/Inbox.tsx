@@ -780,7 +780,8 @@ function ObservedLine({ all }: { all: InboxObserved[] }) {
   const wheres = [...new Set(all.map((o) => o.where).filter(Boolean))];
   const days = [...new Set(all.map((o) => o.day))];
   const settle = useMutation({
-    mutationFn: () => Promise.all(all.flatMap((o) => o.ids).map((id) => api.setIncidentStatus(id, "looked_at"))),
+    // all of them, not only the lines listed here (the Inbox lists 50 of a session and day each)
+    mutationFn: () => api.setIncidentStatusAll("would_refuse", "looked_at"),
     // "Mark as handled" spins until the Inbox is read again: the card goes with it
     onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
@@ -814,6 +815,11 @@ function ObservedLine({ all }: { all: InboxObserved[] }) {
             fontFamily: SANS, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
           <Busy on={settle.isPending} /> Mark as seen</button>
       </div>
+      {settle.isError && (
+        <div role="alert" data-testid="inbox-observed-error" style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>
+          {errorWords((settle.error as Error).message)}
+        </div>
+      )}
     </div>
   );
 }
