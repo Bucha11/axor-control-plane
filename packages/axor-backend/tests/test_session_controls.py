@@ -78,6 +78,29 @@ async def test_a_pasted_title_reads_as_its_words(client: httpx.AsyncClient) -> N
     assert prof["title"] == "Hi! look at this: og:image preview"
 
 
+async def test_a_background_task_notice_names_no_session(client: httpx.AsyncClient) -> None:
+    """Claude Code writes a finished background task into the session as a
+    prompt; an older sidecar sent it as the title and the phone showed
+    "b38762ojj toolu_01XNQ…" for the session's name."""
+    from axor_backend.storage import notice
+
+    node = "claude-code-notice-1"
+    note = ("<task-notification><task-id>b38762ojj</task-id><tool-use-id>"
+            "toolu_01XNQJHro4GNxSZ1xsFFePzn</tool-use-id><status>completed</status>"
+            "</task-notification>")
+    r = await client.post(f"/v1/plane/{node}/title", json={"title": note})
+    assert r.json()["titled"] is False
+    await client.post(f"/v1/plane/{node}/profile", json={"kind": "coding", "agent": "claude-code",
+                                                          "developer": "dev-ada"})
+    await _heartbeat(client, node)
+    prof = next(n for n in (await client.get("/v1/plane/nodes")).json()
+                if n["node_id"] == node)["profile"]
+    assert prof["title"] == ""
+    # one stored before this, untagged, does not read as a name either
+    assert notice("b38762ojj toolu_01XNQJHro4GNxSZ1xsFFePzn completed")
+    assert not notice("fix the toolu_ parser") and not notice("Fix the MCP pins API")
+
+
 def test_a_file_named_with_at_reads_as_its_name() -> None:
     from axor_backend.storage import untagged
 

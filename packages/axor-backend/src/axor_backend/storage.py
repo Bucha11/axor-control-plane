@@ -881,6 +881,20 @@ def untagged(title: str) -> str:
     file named with ``@"/long/path/plan.md"`` as ``plan.md``."""
     return " ".join(_AT_FILE.sub(r"\1", _TAG.sub(" ", title)).split())
 
+# what Claude Code writes into a session's turn itself — a background task
+# finished, a reminder — never the developer's request; an older sidecar
+# sent it as the session's title. Stored untagged, such a
+# title reads "<task id> toolu_… completed …".
+_NOTICES = ("<task-notification>", "<system-reminder>")
+_NOTICE_LEFT = re.compile(r"\A\S+ toolu_\w+")
+
+
+def notice(title: str) -> bool:
+    """Whether a session title is Claude Code's own notice, raw or untagged."""
+    text = title.lstrip()
+    return text.startswith(_NOTICES) or bool(_NOTICE_LEFT.match(text))
+
+
 class IngestResult(NamedTuple):
     """What one telemetry batch did.
 
@@ -3384,7 +3398,8 @@ class Store:
         return {r.node_id: {"kind": r.kind, "agent": r.agent,
                             "developer": bound.get(r.developer, r.developer),
                             **({"developer_id": r.developer} if r.developer in bound else {}),
-                            "repo": r.repo, "repo_label": r.repo_label, "title": untagged(r.title),
+                            "repo": r.repo, "repo_label": r.repo_label,
+                            "title": "" if notice(r.title) else untagged(r.title),
                             **({"parent": r.parent} if r.parent else {}),
                             **({"test_bench": True} if r.test_bench else {}),
                             **({"backend": r.backend} if r.backend else {}),
