@@ -343,9 +343,12 @@ test.describe("operating screens say what is going on (QA-090, QA-091)", () => {
   test("the governed demo's incident is the demo's, not a chaos test", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-tree-run`)).ok()).toBeTruthy();
     await page.route("**/v1/incidents**", async (route) => {
-      const body = await (await route.fetch()).json();
+      // a read the page left (it navigated, or closed) has its response
+      // disposed under the handler: nothing is waiting for it any more
+      let body;
+      try { body = await (await route.fetch()).json(); } catch { return; }
       body.items = body.items.slice(0, 1).map((i: Record<string, unknown>) => ({ ...i, scenario: "governed" }));
-      await route.fulfill({ json: body });
+      await route.fulfill({ json: body }).catch(() => undefined);
     });
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "evidence");

@@ -105,11 +105,11 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
         </button>
       </nav>
       {open && (
-        <div onClick={() => setOpen(false)} style={{
+        <div onClick={() => setOpen(false)} className="fade-in" style={{
           position: "fixed", inset: 0, zIndex: 45, background: "rgba(0,0,0,0.5)",
         }}>
           <div role="dialog" aria-label="more sections" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
-            style={{
+            className="sheet-in" style={{
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
               borderTop: `1px solid ${C.line}`, borderRadius: "20px 20px 0 0",
               maxHeight: "80dvh", overflowY: "auto",
