@@ -207,6 +207,23 @@ test.describe("a session that finished its task", () => {
     await expect(page).toHaveURL(/#\/sessions$/);
   });
 
+  test("every screen with a way back takes a swipe right as back: Recipes, New session", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    const swipe = async (testId: string) => {
+      const el = page.getByTestId(testId);
+      await el.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 40, clientY: 300 }] });
+      await el.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 260, clientY: 305 }] });
+    };
+    await page.goto("/#/sessions/recipes");
+    await waitFor(plane, "sync");
+    await expect(page.getByTestId("recipes")).toBeVisible();
+    await swipe("recipes");
+    await expect(page).toHaveURL(/#\/sessions\/new$/);
+    await swipe("new-session");
+    await expect(page).toHaveURL(/#\/sessions$/);
+  });
+
   test("opened from Sessions, it is off the Inbox; the list puts the last active first", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);

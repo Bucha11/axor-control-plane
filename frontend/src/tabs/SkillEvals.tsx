@@ -23,6 +23,7 @@ import RoleNote from "../components/RoleNote";
 import { MachineLine, useMachinePick } from "../components/MachinePicker";
 import SetupOnLaptop from "../components/SetupOnLaptop";
 import { AGENT_LABEL, EVAL_AGENTS, MODEL, MODELS, OTHER_MODEL, type CodingAgent } from "../agentModels";
+import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -383,7 +384,7 @@ function EvalView({ evalId }: { evalId: string }) {
   const e: SkillEval = ev.data;
   const trials = e.overall.arms[0]?.trials ?? 0;
   return (
-    <div data-testid="skill-eval">
+    <div data-testid="skill-eval" {...swipeBack(() => navigate("skill-evals"))}>
       <button onClick={() => navigate("skill-evals")} style={btn({ color: C.dim, fontSize: 12, padding: "3px 10px", marginBottom: 14 })}>
         ← all skill evals
       </button>

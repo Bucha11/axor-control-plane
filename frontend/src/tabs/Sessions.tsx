@@ -49,7 +49,8 @@ import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
-import { C, EASE_OUT, MONO, btn, btnPrimary, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { swipeBack } from "../swipeBack";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
@@ -106,63 +107,8 @@ function sortSessions(list: RemoteSession[]): RemoteSession[] {
   return [...list].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
 }
 
-/** A swipe right anywhere on the session: back, as a phone's own apps do (a
- *  PWA on the home screen has no back gesture of its own). The page follows
- *  the finger and slides away, or springs back when the swipe falls short.
- *  Not from a field being typed in, nor from a code block scrolled sideways
- *  (it scrolls back first). Its start is kept outside React: the chat
- *  re-renders mid-swipe. */
-let swipeStart: { x: number; y: number; dx: number; along: boolean | null } | null = null;
-function edgeSwipe(back: () => void): React.HTMLAttributes<HTMLDivElement> {
-  const settle = (el: HTMLElement, to: string, ms: number) => {
-    el.style.transition = `transform ${ms}ms ${EASE_OUT}, opacity ${ms}ms ${EASE_OUT}`;
-    el.style.transform = to;
-    el.style.opacity = to === "" ? "" : "0.6";
-  };
-  return {
-    onTouchStart: (e) => {
-      const t = e.touches[0];
-      swipeStart = e.touches.length === 1 && !scrolledOrTyped(e.target as Element, e.currentTarget)
-        ? { x: t.clientX, y: t.clientY, dx: 0, along: null } : null;
-    },
-    onTouchMove: (e) => {
-      const at = swipeStart, t = e.touches[0];
-      if (!at || !t) return;
-      const dx = t.clientX - at.x, dy = t.clientY - at.y;
-      // which way it goes is settled once, past a few pixels: a scroll stays a scroll
-      if (at.along === null && Math.hypot(dx, dy) > SLOP_PX) at.along = Math.abs(dx) > Math.abs(dy) * 1.5;
-      if (!at.along) return;
-      at.dx = Math.max(0, dx);
-      const el = e.currentTarget;
-      el.style.transition = "none";
-      el.style.transform = `translateX(${at.dx}px)`;
-    },
-    onTouchEnd: (e) => {
-      const at = swipeStart, t = e.changedTouches[0], el = e.currentTarget;
-      swipeStart = null;
-      if (!at) return;
-      const dx = t ? t.clientX - at.x : at.dx;
-      const dy = t ? Math.abs(t.clientY - at.y) : 0;
-      if (dx > SWIPE_PX && dy * 2 < dx && at.along !== false) {
-        settle(el, "translateX(100%)", 180);
-        window.setTimeout(() => { back(); settle(el, "", 0); }, 170);
-      } else if (at.dx) {
-        settle(el, "", 260);
-      }
-    },
-  };
-}
-function scrolledOrTyped(el: Element | null, root: Element): boolean {
-  for (let n = el; n && n !== root; n = n.parentElement) {
-    if (n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement) return true;
-    if (n.scrollLeft > 0) return true;
-  }
-  return false;
-}
-const SWIPE_PX = 80;
 /** after the finger leaves, how long a flick may still glide */
 const HELD_MS = 1200;
-const SLOP_PX = 10;
 
 
 function basename(p: string): string {
@@ -922,7 +868,8 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
           // under the site's header the composer fell below the fold
           <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", inset: 0, zIndex: 50,
             background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
-            padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
+            padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}
+            {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
             {!backInHeader && (
               <button onClick={() => navigate(isRecipes ? "sessions/new" : "sessions")} data-testid="sessions-back"
                 style={{ alignSelf: "flex-start", marginBottom: 12, display: "flex", alignItems: "center", gap: 4,
@@ -1706,7 +1653,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
   const view = (
     <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}
-      {...(onBack ? edgeSwipe(onBack) : {})}>
+      {...(onBack ? swipeBack(onBack) : {})}>
       {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
       <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
         {onBack && (

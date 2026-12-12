@@ -27,6 +27,7 @@ import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
 import Tooltip from "../components/Tooltip";
 import { NOT_A_TEST_BENCH, agentLabel, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
+import { swipeBack } from "../swipeBack";
 
 const LIVE_MS = 1500;
 const IDLE_MS = 5000;
@@ -165,7 +166,7 @@ export default function RunControl({ runId }: { runId: string }) {
   const title = (nodes.data ?? []).find((n) => n.node_id === nodeId)?.profile?.title;
   const label = describeNode(nodeId, node, remoteHosts);
   return (
-    <Shell>
+    <Shell onBack={() => navigate(coding ? "sessions" : "govern")}>
       <ExampleStory runId={runId} />
       {/* header: what this run is, and the controls that act on it */}
       {/* the drawn head: back, the agent's mark and what it works on, its
@@ -447,8 +448,8 @@ function ExampleStory({ runId }: { runId: string }) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div style={{ maxWidth: 1040, margin: "0 auto" }}>{children}</div>;
+function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () => void }) {
+  return <div style={{ maxWidth: 1040, margin: "0 auto" }} {...(onBack ? swipeBack(onBack) : {})}>{children}</div>;
 }
 
 function Side({ title, children }: { title: string; children: React.ReactNode }) {

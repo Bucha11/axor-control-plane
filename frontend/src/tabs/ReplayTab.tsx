@@ -28,6 +28,7 @@ import {
   argsText, checkFailed, EXAMPLE_RUNS, isRefused, isShellTool, isTainted, keepsAsOwn, lineage, noShellConfig,
   origin, outsideRuleConfig, syntheticTaintConfig, taintRef, toolOf, usedOutside as stepUsedOutside, verdictOf,
 } from "@axor/client";
+import { swipeBack } from "../swipeBack";
 
 type Cf = "noexec" | "taint" | "policy" | "outside";
 
@@ -461,8 +462,11 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     else { setCursor(i); setCardOpen(true); }
   };
 
+  // its way back, as the button below says it, and as a swipe right
+  const goBack = back ? (back === SEARCH ? backToSearch : () => window.history.back())
+    : coding ? () => navigate("inbox") : backToSearch;
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto" }}>
+    <div style={{ maxWidth: 720, margin: "0 auto" }} {...swipeBack(goBack)}>
       <Coach id="replay" title="Replay — a run, step by step">
         Each row is one step: the agent calling a tool, the tool answering, the agent speaking — marked
         let through, outside text (it came from outside, or was built from it) or refused, with why. Open a
@@ -473,11 +477,9 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
         {back
           // the search keeps what was typed in it, not in its address: it is
           // put back as it was
-          ? <button onClick={back === SEARCH ? backToSearch : () => window.history.back()}
-              data-testid="replay-back" style={link}>← {back}</button>
-          : coding
-            ? <button onClick={() => navigate("inbox")} data-testid="replay-back" style={link}>← Inbox</button>
-            : <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>}
+          ? <button onClick={goBack} data-testid="replay-back" style={link}>← {back}</button>
+          : <button onClick={goBack} data-testid="replay-back" style={link}>
+              {coding ? "← Inbox" : "← find another step"}</button>}
       </div>
 
       <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px", overflowWrap: "anywhere" }}>
