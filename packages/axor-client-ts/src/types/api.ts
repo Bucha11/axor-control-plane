@@ -1184,6 +1184,8 @@ export interface TreeNodeSpec {
   fallback?: RemoteAgent; fallback_model?: string;
   /** ...or Claude Code on another of the machine's accounts — a provider's (DeepSeek, Kimi, …) */
   fallback_account?: string;
+  /** the machine's account the step runs on (none: the agent's default; a machine with step_accounts) */
+  account?: string;
 }
 export interface TreeRunSpec {
   task: string; nodes: Record<string, TreeNodeSpec>;

@@ -54,8 +54,9 @@ BUILTIN: list[dict[str, Any]] = [
                "build": {"agent": "claude-code", "fallback": "codex"},
                "review": {"agent": "claude-code", "access": "read", "prompt": _REVIEW,
                           "fallback": "codex"}}},
-    {"id": "claude-builds-codex-reviews", "name": "Claude builds, Codex reviews",
-     "about": "Claude Code plans and builds; Codex reviews it with fresh eyes",
+    {"id": "claude-builds-codex-reviews", "name": "one family builds, another reviews",
+     "about": ("one agent family plans and builds; another reviews it with fresh eyes "
+               "(Claude Code and Codex, or as you pick)"),
      "nodes": {"plan": {"agent": "claude-code", "access": "read", "out": "plan",
                         "fallback": "codex"},
                "build": {"agent": "claude-code", "fallback": "codex"},

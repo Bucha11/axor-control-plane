@@ -25,9 +25,10 @@ import {
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
+  api, type Machine, type TreeNodeSpec, type TreeRecipe, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
   RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
+import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
@@ -2319,6 +2320,69 @@ const NEW_FOLDER = "\u0000new";
 // a tree recipe of one agent is what New session starts anyway
 const ONE_AGENT_RECIPE = "quick";
 
+/** What New session picked for a recipe's step; unpicked: as the recipe says. */
+interface StepPick { agent?: RemoteAgent; model?: string; account?: string }
+interface Step { name: string; node: TreeNodeSpec; agent: RemoteAgent; model: string;
+                 accounts: Account[]; account: Account | undefined }
+
+/** A recipe's steps as they will run: the recipe's node with the agent and
+ *  model picked here (another agent: its default model, and the fallback the
+ *  recipe's own agent when it was the one picked), and the account it runs on. */
+export function recipeSteps(recipe: TreeRecipe, picks: Record<string, StepPick>, machine: Machine | undefined,
+                            folder: string | null): Step[] {
+  return Object.entries(recipe.nodes).map(([name, n]) => {
+    const p = picks[name] ?? {};
+    const agent = (p.agent ?? n.agent) as RemoteAgent;
+    const model = p.model ?? (agent === n.agent ? n.model ?? "" : "");
+    const node: TreeNodeSpec = { ...n, agent };
+    if (model) node.model = model; else delete node.model;
+    if (agent !== n.agent) {
+      delete node.fallback_model;
+      delete node.fallback_account;
+      if (node.fallback === agent) node.fallback = n.agent;
+      if (node.fallback === agent) delete node.fallback;
+    }
+    const accounts = accountsOf(machine, agent, true);
+    const account = accounts.find((a) => a.id === p.account) ?? accountFor(machine, agent, folder, true).account;
+    return { name, node, agent, model, accounts, account };
+  });
+}
+
+/** One step of the picked recipe: its name, and who does it — agent, model, account. */
+function RecipeStep({ step, first, accounts, pick }: {
+  step: Step; first: boolean; accounts: boolean; pick: (p: StepPick) => void;
+}) {
+  const sel: React.CSSProperties = { ...field, borderRadius: 10, padding: "7px 8px", fontSize: 13.5,
+                                     flex: "1 1 110px", minWidth: 0 };
+  const models = MODELS[step.agent];
+  return (
+    <div data-testid={`new-session-step-${step.name}`}
+      style={{ padding: "10px 14px", borderTop: first ? "none" : rowLine, display: "flex", flexDirection: "column", gap: 6 }}>
+      <span className="cap-first" style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>
+        {step.name}{(step.node.count ?? 1) > 1 ? ` ×${step.node.count}` : ""}
+      </span>
+      <div className="flex flex-wrap" style={{ gap: 6 }}>
+        <select aria-label={`${step.name}: agent`} data-testid={`new-session-step-agent-${step.name}`} value={step.agent}
+          onChange={(e) => pick({ agent: e.target.value as RemoteAgent, model: undefined, account: undefined })} style={sel}>
+          {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+        </select>
+        <select aria-label={`${step.name}: model`} data-testid={`new-session-step-model-${step.name}`}
+          value={step.model} onChange={(e) => pick({ model: e.target.value })} style={sel}>
+          {(models.includes(step.model) ? models : [...models, step.model]).map((m) => (
+            <option key={m} value={m}>{m || "default model"}</option>
+          ))}
+        </select>
+        {accounts && step.accounts.length > 1 && step.account && (
+          <select aria-label={`${step.name}: account`} data-testid={`new-session-step-account-${step.name}`}
+            value={step.account.id} onChange={(e) => pick({ account: e.target.value })} style={sel}>
+            {step.accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
 }) {
@@ -2364,8 +2428,12 @@ function NewSession({ hosts, send, access }: {
   }, [awaiting]);
   // a refusal stays until the form is changed (or closed)
   useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
-  // another machine, agent or folder: the account follows the settings again
-  useEffect(() => setAccountPick(null), [machineId, agent, folder]);
+  // another machine or agent: the account follows the settings again (a folder
+  // picked after it keeps it: the account was chosen, the folder only follows)
+  useEffect(() => setAccountPick(null), [machineId, agent]);
+  // what each step of a recipe runs as, picked here: another recipe starts over
+  const [stepPicks, setStepPicks] = useState<Record<string, StepPick>>({});
+  useEffect(() => setStepPicks({}), [recipeId, machineId]);
   // what was sent said for what it was: another recipe is another form
   useEffect(() => setDone(false), [recipeId]);
 
@@ -2405,6 +2473,11 @@ function NewSession({ hosts, send, access }: {
   const turnedOff = accountsOf(machine, agent).filter((a) => a.refused);
   const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where, true);
   const account = accounts.find((a) => a.id === accountPick) ?? ruled.account;
+  // a recipe's steps, each as it runs: its agent, model and account as picked
+  // here, else as the recipe says (the account: the folder's, else the default)
+  const stepAccounts = !!machine?.capabilities?.includes("step_accounts");
+  const steps = recipe ? recipeSteps(recipe, stepPicks, machine, where === NEW_FOLDER ? null : where) : [];
+  const families = new Set(steps.map((x) => x.agent));
   // one terminal is no choice
   const terminals = chosen?.terminals ?? [];
   const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
@@ -2419,8 +2492,12 @@ function NewSession({ hosts, send, access }: {
     if (recipe) {
       setBusy(true);
       try {
+        const spec = toSpec(prompt, fromNodes(Object.fromEntries(steps.map((x) => [x.name, x.node]))));
+        if (stepAccounts) {
+          for (const x of steps) if (x.account && spec.nodes[x.name]) spec.nodes[x.name].account = x.account.id;
+        }
         await api.queueTreeRun(chosen.machine_id, {
-          ...toSpec(prompt, fromNodes(recipe.nodes)), recipe: recipe.id,
+          ...spec, recipe: recipe.id,
           ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
         });
         setDone(true);
@@ -2508,8 +2585,8 @@ function NewSession({ hosts, send, access }: {
                             style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
                               overflowWrap: "anywhere" }}>
                             {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
-                            {recipe.mixed && !recipesQ.data?.mixed_ok
-                              && " · Claude Code and Codex in one tree is the paid plan"}
+                            {families.size > 1 && !recipesQ.data?.mixed_ok
+                              && " · two agent families in one tree is the paid plan"}
                           </span>
                         ))}
                       </span>
@@ -2523,6 +2600,23 @@ function NewSession({ hosts, send, access }: {
                   edit recipes →
                 </button>
               </div>
+            </div>
+          )}
+          {recipe && steps.length > 0 && (
+            <div style={row}>
+              <span style={lbl}>Who does each step</span>
+              <div data-testid="new-session-steps" style={rowsCard}>
+                {steps.map((x, i) => (
+                  <RecipeStep key={x.name} step={x} first={i === 0} accounts={stepAccounts}
+                    pick={(p) => setStepPicks((all) => ({ ...all, [x.name]: { ...all[x.name], ...p } }))} />
+                ))}
+              </div>
+              {!stepAccounts && machine && accountsOf(machine).length > 1 && (
+                <span data-testid="new-session-steps-no-accounts" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                  {chosen?.host || "this machine"} runs every step on its default account — update axor-wrap there
+                  to pick one per step
+                </span>
+              )}
             </div>
           )}
           {!recipe && <div style={row}>

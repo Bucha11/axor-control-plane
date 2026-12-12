@@ -105,7 +105,8 @@ KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
-CAPABILITIES = ("remote_sessions", "tree_worktrees")
+# a tree step on an account of its own (step_accounts)
+CAPABILITIES = ("remote_sessions", "tree_worktrees", "step_accounts")
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
@@ -132,7 +133,7 @@ MAX_CHECK = 500
 _NODE_NAME = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 _MODEL = re.compile(r"^[A-Za-z0-9._:/-]{1,64}$")
 NODE_KEYS = ("agent", "model", "count", "access", "out", "after", "shard", "prompt",
-             "fallback", "fallback_model", "fallback_account")
+             "fallback", "fallback_model", "fallback_account", "account")
 OUTS = ("text", "plan", "findings")
 # a new folder's name, as axor_wrap.folders makes it on any system
 _FOLDER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9._ -]{0,62}[A-Za-z0-9_-])?$")
@@ -333,6 +334,13 @@ def _tree_run_spec(spec: Any, machine: dict[str, Any] | None = None) -> dict[str
             out["shard"] = node["shard"]
         if "prompt" in node:
             out["prompt"] = _text(node["prompt"], f"node {name!r}'s prompt", required=False)
+        if node.get("account") not in (None, ""):
+            # one of the machine's accounts of the node's agent (work, personal,
+            # a provider's); the laptop checks it has it
+            if not isinstance(node["account"], str) or not _ACCOUNT.match(node["account"]):
+                raise HTTPException(400, f"node {name!r}: its account is one of the machine's "
+                                         f"{out['agent']} accounts")
+            out["account"] = node["account"]
         if node.get("fallback_account") not in (None, ""):
             # Claude Code on another of the machine's accounts — a provider's
             # (DeepSeek, Kimi, …): "Claude → Kimi"; the laptop checks it has it
@@ -868,12 +876,25 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _tree_run_spec(raw, machine)
         from axor_backend.routers.provider_accounts_api import as_accounts
 
-        known = {a["id"] for a in [*(machine.get("accounts") or []),
-                                   *await as_accounts(store, machine_id)]
-                 if a.get("state", "ready") == "ready"}
+        held = [*(machine.get("accounts") or []), *await as_accounts(store, machine_id)]
+        known = {a["id"] for a in held if a.get("state", "ready") == "ready"}
         from axor_backend.routers.provider_accounts_api import account_refusal
 
+        if any(n.get("account") for n in spec["nodes"].values()) \
+                and "step_accounts" not in (machine.get("capabilities") or []):
+            raise HTTPException(409, "that machine runs every step on its default account — "
+                                     "update axor-wrap there to pick one per step")
+        serves = {a["id"]: {a.get("agent"), *(a.get("agents") or [])} for a in held}
         for name, n in spec["nodes"].items():
+            if n.get("account") and n["agent"] not in serves.get(n["account"], {n["agent"]}):
+                raise HTTPException(400, f"node {name!r}: its account is not a {n['agent']} "
+                                         "account")
+            if n.get("account") and n["account"] not in known:
+                raise HTTPException(400, f"node {name!r}: its account is not one of this "
+                                         "machine's")
+            if n.get("account") and (why := await account_refusal(
+                    store, machine_id, n["account"], n["agent"])):
+                raise HTTPException(403, f"node {name!r}: {why}")
             if n.get("fallback_account") and n["fallback_account"] not in known:
                 raise HTTPException(400, f"node {name!r}: its fallback account is not one of "
                                          "this machine's")
