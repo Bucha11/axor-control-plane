@@ -46,6 +46,9 @@ export default function Recipes({ back = true }: { back?: boolean }) {
   const save = useMutation({ mutationFn: () => api.saveTreeRecipe(name.trim(), toSpec("t", rows).nodes), onSuccess: done });
   const drop = useMutation({ mutationFn: (id: string) => api.deleteTreeRecipe(id), onSuccess: done });
   const wrong = problems("t", rows);
+  // the free plan runs one agent family per tree: a recipe of two is saved, and runs on the paid plan
+  const oneFamily = !!q.data && !q.data.mixed_ok;
+  const mixedRows = new Set(rows.map((r) => r.agent)).size > 1;
   const builtinName = list.some((r) => r.builtin && r.name.toLowerCase() === name.trim().toLowerCase());
 
   const editor = (r?: TreeRecipe) => (
@@ -53,6 +56,11 @@ export default function Recipes({ back = true }: { back?: boolean }) {
       {!r && <DescribeRecipe machine={machine} onDraft={(d) => { setRows(fromNodes(d.nodes)); setName(d.name); }} />}
       <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs))}
         providers={accountsOf(machine, "claude-code", true).filter((a) => a.provider)} />
+      {oneFamily && mixedRows && (
+        <div data-testid="recipe-paid-mix" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 10 }}>
+          Two agent families in one recipe run on the paid plan only — on yours, keep every step on one agent.
+        </div>
+      )}
       {wrong.length > 0 && (
         <div data-testid="recipe-problems" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 10 }}>
           {wrong.join(" · ")}</div>
@@ -109,7 +117,8 @@ export default function Recipes({ back = true }: { back?: boolean }) {
               <div className="cap-first" style={{ fontFamily: SANS, fontSize: 15, fontWeight: 600, color: C.text }}>
                 {r.name}
                 <span style={{ fontWeight: 400, fontSize: 12.5, color: C.dim }}>
-                  {r.builtin ? " · built in" : r.by ? ` · saved by ${r.by}` : " · your team's"}</span>
+                  {r.builtin ? " · built in" : r.by ? ` · saved by ${r.by}` : " · your team's"}
+                  {oneFamily && r.mixed && <span data-testid={`recipe-paid-${r.id}`}> · paid plan</span>}</span>
               </div>
               {r.about && <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 2 }}>{r.about}</div>}
               <div data-testid={`recipe-steps-${r.id}`} style={{ ...small, marginTop: 4, overflowWrap: "anywhere" }}>{steps(r)}</div>

@@ -717,6 +717,50 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
                 account: "claude-code:.claude" } });
   });
 
+  test("on the free plan a recipe of two agent families is shown locked, and a recipe's steps share one agent", async ({ page }) => {
+    await mockPlane(page, host);
+    const repo = "C:\\Users\\me\\projects\\axor-api";
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{
+      ...machines([{ path: repo, label: "axor-api", skills: [] }])["machines"][0], agents: ["claude-code", "codex"] }] } }));
+    const pbr = { plan: { agent: "claude-code", access: "read", out: "plan", fallback: "codex" },
+                  build: { agent: "claude-code", fallback: "codex" },
+                  review: { agent: "claude-code", access: "read", fallback: "codex" } };
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "plan-build-review", mixed_ok: false, recipes: [
+      { id: "plan-build-review", name: "plan → build → review", about: "", nodes: pbr, builtin: true, mixed: false },
+      { id: "claude-builds-codex-reviews", name: "one family builds, another reviews", about: "",
+        nodes: { ...pbr, review: { agent: "codex", access: "read", fallback: "claude-code" } }, builtin: true, mixed: true }] } }));
+    const queued: { spec: { nodes: Record<string, Record<string, unknown>> } }[] = [];
+    await page.route("**/v1/machine-jobs", (r) => {
+      queued.push(JSON.parse(r.request().postData()!));
+      return r.fulfill({ json: { job_id: "j1", machine_id: M, kind: "tree_run", state: "queued", spec: {} } });
+    });
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    // the two-family recipe: there, said why, never picked
+    const locked = page.getByTestId("new-session-recipe-locked");
+    await expect(locked).toContainText("one family builds, another reviews");
+    await expect(locked).toContainText("paid plan");
+    await expect(page.getByTestId("new-session-recipe")).toHaveText(["one agent", "plan → build → review"]);
+    await page.getByTestId("new-session-recipe").nth(1).click();
+    // one agent for every step; no agent per step
+    await expect(page.getByTestId("new-session-one-family")).toBeVisible();
+    await expect(page.getByTestId("new-session-step-agent-review")).toHaveCount(0);
+    await page.getByTestId("new-session-steps").locator("..").getByRole("group", { name: "agent" })
+      .getByRole("button", { name: "Codex" }).click();
+    await page.getByTestId("new-session-step-model-build").selectOption("luna");
+    await page.getByTestId("new-session-folder").click();
+    await page.getByTestId("new-session-prompt").fill("add rate limiting");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(() => queued.length).toBe(1);
+    const agents = Object.values(queued[0].spec.nodes).map((n) => n.agent);
+    expect(agents).toEqual(["codex", "codex", "codex"]);
+    expect(queued[0].spec.nodes.build).toMatchObject({ agent: "codex", model: "luna", fallback: "claude-code" });
+    // Recipes says which are the paid plan's
+    await page.goto("/#/sessions/recipes");
+    await expect(page.getByTestId("recipe-paid-claude-builds-codex-reviews")).toHaveText(" · paid plan");
+    await expect(page.getByTestId("recipe-paid-plan-build-review")).toHaveCount(0);
+  });
+
   test("a provider account is a chip by provider and model; its session says what it really talks to", async ({ page }) => {
     const deepseek = { id: "claude-code:provider-deepseek-a1b2c3", agent: "claude-code", name: "DeepSeek · deepseek-pro",
       standard: false, provider: { id: "deepseek", name: "DeepSeek", region: "global", endpoint: "", base_url: "" },
