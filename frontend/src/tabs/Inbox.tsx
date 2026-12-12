@@ -315,7 +315,7 @@ function Today() {
                   <span style={{ display: "block", fontSize: 13, color: C.dim, marginTop: 2 }}>
                     {AGENT_LABEL[s.agent] ?? s.agent} · {h.host}
                     {s.started && Date.now() - Date.parse(s.started) > 60_000
-                      ? ` · ${Math.round((Date.now() - Date.parse(s.started)) / 60_000)} min` : ""}
+                      ? ` · ${runningFor(Date.now() - Date.parse(s.started))}` : ""}
                   </span>
                 </span>
               </button>
@@ -764,6 +764,15 @@ function IncidentRow({ i }: { i: IncidentItem }) {
   );
 }
 
+/** How long it has been running: "12 min", "3h 5m", "7d 18h". */
+export function runningFor(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
 function ObservedLine({ all }: { all: InboxObserved[] }) {
   const qc = useQueryClient();
   const count = all.reduce((n, o) => n + o.count, 0);
@@ -779,23 +788,32 @@ function ObservedLine({ all }: { all: InboxObserved[] }) {
     },
   });
   const today = new Date().toISOString().slice(0, 10);
+  const where = wheres.length === 1 ? ` in ${wheres[0]}` : nodes.length > 1 ? ` in ${nodes.length} sessions` : "";
+  const when = days.length === 1 && days[0] && days[0] !== today
+    ? ` on ${new Date(`${days[0]}T12:00:00`).toLocaleDateString()}` : "";
   return (
-    <div data-testid="inbox-observed-line" className="flex items-center flex-wrap"
-      style={{ gap: 6, fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
-      <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
-        observe mode: {count} {count === 1 ? "call" : "calls"} would have been refused
-        {wheres.length === 1 ? ` in ${wheres[0]}` : nodes.length > 1 ? ` across ${nodes.length} sessions` : ""}
-        {days.length === 1 && days[0] && days[0] !== today
-          ? ` on ${new Date(`${days[0]}T12:00:00`).toLocaleDateString()}` : ""}
-      </span>
-      <button data-testid="inbox-observed-review"
-        onClick={() => navigate("evidence", nodes.length === 1
-          ? { agent: nodes[0], kind: "would_refuse" } : { kind: "would_refuse" })}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-          fontFamily: SANS, fontSize: 12.5 }}>review →</button>
-      <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim,
-          fontFamily: SANS, fontSize: 12.5, textDecoration: "underline" }}>{settle.isPending ? "dismissing…" : "dismiss"}</button>
+    <div data-testid="inbox-observed-line" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5,
+      border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px" }}>
+      {/* observe mode: the rules record what they would refuse, and let it run */}
+      <div style={{ fontSize: 14, color: C.text, fontWeight: 500, overflowWrap: "anywhere" }}>
+        {count} {count === 1 ? "call" : "calls"} ran that your rules would have stopped{where}{when}
+      </div>
+      <div style={{ marginTop: 2, overflowWrap: "anywhere" }}>
+        {nodes.length === 1 ? "This session runs" : "These sessions run"} in observe mode: rules only watch and
+        record, nothing is refused.
+      </div>
+      <div className="flex items-center" style={{ gap: 18, marginTop: 8 }}>
+        <button data-testid="inbox-observed-review"
+          onClick={() => navigate("evidence", nodes.length === 1
+            ? { agent: nodes[0], kind: "would_refuse" } : { kind: "would_refuse" })}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+            fontFamily: SANS, fontSize: 14 }}>See the calls</button>
+        <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
+          title="Mark them as looked at: they leave the Inbox, and stay in Incidents"
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.mut,
+            fontFamily: SANS, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Busy on={settle.isPending} /> Mark as seen</button>
+      </div>
     </div>
   );
 }
