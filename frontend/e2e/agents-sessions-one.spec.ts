@@ -260,6 +260,19 @@ test.describe("Sessions: the session's ⋯", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
+  test("while Activity's runs load it shows a spinner, not a bare word", async ({ page }) => {
+    await plane(page);
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route("**/v1/plane/*/runs", async (r) => { await held; await r.fallback(); });
+    await open(page);
+    await page.getByTestId("session-activity-tab").click();
+    await expect(page.getByTestId("loading")).toContainText("Loading runs");
+    release();
+    await expect(page.getByTestId("loading")).toHaveCount(0);
+    await expect(page.getByTestId("node-runs")).toContainText("Runs · 1 recent");
+  });
+
   test("a viewer gets no calls limit; with no node the menu keeps what the laptop does", async ({ page }) => {
     const p = await plane(page);
     await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
