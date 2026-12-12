@@ -1518,9 +1518,17 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   // ── auto-scroll: stick to the bottom unless the reader scrolled up ────────
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Only the reader scrolling up lets go of the bottom, and reaching it takes
+  // it again. Its distance alone said "scrolled up" when the chat grew under a
+  // held finger, and the chat stopped following for good.
+  const lastTop = useRef(0);
   const onScroll = () => {
     const el = scroller.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (!el) return;
+    const up = el.scrollTop < lastTop.current - 2;
+    lastTop.current = el.scrollTop;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) stick.current = true;
+    else if (up) stick.current = false;
   };
   // A finger on the chat, or its flick still gliding, is the reader's: the
   // history coming in (10–30 s on opening) set the bottom under it on every
@@ -1530,10 +1538,15 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     const h = held.current;
     if (el && stick.current && !h.down && Date.now() - h.at > HELD_MS) el.scrollTop = el.scrollHeight;
   }, []);
+  // let go, and the glide over: what came in meanwhile is caught up with
+  const release = () => {
+    held.current = { down: false, at: Date.now() };
+    window.setTimeout(() => toBottom(scroller.current), HELD_MS + 50);
+  };
   const hold = {
     onTouchStart: () => { held.current = { down: true, at: Date.now() }; },
-    onTouchEnd: () => { held.current = { down: false, at: Date.now() }; },
-    onTouchCancel: () => { held.current = { down: false, at: Date.now() }; },
+    onTouchEnd: release,
+    onTouchCancel: release,
     onWheel: () => { held.current = { ...held.current, at: Date.now() }; },
   };
   useLayoutEffect(() => {
