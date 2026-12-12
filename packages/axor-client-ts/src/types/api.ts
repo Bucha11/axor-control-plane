@@ -1618,7 +1618,10 @@ export interface Inbox {
   asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
-  incidents: { new: number; items: IncidentItem[] };
+  incidents: { new: number; items: IncidentItem[];
+    /** of them, what puts a coding agent's own work in doubt (made_up,
+     *  workaround): a coding menu's Inbox lists only these; absent on an older plane */
+    caught?: { new: number; items: IncidentItem[] } };
   /** what observe mode would have refused: one line per session and day, not in `total` */
   observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */

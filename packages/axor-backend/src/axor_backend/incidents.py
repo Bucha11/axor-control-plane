@@ -51,6 +51,11 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
 # are a record, listed on Incidents under their own filter.
 NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider")
+# Of those, what puts a coding agent's own work in doubt: it said a call
+# worked, or tests passed, when they did not; it went around a refusal. A plain
+# refusal is not: the rule held, and an agent that stops on one asks its
+# developer ("allow once") — the Inbox in a coding menu lists only these.
+CAUGHT = ("made_up", "workaround")
 
 
 def dangerous(step: dict[str, Any]) -> str | None:
