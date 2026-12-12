@@ -32,6 +32,8 @@ router = APIRouter(tags=["mcp"])
 MAX_SNAPSHOT_BYTES = 512 * 1024
 MAX_TOOLS = 500
 PIN_KEY = "mcp_pin:"
+# the node a laptop's MCP gate reports as: `mcp-gate.<machine id>`
+GATE = "mcp-gate."
 
 
 def _text(body: dict, key: str, limit: int) -> str:
@@ -84,8 +86,35 @@ async def post_snapshot(body: dict, request: Request, store: StoreDep,
         await notifier.emit("mcp_drift", node, {
             "server": server, "endpoint_changed": old is not None and approved_endpoint != endpoint,
             "changes": changes(old, {"tools": tools}),
-            "permalink": "/#/policy"})
+            "permalink": "/#/settings?tab=mcp"})
     return {"status": status}
+
+
+MODES = ("lock", "notify")
+MODE_KEY = "mcp_changed_tools"
+
+
+@router.get("/v1/mcp/settings")
+async def get_settings(store: StoreDep) -> dict:
+    """What a laptop's MCP gate does with a tool that changed since it was
+    approved: ``lock`` it until someone approves (the default), or only
+    ``notify``. A changed description reaches the model before any call, so
+    locking is what protects; notify is for a team that reviews after."""
+    mode = await store.get_setting(MODE_KEY)
+    return {"changed_tools": mode if mode in MODES else "lock"}
+
+
+@router.put("/v1/mcp/settings")
+async def put_settings(body: dict, request: Request, store: StoreDep) -> dict:
+    from axor_backend import permissions
+
+    permissions.require_admin(getattr(request.state, "principal", None))
+    mode = body.get("changed_tools")
+    if mode not in MODES:
+        raise HTTPException(422, f"`changed_tools` is one of {', '.join(MODES)}")
+    await store.set_setting(MODE_KEY, mode)
+    await audit.record(store, request, "mcp_settings", "changed_tools", mode=mode)
+    return {"changed_tools": mode}
 
 
 async def _status(store: Any, row: dict[str, Any]) -> str:  # noqa: ANN401
@@ -165,6 +194,8 @@ async def decide(node: str, server: str, body: dict, request: Request,
                 and other["approved_endpoint"] == other["endpoint"]:
             continue
         nid = other["node_id"]
+        if nid.startswith(GATE):
+            continue  # a laptop's gate takes it from the browser, sealed to it
         if nid not in versions:
             current = await store.get_desired(nid)
             versions[nid] = current[0] if current else 0

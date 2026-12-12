@@ -1382,6 +1382,9 @@ export type RemoteSealedOnlyCommand =
    *  about — the laptop's sidecar checks tool, hash and the command shown against its
    *  own ask; no operator key: the laptop trusts the device it paired */
   | { type: "allow_once"; session: string; ask: number; tool: string; args_hash: string; detail: string }
+  /** control rights: approve an MCP server's tools as the laptop's gate sees
+   *  them now (`hash` its server hash; a newer change is refused) */
+  | { type: "mcp_approve"; server: string; hash: string }
   /** control rights: pause / resume / stop the session's agent on the laptop
    *  (`ask`: paused from that ask's card) */
   | { type: "hold"; session: string; state: "paused" | "running" | "stopped"; ask?: number }

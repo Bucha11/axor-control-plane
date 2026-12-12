@@ -2,6 +2,7 @@
 // 16) plus connection and license. Notifications emit-and-route (webhook), with
 // the dead-letter log surfaced honestly; a notification system that fails
 // silently is worse than none.
+import { McpMode, McpServers } from "../components/McpServers";
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
 import { PushSettings } from "../components/PushSettings";
@@ -1404,6 +1405,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
     // a runner is the team's: an open plane (no sign-in) has no team to own one
     ...(coding && canAdmin && authStatus.data?.auth_enabled ? [["runners", "runners"]] as [SettingsTab, string][] : []),
     ["alerts", "alerts"],
+    ["mcp", "MCP tools"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
     ["learn", "learn"],
@@ -1687,6 +1689,13 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
+      {active === "mcp" && (
+        <Section title="MCP TOOLS · CHANGED AFTER YOU STARTED USING THEM">
+          <McpMode />
+          <McpServers empty />
+        </Section>
+      )}
+
       {active === "alerts" && (
         <Section title="ALERTS · WEBHOOK OR E-MAIL">
         <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
@@ -1903,7 +1912,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "security" | "audit"
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "mcp" | "security" | "audit"
   | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;

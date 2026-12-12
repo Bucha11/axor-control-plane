@@ -220,6 +220,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/mcp/servers"): "read",
     ("GET", "/v1/mcp/servers/{node}/{server}/drift"): "read",
     ("POST", "/v1/mcp/servers/{node}/{server}/decision"): "operate",
+    ("GET", "/v1/mcp/settings"): "read|ingest",
+    ("PUT", "/v1/mcp/settings"): "operate",
     # Remote sessions: the laptop's `axor-wrap host` reports and polls on its
     # personal key; the owner watches with read and types with operate (the
     # handler also refuses API keys: only a person types into a terminal).
