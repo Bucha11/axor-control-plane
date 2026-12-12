@@ -19,7 +19,7 @@
 // UI strings are Russian: this feature's audience reads Russian.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
+  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
   ShieldX,
 } from "lucide-react";
@@ -2320,9 +2320,28 @@ export function recipeSteps(recipe: TreeRecipe, picks: Record<string, StepPick>,
   });
 }
 
-/** One step of the picked recipe: its name, and who does it — agent, model, account. */
-function RecipeStep({ step, first, accounts, pick }: {
-  step: Step; first: boolean; accounts: boolean; pick: (p: StepPick) => void;
+/** Claude Code, Codex or Qwen Code, side by side. */
+function AgentPick({ value, onChange }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void }) {
+  return (
+    <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
+      border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
+        <button key={a} onClick={() => onChange(a)} aria-pressed={value === a}
+          style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+            border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
+            background: value === a ? "#2A2F3A" : "none", color: value === a ? C.text : C.mut,
+            fontWeight: value === a ? 600 : 400 }}>
+          <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One step of the picked recipe: its name, and who does it — agent (when the
+ *  plan mixes them), model, account. */
+function RecipeStep({ step, first, accounts, agents, pick }: {
+  step: Step; first: boolean; accounts: boolean; agents: boolean; pick: (p: StepPick) => void;
 }) {
   const sel: React.CSSProperties = { ...field, borderRadius: 10, padding: "7px 8px", fontSize: 13.5,
                                      flex: "1 1 110px", minWidth: 0 };
@@ -2334,10 +2353,12 @@ function RecipeStep({ step, first, accounts, pick }: {
         {step.name}{(step.node.count ?? 1) > 1 ? ` ×${step.node.count}` : ""}
       </span>
       <div className="flex flex-wrap" style={{ gap: 6 }}>
-        <select aria-label={`${step.name}: agent`} data-testid={`new-session-step-agent-${step.name}`} value={step.agent}
-          onChange={(e) => pick({ agent: e.target.value as RemoteAgent, model: undefined, account: undefined })} style={sel}>
-          {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
-        </select>
+        {agents && (
+          <select aria-label={`${step.name}: agent`} data-testid={`new-session-step-agent-${step.name}`} value={step.agent}
+            onChange={(e) => pick({ agent: e.target.value as RemoteAgent, model: undefined, account: undefined })} style={sel}>
+            {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+          </select>
+        )}
         <select aria-label={`${step.name}: model`} data-testid={`new-session-step-model-${step.name}`}
           value={step.model} onChange={(e) => pick({ model: e.target.value })} style={sel}>
           {(models.includes(step.model) ? models : [...models, step.model]).map((m) => (
@@ -2429,7 +2450,9 @@ function NewSession({ hosts, send, access }: {
   const coding = useApp((s) => s.journey) === "coding";
   const recipesQ = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
   const recipes = (recipesQ.data?.recipes ?? []).filter((r) => r.id !== ONE_AGENT_RECIPE);
-  const recipe = recipes.find((r) => r.id === recipeId);
+  // the free plan runs one agent family per tree: a recipe of two is the paid plan's
+  const oneFamily = !!recipesQ.data && !recipesQ.data.mixed_ok;
+  const recipe = recipes.find((r) => r.id === recipeId && !(oneFamily && r.mixed));
   const scopes = useScopes();
   const shown = useMemo(() => recipe ? knownFolders([], machine?.repos ?? []) : folders, [recipe, folders, machine]);
   // one of them, or a new one the machine makes — picked, never assumed: a
@@ -2529,8 +2552,28 @@ function NewSession({ hosts, send, access }: {
             <div style={row}>
               <span style={lbl}>How</span>
               <div role="radiogroup" aria-label="recipe" data-testid="new-session-recipes" style={rowsCard}>
-                {[{ id: "", name: "one agent", about: "One session you can chat with" }, ...recipes].map((r, i) => {
+                {[{ id: "", name: "one agent", about: "One session you can chat with", mixed: false }, ...recipes].map((r, i) => {
                   const on = r.id === (recipe?.id ?? "");
+                  // two agent families on the free plan: shown, and said why it cannot be picked
+                  const locked = oneFamily && r.mixed;
+                  if (locked) return (
+                    <div key={r.id} data-testid="new-session-recipe-locked"
+                      style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px",
+                        borderTop: i ? rowLine : "none" }}>
+                      <Lock size={16} color={C.dim} style={{ flex: "none", marginTop: 3, marginLeft: 2 }} aria-hidden="true" />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span className="cap-first" style={{ display: "block", fontFamily: SANS, fontSize: 15,
+                          fontWeight: 500, color: C.mut }}>{r.name}</span>
+                        <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 1,
+                          overflowWrap: "anywhere" }}>
+                          Two agent families in one run are on the paid plan; yours runs one at a time.{" "}
+                          <button data-testid="new-session-recipe-pricing" onClick={() => navigate("pricing?for=coding")}
+                            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                              fontFamily: SANS, fontSize: 13 }}>See plans</button>
+                        </span>
+                      </span>
+                    </div>
+                  );
                   return (
                     <div key={r.id} onClick={() => setRecipeId(r.id)}
                       style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", cursor: "pointer",
@@ -2557,8 +2600,7 @@ function NewSession({ hosts, send, access }: {
                             style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
                               overflowWrap: "anywhere" }}>
                             {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
-                            {families.size > 1 && !recipesQ.data?.mixed_ok
-                              && " · two agent families in one tree is the paid plan"}
+
                           </span>
                         ))}
                       </span>
@@ -2577,9 +2619,18 @@ function NewSession({ hosts, send, access }: {
           {recipe && steps.length > 0 && (
             <div style={row}>
               <span style={lbl}>Who does each step</span>
+              {oneFamily && (
+                <>
+                  <AgentPick value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
+                    steps.map((x) => [x.name, { ...all[x.name], agent: a, model: undefined, account: undefined }])))} />
+                  <span data-testid="new-session-one-family" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                    every step runs on one agent on your plan — mixing them is the paid plan
+                  </span>
+                </>
+              )}
               <div data-testid="new-session-steps" style={rowsCard}>
                 {steps.map((x, i) => (
-                  <RecipeStep key={x.name} step={x} first={i === 0} accounts={stepAccounts}
+                  <RecipeStep key={x.name} step={x} first={i === 0} accounts={stepAccounts} agents={!oneFamily}
                     pick={(p) => setStepPicks((all) => ({ ...all, [x.name]: { ...all[x.name], ...p } }))} />
                 ))}
               </div>
@@ -2593,18 +2644,7 @@ function NewSession({ hosts, send, access }: {
           )}
           {!recipe && <div style={row}>
             <span style={lbl}>Agent</span>
-            <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
-              border: `1px solid ${C.line}`, borderRadius: 12 }}>
-              {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
-                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a}
-                  style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-                    border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
-                    background: agent === a ? "#2A2F3A" : "none", color: agent === a ? C.text : C.mut,
-                    fontWeight: agent === a ? 600 : 400 }}>
-                  <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
-                </button>
-              ))}
-            </div>
+            <AgentPick value={agent} onChange={setAgent} />
             {agent === "qwen-code" && (
               <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
                 {QWEN_RULES}
