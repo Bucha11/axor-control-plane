@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Interactions answer the finger.** Buttons give a little under a press (no grey tap flash, no double-tap-zoom wait, a focus ring for keys only); a finished Inbox card follows a swipe and slides off, or springs back; back by swipe slides the chat away; the More sheet rises, dialogs fade in, an opened session comes in from the right; Pause and Stop show they are on their way. Reduced motion turns it all off.
+
 ## 0.7.64 — 2026-12-12
 
 ### Added
