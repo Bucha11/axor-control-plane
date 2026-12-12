@@ -24,7 +24,7 @@ No listening socket on user infrastructure. The backend never connects *to* anyt
 
 | Kind | Semantics | Merge rule | Examples |
 |---|---|---|---|
-| **Desired state** | target configuration of a node | lattice, versioned, last-write-wins | `paused`, `stopped`, `budget_cap`, `pending_injection`, `pending_excision` |
+| **Desired state** | target configuration of a node | lattice, versioned, last-write-wins | `paused`, `stopped`, `budget_cap_calls`, `level_floor` (planned), `pending_injection`, `pending_excision` |
 | **Facts** | append-only log entries the adapter adds to its local fact log | append-only, never replaced | `operator_attestation` (and its revocation) |
 
 The distinction is load-bearing. Desired state answers "what should the node's posture be" — idempotent, snapshot-able, safe to replay. Facts feed the degradation recompute (`level = max(severity(uncovered facts))`, spec decision #9) — they must be append-only or the "no reset button" guarantee dies at the protocol layer. Attestation travels as a fact, not as state, and that is exactly why it is the one sanctioned descent path without violating "commands cannot widen": it does not mutate posture, it extends the fact log with a typed, signed, attributable entry for which the trust model defines semantics.
@@ -38,7 +38,7 @@ The distinction is load-bearing. Desired state answers "what should the node's p
   "state": {
     "stopped":  false,
     "paused":   true,
-    "budget_cap": {"calls": 200, "cost": 14.0},
+    "budget_cap_calls": 200,
     "pending_injection": {
       "id": "inj_9f2c",
       "text": "…operator-authored…",
@@ -51,7 +51,11 @@ The distinction is load-bearing. Desired state answers "what should the node's p
 ```
 
 - `version`: monotonic per node, assigned by the backend on each accepted command. Adapter applies iff `version > applied_version`, at the IntentLoop boundary only.
-- **Lattice rules:** `stopped: true` is absorbing — once applied, later writes to `paused`/`pending_injection` are accepted into state but have no effect, and the adapter reports them as `noop_absorbed`. `budget_cap` is **decrease-only at the adapter**: a desired cap above the locally known cap is rejected locally (`rejected_widening`) regardless of what the backend sent — enforcement of the narrowing rule lives in the adapter, not in backend validation (a compromised backend must not be able to widen).
+- **Lattice rules:** `stopped: true` is absorbing — once applied, later writes to `paused`/`pending_injection` are accepted into state but have no effect, and the adapter reports them as `noop_absorbed`. `budget_cap_calls` is **decrease-only at the adapter**: a desired cap above the locally known cap is rejected locally (`rejected_widening`) regardless of what the backend sent — enforcement of the narrowing rule lives in the adapter, not in backend validation (a compromised backend must not be able to widen).
+- **Key name (decided).** The budget key is `budget_cap_calls` (a call count), as the code has it everywhere (core `DesiredState`, backend `plane.py`, wrap `PlaneSession`). Earlier text said `budget_cap: {calls, cost}`; there is no cost cap in desired state. Cost caps are local config (core `IntentLoop(budget_cap_cost=…)`) or replay counterfactuals (`budget_cap_cost`, replay API), never a command.
+- **Specified, not yet implemented** (plan G7, L3, M1): the next three bullets and `stop_phase` in §5. No adapter or backend accepts these keys today.
+- **`level_floor`** (degradation level, ordered NORMAL < CAUTIOUS < RESTRICTED < LOCKED; a floor cannot be TERMINAL, which is reached only by the node's own engine) will be **raise-only at the adapter**, scoped to the node and, by cascade, its subtree (spec v2 Ch.4 §4). A lower floor will be `rejected_widening`. It never lowers the node's own computed level; the effective level is `max(computed, floor)`.
+- **Swarm keys (spec v2 Ch.4 §4f, `swarm-fleet-v0.1.md`).** A swarm's lane controller will hold `replicas` and `open_prs` per lane and variant, and `usd_per_hour` / `tokens_per_hour` per provider and per variant (tokens are the budget for self-hosted inference). They are **decrease-only under commands**, like `budget_cap_calls`; only a new signed swarm-spec version raises them. They are not per-node keys: a node never receives them, and a node that does ignores them.
 - **Snapshot semantics on (re)subscribe:** the SSE stream opens with one `snapshot` event carrying the full current desired state **and the signed commands behind it**, then pushes deltas. Because state is LWW, there is nothing to buffer or replay on the command direction — reconnect is trivially correct. (Telemetry direction handles durability separately, §5.)
 
 ```json
@@ -142,7 +146,7 @@ which is **not** the same as `resolved: false`.
 ## 5. Telemetry upstream
 
 - Same JSONL kernel events as the trace — no second schema. Batched POST with a local disk-backed queue and retry; `Idempotency-Key` per batch; backend dedupes.
-- Heartbeat every T seconds carrying `applied_version` + `consumed_injection_ids` tail + degradation level + budget remaining. The heartbeat is how the UI knows a command actually landed (the topology view renders *reported* state next to *desired* state; divergence between them is rendered, not hidden).
+- Heartbeat every T seconds carrying `applied_version` + `consumed_injection_ids` tail + degradation level + budget remaining + **`stop_phase`** (`running | applied`, spec v2 Ch.4 §4b; specified, not yet implemented). `applied` means the stop was taken at the IntentLoop boundary and no new intent is admitted. `drained` is never in a node's own heartbeat: it comes only from a supervisor fact `node_exited` sent by whoever observed the process exit. A subtree's stop status is the minimum over its nodes, and `unknown` if any is stale (§7) — a display state, never a governance state. The heartbeat is how the UI knows a command actually landed (the topology view renders *reported* state next to *desired* state; divergence between them is rendered, not hidden).
 - Trace remains the system of record; telemetry loss degrades UI liveness, never governance.
 
 ## 6. Signatures — surviving a compromised backend
@@ -152,6 +156,7 @@ Channel security (TLS + per-connection token) authenticates *the plane*. It does
 - Operator keypair: Ed25519. Public keys are placed in the **adapter's local config** by the operator — never delivered over the channel (else a compromised backend swaps keys).
 - Signed payload: `(node_id, version, canonical_state_delta | fact, timestamp)`. The adapter verifies before applying; unsigned or badly signed commands are dropped and reported (`sig_invalid`). **This covers the snapshot as well as the delta** — see §3 — because a channel with one verified path and one unverified path has no verified path.
 - Consequence: a fully compromised backend can withhold or delay commands (liveness) but cannot forge a pause, stop, injection, or attestation (integrity). Advisory overlay, enforced cryptographically.
+- **Once a machine pins an org root (spec v2 Ch.7)**, this section's per-operator pubkeys are replaced by the root fingerprint: a command verifies through a certificate chain to the root, and every signed document carries Ch.7 §3's envelope (`org, kind, doc_id, seq, not_after`). Selector commands (Ch.4 §4f) are addressed by selector, not `node_id`. The rules here stay for a workspace with no org root.
 - Facts (attestations) additionally embed the signature into the fact log entry itself — the Sentinel graph stores who signed, and revocation requires a signature from the same org's keyset.
 
 ## 6a. Peer channel hooks (forward declaration, inter-federation)
@@ -193,4 +198,4 @@ inter-federation A2A ships (spec v2 Ch.1):
 
 - ~~Canonicalization for signed payloads~~ **resolved v0.2: JCS (RFC 8785)**; canonicalization vectors ship with the plane service (`packages/axor-backend/tests/vectors/`), and the cross-side payload → canonical-bytes → ed25519-signature triples live at repo root as **`test-vectors/jcs-signing.json`** (spec v2 Ch.6 deliverable) — both the adapter and the plane service verify them in CI.
 - ~~Heartbeat period T and stale threshold~~ **resolved v0.2: static, T=10s, stale=3T.** Adaptive tuning only on evidence.
-- Multi-operator orgs: keyset format in adapter config (list of pubkeys + roles) — align with team-features policy hook (spec decision #8) when it lands.
+- ~~Multi-operator orgs: keyset format in adapter config~~ **specified in spec v2 Ch.7**: one pinned org-root fingerprint replaces per-operator pubkeys in adapter config; authority is a certificate chain to it, with revocation that fails closed for widening. §6's "keys only from local config" becomes "the root only from local config".

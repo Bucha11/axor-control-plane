@@ -371,7 +371,7 @@ Consequences, non-negotiable:
 
 Mechanics carried over from v0.2 unchanged: pause takes effect at the IntentLoop boundary only — never mid-effect — the flag now simply arrives over the channel instead of from a local UI.
 
-**Protocol (fixed in v0.7, decision #7):** telemetry over SSE, commands over POST. Commands are **declarative** — each command sets the desired state of a node (`{paused: true}`, `{budget_cap: N}`, `{stopped: true}`), versioned, last-write-wins. There is no imperative command sequence to order, so pause-arriving-after-stop is not a race: `stopped` is absorbing in the state lattice and later `paused` writes are no-ops against it. Idempotency is free (setting a state twice is the same state); retries are safe by construction.
+**Protocol (fixed in v0.7, decision #7):** telemetry over SSE, commands over POST. Commands are **declarative** — each command sets the desired state of a node (`{paused: true}`, `{budget_cap_calls: N}`, `{stopped: true}`), versioned, last-write-wins. There is no imperative command sequence to order, so pause-arriving-after-stop is not a race: `stopped` is absorbing in the state lattice and later `paused` writes are no-ops against it. Idempotency is free (setting a state twice is the same state); retries are safe by construction.
 
 ### 12.1 Topology view (read)
 
