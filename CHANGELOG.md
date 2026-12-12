@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Recipes on the free plan: one agent family, said where it matters.** The free plan runs one family per tree: in New session a two-family recipe is listed locked, with why and "See plans"; a recipe's steps share one agent, picked once (models per step stay). Recipes marks the paid plan's recipes and says so in the editor when a recipe's steps mix families.
+
 ## 0.7.68 — 2026-12-12
 
 ### Fixed
