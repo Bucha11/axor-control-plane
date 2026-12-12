@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **An opened session scrolls at once.** While its history came in (10–30 s), every part set the chat back to its bottom, under the finger: it would not scroll until all was in. A finger on the chat, or its flick still gliding, is now left alone.
+
 ## 0.7.65 — 2026-12-12
 
 ### Changed

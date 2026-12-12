@@ -159,6 +159,8 @@ function scrolledOrTyped(el: Element | null, root: Element): boolean {
   return false;
 }
 const SWIPE_PX = 80;
+/** after the finger leaves, how long a flick may still glide */
+const HELD_MS = 1200;
 const SLOP_PX = 10;
 
 
@@ -1572,10 +1574,23 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     const el = scroller.current;
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
   };
+  // A finger on the chat, or its flick still gliding, is the reader's: the
+  // history coming in (10–30 s on opening) set the bottom under it on every
+  // part and the chat would not scroll until it was all in.
+  const held = useRef({ down: false, at: 0 });
+  const toBottom = useCallback((el: HTMLDivElement | null) => {
+    const h = held.current;
+    if (el && stick.current && !h.down && Date.now() - h.at > HELD_MS) el.scrollTop = el.scrollHeight;
+  }, []);
+  const hold = {
+    onTouchStart: () => { held.current = { down: true, at: Date.now() }; },
+    onTouchEnd: () => { held.current = { down: false, at: Date.now() }; },
+    onTouchCancel: () => { held.current = { down: false, at: Date.now() }; },
+    onWheel: () => { held.current = { ...held.current, at: Date.now() }; },
+  };
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events, screen, mode, shown.length]);
+    toBottom(scroller.current);
+  }, [events, screen, mode, shown.length, toBottom]);
 
   // ── the chat's newest items only; "Show earlier" adds more ───────────────
   const items = useMemo(() => chatItems(events), [events]);
@@ -1608,13 +1623,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     follow.current?.disconnect();
     follow.current = null;
     if (!el) return;
-    follow.current = new ResizeObserver(() => {
-      const box = scroller.current;
-      if (box && stick.current) box.scrollTop = box.scrollHeight;
-    });
+    follow.current = new ResizeObserver(() => toBottom(scroller.current));
     follow.current.observe(el);
     if (el.parentElement) follow.current.observe(el.parentElement);
-  }, []);
+  }, [toBottom]);
 
   // shown at once as the person's bubble; the laptop's result is said on it
   const submit = () => {
@@ -1768,7 +1780,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           canCommit={access.kind === "paired" && access.rights === "control"} />
       ) : (<>
       {/* body */}
-      <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
+      <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
         // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
         style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",

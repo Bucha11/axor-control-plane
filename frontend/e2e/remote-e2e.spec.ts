@@ -1521,6 +1521,41 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
   });
 
+  test("history coming in does not take the chat from under the finger", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const long = (i: number) => said(`a${i}`, `step ${i}\n${"a long line of the agent's answer ".repeat(12)}`);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: Array.from({ length: 10 }, (_, i) => long(i)),
+                                   reset: true, cursor: "10:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant").last()).toContainText("step 9");
+    const chat = page.getByTestId("session-chat");
+    const atBottom = () => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight < 4);
+    await expect.poll(atBottom).toBe(true);
+    const touch = (type: string) => chat.evaluate((el, type) => {
+      const t = new Touch({ identifier: 1, target: el, clientX: 200, clientY: 400 });
+      el.dispatchEvent(new TouchEvent(type, { touches: type === "touchend" ? [] : [t], changedTouches: [t], bubbles: true }));
+    }, type);
+    // a finger on the chat: the part that comes in now stays below it
+    await touch("touchstart");
+    const before = await chat.evaluate((el) => el.scrollTop);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [long(10), long(11)], cursor: "12:bbbb" }));
+    await expect(page.getByTestId("event-assistant").last()).toContainText("step 11");
+    await page.waitForTimeout(300);
+    expect(await chat.evaluate((el) => el.scrollTop)).toBe(before);
+    // the finger gone and its glide over, the chat follows again
+    await touch("touchend");
+    await page.waitForTimeout(1400);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [long(12)], cursor: "13:cccc" }));
+    await expect(page.getByTestId("event-assistant").last()).toContainText("step 12");
+    await expect.poll(atBottom).toBe(true);
+  });
+
   test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {
     // 1000 events, as many as the phone keeps: messages and runs of tool calls
     const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Bash", is_error: false, ts: "" });
