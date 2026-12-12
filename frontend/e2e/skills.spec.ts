@@ -34,7 +34,7 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: replay, skills, its own policy, no Agents — everything else one click away", async ({ page }) => {
+  test("the coding menu: skills, its own policy, no Agents, no Replay — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
@@ -43,10 +43,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Skill evals", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Incidents", exact: true })).toBeVisible();
-    for (const hidden of ["Chaos tests", "Safe to ship?"]) {
+    // Replay is opened from what it explains (an incident, a session's activity), not the menu
+    for (const hidden of ["Chaos tests", "Safe to ship?", "Replay"]) {
       await expect(side.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
     }
     await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();

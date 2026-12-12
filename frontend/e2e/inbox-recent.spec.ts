@@ -61,6 +61,21 @@ test("one list to look at: the call, why, and a tap opens that call — no Recen
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await c.click();
   await expect(page).toHaveURL(/#\/explain\/r-9\?.*seq=4/);
+  // and back where it was opened from: the Inbox, not Replay's search
+  await expect(page.getByTestId("replay-back")).toHaveText("← Inbox");
+  await page.getByTestId("replay-back").click();
+  await expect(page).toHaveURL(/#\/inbox$/);
+});
+
+test("a coding menu has no Replay; one opened from outside leads back to the Inbox", async ({ page }) => {
+  await plane(page);
+  await goHash(page, "inbox");
+  await page.getByTestId("bar-more").click();
+  await expect(page.getByTestId("more-sheet")).toBeVisible();
+  await expect(page.getByTestId("more-sheet").getByText("Replay", { exact: true })).toHaveCount(0);
+  await goHash(page, "explain/r-9?seq=4");
+  await page.reload();
+  await expect(page.getByTestId("replay-back")).toHaveText("← Inbox");
 });
 
 test("Mark as handled spins until the card is gone, not a second before", async ({ page }) => {
