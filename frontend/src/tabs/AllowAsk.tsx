@@ -25,6 +25,7 @@ import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
 import { PAIR_HINT, sendToLaptop, usePairedSession } from "../pairedControl";
+import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
@@ -167,7 +168,7 @@ export default function AllowAsk({ id }: { id: number }) {
     fontFamily: SANS, fontSize: 14, padding: "5px 0" };
   const key: React.CSSProperties = { color: C.dim, width: 84, flex: "none" };
   return (
-    <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }}>
+    <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }} {...swipeBack(() => navigate("inbox"))}>
       <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
         <button onClick={() => navigate("inbox")} style={{ display: "flex", alignItems: "center", gap: 4,
           background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS, fontSize: 15,

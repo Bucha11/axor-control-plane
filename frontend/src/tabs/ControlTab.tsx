@@ -41,6 +41,7 @@ import {
   stopState,
 } from "@axor/client";
 import { commandViaPairing } from "../pairedControl";
+import { swipeBack } from "../swipeBack";
 
 const REFETCH_MS = 5000;
 
@@ -1238,7 +1239,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       {!examplesOffered && <MoreExamples nodes={nodes.data ?? []} />}
 
     </div>
-    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}>
+    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}
+      {...(node && oneColumn ? swipeBack(() => pick(node.node_id)) : {})}>
       {node ? (
         <>
           <div className="flex items-center" style={{ marginBottom: 8 }}>
