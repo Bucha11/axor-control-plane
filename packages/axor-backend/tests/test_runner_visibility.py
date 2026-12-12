@@ -137,7 +137,7 @@ async def test_a_runners_refusals_reach_only_its_on_call(c: httpx.AsyncClient, w
     # bob queued it, mia shares its developer id, vic only reads: none on call
     for h in (bob, vic, mia):
         box = (await c.get("/v1/inbox", headers=h)).json()
-        assert box["asks"] == [] and box["incidents"] == {"new": 0, "items": []}
+        assert box["asks"] == [] and box["incidents"] == {"new": 0, "items": [], "caught": {"new": 0, "items": []}}
         assert box["total"] == 0 and box["nodes"] == {}
         listed = (await c.get("/v1/incidents", headers=h)).json()
         assert listed["items"] == [] and listed["needs_a_look"] == 0
