@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **New session: the account stays, and each recipe step is picked.** An account picked before the folder stays picked (only another machine or agent resets it). A picked recipe lists its steps, each with its agent, model and — on a laptop that can run a step on its own account — account: Fable plans, Opus builds, Sonnet reviews; or Codex reviews Claude Code's work. The plane checks a step's account is one of that machine's, of that agent, not turned off by policy, and says so in words when the laptop cannot do it yet. "Claude builds, Codex reviews" reads "one family builds, another reviews".
+
 ## 0.7.66 — 2026-12-12
 
 ### Fixed
