@@ -11,6 +11,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Settings → MCP tools.** What happens when an MCP server changes a tool after you started using it: lock it until you approve the change (the default) or only tell you. The page lists the servers your agents and laptops use, with the changes waiting. A laptop's approval goes to it sealed from your paired device. `GET/PUT /v1/mcp/settings` (`changed_tools`: `lock` | `notify`; a laptop's key reads it, an owner or admin sets it).
 
+## 0.7.63 — 2026-12-12
+
+### Fixed
+
+- **A session's header on a phone: where it runs no longer runs under its state and Pause.** A long machine name is cut with "…".
+
 ## 0.7.62 — 2026-12-12
 
 ### Changed
