@@ -57,7 +57,7 @@ test("one list to look at: the call, why, and a tap opens that call — no Recen
   await expect(page.getByTestId("inbox-recently")).toHaveCount(0);
   // what observe mode recorded, of every session: one line, not one each
   await expect(page.getByTestId("inbox-observed-line")).toHaveCount(1);
-  await expect(page.getByTestId("inbox-observed-line")).toContainText("observe mode: 38 calls would have been refused in acme/shop");
+  await expect(page.getByTestId("inbox-observed-line")).toContainText("38 calls ran that your rules would have stopped in acme/shop");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await c.click();
   await expect(page).toHaveURL(/#\/explain\/r-9\?.*seq=4/);
