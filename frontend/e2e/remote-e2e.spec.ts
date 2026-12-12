@@ -1586,7 +1586,7 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(run.getByTestId("tool-step-running")).toHaveCount(0);
   });
 
-  test("history coming in does not take the chat from under the finger", async ({ page }) => {
+  test("history coming in does not take the chat from under the finger, and the chat follows again after", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
     await storeKeys(page);
@@ -1613,12 +1613,22 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-assistant").last()).toContainText("step 11");
     await page.waitForTimeout(300);
     expect(await chat.evaluate((el) => el.scrollTop)).toBe(before);
-    // the finger gone and its glide over, the chat follows again
+    // the finger moves a little, not up: the chat still follows once it is let go
+    await chat.evaluate((el) => { el.scrollTop += 3; });
+    await page.waitForTimeout(100);
     await touch("touchend");
-    await page.waitForTimeout(1400);
+    // the glide over, it catches up with what came in meanwhile, by itself
+    await expect.poll(atBottom, { timeout: 3000 }).toBe(true);
     plane.feed.push(await sealed({ type: "chat", session: "s1", events: [long(12)], cursor: "13:cccc" }));
     await expect(page.getByTestId("event-assistant").last()).toContainText("step 12");
     await expect.poll(atBottom).toBe(true);
+    // scrolled up by the reader, it stays where it was read
+    await chat.evaluate((el) => { el.scrollTop = 0; });
+    await page.waitForTimeout(1400);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [long(13)], cursor: "14:dddd" }));
+    await expect(page.getByTestId("event-assistant").last()).toContainText("step 13");
+    await page.waitForTimeout(300);
+    expect(await chat.evaluate((el) => el.scrollTop)).toBe(0);
   });
 
   test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {

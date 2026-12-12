@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **The chat follows new messages again after it was touched.** Grown under a held finger, the chat read as scrolled up and stopped following for good. Now only scrolling up lets go of the bottom, reaching it takes it again, and once the finger is off and the glide over, the chat catches up by itself.
+
 ## 0.7.67 — 2026-12-12
 
 ### Changed
