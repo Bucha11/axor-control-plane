@@ -228,3 +228,38 @@ async def test_a_skill_eval_on_another_provider_says_its_price_is_unknown(
     got = (await client.get(f"/v1/skill-evals/{r.json()['eval_id']}",
                             headers={"Authorization": f"Bearer {TOKEN}"})).json()
     assert "price" not in got
+
+
+async def test_a_tree_step_runs_on_an_account_of_its_machine_that_can(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    host = ec.generate_private_key(ec.SECP256R1())
+    await _beat(client, key, host)
+    accounts = [{"id": "claude-code:.claude", "agent": "claude-code", "name": "personal",
+                 "standard": True},
+                {"id": "claude-code:.claude-work", "agent": "claude-code", "name": "work"}]
+
+    async def beat(caps: list[str]) -> None:
+        r = await client.post("/v1/machines/heartbeat", headers=key, json={
+            "machine_id": "m-laptop", "host": "KOMPUTER", "repo": "acme/api",
+            "agents": ["claude-code", "codex"], "jobs": ["tree_run"], "accounts": accounts,
+            "capabilities": caps, "seal_key": _pub(host), "providers": TABLE})
+        assert r.status_code == 200, r.text
+
+    async def queue(node: dict) -> httpx.Response:
+        return await client.post("/v1/machine-jobs", headers=me, json={
+            "machine_id": "m-laptop", "kind": "tree_run",
+            "spec": {"task": "fix it", "nodes": {"fix": {"agent": "claude-code", **node}}}})
+
+    # an older laptop runs every step on its default account: said, not queued
+    await beat([])
+    r = await queue({"account": "claude-code:.claude-work"})
+    assert r.status_code == 409 and "update axor-wrap" in r.json()["detail"]
+    await beat(["step_accounts"])
+    r = await queue({"account": "claude-code:.claude-work", "model": "claude-sonnet-5-5"})
+    assert r.status_code == 201, r.text
+    assert r.json()["spec"]["nodes"]["fix"] == {
+        "agent": "claude-code", "model": "claude-sonnet-5-5", "account": "claude-code:.claude-work"}
+    assert (await queue({"account": "claude-code:.claude-other"})).status_code == 400
+    # an account of the other agent is no account of this step
+    assert (await queue({"account": "codex:.codex"})).status_code == 400

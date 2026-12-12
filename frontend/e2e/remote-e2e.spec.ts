@@ -652,6 +652,71 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     await expect(chips).toHaveCount(0);
   });
 
+  test("an account picked before the folder stays picked once the folder is", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...machines([])["machines"][0],
+      accounts: ACCOUNTS, account_settings: {} }] } }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"], sessions: [at("C:\\a", 2000)] }));
+    const chips = page.getByTestId("new-session-account");
+    await chips.filter({ hasText: "work" }).click();
+    await page.getByTestId("new-session-folder").filter({ hasText: "C:\\a" }).click();
+    await expect(chips.filter({ hasText: "work" })).toHaveAttribute("aria-checked", "true");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(async () => (await spawns(plane)).length).toBe(1);
+    expect((await spawns(plane))[0]).toMatchObject({ cwd: "C:\\a", account: "claude-code:.claude-work" });
+  });
+
+  test("a recipe's steps each pick their agent, model and account: one family plans, builds and reviews", async ({ page }) => {
+    await mockPlane(page, host);
+    const repo = "C:\\Users\\me\\projects\\axor-api";
+    const laptop = (caps: string[]) => ({ machines: [{ ...machines([{ path: repo, label: "axor-api", skills: [] }])["machines"][0],
+      agents: ["claude-code", "codex"], accounts: ACCOUNTS, account_settings: {}, capabilities: caps }] });
+    let caps = ["remote_sessions"];
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: laptop(caps) }));
+    const nodes = { plan: { agent: "claude-code", access: "read", out: "plan", fallback: "codex" },
+                    build: { agent: "claude-code", fallback: "codex" },
+                    review: { agent: "codex", access: "read", fallback: "claude-code" } };
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "x", mixed_ok: true, recipes: [
+      { id: "claude-builds-codex-reviews", name: "one family builds, another reviews", about: "", nodes,
+        builtin: true, mixed: true }] } }));
+    const queued: { spec: { nodes: Record<string, Record<string, unknown>> } }[] = [];
+    await page.route("**/v1/machine-jobs", (r) => {
+      queued.push(JSON.parse(r.request().postData()!));
+      return r.fulfill({ json: { job_id: "j1", machine_id: M, kind: "tree_run", state: "queued", spec: {} } });
+    });
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    await page.getByTestId("new-session-recipe").filter({ hasText: "one family builds" }).click();
+    // a laptop whose axor-wrap runs every step on its default account says so: no account to pick
+    await expect(page.getByTestId("new-session-steps-no-accounts")).toContainText("update axor-wrap");
+    await expect(page.getByTestId("new-session-step-account-build")).toHaveCount(0);
+    caps = ["remote_sessions", "step_accounts"];
+    await page.reload();
+    await page.getByTestId("new-session-recipe").filter({ hasText: "one family builds" }).click();
+    await expect(page.getByTestId("new-session-step-agent-review")).toHaveValue("codex");
+    await page.getByTestId("new-session-step-model-plan").selectOption("claude-fable-5-2");
+    await page.getByTestId("new-session-step-model-build").selectOption("claude-opus-5-5");
+    await page.getByTestId("new-session-step-account-build").selectOption({ label: "work" });
+    await page.getByTestId("new-session-step-agent-review").selectOption("claude-code");
+    await page.getByTestId("new-session-step-model-review").selectOption("claude-sonnet-5-5");
+    // the account picked holds when the folder is picked after it
+    await page.getByTestId("new-session-folder").click();
+    await expect(page.getByTestId("new-session-step-account-build")).toHaveValue("claude-code:.claude-work");
+    await page.getByTestId("new-session-prompt").fill("add rate limiting");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(() => queued.length).toBe(1);
+    expect(queued[0].spec.nodes).toEqual({
+      plan: { agent: "claude-code", model: "claude-fable-5-2", access: "read", out: "plan", fallback: "codex",
+              account: "claude-code:.claude" },
+      build: { agent: "claude-code", model: "claude-opus-5-5", fallback: "codex", account: "claude-code:.claude-work" },
+      // Claude Code reviews now: its fallback, once Claude Code, is the recipe's Codex
+      review: { agent: "claude-code", model: "claude-sonnet-5-5", access: "read", fallback: "codex",
+                account: "claude-code:.claude" } });
+  });
+
   test("a provider account is a chip by provider and model; its session says what it really talks to", async ({ page }) => {
     const deepseek = { id: "claude-code:provider-deepseek-a1b2c3", agent: "claude-code", name: "DeepSeek · deepseek-pro",
       standard: false, provider: { id: "deepseek", name: "DeepSeek", region: "global", endpoint: "", base_url: "" },
