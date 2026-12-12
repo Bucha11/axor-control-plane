@@ -7,6 +7,7 @@ import RoleNote from "../components/RoleNote";
 import { isValidElement, useEffect, useRef, useState } from "react";
 import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
+import Busy from "../components/Busy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
 import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun, type LockReason, type TreeSummary } from "../api";
@@ -1860,6 +1861,16 @@ function NotYours({ developer, nodeId, hasTeam }: { developer: string; nodeId: s
   );
 }
 
+/** A spinner and a word, while a list is on its way. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <div data-testid="loading" style={{ display: "flex", alignItems: "center", gap: 8,
+                                         fontFamily: SANS, fontSize: 12.5, color: C.dim, padding: "6px 0" }}>
+      <Busy on size={14} /> Loading {what}…
+    </div>
+  );
+}
+
 export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
   nodeId: string; paused: boolean; stopped: boolean; disabled: boolean; hideControls: boolean;
   send: (state: Record<string, unknown>) => void;
@@ -1873,11 +1884,17 @@ export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, sen
   return (
     <div className="mb-4" data-testid="node-runs">
       <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
-        runs {rows.length ? `· ${rows.length} recent` : ""}
+        Runs{rows.length ? ` · ${rows.length} recent` : ""}
       </div>
+      {runs.isPending && <Loading what="runs" />}
+      {runs.isError && (
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          Couldn't load runs. Retrying…
+        </div>
+      )}
       {runs.isSuccess && rows.length === 0 && (
         <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
-          no runs yet — connected, no work since
+          No runs yet: connected, no work since.
         </div>
       )}
       {rows.length > 0 && (
