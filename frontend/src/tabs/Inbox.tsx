@@ -10,6 +10,7 @@
 // without the route (404) still shows the laptop sessions.
 //
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
+import { useApp } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, Loader2, X } from "lucide-react";
@@ -95,7 +96,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const asks = d?.asks ?? [];
   const held = d?.held_messages ?? [];
   const pairs = d?.pair_requests ?? [];
-  const incidents = d?.incidents ?? { new: 0, items: [] };
+  // a coding menu: only what puts the work in doubt — a plain refusal held,
+  // and the agent stopped on one asks above; the rest is on Incidents (More)
+  const coding = useApp((st) => st.journey) === "coding";
+  const all = d?.incidents ?? { new: 0, items: [] };
+  const incidents = coding && all.caught ? all.caught : all;
   const keys = d?.operator_keys ?? [];
   const observed = d?.observed ?? [];
   const suggested = d?.suggestions ?? [];
@@ -254,7 +259,8 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={group} data-testid="inbox-incidents">
             {incidents.items.slice(0, 5).map((i) => <IncidentRow key={i.id} i={i} />)}
             {incidents.new > incidents.items.length && (
-              <button onClick={() => navigate("evidence")} style={{ ...btn(), alignSelf: "flex-start" }}>
+              <button onClick={() => navigate("evidence")}
+                style={{ ...btn(), alignSelf: "flex-start" }}>
                 all {incidents.new} in Incidents →
               </button>
             )}

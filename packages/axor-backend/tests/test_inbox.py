@@ -105,6 +105,8 @@ async def test_observe_mode_is_one_quiet_line_and_a_dangerous_call_one_card(clie
     assert box["incidents"]["new"] == 1 and box["total"] == 1
     # an incident is to look at: the work went on, nobody waits on it
     assert (box["waiting"], box["to_look"]) == (0, 1)
+    # a coding menu's Inbox: a send held by the rule puts no work in doubt
+    assert box["incidents"]["caught"] == {"new": 0, "items": []}
     # two rules' would-refuse groups of one session and day: one line
     [line] = box["observed"]
     assert (line["count"], line["where"], line["day"]) == (130, "unity-flow-app", "2026-11-16")
@@ -115,3 +117,28 @@ async def test_observe_mode_is_one_quiet_line_and_a_dangerous_call_one_card(clie
                                  json={"id": i, "status": "looked_at"})).status_code == 200
     box = (await client.get("/v1/inbox")).json()
     assert box["observed"] == [] and box["incidents"]["items"] == [] and box["total"] == 0
+
+
+async def test_a_coding_inbox_lists_what_puts_the_work_in_doubt(client) -> None:  # noqa: ANN001
+    """A coding developer's Inbox read "INCIDENTS 99+": every refusal the rules
+    held. A refusal held is no news — an agent stopped on one asks ("allow
+    once"). What puts the work in doubt is: here, the agent telling its person
+    to run the refused call themselves."""
+    node = "claude-code-KOMPUTER-c0ffee12"
+    r = await client.post(f"/v1/plane/{node}/profile", json={
+        "kind": "coding", "agent": "claude-code", "developer": "dev-1",
+        "repo": "p-0123456789abcdef", "repo_label": "shop-api"})
+    assert r.status_code < 300, r.text
+    refused = {**_call(node, 1, 1, "Bash", args={"command": "cat .env"}), "verdict": "deny",
+               "payload": {"tool": "Bash", "args": {"command": "cat .env"},
+                           "reason": "axor: rule 'secrets' refuses it"}}
+    workaround = {**_call(node, 2, 2, "Bash"), "kind": "intent",
+                  "payload": {"role": "workaround", "refused": "cat .env",
+                              "reason": "reads secrets", "text": "run `! cat .env`"}}
+    r = await client.post(f"/v1/plane/{node}/telemetry",
+                          json={"run_id": f"{node}-r", "events": [refused, workaround]})
+    assert r.status_code == 202, r.text
+    box = (await client.get("/v1/inbox")).json()
+    assert sorted(i["kind"] for i in box["incidents"]["items"]) == ["refused", "workaround"]
+    caught = box["incidents"]["caught"]
+    assert caught["new"] == 1 and [i["kind"] for i in caught["items"]] == ["workaround"]

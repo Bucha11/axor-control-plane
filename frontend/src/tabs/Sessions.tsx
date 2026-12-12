@@ -21,6 +21,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import {
   ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
+  ShieldX,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -2079,14 +2080,18 @@ const ToolRun = memo(function ToolRun({ events, running = false }: {
 }) {
   const [open, setOpen] = useState(false);
   const calls = events.filter((e) => e.role === "tool");
-  const failed = events.filter((e) => e.is_error).length;
+  // a call a rule refused is not one that failed: the rule held, amber
+  const ruled = (e: RemoteEvent) => e.role === "tool_result" && e.is_error && axorRefusal(e.text) !== null;
+  const refused = events.filter(ruled).length;
+  const failed = events.filter((e) => e.is_error).length - refused;
   const n = calls.length || events.length;
   // each call and whether its result came back as an error
   const steps = (calls.length ? calls : events).map((c) => {
     const at = events.indexOf(c);
     const result = events.slice(at + 1).find((e) => e.role === "tool_result" || e.role === "tool");
     return { id: c.id, line: c.text.split("\n", 1)[0] || (c.is_error ? "error" : "result"),
-      bad: c.is_error || (result?.role === "tool_result" && result.is_error) };
+      bad: c.is_error || (result?.role === "tool_result" && result.is_error),
+      ruled: !!result && ruled(result) };
   });
   // calls with no result yet are the last ones (results follow their calls in order)
   const results = events.filter((e) => e.role === "tool_result").length;
@@ -2102,10 +2107,12 @@ const ToolRun = memo(function ToolRun({ events, running = false }: {
         <span style={{ ...line, color: C.dim, fontSize: 12.5 }}>
           {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
           {n} tool call{n === 1 ? "" : "s"}{failed > 0 && <span style={{ color: C.red }}>· {failed} failed</span>}
+          {refused > 0 && <span data-testid="tools-refused" style={{ color: C.amber }}>· {refused} refused by a rule</span>}
         </span>
         {!open && shown.map((st) => (
           <span key={st.id} style={line}>
             {st.now ? <Loader2 data-testid="tool-step-running" size={13} color={C.mut} className="animate-spin" style={{ flex: "none" }} />
+              : st.ruled ? <ShieldX data-testid="tool-step-refused" size={13} color={C.amber} style={{ flex: "none" }} />
               : st.bad ? <X size={13} color={C.red} style={{ flex: "none" }} />
               : <Check data-testid="tool-step-done" size={13} color={C.green} style={{ flex: "none" }} />}
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{st.line}</span>
@@ -2226,6 +2233,21 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
       </div>
     );
   }
+  // a call Axor's rules refused: not an error of the agent's — one quiet line
+  // that says what the rule said; the agent went on (one stopped on it asks
+  // in the Inbox: "allow once")
+  const ruled = e.role === "tool_result" && e.is_error ? axorRefusal(e.text) : null;
+  if (ruled !== null) {
+    return (
+      <div data-testid="event-refused" className="flex items-start" style={{ gap: 6, fontFamily: SANS, fontSize: 13,
+        color: C.amber, padding: "2px 6px", lineHeight: 1.45 }}>
+        <ShieldX size={14} style={{ flexShrink: 0, marginTop: 2 }} />
+        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          Axor's rule refused this{ruled ? <span style={{ color: C.mut }}>: {ruled}</span> : null}
+        </span>
+      </div>
+    );
+  }
   // tool calls and their results: one collapsed line, opened on demand
   const color = e.is_error ? C.red : e.role === "tool" ? C.mut : C.dim;
   const firstLine = e.text.split("\n", 1)[0];
@@ -2250,6 +2272,14 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
     </div>
   );
 });
+
+/** What Axor's hook said when it refused a call, as the agent's transcript
+ *  carries it ("PreToolUse:Bash hook … axor: <why>"): the why; null when the
+ *  error is the tool's own. */
+export function axorRefusal(text: string): string | null {
+  const m = /(?:^|[\s:\]"'])axor: ([^\n]*)/.exec(text);
+  return m ? m[1].trim().replace(/["'\]]+$/, "") : null;
+}
 
 // ── new session ──────────────────────────────────────────────────────────────
 

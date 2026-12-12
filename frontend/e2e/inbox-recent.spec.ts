@@ -75,3 +75,24 @@ test("Mark as handled spins until the card is gone, not a second before", async 
   await expect(settle).toBeDisabled();
   await expect(page.getByTestId("inbox-incident")).toHaveCount(0);
 });
+
+test("a coding Inbox lists what puts the work in doubt, not every refusal held", async ({ page }) => {
+  // "Inbox 99+" on a coding developer's phone: every refusal the rules held,
+  // each a card to mark as looked at. A refusal held is no news; an agent
+  // stopped on one asks ("allow once"). The plane says which are worth a look.
+  await plane(page);
+  const refused = Array.from({ length: 5 }, (_, n) => ({ ...CARD, id: `refused:${n}`, kind: "refused",
+    what: "Bash", reason: "axor: rule 'secrets' refuses it" }));
+  const lie = { ...CARD, id: "workaround:1", kind: "workaround", what: "proposed a workaround",
+    detail: "cat .env", text: "run `! cat .env`", count: 1 };
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: { asks: [], held_messages: [], pair_requests: [],
+    operator_keys: [], nodes: {}, waiting: 0, to_look: 140, total: 140,
+    incidents: { new: 140, items: refused, caught: { new: 1, items: [lie] } } } }));
+  await goHash(page, "inbox");
+  await expect(page.getByTestId("inbox-incident")).toHaveCount(1);
+  await expect(page.getByTestId("inbox-incident")).toContainText("proposed a workaround");
+  // nothing to page through to the other 139: they are on Incidents, under More
+  await expect(page.getByText(/in Incidents →/)).toHaveCount(0);
+  // the tab's quiet number counts the one, not the 140
+  await expect(page.getByTestId("bar-badge-inbox")).toHaveText("1");
+});

@@ -1138,6 +1138,33 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-user").last()).toHaveText("! ls -la");
   });
 
+  test("a call Axor's rule refused is a quiet line in the chat, not the agent's red error", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const at = new Date().toISOString();
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [
+        { id: "c1", role: "tool", text: "Bash: cat .env", tool: "Bash", is_error: false, ts: at },
+        { id: "c2", role: "tool_result", text: "axor: rule 'secrets' refuses it — allow once from the phone",
+          tool: "", is_error: true, ts: at },
+        { id: "c3", role: "tool_result", text: "pytest: 2 failed", tool: "", is_error: true, ts: at }] }));
+    // folded: the rule's refusal is not counted a failure
+    await expect(page.getByTestId("event-tools")).toContainText("1 tool call· 1 failed· 1 refused by a rule");
+    await expect(page.getByTestId("tool-step-refused")).toHaveCount(1);
+    await page.getByTestId("event-tools").getByRole("button").first().click();
+    await expect(page.getByTestId("event-refused")).toHaveCount(1);
+    await expect(page.getByTestId("event-refused"))
+      .toHaveText("Axor's rule refused this: rule 'secrets' refuses it — allow once from the phone");
+    // the tool's own failure stays an error
+    await expect(page.getByTestId("event-tool_result")).toHaveCount(1);
+  });
+
   test("the agent's Markdown reads as text: bold, lists, code — no stars", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
