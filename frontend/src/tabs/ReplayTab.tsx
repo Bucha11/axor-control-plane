@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { refusalWords } from "../refusal";
 import { api, ApiError, ScrubberPayload, ScrubberStep } from "../api";
-import { navigate } from "../router";
+import { cameFrom, navigate, type Route } from "../router";
 import { useApp } from "../store";
 import { incidentWhat } from "./Evidence";
 import { agentLabel } from "../agentName";
@@ -185,12 +185,37 @@ function decoded(id: string | undefined): string | undefined {
   try { return decodeURIComponent(id); } catch { return id; }
 }
 
+/** The way back from Replay, in words: where the app was before it, `null`
+ *  when Replay was opened from outside the app. */
+const SEARCH = "find another step";
+
+export function backWords(was: Route | null, from?: string): string | null {
+  if (!was) return from === "incidents" ? "Incidents" : null;
+  const [head, second] = was.segments;
+  switch (head ?? "") {
+    case "": case "inbox": return "Inbox";
+    case "evidence": return "Incidents";
+    case "sessions": return second ? "the session" : "Sessions";
+    case "govern": case "control": return second ? "the agent" : "Agents";
+    case "explain": return second ? "the run" : SEARCH;
+    case "chaos": return "Chaos tests";
+    case "prevent": return "Safe to ship?";
+    case "catch": return "the test run";
+    default: return "back";
+  }
+}
+
 export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: seqProp, node: nodeProp, from }: {
   runId?: string; cursor?: string; seq?: string; node?: string;
   /** "incidents": opened from an incident — the way back leads there */
   from?: string;
 }) {
   const runIdProp = decoded(rawRunId);
+  // back where it was opened from: the Inbox, an incident, a session — what
+  // the app showed before; opened from a link, a coding menu (no search of
+  // its own there) goes to the Inbox, the others to the search
+  const [back] = useState(() => backWords(cameFrom(), from));
+  const coding = useApp((st) => st.journey) === "coding";
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const policy = useApp((st) => st.toolPolicy);
   // a kept test is checked on Safe to ship?, which a coding menu does not have:
@@ -445,9 +470,14 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
         changed the run: the same recorded steps are decided again — no model is called.
       </Coach>
       <div data-tour="replay-picker" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
-        {from === "incidents"
-          ? <button onClick={() => window.history.back()} data-testid="replay-back" style={link}>← Incidents</button>
-          : <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>}
+        {back
+          // the search keeps what was typed in it, not in its address: it is
+          // put back as it was
+          ? <button onClick={back === SEARCH ? backToSearch : () => window.history.back()}
+              data-testid="replay-back" style={link}>← {back}</button>
+          : coding
+            ? <button onClick={() => navigate("inbox")} data-testid="replay-back" style={link}>← Inbox</button>
+            : <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>}
       </div>
 
       <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px", overflowWrap: "anywhere" }}>
