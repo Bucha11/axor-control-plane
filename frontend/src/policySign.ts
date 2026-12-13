@@ -29,11 +29,15 @@ export async function signAfterSave(admin: boolean): Promise<boolean> {
 }
 
 /** What a save that was not signed means, and how to sign the next one. */
-export function unsignedWords(admin: boolean): string {
+export function unsignedWords(admin: boolean, phone = false): string {
   return "saved, not signed — sidecars without operator keys pick it up within a minute, but laptops "
     + "connected with operator keys keep refusing it until it is signed"
-    + (admin ? "; make an operator key in this browser (Settings → workspace → operator keys) and every save signs it"
-             : "; an owner or admin with an operator key signs it on Policy");
+    + (!admin ? "; an owner or admin with an operator key signs it on Policy"
+       : phone ? `; ${SIGN_ON_COMPUTER}`
+       : "; make an operator key in this browser (Settings → workspace → operator keys) and every save signs it");
 }
+
+/** A phone makes no operator key (Settings says so): it is signed where one is. */
+export const SIGN_ON_COMPUTER = "sign it on your computer: open Policy in the browser that holds your operator key";
 
 export const SIGNED_WORDS = "saved and signed — every laptop applies it within a minute";

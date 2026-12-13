@@ -76,6 +76,20 @@ test.describe("saving the team's policy signs it (one press)", () => {
     expect((await signed(request)).current).toBe(false);
   });
 
+  test("on a phone, which makes no operator key, it says to sign on the computer", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await policyPage(page, false);
+    const view = page.getByTestId("coding-policy");
+    await view.getByTestId("policy-mode-observe").check();
+    await view.getByTestId("policy-save").click();
+    const said = view.getByTestId("policy-saved");
+    await expect(said).toContainText("sign it on your computer: open Policy in the browser that holds your operator key");
+    await expect(said).not.toContainText("make an operator key in this browser");
+    await expect(page.getByTestId("policy-sign-where")).toHaveText(
+      "sign it on your computer: open Policy in the browser that holds your operator key");
+    expect((await signed(request)).current).toBe(false);
+  });
+
   test("saved but the signature refused: the error, not saved", async ({ page }) => {
     await policyPage(page, true);
     await page.route("**/v1/coding/policy/signature", (r) => r.fulfill({ status: 409, contentType: "application/json",
