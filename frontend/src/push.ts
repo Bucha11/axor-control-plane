@@ -16,7 +16,7 @@ import { defaultDeviceLabel, isIOS } from "./deviceLabel";
 export const PUSH_TOPICS: { id: PushTopic; label: string; hint: string }[] = [
   { id: "sessions", label: "Sessions from the laptop", hint: "a session waits for you or asks for permission (encrypted by the laptop)" },
   { id: "agents", label: "Agents' messages and pair", hint: "an agent's message waits to be let through, a pair request" },
-  { id: "prod", label: "Production agents", hint: "degradation, EvidenceCase, refusals, regressions" },
+  { id: "prod", label: "What went wrong", hint: "a dangerous call let through, a workaround offered after a refusal, an MCP server that changed its tools, a production agent gone quiet — refusals stay in the Inbox" },
 ];
 export const ALL_TOPICS: PushTopic[] = PUSH_TOPICS.map((t) => t.id);
 const LABEL_MAX = 60;
