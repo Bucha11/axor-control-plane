@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## 0.7.70 — 2026-12-13
 
+### Added
+
+- **Approve the team's policy on your laptop from a paired phone.** On Policy, a change not signed yet shows "Approve on <laptop>" for the laptops this phone controls: the policy as it stands goes to each sealed, and the laptop takes it as if signed (axor-wrap 0.5.35). Laptops it does not control still wait for a signature.
+
 ### Fixed
 
 - **Policy on a phone says to sign it on the computer.** It told to make an operator key "in this browser", which a phone cannot (Settings says to make keys on your computer); now it says to open Policy in the browser that holds the key.

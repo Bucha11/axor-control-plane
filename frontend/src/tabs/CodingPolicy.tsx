@@ -14,6 +14,8 @@ import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
 import { SIGN_ON_COMPUTER, SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 import { useOnPhone } from "../components/SetupOnLaptop";
+import { controls, sendToLaptop } from "../pairedControl";
+import { useRemote } from "../remoteStore";
 
 export default function CodingPolicy() {
   const qc = useQueryClient();
@@ -471,6 +473,42 @@ function SaveError({ error, reset }: { error: unknown; reset: () => void }) {
 }
 
 
+/** The laptops this phone controls take the policy as it stands from it,
+ *  sealed: the pairing is the trust, no operator key needed. Others still
+ *  wait for a signature. */
+function ApproveOnPaired() {
+  const hosts = useRemote((s) => s.hosts);
+  const dev = useRemote((s) => s.dev);
+  const keyed = useRemote((s) => s.keyed);
+  const revoked = useRemote((s) => s.revoked);
+  const mine = (hosts ?? []).filter((h) => controls(h, dev, keyed, revoked));
+  const [said, setSaid] = useState<string | null>(null);
+  const approve = useMutation({
+    mutationFn: async () => {
+      const { payload } = await api.codingPolicyDocument();
+      const out = await Promise.allSettled(
+        mine.map((h) => sendToLaptop(h.machine_id, { type: "policy_approve", payload })));
+      const ok = mine.filter((_, i) => out[i].status === "fulfilled").map((h) => h.host);
+      const bad = out.find((o): o is PromiseRejectedResult => o.status === "rejected");
+      return { ok, bad: bad ? errorWords(String(bad.reason?.message ?? bad.reason)) : null };
+    },
+    onSuccess: ({ ok, bad }) => setSaid(
+      (ok.length ? `approved on ${ok.join(", ")} — it applies within a minute` : "approved on none")
+      + (bad ? `; ${bad}` : "")),
+    onError: (e) => setSaid(errorWords((e as Error).message)),
+  });
+  if (!mine.length) return null;
+  return (
+    <span className="flex items-center flex-wrap" style={{ gap: 8 }}>
+      <button data-testid="policy-approve-paired" onClick={() => approve.mutate()} disabled={approve.isPending}
+        style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>
+        {approve.isPending ? "approving…" : `Approve on ${mine.map((h) => h.host).join(", ")}`}
+      </button>
+      {said && <span data-testid="policy-approve-said" style={{ color: C.mut }}>{said}</span>}
+    </span>
+  );
+}
+
 /** Sidecars connected with operator keys take what widens — these rules, the
  *  exceptions and trusted sources, the skills turned on for the team — only
  *  from a policy an operator signed. Says whether what stands here is signed. */
@@ -494,6 +532,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
             ? `changed since it was signed (v${signed.seq}) — sidecars with operator keys keep the signed one until you sign this`
             : "not signed — sidecars with operator keys apply none of what this policy allows, and install no team skill"}
       </span>
+      {!current && !armed && <ApproveOnPaired />}
       {!current && (
         armed
           ? <button data-testid="policy-sign" onClick={() => sign.mutate()} disabled={sign.isPending}
