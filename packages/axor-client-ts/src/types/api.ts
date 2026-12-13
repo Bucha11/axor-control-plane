@@ -1387,6 +1387,9 @@ export type RemoteSealedOnlyCommand =
   /** control rights: approve an MCP server's tools as the laptop's gate sees
    *  them now (`hash` its server hash; a newer change is refused) */
   | { type: "mcp_approve"; server: string; hash: string }
+  /** control rights: the team's policy as it stands, taken by this laptop as
+   *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
+  | { type: "policy_approve"; payload: Record<string, unknown> }
   /** control rights: pause / resume / stop the session's agent on the laptop
    *  (`ask`: paused from that ask's card) */
   | { type: "hold"; session: string; state: "paused" | "running" | "stopped"; ask?: number }

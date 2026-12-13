@@ -192,6 +192,31 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(await where.evaluate((e) => getComputedStyle(e).overflow)).toBe("hidden");
   });
 
+  test("the team's policy, changed and not signed, is approved on the laptop the phone drives", async ({ page }) => {
+    const p = await plane(page);
+    await storeKeys(page);
+    const DOC = { kind: "coding_policy", org: "org_a", seq: 2, rules: { allow: ["secrets"] }, skills_team: [] };
+    await page.route("**/v1/coding/policy/document", (r) => r.fulfill({ json: { payload: DOC, signed: { seq: 1 } } }));
+    let approved: Record<string, unknown> | null = null;
+    const answer = await laptopAnswers(p, (cmd) => { if (cmd.type === "policy_approve") approved = cmd; });
+    await page.addInitScript(() => {
+      const raw = localStorage.getItem("axor-app");
+      const data = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      data.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.goto("/#/policy");
+    const button = page.getByTestId("policy-approve-paired");
+    await expect(button).toHaveText("Approve on KOMPUTER (WSL) on the desk");
+    await button.click();
+    let cmd = await answer();
+    while (cmd === null) cmd = await answer();
+    expect(approved).toMatchObject({ type: "policy_approve", payload: DOC });
+    await expect(page.getByTestId("policy-approve-said")).toHaveText(
+      "approved on KOMPUTER (WSL) on the desk — it applies within a minute");
+    expect(p.signedDoors).toEqual([]);
+  });
+
   test("a phone that only watches the laptop is told, in one line, to pair it", async ({ page }) => {
     await plane(page, "view");
     await storeKeys(page);

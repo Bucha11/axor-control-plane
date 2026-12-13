@@ -838,6 +838,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       return j<{ seq: number; current: boolean }>(r);
     },
     canSign: () => signer.ownReady(),
+    // the document a signature would cover: a paired laptop takes it as signed
+    codingPolicyDocument: () =>
+      af("/v1/coding/policy/document").then((r) => j<{ payload: Record<string, unknown> }>(r)),
     saidToAgent: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}`).then((r) =>
         j<{ notes: (PairNote & { pair: boolean })[] }>(r)),
