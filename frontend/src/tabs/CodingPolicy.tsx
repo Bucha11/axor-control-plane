@@ -12,7 +12,8 @@ import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
-import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
+import { SIGN_ON_COMPUTER, SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
+import { useOnPhone } from "../components/SetupOnLaptop";
 
 export default function CodingPolicy() {
   const qc = useQueryClient();
@@ -158,9 +159,10 @@ function useSaveMore() {
 /** A save's outcome for the laptops: signed (applied), or not (refused on
  *  every laptop connected with operator keys until it is). */
 function Saved({ signed, admin }: { signed: boolean; admin: boolean }) {
+  const phone = useOnPhone();
   return (
     <span data-testid="policy-saved" style={{ color: signed ? C.green : C.amber }}>
-      {signed ? SIGNED_WORDS : unsignedWords(admin)}
+      {signed ? SIGNED_WORDS : unsignedWords(admin, phone)}
     </span>
   );
 }
@@ -479,6 +481,7 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
   const armed = api.canSign();
+  const phone = useOnPhone();
   const current = !!signed?.current;
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
@@ -495,7 +498,9 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
         armed
           ? <button data-testid="policy-sign" onClick={() => sign.mutate()} disabled={sign.isPending}
               style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>sign the team's policy</button>
-          : <span style={{ color: C.dim }}>make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
+          : <span data-testid="policy-sign-where" style={{ color: C.dim }}>
+              {phone ? SIGN_ON_COMPUTER
+                : "make an operator key in this browser (Settings → workspace → operator keys) to sign it"}</span>
       )}
       {sign.error && <span style={{ color: C.red }}>{(sign.error as Error).message}</span>}
     </div>

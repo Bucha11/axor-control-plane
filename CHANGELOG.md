@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Policy on a phone says to sign it on the computer.** It told to make an operator key "in this browser", which a phone cannot (Settings says to make keys on your computer); now it says to open Policy in the browser that holds the key.
+
 ## 0.7.69 — 2026-12-13
 
 ### Changed
