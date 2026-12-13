@@ -19,7 +19,7 @@ import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
 import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnSecondary, SANS } from "../theme";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
@@ -2023,7 +2023,8 @@ export function BrakeOn() {
 }
 
 /** Pulling the brake: a small button in the page's header, asked first. */
-export function HoldButton() {
+/** ``big``: beside New in Sessions' header, as tall as it. */
+export function HoldButton({ big = false }: { big?: boolean }) {
   const { canAdmin, brake, solo, set } = useBrake();
   if (!canAdmin || !brake || brake.on) return null;
   // it holds coding agents only: said so, on the "both" journey too (QA-361)
@@ -2036,8 +2037,10 @@ export function HoldButton() {
           : "Hold every coding agent of the team? Their calls wait until you let them go. Why (they see it)?");
         if (reason != null) set.mutate({ on: true, reason });
       }}
-      style={btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
-      <Pause size={10} /> hold…
+      style={big
+        ? btnSecondary({ minHeight: 36, padding: "6px 12px", fontSize: 14.5, borderRadius: 12, gap: 6, whiteSpace: "nowrap" })
+        : btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
+      <Pause size={big ? 14 : 10} /> {big ? "Hold all" : "hold…"}
     </button>
   );
 }

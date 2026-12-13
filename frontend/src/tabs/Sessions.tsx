@@ -928,6 +928,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
 }) {
   // the Team switch only once the members say there is a team: not flashed in
   const hasTeam = useHasTeam(false);
+  // a coding menu's hold sits beside New (CodingActions says it while it is on)
+  const coding = useApp((s) => s.journey) === "coding";
   const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
@@ -970,6 +972,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               <Smartphone size={13} /> Pair a phone
             </button>
           )}
+          {coding && <HoldButton big />}
           <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
             style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
             <Plus size={15} /> New
@@ -1142,10 +1145,6 @@ function CodingActions() {
   if (journey !== "coding") return null;
   return (
     <>
-      <div data-testid="sessions-coding-actions" className="flex items-center justify-end gap-2"
-        style={{ margin: "-4px 0 10px" }}>
-        <HoldButton />
-      </div>
       <BrakeOn />
     </>
   );
