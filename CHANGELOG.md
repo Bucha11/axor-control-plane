@@ -5,11 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.70 — 2026-12-13
+## Unreleased
 
 ### Added
 
 - **Approve the team's policy on your laptop from a paired phone.** On Policy, a change not signed yet shows "Approve on <laptop>" for the laptops this phone controls: the policy as it stands goes to each sealed, and the laptop takes it as if signed (axor-wrap 0.5.35). Laptops it does not control still wait for a signature.
+
+## 0.7.70 — 2026-12-13
 
 ### Fixed
 
