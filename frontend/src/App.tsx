@@ -13,6 +13,7 @@
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
 import { useEffect, useRef, useState } from "react";
+import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
 import { api, renewSession } from "./api";
@@ -201,7 +202,22 @@ function routeKey(segments: string[]): string {
   return ALIAS[head] ?? head;
 }
 
+/** Notifications that are on stay on: checked when the app opens and each
+ *  time it comes back to the front (src/push.ts healPush). */
+function usePushHeal() {
+  // again on a sign-in; an open plane has no token and still has push. Not
+  // signed in: nothing is remembered, or the plane answers 401 — nothing done
+  const token = useApp((s) => s.apiToken);
+  useEffect(() => {
+    void healPush(true);
+    const back = () => { if (document.visibilityState === "visible") void healPush(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [token]);
+}
+
 export default function App() {
+  usePushHeal();
   const menu = useMenu();
   const hasTeam = useHasTeam();
   const route = useRoute();

@@ -178,3 +178,53 @@ export async function syncPushRemoteDevice(): Promise<void> {
     if (sub) await register(sub, local.topics, local.label);
   } catch { /* the next enable or pairing tries again */ }
 }
+
+// ── keeping it alive ─────────────────────────────────────────────────────────
+// "On" here is only what this browser remembers. The subscription under it can
+// die without a word: the browser rotates it, the push service expires it (the
+// plane then drops the device on 404/410), or the plane's VAPID key changes (a
+// fresh database, a new deploy) and every push is refused with 403. Each time
+// the app opens or comes back to the front, the subscription is checked
+// against the plane's key — made again when missing or made for another key —
+// and registered again (the same endpoint is an update on the plane).
+
+const HEAL_EVERY_MS = 10 * 60_000;
+let healing: Promise<boolean> | null = null;
+let healedAt = 0;
+
+/** True when this browser's subscription is registered with the plane now. */
+export function healPush(force = false): Promise<boolean> {
+  if (healing) return healing;
+  if (!force && Date.now() - healedAt < HEAL_EVERY_MS) return Promise.resolve(true);
+  healing = (async () => {
+    const local = read();
+    if (!local || pushSupport() !== "ok" || notificationPermission() !== "granted") return false;
+    try {
+      const reg = await serviceWorkerRegistration();
+      if (!reg) return false;
+      const appKey = unb64u((await api.pushKey()).vapid_public_key);
+      let sub = await reg.pushManager.getSubscription();
+      if (sub && !sameKey(sub.options?.applicationServerKey, appKey)) {
+        await sub.unsubscribe().catch(() => false);
+        sub = null;
+      }
+      sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: appKey });
+      await register(sub, local.topics, local.label);
+      healedAt = Date.now();
+      return true;
+    } catch (e) {
+      // the subscription is someone else's on the plane (another person signed
+      // in on this browser): it is not ours to keep
+      if (e instanceof ApiError && e.status === 409) write(null);
+      return false;
+    } finally {
+      healing = null;
+    }
+  })();
+  return healing;
+}
+
+/** For tests: the next healPush checks again. */
+export function resetPushHeal(): void {
+  healedAt = 0;
+}
