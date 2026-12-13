@@ -1505,6 +1505,27 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(mine.getByTestId("event-user-file").nth(1)).toHaveText("log.txt");
     await expect(mine).not.toContainText(".axor/uploads");
 
+    // a picture alone: Claude Code makes the typed path an image of its own and
+    // writes "[Image #2]" where it was — still this message, sent, shown once
+    const solo = plane.sent.length;
+    await page.getByTestId("session-attach-input").setInputFiles([{ name: "alone.png", mimeType: "image/png", buffer: png }]);
+    await page.getByTestId("session-send").click();
+    await expect.poll(async () => (await commands(solo, "upload")).length).toBe(1);
+    const [soloUp] = await commands(solo, "upload");
+    plane.feed.push(await sealed({ type: "result", ref: 10, ok: true, error: null, id: soloUp.id }));
+    await expect.poll(async () => (await commands(solo, "text")).length).toBe(1);
+    const [soloCmd] = await commands(solo, "text");
+    plane.feed.push(await sealed({ type: "result", ref: 11, ok: true, error: null, id: soloCmd.id,
+      typed: "Attached files:\n/home/me/.axor/uploads/claude-code_s1/alone.png" }));
+    const now = new Date().toISOString();
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "300:cccc", events: [
+      { id: "u2:0", role: "user", text: "[Image #2]Attached files:", tool: "", is_error: false, ts: now },
+      { id: "u2:1", role: "user", text: "", tool: "", is_error: false, ts: now, image: { type: "image/png", size: png.length } }] }));
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    await expect(page.getByTestId("event-user-image")).toHaveCount(1);
+    await expect(mine).toHaveCount(1);                       // no bubble of "[Image #2]Attached files:"
+    await expect(page.getByText("[Image #2]", { exact: false })).toHaveCount(0);
+
     // a screenshot pasted into the box is attached, under a name of its own
     await page.getByTestId("session-input").focus();
     await page.evaluate((bytes) => {

@@ -178,7 +178,8 @@ function matchPending(pending: PendingText[], events: RemoteEvent[], now: number
     const typed = p.files?.length ? p.typed : p.text;
     if (typed === undefined) continue;
     const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
-      && sameText(x.text, typed) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+      && (sameText(x.text, typed) || (!!p.files?.length && madeImages(x, p.text)))
+      && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
     if (e) { taken.add(e.id); out.set(p.key, e.id); }
   }
   return out;
@@ -205,6 +206,27 @@ function pastedName(f: File, i: number): string {
   const d = new Date();
   const at = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
   return `pasted-${at}${i ? `-${i + 1}` : ""}.${ext}`;
+}
+
+// Claude Code turns an image's path in a typed message into an image of its
+// own: the transcript then says "[Image #2]" where the path was (the picture
+// itself is the event after it), and no longer reads as what the laptop typed
+const IMAGE_REF = /\[Image #\d+\]/g;
+
+/** The text without Claude Code's "[Image #N]", and without the "Attached
+ *  files:" header when no path is left under it. */
+function dropImageRefs(text: string): string {
+  if (text.search(IMAGE_REF) < 0) return text;
+  const t = text.replace(IMAGE_REF, "").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return t.replace(/(?:^|\n+)Attached files:\n*$/, "").trim();
+}
+
+/** A sent message with files, as Claude Code wrote it down after making its
+ *  images: "[Image #N]" in the text, or only the picture. */
+function madeImages(e: RemoteEvent, text: string): boolean {
+  if (e.image) return !text.trim();
+  if (e.text.search(IMAGE_REF) < 0) return false;
+  return splitAttached(dropImageRefs(e.text)).text.trim() === text.trim();
 }
 
 /** A message as the person typed it and the names of the files it carried. */
@@ -2206,7 +2228,9 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   }
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
-    const said = mine ? splitAttached(e.text) : { text: e.text, files: [] };
+    const said = mine ? splitAttached(dropImageRefs(e.text)) : { text: e.text, files: [] };
+    // only "[Image #N]" and the header: the picture is the next event
+    if (mine && !said.text.trim() && !said.files.length) return null;
     return (
       // as drawn: the person's words in a bubble on the right, the agent's as plain text
       <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
@@ -2230,7 +2254,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
               <AttachmentChips files={said.files.filter((f) => sentImages.has(f.name) || !PICTURE.test(f.name))
                 .map((f) => ({ name: f.name, url: sentImages.get(f.name) }))} testId="event-user-file" big />
             </div>
-          ) : mine ? e.text : <ChatMarkdown text={e.text} />}
+          ) : mine ? said.text : <ChatMarkdown text={e.text} />}
         </div>
       </div>
     );
