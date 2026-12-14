@@ -11,6 +11,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **A notification opens the session on an app kept open since an earlier version.** A phone keeps the home-screen app in memory for hours; a notification then opened a screen of the code loaded before the last deployment (a session's push opened the laptop's list of sessions). Back on screen, the app asks for the page and loads again, at the same screen, when a deployment came since.
 
+## 0.7.84 — 2026-12-14
+
+### Fixed
+
+- **Incidents load faster.** Each load read again what each of the last ~5000 calls did (4 of its 4.5 seconds on a real workspace); a call already read is not read again — 1.7 s now, and the Inbox, which counts the same incidents, with it.
+
 ## 0.7.83 — 2026-12-14
 
 ### Fixed
