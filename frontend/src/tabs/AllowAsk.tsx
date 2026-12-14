@@ -2,7 +2,9 @@
 // push opens (#/ask/<id>). The whole call, the rule, where its values came from
 // — and the answers: Allow once (exactly this call, this session, once, for 15
 // minutes), Refuse (a note with the reason), Pause (the session), Tell the
-// agent… (a note). Allow once and Pause go sealed to the laptop when this
+// agent… (a note), and Add to rules (what it was refused for — a host, a
+// site, a path, a command — let through for the team from now on: an
+// exception on Policy, where it is changed or removed). Allow once and Pause go sealed to the laptop when this
 // browser is paired with it with control (pairedControl.ts) — no operator key;
 // otherwise they are signed with this browser's operator key, as before. The
 // hook could not wait for this: the agent was refused at once, and repeats the
@@ -25,6 +27,8 @@ import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
 import { PAIR_HINT, sendToLaptop, usePairedSession } from "../pairedControl";
+import { signAfterSave } from "../policySign";
+import { useCanAdmin } from "../team";
 import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
@@ -46,6 +50,11 @@ export function cameFrom(sources: string[]): string {
   if (!sources.length) return "the agent's own instructions — nothing from outside is in it";
   return "built from " + sources.map((s) => SOURCE_WORDS[s] ?? s).join(", ");
 }
+
+const RULES_WORDS: Record<string, string> = {
+  host: "Always allow sending to this host", source: "Always trust pages from this site",
+  path: "Always allow this path", command: "Always allow this command",
+};
 
 function shortCall(detail: string): string {
   const d = detail.split(/\s+/).join(" ");
@@ -70,6 +79,9 @@ export default function AllowAsk({ id }: { id: number }) {
   const [open, setOpen] = useState<"" | "refuse" | "tell">("");
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
+  // Add to rules: the value, as the person edits it (a * for a wildcard)
+  const [rulesValue, setRulesValue] = useState<string | null>(null);
+  const admin = useCanAdmin();
   const inbox = useInbox(false);
   const { name, describe } = useNodeNames();
   // the laptop this session runs on, when this browser drives it: answered there
@@ -128,6 +140,28 @@ export default function AllowAsk({ id }: { id: number }) {
     onSuccess: (out) => done(out.status === "refused" ? "refused — the agent is told" : "sent to the agent",
       out.status === "refused"),
   });
+  const toRules = useMutation({
+    mutationFn: async ({ a, value }: { a: Ask; value: string }) => {
+      // the call that waits now goes through too, when the laptop is paired
+      if (paired && a.status === "asked") {
+        await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
+          tool: a.tool, args_hash: a.args_hash, detail: a.detail }).catch(() => undefined);
+      }
+      await api.askToRules(a, value);
+      // the laptops take the widened policy signed, or approved by this paired device
+      const signed = await signAfterSave(admin).catch(() => false);
+      if (paired && !signed) {
+        const { payload } = await api.codingPolicyDocument();
+        await sendToLaptop(paired.machineId, { type: "policy_approve", payload });
+      }
+    },
+    onMutate: () => setSaid(""),
+    onSuccess: () => {
+      setRulesValue(null);
+      void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+      done("added to the team's rules — change or remove it on Policy → Exceptions", true);
+    },
+  });
   const pause = useMutation({
     mutationFn: async (a: Ask) => {
       if (!paired) return api.pauseForAsk(a);
@@ -136,8 +170,8 @@ export default function AllowAsk({ id }: { id: number }) {
     onMutate: () => setSaid(""),
     onSuccess: () => done("paused — the agent waits until you resume it"),
   });
-  const busy = allow.isPending || answer.isPending || pause.isPending;
-  const failed = (allow.error ?? answer.error ?? pause.error) as Error | null;
+  const busy = allow.isPending || answer.isPending || pause.isPending || toRules.isPending;
+  const failed = (allow.error ?? answer.error ?? pause.error ?? toRules.error) as Error | null;
   // someone else answered first: said as the card's state, not as an error
   const late = failed instanceof ApiError && failed.status === 409;
   useEffect(() => { if (late) void qc.invalidateQueries({ queryKey: ["ask", id] }); }, [late, qc, id]);
@@ -201,6 +235,7 @@ export default function AllowAsk({ id }: { id: number }) {
       )}
       <h1 style={{ fontSize: 26, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
         {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once"
+          : a.status === "excepted" ? "Added to the rules"
           : a.status === "gone" ? "No longer waits" : "Refused"}
       </h1>
 
@@ -251,6 +286,7 @@ export default function AllowAsk({ id }: { id: number }) {
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
+            : a.status === "excepted" ? "let through for the team from now on"
             : a.status === "gone" ? "its call no longer waited on the laptop — taken off" : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
         </div>
       )}
@@ -290,6 +326,38 @@ export default function AllowAsk({ id }: { id: number }) {
               : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
           </div>
         </>
+      )}
+
+      {a.always && (
+        <div data-testid="ask-rules" style={{ marginTop: 14, fontFamily: SANS, fontSize: 14 }}>
+          {a.always.allowed ? (
+            <div style={{ color: C.mut }}>
+              In the team's rules: <code style={{ fontFamily: MONO }}>{a.always.value}</code>{" "}
+              <button data-testid="ask-rules-open" onClick={() => navigate("policy")} style={{ ...link, color: C.steel }}>
+                change or remove on Policy →</button>
+            </div>
+          ) : rulesValue === null ? (
+            <button data-testid="ask-rules-add" disabled={busy} onClick={() => setRulesValue(a.always!.value)}
+              style={btnSecondary({ width: "100%", minHeight: 46 })}>{RULES_WORDS[a.always.kind]}…</button>
+          ) : (
+            <div className="flex flex-col" style={{ gap: 8 }}>
+              <div style={{ color: C.mut, lineHeight: 1.5 }}>
+                {RULES_WORDS[a.always.kind]} — for the team, from now on. Edit it first if you like
+                {a.always.kind === "path" || a.always.kind === "command" ? " (* matches anything)" : ""};
+                it goes on Policy → Exceptions, where you change or remove it.
+              </div>
+              <input data-testid="ask-rules-value" value={rulesValue} onChange={(e) => setRulesValue(e.target.value)}
+                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
+                  fontFamily: MONO, fontSize: 14, padding: "10px 12px", width: "100%", boxSizing: "border-box" }} />
+              <div className="flex" style={{ gap: 10 }}>
+                <button data-testid="ask-rules-save" disabled={busy || !rulesValue.trim()}
+                  onClick={() => toRules.mutate({ a, value: rulesValue.trim() })}
+                  style={btnPrimary({ flex: 1 })}>{toRules.isPending ? "adding…" : "Add to rules"}</button>
+                <button onClick={() => setRulesValue(null)} disabled={busy} style={{ ...link, color: C.mut }}>cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {said && (

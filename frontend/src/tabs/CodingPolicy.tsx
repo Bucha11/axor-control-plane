@@ -178,7 +178,10 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<string | null>(null);
+  // one exception changed in place: its index and its value as edited
+  const [editing, setEditing] = useState<{ i: number; value: string } | null>(null);
   const what = (id: string) => d.catalog?.find((r) => r.id === id)?.what ?? id;
+  const kindOf = (e: CodingException) => (e.path ? "path" : e.host ? "host" : "command") as "path" | "host" | "command";
   const everything = value.replace(/[*/\s]/g, "") === "";
   return (
     <div data-testid="policy-exceptions">
@@ -193,11 +196,29 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
             <div key={i} data-testid="policy-exception" className="flex items-center gap-3 px-4 py-2 flex-wrap"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
               <span style={{ color: C.dim, minWidth: 150 }}>{what(e.rule)}</span>
-              <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
-                {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
-                {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
-              </span>
+              {editing?.i === i ? (
+                <span className="flex items-center gap-2" style={{ flex: 1, minWidth: 200 }}>
+                  <input data-testid="policy-exception-edit-value" value={editing.value} autoFocus
+                    onChange={(ev) => setEditing({ i, value: ev.target.value })} style={{ ...field, flex: 1 }} />
+                  <button data-testid="policy-exception-edit-save" disabled={save.isPending || !editing.value.trim()}
+                    onClick={() => save.mutate({ d, more: { exceptions: d.exceptions.map((x, j) => j !== i ? x
+                      : { rule: x.rule, [kindOf(x)]: editing.value.trim(), note: x.note }) } },
+                      { onSuccess: () => setEditing(null) })}
+                    style={btn({ fontSize: 12, padding: "2px 8px" })}>save</button>
+                  <button onClick={() => setEditing(null)} style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>cancel</button>
+                </span>
+              ) : (
+                <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
+                  {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
+                  {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
+                </span>
+              )}
               <span style={{ color: C.dim, fontSize: 12 }}>{e.by}</span>
+              {canEdit && editing?.i !== i && (
+                <button data-testid="policy-exception-edit" disabled={save.isPending}
+                  onClick={() => setEditing({ i, value: e.path ?? e.host ?? e.command ?? "" })}
+                  style={btn({ fontSize: 12, padding: "2px 8px" })}>edit</button>
+              )}
               {canEdit && (
                 <button data-testid="policy-exception-remove" disabled={save.isPending}
                   onClick={() => save.mutate({ d, more: { exceptions: d.exceptions.filter((_, j) => j !== i) } })}

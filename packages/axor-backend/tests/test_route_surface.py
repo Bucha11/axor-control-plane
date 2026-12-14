@@ -143,6 +143,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     # refuse, tell the agent, pause
     ("GET", "/v1/coding/asks/{ask_id}"): "read",
     ("POST", "/v1/coding/asks/{ask_id}/answer"): "operate",
+    ("POST", "/v1/coding/asks/{ask_id}/always"): "operate",
     # the receiving developer: a held agent message on or away; manual or auto
     ("POST", "/v1/coding/say/{node_id}/held/{note_id}"): "operate",
     ("GET", "/v1/identities"): "read",
