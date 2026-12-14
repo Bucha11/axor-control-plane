@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A machine's page lists its sessions.** It said "2 sessions there — pick one on the left": on a phone there is no left, and a "finished its task" push lands there when the phone cannot open the laptop's own link. It now lists them, the one that finished last first, each with what it did last ("finished 13:41", "working"), one tap to open.
+
 ## 0.7.74 — 2026-12-14
 
 ### Fixed
