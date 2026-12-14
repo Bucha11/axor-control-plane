@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+
+## Unreleased
+
+### Fixed
+
+- **A message retried from the phone is typed once.** While the plane restarted, a message's answer was lost; the phone said it failed, and its retry typed the same words a second time on the laptop. Each message now goes with the bubble's own id, the retry with the same one, and the laptop (axor-wrap 0.5.41 and later) types an id once.
 ## 0.7.76 — 2026-12-14
 
 ### Fixed

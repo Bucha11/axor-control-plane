@@ -337,7 +337,8 @@ export async function sendText(machineId: string, session: string, text: string,
   }
   try {
     const ids = attached?.length ? await uploadFiles(machineId, session, k, key, attached) : undefined;
-    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true,
+    // the bubble's key as the message's id: a retry carries the same one
+    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true, id: key,
       ...(ids ? { files: ids } : {}) });
     // the laptop's result comes through the feed, after the relay took it
     patchPending(k, key, sent ? { sent } : { state: "failed", error: "not sent" });
