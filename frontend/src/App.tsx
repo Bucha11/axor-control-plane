@@ -62,10 +62,10 @@ import Handoffs from "./tabs/Handoffs";
 import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
-import { useNeedsYou } from "./needsYou";
+import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
-import { useRemoteFeed } from "./remoteStore";
+import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
 // Governance first: the product is the policy membrane between an agent and its
@@ -250,6 +250,20 @@ export default function App() {
     if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
     window.location.replace(route.query.build === "1" ? "#/sessions/new" : "#/sessions/team");
   }, [noAgents, head, runIdParam, route.query.build]);
+  // an agent's page (a push about it) on a coding menu: its session, at Activity —
+  // the agent page is one the menu never reaches
+  const remoteHosts = useRemote((st) => st.hosts);
+  useEffect(() => {
+    if (!noAgents || (head !== "govern" && head !== "control") || !runIdParam
+        || runIdParam === "run" || runIdParam === "tree") return;
+    for (const h of remoteHosts ?? []) {
+      const s = h.sessions.find((x) => sessionNode([runIdParam], x) === runIdParam);
+      if (s) {
+        window.location.replace(`#/sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}?tab=activity`);
+        return;
+      }
+    }
+  }, [noAgents, head, runIdParam, remoteHosts]);
   // ...and what is still under the govern route (a tree, a run, pair sessions,
   // team memory, context health) belongs to Sessions there
   const section = key === "govern" && noAgents ? "sessions" : PARENT_TAB[key] ?? key;

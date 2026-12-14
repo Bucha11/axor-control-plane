@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **On a coding menu, a push about an agent opens its session.** Level and heat pushes link to the agent's page, which a coding menu has no way to — it now opens the session that agent is, at its Activity tab (what needs a look, its runs).
+
 ## 0.7.71 — 2026-12-13
 
 ### Added

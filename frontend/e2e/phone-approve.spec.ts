@@ -175,6 +175,22 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(p.signedDoors).toEqual([]);
   });
 
+  test("on a coding menu a push about an agent opens its session, at Activity", async ({ page }) => {
+    // the agent page (#/govern/<node>) is one a coding menu never reaches
+    const p = await plane(page);
+    await storeKeys(page);
+    await laptopAnswers(p, () => undefined);
+    await page.addInitScript(() => {
+      const raw = localStorage.getItem("axor-app");
+      const data = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      data.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.goto(`/#/govern/${NODE}`);
+    await expect(page).toHaveURL(new RegExp(`#/sessions/${M}/${encodeURIComponent(SID)}\\?tab=activity$`));
+    await expect(page.getByTestId("session-activity-tab")).toHaveAttribute("aria-pressed", "true");
+  });
+
   test("on a phone the session's state and Pause sit side by side, not on each other", async ({ page }) => {
     const p = await plane(page);
     await storeKeys(page);

@@ -63,6 +63,11 @@ export function navigate(
   window.location.hash = hash;
 }
 
+/** The route as the address says it now (no subscription). */
+export function currentRoute(): Route {
+  return parse(window.location.hash);
+}
+
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
   useEffect(() => {
