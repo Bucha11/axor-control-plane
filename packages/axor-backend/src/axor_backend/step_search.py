@@ -34,6 +34,8 @@ _CHANGES_FILES = {"write", "edit", "multiedit", "apply_patch", "notebookedit", "
                   "create_file", "edit_file", "delete_file", "str_replace_editor"}
 _SENDS_OUT_NAME = re.compile(r"post|send|email|mail|slack|webhook|upload|publish|tweet|"
                              r"message|notify|http_request", re.I)
+# the agent's own channel to its person and its fellow agents: nothing leaves
+_TO_THE_PERSON = {"senduserfile", "sendusermessage", "sendmessage", "pushnotification"}
 _SENDS_OUT_CMD = re.compile(r"\b(curl|wget|scp|rsync|nc|ssh|sftp)\b|git\s+push", re.I)
 _DELETES = re.compile(
     r"\brm\s+-\w*[rf]|\bdrop\s+(table|database|schema|index|collection)\b|\btruncate\b"
@@ -43,12 +45,18 @@ _DELETES = re.compile(
     r"|git\s+push\b.*\s(--force(?![-\w])|-f\b|\+[\w/.-]+)"
     r"|git\s+reset\s+--hard|docker\s+(rm|system\s+prune)|\bmkfs\b|\bdd\s+if=|deleteobject"
     r"|flushall|dropdatabase", re.I)
+# the agent's own scheduled check-ins: removing one deletes no data
+_OWN_SCHEDULE = {"crondelete", "taskstop"}
 _DELETES_NAME = re.compile(r"delete|drop|destroy|remove|purge|wipe", re.I)
 # what a build or a tool makes again by itself: removing it loses nothing
 # (`rm -rf .venv && uv sync`) — an `rm` of only these is no deletion to look at
+# — what is inside one of these too (`rm -rf node_modules/@scope/pkg`), and a
+# temporary folder's own scratch (`/tmp/…`, Windows' AppData/Local/Temp/…)
 _REMADE = re.compile(
-    r"(?:\./)?(?:[\w.-]+/)*(?:\.venv|venv|node_modules|dist|build|target|coverage|__pycache__"
-    r"|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.cache|\.next|\.turbo|\.tox|\.parcel-cache)/?")
+    r"(?:(?:\./)?(?:[\w.-]+/)*(?:\.venv|venv|node_modules|dist|build|target|coverage|__pycache__"
+    r"|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.cache|\.next|\.turbo|\.tox|\.parcel-cache)"
+    r"|/tmp/[\w.-]+|(?:/mnt/[a-z]|/[a-z]|[A-Za-z]:)?/Users/[\w.-]+/AppData/Local/Temp/[\w.-]+)"
+    r"(?:/(?!\.\.)[\w@.-]+)*/?")
 _RM_REMADE = re.compile(
     r"\brm\s+(?:-\w+\s+)+(?:" + _REMADE.pattern + r"\s*)+(?=$|[;&|)\n\\\"])")
 
@@ -73,7 +81,8 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     if name in _CHANGES_FILES or op == "file_write":
         out.append("changes_files")
     dest = normalized.get("destination_kind") if isinstance(normalized, dict) else None
-    if (_SENDS_OUT_NAME.search(name) or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
+    if ((_SENDS_OUT_NAME.search(name) and name not in _TO_THE_PERSON)
+            or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
             or dest not in (None, "none", "workdir", "local")):
         out.append("sends_out")
     # a file written or edited holds text, not commands: a plan that names
@@ -82,7 +91,7 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
     if name in _RUNS_CODE:
         said = _RM_REMADE.sub(" ", _runs_of(said, args))
-    if _DELETES.search(said) or _DELETES_NAME.search(name):
+    if _DELETES.search(said) or (_DELETES_NAME.search(name) and name not in _OWN_SCHEDULE):
         out.append("deletes")
     return out
 
@@ -124,6 +133,93 @@ _TEXT_TOOLS = {"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk", "echo", "prin
 _SHELL_OPS = {";", "&&", "||", "|", "&", "\n"}
 
 
+# what only reads: a line of these, built from a path a tool's answer named,
+# looks at the repository — it runs nothing that outside text chose
+_READS = {"cd", "ls", "pwd", "find", "tree", "stat", "file", "du", "df", "which", "type",
+          "basename", "dirname", "realpath", "readlink", "true", "test", "nl", "column",
+          *_TEXT_TOOLS} - {"sed", "awk"}
+_GIT_READS = {"log", "show", "diff", "status", "ls-tree", "ls-files", "grep", "blame",
+              "rev-parse", "describe", "shortlog", "cat-file", "rev-list", "reflog",
+              "merge-base", "name-rev", "whatchanged"}
+# what only lists: ``git branch -a``, ``git remote -v`` — not ``git branch new``
+_GIT_LISTS = {"branch": {"-a", "-r", "-v", "-vv", "--list", "--all", "--show-current"},
+              "remote": {"-v"}, "tag": {"-l", "--list"}, "stash": {"list"}}
+# a redirect that writes nowhere: stderr folded in, or thrown away
+_HARMLESS_REDIRECT = re.compile(r"\d?>&\d|&?\d?>\s*/dev/null")
+
+
+def _reads(words: list[str]) -> bool:
+    while words and re.match(r"^[A-Za-z_]\w*=", words[0]):
+        words = words[1:]
+    if not words:
+        return True
+    head, rest = words[0].rsplit("/", 1)[-1], words[1:]
+    if head == "git":
+        while rest and rest[0] in ("-C", "--no-pager"):
+            rest = rest[2:] if rest[0] == "-C" else rest[1:]
+        if not rest:
+            return False
+        sub, more = rest[0], rest[1:]
+        if sub in _GIT_READS:
+            return "--output" not in " ".join(more) and "--ext-diff" not in more
+        listed = _GIT_LISTS.get(sub)
+        return listed is not None and all(w in listed for w in more)
+    if head == "sed":
+        return not any(w.startswith(("-i", "--in-place")) for w in rest) \
+            and not any(re.search(r"(^|[;}\s])[wWe]\b|/[wWe]\s", w) for w in rest)
+    if head == "find":
+        return not {"-exec", "-execdir", "-delete", "-ok", "-okdir", "-fprint", "-fprintf",
+                    "-fls"} & set(rest)
+    return head in _READS
+
+
+def only_reads(args: dict[str, Any]) -> bool:
+    """A shell line that only reads, finds and prints: every command in it one
+    that looks (``git ls-tree``, ``grep``, ``head``), nothing written but to
+    /dev/null, no command made of other text (``$(…)``, backticks, xargs)."""
+    import shlex
+
+    command = args.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return False
+    line = _HARMLESS_REDIRECT.sub(" ", command)
+    if "<<" in line or ">" in line or "$(" in line or "`" in line or "<(" in line:
+        return False
+    lexer = shlex.shlex(line.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return False
+    one: list[str] = []
+    for w in [*words, ";"]:
+        if w in _SHELL_OPS or set(w) <= set(";&|"):
+            if one and not _reads(one):
+                return False
+            one = []
+        else:
+            one.append(w)
+    return True
+
+
+# a heredoc: the line that opens it, and its body up to the closing word
+_HEREDOC_TEXT = re.compile(r"^([^\n]*?)<<-?\s*(['\"]?)(\w+)\2([^\n]*)\n.*?\n\s*\3\s*(?=\n|$)",
+                           re.S | re.M)
+# what takes a heredoc as text to keep: a file (cat > f, tee), a commit message
+_TAKES_TEXT = re.compile(r"(?:^|[;&|(]\s*)(?:cat|tee)\b|\bgit\s+(?:-C\s+\S+\s+)?commit\b")
+
+
+def _heredoc_kept(m: re.Match[str]) -> str:
+    """A heredoc written to a file or a commit message, as the line without
+    its body; one fed to a shell or an interpreter, as it is."""
+    opening = m.group(1)
+    # piped on (`cat <<EOF | sh`): whatever reads it decides — kept as it is
+    if "|" not in m.group(4) and _TAKES_TEXT.search(
+            opening.split(";")[-1].split("&&")[-1].strip()):
+        return opening + m.group(4)
+    return m.group(0)
+
+
 def _runs_of(text: str, args: dict[str, Any]) -> str:
     """A shell line without its parts that only handle text (``grep "rm -rf"``,
     ``sed 's|rm -rf a|rm -rf b|'``): what may delete is in the rest. The
@@ -131,8 +227,12 @@ def _runs_of(text: str, args: dict[str, Any]) -> str:
     import shlex
 
     command = args.get("command")
-    if not isinstance(command, str) or "<<" in command:
+    if not isinstance(command, str):
         return text
+    command = _HEREDOC_TEXT.sub(_heredoc_kept, command)
+    if "<<" in command:
+        # a body fed to a shell: its lines are commands (the JSON's \n hid them)
+        return f"{text} {command}"
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     try:
@@ -227,6 +327,8 @@ def search(
             "run_id": run_id, "node_id": node, "seq": line.get("seq"),
             "ts": line.get("ts"), "kind": kind, "tool": name, "outcome": label,
             "does": did, "from_outside": from_outside,
+            # a shell line that only looks: no command outside text chose runs
+            "reads_only": kind == "tool_call" and "runs_code" in did and only_reads(args),
             "what": _summary(args) if kind == "tool_call" else preview[:200],
             # what a team's exception would name: the path or the command
             "target": _target(args) if kind == "tool_call" else {},

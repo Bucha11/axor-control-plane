@@ -11,6 +11,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Add a refused call to the rules from its card.** Allow once let the same thing through once, and the next time it was asked again. The card now offers "Always allow sending to this host…" (or "trust pages from this site", "this path", "this command"), with the value editable first, a `*` for a wildcard. It goes on Policy → Exceptions or Trusted sources, audited like any exception, and every open ask it covers leaves the Inbox. A secret, root, a download run and the agent's own guard are still allowed once at most. Only whoever may grant exceptions sees it. On Policy, an exception can now be edited in place as well as removed.
 
+## 0.7.76 — 2026-12-14
+
+### Fixed
+
+- **A command that only reads is no incident.** "Ran a command built from outside text" was raised for any shell line whose arguments carried something a tool's answer had named — a repository path in `cd …; git ls-tree … | grep … | head` read as a command outside text chose. A line that only reads, finds and prints (`git log/show/diff/ls-tree/status`, `grep`, `head`, `cat`, `ls`, `find` without `-exec`/`-delete`, `sed -n`), writes nowhere but `/dev/null` and builds no command from other text (`$(…)`, backticks, `xargs`) is now not flagged.
+- **Fewer false "deleted or wiped something" and "sent out" incidents.** Read against two weeks of a real workspace's incidents: an `rm` inside `node_modules/…` or a build folder, or of a temp folder's scratch (`/tmp/…`, `AppData/Local/Temp/…`); `rm -rf` written in a heredoc to a file or into a commit message; an agent dropping its own scheduled check-in (`CronDelete`); a file sent to the person themselves (`SendUserFile`) or a message to a fellow agent — none is flagged now. A heredoc fed to a shell (`bash <<EOF`, `cat <<EOF | sh`) is read as commands, and its `rm -rf` now is flagged where it was missed.
+
 ## 0.7.75 — 2026-12-14
 
 ### Fixed
