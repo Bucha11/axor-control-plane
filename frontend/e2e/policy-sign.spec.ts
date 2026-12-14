@@ -49,7 +49,7 @@ test.describe("saving the team's policy signs it (one press)", () => {
     const view = page.getByTestId("coding-policy");
     await view.getByTestId("policy-mode-observe").check();
     await view.getByTestId("policy-save").click();
-    await expect(view.getByTestId("policy-saved")).toHaveText("saved and signed — every laptop applies it within a minute");
+    await expect(view.getByTestId("policy-saved")).toHaveText("saved — the laptops apply it within a minute");
     expect((await signed(request)).current).toBe(true);
     await expect(view.getByTestId("policy-signature")).toContainText("signed — sidecars with operator keys apply this policy");
     const doc = (await (await request.get(`${BACKEND}/v1/coding/policy`)).json()).signed.payload;
@@ -59,7 +59,7 @@ test.describe("saving the team's policy signs it (one press)", () => {
     await ex.getByLabel("rule").selectOption("secrets");
     await ex.getByTestId("policy-exception-value").fill("tests/fixtures/*");
     await ex.getByTestId("policy-exception-add").click();
-    await expect(ex.getByTestId("policy-saved")).toContainText("saved and signed");
+    await expect(ex.getByTestId("policy-saved")).toContainText("saved — the laptops apply it");
     expect((await signed(request)).current).toBe(true);
   });
 

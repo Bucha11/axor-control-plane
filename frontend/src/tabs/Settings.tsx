@@ -238,7 +238,7 @@ function OperatorKeys() {
         ) : onPhone ? (
           <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
             no key on a phone: pair it with your laptop (on the laptop, Sessions → Pair a phone) and Allow once,
-            Pause and Stop work from here for that laptop&apos;s sessions. Make operator keys on your computer.
+            Pause, Stop and the team&apos;s rules saved here work from it for that laptop. Operator keys are only for laptops this phone is not paired with.
           </div>
         ) : (
           <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
