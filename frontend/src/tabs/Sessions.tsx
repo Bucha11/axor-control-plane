@@ -303,6 +303,31 @@ function useMedia(query: string): boolean {
   return on;
 }
 
+/** The part of a phone's screen the keyboard leaves (`visualViewport`): an
+ *  open session fits it, rather than iOS moving the page up under it. With
+ *  the keyboard gone, the page iOS moved goes back: left moved, a swipe on the
+ *  chat scrolled the page under it and the chat seemed stuck. */
+function useVisibleArea(on: boolean): { height: number; top: number } | null {
+  const [area, setArea] = useState<{ height: number; top: number } | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!on || !vv) return;
+    const fit = () => {
+      setArea({ height: vv.height, top: vv.offsetTop });
+      if (vv.height >= window.innerHeight - 1 && (window.scrollY !== 0 || vv.offsetTop !== 0)) window.scrollTo(0, 0);
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+      setArea(null);
+    };
+  }, [on]);
+  return area;
+}
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const t = setTimeout(resolve, ms);
@@ -881,6 +906,7 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
+  const area = useVisibleArea(narrow && !!right);
 
   return (
     <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
@@ -888,8 +914,9 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
         right ? (
           // a phone: the open session takes the whole screen, like an app —
           // under the site's header the composer fell below the fold
-          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", inset: 0, zIndex: 50,
-            background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
+          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", left: 0, right: 0,
+            top: area?.top ?? 0, zIndex: 50, background: C.bg, height: area ? area.height : "100dvh",
+            display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}
             {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
             {!backInHeader && (
@@ -1775,8 +1802,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
         // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
+        // a fling to its end stays in it: never carried on to the page under it
         style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
-          paddingRight: 2 }}>
+          overscrollBehavior: "contain", paddingRight: 2 }}>
         <div ref={content}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"

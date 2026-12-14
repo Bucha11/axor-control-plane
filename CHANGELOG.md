@@ -15,6 +15,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **A message sent while the plane restarts goes through, once.** A deploy keeps the plane away for half a minute (its proxy answers 502); a message sent then failed, and its retry typed the same words a second time on the laptop ("revert later?revert later?"). The phone now says it again by itself for up to 90 seconds while the plane is away, and each message carries the bubble's own id (`mid`), the same on every try: the laptop (axor-wrap 0.5.42 and later) types a `mid` once.
 
+## 0.7.77 — 2026-12-14
+
+### Fixed
+
+- **A coding session's own edits and commands are no incident.** Its agent edits, commits and pushes all day with outside text somewhere in its context, and the laptop's sidecar already judged each call: "ran a command built from outside text", "changed files as outside text said" and its own `git push` rang the phone for every one. In a coding session (and its subagents) only a deletion is now flagged, and outside text sent out by a send tool, `curl`, `scp` or the like.
+
 ## 0.7.76 — 2026-12-14
 
 ### Fixed

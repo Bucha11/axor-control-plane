@@ -160,7 +160,7 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   return (
     <div data-testid="session-changes" className="axor-scroll"
       style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
-        overflowY: "auto", overflowX: "hidden" }}>
+        overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain" }}>
       <div className="flex items-center gap-2 flex-wrap">
         <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
         {many && <span data-testid="changes-repo-count" style={{ ...small, color: C.mut }}>{repos.length} repositories</span>}

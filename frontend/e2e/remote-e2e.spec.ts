@@ -1719,6 +1719,45 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     expect(await chat.evaluate((el) => el.scrollTop)).toBe(0);
   });
 
+  test("the keyboard comes and goes: the session fits what it leaves, and the page under it never scrolls", async ({ page }) => {
+    // iOS's keyboard, as visualViewport says it: shorter, and moved down the page
+    await page.addInitScript(() => {
+      const vv = Object.assign(new EventTarget(), { height: innerHeight, width: innerWidth, offsetTop: 0, offsetLeft: 0,
+        pageTop: 0, pageLeft: 0, scale: 1 });
+      Object.defineProperty(window, "visualViewport", { value: vv, configurable: true });
+    });
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: Array.from({ length: 20 }, (_, i) =>
+      said(`a${i}`, `step ${i}\n${"a long line of the agent's answer ".repeat(12)}`)), reset: true, cursor: "20:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant").last()).toContainText("step 19");
+
+    const screen = page.getByTestId("sessions-fullscreen");
+    const chat = page.getByTestId("session-chat");
+    expect(await page.evaluate(() => [getComputedStyle(document.documentElement).overflow,
+      getComputedStyle(document.body).overflow])).toEqual(["hidden", "hidden"]);
+    expect(await chat.evaluate((el) => getComputedStyle(el).overscrollBehaviorY)).toBe("contain");
+
+    const keyboard = (height: number, top: number) => page.evaluate(([h, t]) => {
+      const vv = window.visualViewport as unknown as { height: number; offsetTop: number } & EventTarget;
+      vv.height = h; vv.offsetTop = t;
+      vv.dispatchEvent(new Event("resize"));
+    }, [height, top]);
+    await keyboard(500, 200);
+    await expect.poll(async () => { const b = (await screen.boundingBox())!; return [b.y, b.height]; }).toEqual([200, 500]);
+    // iOS moved the page for the keyboard; gone, it goes back
+    await page.evaluate(() => window.scrollTo(0, 300));
+    await keyboard(844, 0);
+    await expect.poll(async () => { const b = (await screen.boundingBox())!; return [b.y, b.height]; }).toEqual([0, 844]);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
   test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {
     // 1000 events, as many as the phone keeps: messages and runs of tool calls
     const tool = (id: string, role: string, text: string) => ({ id, role, text, tool: "Bash", is_error: false, ts: "" });
