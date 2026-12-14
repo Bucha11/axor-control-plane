@@ -935,6 +935,22 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       });
       return j<{ id: number; status: string; note?: number }>(r);
     },
+    // the laptop said no call like it waits any more: off the Inbox
+    askGone: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "gone" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
+    // a paired device let it through on the laptop itself: off the Inbox
+    askAllowedOnLaptop: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "allowed" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
     // the session paused through the signed command door, then recorded here
     pauseForAsk: async (ask: AllowAsk) => {
       await api.command(ask.node_id, ask.hold.desired_version + 1, { paused: true });

@@ -241,13 +241,16 @@ async def _allow_statement(request: Request, store: Any, ask: dict,  # noqa: ANN
 async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
                  principal: PrincipalDep) -> dict:
     """``{"answer": "allow", "allow": {...}}`` | ``{"answer": "refuse" | "tell",
-    "text", "signed"?}`` | ``{"answer": "pause"}``."""
+    "text", "signed"?}`` | ``{"answer": "pause"}`` | ``{"answer": "gone"}`` —
+    the laptop said no call like it waits any more: off the Inbox, nothing told
+    | ``{"answer": "allowed"}`` — a paired device let it through on the laptop
+    itself: off the Inbox, the laptop already told the agent."""
     from axor_backend import audit
 
     ask, profile, runner = await _ask_of(store, ask_id, principal, request.app.state)
     what = body.get("answer")
-    if what not in ("allow", "refuse", "tell", "pause"):
-        raise HTTPException(400, "answer is allow, refuse, tell or pause")
+    if what not in ("allow", "allowed", "refuse", "tell", "pause", "gone"):
+        raise HTTPException(400, "answer is allow, allowed, refuse, tell, pause or gone")
     if ask["status"] != "asked":
         raise _answered(ask)
     node = ask["node_id"]
@@ -261,6 +264,17 @@ async def answer(ask_id: int, body: dict, request: Request, store: StoreDep,
         # the pause itself went through the signed command door
         await audit.record(store, request, "ask_paused", node, ask=ask_id, call=call)
         return {"id": ask_id, "status": ask["status"]}
+    if what == "gone":
+        if not await store.answer_ask(ask_id, "gone", by, now):
+            raise _answered(await store.ask(ask_id) or ask)
+        await audit.record(store, request, "ask_gone", node, ask=ask_id, call=call)
+        return {"id": ask_id, "status": "gone"}
+    if what == "allowed":
+        if not await store.answer_ask(ask_id, "allowed", by, now):
+            raise _answered(await store.ask(ask_id) or ask)
+        await audit.record(store, request, "allow_once", node, ask=ask_id, rule=ask["rule"],
+                           call=call, signed=False, paired=True, **oncall)
+        return {"id": ask_id, "status": "allowed", "signed": False}
     if what == "allow":
         allow = await _allow_statement(request, store, ask, body)
         if not await store.answer_ask(ask_id, "allowed", by, now,

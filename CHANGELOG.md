@@ -11,6 +11,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **On a coding menu, a push about an agent opens its session.** Level and heat pushes link to the agent's page, which a coding menu has no way to — it now opens the session that agent is, at its Activity tab (what needs a look, its runs).
 
+## 0.7.73 — 2026-12-14
+
+### Fixed
+
+- **An ask allowed through the phone's pairing leaves the Inbox.** The phone let the call through on the laptop and never told the plane: the ask stayed, and a second tap said "no refused call like this waits" — the call had already passed. The plane is now told (`answer: "allowed"`).
+- **An ask whose call waits no more leaves the Inbox.** A refused call waits seconds on the laptop, yet its ask stayed a day: Allow once then said "no refused call like this waits" every time, and the card stayed. Now the laptop's answer takes the ask off (`answer: "gone"`), and the Inbox keeps asks an hour, not a day.
+
 ## 0.7.72 — 2026-12-14
 
 ### Fixed

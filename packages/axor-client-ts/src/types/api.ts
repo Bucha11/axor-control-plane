@@ -1360,16 +1360,17 @@ export type RemoteSealedOnlyCommand =
   | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean }
   /** the session's changes (view rights): answered with a `changes` frame */
   | { type: "changes"; session: string }
-  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
-  | { type: "commit"; session: string; message: string; paths?: string[] }
+  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame.
+   *  `repo` (on every git act): one of the answer's `repos` by its `top`; none, the session's folder */
+  | { type: "commit"; session: string; message: string; paths?: string[]; repo?: string }
   /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
-  | { type: "pr"; session: string; title?: string; body?: string }
+  | { type: "pr"; session: string; title?: string; body?: string; repo?: string }
   /** control rights: `git config --global user.name / user.email` on the laptop */
-  | { type: "git_identity"; session: string; name: string; email: string }
+  | { type: "git_identity"; session: string; name: string; email: string; repo?: string }
   /** control rights: `git switch -c name` */
-  | { type: "branch"; session: string; name: string }
+  | { type: "branch"; session: string; name: string; repo?: string }
   /** control rights: `git pull --rebase` (a conflict is undone and said) */
-  | { type: "pull"; session: string }
+  | { type: "pull"; session: string; repo?: string }
   /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
    *  (an option that leads to typing); refused when the pane shows another dialog */
   | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
@@ -1403,16 +1404,27 @@ export interface RemoteChangedFile {
   added: number; removed: number; binary: boolean; diff: string; cut?: boolean;
 }
 
-/** the answer to `changes`: `repo` false says why in `message`; `base` is what the
- *  diff is against (the default branch's merge base, or "HEAD": the work not committed) */
-export interface RemoteChangesFrame {
-  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+/** one repository's changes: `base` is what the diff is against (the default
+ *  branch's merge base, or "HEAD": the work not committed) */
+export interface RemoteRepoChanges {
   repo?: boolean; message?: string; branch?: string; base?: string;
+  /** its folder on the laptop and that folder's name (a laptop older than 0.5.36: none) */
+  top?: string; name?: string;
   files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
   /** the header: commits ahead of / behind `upstream` (its upstream, else the default
    *  branch it left; null with nothing to count against), and the last commit */
   ahead?: number | null; behind?: number | null; upstream?: string | null;
   last_commit?: { sha: string; subject: string } | null;
+}
+
+/** the answer to `changes`: its own fields are the session's folder's repository
+ *  (`repo` false says why in `message`); `repos` that one first, then every other
+ *  repository the session's agent worked in with changes or commits of its own */
+export interface RemoteChangesFrame extends RemoteRepoChanges {
+  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+  repos?: RemoteRepoChanges[];
+  /** why another repository the session worked in is not among `repos` (git was slow, …) */
+  others_note?: string;
 }
 
 /** why a git act was refused, for the way out the phone offers */
@@ -1533,7 +1545,8 @@ export interface InboxAsk {
   /** a team runner's job: the runner's host, and who queued the job */
   runner?: string; asked_for?: string;
 }
-export type AskStatus = "asked" | "allowed" | "refused";
+// gone: the laptop said no call like it waits any more
+export type AskStatus = "asked" | "allowed" | "refused" | "gone";
 export interface AllowAsk {
   id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
   rule: string; rule_what: string; sources: string[]; status: AskStatus;
