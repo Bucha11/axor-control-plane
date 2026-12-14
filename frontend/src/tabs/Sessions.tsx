@@ -2251,7 +2251,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
           borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
         } : {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
-          color: e.is_error ? C.red : C.text, padding: "0 2px",
+          color: e.is_error ? C.red : C.text, padding: "0 2px", minWidth: 0, maxWidth: "100%",
           ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
         }}>
           {said.files.length ? (

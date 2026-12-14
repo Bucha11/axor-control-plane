@@ -18,7 +18,7 @@ function inline(text: string, key: string): ReactNode[] {
     const t = m[0];
     if (m[1]) {
       out.push(<code key={k} style={{ fontFamily: MONO, fontSize: "0.88em", background: "#1E2330",
-        borderRadius: 5, padding: "1px 5px" }}>{t.slice(1, -1)}</code>);
+        borderRadius: 5, padding: "1px 5px", overflowWrap: "anywhere" }}>{t.slice(1, -1)}</code>);
     } else if (m[2] || m[3]) {
       out.push(<strong key={k} style={{ fontWeight: 650 }}>{inline(t.slice(2, -2), k)}</strong>);
     } else if (m[4]) {
@@ -58,7 +58,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
       for (i++; i < lines.length && !FENCE.test(lines[i]); i++) code.push(lines[i]);
       blocks.push(<pre key={`c${blocks.length}`} style={{ margin: 0, fontFamily: MONO, fontSize: 13,
         background: "#161A23", border: "1px solid #232733", borderRadius: 10, padding: "8px 10px",
-        overflowX: "auto", whiteSpace: "pre" }}>{code.join("\n")}</pre>);
+        overflowX: "auto", whiteSpace: "pre", minWidth: 0, maxWidth: "100%" }}>{code.join("\n")}</pre>);
       continue;
     }
     const h = HEADING.exec(line);
@@ -91,5 +91,8 @@ export default function ChatMarkdown({ text }: { text: string }) {
     para.push(line);
   }
   flush();
-  return <div style={{ display: "flex", flexDirection: "column", gap: 10, whiteSpace: "normal" }}>{blocks}</div>;
+  // minWidth 0: a code block's long line scrolls in its box, and does not
+  // widen the reply past the screen; a long path in a sentence wraps
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, whiteSpace: "normal",
+    minWidth: 0, maxWidth: "100%", overflowWrap: "anywhere" }}>{blocks}</div>;
 }

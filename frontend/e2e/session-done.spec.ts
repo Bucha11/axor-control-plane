@@ -245,6 +245,36 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
   });
 
+  test("an agent's reply fits the phone: a long path wraps, a long command scrolls in its box", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "api", "done", ago(3))],
+      terminals: ["wezterm"] }));
+    await page.getByTestId("session-row-s1").click();
+    const asked = await waitFor(plane, "history");
+    const path = "/home/ppqq/devstark/spreadsimple/_maintenance/domains_by_provider_and_certificate_stage.sh";
+    const text = `The script is ready: \`${path}\` — it only reads.\n\n`
+      + "1. Takes the showcases with a custom domain from the database, nothing archived\n\n"
+      + `Run it:\n\n\`\`\`\n! ssh ss-api 'bash -s' < ${path} > /tmp/out.txt 2>&1\n\`\`\`\n\nThen I read the numbers.`;
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: asked.id,
+      events: [{ id: "e1", role: "assistant", text, tool: "", is_error: false, ts: "" }] }));
+    const reply = page.getByTestId("event-assistant");
+    await expect(reply).toContainText("Then I read the numbers.");
+    const box = (await reply.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    for (const el of await reply.locator("p, pre").all()) {
+      const b = (await el.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(390);
+    }
+    // the command keeps its line, in a box that scrolls
+    const pre = reply.locator("pre");
+    expect(await pre.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/chat-wrap-390.png` });
+  });
+
   test("its chat ends with a quiet Done, gone once it works again", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);
