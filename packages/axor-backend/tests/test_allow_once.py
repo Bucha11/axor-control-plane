@@ -271,6 +271,21 @@ async def test_an_ask_whose_call_waits_no_more_leaves_the_inbox(
     assert await _audit(client, priv) == ["ask_allow", "ask_gone"]
 
 
+async def test_an_ask_a_paired_device_allowed_on_the_laptop_leaves_the_inbox(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """Allowed through the phone's pairing, the laptop already told the agent:
+    "allowed" takes the ask off the Inbox and leaves no note of its own."""
+    ada = _user(priv, "ada@acme.io")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    r = await client.post(url, headers=ada, json={"answer": "allowed"})
+    assert r.status_code == 200 and r.json()["status"] == "allowed"
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
+    assert (await client.get(f"/v1/coding/notes/{NODE}", headers=ada)).json()["notes"] == []
+    assert (await client.post(url, headers=ada, json={"answer": "allowed"})).status_code == 409
+    assert await _audit(client, priv) == ["ask_allow", "allow_once"]
+
+
 async def test_an_ask_an_hour_old_waits_for_nobody(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey,
         monkeypatch: pytest.MonkeyPatch) -> None:

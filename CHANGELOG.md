@@ -9,6 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
+- **An ask allowed through the phone's pairing leaves the Inbox.** The phone let the call through on the laptop and never told the plane: the ask stayed, and a second tap said "no refused call like this waits" — the call had already passed. The plane is now told (`answer: "allowed"`).
 - **An ask whose call waits no more leaves the Inbox.** A refused call waits seconds on the laptop, yet its ask stayed a day: Allow once then said "no refused call like this waits" every time, and the card stayed. Now the laptop's answer takes the ask off (`answer: "gone"`), and the Inbox keeps asks an hour, not a day.
 
 ## 0.7.72 — 2026-12-14

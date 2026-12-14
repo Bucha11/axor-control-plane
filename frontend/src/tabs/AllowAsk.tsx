@@ -107,6 +107,9 @@ export default function AllowAsk({ id }: { id: number }) {
         await api.askGone(a);
         return { id: a.id, status: "gone", signed: false, paired: true };
       }
+      // the laptop let it through: the plane is told, or the ask stays on the
+      // Inbox and a second tap finds nothing waiting
+      await api.askAllowedOnLaptop(a);
       return { id: a.id, status: "allowed", signed: false, paired: true };
     },
     onMutate: () => setSaid(""),

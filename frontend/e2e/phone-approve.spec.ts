@@ -108,6 +108,11 @@ async function plane(page: Page, rights: "control" | "view" = "control"): Promis
   for (const door of ["**/v1/coding/asks/*/answer", "**/v1/plane/*/command", "**/v1/operators"]) {
     await page.route(door, (r) => {
       if (r.request().method() === "GET") return r.fulfill({ json: { operators: [] } });
+      // the laptop let the call through: the plane is only told so, nothing signed
+      if (r.request().postDataJSON()?.answer === "allowed") {
+        p.allowed = true;
+        return r.fulfill({ json: { id: 7, status: "allowed", signed: false } });
+      }
       p.signedDoors.push(r.request().url());
       return r.fulfill({ status: 500, json: {} });
     });
@@ -142,7 +147,7 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     const p = await plane(page);
     await storeKeys(page);
     const commands: Record<string, unknown>[] = [];
-    const answer = await laptopAnswers(p, (cmd) => { commands.push(cmd); if (cmd.type === "allow_once") p.allowed = true; });
+    const answer = await laptopAnswers(p, (cmd) => { commands.push(cmd); });
     await page.goto("/#/ask/7");
     const card = page.getByTestId("allow-ask");
     await expect(card.getByTestId("ask-sign-note")).toContainText("sent to KOMPUTER (WSL) on the desk, which this device is paired with");
@@ -152,6 +157,7 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(cmd).toMatchObject({ type: "allow_once", session: SID, ask: 7, tool: "bash", args_hash: HASH, detail: CMD });
     await expect(card.getByTestId("ask-said")).toHaveText("allowed once from this device — the agent is told to repeat the call");
     await expect(card.getByTestId("ask-answered")).toContainText("allowed once");
+    expect(p.allowed).toBe(true);   // the plane was told: the ask leaves the Inbox
     expect(p.signedDoors).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
