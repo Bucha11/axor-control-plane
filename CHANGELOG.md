@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Incidents load faster.** Each load read again what each of the last ~5000 calls did (4 of its 4.5 seconds on a real workspace); a call already read is not read again — 1.7 s now, and the Inbox, which counts the same incidents, with it.
+
 ## 0.7.83 — 2026-12-14
 
 ### Fixed
