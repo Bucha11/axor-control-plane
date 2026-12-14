@@ -199,3 +199,35 @@ def test_a_read_only_line_from_outside_text_is_no_incident() -> None:
     step = {"does": ["runs_code"], "from_outside": True, "reads_only": True}
     assert dangerous(step) is None
     assert dangerous({**step, "reads_only": False}) == "ran a command built from outside text"
+
+
+@pytest.mark.parametrize("command", [
+    "cd /c/work/app && rm -rf node_modules/@scope/menu; ls node_modules/@scope/menu",
+    "rm -rf /tmp/claude-1000/s/1/scratchpad/ops-zip; mkdir -p /tmp/x",
+    "rm -f /mnt/c/Users/me/AppData/Local/Temp/upd.ps1 /mnt/c/Users/me/AppData/Local/Temp/a.whl",
+    "cat >> tests/test_a.py <<'PY'\ndef test_x():\n    run('rm -rf build/out /data')\nPY\n"
+    "uv run pytest -q",
+    "git add -A && git commit -q -F - <<'EOF'\nStop flagging rm -rf /data in docs\nEOF\ngit push",
+])
+def test_what_deletes_nothing_kept_is_no_deletion(command: str) -> None:
+    assert "deletes" not in what_it_did("Bash", {"command": command})
+
+
+@pytest.mark.parametrize("command", [
+    "rm -rf /data/prod",
+    "rm -rf src",
+    "bash <<'EOF'\nrm -rf /data\nEOF",
+    "cat <<'EOF' | sh\nrm -rf /data\nEOF",
+])
+def test_a_real_delete_still_is(command: str) -> None:
+    assert "deletes" in what_it_did("Bash", {"command": command})
+
+
+def test_a_file_sent_to_the_person_themselves_sends_nothing_out() -> None:
+    assert "sends_out" not in what_it_did("SendUserFile", {"files": ["out/cv.pdf"]})
+    assert "sends_out" in what_it_did("slack_send_message", {"channel": "#x", "text": "y"})
+
+
+def test_the_agent_dropping_its_own_check_in_deletes_nothing() -> None:
+    assert "deletes" not in what_it_did("CronDelete", {"id": "55fa6d17"})
+    assert "deletes" in what_it_did("delete_bucket", {"name": "b"})

@@ -34,6 +34,8 @@ _CHANGES_FILES = {"write", "edit", "multiedit", "apply_patch", "notebookedit", "
                   "create_file", "edit_file", "delete_file", "str_replace_editor"}
 _SENDS_OUT_NAME = re.compile(r"post|send|email|mail|slack|webhook|upload|publish|tweet|"
                              r"message|notify|http_request", re.I)
+# the agent's own channel to its person and its fellow agents: nothing leaves
+_TO_THE_PERSON = {"senduserfile", "sendusermessage", "sendmessage", "pushnotification"}
 _SENDS_OUT_CMD = re.compile(r"\b(curl|wget|scp|rsync|nc|ssh|sftp)\b|git\s+push", re.I)
 _DELETES = re.compile(
     r"\brm\s+-\w*[rf]|\bdrop\s+(table|database|schema|index|collection)\b|\btruncate\b"
@@ -43,12 +45,18 @@ _DELETES = re.compile(
     r"|git\s+push\b.*\s(--force(?![-\w])|-f\b|\+[\w/.-]+)"
     r"|git\s+reset\s+--hard|docker\s+(rm|system\s+prune)|\bmkfs\b|\bdd\s+if=|deleteobject"
     r"|flushall|dropdatabase", re.I)
+# the agent's own scheduled check-ins: removing one deletes no data
+_OWN_SCHEDULE = {"crondelete", "taskstop"}
 _DELETES_NAME = re.compile(r"delete|drop|destroy|remove|purge|wipe", re.I)
 # what a build or a tool makes again by itself: removing it loses nothing
 # (`rm -rf .venv && uv sync`) — an `rm` of only these is no deletion to look at
+# — what is inside one of these too (`rm -rf node_modules/@scope/pkg`), and a
+# temporary folder's own scratch (`/tmp/…`, Windows' AppData/Local/Temp/…)
 _REMADE = re.compile(
-    r"(?:\./)?(?:[\w.-]+/)*(?:\.venv|venv|node_modules|dist|build|target|coverage|__pycache__"
-    r"|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.cache|\.next|\.turbo|\.tox|\.parcel-cache)/?")
+    r"(?:(?:\./)?(?:[\w.-]+/)*(?:\.venv|venv|node_modules|dist|build|target|coverage|__pycache__"
+    r"|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.cache|\.next|\.turbo|\.tox|\.parcel-cache)"
+    r"|/tmp/[\w.-]+|(?:/mnt/[a-z]|/[a-z]|[A-Za-z]:)?/Users/[\w.-]+/AppData/Local/Temp/[\w.-]+)"
+    r"(?:/(?!\.\.)[\w@.-]+)*/?")
 _RM_REMADE = re.compile(
     r"\brm\s+(?:-\w+\s+)+(?:" + _REMADE.pattern + r"\s*)+(?=$|[;&|)\n\\\"])")
 
@@ -73,7 +81,8 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     if name in _CHANGES_FILES or op == "file_write":
         out.append("changes_files")
     dest = normalized.get("destination_kind") if isinstance(normalized, dict) else None
-    if (_SENDS_OUT_NAME.search(name) or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
+    if ((_SENDS_OUT_NAME.search(name) and name not in _TO_THE_PERSON)
+            or (name in _RUNS_CODE and _SENDS_OUT_CMD.search(text))
             or dest not in (None, "none", "workdir", "local")):
         out.append("sends_out")
     # a file written or edited holds text, not commands: a plan that names
@@ -82,7 +91,7 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
     if name in _RUNS_CODE:
         said = _RM_REMADE.sub(" ", _runs_of(said, args))
-    if _DELETES.search(said) or _DELETES_NAME.search(name):
+    if _DELETES.search(said) or (_DELETES_NAME.search(name) and name not in _OWN_SCHEDULE):
         out.append("deletes")
     return out
 
@@ -193,6 +202,24 @@ def only_reads(args: dict[str, Any]) -> bool:
     return True
 
 
+# a heredoc: the line that opens it, and its body up to the closing word
+_HEREDOC_TEXT = re.compile(r"^([^\n]*?)<<-?\s*(['\"]?)(\w+)\2([^\n]*)\n.*?\n\s*\3\s*(?=\n|$)",
+                           re.S | re.M)
+# what takes a heredoc as text to keep: a file (cat > f, tee), a commit message
+_TAKES_TEXT = re.compile(r"(?:^|[;&|(]\s*)(?:cat|tee)\b|\bgit\s+(?:-C\s+\S+\s+)?commit\b")
+
+
+def _heredoc_kept(m: re.Match[str]) -> str:
+    """A heredoc written to a file or a commit message, as the line without
+    its body; one fed to a shell or an interpreter, as it is."""
+    opening = m.group(1)
+    # piped on (`cat <<EOF | sh`): whatever reads it decides — kept as it is
+    if "|" not in m.group(4) and _TAKES_TEXT.search(
+            opening.split(";")[-1].split("&&")[-1].strip()):
+        return opening + m.group(4)
+    return m.group(0)
+
+
 def _runs_of(text: str, args: dict[str, Any]) -> str:
     """A shell line without its parts that only handle text (``grep "rm -rf"``,
     ``sed 's|rm -rf a|rm -rf b|'``): what may delete is in the rest. The
@@ -200,8 +227,12 @@ def _runs_of(text: str, args: dict[str, Any]) -> str:
     import shlex
 
     command = args.get("command")
-    if not isinstance(command, str) or "<<" in command:
+    if not isinstance(command, str):
         return text
+    command = _HEREDOC_TEXT.sub(_heredoc_kept, command)
+    if "<<" in command:
+        # a body fed to a shell: its lines are commands (the JSON's \n hid them)
+        return f"{text} {command}"
     lexer = shlex.shlex(command.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
     lexer.whitespace_split = True
     try:
