@@ -264,6 +264,28 @@ def tools_in(rows: list[tuple[str, dict[str, Any]]]) -> list[str]:
     return sorted(count, key=lambda t: (-count[t], t.lower()))
 
 
+# what a call did, by its tool and arguments: a call already seen is not read
+# again (Incidents read ~5000 calls on every load, 4 s of these two alone)
+_CLASSIFIED: dict[str, tuple[list[str], bool]] = {}
+_CLASSIFIED_MAX = 50_000
+
+
+def _classified(tool: str, args: dict[str, Any], normalized: object) -> tuple[list[str], bool]:
+    try:
+        key = json.dumps([tool, args, normalized], sort_keys=True, ensure_ascii=False)
+    except (TypeError, ValueError):
+        did = what_it_did(tool, args, normalized)
+        return did, "runs_code" in did and only_reads(args)
+    hit = _CLASSIFIED.get(key)
+    if hit is None:
+        did = what_it_did(tool, args, normalized)
+        hit = (did, "runs_code" in did and only_reads(args))
+        if len(_CLASSIFIED) >= _CLASSIFIED_MAX:
+            _CLASSIFIED.clear()
+        _CLASSIFIED[key] = hit
+    return list(hit[0]), hit[1]
+
+
 def search(
     rows: list[tuple[str, dict[str, Any]]], *,
     since: str | None = None, until: str | None = None, agent: str = "",
@@ -305,7 +327,7 @@ def search(
             # held by someone's control (paused, stopped, a budget) — not refused
             label = ("held" if refused and p.get("control") else "refused" if refused
                      else "would_refuse" if p.get("would_deny") else "let_through")
-            did = what_it_did(name, args, p.get("normalized"))
+            did, reads = _classified(name, args, p.get("normalized"))
             refs = p.get("arg_refs") if isinstance(p.get("arg_refs"), dict) else {}
             # the sidecar ships what a call's arguments carry (`carries`)
             from_outside = (bool((p.get("driving_root") or {}).get("sources"))
@@ -328,7 +350,7 @@ def search(
             "ts": line.get("ts"), "kind": kind, "tool": name, "outcome": label,
             "does": did, "from_outside": from_outside,
             # a shell line that only looks: no command outside text chose runs
-            "reads_only": kind == "tool_call" and "runs_code" in did and only_reads(args),
+            "reads_only": kind == "tool_call" and "runs_code" in did and reads,
             "what": _summary(args) if kind == "tool_call" else preview[:200],
             # what a team's exception would name: the path or the command
             "target": _target(args) if kind == "tool_call" else {},

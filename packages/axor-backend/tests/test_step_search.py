@@ -249,3 +249,24 @@ def test_a_coding_session_is_told_of_deletions_and_sends_not_of_its_edits() -> N
         == "sent out what came from outside text"
     assert dangerous(wipe, coding=True) == "deleted or wiped something"
     assert dangerous(edit) == "changed files as outside text said"
+
+
+def test_a_call_seen_before_is_classified_once_and_the_same() -> None:
+    """Incidents read ~5000 calls on every load: a call already read is not
+    read again (4 s of a 4.5 s load on a real workspace)."""
+    from unittest import mock
+
+    from axor_backend import step_search
+
+    step_search._CLASSIFIED.clear()
+    line = {"kind": "tool_call", "node_id": "claude-code-x", "ts": "2026-12-14T10:00:00+00:00",
+            "seq": 1, "payload": {"tool": "Bash", "args": {"command": "rm -rf src && ls"}}}
+    with mock.patch.object(step_search, "what_it_did", wraps=step_search.what_it_did) as did:
+        first = step_search.search([("r1", line), ("r2", {**line, "seq": 2})])
+        again = step_search.search([("r1", line)])
+    assert did.call_count == 1
+    assert first[0]["does"] == first[1]["does"] == again[0]["does"]
+    assert "deletes" in again[0]["does"] and again[0]["reads_only"] is False
+    # a list handed out is the caller's own: changing it changes no later answer
+    again[0]["does"].append("x")
+    assert "x" not in step_search.search([("r1", line)])[0]["does"]
