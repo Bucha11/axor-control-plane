@@ -37,7 +37,7 @@ import {
   dropPending, forgetRemoteKey,
   laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
-import { navigate } from "../router";
+import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { ProviderCosts, costWords, useSessionCosts } from "../components/Residency";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
@@ -1436,7 +1436,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   onBack?: () => void;
 }) {
   // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
-  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">("chat");
+  // ?tab=activity: opened from an agent's push (App.tsx)
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">(
+    () => (currentRoute().query.tab === "activity" ? "activity" : "chat"));
   const [side, setSide] = useState(false);
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
