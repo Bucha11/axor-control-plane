@@ -9,7 +9,6 @@ import { api } from "../api";
 import * as opKey from "../opKey";
 import { errorWords } from "../refusal";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
-import { useOnPhone } from "./SetupOnLaptop";
 import { useHasScope } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
 import RoleNote from "./RoleNote";
@@ -20,7 +19,6 @@ type Held = { node_id: string; tool: string; url: string; version: number };
 function Row({ h }: { h: Held }) {
   const qc = useQueryClient();
   const [note, setNote] = useState<{ ok: boolean; words: string } | null>(null);
-  const onPhone = useOnPhone();
   // a key this workspace does not hold (another account's, revoked) does not sign
   const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const approve = useMutation({
@@ -49,7 +47,7 @@ function Row({ h }: { h: Held }) {
         Sign and approve
       </button>
       {note && <div style={{ color: note.ok ? C.green : C.amber, marginTop: 4 }}>{note.words}</div>}
-      {!onPhone && (approve.data === false || needsKey(approve.error)) && (
+      {(approve.data === false || needsKey(approve.error)) && (
         <div><MakeKeyAndSend what="" label="make this browser's operator key and approve"
           send={() => approve.mutate()} /></div>
       )}

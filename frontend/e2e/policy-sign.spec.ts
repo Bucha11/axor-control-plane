@@ -76,17 +76,17 @@ test.describe("saving the team's policy signs it (one press)", () => {
     expect((await signed(request)).current).toBe(false);
   });
 
-  test("on a phone, which makes no operator key, it says to sign on the computer", async ({ page, request }) => {
+  test("on a phone with no key yet, it says to make one there, as on a computer", async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await policyPage(page, false);
     const view = page.getByTestId("coding-policy");
     await view.getByTestId("policy-mode-observe").check();
     await view.getByTestId("policy-save").click();
     const said = view.getByTestId("policy-saved");
-    await expect(said).toContainText("sign it on your computer: open Policy in the browser that holds your operator key");
-    await expect(said).not.toContainText("make an operator key in this browser");
+    await expect(said).toContainText("make an operator key in this browser");
+    await expect(said).not.toContainText("on your computer");
     await expect(page.getByTestId("policy-sign-where")).toHaveText(
-      "sign it on your computer: open Policy in the browser that holds your operator key");
+      "make an operator key in this browser (Settings → workspace → operator keys) to sign it");
     expect((await signed(request)).current).toBe(false);
   });
 
