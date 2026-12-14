@@ -260,7 +260,7 @@ def test_a_call_seen_before_is_classified_once_and_the_same() -> None:
 
     step_search._CLASSIFIED.clear()
     line = {"kind": "tool_call", "node_id": "claude-code-x", "ts": "2026-12-14T10:00:00+00:00",
-            "seq": 1, "payload": {"tool": "Bash", "args": {"command": "rm -rf build && ls"}}}
+            "seq": 1, "payload": {"tool": "Bash", "args": {"command": "rm -rf src && ls"}}}
     with mock.patch.object(step_search, "what_it_did", wraps=step_search.what_it_did) as did:
         first = step_search.search([("r1", line), ("r2", {**line, "seq": 2})])
         again = step_search.search([("r1", line)])
