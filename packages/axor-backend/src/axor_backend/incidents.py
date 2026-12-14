@@ -64,7 +64,9 @@ def dangerous(step: dict[str, Any]) -> str | None:
         return "deleted or wiped something"
     if outside and "sends_out" in does:
         return "sent out what came from outside text"
-    if outside and "runs_code" in does:
+    # a line that only reads (git ls-tree, grep, head) on a path a tool's
+    # answer named runs nothing outside text chose
+    if outside and "runs_code" in does and not step.get("reads_only"):
         return "ran a command built from outside text"
     if outside and "changes_files" in does:
         return "changed files as outside text said"
