@@ -118,6 +118,37 @@ def _license(p: dict[str, Any]) -> str:
         f"the license expires {day} ({p.get('days_remaining')} days left)"
 
 
+# What of the plane's alerts rings a phone. The rest is in the Inbox and goes
+# to whoever subscribed a webhook to it: a phone is for what needs its person
+# or went wrong, not for the rules doing their job. A refused call was stopped
+# already (one its developer may allow was pushed with its ask); a coding
+# session that stopped reporting most often just finished.
+PUSHED = frozenset({"dangerous_let_through", "workaround", "mcp_drift", "evidence_run",
+                    "node_stale", "license_expiring"})
+# a team runner's job runs with nobody at the screen: its on-call hears of
+# a refusal too
+PUSHED_RUNNER = PUSHED | {"refused"}
+# about a production agent only: a coding session's end is not news
+PRODUCTION_ONLY = frozenset({"node_stale", "evidence_run"})
+
+
+def coding(node_id: str, profiles: dict[str, dict[str, Any]]) -> bool:
+    p = profiles.get(node_id) or {}
+    return bool(_family(node_id)) or p.get("kind") in ("coding", "tree") \
+        or p.get("agent") in FAMILY
+
+
+def pushes(trigger: str, node_id: str, profiles: dict[str, dict[str, Any]],
+           *, runner: bool = False) -> bool:
+    """Whether this alert rings a phone (the workspace's, or a runner's on-call)."""
+    if trigger not in (PUSHED_RUNNER if runner else PUSHED):
+        return False
+    p = profiles.get(node_id) or {}
+    if p.get("test_bench"):
+        return False
+    return not (trigger in PRODUCTION_ONLY and coding(node_id, profiles))
+
+
 def alert(trigger: str, node_id: str, payload: dict[str, Any],
           profiles: dict[str, dict[str, Any]]) -> dict[str, Any]:
     """The push for one of the plane's alerts. ``payload`` is what the alert

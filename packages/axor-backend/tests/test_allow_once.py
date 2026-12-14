@@ -350,7 +350,8 @@ async def test_an_asked_refusal_rings_once_with_the_ask_not_also_as_refused(
             assert [m["kind"] for m in pushed] == ["allow_ask"]
             # the webhook alert is still made, marked
             assert [(t, p.get("asked")) for t, p in emitted] == [("refused", True)]
-            # a refusal nobody was asked about: the generic push, as before
+            # a refusal nobody was asked about: stopped already — the Inbox
+            # has it, no phone rings (push_text.PUSHED)
             await c.post(f"/v1/plane/{NODE}/telemetry", json={
                 "run_id": f"{NODE}-r1", "events": [call(1, "sudo rm -rf /")]})
-            assert [m["kind"] for m in pushed] == ["allow_ask", "refused"]
+            assert [m["kind"] for m in pushed] == ["allow_ask"]

@@ -422,21 +422,27 @@ class Notifier:
                 and not payload.get("asked"):
             try:
                 from axor_backend import push_text
-
-                async def message() -> dict[str, Any]:
-                    profiles = await self.push.store.node_kinds()
-                    return push_text.alert(trigger, node_id, payload, profiles)
-
                 from axor_backend.routers.runners_api import push_responders, runner_of
 
                 store = getattr(self.push, "store", None)
                 runner = await runner_of(store, node_id, getattr(self, "app_state", None)) \
-                    if store is not None else None
-                if runner is not None:
-                    # a team runner's job: its on-call, not the whole workspace
-                    await push_responders(None, self.push, runner, await message())
-                else:
-                    await self.push.to_workspace(message, debounce=f"{trigger}:{node_id}")
+                    if store is not None and trigger in push_text.PUSHED_RUNNER else None
+                # most alerts ring no phone (push_text.PUSHED): the Inbox has them;
+                # the agents' profiles are read only for one that may
+                if trigger in (push_text.PUSHED_RUNNER if runner is not None
+                               else push_text.PUSHED):
+                    profiles = await store.node_kinds() if store is not None else {}
+                    if not push_text.pushes(trigger, node_id, profiles,
+                                            runner=runner is not None):
+                        pass
+                    elif runner is not None:
+                        # a team runner's job: its on-call, not the whole workspace
+                        await push_responders(None, self.push, runner,
+                                              push_text.alert(trigger, node_id, payload, profiles))
+                    else:
+                        await self.push.to_workspace(
+                            push_text.alert(trigger, node_id, payload, profiles),
+                            debounce=f"{trigger}:{node_id}")
             except Exception as exc:  # noqa: BLE001 - a push problem never blocks the caller
                 logging.getLogger("axor.push").warning("push for %s: %s", trigger, exc)
         return scheduled
