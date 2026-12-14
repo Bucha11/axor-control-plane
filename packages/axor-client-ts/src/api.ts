@@ -951,6 +951,15 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       });
       return j<{ id: number; status: string }>(r);
     },
+    // what it was refused for, into the team's rules (an exception or a
+    // trusted source, `value` as edited): this ask and those it covers close
+    askToRules: async (ask: AllowAsk, value: string) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/always`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+      return j<{ id: number; rule: string; kind: string; value: string; closed: number[] }>(r);
+    },
     // the session paused through the signed command door, then recorded here
     pauseForAsk: async (ask: AllowAsk) => {
       await api.command(ask.node_id, ask.hold.desired_version + 1, { paused: true });

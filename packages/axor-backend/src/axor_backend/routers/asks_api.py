@@ -16,6 +16,11 @@ a push and a card (``GET /v1/coding/asks/{id}``) and answers
 - ``pause`` — the browser pauses the session through the signed command door;
   this records it, and the ask stays open.
 
+``POST /v1/coding/asks/{id}/always`` lets what it was refused for through for
+the team from now on (``always`` on the card says what): an exception or a
+trusted source, as the policy screen saves one, so the same refusal is not
+asked again.
+
 An ask from a team runner's job (it names its ``job``) goes to the runner's
 responders instead (routers/runners_api): each gets the push, any of them
 answers, the first answer wins — a second is a 409 that says who answered —
@@ -180,17 +185,105 @@ def _answered(ask: dict) -> HTTPException:
                                "detail": f"already answered by {by}: {ask['status']}"})
 
 
+def _always_of(ask: dict) -> tuple[str, str, str] | None:
+    """``(rule, kind, value)`` that would let this refusal through for good —
+    a host (sends out), a site (outside text), a path or a command — or None:
+    a secret, root, the agent's own guard are allowed once at most."""
+    from axor_backend import suggestions
+
+    found = suggestions.what_of(ask)
+    if found is None:
+        return None
+    kind, value = found
+    rule = "outside_text" if kind == "source" else ask["rule"]
+    return (rule, kind, value) if suggestions._usable(rule, kind, value) else None
+
+
+async def _may_except(store: Any, principal: Any) -> bool:  # noqa: ANN401
+    from axor_backend import permissions
+
+    # a person, never a key: an agent must not widen its own policy
+    if principal is not None and principal.kind not in ("user", "master"):
+        return False
+    return await permissions.may(store, principal, "exceptions")
+
+
 @router.get("/v1/coding/asks/{ask_id}")
 async def get_ask(ask_id: int, request: Request, store: StoreDep,
                   principal: PrincipalDep) -> dict:
     """The card: the whole call, the rule, where it came from, the session —
-    and whether it is paused (the Pause button sends the next command)."""
+    whether it is paused (the Pause button sends the next command), and what
+    Always allow would add, for whoever may grant exceptions."""
+    from axor_backend import suggestions
+    from axor_backend.routers.coding_api import _rules
+
     ask, profile, runner = await _ask_of(store, ask_id, principal, request.app.state)
+    always = _always_of(ask) if await _may_except(store, principal) else None
     return {**ask, **({"runner": runner["host"], "asked_for": runner["asked_for"]}
                       if runner else {}),
             "agent": profile.get("agent") or "", "title": profile.get("title") or "",
             "where": profile.get("repo_label") or profile.get("title") or ask["node_id"],
-            "hold": await _hold_state(store, ask["node_id"])}
+            "hold": await _hold_state(store, ask["node_id"]),
+            "always": {"rule": always[0], "kind": always[1], "value": always[2],
+                       "allowed": suggestions._covered(*always, await _rules(store))}
+            if always else None}
+
+
+@router.post("/v1/coding/asks/{ask_id}/always")
+async def always_allow(ask_id: int, body: dict, request: Request, store: StoreDep,
+                       principal: PrincipalDep) -> dict:
+    """``{"value"?}`` — what this ask was refused for, let through for the
+    team from now on: an exception (a host, a path, a command; ``*`` a
+    wildcard when the value is edited) or a trusted source, validated, saved
+    and audited as the policy screen saves one. This ask and every open one
+    it covers leave the Inbox."""
+    from axor_backend import audit, suggestions
+    from axor_backend.routers.coding_api import (
+        _audit_rules,
+        _by,
+        _catalog,
+        _exceptions,
+        _rules,
+        _save_rules,
+        _sources,
+    )
+
+    ask, _profile, _runner = await _ask_of(store, ask_id, principal, request.app.state)
+    if not await _may_except(store, principal):
+        raise HTTPException(403, {"code": "not_permitted", "capability": "exceptions",
+                                  "detail": "this workspace lets only some people grant "
+                                            "exceptions — ask an admin"})
+    found = _always_of(ask)
+    if found is None:
+        raise HTTPException(400, {"code": "not_offered",
+                                  "detail": f"{ask['rule']} is never allowed for good — "
+                                            "allow the call once"})
+    rule, kind, value = found
+    raw = body.get("value", value)
+    if not isinstance(raw, str) or not raw.strip():
+        raise HTTPException(400, "value is the host, site, path or command to allow")
+    value = raw.strip()
+    held = await _rules(store)
+    by, now_ts = _by(principal), _now().isoformat()
+    exceptions, sources = held["exceptions"], held["trusted_sources"]
+    if kind == "source":
+        sources = _sources(sorted({*sources, value.lower()}), sources)
+    elif not suggestions._covered(rule, kind, value, held):
+        note = f"from an ask: {audit.first_words(ask['detail'])}"[:200]
+        exceptions = [*exceptions, *_exceptions(
+            [{"rule": rule, kind: value, "note": note, "by": by, "ts": now_ts}],
+            {r["id"] for r in _catalog()})]
+    await _save_rules(store, held, principal, now_ts, allow=held["allow"], mode=held["mode"],
+                      exceptions=exceptions, trusted_sources=sources)
+    await _audit_rules(store, request, held, held["allow"], held["mode"], exceptions, sources)
+    # the asks it covers, this one first: off the Inbox
+    who = _who(principal) or "the operator"
+    closed = [ask_id] if await store.answer_ask(ask_id, "excepted", who, now_ts) else []
+    for other in await store.open_asks((_now() - suggestions.WINDOW).isoformat(), limit=1000):
+        if other["id"] != ask_id and _always_of(other) == found \
+                and await store.answer_ask(other["id"], "excepted", who, now_ts):
+            closed.append(other["id"])
+    return {"id": ask_id, "rule": rule, "kind": kind, "value": value, "closed": closed}
 
 
 def _when(ts: Any) -> datetime | None:  # noqa: ANN401
