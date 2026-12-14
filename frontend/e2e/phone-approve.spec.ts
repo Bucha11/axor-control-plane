@@ -67,7 +67,7 @@ const session = { id: SID, agent: "codex", session_id: SESSION_ID, cwd: "/home/m
   terminal: "tmux", updated: now() };
 
 interface Laptop { sent: Record<string, unknown>[]; feed: unknown[]; signedDoors: string[]; held: string | null;
-                   allowed: boolean }
+                   allowed: boolean; gone?: boolean }
 
 /** The plane: one sealed laptop that lists this device with control, one
  *  session on it, its agent node and an ask from it. */
@@ -96,12 +96,12 @@ async function plane(page: Page, rights: "control" | "view" = "control"): Promis
     runs: 0, calls: 0, tainted: 0, denied: 0, lies: 0, active: 0 }, nodes: [] } }));
   const ask = () => ({ id: 7, node_id: NODE, ts: now(), tool: "bash", args_hash: HASH, detail: CMD,
     rule: "download_and_run", rule_what: "downloads code and runs it", sources: ["web"],
-    status: p.allowed ? "allowed" : "asked", answered_by: p.allowed ? "phone (paired device)" : null,
+    status: p.gone ? "gone" : p.allowed ? "allowed" : "asked", answered_by: p.allowed ? "phone (paired device)" : null,
     expires_ts: p.allowed ? now() : null, agent: "codex", title: "api", where: "acme/api",
     hold: { paused: p.held === "paused", desired_version: 1, confirmed: true } });
   await page.route("**/v1/coding/asks/7", (r) => r.fulfill({ json: ask() }));
   await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
-    asks: p.allowed ? [] : [ask()], held_messages: [], pair_requests: [], incidents: { new: 0, items: [] },
+    asks: p.allowed || p.gone ? [] : [ask()], held_messages: [], pair_requests: [], incidents: { new: 0, items: [] },
     observed: [], operator_keys: [], nodes: {}, total: p.allowed ? 0 : 1 } }));
   // what needs an operator key: never called here (reading the workspace's
   // keys signs nothing; registering one would)
@@ -116,7 +116,8 @@ async function plane(page: Page, rights: "control" | "view" = "control"): Promis
 }
 
 /** The laptop's side: the sessions it lists, then the answer to each command. */
-async function laptopAnswers(p: Laptop, carry: (cmd: Record<string, unknown>) => void, listed = session) {
+async function laptopAnswers(p: Laptop, carry: (cmd: Record<string, unknown>) => void, listed = session,
+                             refuse: (cmd: Record<string, unknown>) => string | null = () => null) {
   p.feed.push(await sealed({ type: "sessions", sessions: [listed], terminals: ["tmux"] }));
   let done = 0;
   return async () => {
@@ -126,7 +127,8 @@ async function laptopAnswers(p: Laptop, carry: (cmd: Record<string, unknown>) =>
       done += 1;
       if (cmd.type === "sync" || cmd.type === "history") continue;
       carry(cmd);
-      p.feed.push(await sealed({ type: "result", ref: 0, id: cmd.id, ok: true, error: null }));
+      const no = refuse(cmd);
+      p.feed.push(await sealed({ type: "result", ref: 0, id: cmd.id, ok: !no, error: no }));
       return cmd;
     }
     return null;
@@ -210,6 +212,28 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     while (cmd === null) cmd = await answer();
     expect(cmd).toMatchObject({ type: "hold", session: SID, state: "running" });
     expect(p.signedDoors).toEqual([]);
+  });
+
+  test("Allow once on a call that waits no more takes the ask off, instead of failing again and again", async ({ page }) => {
+    const p = await plane(page);
+    await storeKeys(page);
+    const answers: unknown[] = [];
+    await page.route("**/v1/coding/asks/7/answer", (r) => {
+      answers.push(JSON.parse(r.request().postData()!));
+      p.gone = true;
+      return r.fulfill({ json: { id: 7, status: "gone" } });
+    });
+    const answer = await laptopAnswers(p, () => undefined, session, (cmd) => cmd.type === "allow_once"
+      ? "no refused call like this waits in that session on the laptop — nothing was let through" : null);
+    await page.goto("/#/ask/7");
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-allow").click();
+    let cmd = await answer();
+    while (cmd === null) cmd = await answer();
+    await expect(card.getByTestId("ask-said")).toHaveText(
+      "that call no longer waits on the laptop — nothing to allow, taken off the Inbox");
+    expect(answers).toEqual([{ answer: "gone" }]);
+    await expect(card.getByTestId("ask-answered")).toContainText("no longer waited");
   });
 
   test("on a phone the session's state and Pause sit side by side, not on each other", async ({ page }) => {

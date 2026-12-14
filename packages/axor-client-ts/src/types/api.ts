@@ -1533,7 +1533,8 @@ export interface InboxAsk {
   /** a team runner's job: the runner's host, and who queued the job */
   runner?: string; asked_for?: string;
 }
-export type AskStatus = "asked" | "allowed" | "refused";
+// gone: the laptop said no call like it waits any more
+export type AskStatus = "asked" | "allowed" | "refused" | "gone";
 export interface AllowAsk {
   id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
   rule: string; rule_what: string; sources: string[]; status: AskStatus;

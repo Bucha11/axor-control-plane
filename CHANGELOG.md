@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **An ask whose call waits no more leaves the Inbox.** A refused call waits seconds on the laptop, yet its ask stayed a day: Allow once then said "no refused call like this waits" every time, and the card stayed. Now the laptop's answer takes the ask off (`answer: "gone"`), and the Inbox keeps asks an hour, not a day.
+
 ## 0.7.72 — 2026-12-14
 
 ### Fixed

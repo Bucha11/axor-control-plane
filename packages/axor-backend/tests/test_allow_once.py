@@ -256,6 +256,35 @@ async def test_an_open_plane_takes_an_unsigned_allow(
         k: notes[-1]["allow"]["payload"][k] for k in ("expires_ts", "ts")}}
 
 
+async def test_an_ask_whose_call_waits_no_more_leaves_the_inbox(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """The laptop said no call like it waits: "gone" takes it off the Inbox,
+    tells the agent nothing, and it is answered once."""
+    ada = _user(priv, "ada@acme.io")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    r = await client.post(url, headers=ada, json={"answer": "gone"})
+    assert r.status_code == 200 and r.json()["status"] == "gone"
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
+    assert (await client.get(f"/v1/coding/notes/{NODE}", headers=ada)).json()["notes"] == []
+    assert (await client.post(url, headers=ada, json={"answer": "gone"})).status_code == 409
+    assert await _audit(client, priv) == ["ask_allow", "ask_gone"]
+
+
+async def test_an_ask_an_hour_old_waits_for_nobody(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend.routers import inbox_api
+
+    ada = _user(priv, "ada@acme.io")
+    await _ask(client, ada)
+    assert len((await client.get("/v1/inbox", headers=ada)).json()["asks"]) == 1
+    # its call waited seconds on the laptop: an hour on, nobody waits for it
+    assert inbox_api.ASK_KEEP == timedelta(hours=1)
+    monkeypatch.setattr(inbox_api, "ASK_KEEP", timedelta(0))
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
+
+
 async def test_refuse_tell_and_pause(client: httpx.AsyncClient, priv: Ed25519PrivateKey,
                                      op: Ed25519PrivateKey) -> None:
     ada = _user(priv, "ada@acme.io")

@@ -97,12 +97,22 @@ export default function AllowAsk({ id }: { id: number }) {
   const allow = useMutation({
     mutationFn: async (a: Ask) => {
       if (!paired) return api.allowOnce(a);
-      await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
-        tool: a.tool, args_hash: a.args_hash, detail: a.detail });
+      try {
+        await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
+          tool: a.tool, args_hash: a.args_hash, detail: a.detail });
+      } catch (e) {
+        // the call stopped waiting (the agent went on, the session ended):
+        // nothing to allow — off the Inbox, not an error to tap again
+        if (!(e instanceof Error && /no refused call like this waits/.test(e.message))) throw e;
+        await api.askGone(a);
+        return { id: a.id, status: "gone", signed: false, paired: true };
+      }
       return { id: a.id, status: "allowed", signed: false, paired: true };
     },
     onMutate: () => setSaid(""),
-    onSuccess: (out) => done("paired" in out
+    onSuccess: (out) => done(out.status === "gone"
+      ? "that call no longer waits on the laptop — nothing to allow, taken off the Inbox"
+      : "paired" in out
       ? "allowed once from this device — the agent is told to repeat the call"
       : out.signed
       ? "allowed once, signed — the agent is told to repeat the call"
@@ -187,7 +197,8 @@ export default function AllowAsk({ id }: { id: number }) {
         </span>
       )}
       <h1 style={{ fontSize: 26, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
-        {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
+        {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once"
+          : a.status === "gone" ? "No longer waits" : "Refused"}
       </h1>
 
       {/* who asks and where, as drawn: the agent's card with the call in it */}
@@ -237,7 +248,7 @@ export default function AllowAsk({ id }: { id: number }) {
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
-            : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
+            : a.status === "gone" ? "its call no longer waited on the laptop — taken off" : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
         </div>
       )}
 
