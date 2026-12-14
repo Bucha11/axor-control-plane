@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **The app opens faster from a notification.** Its 1.3 MB of JavaScript went out uncompressed and with no caching headers, so a phone opening the app from a push checked it again, or loaded it whole. Its files (named by their content) are now kept for good and sent gzipped — about a third on the wire; the page itself is checked on every load, so a deployment's new files are picked up.
+
 ## 0.7.80 — 2026-12-14
 
 ### Fixed
