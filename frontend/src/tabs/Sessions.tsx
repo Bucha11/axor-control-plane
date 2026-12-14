@@ -3101,6 +3101,26 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
   const name = machineName(machineId, h?.host || m?.host, mine);
   const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   const loading = useMachinesLoading();
+  // a push about one session (`?s=` its tag, a hash of machine and session —
+  // what the plane knows of it): straight to that session
+  const tag = currentRoute().query.s ?? "";
+  const ids = (h?.sessions ?? []).map((x) => x.id).join("\n");
+  useEffect(() => {
+    if (!/^s:[0-9a-f]{16}$/.test(tag) || !ids) return;
+    let gone = false;
+    void (async () => {
+      for (const id of ids.split("\n")) {
+        const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${machineId}|${id}`));
+        const hex = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        if (`s:${hex.slice(0, 16)}` === tag) {
+          // in place of the machine page: Back does not land here and bounce again
+          if (!gone) window.location.replace(`#/sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(id)}`);
+          return;
+        }
+      }
+    })();
+    return () => { gone = true; };
+  }, [tag, ids, machineId]);
   if (!m && !h && loading) return <Waiting words="loading…" />;
   if (!m && !h) {
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;

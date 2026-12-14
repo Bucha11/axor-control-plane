@@ -13,6 +13,7 @@ function.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 from urllib.parse import quote
 
@@ -206,12 +207,18 @@ SESSION_WORDS = {"session_waiting": "a session waits for you",
                  "session_done": "a session finished its task"}
 
 
-def session_notice(kind: str, host: str, machine_id: str) -> dict[str, Any]:
+_SESSION_TAG = re.compile(r"s:[0-9a-f]{16}")
+
+
+def session_notice(kind: str, host: str, machine_id: str, tag: str = "") -> dict[str, Any]:
     """The clear half of a laptop's sealed notice: the plane knows only the
     machine. The paired device opens the sealed half — the laptop's own
-    title, body and link to the session — and shows that instead."""
+    title, body and link to the session — and shows that instead. When it
+    cannot, the link still opens the session: the laptop's tag is a hash of
+    the machine and the session, which the phone matches among its sessions."""
+    s = f"?s={tag}" if _SESSION_TAG.fullmatch(tag) else ""
     return _msg(kind, host or machine_id, SESSION_WORDS[kind],
-                f"/#/sessions/{_id(machine_id)}", kind)
+                f"/#/sessions/{_id(machine_id)}{s}", kind)
 
 
 def pair_request(by: str, node_id: str, profiles: dict[str, dict[str, Any]],

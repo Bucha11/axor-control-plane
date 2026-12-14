@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A "finished its task" push opens that session.** When the phone could not open the laptop's sealed half of a push, the push opened the machine's page — a list of every session there — instead of the one it was about. The plane now carries the laptop's tag of the session (a hash of machine and session, which it already had) in the link, and the phone opens the session that matches it.
+
 ## 0.7.78 — 2026-12-14
 
 ### Added
