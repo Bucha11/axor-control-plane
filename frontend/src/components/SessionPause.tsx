@@ -69,8 +69,9 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
   });
   if (!node || node.example || !mayOperate || (!mine(node.profile?.developer) && !canAdmin)) return null;
   if (nodeStopped(node)) return null;
-  // only while the session is live: a done or ended one has nothing to hold
-  if (!LIVE.includes(session.status)) return null;
+  // only while the session is live: a done or ended one has nothing to hold —
+  // but a paused one keeps Resume (held, its agent ends its turn: done)
+  if (!paused && !LIVE.includes(session.status)) return null;
   return (
     <>
       <button data-testid="session-pause" disabled={command.isPending} onClick={() => command.mutate(node)}

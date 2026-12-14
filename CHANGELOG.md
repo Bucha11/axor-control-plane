@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A paused session keeps its Resume.** Held, the agent ends its turn and the laptop says "done": the session's screen hid Pause/Resume for a done session, so nothing there let it go on.
+- **A run's screen pauses and resumes through the phone's pairing.** It sent only the operator's signed command, so on a phone (no operator key) Pause and Resume failed with "make an operator key"; it also showed "running" while the phone held the agent.
+
 ## 0.7.71 — 2026-12-13
 
 ### Added
