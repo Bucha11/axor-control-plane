@@ -328,6 +328,36 @@ async def test_the_first_vapid_key_stored_wins_a_race(client: httpx.AsyncClient)
     assert (await store.get_setting(push_mod.SETTING_KEY))["public"] == first["public"]
 
 
+async def test_a_phone_rings_for_what_needs_its_person_not_for_every_alert(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    """A coding session that stopped reporting (it most often finished), a
+    refused call (stopped already), a policy note: in the Inbox, no push. A
+    dangerous call let through does ring, a coding session's or not; a
+    production agent's silence does too."""
+    ada, _ = await _developer(client, priv, "ada")
+    service = await _wire(client)
+    a = Browser(f"{FCM}/a")
+    await client.post("/v1/notifications/push/devices", headers=ada, json=a.subscription())
+    r = await client.post("/v1/plane/qwen-runner-7/profile", headers=ada,
+                          json={"kind": "coding", "agent": "qwen-code"})
+    assert r.status_code < 300, r.text
+    notifier = _app(client).state.notifier
+    quiet = (("node_stale", "claude-code-laptop-s1"), ("node_stale", "qwen-runner-7"),
+             ("refused", "codex-laptop-s2"), ("refused", "checkout-agent"),
+             ("evidence_run", "codex-laptop-s2"), ("level_transition_up", "checkout-agent"),
+             ("heat_threshold", "checkout-agent"), ("behavioral_drift", "checkout-agent"))
+    for trigger, node in quiet:
+        await notifier.emit(trigger, node, {})
+    await _app(client).state.push.drain()
+    assert service.got == []
+    await notifier.emit("dangerous_let_through", "codex-laptop-s2", {"call": "rm -rf ~"})
+    await notifier.emit("node_stale", "checkout-agent", {})
+    await _app(client).state.push.drain()
+    assert sorted(a.open(body)["kind"] for _, body, _ in service.got) == [
+        "dangerous_let_through", "node_stale"]
+
+
+
 async def test_a_workspace_with_no_devices_is_not_a_table_read_per_alert(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     ada, _ = await _developer(client, priv, "ada")
