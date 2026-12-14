@@ -1498,7 +1498,9 @@ export type RemoteKey =
 export type RemoteCommand =
   /** `files`: upload ids of files sent before it (sealed only); the laptop types
    *  their paths after the text, and says what it typed in the result's `typed` */
-  | { type: "text"; session: string; text: string; submit: boolean; files?: string[] }
+  // id: the phone's own for the message — the laptop types an id once, so a
+  // retry of one that went through (its answer lost) is not typed twice
+  | { type: "text"; session: string; text: string; submit: boolean; files?: string[]; id?: string }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
   /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
