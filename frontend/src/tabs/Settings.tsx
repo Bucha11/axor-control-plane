@@ -194,7 +194,6 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
  *  by one vouch, not by every machine reconnecting. */
 function OperatorKeys() {
   const qc = useQueryClient();
-  const onPhone = useOnPhone();
   const list = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const mine = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
   const can = useQuery({ queryKey: ["op-key-supported"], queryFn: () => opKey.supported() });
@@ -235,11 +234,6 @@ function OperatorKeys() {
         </div>
         {registered ? null : can.data === false ? (
           <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
-        ) : onPhone ? (
-          <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
-            no key on a phone: pair it with your laptop (on the laptop, Sessions → Pair a phone) and Allow once,
-            Pause and Stop work from here for that laptop&apos;s sessions. Make operator keys on your computer.
-          </div>
         ) : (
           <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
             style={{ ...btn({ fontSize: 12.5, padding: "4px 10px", color: C.text }), alignSelf: "flex-start" }}>

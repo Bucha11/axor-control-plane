@@ -12,9 +12,8 @@ import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
-import { SIGN_ON_COMPUTER, SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
-import { useOnPhone } from "../components/SetupOnLaptop";
-import { controls, sendToLaptop } from "../pairedControl";
+import { SIGNED_WORDS, approveOnPairedLaptops, saved, signAfterSave, unsignedWords } from "../policySign";
+import { controls } from "../pairedControl";
 import { useRemote } from "../remoteStore";
 
 export default function CodingPolicy() {
@@ -161,10 +160,9 @@ function useSaveMore() {
 /** A save's outcome for the laptops: signed (applied), or not (refused on
  *  every laptop connected with operator keys until it is). */
 function Saved({ signed, admin }: { signed: boolean; admin: boolean }) {
-  const phone = useOnPhone();
   return (
     <span data-testid="policy-saved" style={{ color: signed ? C.green : C.amber }}>
-      {signed ? SIGNED_WORDS : unsignedWords(admin, phone)}
+      {signed ? SIGNED_WORDS : unsignedWords(admin)}
     </span>
   );
 }
@@ -494,40 +492,27 @@ function SaveError({ error, reset }: { error: unknown; reset: () => void }) {
 }
 
 
-/** The laptops this phone controls take the policy as it stands from it,
- *  sealed: the pairing is the trust, no operator key needed. Others still
- *  wait for a signature. */
-function ApproveOnPaired() {
+/** The laptops this browser controls (paired with control rights): they take
+ *  the policy as it stands from it, sealed — the pairing is the trust, no key.
+ *  Sent by itself when the page opens and after every save; said, not asked. */
+function useMineApply(on: boolean) {
   const hosts = useRemote((s) => s.hosts);
   const dev = useRemote((s) => s.dev);
   const keyed = useRemote((s) => s.keyed);
   const revoked = useRemote((s) => s.revoked);
   const mine = (hosts ?? []).filter((h) => controls(h, dev, keyed, revoked));
-  const [said, setSaid] = useState<string | null>(null);
-  const approve = useMutation({
-    mutationFn: async () => {
-      const { payload } = await api.codingPolicyDocument();
-      const out = await Promise.allSettled(
-        mine.map((h) => sendToLaptop(h.machine_id, { type: "policy_approve", payload })));
-      const ok = mine.filter((_, i) => out[i].status === "fulfilled").map((h) => h.host);
-      const bad = out.find((o): o is PromiseRejectedResult => o.status === "rejected");
-      return { ok, bad: bad ? errorWords(String(bad.reason?.message ?? bad.reason)) : null };
-    },
-    onSuccess: ({ ok, bad }) => setSaid(
-      (ok.length ? `approved on ${ok.join(", ")} — it applies within a minute` : "approved on none")
-      + (bad ? `; ${bad}` : "")),
-    onError: (e) => setSaid(errorWords((e as Error).message)),
-  });
-  if (!mine.length) return null;
-  return (
-    <span className="flex items-center flex-wrap" style={{ gap: 8 }}>
-      <button data-testid="policy-approve-paired" onClick={() => approve.mutate()} disabled={approve.isPending}
-        style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>
-        {approve.isPending ? "approving…" : `Approve on ${mine.map((h) => h.host).join(", ")}`}
-      </button>
-      {said && <span data-testid="policy-approve-said" style={{ color: C.mut }}>{said}</span>}
-    </span>
-  );
+  const names = mine.map((h) => h.host).join(", ");
+  const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
+  useEffect(() => {
+    if (!on || !names) return;
+    let gone = false;
+    approveOnPairedLaptops().then(
+      (ok) => !gone && setSaid(ok.length ? { ok: true, words: `applied on ${ok.join(", ")}` }
+        : { ok: false, words: `${names} did not answer — it gets the policy on the next save` }),
+      (e) => !gone && setSaid({ ok: false, words: errorWords((e as Error).message) }));
+    return () => { gone = true; };
+  }, [on, names]);
+  return { names, said };
 }
 
 /** Sidecars connected with operator keys take what widens — these rules, the
@@ -540,8 +525,20 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-rules"] }),
   });
   const armed = api.canSign();
-  const phone = useOnPhone();
   const current = !!signed?.current;
+  const mine = useMineApply(!current && !armed);
+  if (!current && !armed && mine.names) {
+    // a browser paired with its laptops: what it saves is theirs, nothing to sign
+    return (
+      <div data-testid="policy-signature" className="mb-4 p-3"
+        style={{ border: `1px solid ${mine.said && !mine.said.ok ? C.amber : C.line}`, borderRadius: 12,
+                 fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+        <span data-testid="policy-applied-on">
+          {mine.said?.words ?? `applying on ${mine.names}…`}
+        </span>
+      </div>
+    );
+  }
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
       style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 12,
@@ -553,14 +550,12 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
             ? `changed since it was signed (v${signed.seq}) — sidecars with operator keys keep the signed one until you sign this`
             : "not signed — sidecars with operator keys apply none of what this policy allows, and install no team skill"}
       </span>
-      {!current && !armed && <ApproveOnPaired />}
       {!current && (
         armed
           ? <button data-testid="policy-sign" onClick={() => sign.mutate()} disabled={sign.isPending}
               style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>sign the team's policy</button>
           : <span data-testid="policy-sign-where" style={{ color: C.dim }}>
-              {phone ? SIGN_ON_COMPUTER
-                : "make an operator key in this browser (Settings → workspace → operator keys) to sign it"}</span>
+              make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
       )}
       {sign.error && <span style={{ color: C.red }}>{(sign.error as Error).message}</span>}
     </div>

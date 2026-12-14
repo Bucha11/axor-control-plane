@@ -11,6 +11,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **A "finished its task" push opens that session.** When the phone could not open the laptop's sealed half of a push, the push opened the machine's page — a list of every session there — instead of the one it was about. The plane now carries the laptop's tag of the session (a hash of machine and session, which it already had) in the link, and the phone opens the session that matches it.
 
+## 0.7.79 — 2026-12-14
+
+### Fixed
+
+- **A phone holds an operator key, as a computer does.** It made none ("make operator keys on your computer"), so on a phone a signature was out of reach: a new tool address, a policy for laptops it is not paired with, an Allow once on an agent of no paired laptop. Settings → workspace → operator keys makes one on a phone, and every "make this browser's operator key and …" button is there too.
+- **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A paired phone is the laptop's trusted device: a save there applies the policy on every laptop it controls, sealed, and Policy opened there applies what stands — no **Approve on …** button, no "sign it on your computer".
+
 ## 0.7.78 — 2026-12-14
 
 ### Added

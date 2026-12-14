@@ -14,7 +14,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
 import { AgentAvatar } from "../components/Look";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
-import { useOnPhone } from "../components/SetupOnLaptop";
 import { api, ApiError } from "../api";
 import type { AllowAsk as Ask } from "../api";
 import * as opKey from "../opKey";
@@ -26,7 +25,7 @@ import { useInbox } from "../needsYou";
 import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
-import { PAIR_HINT, sendToLaptop, usePairedSession } from "../pairedControl";
+import { sendToLaptop, usePairedSession } from "../pairedControl";
 import { signAfterSave } from "../policySign";
 import { useCanAdmin } from "../team";
 import { swipeBack } from "../swipeBack";
@@ -86,7 +85,6 @@ export default function AllowAsk({ id }: { id: number }) {
   const { name, describe } = useNodeNames();
   // the laptop this session runs on, when this browser drives it: answered there
   const paired = usePairedSession(q.data?.node_id);
-  const phone = useOnPhone();
   // a key this workspace does not hold (another account's, revoked) does not
   // sign; the paired laptop needs none, so the keys are not asked for then
   const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false, enabled: !paired });
@@ -322,7 +320,6 @@ export default function AllowAsk({ id }: { id: number }) {
               ? `Allow once lets exactly this call through, in this session, once, for 15 minutes — sent to ${paired.host || "the laptop"}, which this device is paired with.`
               : canSign
               ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
-              : phone ? PAIR_HINT
               : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
           </div>
         </>
@@ -372,12 +369,9 @@ export default function AllowAsk({ id }: { id: number }) {
       )}
       {open_ && keyless && (
         <div role="alert" data-testid="ask-no-key" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 8 }}>
-          {`This browser has no operator key of this workspace — ${keyless} from the computer that holds one.`}
-          {/* where Settings would make one: not on a phone */}
-          {!phone && (
-            <div><MakeKeyAndSend what="" label={`make this browser's operator key and ${keyless}`}
-              send={() => { setCanSign(api.canSign()); (keyless === "allow" ? allow : pause).mutate(a); }} /></div>
-          )}
+          {`This browser has no operator key of this workspace yet.`}
+          <div><MakeKeyAndSend what="" label={`make this browser's operator key and ${keyless}`}
+            send={() => { setCanSign(api.canSign()); (keyless === "allow" ? allow : pause).mutate(a); }} /></div>
         </div>
       )}
       {!open_ ? (
