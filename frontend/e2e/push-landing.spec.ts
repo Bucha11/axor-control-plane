@@ -64,10 +64,11 @@ test("a pair request's push opens that request, marked; one already answered say
   await expect(page.getByTestId("inbox-item-gone")).toContainText("not waiting any more");
 });
 
-async function sessionsPlane(page: Page, online: boolean, extra: object = {}): Promise<void> {
+async function sessionsPlane(page: Page, online: boolean, extra: object = {},
+                             sessions: object[] = []): Promise<void> {
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{
     machine_id: "h-lap", host: "ada-laptop", online, last_seen: online ? ago(0) : ago(3), terminals: [],
-    sealed: true, devices: [], sessions: [] }] } }));
+    sealed: !sessions.length, devices: [], sessions }] } }));
   await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{
     machine_id: "h-lap", host: "ada-laptop", repo_label: "", agents: ["claude-code"], yours: true, online,
@@ -97,4 +98,27 @@ test("the machine back: said quietly, on the page and its row", async ({ page })
   await expect(page.getByTestId("machine-back")).toContainText("ada-laptop is back");
   await page.getByTestId("sessions-back").click();
   await expect(page.getByTestId("sessions-host-h-lap").getByTestId("host-back")).toHaveText("back");
+});
+
+test("two sessions finished: the machine's page lists them, the one that finished last first", async ({ page }) => {
+  const row = (id: string, topic: string, status: string, finished: string) => ({
+    id, agent: "claude-code", session_id: id, cwd: `/home/ada/${id}`, title: id, topic, status, last_tool: "",
+    terminal: "tmux", controllable: true, updated: finished || ago(0), finished });
+  await sessionsPlane(page, true, { quiet_ts: null, back_ts: ago(1) }, [
+    row("api", "fix the login bug", "done", ago(5)),
+    row("web", "dark mode", "done", ago(1)),
+    row("etl", "nightly import", "working", ""),
+  ]);
+  await goHash(page, "sessions/h-lap");
+  const pane = page.getByTestId("machine-back");
+  await expect(pane).not.toContainText("pick one on the left");
+  const rows = pane.locator("[data-testid^=machine-session-]:not([data-testid=machine-session-state])");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("dark mode");
+  await expect(rows.nth(0).getByTestId("machine-session-state")).toContainText("finished");
+  await expect(rows.nth(1)).toContainText("fix the login bug");
+  await expect(rows.nth(2).getByTestId("machine-session-state")).toHaveText("working");
+  await rows.nth(0).click();
+  await expect(page).toHaveURL(/#\/sessions\/h-lap\/web$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

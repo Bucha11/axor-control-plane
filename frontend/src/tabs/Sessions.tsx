@@ -1279,6 +1279,14 @@ function endedWhen(s: RemoteSession): string {
   return `ended ${at.toDateString() === new Date().toDateString() ? "" : yesterday ? "yesterday " : ""}${time}`;
 }
 
+/** What a session did last, and when: "finished 13:41", "working". */
+function lastWords(s: RemoteSession): string {
+  const at = s.finished ? new Date(s.finished) : null;
+  if (s.status !== "done" || !at || isNaN(at.getTime())) return s.status;
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `finished ${at.toDateString() === new Date().toDateString() ? "" : `${at.toLocaleDateString()} `}${time}`;
+}
+
 /** It came back from going quiet in the last quarter of an hour: said once,
  *  quietly, on its row (the "went quiet" was a push; this is not). */
 function backLately(m: Machine | undefined): boolean {
@@ -3068,11 +3076,30 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
   }
   if (h?.online || m?.online) {
-    const n = h?.sessions.length ?? 0;
+    // the one that last finished first: a "finished its task" push lands here
+    // when the phone could not open the laptop's own link to the session
+    const list = [...(h?.sessions ?? [])].sort((a, b) => (b.finished || "").localeCompare(a.finished || ""));
     return (
       <div data-testid="machine-back" style={text}>
         <div style={{ color: C.text, fontWeight: 700, marginBottom: 6 }}>{name} is {m?.back_ts ? "back" : "on"}</div>
-        {n ? `${n} session${n === 1 ? "" : "s"} there — pick one on the left` : "no sessions there now"}
+        {!list.length && "no sessions there now"}
+        <div className="flex flex-col" style={{ gap: 6 }}>
+          {list.map((s) => (
+            <button key={s.id} data-testid={`machine-session-${s.id}`}
+              onClick={() => navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(s.id)}`)}
+              style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 12,
+                padding: "9px 12px", background: C.panel, border: `1px solid ${C.line}`, minWidth: 0 }}>
+              <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+                <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
+                  textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic || sessionTitle(s)}</span>
+                <span data-testid="machine-session-state" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
+                  whiteSpace: "nowrap", flexShrink: 0 }}>{lastWords(s)}</span>
+              </div>
+              <div title={s.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 3, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.cwd || sessionTitle(s)}</div>
+            </button>
+          ))}
+        </div>
       </div>
     );
   }
