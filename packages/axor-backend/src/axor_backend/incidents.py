@@ -58,10 +58,28 @@ NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround",
 CAUGHT = ("made_up", "workaround")
 
 
-def dangerous(step: dict[str, Any]) -> str | None:
+# a shell line that sends somewhere other than the repository's own remote
+_SENDS_BY_SHELL = re.compile(r"\b(?:curl|wget|scp|rsync|nc|ncat|socat|sftp|ssh)\b", re.I)
+
+
+def dangerous(step: dict[str, Any], coding: bool = False) -> str | None:
+    """Why a call let through gives pause, or None. A coding session's agent
+    edits, commits and pushes all day with outside text somewhere in its
+    context (a page it read, a tool's answer), and its sidecar already judged
+    each call on the laptop: a deletion is said there, and outside text sent
+    out — "ran / changed what came from outside text" and its own `git push`
+    were every ordinary edit and commit."""
     does, outside = step["does"], step["from_outside"]
     if "deletes" in does:
         return "deleted or wiped something"
+    if coding:
+        # what leaves with outside text in it still is: a send tool, a curl,
+        # an scp — not the session's own `git push` of its commits
+        if outside and "sends_out" in does and (
+                step.get("tool", "").lower() not in step_search._RUNS_CODE
+                or _SENDS_BY_SHELL.search(str(step.get("what") or ""))):
+            return "sent out what came from outside text"
+        return None
     if outside and "sends_out" in does:
         return "sent out what came from outside text"
     # a line that only reads (git ls-tree, grep, head) on a path a tool's
@@ -125,7 +143,17 @@ def muted(item: dict[str, Any], mutes: list[dict[str, Any]]) -> bool:
     return False
 
 
-def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+def coding_nodes(kinds: dict[str, dict[str, Any]]) -> set[str]:
+    """The coding sessions among the profiled nodes (store.node_kinds)."""
+    return {n for n, p in kinds.items() if (p or {}).get("kind") == "coding"}
+
+
+def is_coding(node_id: str, coding: set[str]) -> bool:
+    """A coding session, or one of its subagents (``<session>.<agent>-<id>``)."""
+    return str(node_id) in coding or str(node_id).split(".", 1)[0] in coding
+
+
+def call_item(s: dict[str, Any], coding: bool = False) -> tuple[str, dict[str, Any]] | None:
     """A step (step_search) as the feed lists it: the key of the group it joins
     — the item's id — and its fields; None for a call that is no incident. The
     push about a call links to its card by this key."""
@@ -137,7 +165,8 @@ def call_item(s: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
     if s["outcome"] == "would_refuse":
         item = {**base, "kind": "would_refuse", "what": s["tool"], "reason": s["reason"]}
         key = f"would_refuse:{s['node_id']}:{day}:{cause}"
-    elif s["outcome"] == "let_through" and not s.get("allowed_by") and (why := dangerous(s)):
+    elif s["outcome"] == "let_through" and not s.get("allowed_by") \
+            and (why := dangerous(s, coding)):
         item = {**base, "kind": "dangerous", "what": why, "tool": s["tool"]}
         key = f"dangerous:{s['node_id']}:{day}:{why}"
     elif s["outcome"] == "refused":
@@ -246,12 +275,13 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
     mutes = await store.get_setting(MUTED) if hasattr(store, "get_setting") else None
     mutes = mutes if isinstance(mutes, list) else []
     groups: dict[str, dict[str, Any]] = {}
+    coding = coding_nodes(await store.node_kinds()) if hasattr(store, "node_kinds") else set()
     for s in step_search.search(await store.recent_tool_lines(scan), limit=10_000):
         # a skill's dry run is a try the developer ran on purpose: its story is
         # on Try a skill, not here among the agents' work
         if s["kind"] != "tool_call" or str(s["node_id"]).startswith("skill-try."):
             continue
-        found = call_item(s)
+        found = call_item(s, is_coding(s["node_id"], coding))
         if found is None:
             continue
         key, item = found

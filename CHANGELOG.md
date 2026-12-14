@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A coding session's own edits and commands are no incident.** Its agent edits, commits and pushes all day with outside text somewhere in its context, and the laptop's sidecar already judged each call: "ran a command built from outside text", "changed files as outside text said" and its own `git push` rang the phone for every one. In a coding session (and its subagents) only a deletion is now flagged, and outside text sent out by a send tool, `curl`, `scp` or the like.
+
 ## 0.7.76 — 2026-12-14
 
 ### Fixed
