@@ -136,19 +136,17 @@ test.describe("allow once, from the phone", () => {
     return { registered, sent, old };
   }
 
-  test("on a phone, another account's key is not used, and the card says where to allow from", async ({ page, request }) => {
+  test("on a phone, another account's key is not used, and one tap makes this account's key there", async ({ page, request }) => {
     const id = await ask(request, uniqueNode("codex-stale-phone"));
     const { registered, sent } = await bobsKeyHere(page, id);
     await goHash(page, `ask/${id}`);
     const card = page.getByTestId("allow-ask");
-    // a phone pairs with the laptop rather than holding a key
-    await expect(card.getByTestId("ask-sign-note")).toContainText("pair it with the laptop");
+    // a phone holds an operator key as a computer does
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings");
     await card.getByTestId("ask-allow").click();
-    await expect(card.getByTestId("ask-no-key")).toHaveText(
-      "This browser has no operator key of this workspace — allow from the computer that holds one.");
-    // not the plane's 403 text, and no key is made on a phone
+    await expect(card.getByTestId("ask-no-key")).toContainText("This browser has no operator key of this workspace yet.");
     await expect(card).not.toContainText("not signed by an operator key");
-    await expect(card.getByTestId("make-key-send")).toHaveCount(0);
+    await expect(card.getByTestId("make-key-send")).toHaveText("make this browser's operator key and allow");
     expect(sent).toHaveLength(1);
     expect(sent[0].operator).toBeUndefined();   // never signed as bob
     expect(registered).toHaveLength(0);
@@ -188,9 +186,8 @@ test.describe("allow once, from the phone", () => {
     // the Inbox lists it and opens its card
     await page.getByTestId(`inbox-ask-${id}`).getByTestId("inbox-ask-open").click();
     const card = page.getByTestId("allow-ask");
-    // a phone with neither a key nor a pairing: one line, what to do
-    await expect(card.getByTestId("ask-sign-note")).toHaveText(
-      "To do this from your phone, pair it with the laptop: on the laptop, open Sessions and press Pair a phone.");
+    // a phone with neither a key nor a pairing: where it makes one
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings → workspace → operator keys");
     // Tell the agent…: a note, the ask stays open
     await card.getByTestId("ask-tell").click();
     await card.getByTestId("ask-text").fill("use tools/install.sh from the repo instead");

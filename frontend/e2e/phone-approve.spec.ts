@@ -319,11 +319,10 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(p.signedDoors).toEqual([]);
   });
 
-  test("a phone that only watches the laptop is told, in one line, to pair it", async ({ page }) => {
+  test("a phone that only watches the laptop is told where to make its key", async ({ page }) => {
     await plane(page, "view");
     await storeKeys(page);
     await page.goto("/#/ask/7");
-    await expect(page.getByTestId("ask-sign-note")).toHaveText(
-      "To do this from your phone, pair it with the laptop: on the laptop, open Sessions and press Pair a phone.");
+    await expect(page.getByTestId("ask-sign-note")).toContainText("Make one in Settings → workspace → operator keys");
   });
 });
