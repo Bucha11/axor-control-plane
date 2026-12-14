@@ -199,8 +199,11 @@ def test_requests_name_who_asks_and_open_that_request() -> None:
     note = push_text.session_notice("session_permission", "ada-laptop", "m-laptop")
     assert (note["title"], note["body"], note["url"]) == (
         "ada-laptop", "a session asks for permission", "/#/sessions/m-laptop")
-    done = push_text.session_notice("session_done", "ada-laptop", "m-laptop")
+    done = push_text.session_notice("session_done", "ada-laptop", "m-laptop", "s:0123456789abcdef")
     assert (done["kind"], done["body"]) == ("session_done", "a session finished its task")
+    # the laptop's tag, a hash of machine and session: the phone finds the session by it
+    assert done["url"] == "/#/sessions/m-laptop?s=s:0123456789abcdef"
+    assert push_text.session_notice("session_done", "a", "m", "s:<x>")["url"] == "/#/sessions/m"
 
 
 def test_a_quote_is_one_line_and_cut() -> None:

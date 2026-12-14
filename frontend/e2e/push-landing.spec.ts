@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 // Where a push lands, on a 390px phone: the item's own card, not the Inbox in
 // general. The URLs are the ones the plane puts in its pushes
 // (backend push_text.py; their text and ids are checked in test_push_text.py):
@@ -121,4 +122,18 @@ test("two sessions finished: the machine's page lists them, the one that finishe
   await rows.nth(0).click();
   await expect(page).toHaveURL(/#\/sessions\/h-lap\/web$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test("a finished-task push the phone could not open still lands on that session, by the laptop's tag", async ({ page }) => {
+  const row = (id: string, topic: string) => ({
+    id, agent: "claude-code", session_id: id, cwd: `/home/ada/${id}`, title: id, topic, status: "done", last_tool: "",
+    terminal: "tmux", controllable: true, updated: ago(1), finished: ago(1) });
+  await sessionsPlane(page, true, { quiet_ts: null, back_ts: null }, [row("api", "fix the login bug"), row("web", "dark mode")]);
+  // the laptop's tag: "s:" + the first 16 hex of sha256("<machine>|<session>")
+  const tag = "s:" + createHash("sha256").update("h-lap|api").digest("hex").slice(0, 16);
+  await goHash(page, `sessions/h-lap?s=${tag}`);
+  await expect(page).toHaveURL(/#\/sessions\/h-lap\/api$/);
+  // a tag of no session there: the machine's list, as before
+  await goHash(page, "sessions/h-lap?s=s:0000000000000000");
+  await expect(page.getByTestId("machine-back")).toContainText("dark mode");
 });
