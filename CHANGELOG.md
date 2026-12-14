@@ -9,7 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
-- **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A save on a phone now approves the policy on every laptop it controls, sealed, as **Approve on …** did.
+- **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A paired phone is the laptop's trusted device: a save there applies the policy on every laptop it controls, sealed, and Policy opened there applies what stands — no **Approve on …** button, no "sign it on your computer".
 
 ## 0.7.78 — 2026-12-14
 
