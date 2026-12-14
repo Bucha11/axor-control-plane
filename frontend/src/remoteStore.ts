@@ -318,6 +318,28 @@ async function uploadFiles(machineId: string, session: string, k: string, key: s
   return ids;
 }
 
+// the plane restarting (a deploy: its proxy says 502 for half a minute) or the
+// phone between networks — not a refusal: said again, quietly, for a while
+const PLANE_AWAY = /\b50[234]\b|bad gateway|service unavailable|gateway time-?out|failed to fetch|networkerror|load failed|network connection was lost/i;
+export const PLANE_AWAY_MS = 90_000;
+
+/** ``send()`` again while the plane is away, for up to PLANE_AWAY_MS — safe
+ *  for a message: the laptop types its id (`mid`) once. */
+export async function untilThePlaneAnswers<T>(send: () => Promise<T>, waitMs = PLANE_AWAY_MS): Promise<T> {
+  const until = Date.now() + waitMs;
+  for (let pause = 1_000; ; pause = Math.min(pause * 2, 8_000)) {
+    try {
+      return await send();
+    } catch (e) {
+      const status = (e as { status?: unknown } | null)?.status;
+      const away = typeof status === "number" ? [502, 503, 504].includes(status)
+        : PLANE_AWAY.test(String((e as Error | null)?.message ?? e));
+      if (!away || Date.now() + pause > until) throw e;
+      await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+}
+
 /** Types a message into the session and shows it as pending; `retry` sends a
  *  failed one again. With files, they go first, then the message names them.
  *  Never throws: a refusal is said on the bubble. */
@@ -338,8 +360,9 @@ export async function sendText(machineId: string, session: string, text: string,
   try {
     const ids = attached?.length ? await uploadFiles(machineId, session, k, key, attached) : undefined;
     // the bubble's key as the message's id: a retry carries the same one
-    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true, id: key,
-      ...(ids ? { files: ids } : {}) });
+    const cmd: RemoteInnerCommand = { type: "text", session, text, submit: true, mid: key,
+      ...(ids ? { files: ids } : {}) };
+    const sent = await untilThePlaneAnswers(() => sendRemote(machineId, cmd));
     // the laptop's result comes through the feed, after the relay took it
     patchPending(k, key, sent ? { sent } : { state: "failed", error: "not sent" });
   } catch (e) {

@@ -13,7 +13,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
-- **A message retried from the phone is typed once.** While the plane restarted, a message's answer was lost; the phone said it failed, and its retry typed the same words a second time on the laptop. Each message now goes with the bubble's own id, the retry with the same one, and the laptop (axor-wrap 0.5.42 and later) types an id once.
+- **A message sent while the plane restarts goes through, once.** A deploy keeps the plane away for half a minute (its proxy answers 502); a message sent then failed, and its retry typed the same words a second time on the laptop ("revert later?revert later?"). The phone now says it again by itself for up to 90 seconds while the plane is away, and each message carries the bubble's own id (`mid`), the same on every try: the laptop (axor-wrap 0.5.42 and later) types a `mid` once.
 
 ## 0.7.76 — 2026-12-14
 

@@ -1372,6 +1372,29 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "result", ref: 3, ok: true, error: null, id: cmd3.id }));
     await expect(page.getByTestId("event-pending-state")).toHaveText("sent · the agent reads it at its next turn");
     await expect(page.getByTestId("event-pending")).toHaveCount(1);
+    // the plane restarting (a deploy: 502 for a while): the message is said
+    // again by itself, the same message id each time, and is sent once
+    let down = 2;
+    const tried: string[] = [];
+    await page.route("**/v1/remote/hosts/*/send", async (r) => {
+      if (down > 0) {
+        down -= 1;
+        tried.push(r.request().postData()!);
+        await r.fulfill({ status: 502, body: "<html>502 Bad Gateway</html>" });
+      } else await r.fallback();
+    });
+    const away = plane.sent.length;
+    await page.getByTestId("session-input").fill("revert later?");
+    await page.getByTestId("session-send").click();
+    await expect.poll(async () => (await texts(away)).length, { timeout: 15_000 }).toBe(1);
+    const [resent] = await texts(away);
+    expect(resent).toMatchObject({ text: "revert later?", mid: expect.any(String) });
+    expect(tried).toHaveLength(2);
+    for (const t of tried) expect((await opened(JSON.parse(t))).mid).toBe(resent.mid);
+    expect(resent.mid).not.toBe(cmd.mid);
+    plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resent.id }));
+    await expect(page.getByTestId("event-pending-state").last()).toHaveText("sent · the agent reads it at its next turn");
+    await page.unroute("**/v1/remote/hosts/*/send");
   });
 
   test("a picture pasted on the laptop, and one sent from another device, come from the laptop in sealed pieces", async ({ page }) => {
