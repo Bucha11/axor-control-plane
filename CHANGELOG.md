@@ -11,6 +11,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **On a coding menu, a push about an agent opens its session.** Level and heat pushes link to the agent's page, which a coding menu has no way to — it now opens the session that agent is, at its Activity tab (what needs a look, its runs).
 
+## 0.7.72 — 2026-12-14
+
+### Fixed
+
+- **A paused session keeps its Resume.** Held, the agent ends its turn and the laptop says "done": the session's screen hid Pause/Resume for a done session, so nothing there let it go on.
+- **A run's screen pauses and resumes through the phone's pairing.** It sent only the operator's signed command, so on a phone (no operator key) Pause and Resume failed with "make an operator key"; it also showed "running" while the phone held the agent.
+
 ## 0.7.71 — 2026-12-13
 
 ### Added

@@ -14,6 +14,8 @@ import { ChevronLeft, CornerDownLeft, FlaskConical, MessageSquare, OctagonX, Syr
 import { AgentAvatar, Pill, rowLine } from "../components/Look";
 import { describeNode, detailWords } from "../nodeNames";
 import { useRemote } from "../remoteStore";
+import { commandViaPairing } from "../pairedControl";
+import { nodePaused, nodeStopped } from "@axor/client";
 import { refusalWords } from "../refusal";
 import { api, KernelEvent, NodeRun } from "../api";
 import { navigate } from "../router";
@@ -109,8 +111,9 @@ export default function RunControl({ runId }: { runId: string }) {
   const canOperate = useHasScope()("operate");
   const remoteHosts = useRemote((st) => st.hosts);
   const command = useMutation({
-    mutationFn: (state: Record<string, unknown>) =>
-      api.command(nodeId!, (node?.desired?.version ?? 0) + 1, state),
+    // on a laptop this browser is paired with: sent there, no operator key (pairedControl.ts)
+    mutationFn: async (state: Record<string, unknown>) => (await commandViaPairing(node, state))
+      ? undefined : api.command(nodeId!, (node?.desired?.version ?? 0) + 1, state),
     onSuccess: () => {
       setError(null);
       void qc.invalidateQueries({ queryKey: ["nodes"] });
@@ -133,8 +136,9 @@ export default function RunControl({ runId }: { runId: string }) {
   if (!nodeId) return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div></Shell>;
 
   const desired = node?.desired?.state ?? {};
-  const paused = desired.paused === true;
-  const stopped = desired.stopped === true;
+  // as an operator commanded it, or from a device paired with the laptop
+  const paused = nodePaused(node);
+  const stopped = nodeStopped(node);
   const cap = typeof desired.budget_cap_calls === "number" ? desired.budget_cap_calls : null;
   const applying = (node?.desired?.version ?? 0) > (node?.reported?.applied_version ?? 0);
   const pendingCut = (desired.pending_excision as { target_refs?: string[] } | undefined)?.target_refs ?? [];

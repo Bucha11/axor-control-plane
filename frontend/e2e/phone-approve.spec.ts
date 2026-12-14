@@ -116,8 +116,8 @@ async function plane(page: Page, rights: "control" | "view" = "control"): Promis
 }
 
 /** The laptop's side: the sessions it lists, then the answer to each command. */
-async function laptopAnswers(p: Laptop, carry: (cmd: Record<string, unknown>) => void) {
-  p.feed.push(await sealed({ type: "sessions", sessions: [session], terminals: ["tmux"] }));
+async function laptopAnswers(p: Laptop, carry: (cmd: Record<string, unknown>) => void, listed = session) {
+  p.feed.push(await sealed({ type: "sessions", sessions: [listed], terminals: ["tmux"] }));
   let done = 0;
   return async () => {
     await expect.poll(() => p.sent.length).toBeGreaterThan(done);
@@ -189,6 +189,43 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     await page.goto(`/#/govern/${NODE}`);
     await expect(page).toHaveURL(new RegExp(`#/sessions/${M}/${encodeURIComponent(SID)}\\?tab=activity$`));
     await expect(page.getByTestId("session-activity-tab")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a paused session whose turn ended still offers Resume on its screen", async ({ page }) => {
+    // held before its next tool call, the agent ends its turn: the laptop says
+    // done — Resume must stay, or nothing on the session lets it go on
+    const p = await plane(page);
+    p.held = "paused";
+    await storeKeys(page);
+    const answer = await laptopAnswers(p, (cmd) => { if (cmd.type === "hold") p.held = String(cmd.state); },
+      { ...session, status: "done" });
+    await page.goto(`/#/sessions/${M}/${encodeURIComponent(SID)}`);
+    const pause = page.getByTestId("session-pause");
+    await expect(pause).toHaveText("Resume");
+    await pause.click();
+    let cmd = await answer();
+    while (cmd === null) cmd = await answer();
+    expect(cmd).toMatchObject({ type: "hold", session: SID, state: "running" });
+  });
+
+  test("a run's screen shows the phone's pause, and Resume there goes sealed to the laptop", async ({ page }) => {
+    const p = await plane(page);
+    p.held = "paused";
+    const RUN = `${NODE}-r1`;
+    await page.route("**/v1/runs", (r) => r.fulfill({ json: [{ run_id: RUN, node_id: NODE }] }));
+    await page.route(`**/v1/plane/${NODE}/runs*`, (r) => r.fulfill({ json: { node_id: NODE, runs: [
+      { run_id: RUN, active: false, calls: 0, first_ts: now(), last_ts: now() }] } }));
+    await page.route(`**/v1/runs/${RUN}/events*`, (r) => r.fulfill({ json: [] }));
+    await storeKeys(page);
+    const answer = await laptopAnswers(p, (cmd) => { if (cmd.type === "hold") p.held = String(cmd.state); });
+    await page.goto(`/#/govern/run/${RUN}`);
+    const resume = page.getByTestId("run-controls").getByRole("button", { name: "Resume" });
+    await expect(resume).toBeVisible();
+    await resume.click();
+    let cmd = await answer();
+    while (cmd === null) cmd = await answer();
+    expect(cmd).toMatchObject({ type: "hold", session: SID, state: "running" });
+    expect(p.signedDoors).toEqual([]);
   });
 
   test("on a phone the session's state and Pause sit side by side, not on each other", async ({ page }) => {
