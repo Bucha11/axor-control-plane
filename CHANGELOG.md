@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **The app starts on less.** The screens off the way from a notification to a chat (agents, replays, chaos tests, the config builder, skills, team memory, pricing, policy…) load when opened: the app's first file is a quarter smaller (1.33 MB to 1.0 MB).
+
 ## 0.7.80 — 2026-12-14
 
 ### Fixed

@@ -12,7 +12,7 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
@@ -31,18 +31,6 @@ import Tour from "./components/Tour";
 import { usePendingSkills } from "./components/SkillsOff";
 import Home, { HOME_TAB } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
-import Experiment from "./tabs/Experiment";
-import ControlTab from "./tabs/ControlTab";
-import ReplayTab from "./tabs/ReplayTab";
-import ChaosTests from "./tabs/ChaosTests";
-import ReplaySearch from "./tabs/ReplaySearch";
-import Onboarding from "./tabs/Onboarding";
-import RunControl from "./tabs/RunControl";
-import TreeView from "./tabs/Trees";
-import ConfigBuilder from "./tabs/ConfigBuilder";
-import Health from "./tabs/Health";
-import Sentinel from "./tabs/Sentinel";
-import Regression from "./tabs/Regression";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
@@ -51,15 +39,6 @@ import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
 import { AgentsOnline } from "./components/Look";
-import Pricing from "./tabs/Pricing";
-import CodingPolicy from "./tabs/CodingPolicy";
-import Skills from "./tabs/Skills";
-import SkillEvals from "./tabs/SkillEvals";
-import SetupHealth from "./tabs/SetupHealth";
-import Pair from "./tabs/Pair";
-import TeamMemory from "./tabs/TeamMemory";
-import Handoffs from "./tabs/Handoffs";
-import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
@@ -67,6 +46,30 @@ import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
+
+// screens off the phone's way from a notification to a chat: loaded when
+// opened, so the app starts on Sessions, Inbox and the ask card alone
+const Experiment = lazy(() => import("./tabs/Experiment"));
+const ControlTab = lazy(() => import("./tabs/ControlTab"));
+const ReplayTab = lazy(() => import("./tabs/ReplayTab"));
+const ChaosTests = lazy(() => import("./tabs/ChaosTests"));
+const ReplaySearch = lazy(() => import("./tabs/ReplaySearch"));
+const Onboarding = lazy(() => import("./tabs/Onboarding"));
+const RunControl = lazy(() => import("./tabs/RunControl"));
+const TreeView = lazy(() => import("./tabs/Trees"));
+const ConfigBuilder = lazy(() => import("./tabs/ConfigBuilder"));
+const Health = lazy(() => import("./tabs/Health"));
+const Sentinel = lazy(() => import("./tabs/Sentinel"));
+const Regression = lazy(() => import("./tabs/Regression"));
+const Pricing = lazy(() => import("./tabs/Pricing"));
+const CodingPolicy = lazy(() => import("./tabs/CodingPolicy"));
+const Skills = lazy(() => import("./tabs/Skills"));
+const SkillEvals = lazy(() => import("./tabs/SkillEvals"));
+const SetupHealth = lazy(() => import("./tabs/SetupHealth"));
+const Pair = lazy(() => import("./tabs/Pair"));
+const TeamMemory = lazy(() => import("./tabs/TeamMemory"));
+const Handoffs = lazy(() => import("./tabs/Handoffs"));
+const Invite = lazy(() => import("./tabs/Invite"));
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -330,7 +333,7 @@ export default function App() {
     </div>
   );
   const body = (
-    <>
+    <Suspense fallback={<div data-testid="screen-loading" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "12px 0" }}>loading…</div>}>
       {/* only while the account it greets is signed in: after a sign-out it read
           "signed in as ." over the guest that came next */}
       {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
@@ -396,7 +399,7 @@ export default function App() {
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("home")}>Go home →</span>
         </div>
       )}
-    </>
+    </Suspense>
   );
 
   // the sign-in screen; signed out, the only one — at any width: a page of
