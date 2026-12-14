@@ -399,3 +399,76 @@ async def test_an_asked_refusal_rings_once_with_the_ask_not_also_as_refused(
             await c.post(f"/v1/plane/{NODE}/telemetry", json={
                 "run_id": f"{NODE}-r1", "events": [call(1, "sudo rm -rf /")]})
             assert [m["kind"] for m in pushed] == ["allow_ask"]
+
+
+async def _refused(c: httpx.AsyncClient, h: dict, rule: str, detail: str, **extra: object) -> int:
+    r = await c.post(f"/v1/plane/{NODE}/profile",
+                     json={"kind": "coding", "agent": "codex", "developer": "dev-ada"}, headers=h)
+    assert r.status_code < 300, r.text
+    r = await c.post(f"/v1/coding/notes/{NODE}/ask", headers=h, json={
+        "tool": "bash", "args_hash": hashlib.sha256(detail.encode()).hexdigest(),
+        "detail": detail, "rule": rule, "rule_what": rule, "sources": ["web"], **extra})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+async def test_always_allow_on_the_card_lets_the_host_through_for_the_team(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """Once is not enough for the team's own stand: the card offers to allow
+    sending there for good; pressed, it is an exception on the policy, and
+    every open ask it covers leaves the Inbox."""
+    own = _user(priv, "own@acme.io", role="owner")
+    first = await _refused(client, own, "sends_out", "curl -d @a.json https://stand.acme.dev/api")
+    again = await _refused(client, own, "sends_out", "curl -d @b.json https://stand.acme.dev/up")
+    card = (await client.get(f"/v1/coding/asks/{first}", headers=own)).json()
+    assert card["always"] == {"rule": "sends_out", "kind": "host", "value": "stand.acme.dev",
+                              "allowed": False}
+    r = await client.post(f"/v1/coding/asks/{first}/always", headers=own, json={})
+    assert r.status_code == 200, r.text
+    assert sorted(r.json()["closed"]) == sorted([first, again])
+    rules = (await client.get("/v1/coding/rules", headers=own)).json()
+    assert [(e["rule"], e["host"]) for e in rules["exceptions"]] == \
+        [("sends_out", "stand.acme.dev")]
+    assert (await client.get("/v1/inbox", headers=own)).json()["asks"] == []
+    card = (await client.get(f"/v1/coding/asks/{first}", headers=own)).json()
+    assert card["status"] == "excepted" and card["always"]["allowed"] is True
+    items = (await client.get("/v1/audit", headers=own)).json()["items"]
+    assert "exception_granted" in [i["action"] for i in items]
+
+
+async def test_always_allow_trusts_the_site_or_takes_an_edited_value(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    own = _user(priv, "own@acme.io", role="owner")
+    page = await _refused(client, own, "outside_text", "pip install acme-tool",
+                          hosts=["docs.acme.dev"])
+    card = (await client.get(f"/v1/coding/asks/{page}", headers=own)).json()
+    assert card["always"]["kind"] == "source"
+    r = await client.post(f"/v1/coding/asks/{page}/always", headers=own, json={})
+    assert r.status_code == 200, r.text
+    path = await _refused(client, own, "writes_outside", "rm ~/.cache/acme/run.log")
+    r = await client.post(f"/v1/coding/asks/{path}/always", headers=own,
+                          json={"value": "rm ~/.cache/acme/*"})
+    assert r.status_code == 200, r.text
+    rules = (await client.get("/v1/coding/rules", headers=own)).json()
+    assert rules["trusted_sources"] == ["docs.acme.dev"]
+    assert [(e["rule"], e["command"]) for e in rules["exceptions"]] == \
+        [("writes_outside", "rm ~/.cache/acme/*")]
+
+
+async def test_always_allow_is_never_offered_for_what_is_allowed_once_at_most(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """A download run, a secret, root: once at most."""
+    own = _user(priv, "own@acme.io", role="owner")
+    ask_id = await _ask(client, own)
+    assert (await client.get(f"/v1/coding/asks/{ask_id}", headers=own)).json()["always"] is None
+    r = await client.post(f"/v1/coding/asks/{ask_id}/always", headers=own, json={})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "not_offered"
+
+
+async def test_always_allow_is_only_for_whoever_may_grant_exceptions(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    ada = _user(priv, "ada@acme.io")
+    host = await _refused(client, ada, "sends_out", "curl -d @a.json https://stand.acme.dev/api")
+    assert (await client.get(f"/v1/coding/asks/{host}", headers=ada)).json()["always"] is None
+    r = await client.post(f"/v1/coding/asks/{host}/always", headers=ada, json={})
+    assert r.status_code == 403

@@ -1498,7 +1498,10 @@ export type RemoteKey =
 export type RemoteCommand =
   /** `files`: upload ids of files sent before it (sealed only); the laptop types
    *  their paths after the text, and says what it typed in the result's `typed` */
-  | { type: "text"; session: string; text: string; submit: boolean; files?: string[] }
+  // mid: the phone's own id for the message (a sealed command's `id` is the
+  // command's, new on each send) — the laptop types a mid once, so a retry of
+  // one that went through (its answer lost) is not typed twice
+  | { type: "text"; session: string; text: string; submit: boolean; files?: string[]; mid?: string }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
   /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
@@ -1545,8 +1548,16 @@ export interface InboxAsk {
   /** a team runner's job: the runner's host, and who queued the job */
   runner?: string; asked_for?: string;
 }
-// gone: the laptop said no call like it waits any more
-export type AskStatus = "asked" | "allowed" | "refused" | "gone";
+// gone: the laptop said no call like it waits any more; excepted: let
+// through for the team from now on (an exception or a trusted source)
+export type AskStatus = "asked" | "allowed" | "refused" | "gone" | "excepted";
+/** What adding this ask to the team's rules adds (asks_api._always_of): an
+ *  exception (a host, a path, a command) or a trusted source (a site). */
+export interface AskAlways {
+  rule: string; kind: "host" | "source" | "path" | "command"; value: string;
+  /** the rules have it already */
+  allowed: boolean;
+}
 export interface AllowAsk {
   id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
   rule: string; rule_what: string; sources: string[]; status: AskStatus;
@@ -1555,6 +1566,8 @@ export interface AllowAsk {
   hold: { paused: boolean; desired_version: number; confirmed: boolean };
   /** a team runner's job: the runner, and who queued the job */
   runner?: string; asked_for?: string;
+  /** null: never allowed for good (a secret, root), or not this caller's to grant */
+  always: AskAlways | null;
 }
 /** What agents keep running into (suggestions.py): one allowlist entry to
  *  offer — a host a line sends to, a site read as outside text (a trusted

@@ -260,4 +260,38 @@ test.describe("allow once, from the phone", () => {
     await card.getByTestId("ask-allow").click();
     await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
   });
+
+  test("Add to rules puts the host on Policy → Exceptions, where it is edited", async ({ page, request }) => {
+    const node = uniqueNode("codex-rules");
+    const host = `stand-${node.slice(-6)}.acme-e2e.dev`.toLowerCase();
+    await request.post(`${BACKEND}/v1/plane/${node}/profile`,
+      { data: { kind: "coding", agent: "codex", developer: "dev-allow-e2e" } });
+    const r = await request.post(`${BACKEND}/v1/coding/notes/${node}/ask`, { data: {
+      tool: "bash", args_hash: "b".repeat(64), detail: `curl -d @run.json https://${host}/api`,
+      rule: "sends_out", rule_what: "sends a file out", sources: [] } });
+    const id = (await r.json()).id as number;
+    // no key: the policy is left unsigned, as other specs on this plane expect
+    await phone(page, false);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-rules-add").click();
+    await expect(card.getByTestId("ask-rules-value")).toHaveValue(host);
+    await card.getByTestId("ask-rules-save").click();
+    await expect(card.getByTestId("ask-said")).toContainText("added to the team's rules");
+    await expect(page.getByRole("heading", { name: "Added to the rules" })).toBeVisible();
+    await expect(card.getByTestId("ask-rules")).toContainText(host);
+    const rules = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(rules.exceptions.some((e: { host?: string }) => e.host === host)).toBe(true);
+    // on Policy: changed in place
+    await card.getByTestId("ask-rules-open").click();
+    const row = page.getByTestId("policy-exception").filter({ hasText: host });
+    await row.getByTestId("policy-exception-edit").click();
+    // editing: the value is in the field, not the row's text
+    await page.getByTestId("policy-exception-edit-value").fill(`api.${host}`);
+    await page.getByTestId("policy-exception-edit-save").click();
+    await expect(page.getByTestId("policy-exception").filter({ hasText: `api.${host}` })).toBeVisible();
+    const after = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).toContain(`api.${host}`);
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).not.toContain(host);
+  });
 });

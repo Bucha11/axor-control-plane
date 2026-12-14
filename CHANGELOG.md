@@ -11,6 +11,16 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A save on a phone now approves the policy on every laptop it controls, sealed, as **Approve on …** did.
 
+## 0.7.78 — 2026-12-14
+
+### Added
+
+- **Add a refused call to the rules from its card.** Allow once let the same thing through once, and the next time it was asked again. The card now offers "Always allow sending to this host…" (or "trust pages from this site", "this path", "this command"), with the value editable first, a `*` for a wildcard. It goes on Policy → Exceptions or Trusted sources, audited like any exception, and every open ask it covers leaves the Inbox. A secret, root, a download run and the agent's own guard are still allowed once at most. Only whoever may grant exceptions sees it. On Policy, an exception can now be edited in place as well as removed.
+
+### Fixed
+
+- **A message sent while the plane restarts goes through, once.** A deploy keeps the plane away for half a minute (its proxy answers 502); a message sent then failed, and its retry typed the same words a second time on the laptop ("revert later?revert later?"). The phone now says it again by itself for up to 90 seconds while the plane is away, and each message carries the bubble's own id (`mid`), the same on every try: the laptop (axor-wrap 0.5.42 and later) types a `mid` once.
+
 ## 0.7.77 — 2026-12-14
 
 ### Fixed
