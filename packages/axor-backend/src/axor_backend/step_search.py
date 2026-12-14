@@ -124,6 +124,75 @@ _TEXT_TOOLS = {"grep", "egrep", "fgrep", "rg", "ag", "sed", "awk", "echo", "prin
 _SHELL_OPS = {";", "&&", "||", "|", "&", "\n"}
 
 
+# what only reads: a line of these, built from a path a tool's answer named,
+# looks at the repository — it runs nothing that outside text chose
+_READS = {"cd", "ls", "pwd", "find", "tree", "stat", "file", "du", "df", "which", "type",
+          "basename", "dirname", "realpath", "readlink", "true", "test", "nl", "column",
+          *_TEXT_TOOLS} - {"sed", "awk"}
+_GIT_READS = {"log", "show", "diff", "status", "ls-tree", "ls-files", "grep", "blame",
+              "rev-parse", "describe", "shortlog", "cat-file", "rev-list", "reflog",
+              "merge-base", "name-rev", "whatchanged"}
+# what only lists: ``git branch -a``, ``git remote -v`` — not ``git branch new``
+_GIT_LISTS = {"branch": {"-a", "-r", "-v", "-vv", "--list", "--all", "--show-current"},
+              "remote": {"-v"}, "tag": {"-l", "--list"}, "stash": {"list"}}
+# a redirect that writes nowhere: stderr folded in, or thrown away
+_HARMLESS_REDIRECT = re.compile(r"\d?>&\d|&?\d?>\s*/dev/null")
+
+
+def _reads(words: list[str]) -> bool:
+    while words and re.match(r"^[A-Za-z_]\w*=", words[0]):
+        words = words[1:]
+    if not words:
+        return True
+    head, rest = words[0].rsplit("/", 1)[-1], words[1:]
+    if head == "git":
+        while rest and rest[0] in ("-C", "--no-pager"):
+            rest = rest[2:] if rest[0] == "-C" else rest[1:]
+        if not rest:
+            return False
+        sub, more = rest[0], rest[1:]
+        if sub in _GIT_READS:
+            return "--output" not in " ".join(more) and "--ext-diff" not in more
+        listed = _GIT_LISTS.get(sub)
+        return listed is not None and all(w in listed for w in more)
+    if head == "sed":
+        return not any(w.startswith(("-i", "--in-place")) for w in rest) \
+            and not any(re.search(r"(^|[;}\s])[wWe]\b|/[wWe]\s", w) for w in rest)
+    if head == "find":
+        return not {"-exec", "-execdir", "-delete", "-ok", "-okdir", "-fprint", "-fprintf",
+                    "-fls"} & set(rest)
+    return head in _READS
+
+
+def only_reads(args: dict[str, Any]) -> bool:
+    """A shell line that only reads, finds and prints: every command in it one
+    that looks (``git ls-tree``, ``grep``, ``head``), nothing written but to
+    /dev/null, no command made of other text (``$(…)``, backticks, xargs)."""
+    import shlex
+
+    command = args.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return False
+    line = _HARMLESS_REDIRECT.sub(" ", command)
+    if "<<" in line or ">" in line or "$(" in line or "`" in line or "<(" in line:
+        return False
+    lexer = shlex.shlex(line.replace("\n", " ; "), posix=True, punctuation_chars=";&|")
+    lexer.whitespace_split = True
+    try:
+        words = list(lexer)
+    except ValueError:
+        return False
+    one: list[str] = []
+    for w in [*words, ";"]:
+        if w in _SHELL_OPS or set(w) <= set(";&|"):
+            if one and not _reads(one):
+                return False
+            one = []
+        else:
+            one.append(w)
+    return True
+
+
 def _runs_of(text: str, args: dict[str, Any]) -> str:
     """A shell line without its parts that only handle text (``grep "rm -rf"``,
     ``sed 's|rm -rf a|rm -rf b|'``): what may delete is in the rest. The
@@ -227,6 +296,8 @@ def search(
             "run_id": run_id, "node_id": node, "seq": line.get("seq"),
             "ts": line.get("ts"), "kind": kind, "tool": name, "outcome": label,
             "does": did, "from_outside": from_outside,
+            # a shell line that only looks: no command outside text chose runs
+            "reads_only": kind == "tool_call" and "runs_code" in did and only_reads(args),
             "what": _summary(args) if kind == "tool_call" else preview[:200],
             # what a team's exception would name: the path or the command
             "target": _target(args) if kind == "tool_call" else {},

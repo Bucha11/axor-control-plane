@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A command that only reads is no incident.** "Ran a command built from outside text" was raised for any shell line whose arguments carried something a tool's answer had named — a repository path in `cd …; git ls-tree … | grep … | head` read as a command outside text chose. A line that only reads, finds and prints (`git log/show/diff/ls-tree/status`, `grep`, `head`, `cat`, `ls`, `find` without `-exec`/`-delete`, `sed -n`), writes nowhere but `/dev/null` and builds no command from other text (`$(…)`, backticks, `xargs`) is now not flagged.
+
 ## 0.7.75 — 2026-12-14
 
 ### Fixed
