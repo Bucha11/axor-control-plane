@@ -6,6 +6,8 @@
 import { api } from "./api";
 import * as opKey from "./opKey";
 import { errorWords } from "./refusal";
+import { controls, sendToLaptop } from "./pairedControl";
+import { useRemote } from "./remoteStore";
 
 /** Saved, but the signature after it was refused: what was saved stands. */
 export class NotSigned extends Error {}
@@ -19,7 +21,11 @@ export const saved = (e: unknown) => !e || e instanceof NotSigned;
 export async function signAfterSave(admin: boolean): Promise<boolean> {
   // canSign() is sync: it knows the key once it was read from IndexedDB
   await opKey.load();
-  if (!admin || !api.canSign()) return false;
+  if (!admin) return false;
+  // a phone makes no operator key: the laptops it is paired with take the
+  // policy from it, sealed — or a switch to "only record" saved here never
+  // reached them, and they kept refusing
+  if (!api.canSign()) return (await approveOnPairedLaptops()).length > 0;
   try {
     await api.signCodingPolicy();
   } catch (e) {
@@ -40,4 +46,16 @@ export function unsignedWords(admin: boolean, phone = false): string {
 /** A phone makes no operator key (Settings says so): it is signed where one is. */
 export const SIGN_ON_COMPUTER = "sign it on your computer: open Policy in the browser that holds your operator key";
 
-export const SIGNED_WORDS = "saved and signed — every laptop applies it within a minute";
+export const SIGNED_WORDS = "saved — the laptops apply it within a minute";
+
+/** The policy as it stands now, approved on every laptop this browser
+ *  controls (its pairing is the trust there); the hosts that took it. */
+export async function approveOnPairedLaptops(): Promise<string[]> {
+  const { hosts, dev, keyed, revoked } = useRemote.getState();
+  const mine = (hosts ?? []).filter((h) => controls(h, dev, keyed, revoked));
+  if (!mine.length) return [];
+  const { payload } = await api.codingPolicyDocument();
+  const out = await Promise.allSettled(
+    mine.map((h) => sendToLaptop(h.machine_id, { type: "policy_approve", payload })));
+  return mine.filter((_, i) => out[i].status === "fulfilled").map((h) => h.host);
+}

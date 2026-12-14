@@ -300,6 +300,27 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     expect(p.signedDoors).toEqual([]);
   });
 
+  test("only record, saved on the phone, reaches the laptop the phone drives at once", async ({ page }) => {
+    const p = await plane(page);
+    await storeKeys(page);
+    let approved: { payload?: { rules?: { mode?: string } } } | null = null;
+    const answer = await laptopAnswers(p, (cmd) => { if (cmd.type === "policy_approve") approved = cmd; });
+    await page.addInitScript(() => {
+      const raw = localStorage.getItem("axor-app");
+      const data = raw ? JSON.parse(raw) : { state: {}, version: 0 };
+      data.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.goto("/#/policy");
+    await page.getByTestId("policy-mode-observe").check();
+    await page.getByTestId("policy-save").click();
+    let cmd = await answer();
+    while (cmd === null) cmd = await answer();
+    expect(approved!.payload!.rules!.mode).toBe("observe");
+    await expect(page.getByTestId("policy-saved")).toHaveText("saved — the laptops apply it within a minute");
+    expect(p.signedDoors).toEqual([]);
+  });
+
   test("a phone that only watches the laptop is told, in one line, to pair it", async ({ page }) => {
     await plane(page, "view");
     await storeKeys(page);
