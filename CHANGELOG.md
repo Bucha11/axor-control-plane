@@ -6,7 +6,7 @@ images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
 
-## Unreleased
+## 0.7.87 — 2026-12-16
 
 ### Fixed
 
