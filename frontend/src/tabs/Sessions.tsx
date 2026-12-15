@@ -306,15 +306,19 @@ function useMedia(query: string): boolean {
 /** The part of a phone's screen the keyboard leaves (`visualViewport`): an
  *  open session fits it, rather than iOS moving the page up under it. With
  *  the keyboard gone, the page iOS moved goes back: left moved, a swipe on the
- *  chat scrolled the page under it and the chat seemed stuck. */
-function useVisibleArea(on: boolean): { height: number; top: number } | null {
-  const [area, setArea] = useState<{ height: number; top: number } | null>(null);
+ *  chat scrolled the page under it and the chat seemed stuck. iOS moves it
+ *  sideways too, and the page under a session can't be swiped back: the
+ *  session follows that as well, or it sat cut off on the left. */
+type Area = { height: number; width: number; top: number; left: number };
+function useVisibleArea(on: boolean): Area | null {
+  const [area, setArea] = useState<Area | null>(null);
   useEffect(() => {
     const vv = window.visualViewport;
     if (!on || !vv) return;
     const fit = () => {
-      setArea({ height: vv.height, top: vv.offsetTop });
-      if (vv.height >= window.innerHeight - 1 && (window.scrollY !== 0 || vv.offsetTop !== 0)) window.scrollTo(0, 0);
+      setArea({ height: vv.height, width: vv.width, top: vv.offsetTop, left: vv.offsetLeft });
+      if (vv.height >= window.innerHeight - 1 && (window.scrollY !== 0 || window.scrollX !== 0
+        || vv.offsetTop !== 0 || vv.offsetLeft !== 0)) window.scrollTo(0, 0);
     };
     fit();
     vv.addEventListener("resize", fit);
@@ -914,8 +918,8 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
         right ? (
           // a phone: the open session takes the whole screen, like an app —
           // under the site's header the composer fell below the fold
-          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", left: 0, right: 0,
-            top: area?.top ?? 0, zIndex: 50, background: C.bg, height: area ? area.height : "100dvh",
+          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed",
+            ...(area ? { left: area.left, width: area.width } : { left: 0, right: 0 }), top: area?.top ?? 0, zIndex: 50, background: C.bg, height: area ? area.height : "100dvh",
             display: "flex", flexDirection: "column",
             padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}
             {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
