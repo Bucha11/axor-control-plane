@@ -1744,18 +1744,22 @@ test.describe("remote sessions: a chat kept on the phone", () => {
       getComputedStyle(document.body).overflow])).toEqual(["hidden", "hidden"]);
     expect(await chat.evaluate((el) => getComputedStyle(el).overscrollBehaviorY)).toBe("contain");
 
-    const keyboard = (height: number, top: number) => page.evaluate(([h, t]) => {
-      const vv = window.visualViewport as unknown as { height: number; offsetTop: number } & EventTarget;
-      vv.height = h; vv.offsetTop = t;
+    const keyboard = (height: number, top: number, left = 0) => page.evaluate(([h, t, l]) => {
+      const vv = window.visualViewport as unknown as { height: number; offsetTop: number; offsetLeft: number } & EventTarget;
+      vv.height = h; vv.offsetTop = t; vv.offsetLeft = l;
       vv.dispatchEvent(new Event("resize"));
-    }, [height, top]);
+    }, [height, top, left]);
+    const box = async () => { const b = (await screen.boundingBox())!; return [b.x, b.y, b.width, b.height]; };
     await keyboard(500, 200);
-    await expect.poll(async () => { const b = (await screen.boundingBox())!; return [b.y, b.height]; }).toEqual([200, 500]);
+    await expect.poll(box).toEqual([0, 200, 390, 500]);
+    // iOS moved the visible part sideways too: the session follows it, not cut off on the left
+    await keyboard(500, 200, 14);
+    await expect.poll(box).toEqual([14, 200, 390, 500]);
     // iOS moved the page for the keyboard; gone, it goes back
     await page.evaluate(() => window.scrollTo(0, 300));
     await keyboard(844, 0);
-    await expect.poll(async () => { const b = (await screen.boundingBox())!; return [b.y, b.height]; }).toEqual([0, 844]);
-    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    await expect.poll(box).toEqual([0, 0, 390, 844]);
+    expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);
   });
 
   test("a long chat opens at once with its newest items; Show earlier adds more above, keeping the place", async ({ page }) => {
