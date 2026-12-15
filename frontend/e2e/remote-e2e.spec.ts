@@ -1397,6 +1397,67 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await page.unroute("**/v1/remote/hosts/*/send");
   });
 
+  test("a reply copies, its code block copies, a file it names downloads from the laptop, the chat goes back down", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const reply = "The report is in `out/report.pdf`, see `host.notify`.\n\n```\nnpm run build\n```";
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [...Array.from({ length: 30 }, (_, i) => said(`e${i}`, `line ${i}\n\nmore of it`)), said("last", reply)] }));
+    const last = page.getByTestId("event-assistant").last();
+    await expect(last).toContainText("The report is in");
+
+    // the whole reply, as written; the code block alone
+    await page.getByTestId("event-assistant-copy").last().click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(reply);
+    await last.getByTestId("chat-code-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("npm run build");
+
+    // a file's path gets a download, a function's name none
+    await expect(last.getByTestId("chat-file-download")).toHaveCount(1);
+    const before = plane.sent.length;
+    const asked = async () => {
+      const out = [];
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "file") out.push(c);
+      }
+      return out;
+    };
+    const downloaded = page.waitForEvent("download");
+    await last.getByTestId("chat-file-download").click();
+    await expect.poll(async () => (await asked()).length).toBe(1);
+    const pdf = Buffer.from("%PDF-1.4 a report");
+    const [ask] = await asked();
+    expect(ask).toMatchObject({ session: "s1", path: "out/report.pdf", offset: 0 });
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: ask.id,
+      file: { name: "report.pdf", type: "application/pdf", size: pdf.length, data: pdf.toString("base64") } }));
+    const got = await downloaded;
+    expect(got.suggestedFilename()).toBe("report.pdf");
+    expect(readFileSync((await got.path())!)).toEqual(pdf);
+
+    // read up the chat: a button takes it back to the newest
+    const chat = page.getByTestId("session-chat");
+    await expect(page.getByTestId("session-to-end")).toHaveCount(0);
+    await chat.evaluate((el) => { el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); });
+    await page.getByTestId("session-to-end").click();
+    await expect.poll(() => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(40);
+    await expect(page.getByTestId("session-to-end")).toHaveCount(0);
+
+    // the box grows with what is typed, at 16px (iOS does not zoom in on it)
+    const input = page.getByTestId("session-input");
+    const one = (await input.boundingBox())!.height;
+    await input.fill("a\nb\nc\nd");
+    await expect.poll(async () => (await input.boundingBox())!.height).toBeGreaterThan(one + 30);
+    expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
+  });
+
   test("a picture pasted on the laptop, and one sent from another device, come from the laptop in sealed pieces", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

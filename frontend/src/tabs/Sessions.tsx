@@ -19,7 +19,7 @@
 // UI strings are Russian: this feature's audience reads Russian.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, Smartphone,
+  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Download, ChevronLeft, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
   ShieldX,
 } from "lucide-react";
@@ -35,7 +35,7 @@ import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
+  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
 } from "../remoteStore";
 import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -58,7 +58,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
-import ChatMarkdown from "../components/ChatMarkdown";
+import ChatMarkdown, { CopyButton } from "../components/ChatMarkdown";
 import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
@@ -911,6 +911,7 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
 
   const paneHeight = "calc(100vh - 150px)";
   const area = useVisibleArea(narrow && !!right);
+  const keyboardUp = !!area && area.height < window.innerHeight - 120;
 
   return (
     <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
@@ -921,7 +922,10 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
           <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed",
             ...(area ? { left: area.left, width: area.width } : { left: 0, right: 0 }), top: area?.top ?? 0, zIndex: 50, background: C.bg, height: area ? area.height : "100dvh",
             display: "flex", flexDirection: "column",
-            padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}
+            // the keyboard up, the screen's rounded bottom is under it: no room kept
+            // for it, or the composer sat a thumb above the keyboard
+            padding: `calc(12px + env(safe-area-inset-top)) 12px ${keyboardUp ? "6px"
+              : "calc(12px + env(safe-area-inset-bottom))"}` }}
             {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
             {!backInHeader && (
               <button onClick={() => navigate(isRecipes ? "sessions/new" : "sessions")} data-testid="sessions-back"
@@ -1486,6 +1490,16 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const nodes = useNodes();
   const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
+  // the box grows with what is typed, to 40% of what the keyboard leaves; then it scrolls
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const most = Math.max(120, Math.round((window.visualViewport?.height ?? window.innerHeight) * 0.4));
+    el.style.height = `${Math.min(el.scrollHeight + 2, most)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > most ? "auto" : "hidden";
+  }, [text]);
   // files to go with the next message; a refused one says why on its chip
   const [files, setFiles] = useState<PendingFile[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -1584,13 +1598,24 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   // it again. Its distance alone said "scrolled up" when the chat grew under a
   // held finger, and the chat stopped following for good.
   const lastTop = useRef(0);
+  // read up the chat, far from its end: a button takes it back down
+  const [away, setAway] = useState(false);
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
     const up = el.scrollTop < lastTop.current - 2;
     lastTop.current = el.scrollTop;
-    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) stick.current = true;
+    const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (below < 40) stick.current = true;
     else if (up) stick.current = false;
+    setAway(below > 300);
+  };
+  const downToEnd = () => {
+    const el = scroller.current;
+    if (!el) return;
+    stick.current = true;
+    held.current = { down: false, at: 0 };
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   };
   // A finger on the chat, or its flick still gliding, is the reader's: the
   // history coming in (10–30 s on opening) set the bottom under it on every
@@ -1696,7 +1721,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   };
 
   // whose chat a picture in it is asked of (LaptopImage): before any return, a hook
-  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId } : null), [machineId, sessionId]);
+  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId, files: canDrive } : null),
+    [machineId, sessionId, canDrive]);
   if (access.kind === "unpaired") {
     return <Unpaired machineId={machineId} testId="session-unpaired"
       style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
@@ -1880,12 +1906,22 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         )}
         </div>
       </div>
+      {away && mode === "chat" && (
+        <div style={{ position: "relative", height: 0 }}>
+          <button type="button" data-testid="session-to-end" onClick={downToEnd} aria-label="To the newest" title="To the newest"
+            style={{ position: "absolute", right: 6, bottom: 10, width: 40, height: 40, borderRadius: "50%",
+              border: `1px solid ${C.line}`, background: C.panel, color: C.text, cursor: "pointer", zIndex: 2,
+              display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 10px rgba(0,0,0,.4)" }}>
+            <ArrowDown size={18} />
+          </button>
+        </div>
+      )}
 
       {/* what the pane asks now, as buttons */}
       {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
 
       {/* input */}
-      <div style={{ paddingTop: 10, marginTop: 4 }}>
+      <div style={{ paddingTop: narrow ? 6 : 10, marginTop: 4 }}>
         {readOnlyWhy && (
           <div data-testid="session-readonly" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
             {readOnlyWhy}
@@ -1901,21 +1937,21 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             <AttachmentChips files={files} remove={unpick} testId="session-attachment" />
           </div>
         )}
-        <div className="flex items-end" style={{ gap: 8 }}>
+        <div className="flex items-end" style={{ gap: narrow ? 6 : 8 }}>
           <input ref={picker} type="file" multiple hidden data-testid="session-attach-input"
             onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
           <button data-testid="session-attach" onClick={() => picker.current?.click()} disabled={!canDrive}
             aria-label="Attach files" title="Attach files"
-            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
+            style={{ width: narrow ? 40 : 46, height: narrow ? 40 : 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
               cursor: "pointer", background: "none", color: C.mut, display: "flex", alignItems: "center",
               justifyContent: "center", marginBottom: 1, opacity: canDrive ? 1 : 0.4 }}>
             <Paperclip size={19} />
           </button>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
+          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input" onPaste={paste}
             placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
               : "Message the agent") : "input unavailable"}
-            rows={narrow ? 1 : 2} maxLength={8000}
+            rows={1} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -1923,10 +1959,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               }
             }}
             style={{ ...field, resize: "none", flex: 1, opacity: canDrive ? 1 : 0.5, borderRadius: 24,
-              padding: "13px 18px", fontSize: 15, minHeight: 48, maxHeight: 160, lineHeight: 1.4 }} />
+              padding: narrow ? "11px 14px" : "13px 18px", fontSize: 16, minHeight: narrow ? 44 : 48, lineHeight: 1.4 }} />
           <button data-testid="session-send" onClick={submit} aria-label="Send" title="Send"
             disabled={!canDrive || (!text.trim() && !sendable.length)}
-            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
+            style={{ width: narrow ? 40 : 46, height: narrow ? 40 : 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
               background: C.accent, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center",
               marginBottom: 1, opacity: !canDrive || (!text.trim() && !sendable.length) ? 0.4 : 1 }}>
             <ArrowUp size={20} strokeWidth={2.4} />
@@ -2218,8 +2254,49 @@ function WorkingLine({ session, now }: { session: RemoteSession; now: number }) 
 }
 
 /** The chat on screen: whose session a picture in it is asked of. */
-const ChatOf = createContext<{ machineId: string; session: string } | null>(null);
+const ChatOf = createContext<{ machineId: string; session: string; files: boolean } | null>(null);
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i;
+
+/** A file the reply names, kept on this device: a tap takes it from the
+ *  laptop, then offers it to save (the share sheet on a phone; iOS wants a
+ *  second tap when the taking took long). */
+function FileDownload({ path }: { path: string }) {
+  const chat = useContext(ChatOf);
+  const [state, setState] = useState<{ busy?: boolean; file?: File; error?: string }>({});
+  if (!chat?.files) return null;
+  const give = async (file: File) => {
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;     // the person closed the sheet
+      if ((e as Error).name === "NotAllowedError") return; // too long after the tap: tap again
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  };
+  const tap = () => {
+    if (state.busy) return;
+    if (state.file) { void give(state.file); return; }
+    setState({ busy: true });
+    laptopFile(chat.machineId, chat.session, path).then(
+      (file) => { setState({ file }); void give(file); },
+      (e: Error) => setState({ error: e.message }));
+  };
+  const what = state.error ? `${state.error} — tap to try again` : state.file ? `Save ${state.file.name}` : `Download ${path}`;
+  return (
+    <button type="button" data-testid="chat-file-download" onClick={tap} aria-label={what} title={what}
+      style={{ display: "inline-flex", alignItems: "center", gap: 3, verticalAlign: "middle", background: "none",
+        border: "none", padding: "0 4px", cursor: "pointer", fontFamily: SANS, fontSize: 12,
+        color: state.error ? C.red : state.file ? C.green : C.steel }}>
+      {state.busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+      {state.error ? "failed" : state.file ? "save" : null}
+    </button>
+  );
+}
+const fileLink = (path: string) => <FileDownload path={path} />;
 
 /** A picture of the chat that is on the laptop: asked for when shown, then
  *  itself, a tap opens it whole. */
@@ -2275,7 +2352,8 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
     if (mine && !said.text.trim() && !said.files.length) return null;
     return (
       // as drawn: the person's words in a bubble on the right, the agent's as plain text
-      <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
+      <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start",
+        ...(mine ? {} : { flexDirection: "column", alignItems: "flex-start" }) }}>
         <div data-testid={`event-${e.role}`} style={mine ? {
           maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
           background: "#26304A", color: e.is_error ? C.red : C.text,
@@ -2296,8 +2374,13 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
               <AttachmentChips files={said.files.filter((f) => sentImages.has(f.name) || !PICTURE.test(f.name))
                 .map((f) => ({ name: f.name, url: sentImages.get(f.name) }))} testId="event-user-file" big />
             </div>
-          ) : mine ? said.text : <ChatMarkdown text={e.text} />}
+          ) : mine ? said.text : <ChatMarkdown text={e.text} file={fileLink} />}
         </div>
+        {!mine && e.text.trim() && (
+          <div style={{ marginTop: 2, marginLeft: -4 }}>
+            <CopyButton text={e.text} testId="event-assistant-copy" />
+          </div>
+        )}
       </div>
     );
   }
