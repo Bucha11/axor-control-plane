@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **The chat is easier to use on a phone.** A button takes a chat read far up back to the newest. An agent's reply copies with a tap, and so does a code block in it alone. A file a reply names in `code` (`out/report.pdf`) downloads from the laptop with a tap — on an iPhone into the share sheet, to save to Files (needs axor-wrap 0.5.52).
+
+### Fixed
+
+- **The message box.** It grows with what is typed, up to 40% of what the keyboard leaves, instead of one scrolling line; with the keyboard up it sits right on it, not a thumb above; its text is 16px, so iOS no longer zooms the page and shifts it sideways when it is tapped.
+
 ## 0.7.85 — 2026-12-15
 
 ### Fixed
