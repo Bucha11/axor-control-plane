@@ -1,6 +1,6 @@
 // An agent's reply as it was meant to read: Claude Code and Codex answer in
 // Markdown, and the chat showed "**Sources**" with its stars. The common part
-// only — headings, lists, code blocks, bold, italics, inline code, links —
+// only — headings, lists, code blocks, tables, bold, italics, inline code, links —
 // built as React elements (never HTML from the text).
 import { Fragment, useState, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
@@ -75,6 +75,10 @@ function inline(text: string, key: string, file?: FileLink): ReactNode[] {
 const BULLET = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const HEADING = /^(#{1,6})\s+(.*)$/;
 const FENCE = /^\s*```/;
+// a table: a row of cells between pipes, then its rule (|---|:---:|)
+const ROW = /^\s*\|.*\|\s*$/;
+const RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/;
+const cells = (row: string) => row.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
 
 /** The reply's Markdown as React elements. A code block can be copied; a
  *  file's path in `code` gets what `file` makes of it (a download). */
@@ -102,6 +106,29 @@ export default function ChatMarkdown({ text, file }: { text: string; file?: File
         <div style={{ position: "absolute", top: 2, right: 2, background: "#161A23", borderRadius: 8 }}>
           <CopyButton text={code.join("\n")} label="" testId="chat-code-copy" />
         </div>
+      </div>);
+      continue;
+    }
+    if (ROW.test(line) && i + 1 < lines.length && RULE.test(lines[i + 1])) {
+      flush();
+      const head = cells(line);
+      const rows: string[][] = [];
+      for (i += 2; i < lines.length && ROW.test(lines[i]); i++) rows.push(cells(lines[i]));
+      i--;
+      const k = `t${blocks.length}`;
+      const cell = { border: "1px solid #232733", padding: "6px 8px", textAlign: "left" as const,
+        verticalAlign: "top" as const, maxWidth: 280, overflowWrap: "normal" as const };
+      // a column of sentences gets room to read; the table scrolls sideways for it
+      const wide = head.map((h, j) => Math.max(h.length, ...rows.map((r) => (r[j] ?? "").length)) > 30);
+      // wider than the screen, it scrolls sideways in its own box; a cell wraps its words
+      blocks.push(<div key={k} data-testid="chat-table" style={{ overflowX: "auto", maxWidth: "100%", minWidth: 0 }}>
+        <table style={{ borderCollapse: "collapse", fontSize: 14, lineHeight: 1.4 }}>
+          <thead><tr>{head.map((c, j) => (
+            <th key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }), fontWeight: 650, background: "#161A23" }}>{inline(c, `${k}-h${j}`, file)}</th>))}</tr></thead>
+          <tbody>{rows.map((r, ri) => (
+            <tr key={ri}>{head.map((_, j) => (
+              <td key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }) }}>{inline(r[j] ?? "", `${k}-${ri}-${j}`, file)}</td>))}</tr>))}</tbody>
+        </table>
       </div>);
       continue;
     }

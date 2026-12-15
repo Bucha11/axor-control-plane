@@ -1917,6 +1917,25 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         </div>
       )}
 
+      {/* Claude Code draws on the terminal's alternate screen: no scrollback
+          comes with it, so reading up pages the agent itself */}
+      {mode === "terminal" && canDrive && screen != null && sessionId && (
+        <div style={{ position: "relative", height: 0 }}>
+          <div style={{ position: "absolute", right: 6, bottom: 10, display: "flex", flexDirection: "column", gap: 6, zIndex: 2 }}>
+            {(["page_up", "page_down"] as const).map((k) => (
+              <button key={k} type="button" data-testid={`screen-${k.replace("_", "-")}`}
+                onClick={() => { void send(machineId, { type: "keys", session: sessionId, keys: [k] }, true); }}
+                aria-label={k === "page_up" ? "Page up" : "Page down"} title={k === "page_up" ? "Page up" : "Page down"}
+                style={{ width: 40, height: 40, borderRadius: "50%", border: `1px solid ${C.line}`, background: C.panel,
+                  color: C.text, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                  boxShadow: "0 2px 10px rgba(0,0,0,.4)" }}>
+                {k === "page_up" ? <ArrowUp size={18} /> : <ArrowDown size={18} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* what the pane asks now, as buttons */}
       {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
 

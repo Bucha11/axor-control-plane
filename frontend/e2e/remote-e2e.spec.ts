@@ -1027,7 +1027,7 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
     plane.feed.push(await sealed({ type: "screen", session: "s1", text: SCREEN }));
     const box = page.getByTestId("session-screen");
     await expect(box.locator("pre")).toContainText("fix the failing test");
-    return box;
+    return Object.assign(box, { plane });
   }
 
   test.describe("on a desktop", () => {
@@ -1052,6 +1052,26 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       const box = await openTerminal(page);
       await expect(box.locator("pre")).toHaveCSS("white-space", "pre");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
+
+    test("Claude Code's full screen keeps no scrollback: the arrows page the agent itself", async ({ page }) => {
+      const { plane } = await openTerminal(page);
+      const before = plane.sent.length;
+      await page.getByTestId("screen-page-up").click();
+      await page.getByTestId("screen-page-down").click();
+      const keys = async () => {
+        const out: Record<string, unknown>[] = [];
+        for (const b of plane.sent.slice(before)) {
+          const c = await opened(b as never);
+          if (c.type === "keys") out.push(c);
+        }
+        return out;
+      };
+      await expect.poll(async () => (await keys()).length).toBe(2);
+      const [up, down] = await keys();
+      expect(up).toMatchObject({ session: "s1", keys: ["page_up"] });
+      expect(down).toMatchObject({ session: "s1", keys: ["page_down"] });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-paging-390.png` });
     });
   });
 });
@@ -1395,6 +1415,35 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resent.id }));
     await expect(page.getByTestId("event-pending-state").last()).toHaveText("sent · the agent reads it at its next turn");
     await page.unroute("**/v1/remote/hosts/*/send");
+  });
+
+  test("a table reads as a table: its columns line up, a wide one scrolls in its own box", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const long = "a notification centre: only push today, a list of the latest and a read mark are needed";
+    const reply = "### B. A small backend\n\n| # | What | Missing | Size |\n|---|:---|---|---:|\n"
+      + `| B1 | **Bell** | ${long} | S / M |\n| B2 | Search in the header: sessions, runs, skills, memory | only \`/runs/search\` | M |\n\nafter the table`;
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [said("t", reply)] }));
+    const table = page.getByTestId("chat-table");
+    await expect(table).toHaveCount(1);
+    await expect(table.locator("th")).toHaveText(["#", "What", "Missing", "Size"]);
+    await expect(table.locator("tbody tr")).toHaveCount(2);
+    await expect(table.locator("tbody tr").first().locator("td").nth(1).locator("strong")).toHaveText("Bell");
+    await expect(table.locator("code")).toHaveText("/runs/search");
+    await expect(page.getByTestId("event-assistant")).not.toContainText("|---");
+    await expect(page.getByTestId("event-assistant")).toContainText("after the table");
+    // the page never scrolls sideways: the table does, in its box
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const fit = await table.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(fit.scroll).toBeGreaterThan(fit.client);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-table-390.png` });
   });
 
   test("a reply copies, its code block copies, a file it names downloads from the laptop, the chat goes back down", async ({ page, context }) => {
