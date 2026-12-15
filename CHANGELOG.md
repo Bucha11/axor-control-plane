@@ -5,6 +5,14 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+
+## Unreleased
+
+### Fixed
+
+- **A table in an agent's reply reads as a table.** The chat showed its Markdown as rows of pipes and dashes; it is now a table, whose columns of sentences get room and which scrolls sideways in its own box on a phone.
+- **The Terminal view reads up a full-screen agent.** Claude Code draws on the terminal's alternate screen, which keeps no scrollback: the view showed the last screenful only. Two buttons page the agent's own view up and down (needs axor-wrap 0.5.56).
+
 ## 0.7.86 — 2026-12-15
 
 ### Added

@@ -1497,7 +1497,7 @@ export type RemoteFrame =
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
 export type RemoteKey =
-  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"
+  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace" | "page_up" | "page_down"
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
 
 export type RemoteCommand =
