@@ -439,7 +439,8 @@ async def test_a_call_refused_for_outside_text_names_where_the_context_turned(
         _line(node, 1, "tool_call", tool="WebSearch", args={"query": "lambda runtime dates"},
               tool_call_id="c1"),
         result,
-        _line(node, 3, "tool_call", tool="Bash", args={"command": "cd x && make"}, tool_call_id="c2",
+        _line(node, 3, "tool_call", tool="Bash", args={"command": "cd x && make"},
+              tool_call_id="c2",
               would_deny={"reason": "carrier gate: untrusted FREE_TEXT value into 'bash'"}),
     ]})
     [wd] = [i for i in (await _feed(client))["items"]
