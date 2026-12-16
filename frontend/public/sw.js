@@ -7,8 +7,9 @@
 // nothing authenticated, not even the app shell. The one cached file is the
 // static "нет сети" page, shown when a page load finds no network. Every other
 // request goes to the network as if there were no worker at all.
-const VERSION = "axor-sw-v1";
+const VERSION = "axor-sw-v2";
 const OFFLINE = "/offline.html";
+const NAVIGATE_WAIT_MS = 8000;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(VERSION).then((c) => c.add(new Request(OFFLINE, { cache: "reload" }))));
@@ -29,10 +30,17 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   // the plane's answers are never touched
   if (/^\/(v1|axor|identity)(\/|$)/.test(url.pathname)) return;
-  // a page load: the network first; with none, the offline page
+  // a page load: the network first; with none, the offline page. A phone on a
+  // signal with no internet behind it does not fail the request, it hangs: a
+  // page that has not answered in NAVIGATE_WAIT_MS is the offline page too
   if (req.mode === "navigate") {
-    event.respondWith(fetch(req).catch(async () =>
-      (await caches.match(OFFLINE)) ?? new Response("no network", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } })));
+    const offline = async () =>
+      (await caches.match(OFFLINE)) ?? new Response("no network", { status: 503, headers: { "content-type": "text/plain; charset=utf-8" } });
+    if (self.navigator && self.navigator.onLine === false) { event.respondWith(offline()); return; }
+    event.respondWith(Promise.race([
+      fetch(req),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("no answer")), NAVIGATE_WAIT_MS)),
+    ]).catch(offline));
   }
   // anything else: not intercepted, the browser fetches it as usual
 });
