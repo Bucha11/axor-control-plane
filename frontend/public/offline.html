@@ -21,5 +21,9 @@
       <p>Axor opens only over the network: none of your work is kept on the phone.</p>
       <button onclick="location.reload()">try again</button>
     </main>
+    <script>
+      // the network back: the app, without a tap
+      window.addEventListener("online", () => location.reload());
+    </script>
   </body>
 </html>
