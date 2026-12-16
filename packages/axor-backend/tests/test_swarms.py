@@ -1,0 +1,176 @@
+"""The hosted swarm controller (plans M2, M3, M13): the plane decides, the
+client's signer signs, hosts take only signed orders."""
+from __future__ import annotations
+
+import pathlib
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+from axor_backend.app import create_app
+
+TOKEN = "master-secret-xyz"
+SPEC = {"kind": "spec", "swarm": "bot", "seq": 1,
+        "lanes": {"answers": {"replicas": 2}},
+        "template": {"id": "worker", "version": "7"}, "pools": ["laptops"]}
+
+
+@pytest.fixture
+async def client(tmp_path: pathlib.Path) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path}/t.db",
+                     operator_keys={}, allow_unsigned=True, api_token=TOKEN)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
+                                 base_url="http://cp.test",
+                                 headers={"Authorization": f"Bearer {TOKEN}"}) as c, \
+            app.router.lifespan_context(app):
+        yield c
+
+
+def env(body: dict) -> dict:
+    """A signed document as the plane carries it (the plane verifies
+    nothing: the signer and the hosts do)."""
+    return {"doc": {"body": body, "sigs": []}, "chain": []}
+
+
+async def _sign_all(c: httpx.AsyncClient, refuse: str = "") -> list[dict]:
+    orders = (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+    for o in orders:
+        body = o["order"]
+        answer = ({"refused": refuse} if refuse else
+                  {"signed": env({**body, "not_after": 9_999_999_999})})
+        r = await c.post(f"/v1/swarms/bot/orders/{o['n']}/answer", json=answer)
+        assert r.status_code == 204, r.text
+    return orders
+
+
+async def test_a_swarm_spawns_its_replicas_on_signed_orders_only(client: httpx.AsyncClient) -> None:
+    c = client
+    assert (await c.post("/v1/swarms/bot/spec", json=env(SPEC))).status_code == 204
+    # no host yet: nothing to place
+    assert (await c.get("/v1/swarms/bot/orders")).json()["orders"] == []
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    await c.post("/v1/swarms/bot/hosts/g1/report", json={"pool": "laptops", "free": 9,
+                                                        "gate": True})
+    pending = (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+    assert [o["order"]["kind"] for o in pending] == ["spawn_order", "spawn_order"]
+    assert {o["order"]["host"] for o in pending} == {"h1"}       # never the gate host
+    # unsigned orders never reach the host
+    assert (await c.get("/v1/swarms/bot/hosts/h1/orders")).json()["orders"] == []
+    await _sign_all(c)
+    got = (await c.get("/v1/swarms/bot/hosts/h1/orders")).json()["orders"]
+    assert [o["kind"] for o in got] == ["spawn_order", "spawn_order"]
+    view = (await c.get("/v1/swarms/bot")).json()
+    assert [s["state"] for s in view["slots"]] == ["signed", "signed"]
+    assert view["slots"][0]["labels"]["lane"] == "answers"
+
+
+async def test_a_refused_spawn_holds_its_lane_back(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    await _sign_all(c, refuse="beyond replicas")
+    assert (await c.get("/v1/swarms/bot/orders")).json()["orders"] == []
+    view = (await c.get("/v1/swarms/bot")).json()
+    assert view["refusals"][0]["why"] == "beyond replicas"
+
+
+async def test_a_stop_command_fences_and_tells_the_host(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    await _sign_all(c)
+    stop = env({"kind": "command", "action": "stop", "swarm": "bot", "spec_seq": 1,
+                "doc_id": "c1", "selector": {"lane": "answers"}})
+    assert (await c.post("/v1/swarms/bot/commands", json=stop)).status_code == 204
+    got = (await c.get("/v1/swarms/bot/hosts/h1/orders?after=0")).json()["orders"]
+    assert [o["kind"] for o in got].count("fence") == 2
+    # a widening "command" is refused at the door
+    resume = env({"kind": "command", "action": "resume", "swarm": "bot", "spec_seq": 1,
+                  "doc_id": "c2", "selector": {"lane": "answers"}})
+    assert (await c.post("/v1/swarms/bot/commands", json=resume)).status_code == 409
+
+
+async def test_a_host_s_report_never_names_a_slot_s_identity(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    await _sign_all(c)
+    slot = (await c.get("/v1/swarms/bot")).json()["slots"][0]["slot"]
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={
+        "pool": "laptops", "free": 2,
+        "slots": {slot: {"attempt": 1, "turns": 3, "lane": "safety"}}})
+    s = (await c.get("/v1/swarms/bot")).json()["slots"][0]
+    assert s["turns"] == 3 and s["lane"] == "answers"
+    # another host cannot speak for it
+    await c.post("/v1/swarms/bot/hosts/h2/report", json={
+        "pool": "laptops", "free": 0, "slots": {slot: {"attempt": 1, "turns": 99}}})
+    assert (await c.get("/v1/swarms/bot")).json()["slots"][0]["turns"] == 3
+
+
+async def test_an_older_spec_is_refused(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env({**SPEC, "seq": 2}))
+    assert (await c.post("/v1/swarms/bot/spec", json=env(SPEC))).status_code == 409
+
+
+def _scale(c_seq: int, n: int) -> dict:
+    return env({"kind": "command", "action": "scale_down", "swarm": "bot", "spec_seq": 1,
+                "doc_id": f"s{c_seq}", "selector": {"lane": "answers"},
+                "params": {"replicas": n}})
+
+
+async def test_a_slot_scaled_away_keeps_its_place_and_resumes_at_its_next_attempt(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    await _sign_all(c)
+    await c.post("/v1/swarms/bot/commands", json=_scale(1, 1))
+    await _sign_all(c)                              # the signer takes the fence
+    wider = env({**SPEC, "seq": 2})
+    await c.post("/v1/swarms/bot/spec", json=wider)
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    spawns = [o["order"] for o in (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+              if o["order"]["kind"] == "spawn_order"]
+    assert [(o["slot"], o["attempt"]) for o in spawns] == [("answers/default/1", 2)]
+
+
+async def test_after_a_refusal_the_plane_follows_what_the_signer_holds(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    orders = (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+    # the signer holds attempt 1 of the first slot live already (an answer lost)
+    first = orders[0]
+    await c.post(f"/v1/swarms/bot/orders/{first['n']}/answer",
+                 json={"refused": "live: fence it first",
+                       "held": {"attempt": 1, "live": True}})
+    pending = (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+    assert {"kind": "fence", "slot": first["order"]["slot"], "attempt": 1} in \
+        [o["order"] for o in pending]
+
+
+async def test_a_host_never_misses_an_order_signed_after_a_later_fence(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    orders = (await c.get("/v1/swarms/bot/orders")).json()["orders"]
+    a, b = orders
+    await c.post(f"/v1/swarms/bot/orders/{a['n']}/answer",
+                 json={"signed": env({**a["order"], "not_after": 9_999_999_999})})
+    await c.post("/v1/swarms/bot/commands", json=_scale(1, 1))      # a fence lands
+    seen = (await c.get("/v1/swarms/bot/hosts/h1/orders")).json()["orders"]
+    cursor = max(o["pub"] for o in seen)
+    await c.post(f"/v1/swarms/bot/orders/{b['n']}/answer",
+                 json={"signed": env({**b["order"], "not_after": 9_999_999_999})})
+    later = (await c.get(f"/v1/swarms/bot/hosts/h1/orders?after={cursor}")).json()["orders"]
+    assert [o["kind"] for o in later][:1] == ["spawn_order"]
+
+
+async def test_a_bad_report_is_a_400(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    r = await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": "x"})
+    assert r.status_code == 400

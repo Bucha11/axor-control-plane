@@ -454,6 +454,16 @@ tree_runs = Table(
     Column("doc", Text, nullable=False),
 )
 
+# Swarms (swarms.py): the hosted controller's state, one document per swarm —
+# the operator's signed spec and commands, hosts, slots, orders and the trace.
+swarms = Table(
+    "swarms", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("swarm", String(64), primary_key=True),
+    Column("updated_ts", String(40), nullable=False),
+    Column("doc", Text, nullable=False),
+)
+
 # Skill evals (axor-eval `python -m axor_eval.skills run … --plane`): one report
 # each — which skills help, alone and on top of the others, and what they cost
 # in tokens. Stored as the report the eval wrote; the list reads the columns.
@@ -1253,6 +1263,30 @@ class Store:
         status, quiet = _tree_said(row.status, row.updated_ts, doc, datetime.now(UTC))
         return {"tree_run": row.tree_run, "updated_ts": row.updated_ts, **doc,
                 "status": status, "quiet": quiet}
+
+    # ── swarms (swarms.py) ────────────────────────────────────────────────────
+
+    async def get_swarm(self, swarm: str) -> dict[str, Any] | None:
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(swarms.c.doc).where(
+                swarms.c.org_id == current_org_id(), swarms.c.swarm == swarm))).first()
+        return None if row is None else json.loads(row.doc)
+
+    async def put_swarm(self, swarm: str, doc: dict[str, Any], ts: str) -> None:
+        org = current_org_id()
+        body = json.dumps(doc, separators=(",", ":"))
+        async with self.engine.begin() as conn:
+            done = await conn.execute(swarms.update().where(
+                swarms.c.org_id == org, swarms.c.swarm == swarm).values(updated_ts=ts, doc=body))
+            if not done.rowcount:
+                await conn.execute(swarms.insert().values(
+                    org_id=org, swarm=swarm, updated_ts=ts, doc=body))
+
+    async def list_swarms(self) -> list[str]:
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(select(swarms.c.swarm).where(
+                swarms.c.org_id == current_org_id()).order_by(swarms.c.swarm))
+        return [r.swarm for r in rows]
 
     # ── the team's memory ─────────────────────────────────────────────────────
 
