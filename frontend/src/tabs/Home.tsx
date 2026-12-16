@@ -229,8 +229,8 @@ function bigCta(color: string, filled: boolean): React.CSSProperties {
  * their work (HomeConnected). */
 export default function Home() {
   const done = useAgentsConnected();
-  const coding = useApp((s) => s.journey) !== "production";
-  return done ? <HomeConnected coding={coding} /> : <FirstVisit />;
+  const journey = useApp((s) => s.journey);
+  return done ? <HomeConnected coding={journey !== "production"} production={journey !== "coding"} /> : <FirstVisit />;
 }
 
 /** The tab the app opens on (the bottom bar's first): where the logo leads

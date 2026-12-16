@@ -5,7 +5,7 @@
 // Shared work is pair sessions they opened or were let into and their own jobs
 // on the team's runners. A teammate's session is never listed here.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronRight, Code, Database, Lock, Play, Plus, Puzzle, SquareTerminal, Users, Workflow } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Code, Database, Lock, Network, Play, Plus, Puzzle, SquareTerminal, Users, Workflow } from "lucide-react";
 import { api, type MachineJob, type RemoteSession } from "../api";
 import { useRemote } from "../remoteStore";
 import { useNeedsYou } from "../needsYou";
@@ -21,7 +21,7 @@ const card: React.CSSProperties = {
   background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: "18px 20px",
 };
 
-export default function HomeConnected({ coding }: { coding: boolean }) {
+export default function HomeConnected({ coding, production = !coding }: { coding: boolean; production?: boolean }) {
   return (
     <div data-testid="home-connected" style={{ maxWidth: 1200, margin: "0 auto", fontFamily: SANS }}>
       <div className="flex items-start" style={{ gap: 16, marginBottom: 24, flexWrap: "wrap" }}>
@@ -39,6 +39,7 @@ export default function HomeConnected({ coding }: { coding: boolean }) {
       <div className="home-grid">
         <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
           {coding && <MyWork />}
+          {production && <MyAgents />}
           <SharedWork coding={coding} />
         </div>
         <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
@@ -48,7 +49,7 @@ export default function HomeConnected({ coding }: { coding: boolean }) {
         </div>
       </div>
       <div className="flex items-center" style={{ gap: 8, marginTop: 24, fontSize: 13, color: C.mut }}>
-        <Lock size={14} aria-hidden="true" /> Personal sessions stay private · workspace policy applies to all agents
+        <Lock size={14} aria-hidden="true" /> {coding ? "Personal sessions stay private · " : ""}workspace policy applies to all agents
       </div>
     </div>
   );
@@ -164,9 +165,35 @@ function SharedWork({ coding }: { coding: boolean }) {
     }),
   ];
   return (
-    <Block title="Shared work" note="Pair sessions you are in, and your runs on the team's runners." testid="home-shared-work">
+    <Block title="Shared work" note={coding ? "Pair sessions you are in, and your runs on the team's runners."
+      : "Your runs on the team's runners."} testid="home-shared-work">
       {shared.length === 0 && <Empty>Nothing shared with you yet.</Empty>}
       {shared.map((x) => <div key={x.key}>{x.row}</div>)}
+    </Block>
+  );
+}
+
+/** Production: the workspace's own agents (never the product's examples), what
+ *  each does now — the coding side's My work. */
+function MyAgents() {
+  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
+  const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
+  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && n.profile?.kind !== "coding").slice(0, 5);
+  const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
+  return (
+    <Block title="Your agents" note="Production agents reporting to this workspace." testid="home-my-agents">
+      {nodes.data && own.length === 0 && <Empty>None of your agents reports here yet.</Empty>}
+      {own.map((n) => {
+        const r = row(n.node_id);
+        const held = n.desired?.state.stopped ? "Stopped" : n.desired?.state.paused ? "Paused" : null;
+        return (
+          <Row key={n.node_id} testid="home-agent" icon={<Network size={18} />} title={n.profile?.title || n.node_id}
+            sub={`${n.profile?.agent || "Agent"}${r ? ` · ${r.calls} call${r.calls === 1 ? "" : "s"} today` : ""}`}
+            right={held ? <StatusPill tone="amber" label={held} />
+              : r?.active_run ? <StatusPill tone="green" label="Running" /> : <StatusPill tone="gray" label="Idle" />}
+            onClick={() => navigate("govern")} />
+        );
+      })}
     </Block>
   );
 }

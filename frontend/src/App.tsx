@@ -120,33 +120,34 @@ function MenuScope({ switcher = true }: { switcher?: boolean }) {
 }
 
 /** Switching journeys changes what the menu and the bottom bar show, nothing else. */
-function useSwitchJourney(): (j: "coding" | "production") => void {
+function useSwitchJourney(): (j: Journey) => void {
   const setJourney = useApp((s) => s.setJourney);
   const setAll = useApp((s) => s.setMenuAll);
   return (j) => { setJourney(j); setAll(false); };
 }
 
-/** The phone's two-way switch, at the top of the "more" sheet. */
+/** The phone's switch at the top of the menu: coding, production, or both —
+ *  a workspace on both lights Both, not neither. */
 function JourneySwitch() {
   const journey = useApp((s) => s.journey);
   const switchTo = useSwitchJourney();
   return (
     <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
       style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
-      {(["coding", "production"] as const).map((j) => (
+      {(["coding", "production", "both"] as const).map((j) => (
         <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
           flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
           background: journey === j ? "color-mix(in srgb, var(--axor-info) 14%, transparent)" : "none",
           color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
-          {j === "coding" ? "Coding" : "Production"}
+          {j === "coding" ? "Coding" : j === "production" ? "Production" : "Both"}
         </button>
       ))}
     </div>
   );
 }
 
-/** The phone's bottom bar for a journey (route heads; "more" always): Home and
- * Inbox, then where the journey works — production keeps Incidents there. */
+/** The phone's bottom bar for a journey (route heads): Home and Inbox, then
+ * where the journey works, then Governance (its rules, and Incidents). */
 const BAR_FOR: Record<Journey, string[]> = {
   coding: ["home", "inbox", "sessions", "policy"],
   production: ["home", "inbox", "govern", "policy"],
@@ -700,7 +701,7 @@ let tabFocus = { key: "", at: 0 };
  *  head of its own (its pages are the tabs under it). */
 const SECTION_SUB: Record<string, string> = {
   governance: "Control how agents work across your workspace.",
-  fleet: "Production agents, trees and runners.",
+  fleet: "Production agents and trees.",
 };
 
 function SectionTabs({ section, tabs, active, phone = false }: {

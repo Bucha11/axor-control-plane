@@ -326,7 +326,9 @@ function KindPills({ counts, kind, set }: { counts: Record<Kind, number>; kind: 
 function Today() {
   const hosts = useRemote((s) => s.hosts);
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
-  const working = (hosts ?? []).flatMap((h) => h.sessions
+  // coding sessions on your machines: not a production menu's
+  const coding = useApp((s) => s.journey) !== "production";
+  const working = (coding ? hosts ?? [] : []).flatMap((h) => h.sessions
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
