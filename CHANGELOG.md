@@ -7,6 +7,57 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+
+
+
+## Unreleased
+
+### Changed
+
+- **The plane on the AXOR design kit**, on a desk and on a phone: the kit's
+  tokens and type scale, a top bar with search and a bell, section tabs, and a
+  bottom bar on a phone. Home, Inbox, Sessions, Pair, Fleet, Governance,
+  Settings and the phone's onboarding are redrawn.
+
+### Added
+
+- **Notices** behind the bell, **search** across sessions, runs, skills and
+  memory, and the **workspace switcher**.
+- **A team's allowed repositories**, with a `repo` incident when a session
+  works outside them; axor-wrap enforces the list from the release that ships
+  it, older machines ignore it and the screen says so.
+- **Team runners** in New session, and "Run on a runner"; Runners sits under
+  Sessions.
+
+## 0.7.93 — 2026-12-16
+
+### Added
+
+- **An outside-text flag says where the context turned.** A session whose
+  context became outside text — one web search, one fetched page — is flagged
+  for every later compound shell line, for hours. The incident now names the
+  session's first answer labelled outside: when, which tool, its source and what
+  it was.
+
+### Fixed
+
+- **The no-network page comes back with the network.** Its one reload on the
+  online event could still be answered offline; it now also asks the network
+  every few seconds.
+
+## 0.7.92 — 2026-12-16
+
+### Fixed
+
+- **A new agent's first reports no longer fail.** A subagent's first telemetry
+  posts arrive together; the plane read the node's row, then inserted it, and the
+  second insert failed on the key with a 500. The write is now one upsert.
+
+## 0.7.91 — 2026-12-16
+
+- A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
+- An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
+
 ## 0.7.90 — 2026-12-16
 
 - The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.

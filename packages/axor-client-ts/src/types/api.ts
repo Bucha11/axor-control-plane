@@ -35,6 +35,9 @@ export interface IncidentItem {
   // a refusal: its cause (a rule's id, outside_text, skill_scripts…), who asked
   // for the call, and what a team exception would name
   cause?: string; cause_words?: string; origin?: IncidentOrigin;
+  // refused for outside text: the session's first answer labelled outside,
+  // from which on its whole context counts as outside text
+  context_from?: { ts: string | null; tool: string; sources: string[]; what: string };
   target?: { path?: string; command?: string };
   compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
   // a group of a session's same calls of a day: its first call's time and the
@@ -1323,6 +1326,8 @@ export interface RemotePromptOption { key: string; label: string; more?: string;
 export interface RemotePrompt {
   session: string; id: string; kind: "permission" | "question" | "plan";
   title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
+  /** a question of many choices with a Submit row: `choice: "submit"` sends the ticks */
+  submit?: boolean;
 }
 
 export interface RemoteEvent {

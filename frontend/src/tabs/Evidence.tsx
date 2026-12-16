@@ -579,6 +579,14 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
           )}
         </div>
       )}
+      {item.context_from && (
+        <div data-testid="incident-context-from" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim,
+          marginBottom: 6, overflowWrap: "anywhere" }}>
+          the session's context is outside text since {when(item.context_from.ts)}:{" "}
+          {toolWords(item.context_from.tool)} ({item.context_from.sources.join(", ")})
+          {item.context_from.what ? ` — ${brief(item.context_from.what, 120)}` : ""}
+        </div>
+      )}
       {item.origin && (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 10 }}>
           <span data-testid="incident-origin">{ORIGIN_WORDS[item.origin] ?? item.origin}</span>

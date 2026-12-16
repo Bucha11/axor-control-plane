@@ -13,7 +13,7 @@ import type { RemoteInnerCommand, RemotePrompt, RemotePromptOption } from "../ap
 import { answers, onRemoteFrame, type SentCommand, usePrompt } from "../remoteStore";
 import { C, MONO, btn, SANS } from "../theme";
 
-type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
+type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
 const KIND: Record<RemotePrompt["kind"], string> = {
   permission: "asks for permission", question: "asks you", plan: "plan to approve",
@@ -71,14 +71,14 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
     ) : null;
   }
 
-  const pick = async (o: RemotePromptOption, withText?: string) => {
+  const pick = async (o: Pick<RemotePromptOption, "key" | "label" | "text">, withText?: string) => {
     if (!canAnswer || busy) return;
     setError(null);
     setBusy(o.key);
     const t = withText?.trim();
     const words = t ? `${o.label} — “${t}”` : o.label;
     const r = await send(machineId, { type: "answer", session, prompt_id: prompt.id, choice: o.key,
-      ...(t ? { text: t } : {}) }, true);
+      ...(t ? { text: t } : {}) }, true, true);
     if (!r) { setBusy(null); setError("could not reach the machine"); return; }
     sent.current = { cmd: r, words, id: prompt.id };
     if (o.text) { setTyping(null); setText(""); }
@@ -106,7 +106,8 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
       )}
       {prompt.multi && (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 6 }}>
-          each tap ticks or unticks one; finish with the keys below (Tab, Enter)
+          {prompt.submit ? "each tap ticks or unticks one; Submit sends them"
+            : "each tap ticks or unticks one; finish with the keys below (Tab, Enter)"}
         </div>
       )}
       <div className="flex flex-col" style={{ gap: 6 }}>
@@ -140,6 +141,14 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
           );
         })}
       </div>
+      {prompt.multi && prompt.submit && (
+        <button data-testid="prompt-submit" disabled={!canAnswer || !!busy}
+          onClick={() => void pick({ key: "submit", label: "Submit" })}
+          style={{ ...optionStyle("primary", !canAnswer || (!!busy && busy !== "submit")), justifyContent: "center", marginTop: 8 }}>
+          {busy === "submit" && <Loader2 size={13} className="animate-spin" style={{ flexShrink: 0 }} />}
+          Submit
+        </button>
+      )}
       {!canAnswer && (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 6 }}>
           this device may watch, not answer

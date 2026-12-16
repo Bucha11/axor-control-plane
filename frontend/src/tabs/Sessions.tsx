@@ -36,7 +36,7 @@ import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
+  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, useRemote,
 } from "../remoteStore";
 import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -357,7 +357,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 const BACKOFF = [1000, 2000, 5000];
 
 /** Sends one command; to a sealed machine it goes sealed. `quiet`: no toast. */
-type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
+type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
 /** What this browser may do on a machine. */
 type Access =
@@ -700,9 +700,10 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
   }, []);
 
-  const send: SendFn = useCallback(async (machineId, cmd, quiet = false) => {
+  const send: SendFn = useCallback(async (machineId, cmd, quiet = false, patient = false) => {
     try {
-      return await sendRemote(machineId, cmd);
+      // patient: through a plane that restarts (a deploy), as a typed message goes
+      return await (patient ? untilThePlaneAnswers(() => sendRemote(machineId, cmd)) : sendRemote(machineId, cmd));
     } catch (e) {
       if (!quiet) toast(errText(e));
       return false;

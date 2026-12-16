@@ -244,6 +244,29 @@ def repo_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any]] |
                  "repo": str(p.get("label") or "")[:100], "count": 1}
 
 
+def outside_since(lines: list[tuple[str, dict[str, Any]]]) -> dict[str, dict[str, Any]]:
+    """Per session, the first answer the sidecar labelled outside (a page, a
+    search, another host): from then on its context is outside text, and a
+    call refused for "outside text driving it" traces back to that one — the
+    call, when and what it read. ``lines`` newest first (recent_tool_lines)."""
+    calls = {(str(ln.get("node_id") or ""), str((ln.get("payload") or {}).get("tool_call_id"))): ln
+             for _, ln in lines if ln.get("kind") == "tool_call"}
+    first: dict[str, dict[str, Any]] = {}
+    for _, ln in lines:
+        p = ln.get("payload") if isinstance(ln.get("payload"), dict) else {}
+        root = p.get("root") if isinstance(p.get("root"), dict) else {}
+        sources = [str(x) for x in root.get("sources") or [] if x]
+        if ln.get("kind") != "tool_result" or not sources:
+            continue
+        node = str(ln.get("node_id") or "")
+        call = calls.get((node, str(ln.get("causal_root"))))
+        args = ((call or {}).get("payload") or {}).get("args")
+        first[node] = {"ts": ln.get("ts"), "tool": str(p.get("tool") or ""),
+                       "sources": sources,
+                       "what": step_search._summary(args)[:200] if isinstance(args, dict) else ""}
+    return first
+
+
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
     items: list[dict[str, Any]] = []
     runs = await store.list_runs()
@@ -297,7 +320,9 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
     mutes = mutes if isinstance(mutes, list) else []
     groups: dict[str, dict[str, Any]] = {}
     coding = coding_nodes(await store.node_kinds()) if hasattr(store, "node_kinds") else set()
-    for s in step_search.search(await store.recent_tool_lines(scan), limit=10_000):
+    lines = await store.recent_tool_lines(scan)
+    since = outside_since(lines)
+    for s in step_search.search(lines, limit=10_000):
         # a skill's dry run is a try the developer ran on purpose: its story is
         # on Try a skill, not here among the agents' work
         if s["kind"] != "tool_call" or str(s["node_id"]).startswith("skill-try."):
@@ -309,6 +334,11 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
         # muted by the call itself, before it joins a group
         if muted(item, mutes):
             continue
+        if cause_of(item.get("reason") or "")[0] == "outside_text":
+            node = str(s["node_id"])
+            source = since.get(node) or since.get(node.split(".", 1)[0])
+            if source is not None:
+                item["context_from"] = source
         group = groups.get(key)
         if group is None:   # newest first: the first seen is the latest
             groups[key] = {**item, "id": key, "first_ts": s["ts"], "tools": [s["tool"]]}

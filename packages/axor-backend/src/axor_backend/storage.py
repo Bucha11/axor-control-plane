@@ -3123,18 +3123,14 @@ class Store:
                 # heartbeat has landed and the node still counts as reported.
                 "stale_notified": None,
             }
-            if row is None:
-                await conn.execute(insert(reported_state).values(
-                    node_id=node_id, org_id=current_org_id(), **values,
-                ))
-            else:
-                await conn.execute(
-                    update(reported_state)
-                    .where(
-                        reported_state.c.node_id == node_id,
-                        reported_state.c.org_id == current_org_id(),
-                    ).values(**values)
-                )
+            # one statement: a new node's first posts arrive together, and a
+            # read-then-insert lets the second fail on the key (a 500)
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(reported_state).values(
+                node_id=node_id, org_id=current_org_id(), **values)
+            await conn.execute(stmt.on_conflict_do_update(
+                index_elements=[reported_state.c.org_id, reported_state.c.node_id],
+                set_={k: stmt.excluded[k] for k in values}))
         if row is None:
             from axor_backend.examples import WORK_STARTED, is_real_node
 

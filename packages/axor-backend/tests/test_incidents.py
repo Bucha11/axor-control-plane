@@ -424,3 +424,27 @@ async def test_mark_as_seen_settles_every_observe_record_at_once(client: httpx.A
                              json={"kind": "would_refuse", "status": "new"})).status_code == 400
     assert (await client.put("/v1/incidents/status/all",
                              json={"kind": "meh", "status": "looked_at"})).status_code == 400
+
+
+async def test_a_call_refused_for_outside_text_names_where_the_context_turned(
+        client: httpx.AsyncClient) -> None:
+    """In observe mode a session flagged for "outside text driving it" says
+    which answer made its context outside: the first one labelled outside."""
+    node = "coder-ctx"
+    result = _line(node, 2, "tool_result", tool="WebSearch", status="ok", value_ref="c1",
+                   root={"sources": ["web"], "sensitive": False}, preview="results")
+    result["causal_root"] = "c1"
+    await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-r", "events": [
+        _line(node, 0, "tool_call", tool="Read", args={"file_path": "a.py"}, tool_call_id="c0"),
+        _line(node, 1, "tool_call", tool="WebSearch", args={"query": "lambda runtime dates"},
+              tool_call_id="c1"),
+        result,
+        _line(node, 3, "tool_call", tool="Bash", args={"command": "cd x && make"},
+              tool_call_id="c2",
+              would_deny={"reason": "carrier gate: untrusted FREE_TEXT value into 'bash'"}),
+    ]})
+    [wd] = [i for i in (await _feed(client))["items"]
+            if i["kind"] == "would_refuse" and i["node_id"] == node]
+    src = wd["context_from"]
+    assert src["tool"] == "WebSearch" and src["sources"] == ["web"]
+    assert "lambda runtime dates" in src["what"]

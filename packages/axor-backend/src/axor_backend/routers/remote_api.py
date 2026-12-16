@@ -517,6 +517,11 @@ async def send(machine_id: str, request: Request) -> dict:
     if body.get("type") == "sealed":
         command = _sealed(body, "from")
         known = {d["id"] for d in hub.devices_of(who, machine_id)}
+        if not known:
+            # the plane just restarted (it keeps them in memory): the laptop
+            # says its devices again in a moment — the phone asks again
+            raise HTTPException(503, "the laptop has not said its devices since the plane "
+                                     "restarted — try again in a moment")
         if command["from"] not in known:
             raise HTTPException(403, "this device is not paired with that machine "
                                      "(or the laptop revoked it)")
