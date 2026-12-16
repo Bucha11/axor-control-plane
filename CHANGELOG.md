@@ -23,7 +23,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
-## Unreleased
+## 0.7.95 — 2026-12-17
 
 ### Changed
 
