@@ -348,7 +348,7 @@ function AllowedRepos({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
       <h2 style={head}>Allowed repositories</h2>
       <div style={sub}>
         Where the team's coding agents may work. None named: any repository. Machines on axor-wrap
-        0.5.62 or newer hold a session in another repository (and start none there, nor in a new
+        0.5.66 or newer hold a session in another repository (and start none there, nor in a new
         folder); older ones do not.
       </div>
       <div className="flex gap-2 flex-wrap mb-3">

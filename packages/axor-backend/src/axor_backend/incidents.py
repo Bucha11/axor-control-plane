@@ -28,7 +28,7 @@ Four kinds, from what the plane already holds:
                   ``role: "provider"``, once per session.
 - repo          — a coding session works in a repository the team's
                   Allowed repositories do not name — the sidecar's ``intent``
-                  line with ``role: "repo"`` (axor-wrap ≥ 0.5.62), once per session.
+                  line with ``role: "repo"`` (axor-wrap ≥ 0.5.66), once per session.
 
 Each item has a status the operator sets — new, looked at, kept as a test, made
 a rule of, not a problem; an item whose run was kept as a test reads "kept as a
