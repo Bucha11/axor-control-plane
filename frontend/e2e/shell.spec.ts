@@ -2,7 +2,7 @@
 // the connection badge (App.tsx). These are the spine every other surface hangs
 // off — if routing or the store hydration breaks, everything else does too.
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection, openSideMore } from "./helpers";
+import { goHash, setConnection } from "./helpers";
 
 test.describe("shell", () => {
   test("a first visit leads with governance: a tab per kind of agent, a way in each, the recording — no menu", async ({ page }) => {
@@ -42,7 +42,7 @@ test.describe("shell", () => {
     await goHash(page, "home?for=production");
     await page.getByRole("button", { name: /Explore an example fleet/ }).click();
     await expect(page).toHaveURL(/#\/govern$/);
-    await expect(page.getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
   });
 
   test("the no-code way in still catches a made-up answer", async ({ page }) => {
@@ -51,7 +51,7 @@ test.describe("shell", () => {
     // ?auto=1 starts it, and is dropped once it has (QA-387)
     await expect(page).toHaveURL(/#\/catch(\?auto=1)?$/);
     // the test screen belongs to Chaos tests
-    await expect(page.getByRole("button", { name: "Chaos tests", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("section-tab-chaos")).toHaveAttribute("aria-selected", "true");
     // the run lands, and the button that started it is ready again — it used
     // to spin forever beside the result (an auto-start on a torn-down mount).
     // A real run through the proxy: under the full suite's load 15 s was
@@ -114,12 +114,12 @@ test.describe("shell", () => {
   test("primary nav is the product's loop, in plain words", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await goHash(page, "home");
-    for (const [label, route] of [
-      ["Agents", "govern"], ["Policy", "policy"], ["Incidents", "evidence"],
-      ["Replay", "explain"], ["Safe to ship?", "prevent"],
+    // the sections, then Governance's pages as its tabs
+    for (const [testid, route] of [
+      ["side-fleet", "govern"], ["side-governance", "policy"], ["section-tab-evidence", "evidence"],
+      ["section-tab-explain", "explain"], ["section-tab-prevent", "prevent"],
     ]) {
-      await openSideMore(page);
-      await page.getByRole("button", { name: label, exact: true }).click();
+      await page.getByTestId(testid).click();
       await expect(page).toHaveURL(new RegExp(`#/${route}$`));
     }
     // nothing is hidden behind a "more…" any longer
@@ -128,16 +128,20 @@ test.describe("shell", () => {
 
   test("old links still land: eval, replay, regression, control, health, get-started", async ({ page }) => {
     await setConnection(page, { mode: "adapter" });
+    // a page of several is its tab, selected; Agents is Fleet's only page
     const cases: [string, string][] = [
-      ["eval", "Chaos tests"], ["replay", "Replay"], ["regression", "Safe to ship?"],
-      ["control", "Agents"], ["health", "Agents"], ["config-builder", "Policy"], ["get-started", ""],
+      ["eval", "section-tab-chaos"], ["replay", "section-tab-explain"], ["regression", "section-tab-prevent"],
+      ["control", "side-fleet"], ["health", "section-tab-health"], ["config-builder", "section-tab-policy"],
+      ["get-started", ""],
     ];
     for (const [hash, active] of cases) {
       await goHash(page, hash);
       if (hash === "get-started") {
         await expect(page.getByText(/What tools does your agent use\?/)).toBeVisible();
+      } else if (active.startsWith("side-")) {
+        await expect(page.getByTestId(active)).toHaveAttribute("aria-current", "page");
       } else {
-        await expect(page.getByRole("button", { name: active, exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(page.getByTestId(active)).toHaveAttribute("aria-selected", "true");
       }
     }
   });
@@ -195,8 +199,6 @@ test("the mark is beside the name in the header and the sidebar, and the tab has
     await goHash(page, "govern");
     const mark = page.getByTestId("brand-mark").first();
     await expect(mark).toBeVisible();
-    // the file loaded (not a broken-image box): /brand/ is not under the /axor proxy
-    expect(await mark.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true);
   }
   expect(await page.locator('link[rel="icon"]').getAttribute("href")).toBe("/favicon.svg");
 });

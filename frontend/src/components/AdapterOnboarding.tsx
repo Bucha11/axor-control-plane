@@ -285,7 +285,7 @@ export default function AdapterOnboarding() {
   return (
     <div data-testid="adapter-onboarding">
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>Wrap your agent</h1>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
         A few lines in your agent. Then its tool calls are checked before they run, and you can
         pause, stop and repair it live from this plane.
       </div>
@@ -328,7 +328,7 @@ export default function AdapterOnboarding() {
                     <select value={r.klass} onChange={(e) => patch(i, { klass: e.target.value as Klass })}
                       aria-label={`what ${r.tool.id} does`}
                       style={{ background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 4,
-                               fontFamily: SANS, fontSize: 12.5, padding: "3px 6px" }}>
+                               fontFamily: SANS, fontSize: 13, padding: "3px 6px" }}>
                       {CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
                     </select>
                     <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
@@ -364,7 +364,7 @@ export default function AdapterOnboarding() {
       {step(framework === "claude" ? 2 : 3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
         <div data-testid="adapter-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
-          <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
+          <div style={{ ...hint, color: C.mut, fontSize: 13, marginBottom: 10 }}>
             Your agent reports into your workspace, so this step needs an account — free, a minute.
             Then its key is one click, right here.
           </div>
@@ -372,7 +372,7 @@ export default function AdapterOnboarding() {
         </div>
       ) : (
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>agent name</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 13 }}>agent name</span>
           <input value={nodeId} onChange={(e) => { setNodeId(e.target.value); setKey(null); }}
             aria-label="agent name" maxLength={AGENT_NAME_MAX}
             style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
@@ -382,7 +382,7 @@ export default function AdapterOnboarding() {
           )}
           {needsKey && !key && mayMint && (
             <button onClick={() => mintOnce()} disabled={!nodeId.trim() || mint.isPending} data-testid="adapter-mint"
-              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "4px 10px" })}>
               {mint.isPending ? "…" : "create the key"}
             </button>
           )}
@@ -432,12 +432,12 @@ export default function AdapterOnboarding() {
         {live ? (
           <button onClick={() => { connect("adapter", []); navigate(`govern/${encodeURIComponent(nodeId)}`); }}
             data-testid="adapter-done"
-            style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.green, fontSize: 14, padding: "7px 16px" })}>
             See it in Agents →
           </button>
         ) : (
           <button onClick={() => navigate("govern")}
-            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.dim }}>
             skip — I'll run it later →
           </button>
         )}

@@ -17,7 +17,7 @@ function inline(text: string, key: string): ReactNode[] {
     const k = `${key}-${n++}`;
     const t = m[0];
     if (m[1]) {
-      out.push(<code key={k} style={{ fontFamily: MONO, fontSize: "0.88em", background: "#1E2330",
+      out.push(<code key={k} style={{ fontFamily: MONO, fontSize: "0.88em", background: "var(--axor-surface-subtle)",
         borderRadius: 5, padding: "1px 5px", overflowWrap: "anywhere" }}>{t.slice(1, -1)}</code>);
     } else if (m[2] || m[3]) {
       out.push(<strong key={k} style={{ fontWeight: 650 }}>{inline(t.slice(2, -2), k)}</strong>);
@@ -57,7 +57,7 @@ export default function ChatMarkdown({ text }: { text: string }) {
       const code: string[] = [];
       for (i++; i < lines.length && !FENCE.test(lines[i]); i++) code.push(lines[i]);
       blocks.push(<pre key={`c${blocks.length}`} style={{ margin: 0, fontFamily: MONO, fontSize: 13,
-        background: "#161A23", border: "1px solid #232733", borderRadius: 10, padding: "8px 10px",
+        background: "var(--axor-surface-subtle)", border: "1px solid var(--axor-border)", borderRadius: 10, padding: "8px 10px",
         overflowX: "auto", whiteSpace: "pre", minWidth: 0, maxWidth: "100%" }}>{code.join("\n")}</pre>);
       continue;
     }

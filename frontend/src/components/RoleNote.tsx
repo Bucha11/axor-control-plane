@@ -11,7 +11,7 @@ export default function RoleNote({ need, what, testid = "role-note", inline = fa
   const have = useScopes() ?? [];
   const Tag = inline ? "span" : "div";
   return (
-    <Tag data-testid={testid} style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.6 }}>
+    <Tag data-testid={testid} style={{ fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.6 }}>
       as {whoIs(have)} you can&apos;t {what} — {whoCan(need)} can
     </Tag>
   );

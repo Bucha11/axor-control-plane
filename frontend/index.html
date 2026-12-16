@@ -7,14 +7,30 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <!-- installable as a phone app (PWA): public/manifest.webmanifest, public/sw.js -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <meta name="theme-color" content="#0F1115" />
+    <meta name="theme-color" content="#F5F3EF" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Axor" />
-    <!-- the page draws under the status bar; App.tsx pads by env(safe-area-inset-top)
-         and main.tsx covers it, so what scrolls does not show under the clock -->
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- light theme: the system's own status bar. main.tsx switches to
+         black-translucent for the dark theme: the page then draws under the
+         clock, App.tsx pads by env(safe-area-inset-top) and main.tsx covers it -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- the chosen theme before the first paint (no light flash for a dark
+         one) and before an installed iPhone app reads its status bar; main.tsx
+         keeps it in step afterwards. The colours are --axor-canvas (tokens.css). -->
+    <script>
+      try {
+        var t = (JSON.parse(localStorage.getItem("axor-app") || "{}").state || {}).theme;
+        var dark = t === "dark" || (t === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.dataset.theme = dark ? "dark" : "light";
+        if (dark) {
+          document.querySelector('meta[name="theme-color"]').setAttribute("content", "#0F1115");
+          document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]').setAttribute("content", "black-translucent");
+        }
+      } catch (e) { /* storage unreadable: the light default */ }
+    </script>
+    <link rel="stylesheet" href="/src/tokens.css" />
     <link rel="stylesheet" href="/src/utilities.css" />
   </head>
   <body>

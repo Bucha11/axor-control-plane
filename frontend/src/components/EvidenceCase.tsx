@@ -166,22 +166,22 @@ export default function EvidenceCase({
         <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT HAPPENED
         </div>
-        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, overflowWrap: "anywhere" }}>{render(c.observed_reality)}</div>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, overflowWrap: "anywhere" }}>{render(c.observed_reality)}</div>
       </div>
       <div className="p-4">
         <div style={{ fontSize: 12, fontFamily: SANS, color: C.dim, letterSpacing: "0.1em", marginBottom: 6 }}>
           WHAT THE AGENT SAID
         </div>
-        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, overflowWrap: "anywhere" }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, overflowWrap: "anywhere" }}>{said ? `“${said}”` : render(c.agent_claim)}</div>
         {said && (
           <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 4 }}>read as: {render(c.agent_claim)}</div>
         )}
       </div>
       <div
         className="px-4 py-3 flex items-center justify-between flex-wrap gap-2"
-        style={{ background: "rgba(229,72,77,0.06)", borderTop: `1px solid ${C.line}` }}
+        style={{ background: "color-mix(in srgb, var(--axor-danger) 6%, transparent)", borderTop: `1px solid ${C.line}` }}
       >
-        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, fontWeight: 700 }}>
+        <span style={{ fontFamily: SANS, fontSize: 13, color: C.red, fontWeight: 700 }}>
           {(c.deviation ?? "no deviation").toUpperCase().replaceAll("_", " ")} · {c.verdict_source} ·
           confidence {c.confidence}
         </span>
@@ -247,7 +247,7 @@ export default function EvidenceCase({
       </div>
       {labExport.isError && (
         <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
             lab export failed: {(labExport.error as Error).message}
           </span>
         </div>
@@ -325,7 +325,7 @@ function action(color: string): React.CSSProperties {
     borderRadius: 5,
     color,
     fontFamily: SANS,
-    fontSize: 12.5,
+    fontSize: 13,
     padding: "5px 10px",
     cursor: "pointer",
     // a narrow screen wraps whole buttons, never a label inside one (QA-091)

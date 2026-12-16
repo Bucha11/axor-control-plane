@@ -1,7 +1,7 @@
 // The product's example never changes the workspace's real data, and never
 // counts as the workspace's own work (QA-194, QA-215, QA-216).
 import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, goHash, openSideMore, setConnection } from "./helpers";
+import { BACKEND, goHash, setConnection } from "./helpers";
 
 async function journey(page: Page, j: string) {
   await page.addInitScript((value) => {
@@ -24,7 +24,7 @@ test("QA-216: the example skill does not count as waiting in the menu; the team'
   await setConnection(page, { mode: "adapter" });
   await journey(page, "coding");
   await goHash(page, "skills");
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
+  await expect(page.getByTestId("section-tab-skills")).toBeVisible();
   await page.waitForLoadState("networkidle");
   await expect(page.getByTestId("skills-pending")).toHaveCount(0);
   team = [...team, teamSkill("release-notes", false)];
@@ -45,18 +45,19 @@ test("QA-215: Settings → start tour on a coding workspace runs the coding tour
   await page.getByRole("button", { name: "start tour", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "guided tour" });
   await expect(dialog.getByText("Your coding agents, on one plane")).toBeVisible({ timeout: 15_000 });
-  // the tour opens on Sessions (a coding menu has no Agents): Skills is under More
-  await openSideMore(page);
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
+  // the tour opens on Sessions (a coding menu has no Fleet); the coding menu stays
+  await expect(page.getByTestId("side-fleet")).toHaveCount(0);
+  await expect(page.getByTestId("side-sessions")).toBeVisible();
   await dialog.getByRole("button", { name: "skip tour" }).click();
   await expect(dialog).toHaveCount(0);
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app") ?? "{}").state);
   expect(state.journey).toBe("coding");
   expect(state.connection.mode).toBe("adapter");
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-skills")).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Safe to ship/ })).toHaveCount(0);
+  await expect(page.getByTestId("section-tab-skills")).toBeVisible();
+  await expect(page.getByTestId("section-tab-prevent")).toHaveCount(0);
 });
 
 test("QA-466: the tour's end asks the plane to take its examples away", async ({ page }) => {

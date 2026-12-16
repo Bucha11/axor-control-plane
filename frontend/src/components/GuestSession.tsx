@@ -174,7 +174,7 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
       {ask && (
         <div role="dialog" aria-modal="true" aria-label="sign up to continue" data-testid="account-required"
           onClick={() => setAsk(null)}
-          style={{ position: "fixed", inset: 0, zIndex: 60, background: "rgba(0,0,0,0.5)",
+          style={{ position: "fixed", inset: 0, zIndex: 60, background: "var(--axor-overlay)",
                    display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
           <div ref={dialog} tabIndex={-1} onClick={(e) => e.stopPropagation()}
             style={{ width: 340, maxWidth: "100%", background: C.bg, border: `1px solid ${C.line}`,
@@ -188,9 +188,9 @@ export default function GuestSession({ invite = false }: { invite?: boolean } = 
                          lineHeight: 1, padding: "0 2px" }}>×</button>
             </div>
             {askText.why && (
-              <div style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginBottom: 8 }}>{askText.why}</div>
+              <div style={{ fontSize: 14, color: C.text, lineHeight: 1.5, marginBottom: 8 }}>{askText.why}</div>
             )}
-            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 12 }}>
               Free, one minute. Everything you did as a guest — runs, agents, incidents —
               moves into the new workspace.
             </div>

@@ -93,10 +93,11 @@ function Scanner({ stream, onClose, onFound }: {
 
   return (
     <div data-testid="pair-scanner" role="dialog" aria-label="Scan the laptop's code"
+      // a camera's viewfinder: black in either theme, its words white (on purpose, not the tokens)
       style={{ position: "fixed", inset: 0, zIndex: 1000, background: "#000", display: "flex",
         flexDirection: "column", fontFamily: SANS, color: "#fff" }}>
       <div className="flex items-center justify-between" style={{ padding: "12px 14px", gap: 8 }}>
-        <span style={{ fontSize: 14.5, fontWeight: 700 }}>Scan the laptop&apos;s code</span>
+        <span style={{ fontSize: 14, fontWeight: 700 }}>Scan the laptop&apos;s code</span>
         <button data-testid="pair-scanner-close" onClick={onClose} aria-label="close"
           style={btn({ padding: "5px 10px", color: "#fff", borderColor: "#555" })}>
           <X size={14} /> Close

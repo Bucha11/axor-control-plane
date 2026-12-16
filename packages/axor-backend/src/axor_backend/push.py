@@ -27,6 +27,7 @@ import os
 import secrets
 import time
 from collections.abc import Awaitable, Callable
+from datetime import datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 
@@ -177,18 +178,19 @@ class Push:
     async def to_workspace(self, message: dict[str, Any] | Callable[[], Awaitable[dict[str, Any]]],
                            *, debounce: str | None = None) -> int:
         """Topic `prod`: everyone in the workspace who turned it on. ``message``
-        may be made only once there is someone to send it to."""
+        may be a callable: it is made either way, for the bell (`_keep`)."""
         devices = await self._devices("prod")
         if callable(message):
-            if not devices:
-                return 0
-            message = await message()
+            message = await message()   # the bell keeps it, devices or not
+        await self._keep(None, message, debounce)
         return self._spawn(devices, message, debounce)
 
     async def to_person(self, email: str, message: dict[str, Any]) -> int:
         """Topic `agents`: the devices of the session's own developer."""
         devices = [d for d in await self._devices("agents")
                    if email and d["email"] == email.lower()]
+        if email:
+            await self._keep(email.lower(), message, None)
         return self._spawn(devices, message, None)
 
     async def to_remote_device(self, owner: str, remote_device: str,
@@ -203,7 +205,23 @@ class Push:
         """Topic `sessions`: every device of a machine's owner (their machine
         went quiet — any of their devices may wake it, paired or not)."""
         devices = [d for d in await self._devices("sessions") if owner and d["owner"] == owner]
+        if owner:
+            await self._keep(owner, message, None)   # a user id: the bell reads by it too
         return self._spawn(devices, message, None)
+
+    async def _keep(self, person: str | None, message: dict[str, Any],
+                    debounce: str | None) -> None:
+        """The bell's copy (routers/notices_api): what a push says, kept for whom
+        it was meant. A debounced alert is kept once per its window; a problem
+        keeping it never stops the push. Never called for a sealed remote push."""
+        try:
+            at = datetime.fromisoformat(now())
+            since = (at - timedelta(seconds=DEBOUNCE_S)).isoformat() if debounce else ""
+            # kept once per the push's own debounce key, not whatever its tag says
+            kept = {**message, "tag": debounce} if debounce else message
+            await self.store.add_notice(person, kept, at.isoformat(), same_within=since)
+        except Exception as exc:  # noqa: BLE001 - the bell is a copy; the push goes on
+            _log.warning("notice not kept: %s", exc)
 
     async def to_device(self, device: dict[str, Any], message: dict[str, Any]) -> None:
         await self._deliver(device, message)

@@ -284,13 +284,13 @@ export default function Tour() {
             width: rect.width + 12, height: rect.height + 12,
             borderRadius: 12,
             border: `1.5px solid ${C.steel}`,
-            boxShadow: "0 0 0 9999px rgba(10,13,16,0.62)",
+            boxShadow: "0 0 0 9999px var(--axor-overlay)",
             transition: "top .25s, left .25s, width .25s, height .25s",
             pointerEvents: "none",
           }}
         />
       ) : (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(10,13,16,0.62)" }} />
+        <div style={{ position: "fixed", inset: 0, background: "var(--axor-overlay)" }} />
       )}
 
       <div
@@ -298,7 +298,7 @@ export default function Tour() {
         style={{
           position: "fixed", width: CARD_W, zIndex: 101, pointerEvents: "auto",
           background: C.panel, border: `1px solid ${C.steel}`, borderRadius: 10,
-          boxShadow: "0 16px 48px rgba(0,0,0,0.55)", ...cardStyle,
+          boxShadow: "0 16px 48px var(--axor-shadow)", ...cardStyle,
         }}
       >
         <div className="flex items-start justify-between gap-2 mb-2">
@@ -332,7 +332,7 @@ export default function Tour() {
             {stepIdx > 0 && (
               <button
                 onClick={() => setTourStep(stepIdx - 1)}
-                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }}
+                style={{ background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 13, padding: "5px 12px", cursor: "pointer" }}
               >
                 back
               </button>
@@ -340,8 +340,8 @@ export default function Tour() {
             <button
               onClick={() => (last ? end() : setTourStep(stepIdx + 1))}
               style={step.cta
-                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 12.5, padding: "5px 12px", cursor: "pointer" }
-                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 12.5, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
+                ? { background: "none", border: `1px solid ${C.line}`, borderRadius: 5, color: C.mut, fontFamily: SANS, fontSize: 13, padding: "5px 12px", cursor: "pointer" }
+                : { background: C.steel, border: `1px solid ${C.steel}`, borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13, fontWeight: 700, padding: "5px 14px", cursor: "pointer" }}
             >
               {last ? "done" : "next →"}
             </button>

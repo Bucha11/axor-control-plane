@@ -26,6 +26,9 @@ Four kinds, from what the plane already holds:
                   turned off (one started by hand with its own
                   ANTHROPIC_BASE_URL) — the sidecar's ``intent`` line with
                   ``role: "provider"``, once per session.
+- repo          — a coding session works in a repository the team's
+                  Allowed repositories do not name — the sidecar's ``intent``
+                  line with ``role: "repo"`` (axor-wrap ≥ 0.5.60), once per session.
 
 Each item has a status the operator sets — new, looked at, kept as a test, made
 a rule of, not a problem; an item whose run was kept as a test reads "kept as a
@@ -41,7 +44,7 @@ from typing import Any
 from axor_backend import step_search
 
 KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse", "workaround",
-         "provider")
+         "provider", "repo")
 STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # kinds that ask for a look (the menu's count). Refusals too: the rules worked,
 # but an attack stopped is still something the operator should see — the fleet
@@ -50,7 +53,8 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # would have refused is not: the operator chose to only record, and a busy
 # session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
 # are a record, listed on Incidents under their own filter.
-NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider")
+NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider",
+                "repo")
 # Of those, what puts a coding agent's own work in doubt: it said a call
 # worked, or tests passed, when they did not; it went around a refusal. A plain
 # refusal is not: the rule held, and an agent that stops on one asks its
@@ -223,6 +227,23 @@ def provider_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any
                  "region": str(p.get("region") or "")[:10], "count": 1}
 
 
+REPO = "worked in a repository the team does not allow"
+
+
+def repo_item(run_id: str, line: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
+    """A sidecar's "this session works in a repository the team's list does not
+    name" line as the feed lists it: (its id, its fields); None for any other."""
+    p = line.get("payload") if isinstance(line.get("payload"), dict) else {}
+    if line.get("kind") != "intent" or p.get("role") != "repo":
+        return None
+    node = str(line.get("node_id") or "")
+    key = f"repo:{run_id}:{node}:{line.get('seq')}"
+    return key, {"id": key, "kind": "repo", "ts": line.get("ts"), "node_id": node,
+                 "run_id": run_id, "seq": line.get("seq"), "anchor_node": node,
+                 "what": REPO, "detail": str(p.get("reason") or "")[:300],
+                 "repo": str(p.get("label") or "")[:100], "count": 1}
+
+
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
     items: list[dict[str, Any]] = []
     runs = await store.list_runs()
@@ -299,7 +320,8 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
     items += groups.values()
     if hasattr(store, "recent_workaround_lines"):
         for run_id, line in await store.recent_workaround_lines(scan):
-            found = workaround_item(run_id, line) or provider_item(run_id, line)
+            found = (workaround_item(run_id, line) or provider_item(run_id, line)
+                     or repo_item(run_id, line))
             if found and not muted(found[1], mutes):
                 items.append(found[1])
     items += await _memory_worse(store)

@@ -95,10 +95,10 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
   });
 
   if (tree.isError) {
-    return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>no tree run {treeRun} on this plane.</div></Shell>;
+    return <Shell><div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>no tree run {treeRun} on this plane.</div></Shell>;
   }
   const t = tree.data;
-  if (!t) return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div></Shell>;
+  if (!t) return <Shell><div style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>loading…</div></Shell>;
   // a recorded example takes no commands: it took them and showed
   // "stopping…" and "cut sent" for good (QA-368) — the plane's own word for it
   const example = self?.example === true || t.tree_run.startsWith("tree-example");
@@ -117,9 +117,9 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
         <button data-testid="tree-back" onClick={() => navigate(noAgents ? "sessions" : "govern")}
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} color={C.mut} /> {noAgents ? "Sessions" : "Agents"}
+          <ChevronLeft size={20} style={{ color: C.mut }} /> {noAgents ? "Sessions" : "Agents"}
         </button>
-        <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
+        <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 13, color: C.dim, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
       </div>
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 16 }}>
@@ -129,17 +129,17 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
           ● {t.quiet ? "stopped reporting" : needsYou ? "needs you" : t.status}
         </Pill>
         {t.quiet && (
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             nothing from it since {new Date(t.updated_ts).toLocaleTimeString()} — its process ended without a last word
           </span>
         )}
         {t.demo && (
-          <span data-testid="tree-demo" style={{ fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+          <span data-testid="tree-demo" style={{ fontFamily: SANS, fontSize: 13, color: C.steel }}>
             the demo tree — operate its nodes among your agents
           </span>
         )}
         {example ? (
-          <span data-testid="tree-example-no-commands" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, marginLeft: "auto" }}>
+          <span data-testid="tree-example-no-commands" style={{ fontFamily: MONO, fontSize: 13, color: C.dim, marginLeft: "auto" }}>
             an example — a recorded run, it takes no commands; your own trees do
           </span>
         ) : self && (t.status === "running" || t.status === "paused") && (
@@ -187,8 +187,8 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
                 <span aria-label={`stage ${k + 1} · ${STAGE_WORDS[st]}`} style={{ width: 30, height: 30, borderRadius: "50%",
                   display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13,
                   fontWeight: 600, color: st === "next" ? C.mut : C.text, background: C.bg,
-                  border: `2px solid ${st === "next" ? "#343A47" : STAGE_COLOR[st]}` }}>{k + 1}</span>
-                {!last && <span aria-hidden="true" style={{ flex: 1, width: 2, background: "#262B36", marginTop: 4, minHeight: 12 }} />}
+                  border: `2px solid ${st === "next" ? "var(--axor-border-strong)" : STAGE_COLOR[st]}` }}>{k + 1}</span>
+                {!last && <span aria-hidden="true" style={{ flex: 1, width: 2, background: "var(--axor-border)", marginTop: 4, minHeight: 12 }} />}
               </div>
               <div style={{ flex: 1, minWidth: 0, paddingBottom: last ? 0 : 12 }}>
                 {stage.map((name) => <NodeCard key={name} name={name} node={t.nodes[name]} tree={t} state={st} />)}
@@ -205,12 +205,12 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
           if (reason != null && !reason.trim()) setError(CUT_NEEDS_REASON);
           if (reason && reason.trim()) cut.mutate({ ref, reason: reason.trim() });
         }} />
-      {error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 8 }}>{error}</div>}
+      {error && <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 8 }}>{error}</div>}
       {example && (
         <div data-testid="example-next" style={{ marginTop: 26, paddingTop: 16, borderTop: `1px solid ${C.line}` }}>
           <div className="flex gap-2 flex-wrap" style={{ marginBottom: 8 }}>
             <button onClick={() => navigate("connect?for=coding")} data-testid="example-connect"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "7px 16px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "7px 16px" })}>
               Connect your coding agents →
             </button>
             <button onClick={() => navigate(noAgents ? "sessions/team" : "govern")} data-testid="example-agents"
@@ -240,19 +240,19 @@ function TreeControls({ treeRun, version, paused, stopping }: {
     onSuccess: () => { setErr(""); void qc.invalidateQueries({ queryKey: ["nodes"] }); void qc.invalidateQueries({ queryKey: ["tree", treeRun] }); },
     onError: (e: Error) => setErr(errorWords(e.message)),
   });
-  if (stopping) return <span data-testid="tree-stopping" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>stopping…</span>;
+  if (stopping) return <span data-testid="tree-stopping" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>stopping…</span>;
   return (
     <span className="flex items-center gap-2" style={{ marginLeft: "auto" }}>
       <button data-testid="tree-pause" onClick={() => send.mutate({ paused: !paused })} disabled={send.isPending}
-        style={btn({ fontSize: 12.5, padding: "4px 12px", color: paused ? C.green : C.amber, borderColor: paused ? C.green : C.amber })}>
+        style={btn({ fontSize: 13, padding: "4px 12px", color: paused ? C.green : C.amber, borderColor: paused ? C.green : C.amber })}>
         <Busy on={send.isPending && "paused" in (send.variables ?? {})} />
         {paused ? "resume the tree" : "pause the tree"}
       </button>
       <button data-testid="tree-stop" disabled={send.isPending}
         onClick={async () => { if (await askConfirm("Stop this tree? Running nodes end their turn; no further stage starts.")) send.mutate({ stopped: true }); }}
-        style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.red, borderColor: C.red })}>
+        style={btn({ fontSize: 13, padding: "4px 12px", color: C.red, borderColor: C.red })}>
         <Busy on={send.isPending && "stopped" in (send.variables ?? {})} /> stop the tree</button>
-      {err && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{err}</span>}
+      {err && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{err}</span>}
     </span>
   );
 }
@@ -284,7 +284,7 @@ function ExampleIntro({ tree, onLight }: { tree: TreeRun; onLight: (ref: string)
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em", marginBottom: 4 }}>
         EXAMPLE · A RECORDED RUN
       </div>
-      <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.6, marginBottom: 8 }}>
+      <div style={{ fontSize: 14, color: C.text, lineHeight: 1.6, marginBottom: 8 }}>
         One task, three stages: {steps.join(" → ")}.
       </div>
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 2 }}>what Axor caught on the way:</div>
@@ -303,7 +303,7 @@ function NodeCard({ name, node, tree, state }: { name: string; node?: TreeNode; 
   return (
     <div data-testid={`tree-node-${name}`} style={{
       background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "12px 14px", marginBottom: 8,
-      fontFamily: SANS, fontSize: 13.5,
+      fontFamily: SANS, fontSize: 14,
     }}>
       <div className="flex items-center gap-2">
         <span style={{ color: C.text, fontWeight: 600, fontSize: 15, flex: 1, minWidth: 0 }} className="cap-first">{name}</span>
@@ -410,7 +410,7 @@ function StepChat({ tree, nodeId, live }: { tree: TreeRun; nodeId: string; live:
   const shown = (steps.data?.steps ?? []).filter((st) => st.kind !== "tool_result" || st.failed || st.check);
   return (
     <div data-testid="tree-step-chat">
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 6 }}>
         <span data-testid="tree-step-back" style={{ color: C.steel, cursor: "pointer" }}
           onClick={() => navigate(`govern/tree/${encodeURIComponent(tree.tree_run)}`)}>← the tree</span>
         {" · "}{tree.task}
@@ -418,18 +418,18 @@ function StepChat({ tree, nodeId, live }: { tree: TreeRun; nodeId: string; live:
       <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 12 }}>
         <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>{title}</h1>
         {found && (
-          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.steel }}>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.steel }}>
             {FAMILY[found.node.agent] ?? found.node.agent}{found.node.model ? ` · ${found.node.model}` : ""}
           </span>
         )}
         {found && found.round === undefined && (
-          <span data-testid="tree-step-status" style={{ fontFamily: SANS, fontSize: 13.5,
+          <span data-testid="tree-step-status" style={{ fontFamily: SANS, fontSize: 14,
             color: found.run.status === "needs_you" ? C.amber : STATUS_COLOR[found.run.status] ?? C.dim }}>
             ● {found.run.status === "ok" ? "done" : found.run.status === "needs_you" ? "needs you" : found.run.status}
           </span>
         )}
         {found?.round !== undefined && (
-          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>● an earlier run — it asked you</span>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>● an earlier run — it asked you</span>
         )}
       </div>
       <div data-testid="tree-step-feed" className="flex flex-col" style={{ gap: 8, background: C.bg,
@@ -444,7 +444,7 @@ function StepChat({ tree, nodeId, live }: { tree: TreeRun; nodeId: string; live:
         {shown.map((st) => <ChatStep key={st.id} s={st} />)}
         {asked && (
           <div data-testid="tree-step-asked" style={{ borderLeft: `2px solid ${C.amber}`, padding: "6px 10px",
-            fontSize: 14.5, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            fontSize: 14, color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
             <div style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginBottom: 2 }}>asked you</div>
             {asked.question}
             {asked.answer && (
@@ -456,7 +456,7 @@ function StepChat({ tree, nodeId, live }: { tree: TreeRun; nodeId: string; live:
         )}
       </div>
       {found?.run.status === "needs_you" && found.round === undefined && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 8 }}>
           answer it on{" "}
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("inbox")}>the Inbox →</span>
         </div>
@@ -474,9 +474,9 @@ function ChatStep({ s }: { s: PairStep }) {
     return (
       <div style={{ display: "flex", justifyContent: prompt ? "flex-end" : "flex-start" }}>
         <div data-testid={prompt ? "tree-step-prompt" : "tree-step-said"} style={{
-          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14.5,
-          background: prompt ? "rgba(127,168,204,0.16)" : C.panel, color: C.text,
-          border: `1px solid ${prompt ? "rgba(127,168,204,0.35)" : C.line}`,
+          maxWidth: "85%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 14,
+          background: prompt ? "color-mix(in srgb, var(--axor-info) 16%, transparent)" : C.panel, color: C.text,
+          border: `1px solid ${prompt ? "color-mix(in srgb, var(--axor-info) 35%, transparent)" : C.line}`,
           borderRadius: prompt ? "10px 10px 2px 10px" : "10px 10px 10px 2px", padding: "7px 10px",
           maxHeight: prompt ? 260 : undefined, overflowY: prompt ? "auto" : undefined,
         }}>{s.text}</div>
@@ -506,10 +506,10 @@ function ContextItems({ tree, pending, canCut, onCut, lit, cutting }: {
       <div data-testid="tree-items" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" }}>
         {items.map((i: TreeItem, k: number) => (
           <div key={i.ref} data-testid={`tree-item-${i.ref}`} style={{ borderTop: k ? rowLine : "none", padding: "12px 14px",
-            opacity: i.excised ? 0.5 : 1, background: lit === i.ref ? "rgba(124,156,255,0.10)" : "transparent",
+            opacity: i.excised ? 0.5 : 1, background: lit === i.ref ? "color-mix(in srgb, var(--axor-accent) 10%, transparent)" : "transparent",
             transition: "background 0.3s", fontFamily: SANS }}>
             <div className="flex items-center" style={{ gap: 8 }}>
-              <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.steel }}>{i.ref}</span>
+              <span style={{ fontFamily: MONO, fontSize: 13, color: C.steel }}>{i.ref}</span>
               {i.excised ? <Pill tone="gray">cut</Pill>
                 : i.untrusted ? <Pill tone="amber">withheld · untrusted</Pill>
                   : i.kind === "finding" ? (i.verified ? <Pill tone="green">verified</Pill> : <Pill tone="amber">unverified</Pill>)

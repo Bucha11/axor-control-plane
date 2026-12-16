@@ -43,7 +43,7 @@ function Row({ h }: { h: Held }) {
       — <span style={{ color: C.text }}>{h.url}</span> on {h.node_id}
       <button data-testid={`tool-address-approve-${h.tool}`} disabled={approve.isPending}
         onClick={() => approve.mutate()}
-        style={btn({ color: C.text, borderColor: C.amber, fontSize: 12.5, padding: "3px 10px", marginLeft: 10 })}>
+        style={btn({ color: C.text, borderColor: C.amber, fontSize: 13, padding: "3px 10px", marginLeft: 10 })}>
         Sign and approve
       </button>
       {note && <div style={{ color: note.ok ? C.green : C.amber, marginTop: 4 }}>{note.words}</div>}
@@ -62,7 +62,7 @@ export function ToolAddresses() {
   if (held.length === 0) return null;
   return (
     <div data-testid="tool-addresses" className="mb-5" style={{ border: `1px solid ${C.amber}`, borderRadius: 12 }}>
-      <div className="px-3 py-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+      <div className="px-3 py-2" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
         the proxy keeps sending these tools' calls to the address it had until an operator signs the new one
       </div>
       {mayDecide

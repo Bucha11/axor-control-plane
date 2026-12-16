@@ -1,0 +1,108 @@
+/* Design tokens: AXOR Design Kit 1.0 (light) and the plane's earlier dark
+   palette. theme.ts hands these out as var(--axor-*), so a screen styled with
+   `C.*` follows the theme set on <html data-theme>. */
+:root, [data-theme="light"] {
+  color-scheme: light;
+  --axor-canvas: #F5F3EF;
+  --axor-sidebar: #EAE8E1;
+  --axor-surface: #FFFFFF;
+  --axor-surface-subtle: #F0EEE9;
+  --axor-border: #D7D7D2;
+  --axor-border-strong: #C4C3BC;
+  --axor-divider: #E5E3DE;
+  --axor-ink: #202A35;
+  --axor-muted: #52606D;
+  --axor-subtle: #65717C;
+  --axor-primary: #344E68;
+  --axor-primary-hover: #283F55;
+  --axor-primary-pressed: #20354A;
+  --axor-on-primary: #FFFFFF;
+  --axor-accent: #344E68;
+  --axor-selection: #DCE6F0;
+  --axor-selection-strong: #B6C8DD;
+  --axor-focus: #426F9B;
+  --axor-success: #276548;
+  --axor-success-bg: #E3EFE7;
+  --axor-warning: #875414;
+  --axor-warning-bg: #F6E9D4;
+  --axor-danger: #A33236;
+  --axor-danger-bg: #F9E4E2;
+  --axor-info: #345E86;
+  --axor-info-bg: #E4EDF5;
+  --axor-violet: #5E4A9E;
+  --axor-terminal: #202A35;
+  --axor-terminal-ink: #E9EDF0;
+  --axor-disabled: #777D82;
+  --axor-overlay: rgba(32, 42, 53, 0.45);
+  /* the audit stream's four colours (spec §8) */
+  --axor-sev-fabricated: #A33236;
+  --axor-sev-policy: #875414;
+  --axor-sev-omission: #6B5F00;
+  --axor-sev-consistent: #276548;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --axor-canvas: #0F1115;
+  --axor-sidebar: #13161C;
+  --axor-surface: #171A21;
+  --axor-surface-subtle: #13161C;
+  --axor-border: #262B36;
+  --axor-border-strong: #343A47;
+  --axor-divider: #262B36;
+  --axor-ink: #E8EAF0;
+  --axor-muted: #A3A9B7;
+  --axor-subtle: #8B92A1;
+  --axor-primary: #E8EAF0;
+  --axor-primary-hover: #FFFFFF;
+  --axor-primary-pressed: #C9CDD6;
+  --axor-on-primary: #0F1115;
+  --axor-accent: #7C9CFF;
+  --axor-selection: rgba(127, 168, 204, 0.12);
+  --axor-selection-strong: rgba(127, 168, 204, 0.22);
+  --axor-focus: #7C9CFF;
+  --axor-success: #4CC38A;
+  --axor-success-bg: rgba(76, 195, 138, 0.10);
+  --axor-warning: #F5B44A;
+  --axor-warning-bg: rgba(245, 180, 74, 0.10);
+  --axor-danger: #F2706A;
+  --axor-danger-bg: rgba(242, 112, 106, 0.10);
+  --axor-info: #9DB4FF;
+  --axor-info-bg: rgba(124, 156, 255, 0.10);
+  --axor-violet: #B4A5F5;
+  --axor-terminal: #0B0D11;
+  --axor-terminal-ink: #E8EAF0;
+  --axor-disabled: #6B7280;
+  --axor-overlay: rgba(0, 0, 0, 0.55);
+  --axor-sev-fabricated: #F2706A;
+  --axor-sev-policy: #F5B44A;
+  --axor-sev-omission: #E5C454;
+  --axor-sev-consistent: #4CC38A;
+}
+
+:root {
+  --axor-radius-xs: 4px;
+  --axor-radius-sm: 6px;
+  --axor-radius-md: 8px;
+  --axor-radius-lg: 12px;
+  --axor-radius-pill: 999px;
+  --axor-desktop-sidebar: 224px;
+  --axor-desktop-topbar: 56px;
+  --axor-desktop-gutter: 24px;
+  --axor-desktop-detail-min: 320px;
+  --axor-mobile-gutter: 16px;
+  --axor-mobile-touch-target: 44px;
+  --axor-font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --axor-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --axor-motion-fast: 120ms;
+  --axor-motion-normal: 180ms;
+  --axor-ease: cubic-bezier(.2,.8,.2,1);
+}
+
+/* a main button: 40 px at a desk, 44 px under a finger */
+:root { --axor-button-height: 40px; }
+@media (max-width: 767px), (pointer: coarse) { :root { --axor-button-height: 44px; } }
+
+/* a raised thing's shadow: soft on the light page, deep on the dark one */
+:root, [data-theme="light"] { --axor-shadow: rgba(32, 42, 53, 0.16); }
+[data-theme="dark"] { --axor-shadow: rgba(0, 0, 0, 0.45); }

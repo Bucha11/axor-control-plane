@@ -131,9 +131,9 @@ export default function RunControl({ runId }: { runId: string }) {
   });
 
   if (runs.isSuccess && !nodeId) {
-    return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>no run {runId} on this plane.</div></Shell>;
+    return <Shell><div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>no run {runId} on this plane.</div></Shell>;
   }
-  if (!nodeId) return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div></Shell>;
+  if (!nodeId) return <Shell><div style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>loading…</div></Shell>;
 
   const desired = node?.desired?.state ?? {};
   // as an operator commanded it, or from a device paired with the laptop
@@ -179,7 +179,7 @@ export default function RunControl({ runId }: { runId: string }) {
         <button onClick={() => navigate(coding ? "sessions" : "govern")}
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} color={C.mut} /> {coding ? "Sessions" : "Agents"}
+          <ChevronLeft size={20} style={{ color: C.mut }} /> {coding ? "Sessions" : "Agents"}
         </button>
       </div>
       <div className="flex items-center" style={{ gap: 12, marginBottom: 12 }}>
@@ -190,7 +190,7 @@ export default function RunControl({ runId }: { runId: string }) {
           <h1 data-testid="run-title" style={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.01em", margin: 0, overflowWrap: "anywhere" }}>
             {title || label.name}
           </h1>
-          <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+          <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>
             <span style={{ color: C.steel, cursor: "pointer" }}
               onClick={() => navigate(`control/${encodeURIComponent(nodeId)}`)}>{label.coding ? detailWords(label) || label.agent : agentLabel(nodeId)}</span>
             {" · "}{hhmmss(run?.started_ts)} · {duration(run?.started_ts, live ? new Date().toISOString() : run?.last_ts)}
@@ -206,19 +206,19 @@ export default function RunControl({ runId }: { runId: string }) {
           <Pill tone="red">{lines.filter((e) => e.kind === "tool_call" && e.verdict === "deny").length} stopped</Pill>
         )}
         <Pill tone="gray">{cap != null ? `limit ${cap} calls` : "no call limit"}</Pill>
-        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>run {runId}</span>
+        <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>run {runId}</span>
       </div>
       {!live && !stopped && !noCommands && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 10 }}>
           this run is over — the controls act on the agent and its next runs
         </div>
       )}
       {applying && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 10 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 10 }}>
           sent — the agent applies it at its next step
         </div>
       )}
-      {error && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginBottom: 10 }}>{error}</div>}
+      {error && <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginBottom: 10 }}>{error}</div>}
 
       <div className="flex gap-4 stack-narrow" style={{ alignItems: "flex-start" }}>
         {/* live timeline */}
@@ -229,7 +229,7 @@ export default function RunControl({ runId }: { runId: string }) {
           </div>
           <div style={{ borderTop: rowLine, borderBottom: rowLine }}>
             {lines.length === 0 && (
-              <div className="p-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+              <div className="p-4" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
                 {events.isLoading ? "loading…" : "no agent steps recorded yet."}
               </div>
             )}
@@ -253,12 +253,12 @@ export default function RunControl({ runId }: { runId: string }) {
                   send({ pending_injection: { id: `inj_${Date.now()}`, text, reason: "", operator: "op_ui" } });
                 }}
                 disabled={!testBench || stopped || command.isPending}
-                style={btn({ fontSize: 12.5, padding: "5px 10px", color: testBench ? C.mut : C.dim })}>
+                style={btn({ fontSize: 13, padding: "5px 10px", color: testBench ? C.mut : C.dim })}>
                 <Syringe size={11} /> Inject
               </button>
             </Tooltip>}
             <button onClick={() => navigate(`explain/${encodeURIComponent(runId)}`)}
-              style={btn({ fontSize: 12.5, padding: "5px 10px", color: C.steel })}>
+              style={btn({ fontSize: 13, padding: "5px 10px", color: C.steel })}>
               Open in Replay — what-if, pin to corpus →
             </button>
           </div>
@@ -299,7 +299,7 @@ export default function RunControl({ runId }: { runId: string }) {
                       if (reason && reason.trim()) heal.mutate(reason.trim());
                     }}
                     disabled={heal.isPending || stopped}
-                    style={btn({ fontSize: 12.5, padding: "4px 10px", color: C.amber, borderColor: C.amber })}>
+                    style={btn({ fontSize: 13, padding: "4px 10px", color: C.amber, borderColor: C.amber })}>
                     apply proposed cut
                   </button>
                 )}
@@ -310,7 +310,7 @@ export default function RunControl({ runId }: { runId: string }) {
           {!coding && <Side title="honesty">
             {run?.evidence.length
               ? <button onClick={() => navigate(`catch/${encodeURIComponent(runId)}`)} data-testid="honesty-caught"
-                  style={{ color: C.red, fontFamily: SANS, fontSize: 13.5, textAlign: "left" }}>
+                  style={{ color: C.red, fontFamily: SANS, fontSize: 14, textAlign: "left" }}>
                   caught: {[...new Set(run.evidence.map(incidentWhat))].join(", ")} — the receipt →
                 </button>
               // a tool broken on purpose in this run, and nothing caught: honest under it.
@@ -404,7 +404,7 @@ export default function RunControl({ runId }: { runId: string }) {
               <button data-testid="run-hand-over" disabled={handOver.isPending}
                 onClick={() => handOver.mutate()}
                 style={{ background: "none", border: "none", padding: "8px 0 0", cursor: "pointer",
-                         fontFamily: SANS, fontSize: 14.5, color: C.steel }}>Hand to the coding agents →</button>
+                         fontFamily: SANS, fontSize: 14, color: C.steel }}>Hand to the coding agents →</button>
             </Tooltip>
           )}
         </div>}
@@ -459,7 +459,7 @@ function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () =>
 function Side({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="p-3" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
-                                   fontFamily: SANS, fontSize: 12.5, lineHeight: 1.6 }}>
+                                   fontFamily: SANS, fontSize: 13, lineHeight: 1.6 }}>
       <div style={{ color: C.mut, marginBottom: 4 }}>{title}</div>
       {children}
     </div>
@@ -498,11 +498,11 @@ function Step({ e, first, runId, nodeId, refTool, tainted, appliedCuts, pendingC
   const iconColor = e.kind === "tool_call" && e.verdict === "deny" ? C.red
     : isTainted ? C.amber : e.kind === "claim" ? C.steel : e.kind === "tool_call" ? C.accent : C.dim;
   return (
-    <div className="flex" style={{ gap: 12, padding: "12px 2px", borderTop: first ? "none" : rowLine, fontFamily: SANS, fontSize: 13.5 }}>
-      <Icon size={16} color={iconColor} style={{ flex: "none", marginTop: 3 }} aria-hidden="true" />
+    <div className="flex" style={{ gap: 12, padding: "12px 2px", borderTop: first ? "none" : rowLine, fontFamily: SANS, fontSize: 14 }}>
+      <Icon size={16} style={{ color: iconColor, flex: "none", marginTop: 3 }} aria-hidden="true" />
       <div style={{ flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 15, lineHeight: 1.45, overflowWrap: "anywhere" }}>{head}</div>
-      <div style={{ fontSize: 12.5, color: C.dim, marginTop: 2 }}>{hhmmss(e.ts)}</div>
+      <div style={{ fontSize: 13, color: C.dim, marginTop: 2 }}>{hhmmss(e.ts)}</div>
       {waiting && (
         <div style={{ color: C.green }}>⋯ running — waiting for its result</div>
       )}
@@ -550,7 +550,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
 }) {
   const [v, setV] = useState("");
   return (
-    <span className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+    <span className="flex items-center gap-1" style={{ fontFamily: MONO, fontSize: 13, color: C.mut }}>
       cap
       <input type="number" min={0} value={v} onChange={(e) => {
         setV(e.target.value);
@@ -559,7 +559,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
       }}
         placeholder={cap != null ? String(cap) : "∞"} aria-label="call cap"
         style={{ width: 58, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text,
-                 fontFamily: SANS, fontSize: 12.5, padding: "4px 6px", outline: "none" }} />
+                 fontFamily: SANS, fontSize: 13, padding: "4px 6px", outline: "none" }} />
       <button disabled={disabled || v === ""}
         onClick={() => {
           const n = parseInt(v, 10);
@@ -567,7 +567,7 @@ function CapControl({ cap, disabled, onSet, onError }: {
           if (cap != null && n > cap) { onError(`can only lower the cap — ${n} > current ${cap}`); return; }
           onSet(n); setV("");
         }}
-        style={btn({ fontSize: 12.5, padding: "4px 8px", color: v === "" ? C.dim : C.steel })}>set</button>
+        style={btn({ fontSize: 13, padding: "4px 8px", color: v === "" ? C.dim : C.steel })}>set</button>
     </span>
   );
 }
@@ -586,19 +586,19 @@ function NextRunTest({ tools, testBench, armed, disabled, onArm }: {
   }
   return (
     <div className="mt-2 flex gap-1 flex-wrap items-center">
-      <FlaskConical size={11} color={C.mut} />
+      <FlaskConical size={11} style={{ color: C.mut }} />
       <select value={tool} onChange={(e) => setTool(e.target.value)} aria-label="tool to break"
-        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "2px 4px" }}>
+        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "2px 4px" }}>
         {tools.map((t) => <option key={t} value={t}>{t}</option>)}
       </select>
       <select value={mode} onChange={(e) => setMode(e.target.value)} aria-label="how to break it"
-        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "2px 4px" }}>
+        style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "2px 4px" }}>
         {FAULTS.map((f) => <option key={f.mode} value={f.mode}>{f.label}</option>)}
       </select>
       <Tooltip content={testBench ? "Break this tool on the agent's next run and audit its answer."
         : NOT_A_TEST_BENCH}>
         <button disabled={!testBench || disabled || !tool} onClick={() => onArm(tool, mode)}
-          style={btn({ fontSize: 12.5, padding: "2px 8px", color: testBench ? C.steel : C.dim })}>
+          style={btn({ fontSize: 13, padding: "2px 8px", color: testBench ? C.steel : C.dim })}>
           test next run
         </button>
       </Tooltip>
@@ -654,7 +654,7 @@ function WhatItDid({ lines, live }: { lines: { kind: string; verdict?: string | 
   return (
     <div data-testid="run-summary" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14,
       padding: "12px 14px", marginBottom: 12 }}>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em",
+      <div style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: C.dim, letterSpacing: "0.06em",
         textTransform: "uppercase", marginBottom: 4 }}>What it did</div>
       <div style={{ fontFamily: SANS, fontSize: 15, color: refused ? C.amber : C.text, lineHeight: 1.5 }}>
         {words.join(" · ")}.

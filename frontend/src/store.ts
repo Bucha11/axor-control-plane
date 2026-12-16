@@ -76,6 +76,9 @@ interface AppState {
   // "show everything" from a journey's menu
   menuAll: boolean;
   setMenuAll: (v: boolean) => void;
+  // light, dark, or as the device is set (src/tokens.css)
+  theme: ThemeMode;
+  setTheme: (t: ThemeMode) => void;
   // the example fleet, hidden from Agents by "hide the example" (QA-082);
   // loading it again shows it again
   fleetExampleHidden: boolean;
@@ -252,6 +255,9 @@ const splitStorage: Storage = {
   },
 };
 
+/** The theme a person chose (src/tokens.css): "system" follows the device. */
+export type ThemeMode = "light" | "dark" | "system";
+
 export const useApp = create<AppState>()(
   persist(
     (set) => ({
@@ -278,6 +284,8 @@ export const useApp = create<AppState>()(
       setJourney: (j) => set({ journey: j }),
       menuAll: false,
       setMenuAll: (v) => set({ menuAll: v }),
+      theme: "light",
+      setTheme: (t) => set({ theme: t }),
       fleetExampleHidden: false,
       examplesAsked: false,
       setExamplesAsked: (v) => set({ examplesAsked: v }),

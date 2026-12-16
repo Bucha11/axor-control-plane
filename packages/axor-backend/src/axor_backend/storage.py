@@ -14,7 +14,7 @@ import logging
 import random
 import re
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 from sqlalchemy import (
@@ -56,6 +56,9 @@ metadata = MetaData()
 # `Store.add_vault_audit`. High enough that no legitimate deployment reaches it:
 # a node fetching a credential every second takes over a day to.
 VAULT_AUDIT_BACKSTOP = 100_000
+# the bell keeps a month, and at most this many rows a workspace (add_notice)
+NOTICE_KEEP = 30
+NOTICE_MAX = 500
 
 # The custody logs, so the sweep does not have to import either vault to know
 # what to bound — and so adding one is a single edit here rather than a log
@@ -560,6 +563,22 @@ pair_sessions = Table(
     Column("guests", Text, nullable=False, server_default="[]"),
     # teammates the developer invited by name: the pair is in their list
     Column("invited", Text, nullable=False, server_default="[]"),
+)
+
+# What was told to a person (push.Push → routers/notices_api, migration 0056):
+# `person` is an email (to_person) or a user id (to_owner: a machine's owner),
+# or NULL for the whole workspace.
+notices = Table(
+    "notices", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("person", String(255), nullable=True, index=True),
+    Column("kind", String(40), nullable=False, server_default=""),
+    Column("title", String(200), nullable=False, server_default=""),
+    Column("body", String(400), nullable=False, server_default=""),
+    Column("url", String(400), nullable=False, server_default=""),
+    Column("tag", String(200), nullable=False, server_default=""),
+    Column("ts", String(40), nullable=False, index=True),
 )
 
 # A teammate asks to pair on someone's live session; the developer lets them
@@ -1428,6 +1447,47 @@ class Store:
                 org_id=org, node_id=node_id, by=by, developer=developer, ts=ts,
                 status="pending", told=False))
             return int(res.inserted_primary_key[0])
+
+    async def add_notice(self, person: str | None, message: dict[str, Any], ts: str,
+                         *, same_within: str = "") -> bool:
+        """Keep what was told to ``person`` (None: the whole workspace). The same
+        tag to the same person since ``same_within`` is not kept twice; rows
+        before ``NOTICE_KEEP`` days and past ``NOTICE_MAX`` a workspace go."""
+        org = current_org_id()
+        tag = str(message.get("tag") or "")[:200]
+        who = notices.c.person.is_(None) if person is None else notices.c.person == person
+        async with self.engine.begin() as conn:
+            if tag and same_within:
+                held = (await conn.execute(select(notices.c.id).where(
+                    notices.c.org_id == org, who, notices.c.tag == tag,
+                    notices.c.ts >= same_within).limit(1))).first()
+                if held is not None:
+                    return False
+            await conn.execute(insert(notices).values(
+                org_id=org, person=person, kind=str(message.get("kind") or "")[:40],
+                title=str(message.get("title") or "")[:200],
+                body=str(message.get("body") or "")[:400],
+                url=str(message.get("url") or "")[:400], tag=tag, ts=ts))
+            cutoff = (datetime.fromisoformat(ts) - timedelta(days=NOTICE_KEEP)).isoformat()
+            await conn.execute(delete(notices).where(
+                notices.c.org_id == org, notices.c.ts < cutoff))
+            keep = select(notices.c.id).where(notices.c.org_id == org) \
+                .order_by(notices.c.ts.desc(), notices.c.id.desc()).limit(NOTICE_MAX)
+            await conn.execute(delete(notices).where(
+                notices.c.org_id == org, notices.c.id.not_in(keep)))
+        return True
+
+    async def notices_for(self, people: list[str], since: str,
+                          limit: int = 50) -> list[dict[str, Any]]:
+        """What was told to any of ``people`` (one person's email and user id)
+        and to the whole workspace since ``since``, newest first."""
+        q = select(notices).where(notices.c.org_id == current_org_id(), notices.c.ts >= since,
+                                  or_(notices.c.person.in_(people), notices.c.person.is_(None))) \
+            .order_by(notices.c.ts.desc(), notices.c.id.desc()).limit(limit)
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(q)).all()
+        return [{"id": r.id, "kind": r.kind, "title": r.title, "body": r.body, "url": r.url,
+                 "ts": r.ts, "everyone": r.person is None} for r in rows]
 
     async def pair_requests_of(self, *, developer: str = "", by: str = "",
                                since: str = "") -> list[dict[str, Any]]:
@@ -2695,7 +2755,8 @@ class Store:
         """The newest ``scan`` lines a coding agent's sidecar wrote when the
         agent handed its person a call just refused (an ``intent`` line,
         ``role: "workaround"``) or found its session on a provider the team
-        turned off (``role: "provider"``), newest first — for Incidents."""
+        turned off (``role: "provider"``) or in a repository the team does not
+        allow (``role: "repo"``), newest first — for Incidents."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
                 select(events.c.run_id, events.c.line)
@@ -2706,7 +2767,7 @@ class Store:
         out = []
         for r in rows:
             line = r.line if isinstance(r.line, dict) else json.loads(r.line)
-            if (line.get("payload") or {}).get("role") in ("workaround", "provider"):
+            if (line.get("payload") or {}).get("role") in ("workaround", "provider", "repo"):
                 out.append((r.run_id, line))
         return out
 

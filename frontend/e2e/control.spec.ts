@@ -584,3 +584,55 @@ test.describe("cross-session reputation", () => {
     await expect(page).toHaveURL(new RegExp(`govern/run/${busy}-r1`));
   });
 });
+
+test("Fleet at a glance: agents as the list counts them, runners and how many are online", async ({ page, request }) => {
+  const node = uniqueNode("gov-summary");
+  await seedNode(request, node);
+  const now = new Date().toISOString();
+  const runner = (id: string, online: boolean) => ({ machine_id: id, host: id, repo_label: "", agents: ["claude-code"],
+    last_seen: now, online, yours: false, team: true, usable: true, jobs: ["tree_run"] });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [runner("r1", true), runner("r2", false)] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "both", menuAll: true });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  await expect(page.getByTestId(`agent-row-${node}`)).toBeVisible();
+  const summary = page.getByTestId("fleet-summary");
+  await expect(summary.getByTestId("fleet-summary-runners-n")).toHaveText("2");
+  await expect(summary.getByTestId("fleet-summary-runners")).toContainText("1 online");
+  // the seeded agent is counted (the shared backend holds other specs' agents too)
+  expect(Number(await summary.getByTestId("fleet-summary-agents-n").textContent())).toBeGreaterThanOrEqual(1);
+  await summary.getByTestId("fleet-summary-runners").click();
+  await expect(page).toHaveURL(/#\/runners$/);
+});
+
+test("Recent activity: newest first, five at most, and a poll that changes nothing moves nothing", async ({ page }) => {
+  const ts = (m: number) => new Date(Date.UTC(2026, 11, 15, 10, m)).toISOString();
+  const row = (id: string, m: number) => ({ node_id: id, active_run: null, current_tool: m === 9 ? "Bash" : null, last_ts: ts(m),
+    runs: 1, calls: m, tainted: 0, denied: 0, lies: 0 });
+  const ids = ["a1", "a2", "a3", "a4", "a5", "a6", "a7"].map((x) => `recent-${x}`);
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: ids.map((id) => ({ node_id: id, desired: null, facts: [],
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date().toISOString() } })) }));
+  await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: { nodes: ids.map((id, i) => row(id, [3, 9, 1, 7, 5, 2, 5][i])),
+    totals: { runs: 6, calls: 27, tainted: 0, denied: 0, lies: 0, active: 0 }, since: ts(0) } }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "production", menuAll: false });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  const items = page.getByTestId("recent-activity").getByTestId("recent-activity-item");
+  await expect(items).toHaveCount(5);
+  const first = await items.allTextContents();
+  expect(first[0]).toContain("calling Bash");          // minute 9, the newest
+  // two at the same minute: by name, a5 before a7
+  expect(first.findIndex((t) => t.includes("recent-a5"))).toBeLessThan(first.findIndex((t) => t.includes("recent-a7")));
+  await page.waitForRequest("**/v1/plane/fleet");       // a poll
+  await page.waitForTimeout(300);
+  expect(await items.allTextContents()).toEqual(first);
+});

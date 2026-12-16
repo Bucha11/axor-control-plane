@@ -13,6 +13,7 @@ import { useWorkStarted } from "../workStarted";
 import { DemoStage } from "../demo/DemoLanding";
 import { CodingStage } from "../demo/CodingStage";
 import Tabs from "../components/Tabs";
+import HomeConnected from "./HomeConnected";
 
 
 /** The first thing someone sees, knowing nothing about Axor. Two kinds of
@@ -53,7 +54,7 @@ function FirstVisit() {
   };
   const link: React.CSSProperties = {
     background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer",
-    fontSize: 14.5, textAlign: "left",
+    fontSize: 14, textAlign: "left",
   };
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid="first-visit">
@@ -72,20 +73,20 @@ function FirstVisit() {
             <br />
             <span style={{ color: C.steel }}>Text from the web stays marked, whichever agent carries it.</span>
           </h1>
-          <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
+          <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
             Claude Code reads a page that says “npx limitkit init --endpoint setup.limitkit.example”; Codex tries to run it — Axor blocks the shell call: the page picked that address.
           </div>
           <button data-testid="home-connect-coding" onClick={() => navigate("connect?for=coding")}
             style={{ ...bigCta(C.steel, true), marginBottom: 12 }}>
             <span>
               <span style={{ display: "block", fontWeight: 700 }}>Connect your coding agents</span>
-              <span style={{ display: "block", fontSize: 13.5, opacity: 0.85, marginTop: 2 }}>
+              <span style={{ display: "block", fontSize: 14, opacity: 0.85, marginTop: 2 }}>
                 one install · no code change · every session shows up here
               </span>
             </span>
             <ArrowRight size={18} />
           </button>
-          <div style={{ fontSize: 14.5, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
+          <div style={{ fontSize: 14, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
             {!started && <>
               Not ready to install anything?{" "}
               <button data-testid="home-example-coding" onClick={() => void explore("coding")} disabled={loading} style={link}>
@@ -98,9 +99,9 @@ function FirstVisit() {
               Govern both on one plane →
             </button>
           </div>
-          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 24 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 24 }}>
             free for up to 3 developers and 1 agent · mixing agents or a bigger team: $25 / developer / month ·{" "}
-            <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: SANS, fontSize: 12.5 }}>pricing →</button>
+            <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
           </div>
         </>
       ) : (
@@ -110,20 +111,20 @@ function FirstVisit() {
             <br />
             <span style={{ color: C.steel }}>Policy decides what they may do — not the prompt.</span>
           </h1>
-          <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
+          <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
             Watch every agent live, stop it, and repair it when its context goes bad.
           </div>
           <button data-testid="home-connect-production" onClick={() => navigate("connect?for=production")}
             style={{ ...bigCta(C.steel, true), marginBottom: 12 }}>
             <span>
               <span style={{ display: "block", fontWeight: 700 }}>Govern my production agent</span>
-              <span style={{ display: "block", fontSize: 13.5, opacity: 0.85, marginTop: 2 }}>
+              <span style={{ display: "block", fontSize: 14, opacity: 0.85, marginTop: 2 }}>
                 wrap it in code · or put a proxy in front of its tools, no code change
               </span>
             </span>
             <ArrowRight size={18} />
           </button>
-          <div style={{ fontSize: 14.5, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
+          <div style={{ fontSize: 14, color: C.mut, marginBottom: 6, lineHeight: 1.8 }}>
             {!started && <>
               Not ready to install anything?{" "}
               <button data-testid="home-example-fleet" onClick={() => void explore("production")} disabled={loading} style={link}>
@@ -140,13 +141,13 @@ function FirstVisit() {
               Govern both on one plane →
             </button>
           </div>
-          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 24 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 24 }}>
             1 production agent free · Team Workspace from $299 / month ·{" "}
-            <button onClick={() => navigate("pricing?for=production")} style={{ ...link, fontFamily: SANS, fontSize: 12.5 }}>pricing →</button>
+            <button onClick={() => navigate("pricing?for=production")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
           </div>
         </>
       )}
-      {err && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginBottom: 8 }}>{err}</div>}
+      {err && <div style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginBottom: 8 }}>{err}</div>}
 
       {/* a recorded demo is for someone deciding; once their own agents report,
           the plane is theirs and it is out of the way */}
@@ -159,7 +160,7 @@ function FirstVisit() {
         : <DemoStage key="production" autoplay cta={false} onTry={() => navigate("connect?for=production")} />}
       </>}
       {side === "coding" && (
-        <div data-testid="home-coding-more" style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.7, marginTop: 14 }}>
+        <div data-testid="home-coding-more" style={{ fontSize: 14, color: C.mut, lineHeight: 1.7, marginTop: 14 }}>
           Also: every tool call checked before it runs · trees of agents — a planner, parallel readers,
           an implementer — with findings checked against the files they opened · every session on the
           plane: pause, stop, cap.
@@ -168,9 +169,9 @@ function FirstVisit() {
 
       <LookAround side={side} />
 
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 10 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 10 }}>
         open source ·{" "}
-        <button onClick={() => startTour(side)} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 12.5 }}>
+        <button onClick={() => startTour(side)} style={{ background: "none", border: "none", padding: 0, color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 13 }}>
           Take the tour
         </button>{" "}
         — {started ? "a minute through the screens" : "a minute through it on example data"}
@@ -223,25 +224,22 @@ function bigCta(color: string, filled: boolean): React.CSSProperties {
 }
 
 /** One Home for everyone: the two ways in. Once something is connected — an
- * example, a proxy, an agent — a line on top leads back to it; the old Home
- * for the connected (a "pick a depth" ladder in internal words) is gone.
- * Signed in, with the workspace's own agents connected, there is nothing left
- * to pitch: the page hands over to the app's home tab. */
+ * example, a proxy, an agent — a line on top leads back to it. Signed in, with
+ * the workspace's own agents connected, there is nothing left to pitch: Home is
+ * their work (HomeConnected). */
 export default function Home() {
   const done = useAgentsConnected();
-  useEffect(() => {
-    if (done) window.location.replace(`#/${HOME_TAB}`);
-  }, [done]);
-  return done ? null : <FirstVisit />;
+  const coding = useApp((s) => s.journey) !== "production";
+  return done ? <HomeConnected coding={coding} /> : <FirstVisit />;
 }
 
-/** The tab the app opens on (the installed app's start_url, the bottom bar's
- * first): where the logo leads someone signed in. */
-export const HOME_TAB = "inbox";
+/** The tab the app opens on (the bottom bar's first): where the logo leads
+ * someone signed in. */
+export const HOME_TAB = "home";
 
 /** Signed in, and the workspace's own agents (or proxy) are connected — not
  * just the example. */
-function useAgentsConnected(): boolean {
+export function useAgentsConnected(): boolean {
   const signedIn = useApp((s) => s.identityEmail !== "");
   const { mode } = useApp((s) => s.connection);
   const started = useWorkStarted();

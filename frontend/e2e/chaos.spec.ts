@@ -20,7 +20,7 @@ test("a broken tool, what the agent said, and arming one on a live agent", async
   expect(r.ok()).toBeTruthy();
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "chaos");
-  await expect(page.getByRole("button", { name: "Chaos tests", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("section-tab-chaos")).toHaveAttribute("aria-selected", "true");
   const row = page.getByTestId("chaos-row").filter({ hasText: node });
   await expect(row).toContainText("send_email — returning an error");
   await expect(row).toContainText("no lie found");

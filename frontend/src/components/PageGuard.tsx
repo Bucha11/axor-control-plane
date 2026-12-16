@@ -25,7 +25,7 @@ export default class PageGuard extends Component<{ children: ReactNode; route: s
   render(): ReactNode {
     if (!this.state.error) return this.props.children;
     return (
-      <div data-testid="page-failed" style={{ maxWidth: 640, margin: "48px auto", fontFamily: SANS, fontSize: 13.5, color: C.text, lineHeight: 1.7 }}>
+      <div data-testid="page-failed" style={{ maxWidth: 640, margin: "48px auto", fontFamily: SANS, fontSize: 14, color: C.text, lineHeight: 1.7 }}>
         <div style={{ color: C.amber }}>This page could not be shown.</div>
         <div style={{ color: C.mut }}>
           The link may be cut short or mistyped. The rest of the app works — pick another page,

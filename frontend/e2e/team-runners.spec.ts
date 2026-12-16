@@ -74,8 +74,8 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         runners = runners.filter((x) => x.key_id !== id);
         await r.fulfill({ json: { revoked: id, machines: ["m-runner"] } });
       });
-      await goHash(page, "settings?tab=runners");
-      await expect(page.getByTestId("settings-tab-runners")).toHaveAttribute("aria-selected", "true");
+      await goHash(page, "runners");
+      await expect(page.getByRole("heading", { name: "Runners" })).toBeVisible();
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-name")).toHaveText("ci-box");
 
@@ -127,7 +127,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         if (r.request().method() === "POST") posted += 1;
         await r.fulfill({ json: { runners, admins: ["lead@acme.io"] } });
       });
-      await goHash(page, "settings?tab=runners");
+      await goHash(page, "runners");
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-oncall-admins")).toHaveText("the workspace's admins (lead@acme.io)");
       await expect(page.getByTestId("runner-oncall-add")).toBeDisabled();
@@ -172,12 +172,13 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
   });
 }
 
-test("an open plane (no sign-in) has no runners tab", async ({ page }) => {
+test("an open plane (no sign-in) has no runners to manage; Settings' old address lands on Runners", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: false, authenticated: true, scopes: ["read", "ingest", "operate", "admin"], operator: true } }));
-  await goHash(page, "settings?tab=machines");
-  await expect(page.getByTestId("settings-tab-machines")).toBeVisible();
-  await expect(page.getByTestId("settings-tab-runners")).toHaveCount(0);
+  await goHash(page, "settings?tab=runners");
+  await expect(page).toHaveURL(/#\/runners$/);
+  await expect(page.getByTestId("runners-not-here")).toContainText("no sign-in");
+  await expect(page.getByTestId("runners")).toHaveCount(0);
 });
 
 test.describe("on call, on a phone", () => {
@@ -206,5 +207,80 @@ test.describe("on call, on a phone", () => {
     await expect(page.getByTestId("ask-allow")).toHaveCount(0);
     await expect(page.getByTestId("ask-error")).toHaveCount(0);
     await fits(page, 390);
+  });
+});
+
+test("Run on a runner opens New tree run with that runner picked; with none, an admin is sent to add one", async ({ page }) => {
+  await signedIn(page);
+  // both kinds shown: the coding menu starts its trees from New session
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "both", menuAll: true });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  let machines: unknown[] = [LAPTOP, RUNNER];
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines } }));
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  await goHash(page, "govern");
+  await page.getByTestId("agents-run-on-runner").click();
+  await expect(page).toHaveURL(/#\/govern\?build=1&runner=m-runner$/);
+  await expect(page.getByTestId("tree-machine-m-runner")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("tree-machine-m-ada")).toHaveAttribute("aria-pressed", "false");
+
+  machines = [LAPTOP];
+  await goHash(page, "govern");
+  await page.reload();
+  await expect(page.getByTestId("agents-run-on-runner")).toHaveText("Add a runner");
+  await page.getByTestId("agents-run-on-runner").click();
+  await expect(page).toHaveURL(/#\/runners$/);
+});
+
+test.describe("a coding menu: a recipe on a team runner, from New session", () => {
+  const nodes = { plan: { agent: "claude-code", access: "read", out: "plan" }, build: { agent: "claude-code" } };
+  test.beforeEach(async ({ page }) => {
+    await signedIn(page, "dev@acme.io", "member");
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      Object.assign(d.state, { journey: "coding", menuAll: false });
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [RUNNER] } }));
+    await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "plan-build", mixed_ok: true, recipes: [
+      { id: "plan-build", name: "plan → build", about: "plans, then builds", nodes, builtin: true, mixed: false }] } }));
+  });
+
+  test("Runners → Run on a runner: the runner picked, a recipe queued on it with no laptop paired", async ({ page }) => {
+    const queued: { machine_id: string; kind: string; spec: Record<string, unknown> }[] = [];
+    await page.route("**/v1/machine-jobs", (r) => {
+      queued.push(JSON.parse(r.request().postData()!));
+      return r.fulfill({ status: 201, json: { job_id: "j1", machine_id: "m-runner", kind: "tree_run", state: "queued", spec: {} } });
+    });
+    await goHash(page, "runners");
+    await page.getByTestId("runners-run").click();
+    await expect(page).toHaveURL(/#\/sessions\/new\?runner=m-runner$/);
+    const where = page.getByTestId("new-session").getByRole("combobox").first();
+    await expect(where).toHaveValue("m-runner");
+    await expect(where.locator("option:checked")).toContainText("ci-box · team runner");
+    // one agent to chat with needs a paired laptop: said, and Start waits
+    await expect(page.getByTestId("new-session-blocked")).toContainText("runs recipes");
+    await page.getByTestId("new-session-recipe").nth(1).click();
+    await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
+    // the runner's repositories, as the plane gives them to whoever may use it
+    await page.getByTestId("new-session-folder").first().click();
+    await page.getByTestId("new-session-prompt").fill("fix the flaky test");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(() => queued.length).toBe(1);
+    expect(queued[0]).toMatchObject({ machine_id: "m-runner", kind: "tree_run",
+      spec: { task: "fix the flaky test", recipe: "plan-build", repo: "/srv/acme/api" } });
+  });
+
+  test("a runner it may not use is not offered", async ({ page }) => {
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...RUNNER, usable: false }] } }));
+    await goHash(page, "sessions/new");
+    await expect(page.getByTestId("new-session")).toBeVisible();
+    await expect(page.getByText("ci-box")).toHaveCount(0);
+    await goHash(page, "runners");
+    await expect(page.getByTestId("runners-run")).toHaveCount(0);
   });
 });

@@ -15,7 +15,7 @@ import { C, MONO, btn, SANS } from "../theme";
 
 const INPUT = {
   background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: SANS, fontSize: 13.5, padding: "7px 10px", outline: "none",
+  fontFamily: SANS, fontSize: 14, padding: "7px 10px", outline: "none",
 } as const;
 
 function why(e: unknown, fallback: string): string {
@@ -88,7 +88,7 @@ export default function AuthReturn() {
         </div>
       )}
       {resetToken && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.55)", zIndex: 55,
+        <div style={{ position: "fixed", inset: 0, background: "var(--axor-overlay)", zIndex: 55,
           display: "flex", alignItems: "center", justifyContent: "center" }}>
           <form role="dialog" aria-label="choose a new password"
             onSubmit={(e) => { e.preventDefault(); if (password.length >= 8 && !busy) void saveReset(); }}
@@ -102,7 +102,7 @@ export default function AuthReturn() {
               onChange={(e) => setPassword(e.target.value)} style={INPUT} />
             <div className="flex items-center gap-2">
               <button type="submit" disabled={password.length < 8 || busy}
-                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "5px 14px" })}>
+                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "5px 14px" })}>
                 {busy ? "…" : "set password"}
               </button>
               <button type="button" onClick={() => setResetToken(null)}

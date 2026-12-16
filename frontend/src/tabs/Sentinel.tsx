@@ -101,8 +101,8 @@ function Graph({ snap, selected, onSelect }: {
   return (
     <svg viewBox={`0 0 600 ${height}`} style={{ width: "100%", display: "block" }} role="img"
       aria-label="sentinel graph: resources and the sessions that touched them">
-      <text x={RX} y={14} textAnchor="end" fill={C.dim} fontSize="9.5" fontFamily={MONO} letterSpacing="1">DATA</text>
-      <text x={SX} y={14} fill={C.dim} fontSize="9.5" fontFamily={MONO} letterSpacing="1">SESSIONS</text>
+      <text x={RX} y={14} textAnchor="end" style={{ fill: C.dim }} fontSize="9.5" fontFamily={MONO} letterSpacing="1">DATA</text>
+      <text x={SX} y={14} style={{ fill: C.dim }} fontSize="9.5" fontFamily={MONO} letterSpacing="1">SESSIONS</text>
       {links.map((l, i) => {
         const y1 = rY(resources.indexOf(l.resource));
         const y2 = sY(sessions.indexOf(l.session));
@@ -110,7 +110,7 @@ function Graph({ snap, selected, onSelect }: {
         const dim = selected !== null && l.resource !== selected;
         return (
           <path key={i} d={`M ${RX + 10} ${y1} C ${(RX + SX) / 2} ${y1}, ${(RX + SX) / 2} ${y2}, ${SX - 10} ${y2}`}
-            fill="none" stroke={st.color} strokeWidth={dim ? 1 : 1.8} strokeDasharray={st.dash}
+            fill="none" style={{ stroke: st.color }} strokeWidth={dim ? 1 : 1.8} strokeDasharray={st.dash}
             opacity={dim ? 0.15 : 0.9} />
         );
       })}
@@ -120,17 +120,17 @@ function Graph({ snap, selected, onSelect }: {
         return (
           <g key={r} style={{ cursor: "pointer" }} onClick={() => onSelect(on ? null : r)}
             data-testid={`sentinel-resource-${r}`}>
-            <circle cx={RX} cy={rY(i)} r={9} fill={C.panel} stroke={LEVEL_COLOR[level]} strokeWidth={on ? 3 : 2}
-              style={level !== "CLEAN" ? { filter: `drop-shadow(0 0 5px ${LEVEL_COLOR[level]})` } : {}} />
-            <text x={RX - 16} y={rY(i) + 4} textAnchor="end" fill={on ? C.text : C.mut} fontSize="11.5" fontFamily={MONO}>{r}</text>
-            <text x={RX - 16} y={rY(i) + 17} textAnchor="end" fill={LEVEL_COLOR[level]} fontSize="9" fontFamily={MONO}>{level.toLowerCase()}</text>
+            <circle cx={RX} cy={rY(i)} r={9} strokeWidth={on ? 3 : 2}
+              style={{ fill: C.panel, stroke: LEVEL_COLOR[level], ...(level !== "CLEAN" ? { filter: `drop-shadow(0 0 5px ${LEVEL_COLOR[level]})` } : {}) }} />
+            <text x={RX - 16} y={rY(i) + 4} textAnchor="end" style={{ fill: on ? C.text : C.mut }} fontSize="11.5" fontFamily={MONO}>{r}</text>
+            <text x={RX - 16} y={rY(i) + 17} textAnchor="end" style={{ fill: LEVEL_COLOR[level] }} fontSize="9" fontFamily={MONO}>{level.toLowerCase()}</text>
           </g>
         );
       })}
       {sessions.map((s, i) => (
         <g key={s} opacity={related && !related.has(s) ? 0.3 : 1}>
-          <rect x={SX - 8} y={sY(i) - 8} width={16} height={16} rx={3} fill={C.panel} stroke={C.line} />
-          <text x={SX + 16} y={sY(i) + 4} fill={C.mut} fontSize="11.5" fontFamily={MONO}>{s}</text>
+          <rect x={SX - 8} y={sY(i) - 8} width={16} height={16} rx={3} style={{ fill: C.panel, stroke: C.line }} />
+          <text x={SX + 16} y={sY(i) + 4} style={{ fill: C.mut }} fontSize="11.5" fontFamily={MONO}>{s}</text>
         </g>
       ))}
     </svg>
@@ -227,19 +227,19 @@ export default function Sentinel() {
             reports here.{!started && " to see what it looks like:"}
           </div>
           {!started && <button onClick={() => seed.mutate()} disabled={seed.isPending}
-            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13.5, padding: "7px 14px" })}>
+            style={btn({ color: C.steel, borderColor: C.steel, fontSize: 14, padding: "7px 14px" })}>
             <Radar size={13} /> {seed.isPending ? "loading…" : "Show an example"}
           </button>}
-          {seed.isError && <div style={{ color: C.red, fontFamily: SANS, fontSize: 12.5, marginTop: 8 }}>{(seed.error as Error).message}</div>}
+          {seed.isError && <div style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 8 }}>{(seed.error as Error).message}</div>}
         </div>
       )}
 
       {pickable.length > 0 && (
-        <div className="flex items-center gap-2 flex-wrap mb-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+        <div className="flex items-center gap-2 flex-wrap mb-3" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           agent
           <select value={node ?? ""} onChange={(e) => { setNode(e.target.value); setFallback(false); setSelected(null); }}
             aria-label="sentinel node"
-            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 12.5, padding: "4px 8px" }}>
+            style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "4px 8px" }}>
             {pickable.map((n) => (
               <option key={n.node_id} value={n.node_id}>
                 {n.node_id}{n.example ? " (example)" : !n.reputation ? " — not reporting" : ""}
@@ -269,7 +269,7 @@ export default function Sentinel() {
               it reports here; the guard keeps working the same way.
               <div className="mt-3">
                 <button onClick={() => navigate("connect?for=production&how=code")}
-                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
+                  style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 10px" })}>
                   wrap it in code →
                 </button>
               </div>
@@ -294,7 +294,7 @@ export default function Sentinel() {
           <div className="flex flex-wrap" style={{ gap: "6px 14px", marginTop: 8, fontFamily: SANS, fontSize: 12, color: C.dim }}>
             {(Object.keys(EDGE_STYLE) as EdgeKind[]).map((k) => (
               <span key={k} className="flex items-center gap-1">
-                <svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" stroke={EDGE_STYLE[k].color} strokeWidth="2" strokeDasharray={EDGE_STYLE[k].dash} /></svg>
+                <svg width="22" height="6"><line x1="0" y1="3" x2="22" y2="3" style={{ stroke: EDGE_STYLE[k].color }} strokeWidth="2" strokeDasharray={EDGE_STYLE[k].dash} /></svg>
                 {EDGE_STYLE[k].label}
               </span>
             ))}
@@ -319,7 +319,7 @@ export default function Sentinel() {
           )}
 
           {Object.keys(snap.container_level ?? {}).length > 0 && (
-            <div style={{ marginTop: 14, fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
+            <div style={{ marginTop: 14, fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
               <div style={{ fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 }}>WHERE THE DATA LIVES</div>
               {Object.entries(snap.container_level).map(([c, lvl]) => (
                 <div key={c}>

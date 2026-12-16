@@ -44,7 +44,7 @@ export default function Locked({
         gap: 10,
       }}
     >
-      <Lock size={14} color={C.dim} />
+      <Lock size={14} style={{ color: C.dim }} />
       <div>
         {title && (
           <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>{title}</div>

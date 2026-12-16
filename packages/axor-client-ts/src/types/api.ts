@@ -25,7 +25,7 @@ export interface RunSummary {
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
 export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround"
-  | "provider";
+  | "provider" | "repo";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -272,6 +272,8 @@ export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
   exceptions: CodingException[]; trusted_sources: string[];
   own: OwnRule[];
+  // the repositories the agents may work in, as sessions report them (none: any)
+  repos: string[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];
@@ -721,6 +723,18 @@ export interface MemoryRepo {
   version: string; changes: MemoryChange[]; drift: MemoryChange | null; given: boolean;
 }
 
+export interface Notice {
+  id: number; kind: string; title: string; body: string; url: string; ts: string; everyone: boolean;
+}
+export interface NoticeFeed { notices: Notice[]; unread: number; seen: string }
+export interface SearchResult {
+  q: string;
+  steps: { run_id: string; node_id: string; seq: number | null; ts: string; tool: string; what: string }[];
+  sessions: { node_id: string; title: string; repo: string; pair: string | null }[];
+  skills: { name: string; description: string }[];
+  memory: { repo: string; key: string; text: string }[];
+}
+
 /** A pair session: someone's coding-agent session others watch live. */
 export interface PairInfo {
   token: string; node_id: string; created_by: string; created_ts: string; expires_ts: string;
@@ -1061,7 +1075,7 @@ export interface Machine {
   usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
-  /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
+  /** the repositories its `axor-wrap daemon` knows, and their skills (yours, or a team runner you may use) */
   repos?: MachineRepo[];
   /** its system: "windows", "linux", "darwin"; null: it never said */
   platform?: string | null;

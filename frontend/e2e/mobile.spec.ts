@@ -132,14 +132,17 @@ test.describe("on a phone", () => {
     // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
     await expect(page.locator(".app-nav")).toHaveCount(0);
     const bar = page.getByTestId("bottom-bar");
-    for (const id of ["Inbox", "Sessions", "Agents", "Incidents", "More"]) {
+    for (const id of ["Home", "Inbox", "Sessions", "Fleet", "More"]) {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
     await bar.getByTestId("bar-more").click();
     const sheet = page.getByTestId("more-sheet");
+    // the sheet scrolls: each is on screen once scrolled to
     for (const id of ["Policy", "Replay", "Safe to ship?", "Settings"]) {
-      await expect(sheet.getByRole("button", { name: id, exact: true })).toBeInViewport();
+      const item = sheet.getByRole("button", { name: id, exact: true });
+      await item.scrollIntoViewIfNeeded();
+      await expect(item).toBeInViewport();
     }
     await sheet.getByRole("button", { name: "Policy", exact: true }).click();
     await expect(page).toHaveURL(/#\/policy$/);
