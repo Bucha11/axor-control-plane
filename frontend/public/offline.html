@@ -22,8 +22,14 @@
       <button onclick="location.reload()">try again</button>
     </main>
     <script>
-      // the network back: the app, without a tap
-      window.addEventListener("online", () => location.reload());
+      // the network back: the app, without a tap. Not on the "online" event
+      // alone: a reload right then can still be answered offline (the worker
+      // learns of the network a moment later), and no second event comes —
+      // so the page also asks the network itself every few seconds
+      const back = () => fetch("/", { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(3500) })
+        .then((r) => { if (r.ok) location.reload(); }, () => undefined);
+      window.addEventListener("online", back);
+      setInterval(back, 4000);
     </script>
   </body>
 </html>
