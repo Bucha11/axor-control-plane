@@ -8,7 +8,8 @@
 // Two sessions side by side: ?with=<another pair's token>.
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy } from "lucide-react";
+import { Bot, Check, Copy, Folder, SendHorizontal } from "lucide-react";
+import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
 import { C, MONO, btn, SANS } from "../theme";
@@ -477,8 +478,11 @@ export function StepLine({ s }: { s: PairStep }) {
   return <span style={{ color: C.red }}>failed: {s.preview}</span>;
 }
 
+const AGENT_NAME: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
+
 function PairPane({ token }: { token: string }) {
   const qc = useQueryClient();
+  const me = useApp((s) => s.identityEmail);
   // the first look (who, what session, the last steps), then live: the stream
   // brings each step, the notes and the hold as they happen
   const feed = useQuery({ queryKey: ["pair", token], queryFn: () => api.pairFeed(token), refetchInterval: 30000, retry: false });
@@ -578,21 +582,18 @@ function PairPane({ token }: { token: string }) {
   const teammate = f.pair.you === "teammate";
   return (
     <section data-testid="pair-pane" style={{ ...panel, display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div className="px-4 pt-3 pb-2" style={{ borderBottom: `1px solid ${C.line}` }}>
+      <div className="px-4 pt-3 pb-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+        {/* as drawn: "Pair coding" and Live, then who is in it, then what it works on */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ width: 7, height: 7, borderRadius: 4, background: f.pair.stopped ? C.red : f.pair.paused ? C.amber : C.green }} />
-          <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{f.pair.agent || "agent"}</span>
-          {f.pair.title && <span data-testid="pair-title" style={{ fontSize: 14, color: C.text }}>“{f.pair.title}”</span>}
-          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{short(f.pair.node_id)}</span>
-          <VisibilityBadge v="collaborative" />
+          <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 650, color: C.text }}>Pair coding</span>
           {!f.pair.stopped && !f.pair.paused && f.pair.confirmed !== false && (
-            <span data-testid="pair-live" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: SANS,
-              fontSize: 12, fontWeight: 600, color: C.green }}>
-              <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 3, background: C.green }} />Live
-            </span>
+            <Pill tone="green" testId="pair-live" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 3, background: "currentColor" }} />Live
+            </Pill>
           )}
+          <VisibilityBadge v="collaborative" />
           <span style={{ flex: 1 }} />
-          <span data-testid="pair-state" style={{ fontFamily: MONO, fontSize: 13,
+          <span data-testid="pair-state" style={{ fontFamily: SANS, fontSize: 13,
             color: f.pair.stopped ? C.red : f.pair.paused ? C.amber : f.pair.confirmed === false ? C.dim : C.green }}>
             {command.isPending ? (f.pair.paused ? "resuming…" : "pausing…")
               : f.pair.stopped ? "stopped"
@@ -600,9 +601,48 @@ function PairPane({ token }: { token: string }) {
                 ? (f.pair.confirmed === false ? "paused — waiting for the agent to stop" : "paused — the agent is waiting")
                 : (f.pair.confirmed === false ? "resumed — waiting for the agent" : "running")}
           </span>
+        </div>
+        <div className="flex items-stretch" style={{ marginTop: 12, gap: 0 }}>
+          <div className="flex items-center gap-3" style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 999, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", background: "var(--axor-surface-subtle)",
+              border: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>
+              {(me || "Y").charAt(0).toUpperCase()}</span>
+            <span style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>You</span>
+          </div>
+          <div className="flex items-center gap-3" style={{ flex: 1, minWidth: 0, paddingLeft: 12,
+            borderLeft: "1px solid var(--axor-divider)" }}>
+            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", background: "var(--axor-primary)", color: "var(--axor-on-primary)" }}>
+              <Bot size={18} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>Agent</span>
+              <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{AGENT_NAME[f.pair.agent] ?? (f.pair.agent || "agent")}</span>
+            </span>
+          </div>
+        </div>
+        <div data-testid="pair-context" className="flex items-center gap-3" style={{ marginTop: 12, padding: "10px 12px",
+          border: `1px solid ${C.line}`, borderRadius: 12, background: C.bg }}>
+          <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flex: "none", display: "flex",
+            alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
+            <Folder size={18} /></span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>Shared context</span>
+            {(asked || f.pair.title) ? (
+              <span data-testid="pair-task" style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, lineHeight: 1.4,
+                overflowWrap: "anywhere" }}>
+                {f.pair.title && !asked ? <span data-testid="pair-title">{f.pair.title}</span> : asked}</span>
+            ) : <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
+                {short(f.pair.node_id)}</span>}
+            {(asked || f.pair.title) && <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.mut,
+              overflowWrap: "anywhere" }}>{short(f.pair.node_id)}</span>}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
           {teammate && f.pair.yours !== false && !f.pair.stopped && (
             <button onClick={() => command.mutate(f)} disabled={command.isPending} data-testid="pair-hold"
-              style={btn({ fontSize: 12, padding: "3px 9px" })}>{f.pair.paused ? "resume the agent" : "pause the agent"}</button>
+              style={btn({ fontSize: 13, padding: "4px 10px" })}>{f.pair.paused ? "resume the agent" : "pause the agent"}</button>
           )}
           {teammate && f.pair.yours !== false && <CopyLink token={token} />}
           {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} disabled={end.isPending}
@@ -629,14 +669,10 @@ function PairPane({ token }: { token: string }) {
           {f.pair.guests.length ? ` · from outside: ${f.pair.guests.join(", ")}` : f.pair.outside ? " · open to outside the team" : " · team only"}
           {` · link open until ${clock(f.pair.expires_ts)}`}
         </div>
-        {(asked || f.pair.title) && (
-          <div data-testid="pair-task" style={{ fontSize: 14, color: C.text, marginTop: 6, lineHeight: 1.5 }}>
-            <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>working on </span>“{asked ?? f.pair.title}”
-          </div>
-        )}
       </div>
 
-      <div ref={box} data-testid="pair-feed" className="px-4 py-3" style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
+      <div className="px-4 pt-3" style={{ fontFamily: SANS, fontSize: 16, fontWeight: 650, color: C.text }}>Messages</div>
+      <div ref={box} data-testid="pair-feed" className="px-4 py-2" style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
         {items.length === 0 && <div style={{ color: C.dim, fontFamily: SANS, fontSize: 13 }}>nothing yet — steps appear here as the agent works</div>}
         {items.map((it) => it.control ? (
           <div key={`c${it.control.ts}${it.control.act}`} data-testid="pair-control" className="my-1"
@@ -697,15 +733,21 @@ function PairPane({ token }: { token: string }) {
       </div>
 
       <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="note to the agent"
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
-          placeholder={teammate ? "a note to the agent — e.g. the test needs the fake limiter from conftest" : "a suggestion to the agent"}
-          style={{ width: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
-                   fontFamily: "inherit", fontSize: 14, padding: "8px 10px", outline: "none", resize: "vertical" }} />
-        <div className="flex items-center gap-3 mt-2 flex-wrap">
+        {/* as drawn: one field and a send button beside it */}
+        <div className="flex items-end gap-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} aria-label="note to the agent"
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
+            placeholder={teammate ? "Message the pair…" : "A suggestion to the agent…"}
+            style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, color: C.text,
+                     fontFamily: "inherit", fontSize: 15, padding: "10px 12px", outline: "none", resize: "vertical", minHeight: 44 }} />
           <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"
-            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 13, padding: "5px 12px" })}>
-            <Busy on={send.isPending} /> send to the agent</button>
+            aria-label="send to the agent" title="send to the agent"
+            style={{ width: 44, height: 44, borderRadius: 12, border: "none", flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", cursor: text.trim() ? "pointer" : "default",
+              background: text.trim() ? "var(--axor-primary)" : "var(--axor-border-strong)", color: "var(--axor-on-primary)" }}>
+            {send.isPending ? <Busy on /> : <SendHorizontal size={18} />}</button>
+        </div>
+        <div className="flex items-center gap-3 mt-2 flex-wrap">
           <span style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, flex: 1, minWidth: 200 }}>
             {teammate
               ? "Reaches the agent at its next step, as if the developer said it."

@@ -57,7 +57,7 @@ export default function HomeConnected({ coding }: { coding: boolean }) {
 function Block({ title, note, testid, children }: { title: string; note: string; testid: string; children: React.ReactNode }) {
   return (
     <section data-testid={testid} style={card}>
-      <h2 style={{ fontSize: 18, lineHeight: "24px", fontWeight: 600, margin: 0, color: C.text }}>{title}</h2>
+      <h2 style={{ fontSize: 21, lineHeight: "28px", fontWeight: 650, margin: 0, color: C.text }}>{title}</h2>
       <div style={{ fontSize: 13, color: C.mut, margin: "2px 0 10px" }}>{note}</div>
       {children}
     </section>
@@ -181,7 +181,7 @@ function ReadyToPair() {
         justifyContent: "center", background: "color-mix(in srgb, var(--axor-on-primary) 14%, transparent)" }}>
         <Code size={20} />
       </span>
-      <h2 style={{ fontSize: 18, lineHeight: "24px", fontWeight: 600, margin: "14px 0 2px" }}>Ready to pair?</h2>
+      <h2 style={{ fontSize: 21, lineHeight: "28px", fontWeight: 650, margin: "14px 0 2px" }}>Ready to pair?</h2>
       <div style={{ fontSize: 14, opacity: 0.88 }}>Invite a teammate to work with your agent.</div>
       <button data-testid="home-start-pair" onClick={() => navigate("pair")} style={{ marginTop: 14, minHeight: 40,
         padding: "0 16px", borderRadius: 8, border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
