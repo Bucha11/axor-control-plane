@@ -54,7 +54,7 @@ function inline(text: string, key: string, file?: FileLink): ReactNode[] {
     const t = m[0];
     if (m[1]) {
       const path = file ? filePath(t.slice(1, -1)) : null;
-      out.push(<code key={k} style={{ fontFamily: MONO, fontSize: "0.88em", background: "#1E2330",
+      out.push(<code key={k} style={{ fontFamily: MONO, fontSize: "0.88em", background: "var(--axor-surface-subtle)",
         borderRadius: 5, padding: "1px 5px", overflowWrap: "anywhere" }}>{t.slice(1, -1)}</code>);
       if (path && file) out.push(<Fragment key={`${k}-f`}>{file(path)}</Fragment>);
     } else if (m[2] || m[3]) {
@@ -101,9 +101,9 @@ export default function ChatMarkdown({ text, file }: { text: string; file?: File
       for (i++; i < lines.length && !FENCE.test(lines[i]); i++) code.push(lines[i]);
       blocks.push(<div key={`c${blocks.length}`} style={{ position: "relative", minWidth: 0, maxWidth: "100%" }}>
         <pre data-testid="chat-code" style={{ margin: 0, fontFamily: MONO, fontSize: 13,
-          background: "#161A23", border: "1px solid #232733", borderRadius: 10, padding: "8px 10px",
+          background: "var(--axor-surface-subtle)", border: "1px solid var(--axor-border)", borderRadius: 10, padding: "8px 10px",
           paddingRight: 40, overflowX: "auto", whiteSpace: "pre", minWidth: 0, maxWidth: "100%" }}>{code.join("\n")}</pre>
-        <div style={{ position: "absolute", top: 2, right: 2, background: "#161A23", borderRadius: 8 }}>
+        <div style={{ position: "absolute", top: 2, right: 2, background: "var(--axor-surface-subtle)", borderRadius: 8 }}>
           <CopyButton text={code.join("\n")} label="" testId="chat-code-copy" />
         </div>
       </div>);
@@ -116,7 +116,7 @@ export default function ChatMarkdown({ text, file }: { text: string; file?: File
       for (i += 2; i < lines.length && ROW.test(lines[i]); i++) rows.push(cells(lines[i]));
       i--;
       const k = `t${blocks.length}`;
-      const cell = { border: "1px solid #232733", padding: "6px 8px", textAlign: "left" as const,
+      const cell = { border: "1px solid var(--axor-border)", padding: "6px 8px", textAlign: "left" as const,
         verticalAlign: "top" as const, maxWidth: 280, overflowWrap: "normal" as const };
       // a column of sentences gets room to read; the table scrolls sideways for it
       const wide = head.map((h, j) => Math.max(h.length, ...rows.map((r) => (r[j] ?? "").length)) > 30);
@@ -124,7 +124,7 @@ export default function ChatMarkdown({ text, file }: { text: string; file?: File
       blocks.push(<div key={k} data-testid="chat-table" style={{ overflowX: "auto", maxWidth: "100%", minWidth: 0 }}>
         <table style={{ borderCollapse: "collapse", fontSize: 14, lineHeight: 1.4 }}>
           <thead><tr>{head.map((c, j) => (
-            <th key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }), fontWeight: 650, background: "#161A23" }}>{inline(c, `${k}-h${j}`, file)}</th>))}</tr></thead>
+            <th key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }), fontWeight: 650, background: "var(--axor-surface-subtle)" }}>{inline(c, `${k}-h${j}`, file)}</th>))}</tr></thead>
           <tbody>{rows.map((r, ri) => (
             <tr key={ri}>{head.map((_, j) => (
               <td key={j} style={{ ...cell, ...(wide[j] ? { minWidth: 200 } : { whiteSpace: "nowrap" as const }) }}>{inline(r[j] ?? "", `${k}-${ri}-${j}`, file)}</td>))}</tr>))}</tbody>

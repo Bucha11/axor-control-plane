@@ -11,7 +11,7 @@
 // call when it is told it may.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronLeft, Loader2, TriangleAlert, XCircle } from "lucide-react";
 import { AgentAvatar } from "../components/Look";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import { api, ApiError } from "../api";
@@ -31,11 +31,11 @@ import { useCanAdmin } from "../team";
 import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
-  fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
+  fontFamily: SANS, fontSize: 13, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
   textTransform: "uppercase",
 };
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5,
+  background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14,
 };
 
 const SOURCE_WORDS: Record<string, string> = {
@@ -179,14 +179,14 @@ export default function AllowAsk({ id }: { id: number }) {
 
   if (q.isPending) {
     return (
-      <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+      <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>
         <Loader2 size={13} className="animate-spin" /> loading…
       </div>
     );
   }
   if (q.isError) {
     return (
-      <div role="alert" data-testid="ask-error" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>
+      <div role="alert" data-testid="ask-error" style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>
         could not load this ask: {errorWords((q.error as Error).message)}
       </div>
     );
@@ -221,13 +221,13 @@ export default function AllowAsk({ id }: { id: number }) {
           <ChevronLeft size={20} /> Inbox
         </button>
         {open_ && at >= 0 && asks.length > 1 && (
-          <span data-testid="ask-position" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          <span data-testid="ask-position" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             {at + 1} of {asks.length}</span>
         )}
       </div>
       {open_ && (
-        <span data-testid="ask-waits" style={{ display: "inline-block", fontFamily: SANS, fontSize: 12.5, fontWeight: 600,
-          color: C.amber, background: "rgba(245,180,74,0.12)", padding: "5px 10px", borderRadius: 999, marginBottom: 12 }}>
+        <span data-testid="ask-waits" style={{ display: "inline-block", fontFamily: SANS, fontSize: 13, fontWeight: 600,
+          color: C.amber, background: "color-mix(in srgb, var(--axor-warning) 12%, transparent)", padding: "5px 10px", borderRadius: 999, marginBottom: 12 }}>
           {a.hold.paused ? "Agent paused · waiting for you" : "Waiting for you"}
         </span>
       )}
@@ -239,10 +239,10 @@ export default function AllowAsk({ id }: { id: number }) {
 
       {/* who asks and where, as drawn: the agent's card with the call in it */}
       <div style={{ marginTop: 16, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16 }}>
-        <div className="flex items-center" style={{ gap: 12, padding: "12px 16px", borderBottom: "1px solid #20242D" }}>
+        <div className="flex items-center" style={{ gap: 12, padding: "12px 16px", borderBottom: "1px solid var(--axor-divider)" }}>
           <AgentAvatar agent={a.agent || describe(a.node_id).agent} />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>
+            <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 500, overflowWrap: "anywhere" }}>
               {agent} · {where}</div>
             <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1 }}>
               {a.ts ? `asked at ${clock(a.ts)}` : ""}</div>
@@ -256,31 +256,38 @@ export default function AllowAsk({ id }: { id: number }) {
           )}
           <div style={{ ...row, alignItems: "flex-start" }}><span style={{ ...key, paddingTop: 8 }}>Command</span>
             <pre data-testid="ask-command" style={{
-              margin: 0, flex: 1, minWidth: 0, background: C.bg, border: "1px solid #232733", borderRadius: 10,
+              margin: 0, flex: 1, minWidth: 0, background: C.bg, border: "1px solid var(--axor-border)", borderRadius: 10,
               padding: "8px 10px", fontFamily: MONO, fontSize: 13, color: C.text, whiteSpace: "pre-wrap",
               overflowWrap: "anywhere" }}>{a.detail}</pre>
           </div>
         </div>
       </div>
 
-      <div className="flex items-start" style={{ gap: 12, marginTop: 14, background: "rgba(242,112,106,0.08)",
-        border: "1px solid rgba(242,112,106,0.25)", borderRadius: 16, padding: "14px 16px" }}>
-        <TriangleAlert size={20} color={C.red} style={{ flex: "none", marginTop: 1 }} />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
-          <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
+      {/* Policy check: each line says what it checked, by an icon and words, not by colour alone */}
+      <div data-testid="ask-policy-check" style={{ marginTop: 14, background: "color-mix(in srgb, var(--axor-danger) 8%, transparent)",
+        border: "1px solid color-mix(in srgb, var(--axor-danger) 25%, transparent)", borderRadius: 16, padding: "14px 16px",
+        fontFamily: SANS }}>
+        <div style={{ fontSize: 14, fontWeight: 600 }}>Policy check</div>
+        <div className="flex items-start" style={{ gap: 10, marginTop: 8 }}>
+          <XCircle size={18} aria-label="refused by" style={{ color: C.red, flex: "none", marginTop: 2 }} />
+          <div data-testid="ask-rule" style={{ fontSize: 14, color: C.text, lineHeight: 1.5, minWidth: 0 }}>
             {a.rule_what ? a.rule_what.charAt(0).toUpperCase() + a.rule_what.slice(1) : a.rule}
             {/* the team's own rule: its name is in rule_what (axor_wrap.agents.own_rules) */}
             {a.rule !== "own_rule" && <>{" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span></>}
           </div>
-          <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
+        </div>
+        <div className="flex items-start" style={{ gap: 10, marginTop: 6 }}>
+          {a.sources.length
+            ? <TriangleAlert size={18} aria-label="from outside" style={{ color: C.amber, flex: "none", marginTop: 2 }} />
+            : <CheckCircle2 size={18} aria-label="nothing from outside" style={{ color: C.green, flex: "none", marginTop: 2 }} />}
+          <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.text : C.mut, lineHeight: 1.5, minWidth: 0 }}>
             {cameFrom(a.sources)}
           </div>
         </div>
       </div>
 
       {!open_ && (
-        <div data-testid="ask-answered" style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 16 }}>
+        <div data-testid="ask-answered" style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 16 }}>
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
@@ -315,7 +322,7 @@ export default function AllowAsk({ id }: { id: number }) {
               </button>
             </div>
           )}
-          <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5, marginTop: 10 }}>
+          <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, lineHeight: 1.5, marginTop: 10 }}>
             {paired
               ? `Allow once lets exactly this call through, in this session, once, for 15 minutes — sent to ${paired.host || "the laptop"}, which this device is paired with.`
               : canSign
@@ -358,7 +365,7 @@ export default function AllowAsk({ id }: { id: number }) {
       )}
 
       {said && (
-        <div role="status" data-testid="ask-said" style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginTop: 12 }}>
+        <div role="status" data-testid="ask-said" style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginTop: 12 }}>
           {said}
         </div>
       )}

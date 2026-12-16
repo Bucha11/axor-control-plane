@@ -480,7 +480,7 @@ export default function Pricing() {
       <Tabs size="lg" style={{ marginBottom: 12 }} active={journey}
         onChange={(id) => { setJourney(id); navigate(`pricing?for=${id}`); }}
         items={JOURNEYS.map((j) => ({ id: j.id, label: j.label, testId: `journey-${j.id}` }))} />
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 24, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 24, lineHeight: 1.7 }}>
         {JOURNEYS.find((j) => j.id === journey)!.blurb}
         <br />
         {journey === "coding"
@@ -537,7 +537,7 @@ export default function Pricing() {
               data-testid={`tier-${t.name.split(" ")[0].toLowerCase()}`}
             >
               <div className="flex items-center justify-between mb-1">
-                <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text }}>
+                <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text }}>
                   {t.name}
                 </div>
                 <span
@@ -690,7 +690,7 @@ export default function Pricing() {
         className="mt-6 p-4" data-testid="enterprise-floor"
         style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}
       >
-        <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 6 }}>
           Axor Security Platform — $30,000 / year
         </div>
         <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, lineHeight: 1.7 }}>
@@ -709,7 +709,7 @@ export default function Pricing() {
         className="mt-4 p-4"
         style={{ background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 10 }}
       >
-        <div style={{ fontFamily: SANS, fontSize: 13.5, fontWeight: 700, color: C.text, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text, marginBottom: 6 }}>
           Incident-to-Regression Pilot — $7,500 · 4–6 weeks
         </div>
         <div style={{ fontFamily: MONO, fontSize: 12, color: C.mut, lineHeight: 1.7 }}>
@@ -767,7 +767,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
   calc: ReturnType<typeof quotes>;
 }) {
   const field = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-                  fontFamily: SANS, fontSize: 14.5, padding: "4px 8px", width: 80 };
+                  fontFamily: SANS, fontSize: 14, padding: "4px 8px", width: 80 };
   // a number past the cap is held at it, and said so rather than silently (QA-013)
   const [capped, setCapped] = useState(false);
   const num = (v: string) => {
@@ -782,7 +782,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
     && LADDER.indexOf(q.rung) > LADDER.indexOf(best.rung));
   return (
     <div data-testid="pricing-calculator" className="p-4" style={{ background: C.panel, border: `1px solid ${C.steel}`,
-      borderRadius: 10, marginBottom: 24, fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.7 }}>
+      borderRadius: 10, marginBottom: 24, fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.7 }}>
       <div className="flex gap-6 flex-wrap items-end">
         <label className="flex flex-col gap-1">
           <span style={{ fontSize: 12, color: C.dim }}>developers who run coding agents</span>
@@ -803,17 +803,17 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
         </div>
       </div>
       {capped && (
-        <div className="mt-2" data-testid="calc-capped" style={{ fontSize: 12.5, color: C.amber }}>
+        <div className="mt-2" data-testid="calc-capped" style={{ fontSize: 13, color: C.amber }}>
           the calculator counts up to {CALC_MAX.toLocaleString("en-US")} — a fleet that size is Enterprise
         </div>
       )}
       {enterprise ? (
-        <div className="mt-3" data-testid="calc-enterprise" style={{ fontSize: 12.5 }}>
+        <div className="mt-3" data-testid="calc-enterprise" style={{ fontSize: 13 }}>
           more than {ENTERPRISE_DEVS} developers or {ENTERPRISE_NODES} production agents: a negotiated
           node band and developer seats by contract, not list prices a month
         </div>
       ) : (<>
-      <div className="mt-3" data-testid="calc-lines" style={{ fontSize: 12.5 }}>
+      <div className="mt-3" data-testid="calc-lines" style={{ fontSize: 13 }}>
         {best.lines.length === 0 ? (
           <div>free — up to 3 developers with one agent family (Claude Code or Codex), one production agent</div>
         ) : best.lines.map((l, i) => (
@@ -824,7 +824,7 @@ function Calculator({ devs, agents, setDevs, setAgents, calc }: {
         ))}
       </div>
       {next && (
-        <div className="mt-2" data-testid="calc-next" style={{ fontSize: 12.5, color: C.dim }}>
+        <div className="mt-2" data-testid="calc-next" style={{ fontSize: 13, color: C.dim }}>
           {RUNG_NAME[next.rung]} is ${(next.total - best.total).toLocaleString("en-US")} more
           (${next.total.toLocaleString("en-US")}) and adds {ADDS[next.rung as Rung]}.
         </div>

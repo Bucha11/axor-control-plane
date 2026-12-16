@@ -48,7 +48,7 @@ export default function SetupOnLaptop({ for: side, testId = "setup-on-laptop", c
           : "Set this up from your computer — open this page there"}
       </div>
       <button data-testid="send-to-computer" onClick={() => void send()}
-        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13.5, padding: "7px 14px" })}>
+        style={btn({ color: C.steel, borderColor: C.steel, fontSize: 14, padding: "7px 14px" })}>
         Send the link to my computer
       </button>
       {copied && <div style={{ fontSize: 12, color: C.green, marginTop: 6 }}>link copied</div>}

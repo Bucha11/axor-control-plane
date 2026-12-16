@@ -476,6 +476,12 @@ async def _alert_steps(ctx: Any, node_id: str, run_id: str,  # noqa: ANN401
                 "run_id": run_id, "seq": ln.get("seq"), "reason": found[1]["detail"],
                 "what": incidents.PROVIDER, "incident": found[0],
                 "permalink": f"/#/explain/{run_id}?seq={ln.get('seq')}&node={node_id}"})
+        # a session in a repository the team's list does not name
+        if (found := incidents.repo_item(run_id, ln)) and ln.get("node_id") == node_id:
+            await notifier.emit("repo", node_id, {
+                "run_id": run_id, "seq": ln.get("seq"), "reason": found[1]["detail"],
+                "what": incidents.REPO, "incident": found[0],
+                "permalink": f"/#/explain/{run_id}?seq={ln.get('seq')}&node={node_id}"})
     if notifier is None or not calls:
         return
 

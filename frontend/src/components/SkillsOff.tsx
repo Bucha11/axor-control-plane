@@ -63,7 +63,7 @@ export function TeamSwitch({ name }: { name: string }) {
     // the product's example: turning it on would hand it to every developer's
     // agent — the plane refuses it, and the page does not offer it (QA-005)
     return (
-      <span data-testid={`team-example-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+      <span data-testid={`team-example-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
         example · share your own to turn one on for the team
       </span>
     );
@@ -72,14 +72,14 @@ export function TeamSwitch({ name }: { name: string }) {
   const newer = s.live && s.live.version !== s.latest.version;
   if (!mayDecide) {
     return (
-      <span data-testid={`team-state-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: s.live ? C.green : C.dim }}>
+      <span data-testid={`team-state-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: s.live ? C.green : C.dim }}>
         {s.live ? "on for the team" : "not on"}
       </span>
     );
   }
   if (s.live && !newer) {
     return (
-      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
+      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.green }}>
         on for the team ·{" "}
         <button onClick={() => team.mutate({ name, on: false })} disabled={team.isPending} style={link}>
           {team.isPending ? "taking off…" : "take off the team"}</button>
@@ -142,7 +142,7 @@ export function CheckLine({ s }: { s: TeamSkill }) {
 }
 
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel,
 };
 
 /** The switch on one skill. */
@@ -162,7 +162,7 @@ export function SkillSwitch({ name }: { name: string }) {
     );
   }
   return (
-    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
       turned off for the team{attempts[name] ? ` · ${attempts[name]} refused` : ""}
       {mayDecide && <>{" "}·{" "}<button onClick={() => set.mutate({ name, off: false })} disabled={set.isPending} style={link}>
         {set.isPending ? "turning on…" : "turn back on"}</button></>}

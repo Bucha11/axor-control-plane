@@ -2,7 +2,7 @@
 // not a browser tab. Standalone display is not something Playwright emulates,
 // so `navigator.standalone` is set the way iOS sets it.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection, openSideMore } from "./helpers";
+import { goHash, setConnection } from "./helpers";
 
 const SESSION = {
   access_token: "acc-token",
@@ -167,18 +167,16 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
     s.state.journey = "coding";
     localStorage.setItem("axor-app", JSON.stringify(s));
   });
-  await goHash(page, "inbox");
-  const side = page.getByRole("complementary");
-  await openSideMore(page);
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-skills")).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");
   await scope.getByRole("button", { name: "switch to production agents" }).click();
   await expect(scope).toContainText("production agents");
-  await expect(side.getByRole("button", { name: "Chaos tests", exact: true })).toBeVisible();
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+  await expect(page.getByTestId("section-tab-chaos")).toBeVisible();
+  await expect(page.getByTestId("section-tab-skills")).toHaveCount(0);
   await scope.getByRole("button", { name: "switch to coding agents" }).click();
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  await expect(page.getByTestId("section-tab-skills")).toBeVisible();
 });
 
 test("on a phone nothing scrolls under the status bar, and the bottom bar clears the home indicator", async ({ page }) => {

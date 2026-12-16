@@ -34,14 +34,14 @@ function Diff({ text }: { text: string }) {
   return (
     <>
       <pre data-testid="tree-diff" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
-        padding: "8px 10px", fontFamily: MONO, fontSize: 12.5, margin: "8px 0 0", whiteSpace: "pre-wrap",
+        padding: "8px 10px", fontFamily: MONO, fontSize: 13, margin: "8px 0 0", whiteSpace: "pre-wrap",
         overflowWrap: "anywhere", maxHeight: all ? 520 : undefined, overflowY: all ? "auto" : undefined }}>
         {shown.map((l, i) => <div key={i} style={{ color: lineColor(l) }}>{l || " "}</div>)}
       </pre>
       {lines.length > FOLDED_LINES && (
         <button data-testid="tree-diff-all" onClick={() => setAll(!all)}
           style={{ background: "none", border: "none", padding: 0, marginTop: 4, cursor: "pointer",
-                   fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+                   fontFamily: SANS, fontSize: 13, color: C.steel }}>
           {all ? "▴ fold" : `▾ show all (${lines.length} lines)`}
         </button>
       )}
@@ -55,17 +55,17 @@ function Attempt({ a }: { a: TreeAttempt }) {
   return (
     <div data-testid={`tree-attempt-${id}`} style={{ ...box, borderColor: a.chosen ? C.green : C.line }}>
       <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>{a.node} {a.run}</span>
+        <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{a.node} {a.run}</span>
         {a.chosen && (
           <span data-testid={`tree-attempt-kept-${id}`} style={{ fontFamily: SANS, fontSize: 12, color: C.green,
             border: `1px solid ${C.green}`, borderRadius: 4, padding: "0 6px" }}>kept</span>
         )}
       </div>
       <div style={{ ...small, marginTop: 4, overflowWrap: "anywhere" }}>{a.branch}</div>
-      <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4 }}>
+      <div style={{ fontFamily: MONO, fontSize: 13, color: C.mut, marginTop: 4 }}>
         {t.files} {t.files === 1 ? "file" : "files"} · <Counts added={t.added} removed={t.removed} />
       </div>
-      <div data-testid={`tree-attempt-check-${id}`} style={{ fontFamily: SANS, fontSize: 12.5, marginTop: 4,
+      <div data-testid={`tree-attempt-check-${id}`} style={{ fontFamily: SANS, fontSize: 13, marginTop: 4,
         color: !a.check ? C.dim : a.check.ok ? C.green : C.red }}>
         {!a.check ? "no tests run" : a.check.ok ? "tests passed" : "tests failed — never kept"}
       </div>
@@ -109,7 +109,7 @@ export default function TreeChanges({ job }: { job: MachineJob }) {
             </div>
             <ul data-testid="tree-changes-files" style={{ listStyle: "none", padding: 0, margin: "6px 0 0" }}>
               {result.stat.map((f) => (
-                <li key={f.path} className="flex gap-2" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+                <li key={f.path} className="flex gap-2" style={{ fontFamily: MONO, fontSize: 13, color: C.mut }}>
                   <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", color: C.text }}>{f.path}</span>
                   <Counts added={f.added} removed={f.removed} />
                 </li>

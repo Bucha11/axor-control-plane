@@ -155,8 +155,8 @@ test.describe("agent trees", () => {
     await row.getByText(snap.task).click();
     await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
     await expect(page.getByTestId("tree-status")).toContainText("done");
-    // the page is under Agents: Agents is lit, and the way back is one link
-    await expect(page.getByTestId("sidebar").getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+    // the page is under Fleet → Agents: Fleet is lit, and the way back is one link
+    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
     await page.getByTestId("tree-back").click();
     await expect(page).toHaveURL(/#\/govern$/);
   });
@@ -179,8 +179,8 @@ test.describe("agent trees", () => {
   test("Agents has no sub-tab of its own for trees", async ({ page }) => {
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "govern");
-    await expect(page.getByTestId("side-memory")).toBeVisible();
-    await expect(page.getByTestId("side-trees")).toHaveCount(0);
+    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("section-tab-trees")).toHaveCount(0);
     await expect(page.getByTestId("sidebar")).not.toContainText("agent trees");
   });
 

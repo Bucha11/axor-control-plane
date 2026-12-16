@@ -70,6 +70,10 @@ test.describe("allow once, from the phone", () => {
     await expect(card.getByTestId("ask-command")).toHaveText(CMD);
     await expect(card.getByTestId("ask-rule")).toContainText("Downloads code and runs it");
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
+    // the Policy check says each line by an icon with a name, not by colour alone
+    const check = card.getByTestId("ask-policy-check");
+    await expect(check.getByLabel("refused by")).toBeVisible();
+    await expect(check.getByLabel("from outside")).toBeVisible();
     await expect(card.getByTestId("ask-sign-note")).toContainText("signed with this browser's operator key");
     for (const b of ["ask-allow", "ask-refuse", "ask-pause", "ask-tell"]) await expect(card.getByTestId(b)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);

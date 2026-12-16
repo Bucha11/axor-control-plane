@@ -222,7 +222,7 @@ export default function GuardOnboarding() {
   return (
     <div data-testid="guard-onboarding">
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>A proxy that guards your agent's tools</h1>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
         It runs beside your agent, in front of its tools. Every call is decided before it reaches the
         tool: a value from a tool that brings in outside text cannot drive one that sends something
         out, and pause / stop from this plane hold its tool calls. No change to your agent's code.
@@ -257,7 +257,7 @@ export default function GuardOnboarding() {
                 style={{ color: C.red, flexBasis: "100%", ...wrapAnywhere }}>{urlError.error}</span>
             )}
             <select value={t.klass} onChange={(e) => patch(i, { klass: e.target.value as Klass })}
-              aria-label={`what ${t.name} does`} style={{ ...input, fontSize: 12.5, padding: "3px 6px" }}>
+              aria-label={`what ${t.name} does`} style={{ ...input, fontSize: 13, padding: "3px 6px" }}>
               {CLASSES.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
             </select>
             <label title="its answers come from outside (web, email, files): they cannot drive a send, write or run" style={{ color: C.mut, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}>
@@ -314,17 +314,17 @@ export default function GuardOnboarding() {
       {step(3, "CONNECT IT TO THIS WORKSPACE")}
       {needsKey && authOn && !signedIn ? (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
-          <div style={{ ...hint, color: C.mut, fontSize: 12.5, marginBottom: 10 }}>
+          <div style={{ ...hint, color: C.mut, fontSize: 13, marginBottom: 10 }}>
             The proxy reports into your workspace, so this step needs an account — free, a minute.
           </div>
           <IdentityLogin initialMode="signup" />
         </div>
       ) : (
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>agent name</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 13 }}>agent name</span>
           <input value={nodeId} onChange={(e) => { setNodeId(e.target.value); setKey(null); }}
             aria-label="agent name" maxLength={AGENT_NAME_MAX} style={{ ...input, width: 160 }} />
-          <span style={{ ...hint, color: C.mut, fontSize: 12.5 }}>port</span>
+          <span style={{ ...hint, color: C.mut, fontSize: 13 }}>port</span>
           <input value={port} onChange={(e) => setPort(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
             aria-label="proxy port" style={{ ...input, width: 64 }} />
           {needsKey && !key && !mayMint && (
@@ -332,7 +332,7 @@ export default function GuardOnboarding() {
           )}
           {needsKey && !key && mayMint && (
             <button onClick={() => mintOnce()} disabled={!nodeId.trim() || mint.isPending} data-testid="guard-mint"
-              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 12.5, padding: "4px 10px" })}>
+              style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "4px 10px" })}>
               {mint.isPending ? "…" : "create the key"}
             </button>
           )}
@@ -367,7 +367,7 @@ export default function GuardOnboarding() {
           <button key={l.id} role="tab" aria-selected={lang === l.id} onClick={() => setLang(l.id)}
             data-testid={`guard-answer-${l.id}`}
             style={btn({ color: lang === l.id ? C.text : C.dim, borderColor: lang === l.id ? C.steel : C.line,
-                         fontSize: 12.5, padding: "3px 10px" })}>
+                         fontSize: 13, padding: "3px 10px" })}>
             {l.label}
           </button>
         ))}
@@ -388,7 +388,7 @@ export default function GuardOnboarding() {
           connect("adapter", tools.map((t) => ({ name: t.name, url: t.url })));
           navigate(`govern/${encodeURIComponent(nodeId)}`);
         }}
-          className="mt-4" style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
+          className="mt-4" style={btn({ color: C.text, borderColor: C.green, fontSize: 14, padding: "7px 16px" })}>
           See it in Agents →
         </button>
       )}

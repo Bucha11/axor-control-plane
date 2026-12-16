@@ -33,7 +33,7 @@ const link: React.CSSProperties = {
 const heading: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 4 };
 const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 const action = (color: string = C.text): React.CSSProperties =>
-  btn({ fontSize: 12.5, padding: "4px 10px", color, borderColor: color === C.text ? C.line : color });
+  btn({ fontSize: 13, padding: "4px 10px", color, borderColor: color === C.text ? C.line : color });
 
 // laptop: in the picked repository; homes: the accounts whose own skills folder has it
 interface Row { name: string; laptop: boolean; homes: string[]; team?: TeamSkill; off?: { ts: string; by: string } }
@@ -150,7 +150,7 @@ export default function SkillList() {
         what="turn a skill on or off for the team, or run one on a laptop" /></div>}
       {may && pick.loading && (
         <div className="mb-3 flex items-center gap-2" data-testid="skills-machines-loading"
-          style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
           <Busy on /> looking for your laptops…
         </div>
       )}
@@ -161,7 +161,7 @@ export default function SkillList() {
       {machine && homes.length > 0 && (
         <div data-testid="skills-home" className="mb-5">
           <div style={heading}>ON {host.toUpperCase()} · IN EVERY REPOSITORY</div>
-          <div style={{ ...small, fontSize: 12.5, color: C.mut, marginBottom: 8 }}>
+          <div style={{ ...small, fontSize: 13, color: C.mut, marginBottom: 8 }}>
             each account&apos;s own skills folder — its agent gets them wherever it works
           </div>
           <div style={panel}>
@@ -259,8 +259,8 @@ function SkillRow({ r, first, where, may, attempts, runs, jobs, busy, confirm, s
   return (
     <div data-testid={`skill-row-${r.name}`} className="px-3 py-3" style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
       <div className="flex items-baseline gap-2 flex-wrap">
-        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, overflowWrap: "anywhere" }}>{r.name}</span>
-        <span data-testid={`skill-where-${r.name}`} style={{ ...small, fontSize: 12.5 }}>
+        <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, overflowWrap: "anywhere" }}>{r.name}</span>
+        <span data-testid={`skill-where-${r.name}`} style={{ ...small, fontSize: 13 }}>
           {states.map((s, i) => <span key={s.text}>{i ? " · " : ""}<span style={{ color: s.color }}>{s.text}</span></span>)}
         </span>
       </div>
@@ -275,7 +275,7 @@ function SkillRow({ r, first, where, may, attempts, runs, jobs, busy, confirm, s
       )}
       {md && t && (
         <pre data-testid={`skill-md-${r.name}`} style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
-          padding: "10px 12px", margin: "8px 0 0", fontFamily: MONO, fontSize: 12.5, color: C.text,
+          padding: "10px 12px", margin: "8px 0 0", fontFamily: MONO, fontSize: 13, color: C.text,
           whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.55 }}>{t.skill_md}</pre>
       )}
       {may && (
@@ -390,7 +390,7 @@ function OffByName() {
                  color: C.text, fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none" }} />
       {n && (
         <button onClick={add} disabled={bad || set.isPending}
-          style={btn({ color: bad ? C.dim : C.text, fontSize: 12.5, padding: "5px 10px" })}>turn off</button>
+          style={btn({ color: bad ? C.dim : C.text, fontSize: 13, padding: "5px 10px" })}>turn off</button>
       )}
       {bad ? <span style={{ ...small, color: C.red }}>a skill name is a plain id (letters, digits, - _ . :), at most 64</span>
         : set.error && <span style={{ ...small, color: C.red }}>{(set.error as Error).message}</span>}

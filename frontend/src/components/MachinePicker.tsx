@@ -14,7 +14,7 @@ import { LaptopElsewhere } from "./PairPhone";
 import Busy from "./Busy";
 
 /** Whether a job of this kind may go to the machine now. */
-function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
+export function workerState(m: Machine, kind: string): "ready" | "offline" | "old" {
   if (!m.online) return "offline";
   // a worker from before it said what it runs runs skill evals
   if (kind === "skill_eval" && !m.jobs) return "ready";
@@ -83,9 +83,9 @@ export function MachinePicker({ pick, testid }: {
         return (
           <button key={m.machine_id} data-testid={`${testid}-machine-${m.machine_id}`} disabled={state !== "ready"}
             aria-pressed={on} onClick={() => pick.pick(m.machine_id)}
-            style={{ textAlign: "left", background: on ? "rgba(127,168,204,0.08)" : "none",
+            style={{ textAlign: "left", background: on ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none",
               border: `1px solid ${on ? C.steel : C.line}`, borderRadius: 10, padding: "6px 10px",
-              cursor: state === "ready" ? "pointer" : "default", fontFamily: SANS, fontSize: 12.5,
+              cursor: state === "ready" ? "pointer" : "default", fontFamily: SANS, fontSize: 13,
               color: state === "ready" ? C.text : C.dim, overflowWrap: "anywhere" }}>
             {state === "ready" ? "● " : "○ "}{pickerName(m, pick.mine)}
             {!m.repos?.length && m.repo_label ? ` · ${m.repo_label}` : ""}

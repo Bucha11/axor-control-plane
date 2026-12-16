@@ -68,8 +68,8 @@ function stamp(ts: string | null): string {
 }
 
 const chip = (on: boolean): React.CSSProperties => btn({
-  background: on ? "rgba(127,168,204,0.12)" : "none", border: `1px solid ${on ? C.steel : C.line}`,
-  color: on ? C.steel : C.mut, fontSize: 12.5, padding: "3px 9px",
+  background: on ? "color-mix(in srgb, var(--axor-info) 12%, transparent)" : "none", border: `1px solid ${on ? C.steel : C.line}`,
+  color: on ? C.steel : C.mut, fontSize: 13, padding: "3px 9px",
 });
 const label: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, width: 92, flexShrink: 0, paddingTop: 5 };
 const field: React.CSSProperties = {
@@ -239,7 +239,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
       </div>
 
       {nothingYet ? (
-        <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
+        <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           Nothing has run yet — connect an agent and every call it makes is searchable here.{" "}
           {offerExample && (
             <button onClick={loadExample} disabled={loading} data-testid="search-example"
@@ -249,7 +249,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
           )}
         </div>
       ) : found.isError ? (
-        <div data-testid="search-error" style={{ color: C.red, fontSize: 14.5 }}>
+        <div data-testid="search-error" style={{ color: C.red, fontSize: 14 }}>
           {/* the browser's own words for a request that never got an answer */}
           {found.error instanceof TypeError
             ? "the search did not reach the server — check the connection, or search for fewer words, and try again"
@@ -257,7 +257,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
         </div>
       ) : (
         <>
-          <div className="flex items-center gap-3 mb-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          <div className="flex items-center gap-3 mb-2" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
             <span data-testid="search-count">
               {found.isPending ? "searching…" : `${steps.length}${steps.length >= 200 ? "+" : ""} step${steps.length === 1 ? "" : "s"}`}
             </span>
@@ -265,13 +265,13 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
             <span style={{ flex: 1 }} />
             {offerExample && !runs.data?.some((r) => r.run_id === (coding ? "ex_coding_claude" : "ex_prod_drop")) && (
               <button onClick={loadExample} disabled={loading} data-testid="search-example"
-                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>
+                style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
                 {loading ? "loading…" : exampleLabel}
               </button>
             )}
           </div>
           {steps.length === 0 && found.isSuccess ? (
-            <div style={{ fontSize: 13.5, color: C.mut, padding: "14px 0" }}>
+            <div style={{ fontSize: 14, color: C.mut, padding: "14px 0" }}>
               Nothing matches. Try a wider time, or fewer filters.
             </div>
           ) : (
@@ -289,19 +289,19 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
                     {/* a phone: a card — when · who on one line, then the call
                         and why; four columns squeezed its text to a letter a line */}
                     {narrow ? (
-                      <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                      <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                         title={s.node_id}>{stamp(s.ts)} · <span style={{ color: C.text }}>{nameOf(s.node_id)}</span></span>
                     ) : (
                       <>
-                        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{stamp(s.ts)}</span>
-                        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
+                        <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>{stamp(s.ts)}</span>
+                        <span style={{ fontFamily: SANS, fontSize: 13, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
                           title={s.node_id}>{nameOf(s.node_id)}</span>
                       </>
                     )}
                     <span data-testid="search-row-call" style={{ minWidth: 0 }}>
                       <span style={{ fontFamily: SANS, fontSize: 13, color: C.text }}>{s.tool}{s.kind === "tool_result" ? " answered" : ""}</span>
                       {s.what && (
-                        <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, overflowWrap: "anywhere",
+                        <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut, overflowWrap: "anywhere",
                                        ...(narrow ? { display: "block", marginTop: 2 } : { marginLeft: 8 }) }}>
                           {s.what.length > 140 ? `${s.what.slice(0, 140)}…` : s.what}
                         </span>
@@ -315,7 +315,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
                         </div>
                       )}
                     </span>
-                    <span style={{ fontFamily: SANS, fontSize: 12.5, color, textAlign: narrow ? "left" : "right" }}>
+                    <span style={{ fontFamily: SANS, fontSize: 13, color, textAlign: narrow ? "left" : "right" }}>
                       {OUTCOME_WORDS[s.outcome]} →
                     </span>
                   </div>

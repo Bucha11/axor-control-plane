@@ -20,13 +20,14 @@ import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import Busy from "../components/Busy";
 import { swipeBack } from "../swipeBack";
+import VisibilityBadge from "../components/VisibilityBadge";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
 const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel,
 };
 
 const clock = (ts: string) => {
@@ -165,11 +166,11 @@ function PairHome({ node }: { node?: string }) {
           <div style={panel}>
             {toMe.map((r, i) => (
               <div key={r.id} data-testid={`pair-request-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
+                <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
                   {r.by} <span style={{ color: C.mut }}>asks to watch “{titleOf(r.node_id)}”</span>
                 </span>
                 <button onClick={() => decide.mutate({ id: r.id, accept: true })} disabled={decide.isPending}
-                  data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 12.5, padding: "4px 12px" })}>
+                  data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
                   <Busy on={decide.isPending && decide.variables?.id === r.id && decide.variables.accept} /> let them in
                 </button>
                 <button onClick={() => decide.mutate({ id: r.id, accept: false })} disabled={decide.isPending}
@@ -185,37 +186,37 @@ function PairHome({ node }: { node?: string }) {
         <div style={label}>PAIR ON YOUR SESSION</div>
         {nodes.isPending ? (
           <div data-testid="pair-sessions-loading" className="flex items-center gap-2"
-            style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
+            style={{ ...panel, padding: 16, fontSize: 14, color: C.mut }}>
             <Busy on size={13} /> loading your sessions…
           </div>
         ) : yours.length === 0 ? (
-          <div style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
+          <div style={{ ...panel, padding: 16, fontSize: 14, color: C.mut }}>
             None of your sessions is running now — start your agent, and it appears here.
             {!anySessions && !started && guest && <>{" "}
               <span data-testid="pair-guest">Pairing needs an account — a free one is enough.{" "}
-                <button onClick={() => navigate("settings")} style={{ ...link, fontSize: 14.5 }}>sign in →</button></span></>}
+                <button onClick={() => navigate("settings")} style={{ ...link, fontSize: 14 }}>sign in →</button></span></>}
             {!anySessions && !started && !guest && <>{" "}
-              <button onClick={() => example.mutate()} data-testid="pair-example" style={{ ...link, fontSize: 14.5 }}>
+              <button onClick={() => example.mutate()} data-testid="pair-example" style={{ ...link, fontSize: 14 }}>
                 {example.isPending ? "loading…" : "see an example pair →"}
               </button></>}
           </div>
         ) : (
           <>
             {teammates.length > 0 && (
-              <div className="flex items-center gap-2 mb-3 flex-wrap" data-testid="pair-invite" style={{ fontSize: 14.5, color: C.mut }}>
+              <div className="flex items-center gap-2 mb-3 flex-wrap" data-testid="pair-invite" style={{ fontSize: 14, color: C.mut }}>
                 <span>invite</span>
                 {teammates.map((t) => {
                   const on = invite.has(t);
                   return (
                     <button key={t} onClick={() => setInvite((cur) => { const n = new Set(cur); if (on) n.delete(t); else n.add(t); return n; })}
-                      aria-pressed={on} style={{ ...btn({ fontSize: 12.5, padding: "3px 10px" }),
+                      aria-pressed={on} style={{ ...btn({ fontSize: 13, padding: "3px 10px" }),
                         color: on ? C.steel : C.mut, borderColor: on ? C.steel : C.line }}>{t}</button>
                   );
                 })}
-                <span style={{ color: C.dim, fontSize: 13.5 }}>— or just send the link</span>
+                <span style={{ color: C.dim, fontSize: 14 }}>— or just send the link</span>
               </div>
             )}
-            <label className="flex items-start gap-2 mb-3" style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.5, cursor: "pointer" }}>
+            <label className="flex items-start gap-2 mb-3" style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, cursor: "pointer" }}>
               <input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)}
                 data-testid="pair-outside" style={{ marginTop: 3 }} />
               <span>
@@ -226,7 +227,7 @@ function PairHome({ node }: { node?: string }) {
             <div style={panel}>
               {yours.map((n, i) => (
                 <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
-                  style={{ ...row(i), background: node === n.node_id ? "rgba(127,168,204,0.08)" : "none" }}>
+                  style={{ ...row(i), background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
                   {(() => {
                     const r = rows.get(n.node_id);
                     const last = r?.last_ts ? Date.now() - new Date(r.last_ts).getTime() : Infinity;
@@ -234,7 +235,7 @@ function PairHome({ node }: { node?: string }) {
                     return (
                       <>
                         <span style={{ width: 7, height: 7, borderRadius: 4, background: now ? C.green : C.dim }} />
-                        <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 200 }}>
+                        <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 200 }}>
                           {n.profile?.title || short(n.node_id)}
                           {n.profile?.title && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}> · {short(n.node_id)}</span>}
                         </span>
@@ -245,9 +246,9 @@ function PairHome({ node }: { node?: string }) {
                       </>
                     );
                   })()}
-                  <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{n.profile?.agent}</span>
+                  <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{n.profile?.agent}</span>
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
-                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 12.5, padding: "4px 12px" })}>
+                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>
                     <Busy on={open.isPending && open.variables === n.node_id} />
                     {invite.size ? `start pairing · invite ${invite.size}` : "start pairing"}
                   </button>
@@ -265,7 +266,7 @@ function PairHome({ node }: { node?: string }) {
             {openMine.map((p, i) => (
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap"
                 style={{ ...row(i), fontFamily: MONO, fontSize: 13 }}>
-                <button onClick={() => navigate(`pair/${p.token}`)} style={{ ...link, fontSize: 13.5, color: C.text }}>
+                <button onClick={() => navigate(`pair/${p.token}`)} style={{ ...link, fontSize: 14, color: C.text }}>
                   {p.title || short(p.node_id)}
                 </button>
                 <span style={{ color: C.dim, flex: 1 }}>
@@ -289,11 +290,11 @@ function PairHome({ node }: { node?: string }) {
           <div style={panel}>
             {invitedTo.map((p, i) => (
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
+                <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
                   {p.title || short(p.node_id)} <span style={{ color: C.mut }}>· {p.created_by}'s session</span>
                 </span>
                 <button onClick={() => navigate(`pair/${p.token}`)} data-testid={`pair-join-${p.node_id}`}
-                  style={btn({ color: C.text, fontSize: 12.5, padding: "4px 12px" })}>join</button>
+                  style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>join</button>
               </div>
             ))}
           </div>
@@ -308,18 +309,18 @@ function PairHome({ node }: { node?: string }) {
               const r = asked.get(n.node_id);
               return (
                 <div key={n.node_id} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                  <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
+                  <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
                     {n.profile?.title || short(n.node_id)} <span style={{ color: C.mut }}>· {n.profile?.developer}</span>
                   </span>
                   {r?.status === "accepted" && r.token ? (
-                    <button onClick={() => navigate(`pair/${r.token}`)} style={btn({ color: C.green, borderColor: C.green, fontSize: 12.5, padding: "4px 12px" })}>
+                    <button onClick={() => navigate(`pair/${r.token}`)} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
                       let in — join
                     </button>
                   ) : r?.status === "pending" ? (
-                    <span data-testid={`pair-asked-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>asked — {n.profile?.developer} is told in their agent</span>
+                    <span data-testid={`pair-asked-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>asked — {n.profile?.developer} is told in their agent</span>
                   ) : (
                     <button onClick={() => askOnce(n.node_id)} disabled={ask.isPending}
-                      data-testid={`pair-ask-${n.node_id}`} style={btn({ fontSize: 12.5, padding: "4px 12px" })}>
+                      data-testid={`pair-ask-${n.node_id}`} style={btn({ fontSize: 13, padding: "4px 12px" })}>
                       <Busy on={ask.isPending && ask.variables === n.node_id} />
                       {r?.status === "declined" ? "ask again" : "ask to pair"}
                     </button>
@@ -338,7 +339,7 @@ function PairHome({ node }: { node?: string }) {
             placeholder="the pair link you were sent ⏎" aria-label="pair link"
             style={{ width: 380, maxWidth: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
                      color: C.text, fontFamily: SANS, fontSize: 13, padding: "6px 8px", outline: "none" }} />
-          <button onClick={join} disabled={!paste.trim()} style={btn({ fontSize: 12.5, padding: "5px 10px" })}>join</button>
+          <button onClick={join} disabled={!paste.trim()} style={btn({ fontSize: 13, padding: "5px 10px" })}>join</button>
         </div>
       </section>
     </div>
@@ -350,7 +351,7 @@ function CopyLink({ token }: { token: string }) {
   return (
     <button onClick={() => { void navigator.clipboard?.writeText(pairUrl(token)); setCopied(true); }}
       data-testid="pair-copy" style={{ ...link, display: "inline-flex", alignItems: "center", gap: 4 }}>
-      {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "copied" : "copy link"}
+      {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "copied" : "copy invitation link"}
     </button>
   );
 }
@@ -368,7 +369,7 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
   return (
     <div style={{ maxWidth: withToken ? 1400 : 900, margin: "0 auto" }} {...swipeBack(() => navigate("pair"))}>
       <div className="flex items-center gap-3 mb-4 flex-wrap">
-        <button onClick={() => navigate("pair")} style={btn({ fontSize: 12.5, padding: "4px 10px" })}>← pair sessions</button>
+        <button onClick={() => navigate("pair")} style={btn({ fontSize: 13, padding: "4px 10px" })}>← pair sessions</button>
         <span style={{ flex: 1 }} />
         {withToken ? (
           <button onClick={() => navigate(`pair/${token}`)} style={link}>close the second session</button>
@@ -386,7 +387,7 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
             <span style={{ fontSize: 14, color: C.mut }}>No other pair open that you can see — start one on another session, or open its link once.</span>
           ) : others.map((o) => (
             <button key={o.token} onClick={() => navigate(`pair/${token}`, { with: o.token })}
-              style={{ ...link, display: "block", padding: "3px 0", fontSize: 13.5 }}>{o.label} →</button>
+              style={{ ...link, display: "block", padding: "3px 0", fontSize: 14 }}>{o.label} →</button>
           ))}
         </div>
       )}
@@ -427,7 +428,7 @@ function lineDiff(oldText: string, newText: string): { sign: " " | "-" | "+"; te
 
 function Diff({ d }: { d: NonNullable<PairStep["diff"]> }) {
   return (
-    <div data-testid="pair-diff" style={{ fontFamily: MONO, fontSize: 12.5, background: C.bg, border: `1px solid ${C.line}`,
+    <div data-testid="pair-diff" style={{ fontFamily: MONO, fontSize: 13, background: C.bg, border: `1px solid ${C.line}`,
       borderRadius: 5, padding: "4px 8px", margin: "3px 0 2px", maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap" }}>
       {d.patch
         ? d.patch.split("\n").map((t, i) => (
@@ -565,14 +566,14 @@ function PairPane({ token }: { token: string }) {
         <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 6 }}>
           {what[p.code] ?? (p.status === 404 ? "This pair session has ended, or the link is wrong." : "Can't open this pair session.")}
         </div>
-        <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>{p.words}</div>
+        <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>{p.words}</div>
         {p.code === "account_required" && (
           <button onClick={() => navigate("settings")} style={{ ...btn({ color: C.text }), marginTop: 12 }}>sign in →</button>
         )}
       </div>
     );
   }
-  if (!feed.data) return <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div>;
+  if (!feed.data) return <div style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>loading…</div>;
   const f = livePair ? { ...feed.data, pair: { ...feed.data.pair, ...livePair } } : feed.data;
   const teammate = f.pair.you === "teammate";
   return (
@@ -581,10 +582,17 @@ function PairPane({ token }: { token: string }) {
         <div className="flex items-center gap-2 flex-wrap">
           <span style={{ width: 7, height: 7, borderRadius: 4, background: f.pair.stopped ? C.red : f.pair.paused ? C.amber : C.green }} />
           <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{f.pair.agent || "agent"}</span>
-          {f.pair.title && <span data-testid="pair-title" style={{ fontSize: 14.5, color: C.text }}>“{f.pair.title}”</span>}
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{short(f.pair.node_id)}</span>
+          {f.pair.title && <span data-testid="pair-title" style={{ fontSize: 14, color: C.text }}>“{f.pair.title}”</span>}
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{short(f.pair.node_id)}</span>
+          <VisibilityBadge v="collaborative" />
+          {!f.pair.stopped && !f.pair.paused && f.pair.confirmed !== false && (
+            <span data-testid="pair-live" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontFamily: SANS,
+              fontSize: 12, fontWeight: 600, color: C.green }}>
+              <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 3, background: C.green }} />Live
+            </span>
+          )}
           <span style={{ flex: 1 }} />
-          <span data-testid="pair-state" style={{ fontFamily: MONO, fontSize: 12.5,
+          <span data-testid="pair-state" style={{ fontFamily: MONO, fontSize: 13,
             color: f.pair.stopped ? C.red : f.pair.paused ? C.amber : f.pair.confirmed === false ? C.dim : C.green }}>
             {command.isPending ? (f.pair.paused ? "resuming…" : "pausing…")
               : f.pair.stopped ? "stopped"
@@ -599,10 +607,14 @@ function PairPane({ token }: { token: string }) {
           {teammate && f.pair.yours !== false && <CopyLink token={token} />}
           {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} disabled={end.isPending}
             style={{ ...link, color: C.mut }}>{end.isPending ? "ending…" : "end pairing"}</button>}
+          {/* here at someone's invitation: leave this page; the pair stays theirs to end */}
+          {f.pair.yours === false && (
+            <button data-testid="pair-leave" onClick={() => navigate("sessions")} style={{ ...link, color: C.mut }}>leave</button>
+          )}
         </div>
         {/* a refused pause is said, not swallowed (QA-501) */}
         {command.error && (
-          <div data-testid="pair-hold-error" style={{ fontFamily: MONO, fontSize: 12.5, color: C.red, marginTop: 4, lineHeight: 1.6 }}>
+          <div data-testid="pair-hold-error" style={{ fontFamily: MONO, fontSize: 13, color: C.red, marginTop: 4, lineHeight: 1.6 }}>
             not sent: {problem(command.error).words}
             {needsKey(command.error) && (
               <div><MakeKeyAndSend what={f.pair.paused ? "resume" : "pause"} send={() => command.mutate(f)} /></div>
@@ -618,7 +630,7 @@ function PairPane({ token }: { token: string }) {
           {` · link open until ${clock(f.pair.expires_ts)}`}
         </div>
         {(asked || f.pair.title) && (
-          <div data-testid="pair-task" style={{ fontSize: 14.5, color: C.text, marginTop: 6, lineHeight: 1.5 }}>
+          <div data-testid="pair-task" style={{ fontSize: 14, color: C.text, marginTop: 6, lineHeight: 1.5 }}>
             <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>working on </span>“{asked ?? f.pair.title}”
           </div>
         )}
@@ -651,7 +663,7 @@ function PairPane({ token }: { token: string }) {
           </div>
         ) : (
           <div key={`n${it.note!.id}`} data-testid="pair-note" className="my-2"
-            style={{ borderLeft: `2px solid ${C.amber}`, background: "rgba(242,163,60,0.06)", borderRadius: "0 6px 6px 0",
+            style={{ borderLeft: `2px solid ${C.amber}`, background: "color-mix(in srgb, var(--axor-warning) 6%, transparent)", borderRadius: "0 6px 6px 0",
                      padding: "8px 12px" }}>
             <div style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginBottom: 2 }}>
               {it.note!.from_node
@@ -689,17 +701,17 @@ function PairPane({ token }: { token: string }) {
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
           placeholder={teammate ? "a note to the agent — e.g. the test needs the fake limiter from conftest" : "a suggestion to the agent"}
           style={{ width: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
-                   fontFamily: "inherit", fontSize: 14.5, padding: "8px 10px", outline: "none", resize: "vertical" }} />
+                   fontFamily: "inherit", fontSize: 14, padding: "8px 10px", outline: "none", resize: "vertical" }} />
         <div className="flex items-center gap-3 mt-2 flex-wrap">
           <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"
-            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 12.5, padding: "5px 12px" })}>
+            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 13, padding: "5px 12px" })}>
             <Busy on={send.isPending} /> send to the agent</button>
           <span style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, flex: 1, minWidth: 200 }}>
             {teammate
               ? "Reaches the agent at its next step, as if the developer said it."
               : "Reaches the agent at its next step as a suggestion from outside the team — anything it builds from it is checked like text from the web."}
           </span>
-          {send.error && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{problem(send.error).words}</span>}
+          {send.error && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{problem(send.error).words}</span>}
         </div>
       </div>
     </section>

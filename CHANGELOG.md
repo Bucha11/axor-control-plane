@@ -22,6 +22,26 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+
+## Unreleased
+
+### Changed
+
+- **The plane on the AXOR design kit**, on a desk and on a phone: the kit's
+  tokens and type scale, a top bar with search and a bell, section tabs, and a
+  bottom bar on a phone. Home, Inbox, Sessions, Pair, Fleet, Governance,
+  Settings and the phone's onboarding are redrawn.
+
+### Added
+
+- **Notices** behind the bell, **search** across sessions, runs, skills and
+  memory, and the **workspace switcher**.
+- **A team's allowed repositories**, with a `repo` incident when a session
+  works outside them; axor-wrap enforces the list from the release that ships
+  it, older machines ignore it and the screen says so.
+- **Team runners** in New session, and "Run on a runner"; Runners sits under
+  Sessions.
+
 ## 0.7.93 — 2026-12-16
 
 ### Added

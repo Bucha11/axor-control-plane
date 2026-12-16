@@ -115,27 +115,34 @@ export default function Inbox({ item }: { item?: string } = {}) {
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
   const looks = finished.length + suggested.length + incidents.items.length + observed.length;
+  // what waits, by kind: a pill narrows the list to one
+  const [kind, setKind] = useState<Kind>("all");
+  const counts: Record<Kind, number> = {
+    all: waitsHere, requests: waiting.length + trees.length + asks.length + pairs.length + keys.length,
+    handoffs: handoffs.length, messages: held.length,
+  };
+  const show = (k: Kind) => kind === "all" || kind === k;
 
   return (
-    <div data-testid="inbox" style={{ maxWidth: 720, margin: "0 auto" }}>
+    <div data-testid="inbox" className="inbox-page" style={{ margin: "0 auto" }}>
       <div className="flex items-center justify-between" style={{ gap: 8 }}>
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Inbox</h1>
-        {inbox.isFetching && <Loader2 size={14} className="animate-spin" color={C.dim} />}
+        {inbox.isFetching && <Loader2 size={14} className="animate-spin" style={{ color: C.dim }} />}
       </div>
       {/* nothing waiting is said once, below, with the day's summary */}
       {needs.total > 0 ? (
-        <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
           <span data-testid="needs-you-count">{needWords(needs.total)}</span>
         </div>
       ) : !loading && waitsHere === 0 && !(inbox.isError && !inbox.missing) && (
-        <div data-testid="inbox-empty" style={{ fontFamily: SANS, fontSize: 14.5, color: C.mut, marginTop: 4 }}>
+        <div data-testid="inbox-empty" style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 4 }}>
           Nothing waits for you
         </div>
       )}
       {said && (
         <div role="status" data-testid="inbox-said" className="flex items-center gap-2" style={{
-          fontFamily: SANS, fontSize: 14, color: C.text, background: "rgba(76,195,138,0.10)",
-          border: "1px solid rgba(76,195,138,0.30)", borderRadius: 12, padding: "10px 14px", marginTop: 14 }}>
+          fontFamily: SANS, fontSize: 14, color: C.text, background: "color-mix(in srgb, var(--axor-success) 10%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--axor-success) 30%, transparent)", borderRadius: 12, padding: "10px 14px", marginTop: 14 }}>
           <span style={{ color: C.green }}>✓</span><span style={{ flex: 1, overflowWrap: "anywhere" }}>{said}</span>
         </div>
       )}
@@ -161,9 +168,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </div>
       )}
 
+      <div className="inbox-grid">
+      <div style={{ minWidth: 0 }}>
       {waitsHere > 0 && <SectionHead testId="inbox-waiting">Waiting for you</SectionHead>}
+      {waitsHere > 0 && <KindPills counts={counts} kind={kind} set={setKind} />}
 
-      {waiting.length > 0 && (
+      {show("requests") && waiting.length > 0 && (
         <>
           <div style={group} data-testid="inbox-sessions">
             {waiting.map((w) => <WaitingRow key={`${w.machineId}/${w.session.id}`} w={w} />)}
@@ -171,7 +181,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {trees.length > 0 && (
+      {show("requests") && trees.length > 0 && (
         <>
           <div style={group} data-testid="inbox-trees">
             {trees.map((t) => <TreeRow key={`${t.job_id}/${t.wait}`} t={t} />)}
@@ -181,7 +191,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
 
       <SwarmInbox />
 
-      {asks.length > 0 && (
+      {show("requests") && asks.length > 0 && (
         <>
           <div style={group} data-testid="inbox-asks">
             {asks.map((a) => <AskRow key={a.id} a={a} onSaid={setSaid} />)}
@@ -189,7 +199,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {handoffs.length > 0 && (
+      {show("handoffs") && handoffs.length > 0 && (
         <>
           <div style={group} data-testid="inbox-handoffs">
             {handoffs.map((x) => <HandoffRow key={x.id} x={x} />)}
@@ -197,7 +207,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {held.length > 0 && (
+      {show("messages") && held.length > 0 && (
         <>
           <div style={group} data-testid="inbox-held">
             {held.map((m) => <HeldRow key={m.id} m={m} focused={item === `held:${m.id}`} />)}
@@ -205,7 +215,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {pairs.length > 0 && (
+      {show("requests") && pairs.length > 0 && (
         <>
           <div style={group} data-testid="inbox-pairs">
             {pairs.map((r) => <PairRow key={r.id} r={r} focused={item === `pair:${r.id}`} />)}
@@ -213,17 +223,17 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {keys.length > 0 && (
+      {show("requests") && keys.length > 0 && (
         <>
           <div style={{ ...card, marginBottom: 12 }} data-testid="inbox-keys">
             {keys.map((k) => (
-              <div key={k.operator_id} style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, marginBottom: 4,
+              <div key={k.operator_id} style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 4,
                 overflowWrap: "anywhere" }}>
                 {platformWord(k.label) || k.operator_id}
                 <span style={{ color: C.dim }}>{k.email ? ` · ${k.email}` : ""} · {when(k.created_ts)}</span>
               </div>
             ))}
-            <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.5, margin: "6px 0 10px" }}>
+            <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.5, margin: "6px 0 10px" }}>
               machines connected before these keys were made take no commands signed with them until someone in the team vouches for them
             </div>
             <button data-testid="inbox-keys-open" onClick={openOperatorKeys} style={btn()}>
@@ -236,7 +246,10 @@ export default function Inbox({ item }: { item?: string } = {}) {
       {!loading && waitsHere === 0 && !(inbox.isError && !inbox.missing) && (
         <Today />
       )}
+      </div>
 
+      {/* beside the list on a wide screen, under it on a phone */}
+      <div style={{ minWidth: 0 }}>
       {looks > 0 && (
         <SectionHead testId="inbox-to-look" right="nobody is waiting" style={{ marginTop: 22 }}>To look at</SectionHead>
       )}
@@ -279,6 +292,31 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <ObservedLine all={observed} />
         </div>
       )}
+      </div>
+      </div>
+    </div>
+  );
+}
+
+type Kind = "all" | "requests" | "handoffs" | "messages";
+const KINDS: [Kind, string][] = [["all", "All"], ["requests", "Requests"], ["handoffs", "Handoffs"], ["messages", "Messages"]];
+
+/** All / Requests / Handoffs / Messages, each with how many wait; a kind with none is not offered. */
+function KindPills({ counts, kind, set }: { counts: Record<Kind, number>; kind: Kind; set: (k: Kind) => void }) {
+  const offered = KINDS.filter(([k]) => k === "all" || counts[k] > 0);
+  if (offered.length < 3) return null;   // one kind: nothing to narrow
+  return (
+    <div role="group" aria-label="what waits" data-testid="inbox-kinds" className="flex gap-2 flex-wrap" style={{ marginBottom: 12 }}>
+      {offered.map(([k, label]) => (
+        <button key={k} data-testid={`inbox-kind-${k}`} aria-pressed={kind === k} onClick={() => set(k)} style={{
+          fontFamily: SANS, fontSize: 14, fontWeight: 600, borderRadius: 999, padding: "5px 12px", cursor: "pointer",
+          border: `1px solid ${kind === k ? "var(--axor-primary)" : C.line}`,
+          background: kind === k ? "var(--axor-primary)" : "transparent",
+          color: kind === k ? "var(--axor-on-primary)" : C.mut,
+        }}>
+          {label} <span style={{ fontWeight: 500, opacity: 0.8 }}>{counts[k]}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -310,11 +348,11 @@ function Today() {
                 onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
                 className="flex items-center gap-3" style={{ width: "100%", background: "none", border: "none",
                   cursor: "pointer", textAlign: "left", padding: "11px 16px", color: C.text,
-                  borderTop: i ? "1px solid #20242D" : "none" }}>
+                  borderTop: i ? "1px solid var(--axor-divider)" : "none" }}>
                 <span style={{ width: 8, height: 8, borderRadius: 4, background: C.green, flexShrink: 0,
-                  boxShadow: "0 0 0 4px rgba(76,195,138,0.15)" }} />
+                  boxShadow: "0 0 0 4px color-mix(in srgb, var(--axor-success) 15%, transparent)" }} />
                 <span style={{ flex: 1, minWidth: 0 }}>
-                  <span style={{ display: "block", fontSize: 14.5, fontWeight: 500, overflowWrap: "anywhere" }}>{s.topic || sessionTitle(s)}</span>
+                  <span style={{ display: "block", fontSize: 14, fontWeight: 500, overflowWrap: "anywhere" }}>{s.topic || sessionTitle(s)}</span>
                   <span style={{ display: "block", fontSize: 13, color: C.dim, marginTop: 2 }}>
                     {AGENT_LABEL[s.agent] ?? s.agent} · {h.host}
                     {s.started && Date.now() - Date.parse(s.started) > 60_000
@@ -350,9 +388,9 @@ function IncidentCall({ i }: { i: IncidentItem }) {
   return (
     <>
       {call && call !== i.what && (
-        <span data-testid="inbox-incident-call" style={{ ...line, fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4 }}>{call}</span>
+        <span data-testid="inbox-incident-call" style={{ ...line, fontFamily: MONO, fontSize: 13, color: C.mut, marginTop: 4 }}>{call}</span>
       )}
-      {why && <span data-testid="inbox-incident-why" style={{ ...line, fontSize: 12.5, color: C.dim, marginTop: 2 }}>{why}</span>}
+      {why && <span data-testid="inbox-incident-why" style={{ ...line, fontSize: 13, color: C.dim, marginTop: 2 }}>{why}</span>}
     </>
   );
 }
@@ -408,7 +446,7 @@ function WaitingRow({ w }: { w: WaitingSession }) {
         right={<StatusBadge status={s.status} />} />
       {asks && (
         <div data-testid="inbox-session-asks" style={{ marginTop: 10, fontFamily: MONO, fontSize: 13, color: C.text,
-          background: C.bg, border: "1px solid #232733", borderRadius: 10, padding: "9px 12px",
+          background: C.bg, border: "1px solid var(--axor-border)", borderRadius: 10, padding: "9px 12px",
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{asks}</div>
       )}
     </button>
@@ -469,7 +507,7 @@ function FinishedRow({ w }: { w: WaitingSession }) {
             <Pill tone="green">✓ done</Pill>
             <button data-testid={`inbox-finished-seen-${s.id}`} aria-label="mark as seen" title="mark as seen"
               onClick={(e) => { e.stopPropagation(); away(); }}
-              style={{ background: "none", border: "1px solid #343A47", borderRadius: 999, width: 30, height: 30,
+              style={{ background: "none", border: "1px solid var(--axor-border-strong)", borderRadius: 999, width: 30, height: 30,
                        display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
                        color: C.mut, flexShrink: 0 }}>
               <X size={14} />
@@ -504,15 +542,15 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
           {a.sources.length > 0 && <>{sep}<span style={{ color: C.amber }}>from {a.sources.join(", ")}</span></>}
           {sep}<span>{when(a.ts)}</span></>} />
       <div data-testid="inbox-ask-detail" style={{ fontFamily: MONO, fontSize: 13, color: C.text, background: C.bg,
-        border: "1px solid #232733", borderRadius: 10, padding: "9px 12px", overflowWrap: "anywhere",
+        border: "1px solid var(--axor-border)", borderRadius: 10, padding: "9px 12px", overflowWrap: "anywhere",
         overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
         {a.detail}
       </div>
       {/* which rule refused it and — a team runner's job — where and for whom,
           before the card is opened */}
-      <div className="flex items-center flex-wrap" style={{ gap: "2px 8px", fontFamily: SANS, fontSize: 13.5, marginTop: -2 }}>
+      <div className="flex items-center flex-wrap" style={{ gap: "2px 8px", fontFamily: SANS, fontSize: 14, marginTop: -2 }}>
         <span data-testid="inbox-ask-rule" title={a.rule}
-          style={{ color: "#F2A09B", overflowWrap: "anywhere" }}>{a.rule_what ? upper(a.rule_what) : `Rule ${a.rule}`}</span>
+          style={{ color: "var(--axor-danger)", overflowWrap: "anywhere" }}>{a.rule_what ? upper(a.rule_what) : `Rule ${a.rule}`}</span>
         {a.runner !== undefined && (
           <span data-testid="inbox-ask-runner" style={{ color: C.text, overflowWrap: "anywhere", minWidth: 0 }}>
             {a.runner || "team runner"}{a.asked_for ? ` · job for ${a.asked_for}` : ""}
@@ -568,10 +606,10 @@ function HandoffRow({ x }: { x: InboxHandoff }) {
           {x.held > 1 && <span>({x.held})</span>}{sep}<span style={{ color: C.dim }}>{when(x.ts)}</span></>} />
       {/* as drawn: what to do, and the whole story a tap away */}
       <div className="flex" style={{ gap: 8, marginTop: 12, paddingLeft: 46 }}>
-        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnPrimary({ minHeight: 38, padding: "7px 14px", fontSize: 14.5 })}>
+        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnPrimary({ minHeight: 38, padding: "7px 14px", fontSize: 14 })}>
           {HANDOFF_ACT[x.waits]}
         </button>
-        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnSecondary({ minHeight: 38, padding: "7px 14px", fontSize: 14.5 })}>
+        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnSecondary({ minHeight: 38, padding: "7px 14px", fontSize: 14 })}>
           Details
         </button>
       </div>
@@ -601,15 +639,15 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
   });
   return (
     <div data-testid={`inbox-suggestion-${x.id}`} style={{ ...card }}>
-      <div style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+      <div style={{ fontSize: 14, color: C.text, lineHeight: 1.5, overflowWrap: "anywhere" }}>
         {SUGGEST_WHAT[x.kind]} <code style={{ fontFamily: MONO }}>{x.value}</code>
       </div>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
         <span style={{ color: C.amber }}>refused {x.count}×</span> in {x.sessions} session{x.sessions === 1 ? "" : "s"}
         {" · "}rule {x.rule}<span style={{ color: C.dim }}> · last {when(x.last)}</span>
       </div>
       {x.kind !== "command" && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginTop: 3, overflowWrap: "anywhere",
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 3, overflowWrap: "anywhere",
           overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>
           e.g. {x.example}
         </div>
@@ -621,7 +659,7 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
           style={btn({ color: C.mut })}><Busy on={decide.isPending && decide.variables === false} /> don't offer again</button>
       </div>
       {decide.isError && (
-        <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           {errorWords((decide.error as Error).message)}
         </div>
       )}
@@ -640,13 +678,13 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
   return (
     <div ref={ref} data-testid="inbox-held-row" data-focused={focused || undefined}
       style={{ ...card, ...(focused ? focusRing : {}) }}>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6, overflowWrap: "anywhere" }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 6, overflowWrap: "anywhere" }}>
         <span style={{ color: C.text }}>{m.from_node ? name(m.from_node, m.from_title) : m.from_title || "agent"}</span>
         {" → "}
         <span style={{ color: C.text }}>{name(m.node_id, m.title)}</span>
         <span style={{ color: C.dim }}> · {when(m.ts)}</span>
       </div>
-      <div style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+      <div style={{ fontSize: 14, color: C.text, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
         {m.text}
       </div>
       {m.taint.length > 0 && (
@@ -665,7 +703,7 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
           style={btn({ padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === false} /> Dismiss</button>
       </div>
       {decide.isError && (
-        <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           {errorWords((decide.error as Error).message)}
         </div>
       )}
@@ -689,7 +727,7 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
   return (
     <div ref={ref} data-testid="inbox-pair-row" data-focused={focused || undefined}
       style={{ ...card, ...(focused ? focusRing : {}) }}>
-      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, overflowWrap: "anywhere" }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, overflowWrap: "anywhere" }}>
         {r.by} <span style={{ color: C.mut }}>asks to pair on</span> {name(r.node_id, r.title)}
         <span style={{ color: C.dim }}> · {when(r.ts)}</span>
       </div>
@@ -700,7 +738,7 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
           style={btn({ padding: "8px 14px" })}><Busy on={decide.isPending && decide.variables === false} /> Decline</button>
       </div>
       {decide.isError && (
-        <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           {errorWords((decide.error as Error).message)}
         </div>
       )}
@@ -756,10 +794,10 @@ function IncidentRow({ i }: { i: IncidentItem }) {
           style={{ ...btnSecondary({ minHeight: 38, padding: "0 14px", fontSize: 14, borderRadius: 10 }), whiteSpace: "nowrap" }}>
           <Busy on={settle.isPending} /> Mark as handled</button>
         <button onClick={open} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-          fontFamily: SANS, fontSize: 14.5, color: C.steel }}>What it did</button>
+          fontFamily: SANS, fontSize: 14, color: C.steel }}>What it did</button>
       </div>
       {settle.isError && (
-        <div role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           {errorWords((settle.error as Error).message)}
         </div>
       )}
@@ -819,7 +857,7 @@ function ObservedLine({ all }: { all: InboxObserved[] }) {
           <Busy on={settle.isPending} /> Mark as seen</button>
       </div>
       {settle.isError && (
-        <div role="alert" data-testid="inbox-observed-error" style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div role="alert" data-testid="inbox-observed-error" style={{ fontSize: 13, color: C.red, marginTop: 6 }}>
           {errorWords((settle.error as Error).message)}
         </div>
       )}

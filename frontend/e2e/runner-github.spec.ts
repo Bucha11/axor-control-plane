@@ -67,7 +67,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         hooks = [];
         await r.fulfill({ json: { hook_id: hook.hook_id, removed: true } });
       });
-      await goHash(page, "settings?tab=runners");
+      await goHash(page, "runners");
       const box = page.getByTestId("runner-github");
       await expect(page.getByTestId("runner-github-none")).toHaveText("no repository connected");
       // picked from what the runner reports: no field to type a repository into
@@ -123,7 +123,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
       await page.route("**/v1/runners", (r) => r.fulfill({ json: { admins: [], runners: [
         { key_id: "ak_run1", created_ts: NOW, machines: [{ machine_id: "m-runner", host: "ci-box", platform: "linux",
           last_seen: NOW, online: true, responders: [], seal_key: null, secrets: {}, repos: [], github: [] }] }] } }));
-      await goHash(page, "settings?tab=runners");
+      await goHash(page, "runners");
       await expect(page.getByTestId("runner-github-nothing"))
         .toHaveText("it reports no repository with a GitHub remote yet");
       await expect(page.getByTestId("runner-github-connect")).toHaveCount(0);

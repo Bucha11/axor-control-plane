@@ -205,19 +205,19 @@ export default function ToolCredentials() {
 
       {posture.data && !readable ? (
         // not asked without the token: not "none enrolled" either (QA-402)
-        <div data-testid="creds-no-token" style={{ fontFamily: MONO, fontSize: 12.5, color: C.amber }}>
+        <div data-testid="creds-no-token" style={{ fontFamily: MONO, fontSize: 13, color: C.amber }}>
           this browser has no creds token — type it above to see the credentials
         </div>
       ) : health.isError ? (
-        <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.red }}>
+        <div style={{ fontFamily: MONO, fontSize: 13, color: C.red }}>
           cannot read credentials: {(health.error as Error).message}
           {!credsToken && " — set the vault creds-token"}
         </div>
       ) : enrolled.length === 0 ? (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>no credentials enrolled</div>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>no credentials enrolled</div>
       ) : (
         enrolled.map((e) => (
-          <div key={`${e.tool}-${e.endpoint}`} className="flex items-center gap-2 py-1 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
+          <div key={`${e.tool}-${e.endpoint}`} className="flex items-center gap-2 py-1 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
             <span style={{ color: e.revoked ? C.dim : C.text, textDecoration: e.revoked ? "line-through" : "none" }}>{e.tool}</span>
             <span style={{ color: C.dim, fontSize: 12 }}>v{e.version}</span>
             <span style={{ color: C.dim, fontSize: 12 }}>scope: {e.scope_nodes.join(", ") || "none"}</span>

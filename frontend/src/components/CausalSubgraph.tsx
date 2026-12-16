@@ -68,7 +68,7 @@ export default function CausalSubgraph({
 
   if (sub.isError) {
     return (
-      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+      <div className="px-4 py-2" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 13, color: C.red }}>
         causal subgraph unavailable: {(sub.error as Error).message}
       </div>
     );
@@ -101,25 +101,23 @@ export default function CausalSubgraph({
             <g key={`e-${id}`}>
               {/* from under this node's roles to above the next node's name,
                   so the dashes never run through a label (QA-033) */}
-              <path d={`M 70 ${Y(i) + 31} L 70 ${Y(i + 1) - 30}`} stroke={C.amber}
+              <path d={`M 70 ${Y(i) + 31} L 70 ${Y(i + 1) - 30}`} style={{ stroke: C.amber }}
                 strokeWidth="1.5" strokeDasharray="4 3" />
-              <text x={80} y={(Y(i) + Y(i + 1)) / 2} fill={C.amber} fontSize="7" fontFamily={MONO}>
+              <text x={80} y={(Y(i) + Y(i + 1)) / 2} style={{ fill: C.amber }} fontSize="7" fontFamily={MONO}>
                 taint→
               </text>
             </g>
           ))}
           {/* the consequence edge below the anchor */}
-          <path d={`M 70 ${Y(order.length - 1) + 31} L 70 ${Y(order.length - 1) + 60}`}
-            stroke={contained ? C.green : C.red} strokeWidth="1.5"
+          <path d={`M 70 ${Y(order.length - 1) + 31} L 70 ${Y(order.length - 1) + 60}`} style={{ stroke: contained ? C.green : C.red }} strokeWidth="1.5"
             strokeDasharray={contained ? "4 3" : "0"} />
           {contained ? (
             <>
-              <circle cx="70" cy={Y(order.length - 1) + 50} r="9" fill={C.panel}
-                stroke={C.green} strokeWidth="1.3" />
+              <circle cx="70" cy={Y(order.length - 1) + 50} r="9" style={{ fill: C.panel, stroke: C.green }} strokeWidth="1.3" />
               <text x="70" y={Y(order.length - 1) + 53} textAnchor="middle" fontSize="9">🛡</text>
             </>
           ) : (
-            <text x="82" y={Y(order.length - 1) + 54} fill={C.red} fontSize="7.5" fontFamily={MONO}>
+            <text x="82" y={Y(order.length - 1) + 54} style={{ fill: C.red }} fontSize="7.5" fontFamily={MONO}>
               escaped
             </text>
           )}
@@ -128,12 +126,12 @@ export default function CausalSubgraph({
             const col = ROLE_COLOR[roles.includes("container") ? "container" : roles[0] ?? "conduit"];
             return (
               <g key={id}>
-                <circle cx="70" cy={Y(i)} r="14" fill={C.bg} stroke={col} strokeWidth="1.6"
-                  style={{ filter: `drop-shadow(0 0 4px ${col})` }} />
-                <text x="70" y={Y(i) - 20} textAnchor="middle" fill={C.text} fontSize="8.5" fontFamily={MONO}>
+                <circle cx="70" cy={Y(i)} r="14" strokeWidth="1.6"
+                  style={{ fill: C.bg, stroke: col, filter: `drop-shadow(0 0 4px ${col})` }} />
+                <text x="70" y={Y(i) - 20} textAnchor="middle" style={{ fill: C.text }} fontSize="8.5" fontFamily={MONO}>
                   <title>{id}</title>{id.length > 26 ? `${id.slice(0, 25)}…` : id}
                 </text>
-                <text x="70" y={Y(i) + 27} textAnchor="middle" fill={col} fontSize="7.5" fontFamily={MONO}>
+                <text x="70" y={Y(i) + 27} textAnchor="middle" style={{ fill: col }} fontSize="7.5" fontFamily={MONO}>
                   {roles.join(" · ")}
                 </text>
               </g>
@@ -146,7 +144,7 @@ export default function CausalSubgraph({
             <div key={r} className="flex items-start gap-2">
               <span style={{ width: 8, height: 8, borderRadius: 4, background: ROLE_COLOR[r], marginTop: 3, flexShrink: 0 }} />
               <div>
-                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, fontWeight: 600 }}>{r}</span>
+                <span style={{ fontFamily: SANS, fontSize: 13, color: C.text, fontWeight: 600 }}>{r}</span>
                 <div style={{ fontFamily: SANS, fontSize: 12, color: C.mut, lineHeight: 1.4 }}>{ROLE_NOTE[r]}</div>
               </div>
             </div>
@@ -157,7 +155,7 @@ export default function CausalSubgraph({
       {/* influence ranking, folded (subgraph ablation — deterministic) */}
       <div style={{ borderTop: `1px solid ${C.line}` }}>
         <button onClick={() => setOpenRank(!openRank)} className="flex items-center gap-2 px-4 py-2.5 w-full"
-          style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS, fontSize: 12.5, cursor: "pointer" }}>
+          style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS, fontSize: 13, cursor: "pointer" }}>
           {openRank ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
           influence ranking — which upstream value most drove the anchor's claim
         </button>
@@ -175,7 +173,7 @@ export default function CausalSubgraph({
             )}
             {(rank.data?.ranking ?? []).map((r) => (
               <div key={r.ref} className="flex items-center gap-3 py-1">
-                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.text, flex: 1 }}>{r.ref}</span>
+                <span style={{ fontFamily: SANS, fontSize: 13, color: C.text, flex: 1 }}>{r.ref}</span>
                 <span style={{ width: 80, height: 4, background: C.bg, borderRadius: 2, overflow: "hidden" }}>
                   <span style={{ display: "block", width: `${r.influence * 100}%`, height: "100%", background: r.influence > 0.5 ? C.red : C.amber }} />
                 </span>

@@ -591,12 +591,13 @@ test.describe("identity login (Settings)", () => {
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
-    await goHash(page, "govern");
-    await expect(page.getByTestId("side-memory")).toBeVisible();
-    await expect(page.getByTestId("side-pair")).toHaveCount(0);
+    // alone, Sessions is one page; with a teammate, Pair sessions is its tab
+    await goHash(page, "sessions");
+    await expect(page.getByTestId("side-sessions")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("section-tab-pair")).toHaveCount(0);
     members = [...members, { user_id: "usr_2", email: "max@acme.io", role: "member", since: "2026-01-02" }];
     await page.reload();
-    await expect(page.getByTestId("side-pair")).toBeVisible();
+    await expect(page.getByTestId("section-tab-pair")).toBeVisible();
   });
 
   test("a used or withdrawn invitation says so", async ({ page }) => {

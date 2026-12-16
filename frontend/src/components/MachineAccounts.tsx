@@ -110,8 +110,8 @@ export function MachineCard({ machine }: { machine: Machine }) {
                       aria-label={`name of ${a.id}`} data-testid="machine-account-name"
                       onChange={(e) => setAccount(a.id, { name: e.target.value })}
                       style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
-                        color: C.text, fontFamily: SANS, fontSize: 13.5, padding: "5px 8px", outline: "none" }} />
-                    <label className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 12.5, color: isDefault ? C.text : C.mut,
+                        color: C.text, fontFamily: SANS, fontSize: 14, padding: "5px 8px", outline: "none" }} />
+                    <label className="flex items-center gap-1.5" style={{ fontFamily: MONO, fontSize: 13, color: isDefault ? C.text : C.mut,
                       cursor: "pointer", whiteSpace: "nowrap" }}>
                       <input type="radio" name={`default-${machine.machine_id}-${agent}`} checked={isDefault}
                         onChange={() => setDefault(agent, a.id)} data-testid="machine-account-default" />
@@ -168,9 +168,9 @@ export function MachineCard({ machine }: { machine: Machine }) {
           style={btn({ color: C.text, borderColor: C.steel, padding: "6px 14px", opacity: dirty ? 1 : 0.4 })}>
           {save.isPending ? <Loader2 size={12} className="animate-spin" /> : null} Save
         </button>
-        {save.isSuccess && !dirty && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>saved</span>}
+        {save.isSuccess && !dirty && <span style={{ fontFamily: SANS, fontSize: 13, color: C.green }}>saved</span>}
         {save.isError && (
-          <span role="alert" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+          <span role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
             {errorWords((save.error as Error).message)}
           </span>
         )}

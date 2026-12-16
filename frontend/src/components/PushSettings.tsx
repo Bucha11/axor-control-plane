@@ -27,7 +27,7 @@ function failure(e: unknown): string {
 }
 
 const note: React.CSSProperties = { fontSize: 12, color: C.dim, lineHeight: 1.6 };
-const warn: React.CSSProperties = { fontSize: 12.5, color: C.amber, lineHeight: 1.6, marginTop: 6 };
+const warn: React.CSSProperties = { fontSize: 13, color: C.amber, lineHeight: 1.6, marginTop: 6 };
 
 const DENIED_HOW = "Allow them for this site: on a computer — the icon left of the address → Notifications → Allow; "
   + "on Android — Settings → Apps → the browser → Notifications; on iPhone — Settings → Notifications → Axor. "
@@ -80,7 +80,7 @@ export function PushSettings() {
   };
 
   return (
-    <div data-testid="push-setting" style={{ fontFamily: SANS, fontSize: 13.5, marginTop: 14, paddingTop: 12,
+    <div data-testid="push-setting" style={{ fontFamily: SANS, fontSize: 14, marginTop: 14, paddingTop: 12,
       borderTop: `1px solid ${C.line}` }}>
       <div className="flex items-center gap-2" style={{ color: C.text, marginBottom: 4 }}>
         <Bell size={13} /> Notifications
@@ -148,7 +148,7 @@ export function PushSettings() {
             <button data-testid="push-disable" disabled={!!busy} onClick={() => void run("disable", disablePush)} style={btn()}>
               {busy === "disable" && <Loader2 size={12} className="animate-spin" />} Turn off
             </button>
-            {busy === "topics" && <Loader2 size={12} className="animate-spin" color={C.dim} />}
+            {busy === "topics" && <Loader2 size={12} className="animate-spin" style={{ color: C.dim }} />}
           </div>
           {sent && <div data-testid="push-test-sent" style={{ ...note, marginTop: 6 }}>sent — the notification should come in a few seconds</div>}
           <div style={{ ...note, marginTop: 6 }}>this device: {local.label}</div>
@@ -175,7 +175,7 @@ export function PushPrompt() {
     <div data-testid="push-prompt" className="flex items-center gap-2 flex-wrap"
       style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 12,
         padding: "8px 10px", marginTop: 12 }}>
-      <Bell size={13} color={C.steel} />
+      <Bell size={13} style={{ color: C.steel }} />
       <span style={{ flex: 1, minWidth: 180 }}>know at once when something waits for you</span>
       <button data-testid="push-prompt-enable" disabled={busy} style={btn({ color: C.steel, padding: "3px 10px" })}
         onClick={() => {

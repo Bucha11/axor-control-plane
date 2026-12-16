@@ -81,7 +81,7 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
         {paused ? "Resume" : "Pause"}
       </button>
       {err && (
-        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
+        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red,
           flexBasis: "100%" }}>
           {err instanceof ApiError && err.status === 409
             ? "the agent was commanded elsewhere just now — try again"
@@ -223,7 +223,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
         )}
       </span>
       {err && (
-        <span role="alert" data-testid="session-more-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
+        <span role="alert" data-testid="session-more-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red,
           flexBasis: "100%" }}>
           {err.e instanceof ApiError && err.e.status === 409
             ? "the agent was commanded elsewhere just now — try again"
@@ -245,7 +245,7 @@ export function SessionActivity({ session }: { session: RemoteSession }) {
                                enabled: !!node, retry: false });
   if (!node && nodes.isPending && !guest) return <Loading what="activity" />;
   if (!node) {
-    return <div data-testid="session-activity-none" style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>
+    return <div data-testid="session-activity-none" style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>
       Axor has no calls from this session yet: they show here once its agent runs a tool.</div>;
   }
   return (

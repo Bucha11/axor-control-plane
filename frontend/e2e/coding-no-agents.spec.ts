@@ -3,7 +3,7 @@
 // Sessions' header, the tree runs in its list. Its old address lands on
 // Sessions → Team. Production agents and both kinds keep Agents.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, openSideMore } from "./helpers";
+import { goHash } from "./helpers";
 
 const now = () => new Date().toISOString();
 const MINE = { machine_id: "m-laptop", host: "laptop", repo_label: "acme/api", agents: ["claude-code"],
@@ -25,17 +25,16 @@ async function laptop(page: Page): Promise<void> {
 }
 
 test.describe("coding: no Agents", () => {
-  test("the sidebar has no Agents; its views hang under Sessions", async ({ page }) => {
+  test("the sidebar has no Fleet; team memory is Governance's", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await as(page, "coding");
     await goHash(page, "sessions");
     const side = page.getByTestId("sidebar");
-    await openSideMore(page);
     await expect(side.getByRole("button", { name: "Sessions", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
-    await expect(page.getByTestId("side-memory")).toBeVisible();
-    await page.getByTestId("side-memory").click();
-    await expect(page.getByTestId("topbar")).toContainText("Sessions");
+    await expect(page.getByTestId("side-fleet")).toHaveCount(0);
+    await page.getByTestId("side-governance").click();
+    await page.getByTestId("section-tab-memory").click();
+    await expect(page).toHaveURL(/#\/memory$/);
     await expect(page.getByTestId("topbar")).not.toContainText("Agents");
   });
 
@@ -58,8 +57,7 @@ test.describe("coding: no Agents", () => {
     const sheet = page.getByTestId("more-sheet");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText("Agents", { exact: true })).toHaveCount(0);
-    // the views that were Agents' are there, under Sessions
-    await expect(sheet.getByTestId("more-sheet-agents")).toContainText("Sessions");
+    await expect(sheet.getByText("Fleet", { exact: true })).toHaveCount(0);
     await expect(sheet.getByText("Team memory", { exact: true })).toBeVisible();
   });
 
@@ -142,12 +140,12 @@ test.describe("coding: no Agents", () => {
 });
 
 for (const journey of ["production", "both"]) {
-  test(`${journey}: Agents is still in the menu, and #/govern stays`, async ({ page }) => {
+  test(`${journey}: Fleet → Agents is still in the menu, and #/govern stays`, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await as(page, journey);
     await goHash(page, "govern");
     await expect(page).toHaveURL(/#\/govern$/);
-    await openSideMore(page);
-    await expect(page.getByTestId("sidebar").getByRole("button", { name: "Agents", exact: true })).toBeVisible();
+    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("topbar")).toContainText("Fleet");
   });
 }

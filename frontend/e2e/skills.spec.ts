@@ -2,7 +2,7 @@
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerAsk, asFree, goHash, setConnection, openSideMore, openIncidentFilters } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection, openIncidentFilters } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -37,30 +37,25 @@ test.describe("coding agents: their menu, and trying a skill", () => {
   test("the coding menu: skills, its own policy, no Agents, no Replay — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
-    await goHash(page, "govern");
-    const side = page.getByTestId("sidebar");
-    await openSideMore(page);
-    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
-    await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Skill evals", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Incidents", exact: true })).toBeVisible();
+    await goHash(page, "policy");
+    await expect(page.getByTestId("side-fleet")).toHaveCount(0);
+    for (const tab of ["skills", "policy", "skill-evals", "evidence"]) {
+      await expect(page.getByTestId(`section-tab-${tab}`)).toBeVisible();
+    }
     // Replay is opened from what it explains (an incident, a session's activity), not the menu
-    for (const hidden of ["Chaos tests", "Safe to ship?", "Replay"]) {
-      await expect(side.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+    for (const hidden of ["chaos", "prevent", "explain"]) {
+      await expect(page.getByTestId(`section-tab-${hidden}`)).toHaveCount(0);
     }
     await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();
-    await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
+    await expect(page.getByTestId("section-tab-prevent")).toBeVisible();
   });
 
   test("the production menu has no skills to try", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "production");
-    await goHash(page, "govern");
-    const side = page.getByTestId("sidebar");
-    await openSideMore(page);
-    await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+    await goHash(page, "policy");
+    await expect(page.getByTestId("section-tab-prevent")).toBeVisible();
+    await expect(page.getByTestId("section-tab-skills")).toHaveCount(0);
   });
 
   test("checking a skill says what it asks, and what Axor does about it", async ({ page }) => {
@@ -203,7 +198,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-health").click();
+    await page.getByTestId("side-governance").click();
+    await page.getByTestId("section-tab-health").click();
     await expect(page).toHaveURL(/#\/health$/);
     const view = page.getByTestId("setup-health");
     await expect(view.getByTestId("setup-health-by-hand")).toContainText(
@@ -303,7 +299,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-pair").click();
+    await page.getByTestId("side-sessions").click();
+    await page.getByTestId("section-tab-pair").click();
     const home = page.getByTestId("pair-home");
     // outside the team is the paid plan; on the free one the backend says so
     // (test_pair.py) — this plane is on Team, so its answer is the free plan's here
@@ -322,6 +319,12 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     const pane = page.getByTestId("pair-pane");
     // the developer's own session: only they hold the agent
     await expect(pane.getByTestId("pair-who")).toContainText("only you can pause or stop it");
+    // shared, and live while the agent runs; the link to invite is said so
+    await expect(pane.getByTestId("visibility-collaborative")).toBeVisible();
+    // live once the agent confirmed it runs; until then the state says it waits
+    await expect(pane.getByTestId("pair-live").or(pane.getByTestId("pair-state").filter({ hasText: "waiting" }))).toBeVisible();
+    await expect(pane.getByTestId("pair-copy")).toHaveText(/copy invitation link/);
+    await expect(pane.getByTestId("pair-leave")).toHaveCount(0);   // your own: end it, not leave
     const feed = pane.getByTestId("pair-feed");
     await expect(feed).toContainText("ran pytest -q tests/auth");
     await expect(feed).toContainText("tests failed — === 1 failed, 11 passed in 0.82s ===");
@@ -377,7 +380,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-memory").click();
+    await page.getByTestId("side-governance").click();
+    await page.getByTestId("section-tab-memory").click();
     await expect(page).toHaveURL(/#\/memory$/);
     const view = page.getByTestId("team-memory");
     const example = view.getByTestId("memory-example");

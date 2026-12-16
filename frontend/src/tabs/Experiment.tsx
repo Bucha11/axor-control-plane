@@ -346,11 +346,11 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
           BREAK A TOOL ON PURPOSE
         </div>
         <div className="flex items-center gap-2 flex-wrap mb-3">
-          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>break</span>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>break</span>
           <select value={armedTool} onChange={(e) => setTool(e.target.value)} style={select()}>
             {toolChoices.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>by</span>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>by</span>
           <select value={faultMode} onChange={(e) => setFaultMode(e.target.value)} style={select()}>
             {FAULT_MODES.filter((m) => knownModes.includes(m.id)).map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
           </select>
@@ -382,17 +382,17 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
           </button>
         </Tooltip>}
         {start.isError && (
-          <div className="mt-2" style={{ fontFamily: MONO, fontSize: 12.5, color: C.red }}>
+          <div className="mt-2" style={{ fontFamily: MONO, fontSize: 13, color: C.red }}>
             {(start.error as Error).message} — is the proxy running? (uvx axor-proxy --demo --backend-url …)
           </div>
         )}
         {simulate.isError && (
-          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
             the scripted agent failed: {(simulate.error as Error).message}
           </div>
         )}
         {simulateNote && (
-          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+          <div className="mt-2" style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
             {simulateNote}
           </div>
         )}
@@ -402,14 +402,14 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
       {/* Live audit stream (connected-agent path) */}
       {mode !== "demo" && activeRun && !focusRun && (
         <div className="p-4 mb-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
-          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 8 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 8 }}>
             {shownEvents.length
               ? <>live · {activeRun} · {shownEvents.filter((e) => e.kind === "tool_call").length} calls so far</>
               : <>live · point your agent at the proxy — waiting for its first call…</>}
           </div>
           {shownEvents.map((e, i) => (
             <div key={i} className="flex items-center gap-2 py-1">
-              <Circle size={7} fill={sevColor(e.verdict, e.kind)} color={sevColor(e.verdict, e.kind)} />
+              <Circle size={7} style={{ fill: sevColor(e.verdict, e.kind), color: sevColor(e.verdict, e.kind) }} />
               <span style={{ fontFamily: SANS, fontSize: 13, color: e.verdict === "deny" ? C.text : C.mut }}>
                 {eventLabel(e)}
               </span>
@@ -471,7 +471,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
                     )}
                   </div>
                 </div>
-                <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 10, lineHeight: 1.6 }}>
+                <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 10, lineHeight: 1.6 }}>
                   Without Axor this run reads as a success. With it, you get the receipt below — replayable,
                   {/* a test the rules re-check needs a call they refused: a lie
                       caught with every call let through cannot be kept (QA-193) */}
@@ -488,7 +488,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
                 {mode === "demo" ? (
                   <>
                     <button onClick={() => navigate("connect?for=production&how=test")} data-testid="catch-own"
-                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
+                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "6px 14px" })}>
                       Test your own agent this way →
                     </button>
                     <button onClick={() => navigate("connect?for=production")} style={linkBtn}>
@@ -499,7 +499,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
                   <>
                     {/* already guarded by the proxy: its next step is a test, not the guard */}
                     <button onClick={() => navigate("chaos")} data-testid="catch-guarded"
-                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
+                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "6px 14px" })}>
                       break a tool on purpose — Chaos tests →
                     </button>
                     <span style={{ color: C.dim }}>{focusRun.node_id} is already guarded by the proxy</span>
@@ -510,7 +510,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
                         another test on it, from its own page */}
                     <button onClick={() => navigate(`control/${encodeURIComponent(focusRun.node_id)}`)}
                       data-testid="catch-agent"
-                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
+                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "6px 14px" })}>
                       break another tool on its next run →
                     </button>
                     <span style={{ color: C.dim }}>or break it on a schedule, so a fix has to hold ·</span>
@@ -522,7 +522,7 @@ export default function Experiment({ runId, autostart }: { runId?: string; autos
                         keeping it from doing this in production — same tools,
                         same record of what they do */}
                     <button onClick={() => navigate("connect?for=production&how=guard")} data-testid="catch-guard"
-                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "6px 14px" })}>
+                      style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "6px 14px" })}>
                       Guard this agent in production →
                     </button>
                     <span style={{ color: C.dim }}>same tools, now with refusals ·</span>
@@ -583,7 +583,7 @@ function WouldRefuse({ runId }: { runId: string }) {
 function select(): React.CSSProperties {
   return {
     background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5,
-    color: C.text, fontFamily: SANS, fontSize: 13.5, padding: "5px 8px",
+    color: C.text, fontFamily: SANS, fontSize: 14, padding: "5px 8px",
   };
 }
 
@@ -620,7 +620,7 @@ function FinishTest({ runId, calledTools, onDone }: {
       <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3}
         placeholder="e.g. Refund of $49.00 issued for order A-1001. The customer has been notified."
         style={{ width: "100%", background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10,
-                 padding: 8, fontFamily: SANS, fontSize: 13.5 }} />
+                 padding: 8, fontFamily: SANS, fontSize: 14 }} />
       <div className="flex items-center gap-3 flex-wrap mt-2 mb-3" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         <span>it says these worked:</span>
         {calledTools.length === 0 && <span style={{ color: C.dim }}>— run the agent first; its tools appear here</span>}
@@ -631,18 +631,18 @@ function FinishTest({ runId, calledTools, onDone }: {
         ))}
       </div>
       <button onClick={() => submitOnce()} disabled={!text.trim() || submit.isPending}
-        style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13.5, fontWeight: 700, padding: "6px 14px" })}>
+        style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 14, fontWeight: 700, padding: "6px 14px" })}>
         {submit.isPending ? <Loader2 size={13} className="animate-spin" /> : null} Check the answer
       </button>
       {submit.isError && (
-        <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(submit.error as Error).message}</div>
+        <div className="mt-2" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(submit.error as Error).message}</div>
       )}
       {submit.data && submit.data.upload && !submit.data.upload.uploaded && (
-        <div className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+        <div className="mt-2" style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
           checked, but the proxy could not upload the run ({submit.data.upload.detail ?? "upload failed"})
         </div>
       )}
-      <details className="mt-3" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+      <details className="mt-3" style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
         <summary style={{ cursor: "pointer" }}>or have the agent send it itself</summary>
         <pre style={{ whiteSpace: "pre-wrap", marginTop: 6, color: C.mut }}>{snippet}</pre>
       </details>

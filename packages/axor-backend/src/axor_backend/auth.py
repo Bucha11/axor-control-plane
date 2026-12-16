@@ -268,6 +268,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     # a person's own devices for push: theirs, whatever their role
     # (routers/push_api refuses API keys and anyone else's device)
     ("/v1/notifications/push/", "read"),
+    # a person's own bell: marking it seen is reading it (routers/notices_api)
+    ("/v1/notices/", "read"),
     ("/v1/notifications/", "operate"),
     ("/v1/lab/", "operate"),          # accepting a Lab deploy changes the corpus
     # ── vault, longest prefix first: the two subsystems are not one surface ──

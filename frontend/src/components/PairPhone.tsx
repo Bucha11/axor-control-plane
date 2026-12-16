@@ -38,7 +38,7 @@ export function WrongLaptop({ where, host, testId = "laptop-elsewhere" }: {
 }) {
   const name = host ? ` (${host})` : "";
   return (
-    <div data-testid={testId} role="status" style={{ fontFamily: SANS, fontSize: 13.5, color: C.amber,
+    <div data-testid={testId} role="status" style={{ fontFamily: SANS, fontSize: 14, color: C.amber,
       border: `1px solid ${C.amber}`, borderRadius: 12, padding: "8px 10px", lineHeight: 1.6 }}>
       {where === "elsewhere"
         ? <>This laptop{name} is connected to another workspace, so its agents do not show here
@@ -173,7 +173,7 @@ function PairFlow({ base }: { base: string }) {
 
   if (phase.kind === "starting") {
     return (
-      <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
+      <div className="flex items-center gap-2" style={{ fontSize: 14, color: C.mut }}>
         <Loader2 size={13} className="animate-spin" /> making a code…
       </div>
     );
@@ -181,7 +181,7 @@ function PairFlow({ base }: { base: string }) {
   if (phase.kind === "error") {
     return (
       <div role="alert" data-testid="pair-phone-error" className="flex items-center gap-2 flex-wrap"
-        style={{ fontSize: 13.5, color: C.red }}>
+        style={{ fontSize: 14, color: C.red }}>
         <span>The laptop did not make a code: {phase.text}</span>
         <button onClick={() => setRound((r) => r + 1)} style={btn({ padding: "3px 10px" })}>try again</button>
       </div>
@@ -201,11 +201,11 @@ function PairFlow({ base }: { base: string }) {
           <li>Go to Sessions → Scan the laptop&apos;s code, and point it at this code</li>
           <li>Done — the phone can watch and type into this laptop&apos;s agents</li>
         </ol>
-        <div data-testid="pair-phone-browser" style={{ fontSize: 12.5, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
+        <div data-testid="pair-phone-browser" style={{ fontSize: 13, color: C.dim, lineHeight: 1.6, marginTop: 6 }}>
           Use Axor in the phone&apos;s browser, not as an installed app? The phone&apos;s camera app works too.
         </div>
         {st.state === "waiting" && <ShowPairCode link={phase.link} />}
-        <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 13.5, lineHeight: 1.6 }}>
+        <div data-testid="pair-phone-status" style={{ marginTop: 14, fontSize: 14, lineHeight: 1.6 }}>
           {st.state === "waiting" && (
             <span className="flex items-center gap-2" style={{ color: C.mut }}>
               <Loader2 size={12} className="animate-spin" />
@@ -243,7 +243,7 @@ function PairFlow({ base }: { base: string }) {
             </span>
           )}
           {st.error && st.state === "waiting" && (
-            <div style={{ color: C.dim, fontSize: 12.5 }}>the plane is not answering the laptop: {st.error}</div>
+            <div style={{ color: C.dim, fontSize: 13 }}>the plane is not answering the laptop: {st.error}</div>
           )}
         </div>
       </div>
@@ -269,14 +269,14 @@ export default function PairPhone() {
         ones. They are encrypted for the phone; the plane passes them on but cannot read them.
       </div>
       {phone ? (
-        <div data-testid="pair-phone-on-phone" style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="pair-phone-on-phone" style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           <div style={{ marginBottom: 8 }}>
             On the laptop open Sessions and press Pair a phone, then scan the code it shows from here:
           </div>
           <PairScanButton testId="pair-phone-scan" />
         </div>
       ) : where === "unknown" ? (
-        <div className="flex items-center gap-2" style={{ fontSize: 13.5, color: C.mut }}>
+        <div className="flex items-center gap-2" style={{ fontSize: 14, color: C.mut }}>
           <Loader2 size={13} className="animate-spin" /> looking for this laptop&apos;s Axor…
         </div>
       ) : where === "not-here" ? (
