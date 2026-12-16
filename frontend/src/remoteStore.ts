@@ -668,6 +668,10 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             useRemote.setState((st) => ({ syncEpoch: st.syncEpoch + 1 }));
           }
           first = false;
+          // the page's frames are opened first (in order: the counter check
+          // is per frame) and applied together after: one render for the
+          // page, not one per frame — a phone back from sleep gets hundreds
+          const opened: [string, RemoteFrame, boolean][] = [];
           for (const it of r.items) {
             if (it.frame.type !== "sealed") {
               // a machine that encrypts (or that this browser holds a key for)
@@ -677,7 +681,7 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
               if (signal.aborted) return;
               const sealedHere = keyedHere
                 || !!useRemote.getState().hosts?.find((h) => h.machine_id === it.machine_id)?.sealed;
-              if (!sealedHere || it.frame.type === "devices") applyFrame(it.machine_id, it.frame);
+              if (!sealedHere || it.frame.type === "devices") opened.push([it.machine_id, it.frame, false]);
               continue;
             }
             if (!device || it.frame.to !== device) continue;
@@ -689,8 +693,9 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             }
             if (signal.aborted) return;
             const t = (inner as { type?: unknown } | null)?.type;
-            if (typeof t === "string" && INNER_FRAMES.has(t)) applyFrame(it.machine_id, inner as RemoteFrame, true);
+            if (typeof t === "string" && INNER_FRAMES.has(t)) opened.push([it.machine_id, inner as RemoteFrame, true]);
           }
+          for (const [m, f, viaSeal] of opened) applyFrame(m, f, viaSeal);
           after = r.next;
           // after=0 is "the first request" to the plane, which answers at once:
           // never spin on an empty, instant answer
