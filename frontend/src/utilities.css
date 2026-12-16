@@ -286,3 +286,35 @@ html:has([data-testid="sessions-fullscreen"]), body:has([data-testid="sessions-f
 
 /* the design kit's icon stroke (1.65); an icon given its own strokeWidth keeps it */
 .lucide[stroke-width="2"] { stroke-width: 1.65; }
+
+/* A list row as the design kit draws it: an icon tile, a title over a line,
+   the status and a chevron. On a phone the status drops under the line. */
+.kit-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; }
+.kit-row-icon { grid-column: 1; grid-row: 1 / span 2; }
+.kit-row-text { grid-column: 2; grid-row: 1 / span 2; min-width: 0; }
+.kit-row-right { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: 6px; }
+.kit-row-go { grid-column: 4; grid-row: 1 / span 2; flex: none; }
+@media (max-width: 767px) {
+  .kit-row { row-gap: 6px; }
+  .kit-row-text { grid-row: 1; }
+  .kit-row-right { grid-column: 2; grid-row: 2; justify-self: start; flex-wrap: wrap; }
+  .kit-row-icon { align-self: start; }
+  /* a page's one action spans the phone, under its title */
+  .kit-page-action { width: 100%; justify-content: center; min-height: 48px; }
+}
+/* the sessions column at a desk is narrow: its rows stack, the tile smaller */
+.sessions-col .kit-row { row-gap: 6px; }
+.sessions-col .kit-row-text { grid-row: 1; }
+.sessions-col .kit-row-right { grid-column: 2; grid-row: 2; justify-self: start; flex-wrap: wrap; }
+.sessions-col .kit-row-icon { align-self: start; width: 32px !important; height: 32px !important; border-radius: 8px !important; }
+/* a session's tabs on a phone, as drawn: the icon over the word, the one on
+   on a pill, the four across the width */
+.session-tabs-phone > button { flex: 1 1 0; flex-direction: column; gap: 4px !important; border-bottom: none !important;
+  margin-bottom: 0 !important; border-radius: 12px; padding: 8px 2px !important; font-size: 13px !important; justify-content: center; }
+.session-tabs-phone > button svg { width: 20px; height: 20px; }
+.session-tabs-phone > button[aria-pressed="true"] { background: var(--axor-selection) !important; color: var(--axor-primary) !important; }
+.session-tabs-phone > [data-testid="session-changes-count"], .session-tabs-phone > span { flex: none; }
+.session-tabs-phone > button { position: relative; }
+.session-tabs-phone [data-testid="session-changes-count"] { position: absolute; top: 4px; right: calc(50% - 26px); }
+.session-tabs-phone { flex-wrap: wrap; }
+.session-tabs-phone > span { flex-basis: 100%; margin-left: 0 !important; justify-content: center; padding-top: 4px; }

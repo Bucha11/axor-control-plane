@@ -39,7 +39,7 @@ test("on a phone, production agents' Agents has no team memory tab", async ({ pa
   await journey(page, "production", true);
   await goHash(page, "govern");
   // its own views are in More, not a tab row over the list
-  await page.getByTestId("bar-more").click();
+  await page.getByTestId("menu-button").click();
   await expect(page.getByText("Data across sessions", { exact: true })).toBeVisible();
   await expect(page.getByText("Team memory", { exact: true })).toHaveCount(0);
 });

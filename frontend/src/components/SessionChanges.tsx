@@ -9,7 +9,7 @@
 // (`changes`, `commit`, `pr`, `git_identity`, `branch`, `pull` in axor-wrap's
 // host); the plane sees none of it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, FileText, Loader2, RefreshCw } from "lucide-react";
 import type {
   RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteRepoChanges, RemoteSession,
 } from "../api";
@@ -84,10 +84,10 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
       padding: "11px 14px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1, background: open ? "var(--axor-surface-subtle)" : "none" }}>
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid="changes-file-toggle"
-          style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, background: "none",
-            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: MONO, fontSize: 14,
+          style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, background: "none",
+            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 14,
             color: C.text }}>
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <FileText size={16} aria-hidden="true" style={{ color: C.mut, flex: "none" }} />
           <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
             {f.old_path ? `${f.old_path} → ` : ""}{f.path}
           </span>
@@ -101,8 +101,10 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
             onChange={(e) => { onViewed(e.target.checked); if (e.target.checked) setOpen(false); }} />
           Viewed
         </label>
+        {open ? <ChevronDown size={16} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />
+          : <ChevronRight size={16} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />}
       </div>
-      <div style={{ ...small, marginLeft: 16 }}>{f.status === "untracked" ? "new, not tracked yet" : f.status}</div>
+      <div style={{ ...small, marginLeft: 24 }}>{f.status === "untracked" ? "new, not tracked yet" : f.status}</div>
       {open && (f.cut ? (
         <div data-testid="changes-file-cut" style={{ ...small, marginTop: 6 }}>
           not shown: the diff is past what one answer carries — see it on the laptop
@@ -174,7 +176,8 @@ export default function SessionChanges({ machineId, session, canCommit, send, on
       style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
         overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain" }}>
       <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
+        <span data-testid="changes-title" style={{ fontFamily: SANS, fontSize: 17, fontWeight: 650, color: C.text }}>
+          Changes{count ? ` (${count})` : ""}</span>
         {many && <span data-testid="changes-repo-count" style={{ ...small, color: C.mut }}>{repos.length} repositories</span>}
         {!many && repos[0] && <RepoHeader r={repos[0]} />}
         <span style={{ flex: 1 }} />

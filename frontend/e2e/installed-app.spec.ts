@@ -117,7 +117,7 @@ test("on a phone, Settings is reached one way: the header has no gear, learn or 
   await expect(page.getByRole("button", { name: "settings", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "toggle learn mode" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^connection:/ })).toHaveCount(0);
-  await page.getByTestId("bar-more").click();
+  await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
   await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
   // what the dot meant, in words
@@ -137,11 +137,11 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await goHash(page, "inbox");
   const bar = page.getByTestId("bottom-bar");
   await expect(bar.getByTestId("bar-sessions")).toBeVisible();
-  // coding: what you decide and where you work; the rest is in "more"
+  // coding: what you decide and where you work, and its rules; the rest is in the menu
   await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
   await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
-  await bar.getByTestId("bar-more").click();
+  await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
   for (const name of ["Incidents", "Skills", "Team memory"])
     await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
@@ -151,7 +151,7 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
   await sw.getByRole("button", { name: "Production" }).click();
   await expect(bar.getByTestId("bar-govern")).toBeVisible();
-  await expect(bar.getByTestId("bar-evidence")).toBeVisible();
+  await expect(bar.getByTestId("bar-policy")).toBeVisible();
   await expect(bar.getByTestId("bar-sessions")).toHaveCount(0);
   await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   // kept, as the journey always was

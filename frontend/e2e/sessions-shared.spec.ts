@@ -23,11 +23,11 @@ test("a pair you were let into is Shared with me, and opens the pair", async ({ 
   await expect(page).toHaveURL(/#\/pair\/tok-sam$/);
 });
 
-test("none shared: no group, no pills", async ({ page }) => {
+test("none shared: no group, no Shared pill", async ({ page }) => {
   await setConnection(page, { mode: "adapter" });
   await page.route("**/v1/pair", (r) => r.fulfill({ json: { pairs: [PAIR("tok-mine", true)] } }));
   await goHash(page, "sessions");
   await expect(page.getByTestId("sessions-list")).toBeVisible();
   await expect(page.getByTestId("sessions-shared")).toHaveCount(0);
-  await expect(page.getByTestId("sessions-scope")).toHaveCount(0);
+  await expect(page.getByTestId("sessions-scope-shared")).toHaveCount(0);
 });

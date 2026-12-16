@@ -30,7 +30,8 @@ export default function HomeConnected({ coding }: { coding: boolean }) {
           <div style={{ fontSize: 15, color: C.mut, marginTop: 4 }}>Your work and shared work, in one place.</div>
         </div>
         {coding && (
-          <button data-testid="home-new-session" onClick={() => navigate("sessions/new")} style={btnPrimary()}>
+          <button data-testid="home-new-session" className="kit-page-action" onClick={() => navigate("sessions/new")}
+            style={btnPrimary()}>
             <Plus size={16} aria-hidden="true" /> New session
           </button>
         )}
@@ -67,22 +68,23 @@ function Row({ icon, title, sub, right, onClick, testid }: {
   icon: React.ReactNode; title: string; sub: string; right?: React.ReactNode; onClick?: () => void; testid?: string;
 }) {
   return (
-    <button data-testid={testid} onClick={onClick} disabled={!onClick} className="flex items-center" style={{
-      gap: 12, width: "100%", textAlign: "left", background: "none", border: "none",
+    <button data-testid={testid} onClick={onClick} disabled={!onClick} className="kit-row" style={{
+      width: "100%", textAlign: "left", background: "none", border: "none",
       borderTop: `1px solid var(--axor-divider)`, padding: "12px 0", minHeight: 56, cursor: onClick ? "pointer" : "default",
       fontFamily: SANS, color: C.text }}>
-      <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 8, flex: "none", display: "flex",
+      <span aria-hidden="true" className="kit-row-icon" style={{ width: 40, height: 40, borderRadius: 10, display: "flex",
         alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
         {icon}
       </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
+      <span className="kit-row-text">
         <span style={{ display: "block", fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis",
           whiteSpace: "nowrap" }}>{title}</span>
         <span style={{ display: "block", fontSize: 13, color: C.mut, overflow: "hidden", textOverflow: "ellipsis",
           whiteSpace: "nowrap" }}>{sub}</span>
       </span>
-      {right}
-      {onClick && <ChevronRight size={16} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />}
+      {/* the status: at the right on a desk, under the line on a phone (as drawn) */}
+      {right && <span className="kit-row-right">{right}</span>}
+      {onClick && <ChevronRight size={18} aria-hidden="true" className="kit-row-go" style={{ color: C.dim }} />}
     </button>
   );
 }

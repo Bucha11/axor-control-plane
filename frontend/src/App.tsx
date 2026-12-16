@@ -19,7 +19,7 @@ import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
+import { Circle, GraduationCap, Plug, Settings as SettingsIcon, UserRound } from "lucide-react";
 import { type Journey as NavJourney, type NavSection, sectionOf, SECTIONS, visibleSections } from "./nav";
 import { api, renewSession } from "./api";
 import { C, MONO, btn, SANS } from "./theme";
@@ -45,12 +45,11 @@ import { Brand } from "./components/Brand";
 import Bell from "./components/Bell";
 import GlobalSearch from "./components/GlobalSearch";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
-import { AgentsOnline } from "./components/Look";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
-import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
+import MobileNav, { BAR_HEIGHT, openMenu } from "./components/MobileNav";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
@@ -149,9 +148,9 @@ function JourneySwitch() {
 /** The phone's bottom bar for a journey (route heads; "more" always): Home and
  * Inbox, then where the journey works — production keeps Incidents there. */
 const BAR_FOR: Record<Journey, string[]> = {
-  coding: ["home", "inbox", "sessions"],
-  production: ["home", "inbox", "govern", "evidence"],
-  both: ["home", "inbox", "sessions", "govern"],
+  coding: ["home", "inbox", "sessions", "policy"],
+  production: ["home", "inbox", "govern", "policy"],
+  both: ["home", "inbox", "sessions", "govern", "policy"],
 };
 
 /** Screens without a tab of their own light up the tab they belong to. */
@@ -326,9 +325,11 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
-        {bottomBar && <AgentsOnline />}
         {!firstVisit && <Bell />}
-        <AccountButton onSignedUp={signedUp} />
+        {/* a phone: the round mark opens the menu, the account in it; a guest
+            keeps "sign in" beside it */}
+        {(!bottomBar || !signedInAs) && <AccountButton onSignedUp={signedUp} />}
+        {bottomBar && <MenuButton />}
       </div>
     </div>
   );
@@ -491,7 +492,7 @@ function PhoneNav({ section, tab }: { section: string; tab: string }) {
   return (
     <MobileNav items={items} active={active} badges={{ inbox, sessions, evidence: incidents }}
       quiet={needs.total ? [] : ["inbox"]}
-      bar={bar} top={<JourneySwitch />}
+      bar={bar} top={<JourneySwitch />} account={<MenuAccount />}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={tab === "connect"} full />
@@ -979,6 +980,33 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
 /** Sign in from anywhere, in one click — not a wall in front of the product
  * and not a form buried in Settings. Anyone can look around first; the moment
  * they want their own data, the button is in the corner of every screen. */
+/** The menu sheet's account: who is signed in, the workspace, sign out. */
+function MenuAccount() {
+  const email = useApp((s) => s.identityEmail);
+  if (!email) return null;
+  return (
+    <div data-testid="menu-account" style={{ padding: "12px 18px", borderBottom: "1px solid var(--axor-divider)" }}>
+      <IdentityLogin compact />
+    </div>
+  );
+}
+
+/** The phone's menu, as the design kit draws it: a round mark in the header —
+ *  the account's initial, or a person for nobody signed in. */
+function MenuButton() {
+  const email = useApp((s) => s.identityEmail);
+  return (
+    <button data-testid="menu-button" onClick={openMenu} aria-label="menu" title={email || "menu"} style={{
+      width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+      background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+      display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none" }}>
+      {email ? email.charAt(0).toUpperCase() : <UserRound size={18} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** Signed in: the avatar, the account's initial in a circle, as the design kit
+ *  draws it; it opens the account. */
 function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
   const email = useApp((s) => s.identityEmail);
   const guest = isGuestToken(useApp((s) => s.apiToken));
@@ -1037,7 +1065,13 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           setOpen((v) => !v);
         }}
         aria-expanded={open}
-        style={{
+        aria-label={email ? `account ${email}` : undefined} title={email || undefined}
+        data-testid="account-button"
+        style={email ? {
+          width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+          background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none",
+        } : {
           background: "none", cursor: "pointer", borderRadius: 20, padding: "4px 12px",
           fontFamily: SANS, fontSize: 12,
           border: `1px solid ${email ? C.line : late ? C.amber : C.steel}`,
@@ -1045,7 +1079,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           maxWidth: `min(${guest ? 260 : 180}px, 100%)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         }}
       >
-        {email || (late
+        {email ? email.charAt(0).toUpperCase() : (late
           ? <><span className="hide-narrow">save your work · </span>guest, {guestTimeLeft(guestExpiresAt)}</>
           : "sign in")}
       </button>
