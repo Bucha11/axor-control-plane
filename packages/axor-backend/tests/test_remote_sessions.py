@@ -392,12 +392,15 @@ async def test_a_sealed_machine_takes_only_sealed_commands_from_its_devices(
         client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
     me, key = await _developer(client, priv, "ada")
     await _laptop(client, key)
-    await _up(client, key, [{"type": "devices", "sealed": True,
-                             "devices": [{"id": DEV, "rights": "view"}]}])
 
     async def send(body: dict) -> int:
         return (await client.post("/v1/remote/hosts/m-laptop/send", headers=me,
                                   json=body)).status_code
+
+    # no devices said yet (the plane restarted): not refused, asked again
+    assert await send({"type": "sealed", "from": DEV, **SEALED}) == 503
+    await _up(client, key, [{"type": "devices", "sealed": True,
+                             "devices": [{"id": DEV, "rights": "view"}]}])
 
     assert await send({"type": "text", "session": "claude-code:s1", "text": "hi"}) == 409
     assert await send({"type": "sealed", "from": OTHER, **SEALED}) == 403   # not paired

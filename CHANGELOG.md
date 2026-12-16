@@ -7,6 +7,11 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+## Unreleased
+
+- A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
+- An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
+
 ## 0.7.90 — 2026-12-16
 
 - The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.
