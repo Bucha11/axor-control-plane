@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+## Unreleased
+
+- The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.
+
 ## 0.7.89 — 2026-12-16
 
 - The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
