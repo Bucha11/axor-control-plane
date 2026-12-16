@@ -174,3 +174,29 @@ async def test_a_bad_report_is_a_400(client: httpx.AsyncClient) -> None:
     await c.post("/v1/swarms/bot/spec", json=env(SPEC))
     r = await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": "x"})
     assert r.status_code == 400
+
+
+async def test_a_gate_result_is_kept_for_the_console(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    gate = env({"kind": "gate_result", "doc_id": "g1", "repo": "acme/bot", "lane": "answers",
+                "head_sha": "b" * 40, "base_sha": "a" * 40, "verdict": "fail",
+                "checks": [{"kind": "beats_main", "holds": False, "reason": "no gain"}]})
+    assert (await c.post("/v1/swarms/bot/gates", json=gate)).status_code == 204
+    assert (await c.post("/v1/swarms/bot/gates", json=gate)).status_code == 204
+    gates = (await c.get("/v1/swarms/bot")).json()["gates"]
+    assert len(gates) == 1 and gates[0]["checks"][0]["reason"] == "no gain"
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "gate_result", "verdict": "pass", "checks": "zz", "head_sha": 5},
+    {"kind": "gate_result", "verdict": "pass", "doc_id": "g", "head_sha": "b", "base_sha": "a",
+     "checks": [{"kind": {}, "holds": True, "reason": "x"}]},
+    "x",
+])
+async def test_an_ill_formed_gate_result_is_refused(client: httpx.AsyncClient, body) -> None:  # noqa: ANN001
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    r = await c.post("/v1/swarms/bot/gates", json={"doc": {"body": body}, "chain": []})
+    assert r.status_code == 409
+    assert (await c.get("/v1/swarms/bot")).json()["gates"] == []

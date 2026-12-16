@@ -25,6 +25,7 @@ from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/swarms", tags=["swarms"])
 
+GATE_MAX_BYTES = 64_000
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
 
@@ -109,6 +110,16 @@ async def signer_orders(swarm: str, request: Request) -> dict:
 async def answer_order(swarm: str, n: int, body: dict, request: Request) -> None:
     why = await _change(request, _id(swarm, "swarm"),
                         lambda doc, now: sw.signed(doc, n, body, now))
+    if why:
+        raise HTTPException(409, why)
+
+
+@router.post("/{swarm}/gates", status_code=204)
+async def post_gate(swarm: str, body: dict, request: Request) -> None:
+    """A gate runner's signed result, on its own key, for the console."""
+    if int(request.headers.get("content-length") or 0) > GATE_MAX_BYTES:
+        raise HTTPException(413, f"a gate result is at most {GATE_MAX_BYTES} bytes")
+    why = await _change(request, _id(swarm, "swarm"), lambda doc, _now: sw.take_gate(doc, body))
     if why:
         raise HTTPException(409, why)
 

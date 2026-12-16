@@ -40,7 +40,7 @@ ORDERS_MAX = 2000
 
 def new_doc() -> dict[str, Any]:
     return {"spec": None, "commands": [], "hosts": {}, "slots": {}, "orders": [],
-            "next": 1, "pub": 0, "backoff": {}, "trace": [], "refusals": []}
+            "next": 1, "pub": 0, "backoff": {}, "trace": [], "refusals": [], "gates": []}
 
 
 def effective(doc: dict[str, Any]) -> Any:  # noqa: ANN401 - swarm.Effective | Refusal
@@ -295,6 +295,58 @@ def _follow(doc: dict[str, Any], s: dict[str, Any], o: dict[str, Any], held: Any
     s["state"] = "refused"
 
 
+GATES_MAX = 200
+
+
+CHECKS_MAX = 50
+
+
+def take_gate(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+    """A gate runner's signed result (M7), kept for the console (U8). The
+    plane checks its shape and keeps only what the console shows, bounded;
+    the signer verifies the signature before a merge."""
+    try:
+        body = env["doc"]["body"]
+    except (TypeError, KeyError):
+        return "a gate result is a signed document {doc, chain}"
+    if not isinstance(body, dict) or body.get("kind") != "gate_result" or \
+            body.get("verdict") not in ("pass", "fail"):
+        return "not a gate result"
+
+    def text(k: str, need: bool) -> str | None:
+        v = body.get(k)
+        if isinstance(v, str) and v:
+            return v[:120]
+        if need:
+            raise ValueError(f"a gate result names its {k}")
+        return None
+
+    try:
+        kept = {"doc_id": text("doc_id", True), "head_sha": text("head_sha", True),
+                "base_sha": text("base_sha", True), "repo": text("repo", False),
+                "lane": text("lane", False), "isolation": text("isolation", False),
+                "verdict": body["verdict"],
+                "issued_at": body.get("issued_at") if isinstance(body.get("issued_at"), int)
+                else None}
+    except ValueError as exc:
+        return str(exc)
+    checks = body.get("checks")
+    if not isinstance(checks, list) or not all(
+            isinstance(c, dict) and isinstance(c.get("kind"), str)
+            and isinstance(c.get("holds"), bool) and isinstance(c.get("reason"), str)
+            for c in checks):
+        return "checks are a list of {kind, holds, reason}"
+    kept["checks"] = [{"kind": c["kind"][:40], "holds": c["holds"], "reason": c["reason"][:300]}
+                      for c in checks[:CHECKS_MAX]]
+    gates = doc.setdefault("gates", [])
+    held = next((g for g in gates if g["doc_id"] == kept["doc_id"]), None)
+    if held is not None:
+        return None if held == kept else "another result under the same doc_id"
+    gates.append(kept)
+    del gates[:-GATES_MAX]
+    return None
+
+
 def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
     """What waits for the client's signer, in order: a ``fence`` is for its
     ``fenced()``, the rest for its ``sign()``."""
@@ -333,4 +385,5 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
                   for h, v in sorted(doc["hosts"].items())],
         "pending": len(for_signer(doc)),
         "refusals": doc["refusals"][-20:],
+        "gates": list(reversed(doc.get("gates", [])[-50:])),
     }

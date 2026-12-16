@@ -193,6 +193,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # the controller's orders on its own (routers/swarms_api)
     ("/v1/swarms/", "/report", "ingest"),
     ("/v1/swarms/", "/answer", "ingest"),
+    ("/v1/swarms/", "/gates", "ingest"),     # a gate runner posts its signed result
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.

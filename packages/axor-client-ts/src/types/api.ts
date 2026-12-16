@@ -1756,3 +1756,67 @@ export interface ModelCosts {
   sessions: ({ node_id: string; session: string; provider: string; region: Region | ""; models: string[] } & SpentCost)[];
   providers: { provider: string; name: string; region: Region | ""; sessions: number; tokens: number; usd: number; unpriced: number }[];
 }
+
+// ── the hosted swarm controller (routers/swarms_api) ───────────────────────
+
+export interface SwarmLane {
+  replicas: Record<string, number>;
+  paused: boolean;
+  draining: boolean;
+  stopped: boolean;
+  quarantined: boolean;
+  open_prs: number;
+}
+
+export interface SwarmSlot {
+  slot: string;
+  lane: string;
+  variant: string;
+  attempt: number;
+  host: string;
+  /** ordered (waits for the signer) · signed · fenced · refused */
+  state: "ordered" | "signed" | "fenced" | "refused";
+  turns: number;
+  tokens: number;
+  labels: Record<string, string>;
+}
+
+export interface SwarmHost {
+  host: string;
+  pool: string;
+  free: number;
+  gate: boolean;
+  seen: number;
+  stale: boolean;
+}
+
+export interface SwarmGateCheck {
+  kind: string;
+  holds: boolean;
+  reason: string;
+}
+
+export interface SwarmGate {
+  doc_id: string;
+  repo: string | null;
+  lane: string | null;
+  head_sha: string;
+  base_sha: string;
+  verdict: "pass" | "fail";
+  checks: SwarmGateCheck[];
+  isolation: string | null;
+  issued_at: number | null;
+}
+
+export interface SwarmView {
+  swarm: string;
+  spec_seq: number | null;
+  merge_halted: boolean;
+  lanes: Record<string, SwarmLane>;
+  slots: SwarmSlot[];
+  hosts: SwarmHost[];
+  /** orders waiting for the client's signer */
+  pending: number;
+  refusals: { ts: number; n: number; kind: string; why: string }[];
+  gates: SwarmGate[];
+}
