@@ -545,6 +545,8 @@ function spawnBlocked(a: Access, phone = false): string | null {
 
 /** How long to wait for the machine's answer to `history`. */
 const HISTORY_WAIT_MS = 20000;
+// the open chat kept on the phone: written at most this often (and on leaving it)
+const CHAT_SAVE_EVERY_MS = 15_000;
 /** How many chat items (a message, or a run of tool calls) a chat opens with;
  *  "Show earlier" adds as many again. A long chat drawn whole froze a phone. */
 export const CHAT_SHOWN = 40;
@@ -871,14 +873,34 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
   // the open sealed session's chat, kept on this device with its cursor
   const openListed = openKey ? hosts?.find((h) => h.machine_id === openKey.machine)
     ?.sessions.find((x) => x.id === openKey.session) : undefined;
+  // Written at most every CHAT_SAVE_EVERY_MS, and when the chat is left or the
+  // app hidden: a phone's store copies the whole chat on each write, and a
+  // write per laptop round froze the open chat now and then.
+  const toSave = useRef<{ machine: string; session: string; chat: remoteCrypto.CachedChat<RemoteEvent, unknown> } | null>(null);
+  const saveTimer = useRef<{ t: ReturnType<typeof setTimeout> | null; at: number }>({ t: null, at: 0 });
+  const saveNow = useCallback(() => {
+    const s = saveTimer.current;
+    if (s.t) clearTimeout(s.t);
+    s.t = null;
+    const w = toSave.current;
+    toSave.current = null;
+    if (!w) return;
+    s.at = Date.now();
+    void remoteCrypto.saveChat(w.machine, w.session, w.chat);
+  }, []);
   useEffect(() => {
     if (!machine || !session || !cursor || !events.length
       || chatCursor.current.key !== `${machine}/${session}`) return;
-    const t = setTimeout(() => {
-      void remoteCrypto.saveChat(machine, session, { events, cursor, session: openListed ?? detailSession });
-    }, 300);
-    return () => clearTimeout(t);
-  }, [machine, session, events, cursor, openListed, detailSession]);
+    toSave.current = { machine, session, chat: { events, cursor, session: openListed ?? detailSession } };
+    const s = saveTimer.current;
+    if (!s.t) s.t = setTimeout(saveNow, Math.max(300, s.at + CHAT_SAVE_EVERY_MS - Date.now()));
+  }, [machine, session, events, cursor, openListed, detailSession, saveNow]);
+  useEffect(() => saveNow, [machine, session, saveNow]);
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") saveNow(); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [saveNow]);
   // we fell behind the relay's buffer: reread the open session
   useEffect(() => onRemoteReset(() => setReloadTick((t) => t + 1)), []);
 

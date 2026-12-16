@@ -1131,6 +1131,13 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e3", "three")],
       reset: false, cursor: "300:cccc", id: again.id }));
     await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two", "three", "four"]);
+    // written at most every 15 s, so not yet; the app sent to the background writes it
+    await page.waitForTimeout(1000);
+    expect(await cachedChat(page)).toMatchObject({ cursor: "100:aaaa" });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "400:dddd" });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
   });
