@@ -14,6 +14,8 @@
 // static mock (expert) behind the same "more".
 import PolicyList from "./components/PolicyList";
 import { RunnersPage } from "./tabs/Settings";
+import RouteBuilder from "./tabs/RouteBuilder";
+import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -365,6 +367,13 @@ export default function App() {
             : head === "memory" ? <TeamMemory />
             : head === "runners" ? <RunnersPage />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
+            : runIdParam === "swarm" && route.segments[2] === "new"
+              ? <RouteBuilder from={route.query.from} task={route.query.task} />
+            : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
+              ? <SwarmReport id={safeDecode(route.segments[2])} />
+            : runIdParam === "swarm" && route.segments[2]
+              ? <SwarmRunView key={route.segments[2]} id={safeDecode(route.segments[2])} gate={route.query.gate} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]
