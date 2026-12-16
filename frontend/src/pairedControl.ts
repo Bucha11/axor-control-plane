@@ -85,8 +85,6 @@ export async function sendToLaptop(machineId: string, cmd: RemoteInnerCommand): 
   }
 }
 
-/** What to do on a phone with neither a pairing nor an operator key — one line. */
-export const PAIR_HINT = "To do this from your phone, pair it with the laptop: on the laptop, open Sessions and press Pair a phone.";
 
 /** A pause, a resume or a stop for an agent node, carried out by the laptop it
  *  runs on when this browser controls that laptop: true when it was (the

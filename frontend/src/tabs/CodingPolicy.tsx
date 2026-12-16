@@ -12,7 +12,9 @@ import ReadFailed from "../components/ReadFailed";
 import { useCanAdmin, useMay } from "../team";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
-import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
+import { SIGNED_WORDS, approveOnPairedLaptops, saved, signAfterSave, unsignedWords } from "../policySign";
+import { controls } from "../pairedControl";
+import { useRemote } from "../remoteStore";
 
 export default function CodingPolicy() {
   const qc = useQueryClient();
@@ -174,7 +176,10 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
   const [value, setValue] = useState("");
   const [note, setNote] = useState("");
   const [ask, setAsk] = useState<string | null>(null);
+  // one exception changed in place: its index and its value as edited
+  const [editing, setEditing] = useState<{ i: number; value: string } | null>(null);
   const what = (id: string) => d.catalog?.find((r) => r.id === id)?.what ?? id;
+  const kindOf = (e: CodingException) => (e.path ? "path" : e.host ? "host" : "command") as "path" | "host" | "command";
   const everything = value.replace(/[*/\s]/g, "") === "";
   return (
     <div data-testid="policy-exceptions">
@@ -189,11 +194,29 @@ function Exceptions({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
             <div key={i} data-testid="policy-exception" className="flex items-center gap-3 px-4 py-2 flex-wrap"
               style={{ borderTop: i ? `1px solid ${C.line}` : "none", fontFamily: SANS, fontSize: 13 }}>
               <span style={{ color: C.dim, minWidth: 150 }}>{what(e.rule)}</span>
-              <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
-                {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
-                {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
-              </span>
+              {editing?.i === i ? (
+                <span className="flex items-center gap-2" style={{ flex: 1, minWidth: 200 }}>
+                  <input data-testid="policy-exception-edit-value" value={editing.value} autoFocus
+                    onChange={(ev) => setEditing({ i, value: ev.target.value })} style={{ ...field, flex: 1 }} />
+                  <button data-testid="policy-exception-edit-save" disabled={save.isPending || !editing.value.trim()}
+                    onClick={() => save.mutate({ d, more: { exceptions: d.exceptions.map((x, j) => j !== i ? x
+                      : { rule: x.rule, [kindOf(x)]: editing.value.trim(), note: x.note }) } },
+                      { onSuccess: () => setEditing(null) })}
+                    style={btn({ fontSize: 12, padding: "2px 8px" })}>save</button>
+                  <button onClick={() => setEditing(null)} style={btn({ fontSize: 12, padding: "2px 8px", color: C.mut })}>cancel</button>
+                </span>
+              ) : (
+                <span style={{ color: C.text, flex: 1, overflowWrap: "anywhere" }}>
+                  {e.path ? "path " : e.host ? "sends to " : "command "}<code>{e.path ?? e.host ?? e.command}</code>
+                  {e.note && <span style={{ color: C.dim }}> — {e.note}</span>}
+                </span>
+              )}
               <span style={{ color: C.dim, fontSize: 12 }}>{e.by}</span>
+              {canEdit && editing?.i !== i && (
+                <button data-testid="policy-exception-edit" disabled={save.isPending}
+                  onClick={() => setEditing({ i, value: e.path ?? e.host ?? e.command ?? "" })}
+                  style={btn({ fontSize: 12, padding: "2px 8px" })}>edit</button>
+              )}
               {canEdit && (
                 <button data-testid="policy-exception-remove" disabled={save.isPending}
                   onClick={() => save.mutate({ d, more: { exceptions: d.exceptions.filter((_, j) => j !== i) } })}
@@ -469,6 +492,29 @@ function SaveError({ error, reset }: { error: unknown; reset: () => void }) {
 }
 
 
+/** The laptops this browser controls (paired with control rights): they take
+ *  the policy as it stands from it, sealed — the pairing is the trust, no key.
+ *  Sent by itself when the page opens and after every save; said, not asked. */
+function useMineApply(on: boolean) {
+  const hosts = useRemote((s) => s.hosts);
+  const dev = useRemote((s) => s.dev);
+  const keyed = useRemote((s) => s.keyed);
+  const revoked = useRemote((s) => s.revoked);
+  const mine = (hosts ?? []).filter((h) => controls(h, dev, keyed, revoked));
+  const names = mine.map((h) => h.host).join(", ");
+  const [said, setSaid] = useState<{ ok: boolean; words: string } | null>(null);
+  useEffect(() => {
+    if (!on || !names) return;
+    let gone = false;
+    approveOnPairedLaptops().then(
+      (ok) => !gone && setSaid(ok.length ? { ok: true, words: `applied on ${ok.join(", ")}` }
+        : { ok: false, words: `${names} did not answer — it gets the policy on the next save` }),
+      (e) => !gone && setSaid({ ok: false, words: errorWords((e as Error).message) }));
+    return () => { gone = true; };
+  }, [on, names]);
+  return { names, said };
+}
+
 /** Sidecars connected with operator keys take what widens — these rules, the
  *  exceptions and trusted sources, the skills turned on for the team — only
  *  from a policy an operator signed. Says whether what stands here is signed. */
@@ -480,6 +526,19 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
   });
   const armed = api.canSign();
   const current = !!signed?.current;
+  const mine = useMineApply(!current && !armed);
+  if (!current && !armed && mine.names) {
+    // a browser paired with its laptops: what it saves is theirs, nothing to sign
+    return (
+      <div data-testid="policy-signature" className="mb-4 p-3"
+        style={{ border: `1px solid ${mine.said && !mine.said.ok ? C.amber : C.line}`, borderRadius: 12,
+                 fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
+        <span data-testid="policy-applied-on">
+          {mine.said?.words ?? `applying on ${mine.names}…`}
+        </span>
+      </div>
+    );
+  }
   return (
     <div data-testid="policy-signature" className="mb-4 p-3 flex items-center gap-3 flex-wrap"
       style={{ border: `1px solid ${current ? C.line : C.amber}`, borderRadius: 12,
@@ -495,7 +554,8 @@ function PolicySignature({ signed }: { signed?: CodingRules["signed"] }) {
         armed
           ? <button data-testid="policy-sign" onClick={() => sign.mutate()} disabled={sign.isPending}
               style={btn({ fontSize: 12.5, padding: "4px 12px", color: C.text })}>sign the team's policy</button>
-          : <span style={{ color: C.dim }}>make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
+          : <span data-testid="policy-sign-where" style={{ color: C.dim }}>
+              make an operator key in this browser (Settings → workspace → operator keys) to sign it</span>
       )}
       {sign.error && <span style={{ color: C.red }}>{(sign.error as Error).message}</span>}
     </div>

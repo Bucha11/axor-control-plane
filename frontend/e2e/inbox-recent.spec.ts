@@ -57,7 +57,7 @@ test("one list to look at: the call, why, and a tap opens that call — no Recen
   await expect(page.getByTestId("inbox-recently")).toHaveCount(0);
   // what observe mode recorded, of every session: one line, not one each
   await expect(page.getByTestId("inbox-observed-line")).toHaveCount(1);
-  await expect(page.getByTestId("inbox-observed-line")).toContainText("observe mode: 38 calls would have been refused in acme/shop");
+  await expect(page.getByTestId("inbox-observed-line")).toContainText("38 calls ran that your rules would have stopped in acme/shop");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await c.click();
   await expect(page).toHaveURL(/#\/explain\/r-9\?.*seq=4/);
@@ -76,6 +76,11 @@ test("a coding menu has no Replay; one opened from outside leads back to the Inb
   await goHash(page, "explain/r-9?seq=4");
   await page.reload();
   await expect(page.getByTestId("replay-back")).toHaveText("← Inbox");
+  // a swipe right is the same way back
+  const root = page.locator("div", { has: page.getByTestId("replay-back") }).filter({ has: page.locator("[data-tour=replay-picker]") }).last();
+  await root.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 40, clientY: 300 }] });
+  await root.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 260, clientY: 305 }] });
+  await expect(page).toHaveURL(/#\/inbox$/);
 });
 
 test("Mark as handled spins until the card is gone, not a second before", async ({ page }) => {

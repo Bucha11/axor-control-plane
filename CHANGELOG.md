@@ -5,6 +5,213 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.94 — 2026-12-16
+
+### Added
+
+- **Swarms and their route of gates, as example screens** (docs/ui-swarm-route-v0.1.md). The plane does not run swarms yet: Agents lists example swarm runs (hideable), and every screen says it is an example and that nothing done there leaves the device.
+  - **The run:** the route as stations — a passed gate is a dot with a name, the leg in flight is half-filled, a gate with a problem gets its one line (an agent said passed and the check says no; done but a node does not know; off course; a shared wrong belief and where it came from; not checked, which never counts as passed). On a phone the route runs top to bottom.
+  - **A gate's card:** what the world showed (with a link to Replay) beside what the agents understand (question × node, a clean copy's answer beside an ambiguous one), the conclusion, what was done on its own, the gate summary passed on. "Find the cause" lists the context pieces to cut; the operator's own configuration cannot be cut.
+  - **Variants** of the leg in flight, a dropped one folded into its reason; a node shows only what differs from normal: its attempt, stop phases, its lease, another machine, another developer's seat, a file shared with another node.
+  - **Actions** ask for a reason and mark the run "with a person's hand". A stop not confirmed by every node is said, never shown as stopped.
+  - **The route builder** (New swarm): a template, the lead's draft (each gate accepted by hand, no questions to the agents) or from scratch; a gate checks the world from a menu and may ask the agents typed questions they never see. "Check the route" flags a gate that holds before the start, a gate with no world check, a question the task shows, a budget above the Policy's ceiling. A phone starts from a template only.
+  - **The report** (spent per leg, spent on dropped work, what the checks cost) and **the comparison** (one agent / a swarm / a swarm with a route), which gives no conclusion under 20 tasks a way and says so when the route costs more.
+  - **The Inbox** shows a swarm's decisions once an example run was opened: a lead's route change says when the lead read outside content.
+
+
+
+
+
+## 0.7.93 — 2026-12-16
+
+### Added
+
+- **An outside-text flag says where the context turned.** A session whose
+  context became outside text — one web search, one fetched page — is flagged
+  for every later compound shell line, for hours. The incident now names the
+  session's first answer labelled outside: when, which tool, its source and what
+  it was.
+
+### Fixed
+
+- **The no-network page comes back with the network.** Its one reload on the
+  online event could still be answered offline; it now also asks the network
+  every few seconds.
+
+## 0.7.92 — 2026-12-16
+
+### Fixed
+
+- **A new agent's first reports no longer fail.** A subagent's first telemetry
+  posts arrive together; the plane read the node's row, then inserted it, and the
+  second insert failed on the key with a 500. The write is now one upsert.
+
+## 0.7.91 — 2026-12-16
+
+- A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
+- An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
+
+## 0.7.90 — 2026-12-16
+
+- The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.
+
+## 0.7.89 — 2026-12-16
+
+- The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
+
+## 0.7.88 — 2026-12-16
+
+### Fixed
+
+- **A "sent" bubble no longer stays for good.** A message the laptop typed was settled only when the chat showed its exact words; when the session got them in other words (typed twice in one, or queued while the agent worked and taken with another), the bubble stayed "sent" forever. Once the laptop has said it typed it, the person's next message in the chat after it settles it.
+
+## 0.7.87 — 2026-12-16
+
+### Fixed
+
+- **A table in an agent's reply reads as a table.** The chat showed its Markdown as rows of pipes and dashes; it is now a table, whose columns of sentences get room and which scrolls sideways in its own box on a phone.
+- **The Terminal view reads up a full-screen agent.** Claude Code draws on the terminal's alternate screen, which keeps no scrollback: the view showed the last screenful only. Two buttons page the agent's own view up and down (needs axor-wrap 0.5.56).
+
+## 0.7.86 — 2026-12-15
+
+### Added
+
+- **The chat is easier to use on a phone.** A button takes a chat read far up back to the newest. An agent's reply copies with a tap, and so does a code block in it alone. A file a reply names in `code` (`out/report.pdf`) downloads from the laptop with a tap — on an iPhone into the share sheet, to save to Files (needs axor-wrap 0.5.52).
+
+### Fixed
+
+- **The message box.** It grows with what is typed, up to 40% of what the keyboard leaves, instead of one scrolling line; with the keyboard up it sits right on it, not a thumb above; its text is 16px, so iOS no longer zooms the page and shifts it sideways when it is tapped.
+
+## 0.7.85 — 2026-12-15
+
+### Fixed
+
+- **A notification opens the session on an app kept open since an earlier version.** A phone keeps the home-screen app in memory for hours; a notification then opened a screen of the code loaded before the last deployment (a session's push opened the laptop's list of sessions). Back on screen, the app asks for the page and loads again, at the same screen, when a deployment came since.
+
+## 0.7.84 — 2026-12-14
+
+### Fixed
+
+- **Incidents load faster.** Each load read again what each of the last ~5000 calls did (4 of its 4.5 seconds on a real workspace); a call already read is not read again — 1.7 s now, and the Inbox, which counts the same incidents, with it.
+
+## 0.7.83 — 2026-12-14
+
+### Fixed
+
+- **A "finished its task" push opens that session.** When the phone could not open the laptop's sealed half of a push, the push opened the machine's page — a list of every session there — instead of the one it was about. The plane now carries the laptop's tag of the session (a hash of machine and session, which it already had) in the link, and the phone opens the session that matches it.
+
+## 0.7.79 — 2026-12-14
+
+## 0.7.82 — 2026-12-14
+
+### Fixed
+
+- **The app's files are gzipped on the plane too.** 0.7.81 compressed them only for a browser that reached nginx directly: behind the plane's Caddy (which says `Via`), nginx gzips nothing by default, so they still went out whole.
+- **The app starts on less.** The screens off the way from a notification to a chat (agents, replays, chaos tests, the config builder, skills, team memory, pricing, policy…) load when opened: the app's first file is a quarter smaller (1.33 MB to 1.0 MB).
+
+## 0.7.81 — 2026-12-14
+
+### Fixed
+
+- **The app opens faster from a notification.** Its 1.3 MB of JavaScript went out uncompressed and with no caching headers, so a phone opening the app from a push checked it again, or loaded it whole. Its files (named by their content) are now kept for good and sent gzipped — about a third on the wire; the page itself is checked on every load, so a deployment's new files are picked up.
+
+## 0.7.80 — 2026-12-14
+
+### Fixed
+
+- **A phone holds an operator key, as a computer does.** It made none ("make operator keys on your computer"), so on a phone a signature was out of reach: a new tool address, a policy for laptops it is not paired with, an Allow once on an agent of no paired laptop. Settings → workspace → operator keys makes one on a phone, and every "make this browser's operator key and …" button is there too.
+
+## 0.7.79 — 2026-12-14
+
+### Fixed
+
+- **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A paired phone is the laptop's trusted device: a save there applies the policy on every laptop it controls, sealed, and Policy opened there applies what stands — no **Approve on …** button, no "sign it on your computer".
+
+## 0.7.78 — 2026-12-14
+
+### Added
+
+- **Add a refused call to the rules from its card.** Allow once let the same thing through once, and the next time it was asked again. The card now offers "Always allow sending to this host…" (or "trust pages from this site", "this path", "this command"), with the value editable first, a `*` for a wildcard. It goes on Policy → Exceptions or Trusted sources, audited like any exception, and every open ask it covers leaves the Inbox. A secret, root, a download run and the agent's own guard are still allowed once at most. Only whoever may grant exceptions sees it. On Policy, an exception can now be edited in place as well as removed.
+
+### Fixed
+
+- **A message sent while the plane restarts goes through, once.** A deploy keeps the plane away for half a minute (its proxy answers 502); a message sent then failed, and its retry typed the same words a second time on the laptop ("revert later?revert later?"). The phone now says it again by itself for up to 90 seconds while the plane is away, and each message carries the bubble's own id (`mid`), the same on every try: the laptop (axor-wrap 0.5.42 and later) types a `mid` once.
+
+## 0.7.77 — 2026-12-14
+
+### Fixed
+
+- **A coding session's own edits and commands are no incident.** Its agent edits, commits and pushes all day with outside text somewhere in its context, and the laptop's sidecar already judged each call: "ran a command built from outside text", "changed files as outside text said" and its own `git push` rang the phone for every one. In a coding session (and its subagents) only a deletion is now flagged, and outside text sent out by a send tool, `curl`, `scp` or the like.
+
+## 0.7.76 — 2026-12-14
+
+### Fixed
+
+- **A command that only reads is no incident.** "Ran a command built from outside text" was raised for any shell line whose arguments carried something a tool's answer had named — a repository path in `cd …; git ls-tree … | grep … | head` read as a command outside text chose. A line that only reads, finds and prints (`git log/show/diff/ls-tree/status`, `grep`, `head`, `cat`, `ls`, `find` without `-exec`/`-delete`, `sed -n`), writes nowhere but `/dev/null` and builds no command from other text (`$(…)`, backticks, `xargs`) is now not flagged.
+- **Fewer false "deleted or wiped something" and "sent out" incidents.** Read against two weeks of a real workspace's incidents: an `rm` inside `node_modules/…` or a build folder, or of a temp folder's scratch (`/tmp/…`, `AppData/Local/Temp/…`); `rm -rf` written in a heredoc to a file or into a commit message; an agent dropping its own scheduled check-in (`CronDelete`); a file sent to the person themselves (`SendUserFile`) or a message to a fellow agent — none is flagged now. A heredoc fed to a shell (`bash <<EOF`, `cat <<EOF | sh`) is read as commands, and its `rm -rf` now is flagged where it was missed.
+
+## 0.7.75 — 2026-12-14
+
+### Fixed
+
+- **A machine's page lists its sessions.** It said "2 sessions there — pick one on the left": on a phone there is no left, and a "finished its task" push lands there when the phone cannot open the laptop's own link. It now lists them, the one that finished last first, each with what it did last ("finished 13:41", "working"), one tap to open.
+
+## 0.7.74 — 2026-12-14
+
+### Fixed
+
+- **On a coding menu, a push about an agent opens its session.** Level and heat pushes link to the agent's page, which a coding menu has no way to — it now opens the session that agent is, at its Activity tab (what needs a look, its runs).
+
+## 0.7.73 — 2026-12-14
+
+### Fixed
+
+- **An ask allowed through the phone's pairing leaves the Inbox.** The phone let the call through on the laptop and never told the plane: the ask stayed, and a second tap said "no refused call like this waits" — the call had already passed. The plane is now told (`answer: "allowed"`).
+- **An ask whose call waits no more leaves the Inbox.** A refused call waits seconds on the laptop, yet its ask stayed a day: Allow once then said "no refused call like this waits" every time, and the card stayed. Now the laptop's answer takes the ask off (`answer: "gone"`), and the Inbox keeps asks an hour, not a day.
+
+## 0.7.72 — 2026-12-14
+
+### Fixed
+
+- **A paused session keeps its Resume.** Held, the agent ends its turn and the laptop says "done": the session's screen hid Pause/Resume for a done session, so nothing there let it go on.
+- **A run's screen pauses and resumes through the phone's pairing.** It sent only the operator's signed command, so on a phone (no operator key) Pause and Resume failed with "make an operator key"; it also showed "running" while the phone held the agent.
+
+## 0.7.71 — 2026-12-13
+
+### Added
+
+- **Approve the team's policy on your laptop from a paired phone.** On Policy, a change not signed yet shows "Approve on <laptop>" for the laptops this phone controls: the policy as it stands goes to each sealed, and the laptop takes it as if signed (axor-wrap 0.5.35). Laptops it does not control still wait for a signature.
+
+## 0.7.70 — 2026-12-13
+
+### Fixed
+
+- **Policy on a phone says to sign it on the computer.** It told to make an operator key "in this browser", which a phone cannot (Settings says to make keys on your computer); now it says to open Policy in the browser that holds the key.
+
+## 0.7.69 — 2026-12-13
+
+### Changed
+
+- **Recipes on the free plan: one agent family, said where it matters.** The free plan runs one family per tree: in New session a two-family recipe is listed locked, with why and "See plans"; a recipe's steps share one agent, picked once (models per step stay). Recipes marks the paid plan's recipes and says so in the editor when a recipe's steps mix families.
+
+## 0.7.68 — 2026-12-12
+
+### Fixed
+
+- **The chat follows new messages again after it was touched.** Grown under a held finger, the chat read as scrolled up and stopped following for good. Now only scrolling up lets go of the bottom, reaching it takes it again, and once the finger is off and the glide over, the chat catches up by itself.
+
+## 0.7.67 — 2026-12-12
+
+### Changed
+
+- **New session: the account stays, and each recipe step is picked.** An account picked before the folder stays picked (only another machine or agent resets it). A picked recipe lists its steps, each with its agent, model and — on a laptop that can run a step on its own account — account: Fable plans, Opus builds, Sonnet reviews; or Codex reviews Claude Code's work. The plane checks a step's account is one of that machine's, of that agent, not turned off by policy, and says so in words when the laptop cannot do it yet. "Claude builds, Codex reviews" reads "one family builds, another reviews".
+
+## 0.7.66 — 2026-12-12
+
+### Fixed
+
+- **An opened session scrolls at once.** While its history came in (10–30 s), every part set the chat back to its bottom, under the finger: it would not scroll until all was in. A finger on the chat, or its flick still gliding, is now left alone.
+
 ## 0.7.65 — 2026-12-12
 
 ### Changed

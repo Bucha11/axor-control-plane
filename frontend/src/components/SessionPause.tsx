@@ -14,7 +14,7 @@ import { isGuestToken, useApp } from "../store";
 import { useHasScope, useMay, useMine } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
 import { askConfirm } from "./Ask";
-import { NeedsALook, RunsPanel } from "../tabs/ControlTab";
+import { Loading, NeedsALook, RunsPanel } from "../tabs/ControlTab";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
 import { commandViaPairing, sendToLaptop, usePairedSession } from "../pairedControl";
 
@@ -69,8 +69,9 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
   });
   if (!node || node.example || !mayOperate || (!mine(node.profile?.developer) && !canAdmin)) return null;
   if (nodeStopped(node)) return null;
-  // only while the session is live: a done or ended one has nothing to hold
-  if (!LIVE.includes(session.status)) return null;
+  // only while the session is live: a done or ended one has nothing to hold —
+  // but a paused one keeps Resume (held, its agent ends its turn: done)
+  if (!paused && !LIVE.includes(session.status)) return null;
   return (
     <>
       <button data-testid="session-pause" disabled={command.isPending} onClick={() => command.mutate(node)}
@@ -237,9 +238,12 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
 /** What the session's agent did, from the plane: what needs a look, and its
  *  runs, each opening its calls. Was the agent page's ("What it did →"). */
 export function SessionActivity({ session }: { session: RemoteSession }) {
-  const node = nodeOf(useNodes(), session);
+  const guest = isGuestToken(useApp((s) => s.apiToken));
+  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: 10_000, enabled: !guest });
+  const node = nodeOf(nodes.data ?? [], session);
   const incidents = useQuery({ queryKey: ["incidents", "all", false], queryFn: () => api.incidents({}),
                                enabled: !!node, retry: false });
+  if (!node && nodes.isPending && !guest) return <Loading what="activity" />;
   if (!node) {
     return <div data-testid="session-activity-none" style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>
       Axor has no calls from this session yet: they show here once its agent runs a tool.</div>;

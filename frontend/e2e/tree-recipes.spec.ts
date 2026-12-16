@@ -16,7 +16,7 @@ const LAPTOP = { machine_id: "m-win", host: "ada-pc", repo_label: "", agents: ["
 function job(over: Record<string, unknown>) {
   return { job_id: "job-r1", machine_id: "m-win", created_by: "ada@acme.io", kind: "tree_run",
            spec: { task: "Create an auth app in a folder", nodes: {},
-                   recipe: { id: "claude-builds-codex-reviews", name: "Claude builds, Codex reviews",
+                   recipe: { id: "claude-builds-codex-reviews", name: "one family builds, another reviews",
                              why: "it touches auth: a second agent family reviews it" } },
            state: "running", cancel_requested: false, lease_until: null, progress: {}, eval_id: null, error: "",
            created_ts: NOW, updated_ts: NOW, ...over };
@@ -57,14 +57,14 @@ test("the simple form: auto picks a recipe for the task and says why; Run makes 
     await expect(page.getByTestId("tree-recipe-auto")).toHaveAttribute("aria-checked", "true");
     // each recipe a card, named by its recipe's name
     const cards = page.getByTestId("tree-recipes").getByRole("radio");
-    const names = ["auto: pick for the task", "quick: one agent", "plan → build → review", "Claude builds, Codex reviews",
+    const names = ["auto: pick for the task", "quick: one agent", "plan → build → review", "one family builds, another reviews",
       "3 attempts, keep the best"];
     await expect(cards).toHaveCount(names.length);
     for (const [i, n] of names.entries()) await expect(cards.nth(i)).toHaveAccessibleName(n);
 
     await page.getByTestId("tree-task").fill("Create an auth app in a folder");
     await expect(page.getByTestId("tree-recipe-why")).toHaveText(
-      "→ Claude builds, Codex reviews: it touches auth: a second agent family reviews it");
+      "→ one family builds, another reviews: it touches auth: a second agent family reviews it");
     await expect(page.getByTestId("tree-problems")).toContainText("name the new folder");
     await expect(page.getByTestId("tree-run")).toBeDisabled();
     await page.getByTestId("tree-folder-name").fill("auth/app");
@@ -163,7 +163,7 @@ test("a run that waits after its plan is continued — or stopped — from the c
     await goHash(page, "govern?build=1");
     const row = page.getByTestId("tree-job-job-r1");
     await expect(row.getByTestId("tree-job-recipe-job-r1")).toHaveText(
-      "recipe: Claude builds, Codex reviews — it touches auth: a second agent family reviews it");
+      "recipe: one family builds, another reviews — it touches auth: a second agent family reviews it");
     await expect(page.getByTestId("tree-job-plan-job-r1")).toHaveText("1. make the folder\n2. add a login page");
     // what to change in the plan goes with Continue
     await page.getByTestId("tree-job-text-job-r1").fill("keep sessions in Redis");

@@ -7,6 +7,7 @@ import { AskHost } from "./components/Ask";
 import { load as loadOperatorKey } from "./opKey";
 import { openInviteLink } from "./identity";
 import { registerServiceWorker } from "./pwa";
+import { freshenOnReturn } from "./freshApp";
 import { AppLock } from "./lock/AppLock";
 import { C } from "./theme";
 
@@ -18,6 +19,9 @@ void loadOperatorKey();
 
 // installable on a phone's home screen (production builds only)
 registerServiceWorker();
+
+// a deployment since this app was loaded: loaded again when it comes back on screen
+freshenOnReturn(import.meta.url);
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },

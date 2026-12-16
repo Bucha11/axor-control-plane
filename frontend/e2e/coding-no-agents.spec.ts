@@ -128,6 +128,12 @@ test.describe("coding: no Agents", () => {
       expect(box.x).toBeGreaterThanOrEqual(0);
       expect(box.x + box.width).toBeLessThanOrEqual(390);
     }
+    // side by side, in the title's row: one height, one line
+    const [hold, add] = [(await page.getByTestId("brake-pull").boundingBox())!,
+                         (await page.getByTestId("sessions-new").boundingBox())!];
+    expect(Math.abs(hold.y - add.y)).toBeLessThan(2);
+    expect(Math.abs(hold.height - add.height)).toBeLessThan(2);
+    await expect(page.getByTestId("brake-pull")).toHaveText("Hold all");
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     if (process.env.AXOR_SHOTS) {
       await page.screenshot({ path: `${process.env.AXOR_SHOTS}/sessions-header-390.png` });

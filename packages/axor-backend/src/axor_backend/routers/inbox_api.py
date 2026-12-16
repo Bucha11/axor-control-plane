@@ -27,7 +27,9 @@ router = APIRouter(tags=["inbox"])
 
 MAX_ITEMS = 50
 MAX_TEXT = 500
-ASK_KEEP = timedelta(hours=24)   # an ask older than this waits for nobody
+# an ask older than this waits for nobody: its call waited seconds on the
+# laptop, and an hour on the agent has gone on without it
+ASK_KEEP = timedelta(hours=1)
 
 
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:

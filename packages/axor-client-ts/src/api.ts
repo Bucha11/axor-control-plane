@@ -838,6 +838,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       return j<{ seq: number; current: boolean }>(r);
     },
     canSign: () => signer.ownReady(),
+    // the document a signature would cover: a paired laptop takes it as signed
+    codingPolicyDocument: () =>
+      af("/v1/coding/policy/document").then((r) => j<{ payload: Record<string, unknown> }>(r)),
     saidToAgent: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}`).then((r) =>
         j<{ notes: (PairNote & { pair: boolean })[] }>(r)),
@@ -931,6 +934,31 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         body: JSON.stringify({ answer, text, ...(signed ? { signed } : {}) }),
       });
       return j<{ id: number; status: string; note?: number }>(r);
+    },
+    // the laptop said no call like it waits any more: off the Inbox
+    askGone: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "gone" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
+    // a paired device let it through on the laptop itself: off the Inbox
+    askAllowedOnLaptop: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "allowed" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
+    // what it was refused for, into the team's rules (an exception or a
+    // trusted source, `value` as edited): this ask and those it covers close
+    askToRules: async (ask: AllowAsk, value: string) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/always`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+      return j<{ id: number; rule: string; kind: string; value: string; closed: number[] }>(r);
     },
     // the session paused through the signed command door, then recorded here
     pauseForAsk: async (ask: AllowAsk) => {
@@ -1363,6 +1391,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<{ muted: { kind: string; what: string; detail: string; ts: string }[] }>(r)),
     incidentMutes: () => af("/v1/incidents/mute").then((r) =>
       j<{ muted: { kind: IncidentKind; what: string; detail: string; ts: string }[] }>(r)),
+    /** every new item of a kind at once (the Inbox's observe-mode line) */
+    setIncidentStatusAll: (kind: string, status: IncidentStatus) =>
+      af("/v1/incidents/status/all", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, status }),
+      }).then((r) => j<{ kind: string; status: IncidentStatus; set: number }>(r)),
     setIncidentStatus: (id: string, status: IncidentStatus) =>
       af("/v1/incidents/status", {
         method: "PUT", headers: { "content-type": "application/json" },

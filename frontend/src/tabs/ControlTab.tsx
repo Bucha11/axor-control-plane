@@ -1,5 +1,6 @@
 // Control: a tree that is quiet when healthy (main-tabs mockup, ControlTab).
 // Wired to /v1/plane/nodes; divergence between desired and reported is rendered, not hidden.
+import { SwarmRows, SwarmShowAgain } from "./Swarm";
 import { askConfirm, askPrompt } from "../components/Ask";
 import { refusalWords } from "../refusal";
 import { useHasScope, useHasTeam, useMay, useMine } from "../team";
@@ -7,6 +8,7 @@ import RoleNote from "../components/RoleNote";
 import { isValidElement, useEffect, useRef, useState } from "react";
 import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
+import Busy from "../components/Busy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
 import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun, type LockReason, type TreeSummary } from "../api";
@@ -18,7 +20,7 @@ import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
 import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnSecondary, SANS } from "../theme";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
@@ -40,6 +42,7 @@ import {
   stopState,
 } from "@axor/client";
 import { commandViaPairing } from "../pairedControl";
+import { swipeBack } from "../swipeBack";
 
 const REFETCH_MS = 5000;
 
@@ -991,6 +994,12 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
           ))}
         </span>}
         {newTree}
+        {side !== "production" && (
+          <button data-testid="agents-new-swarm" onClick={() => navigate("govern/swarm/new")}
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
+            New swarm
+          </button>
+        )}
         <HoldButton />
       </div>
       <BrakeOn />
@@ -1089,6 +1098,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
+      {side !== "production" && view !== "graph" && <><SwarmRows /><SwarmShowAgain /></>}
       <div data-tour="spawn" style={{ display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ ...rowsCard, fontFamily: SANS, fontSize: 13, color: C.dim }}>
@@ -1237,7 +1247,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       {!examplesOffered && <MoreExamples nodes={nodes.data ?? []} />}
 
     </div>
-    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}>
+    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}
+      {...(node && oneColumn ? swipeBack(() => pick(node.node_id)) : {})}>
       {node ? (
         <>
           <div className="flex items-center" style={{ marginBottom: 8 }}>
@@ -1860,6 +1871,16 @@ function NotYours({ developer, nodeId, hasTeam }: { developer: string; nodeId: s
   );
 }
 
+/** A spinner and a word, while a list is on its way. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <div data-testid="loading" style={{ display: "flex", alignItems: "center", gap: 8,
+                                         fontFamily: SANS, fontSize: 12.5, color: C.dim, padding: "6px 0" }}>
+      <Busy on size={14} /> Loading {what}…
+    </div>
+  );
+}
+
 export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
   nodeId: string; paused: boolean; stopped: boolean; disabled: boolean; hideControls: boolean;
   send: (state: Record<string, unknown>) => void;
@@ -1873,11 +1894,17 @@ export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, sen
   return (
     <div className="mb-4" data-testid="node-runs">
       <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
-        runs {rows.length ? `· ${rows.length} recent` : ""}
+        Runs{rows.length ? ` · ${rows.length} recent` : ""}
       </div>
+      {runs.isPending && <Loading what="runs" />}
+      {runs.isError && (
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          Couldn't load runs. Retrying…
+        </div>
+      )}
       {runs.isSuccess && rows.length === 0 && (
         <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
-          no runs yet — connected, no work since
+          No runs yet: connected, no work since.
         </div>
       )}
       {rows.length > 0 && (
@@ -2004,7 +2031,8 @@ export function BrakeOn() {
 }
 
 /** Pulling the brake: a small button in the page's header, asked first. */
-export function HoldButton() {
+/** ``big``: beside New in Sessions' header, as tall as it. */
+export function HoldButton({ big = false }: { big?: boolean }) {
   const { canAdmin, brake, solo, set } = useBrake();
   if (!canAdmin || !brake || brake.on) return null;
   // it holds coding agents only: said so, on the "both" journey too (QA-361)
@@ -2017,8 +2045,10 @@ export function HoldButton() {
           : "Hold every coding agent of the team? Their calls wait until you let them go. Why (they see it)?");
         if (reason != null) set.mutate({ on: true, reason });
       }}
-      style={btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
-      <Pause size={10} /> hold…
+      style={big
+        ? btnSecondary({ minHeight: 36, padding: "6px 12px", fontSize: 14.5, borderRadius: 12, gap: 6, whiteSpace: "nowrap" })
+        : btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
+      <Pause size={big ? 14 : 10} /> {big ? "Hold all" : "hold…"}
     </button>
   );
 }

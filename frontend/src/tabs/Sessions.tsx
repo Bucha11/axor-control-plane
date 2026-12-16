@@ -19,24 +19,25 @@
 // UI strings are Russian: this feature's audience reads Russian.
 import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowLeft, ArrowUp, Check, ChevronDown, ChevronLeft, ChevronRight, FileText, Loader2, Paperclip, Pencil, Plus, Smartphone,
+  ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Download, ChevronLeft, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
   ShieldX,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  api, type Machine, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
+  api, type Machine, type TreeNodeSpec, type TreeRecipe, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
   RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
+import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, useRemote,
+  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, useRemote,
 } from "../remoteStore";
-import { navigate } from "../router";
+import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { ProviderCosts, costWords, useSessionCosts } from "../components/Residency";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
@@ -48,7 +49,8 @@ import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
-import { C, EASE_OUT, MONO, btn, btnPrimary, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { swipeBack } from "../swipeBack";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
@@ -56,7 +58,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
-import ChatMarkdown from "../components/ChatMarkdown";
+import ChatMarkdown, { CopyButton } from "../components/ChatMarkdown";
 import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
@@ -105,61 +107,8 @@ function sortSessions(list: RemoteSession[]): RemoteSession[] {
   return [...list].sort((a, b) => (b.updated ?? "").localeCompare(a.updated ?? ""));
 }
 
-/** A swipe right anywhere on the session: back, as a phone's own apps do (a
- *  PWA on the home screen has no back gesture of its own). The page follows
- *  the finger and slides away, or springs back when the swipe falls short.
- *  Not from a field being typed in, nor from a code block scrolled sideways
- *  (it scrolls back first). Its start is kept outside React: the chat
- *  re-renders mid-swipe. */
-let swipeStart: { x: number; y: number; dx: number; along: boolean | null } | null = null;
-function edgeSwipe(back: () => void): React.HTMLAttributes<HTMLDivElement> {
-  const settle = (el: HTMLElement, to: string, ms: number) => {
-    el.style.transition = `transform ${ms}ms ${EASE_OUT}, opacity ${ms}ms ${EASE_OUT}`;
-    el.style.transform = to;
-    el.style.opacity = to === "" ? "" : "0.6";
-  };
-  return {
-    onTouchStart: (e) => {
-      const t = e.touches[0];
-      swipeStart = e.touches.length === 1 && !scrolledOrTyped(e.target as Element, e.currentTarget)
-        ? { x: t.clientX, y: t.clientY, dx: 0, along: null } : null;
-    },
-    onTouchMove: (e) => {
-      const at = swipeStart, t = e.touches[0];
-      if (!at || !t) return;
-      const dx = t.clientX - at.x, dy = t.clientY - at.y;
-      // which way it goes is settled once, past a few pixels: a scroll stays a scroll
-      if (at.along === null && Math.hypot(dx, dy) > SLOP_PX) at.along = Math.abs(dx) > Math.abs(dy) * 1.5;
-      if (!at.along) return;
-      at.dx = Math.max(0, dx);
-      const el = e.currentTarget;
-      el.style.transition = "none";
-      el.style.transform = `translateX(${at.dx}px)`;
-    },
-    onTouchEnd: (e) => {
-      const at = swipeStart, t = e.changedTouches[0], el = e.currentTarget;
-      swipeStart = null;
-      if (!at) return;
-      const dx = t ? t.clientX - at.x : at.dx;
-      const dy = t ? Math.abs(t.clientY - at.y) : 0;
-      if (dx > SWIPE_PX && dy * 2 < dx && at.along !== false) {
-        settle(el, "translateX(100%)", 180);
-        window.setTimeout(() => { back(); settle(el, "", 0); }, 170);
-      } else if (at.dx) {
-        settle(el, "", 260);
-      }
-    },
-  };
-}
-function scrolledOrTyped(el: Element | null, root: Element): boolean {
-  for (let n = el; n && n !== root; n = n.parentElement) {
-    if (n instanceof HTMLInputElement || n instanceof HTMLTextAreaElement || n instanceof HTMLSelectElement) return true;
-    if (n.scrollLeft > 0) return true;
-  }
-  return false;
-}
-const SWIPE_PX = 80;
-const SLOP_PX = 10;
+/** after the finger leaves, how long a flick may still glide */
+const HELD_MS = 1200;
 
 
 function basename(p: string): string {
@@ -229,11 +178,24 @@ function matchPending(pending: PendingText[], events: RemoteEvent[], now: number
     const typed = p.files?.length ? p.typed : p.text;
     if (typed === undefined) continue;
     const e = events.find((x) => x.role === "user" && !taken.has(x.id) && !p.before.includes(x.id)
-      && sameText(x.text, typed) && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
+      && (sameText(x.text, typed) || (!!p.files?.length && madeImages(x, p.text)))
+      && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
     if (e) { taken.add(e.id); out.set(p.key, e.id); }
+  }
+  // one the laptop typed (it said so) whose words the transcript never shows
+  // as typed — two sends in one, messages queued while the agent worked and
+  // taken as one: once a later message of the person's is there, the agent
+  // has read it. It stayed a "sent" bubble for good
+  for (const p of pending) {
+    if (out.has(p.key) || p.state !== "sent") continue;
+    const later = events.some((x) => x.role === "user" && !p.before.includes(x.id)
+      && Date.parse(x.ts) >= p.at - CLOCK_SKEW_MS);
+    if (later) out.set(p.key, "");
   }
   return out;
 }
+// the phone's clock and the laptop's, apart
+const CLOCK_SKEW_MS = 5_000;
 
 // what the laptop types after a message's text: the files' paths, one a line
 // (axor_wrap.remote.uploads.typed), all under its ~/.axor/uploads
@@ -256,6 +218,27 @@ function pastedName(f: File, i: number): string {
   const d = new Date();
   const at = [d.getHours(), d.getMinutes(), d.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
   return `pasted-${at}${i ? `-${i + 1}` : ""}.${ext}`;
+}
+
+// Claude Code turns an image's path in a typed message into an image of its
+// own: the transcript then says "[Image #2]" where the path was (the picture
+// itself is the event after it), and no longer reads as what the laptop typed
+const IMAGE_REF = /\[Image #\d+\]/g;
+
+/** The text without Claude Code's "[Image #N]", and without the "Attached
+ *  files:" header when no path is left under it. */
+function dropImageRefs(text: string): string {
+  if (text.search(IMAGE_REF) < 0) return text;
+  const t = text.replace(IMAGE_REF, "").replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
+  return t.replace(/(?:^|\n+)Attached files:\n*$/, "").trim();
+}
+
+/** A sent message with files, as Claude Code wrote it down after making its
+ *  images: "[Image #N]" in the text, or only the picture. */
+function madeImages(e: RemoteEvent, text: string): boolean {
+  if (e.image) return !text.trim();
+  if (e.text.search(IMAGE_REF) < 0) return false;
+  return splitAttached(dropImageRefs(e.text)).text.trim() === text.trim();
 }
 
 /** A message as the person typed it and the names of the files it carried. */
@@ -332,6 +315,35 @@ function useMedia(query: string): boolean {
   return on;
 }
 
+/** The part of a phone's screen the keyboard leaves (`visualViewport`): an
+ *  open session fits it, rather than iOS moving the page up under it. With
+ *  the keyboard gone, the page iOS moved goes back: left moved, a swipe on the
+ *  chat scrolled the page under it and the chat seemed stuck. iOS moves it
+ *  sideways too, and the page under a session can't be swiped back: the
+ *  session follows that as well, or it sat cut off on the left. */
+type Area = { height: number; width: number; top: number; left: number };
+function useVisibleArea(on: boolean): Area | null {
+  const [area, setArea] = useState<Area | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!on || !vv) return;
+    const fit = () => {
+      setArea({ height: vv.height, width: vv.width, top: vv.offsetTop, left: vv.offsetLeft });
+      if (vv.height >= window.innerHeight - 1 && (window.scrollY !== 0 || window.scrollX !== 0
+        || vv.offsetTop !== 0 || vv.offsetLeft !== 0)) window.scrollTo(0, 0);
+    };
+    fit();
+    vv.addEventListener("resize", fit);
+    vv.addEventListener("scroll", fit);
+    return () => {
+      vv.removeEventListener("resize", fit);
+      vv.removeEventListener("scroll", fit);
+      setArea(null);
+    };
+  }, [on]);
+  return area;
+}
+
 function sleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const t = setTimeout(resolve, ms);
@@ -342,7 +354,7 @@ function sleep(ms: number, signal: AbortSignal): Promise<void> {
 const BACKOFF = [1000, 2000, 5000];
 
 /** Sends one command; to a sealed machine it goes sealed. `quiet`: no toast. */
-type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
+type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
 /** What this browser may do on a machine. */
 type Access =
@@ -533,6 +545,8 @@ function spawnBlocked(a: Access, phone = false): string | null {
 
 /** How long to wait for the machine's answer to `history`. */
 const HISTORY_WAIT_MS = 20000;
+// the open chat kept on the phone: written at most this often (and on leaving it)
+const CHAT_SAVE_EVERY_MS = 15_000;
 /** How many chat items (a message, or a run of tool calls) a chat opens with;
  *  "Show earlier" adds as many again. A long chat drawn whole froze a phone. */
 export const CHAT_SHOWN = 40;
@@ -682,9 +696,10 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 8000);
   }, []);
 
-  const send: SendFn = useCallback(async (machineId, cmd, quiet = false) => {
+  const send: SendFn = useCallback(async (machineId, cmd, quiet = false, patient = false) => {
     try {
-      return await sendRemote(machineId, cmd);
+      // patient: through a plane that restarts (a deploy), as a typed message goes
+      return await (patient ? untilThePlaneAnswers(() => sendRemote(machineId, cmd)) : sendRemote(machineId, cmd));
     } catch (e) {
       if (!quiet) toast(errText(e));
       return false;
@@ -859,14 +874,34 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
   // the open sealed session's chat, kept on this device with its cursor
   const openListed = openKey ? hosts?.find((h) => h.machine_id === openKey.machine)
     ?.sessions.find((x) => x.id === openKey.session) : undefined;
+  // Written at most every CHAT_SAVE_EVERY_MS, and when the chat is left or the
+  // app hidden: a phone's store copies the whole chat on each write, and a
+  // write per laptop round froze the open chat now and then.
+  const toSave = useRef<{ machine: string; session: string; chat: remoteCrypto.CachedChat<RemoteEvent, unknown> } | null>(null);
+  const saveTimer = useRef<{ t: ReturnType<typeof setTimeout> | null; at: number }>({ t: null, at: 0 });
+  const saveNow = useCallback(() => {
+    const s = saveTimer.current;
+    if (s.t) clearTimeout(s.t);
+    s.t = null;
+    const w = toSave.current;
+    toSave.current = null;
+    if (!w) return;
+    s.at = Date.now();
+    void remoteCrypto.saveChat(w.machine, w.session, w.chat);
+  }, []);
   useEffect(() => {
     if (!machine || !session || !cursor || !events.length
       || chatCursor.current.key !== `${machine}/${session}`) return;
-    const t = setTimeout(() => {
-      void remoteCrypto.saveChat(machine, session, { events, cursor, session: openListed ?? detailSession });
-    }, 300);
-    return () => clearTimeout(t);
-  }, [machine, session, events, cursor, openListed, detailSession]);
+    toSave.current = { machine, session, chat: { events, cursor, session: openListed ?? detailSession } };
+    const s = saveTimer.current;
+    if (!s.t) s.t = setTimeout(saveNow, Math.max(300, s.at + CHAT_SAVE_EVERY_MS - Date.now()));
+  }, [machine, session, events, cursor, openListed, detailSession, saveNow]);
+  useEffect(() => saveNow, [machine, session, saveNow]);
+  useEffect(() => {
+    const hidden = () => { if (document.visibilityState === "hidden") saveNow(); };
+    document.addEventListener("visibilitychange", hidden);
+    return () => document.removeEventListener("visibilitychange", hidden);
+  }, [saveNow]);
   // we fell behind the relay's buffer: reread the open session
   useEffect(() => onRemoteReset(() => setReloadTick((t) => t + 1)), []);
 
@@ -910,6 +945,8 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
   const paneHeight = "calc(100vh - 150px)";
+  const area = useVisibleArea(narrow && !!right);
+  const keyboardUp = !!area && area.height < window.innerHeight - 120;
 
   return (
     <div data-testid="sessions" style={{ maxWidth: 1800, margin: "0 auto", position: "relative" }}>
@@ -917,9 +954,14 @@ function SessionsPage({ machine, session, from }: { machine?: string; session?: 
         right ? (
           // a phone: the open session takes the whole screen, like an app —
           // under the site's header the composer fell below the fold
-          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed", inset: 0, zIndex: 50,
-            background: C.bg, height: "100dvh", display: "flex", flexDirection: "column",
-            padding: "calc(12px + env(safe-area-inset-top)) 12px calc(12px + env(safe-area-inset-bottom))" }}>
+          <div data-testid="sessions-fullscreen" className="push-in" style={{ position: "fixed",
+            ...(area ? { left: area.left, width: area.width } : { left: 0, right: 0 }), top: area?.top ?? 0, zIndex: 50, background: C.bg, height: area ? area.height : "100dvh",
+            display: "flex", flexDirection: "column",
+            // the keyboard up, the screen's rounded bottom is under it: no room kept
+            // for it, or the composer sat a thumb above the keyboard
+            padding: `calc(12px + env(safe-area-inset-top)) 12px ${keyboardUp ? "6px"
+              : "calc(12px + env(safe-area-inset-bottom))"}` }}
+            {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
             {!backInHeader && (
               <button onClick={() => navigate(isRecipes ? "sessions/new" : "sessions")} data-testid="sessions-back"
                 style={{ alignSelf: "flex-start", marginBottom: 12, display: "flex", alignItems: "center", gap: 4,
@@ -978,6 +1020,8 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
 }) {
   // the Team switch only once the members say there is a team: not flashed in
   const hasTeam = useHasTeam(false);
+  // a coding menu's hold sits beside New (CodingActions says it while it is on)
+  const coding = useApp((s) => s.journey) === "coding";
   const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
@@ -1020,6 +1064,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
               <Smartphone size={13} /> Pair a phone
             </button>
           )}
+          {coding && <HoldButton big />}
           <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
             style={btnPrimary({ minHeight: 36, padding: "6px 14px", fontSize: 14.5, borderRadius: 12 })}>
             <Plus size={15} /> New
@@ -1192,10 +1237,6 @@ function CodingActions() {
   if (journey !== "coding") return null;
   return (
     <>
-      <div data-testid="sessions-coding-actions" className="flex items-center justify-end gap-2"
-        style={{ margin: "-4px 0 10px" }}>
-        <HoldButton />
-      </div>
       <BrakeOn />
     </>
   );
@@ -1306,6 +1347,14 @@ function endedWhen(s: RemoteSession): string {
   const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
   const yesterday = new Date(Date.now() - 86_400_000).toDateString() === at.toDateString();
   return `ended ${at.toDateString() === new Date().toDateString() ? "" : yesterday ? "yesterday " : ""}${time}`;
+}
+
+/** What a session did last, and when: "finished 13:41", "working". */
+function lastWords(s: RemoteSession): string {
+  const at = s.finished ? new Date(s.finished) : null;
+  if (s.status !== "done" || !at || isNaN(at.getTime())) return s.status;
+  const time = at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
+  return `finished ${at.toDateString() === new Date().toDateString() ? "" : `${at.toLocaleDateString()} `}${time}`;
 }
 
 /** It came back from going quiet in the last quarter of an hour: said once,
@@ -1465,7 +1514,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   onBack?: () => void;
 }) {
   // "changes": the phone's third tab; on a desktop Changes opens beside the chat (`side`)
-  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">("chat");
+  // ?tab=activity: opened from an agent's push (App.tsx)
+  const [mode, setMode] = useState<"chat" | "terminal" | "changes" | "activity">(
+    () => (currentRoute().query.tab === "activity" ? "activity" : "chat"));
   const [side, setSide] = useState(false);
   const phone = useOnPhone();
   const machine = useMyMachines().find((m) => m.machine_id === machineId);
@@ -1474,6 +1525,16 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const nodes = useNodes();
   const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
   const [text, setText] = useState("");
+  // the box grows with what is typed, to 40% of what the keyboard leaves; then it scrolls
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const most = Math.max(120, Math.round((window.visualViewport?.height ?? window.innerHeight) * 0.4));
+    el.style.height = `${Math.min(el.scrollHeight + 2, most)}px`;
+    el.style.overflowY = el.scrollHeight + 2 > most ? "auto" : "hidden";
+  }, [text]);
   // files to go with the next message; a refused one says why on its chip
   const [files, setFiles] = useState<PendingFile[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -1488,7 +1549,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const shown = (pending ?? []).filter((p) => !matched.has(p.key));
   // the transcript has them: the real bubble replaces the pending one
   useEffect(() => {
-    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()]);
+    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()].filter(Boolean));
   }, [matched, machineId, sessionId]);
   // one still waiting is said unseen once the window passes
   const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
@@ -1568,14 +1629,51 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   // ── auto-scroll: stick to the bottom unless the reader scrolled up ────────
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  // Only the reader scrolling up lets go of the bottom, and reaching it takes
+  // it again. Its distance alone said "scrolled up" when the chat grew under a
+  // held finger, and the chat stopped following for good.
+  const lastTop = useRef(0);
+  // read up the chat, far from its end: a button takes it back down
+  const [away, setAway] = useState(false);
   const onScroll = () => {
     const el = scroller.current;
-    if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+    if (!el) return;
+    const up = el.scrollTop < lastTop.current - 2;
+    lastTop.current = el.scrollTop;
+    const below = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (below < 40) stick.current = true;
+    else if (up) stick.current = false;
+    setAway(below > 300);
+  };
+  const downToEnd = () => {
+    const el = scroller.current;
+    if (!el) return;
+    stick.current = true;
+    held.current = { down: false, at: 0 };
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  };
+  // A finger on the chat, or its flick still gliding, is the reader's: the
+  // history coming in (10–30 s on opening) set the bottom under it on every
+  // part and the chat would not scroll until it was all in.
+  const held = useRef({ down: false, at: 0 });
+  const toBottom = useCallback((el: HTMLDivElement | null) => {
+    const h = held.current;
+    if (el && stick.current && !h.down && Date.now() - h.at > HELD_MS) el.scrollTop = el.scrollHeight;
+  }, []);
+  // let go, and the glide over: what came in meanwhile is caught up with
+  const release = () => {
+    held.current = { down: false, at: Date.now() };
+    window.setTimeout(() => toBottom(scroller.current), HELD_MS + 50);
+  };
+  const hold = {
+    onTouchStart: () => { held.current = { down: true, at: Date.now() }; },
+    onTouchEnd: release,
+    onTouchCancel: release,
+    onWheel: () => { held.current = { ...held.current, at: Date.now() }; },
   };
   useLayoutEffect(() => {
-    const el = scroller.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events, screen, mode, shown.length]);
+    toBottom(scroller.current);
+  }, [events, screen, mode, shown.length, toBottom]);
 
   // ── the chat's newest items only; "Show earlier" adds more ───────────────
   const items = useMemo(() => chatItems(events), [events]);
@@ -1608,13 +1706,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     follow.current?.disconnect();
     follow.current = null;
     if (!el) return;
-    follow.current = new ResizeObserver(() => {
-      const box = scroller.current;
-      if (box && stick.current) box.scrollTop = box.scrollHeight;
-    });
+    follow.current = new ResizeObserver(() => toBottom(scroller.current));
     follow.current.observe(el);
     if (el.parentElement) follow.current.observe(el.parentElement);
-  }, []);
+  }, [toBottom]);
 
   // shown at once as the person's bubble; the laptop's result is said on it
   const submit = () => {
@@ -1661,7 +1756,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   };
 
   // whose chat a picture in it is asked of (LaptopImage): before any return, a hook
-  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId } : null), [machineId, sessionId]);
+  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId, files: canDrive } : null),
+    [machineId, sessionId, canDrive]);
   if (access.kind === "unpaired") {
     return <Unpaired machineId={machineId} testId="session-unpaired"
       style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
@@ -1693,7 +1789,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
   const view = (
     <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}
-      {...(onBack ? edgeSwipe(onBack) : {})}>
+      {...(onBack ? swipeBack(onBack) : {})}>
       {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
       <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
         {onBack && (
@@ -1768,11 +1864,12 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           canCommit={access.kind === "paired" && access.rights === "control"} />
       ) : (<>
       {/* body */}
-      <div ref={scroller} onScroll={onScroll} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
+      <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
         // on a desktop the screen's long lines wrap: no sideways scrolling; a phone scrolls as before
+        // a fling to its end stays in it: never carried on to the page under it
         style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: mode === "terminal" && narrow ? "auto" : "hidden",
-          paddingRight: 2 }}>
+          overscrollBehavior: "contain", paddingRight: 2 }}>
         <div ref={content}>
         {state === "error" && (
           <div role="alert" className="flex items-center gap-2 flex-wrap"
@@ -1844,12 +1941,41 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         )}
         </div>
       </div>
+      {away && mode === "chat" && (
+        <div style={{ position: "relative", height: 0 }}>
+          <button type="button" data-testid="session-to-end" onClick={downToEnd} aria-label="To the newest" title="To the newest"
+            style={{ position: "absolute", right: 6, bottom: 10, width: 40, height: 40, borderRadius: "50%",
+              border: `1px solid ${C.line}`, background: C.panel, color: C.text, cursor: "pointer", zIndex: 2,
+              display: "flex", alignItems: "center", justifyContent: "center", boxShadow: "0 2px 10px rgba(0,0,0,.4)" }}>
+            <ArrowDown size={18} />
+          </button>
+        </div>
+      )}
+
+      {/* Claude Code draws on the terminal's alternate screen: no scrollback
+          comes with it, so reading up pages the agent itself */}
+      {mode === "terminal" && canDrive && screen != null && sessionId && (
+        <div style={{ position: "relative", height: 0 }}>
+          <div style={{ position: "absolute", right: 6, bottom: 10, display: "flex", flexDirection: "column", gap: 6, zIndex: 2 }}>
+            {(["page_up", "page_down"] as const).map((k) => (
+              <button key={k} type="button" data-testid={`screen-${k.replace("_", "-")}`}
+                onClick={() => { void send(machineId, { type: "keys", session: sessionId, keys: [k] }, true); }}
+                aria-label={k === "page_up" ? "Page up" : "Page down"} title={k === "page_up" ? "Page up" : "Page down"}
+                style={{ width: 40, height: 40, borderRadius: "50%", border: `1px solid ${C.line}`, background: C.panel,
+                  color: C.text, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+                  boxShadow: "0 2px 10px rgba(0,0,0,.4)" }}>
+                {k === "page_up" ? <ArrowUp size={18} /> : <ArrowDown size={18} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* what the pane asks now, as buttons */}
       {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
 
       {/* input */}
-      <div style={{ paddingTop: 10, marginTop: 4 }}>
+      <div style={{ paddingTop: narrow ? 6 : 10, marginTop: 4 }}>
         {readOnlyWhy && (
           <div data-testid="session-readonly" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
             {readOnlyWhy}
@@ -1865,21 +1991,21 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             <AttachmentChips files={files} remove={unpick} testId="session-attachment" />
           </div>
         )}
-        <div className="flex items-end" style={{ gap: 8 }}>
+        <div className="flex items-end" style={{ gap: narrow ? 6 : 8 }}>
           <input ref={picker} type="file" multiple hidden data-testid="session-attach-input"
             onChange={(e) => { pick(e.target.files); e.target.value = ""; }} />
           <button data-testid="session-attach" onClick={() => picker.current?.click()} disabled={!canDrive}
             aria-label="Attach files" title="Attach files"
-            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
+            style={{ width: narrow ? 40 : 46, height: narrow ? 40 : 46, flex: "none", borderRadius: "50%", border: `1px solid ${C.line}`,
               cursor: "pointer", background: "none", color: C.mut, display: "flex", alignItems: "center",
               justifyContent: "center", marginBottom: 1, opacity: canDrive ? 1 : 0.4 }}>
             <Paperclip size={19} />
           </button>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
+          <textarea ref={box} value={text} onChange={(e) => setText(e.target.value)} disabled={!canDrive}
             data-testid="session-input" onPaste={paste}
             placeholder={canDrive ? (desktop ? "Message the agent (Enter — send, Shift+Enter — new line)"
               : "Message the agent") : "input unavailable"}
-            rows={narrow ? 1 : 2} maxLength={8000}
+            rows={1} maxLength={8000}
             onKeyDown={(e) => {
               if (desktop && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
                 e.preventDefault();
@@ -1887,10 +2013,10 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               }
             }}
             style={{ ...field, resize: "none", flex: 1, opacity: canDrive ? 1 : 0.5, borderRadius: 24,
-              padding: "13px 18px", fontSize: 15, minHeight: 48, maxHeight: 160, lineHeight: 1.4 }} />
+              padding: narrow ? "11px 14px" : "13px 18px", fontSize: 16, minHeight: narrow ? 44 : 48, lineHeight: 1.4 }} />
           <button data-testid="session-send" onClick={submit} aria-label="Send" title="Send"
             disabled={!canDrive || (!text.trim() && !sendable.length)}
-            style={{ width: 46, height: 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
+            style={{ width: narrow ? 40 : 46, height: narrow ? 40 : 46, flex: "none", borderRadius: "50%", border: "none", cursor: "pointer",
               background: C.accent, color: C.bg, display: "flex", alignItems: "center", justifyContent: "center",
               marginBottom: 1, opacity: !canDrive || (!text.trim() && !sendable.length) ? 0.4 : 1 }}>
             <ArrowUp size={20} strokeWidth={2.4} />
@@ -2182,8 +2308,49 @@ function WorkingLine({ session, now }: { session: RemoteSession; now: number }) 
 }
 
 /** The chat on screen: whose session a picture in it is asked of. */
-const ChatOf = createContext<{ machineId: string; session: string } | null>(null);
+const ChatOf = createContext<{ machineId: string; session: string; files: boolean } | null>(null);
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i;
+
+/** A file the reply names, kept on this device: a tap takes it from the
+ *  laptop, then offers it to save (the share sheet on a phone; iOS wants a
+ *  second tap when the taking took long). */
+function FileDownload({ path }: { path: string }) {
+  const chat = useContext(ChatOf);
+  const [state, setState] = useState<{ busy?: boolean; file?: File; error?: string }>({});
+  if (!chat?.files) return null;
+  const give = async (file: File) => {
+    try {
+      if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+    } catch (e) {
+      if ((e as Error).name === "AbortError") return;     // the person closed the sheet
+      if ((e as Error).name === "NotAllowedError") return; // too long after the tap: tap again
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+  };
+  const tap = () => {
+    if (state.busy) return;
+    if (state.file) { void give(state.file); return; }
+    setState({ busy: true });
+    laptopFile(chat.machineId, chat.session, path).then(
+      (file) => { setState({ file }); void give(file); },
+      (e: Error) => setState({ error: e.message }));
+  };
+  const what = state.error ? `${state.error} — tap to try again` : state.file ? `Save ${state.file.name}` : `Download ${path}`;
+  return (
+    <button type="button" data-testid="chat-file-download" onClick={tap} aria-label={what} title={what}
+      style={{ display: "inline-flex", alignItems: "center", gap: 3, verticalAlign: "middle", background: "none",
+        border: "none", padding: "0 4px", cursor: "pointer", fontFamily: SANS, fontSize: 12,
+        color: state.error ? C.red : state.file ? C.green : C.steel }}>
+      {state.busy ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+      {state.error ? "failed" : state.file ? "save" : null}
+    </button>
+  );
+}
+const fileLink = (path: string) => <FileDownload path={path} />;
 
 /** A picture of the chat that is on the laptop: asked for when shown, then
  *  itself, a tap opens it whole. */
@@ -2234,10 +2401,13 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   }
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
-    const said = mine ? splitAttached(e.text) : { text: e.text, files: [] };
+    const said = mine ? splitAttached(dropImageRefs(e.text)) : { text: e.text, files: [] };
+    // only "[Image #N]" and the header: the picture is the next event
+    if (mine && !said.text.trim() && !said.files.length) return null;
     return (
       // as drawn: the person's words in a bubble on the right, the agent's as plain text
-      <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start" }}>
+      <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start",
+        ...(mine ? {} : { flexDirection: "column", alignItems: "flex-start" }) }}>
         <div data-testid={`event-${e.role}`} style={mine ? {
           maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
           background: "#26304A", color: e.is_error ? C.red : C.text,
@@ -2245,7 +2415,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
           borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
         } : {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
-          color: e.is_error ? C.red : C.text, padding: "0 2px",
+          color: e.is_error ? C.red : C.text, padding: "0 2px", minWidth: 0, maxWidth: "100%",
           ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
         }}>
           {said.files.length ? (
@@ -2258,8 +2428,13 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
               <AttachmentChips files={said.files.filter((f) => sentImages.has(f.name) || !PICTURE.test(f.name))
                 .map((f) => ({ name: f.name, url: sentImages.get(f.name) }))} testId="event-user-file" big />
             </div>
-          ) : mine ? e.text : <ChatMarkdown text={e.text} />}
+          ) : mine ? said.text : <ChatMarkdown text={e.text} file={fileLink} />}
         </div>
+        {!mine && e.text.trim() && (
+          <div style={{ marginTop: 2, marginLeft: -4 }}>
+            <CopyButton text={e.text} testId="event-assistant-copy" />
+          </div>
+        )}
       </div>
     );
   }
@@ -2319,6 +2494,90 @@ const NEW_FOLDER = "\u0000new";
 // a tree recipe of one agent is what New session starts anyway
 const ONE_AGENT_RECIPE = "quick";
 
+/** What New session picked for a recipe's step; unpicked: as the recipe says. */
+interface StepPick { agent?: RemoteAgent; model?: string; account?: string }
+interface Step { name: string; node: TreeNodeSpec; agent: RemoteAgent; model: string;
+                 accounts: Account[]; account: Account | undefined }
+
+/** A recipe's steps as they will run: the recipe's node with the agent and
+ *  model picked here (another agent: its default model, and the fallback the
+ *  recipe's own agent when it was the one picked), and the account it runs on. */
+export function recipeSteps(recipe: TreeRecipe, picks: Record<string, StepPick>, machine: Machine | undefined,
+                            folder: string | null): Step[] {
+  return Object.entries(recipe.nodes).map(([name, n]) => {
+    const p = picks[name] ?? {};
+    const agent = (p.agent ?? n.agent) as RemoteAgent;
+    const model = p.model ?? (agent === n.agent ? n.model ?? "" : "");
+    const node: TreeNodeSpec = { ...n, agent };
+    if (model) node.model = model; else delete node.model;
+    if (agent !== n.agent) {
+      delete node.fallback_model;
+      delete node.fallback_account;
+      if (node.fallback === agent) node.fallback = n.agent;
+      if (node.fallback === agent) delete node.fallback;
+    }
+    const accounts = accountsOf(machine, agent, true);
+    const account = accounts.find((a) => a.id === p.account) ?? accountFor(machine, agent, folder, true).account;
+    return { name, node, agent, model, accounts, account };
+  });
+}
+
+/** Claude Code, Codex or Qwen Code, side by side. */
+function AgentPick({ value, onChange }: { value: RemoteAgent; onChange: (a: RemoteAgent) => void }) {
+  return (
+    <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
+      border: `1px solid ${C.line}`, borderRadius: 12 }}>
+      {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
+        <button key={a} onClick={() => onChange(a)} aria-pressed={value === a}
+          style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+            border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
+            background: value === a ? "#2A2F3A" : "none", color: value === a ? C.text : C.mut,
+            fontWeight: value === a ? 600 : 400 }}>
+          <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One step of the picked recipe: its name, and who does it — agent (when the
+ *  plan mixes them), model, account. */
+function RecipeStep({ step, first, accounts, agents, pick }: {
+  step: Step; first: boolean; accounts: boolean; agents: boolean; pick: (p: StepPick) => void;
+}) {
+  const sel: React.CSSProperties = { ...field, borderRadius: 10, padding: "7px 8px", fontSize: 13.5,
+                                     flex: "1 1 110px", minWidth: 0 };
+  const models = MODELS[step.agent];
+  return (
+    <div data-testid={`new-session-step-${step.name}`}
+      style={{ padding: "10px 14px", borderTop: first ? "none" : rowLine, display: "flex", flexDirection: "column", gap: 6 }}>
+      <span className="cap-first" style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>
+        {step.name}{(step.node.count ?? 1) > 1 ? ` ×${step.node.count}` : ""}
+      </span>
+      <div className="flex flex-wrap" style={{ gap: 6 }}>
+        {agents && (
+          <select aria-label={`${step.name}: agent`} data-testid={`new-session-step-agent-${step.name}`} value={step.agent}
+            onChange={(e) => pick({ agent: e.target.value as RemoteAgent, model: undefined, account: undefined })} style={sel}>
+            {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => <option key={a} value={a}>{AGENT_LABEL[a]}</option>)}
+          </select>
+        )}
+        <select aria-label={`${step.name}: model`} data-testid={`new-session-step-model-${step.name}`}
+          value={step.model} onChange={(e) => pick({ model: e.target.value })} style={sel}>
+          {(models.includes(step.model) ? models : [...models, step.model]).map((m) => (
+            <option key={m} value={m}>{m || "default model"}</option>
+          ))}
+        </select>
+        {accounts && step.accounts.length > 1 && step.account && (
+          <select aria-label={`${step.name}: account`} data-testid={`new-session-step-account-${step.name}`}
+            value={step.account.id} onChange={(e) => pick({ account: e.target.value })} style={sel}>
+            {step.accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </select>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function NewSession({ hosts, send, access }: {
   hosts: RemoteHost[]; send: SendFn; access: (h: RemoteHost) => Access;
 }) {
@@ -2364,8 +2623,12 @@ function NewSession({ hosts, send, access }: {
   }, [awaiting]);
   // a refusal stays until the form is changed (or closed)
   useEffect(() => setRefused(null), [machineId, agent, folder, folderName, accountPick, prompt, terminal, recipeId]);
-  // another machine, agent or folder: the account follows the settings again
-  useEffect(() => setAccountPick(null), [machineId, agent, folder]);
+  // another machine or agent: the account follows the settings again (a folder
+  // picked after it keeps it: the account was chosen, the folder only follows)
+  useEffect(() => setAccountPick(null), [machineId, agent]);
+  // what each step of a recipe runs as, picked here: another recipe starts over
+  const [stepPicks, setStepPicks] = useState<Record<string, StepPick>>({});
+  useEffect(() => setStepPicks({}), [recipeId, machineId]);
   // what was sent said for what it was: another recipe is another form
   useEffect(() => setDone(false), [recipeId]);
 
@@ -2389,7 +2652,9 @@ function NewSession({ hosts, send, access }: {
   const coding = useApp((s) => s.journey) === "coding";
   const recipesQ = useQuery({ queryKey: ["tree-recipes"], queryFn: api.treeRecipes, enabled: !guest });
   const recipes = (recipesQ.data?.recipes ?? []).filter((r) => r.id !== ONE_AGENT_RECIPE);
-  const recipe = recipes.find((r) => r.id === recipeId);
+  // the free plan runs one agent family per tree: a recipe of two is the paid plan's
+  const oneFamily = !!recipesQ.data && !recipesQ.data.mixed_ok;
+  const recipe = recipes.find((r) => r.id === recipeId && !(oneFamily && r.mixed));
   const scopes = useScopes();
   const shown = useMemo(() => recipe ? knownFolders([], machine?.repos ?? []) : folders, [recipe, folders, machine]);
   // one of them, or a new one the machine makes — picked, never assumed: a
@@ -2405,6 +2670,11 @@ function NewSession({ hosts, send, access }: {
   const turnedOff = accountsOf(machine, agent).filter((a) => a.refused);
   const ruled = accountFor(machine, agent, where === NEW_FOLDER ? null : where, true);
   const account = accounts.find((a) => a.id === accountPick) ?? ruled.account;
+  // a recipe's steps, each as it runs: its agent, model and account as picked
+  // here, else as the recipe says (the account: the folder's, else the default)
+  const stepAccounts = !!machine?.capabilities?.includes("step_accounts");
+  const steps = recipe ? recipeSteps(recipe, stepPicks, machine, where === NEW_FOLDER ? null : where) : [];
+  const families = new Set(steps.map((x) => x.agent));
   // one terminal is no choice
   const terminals = chosen?.terminals ?? [];
   const asTerminal = terminals.length > 1 && terminals.includes(terminal) ? terminal : null;
@@ -2419,8 +2689,12 @@ function NewSession({ hosts, send, access }: {
     if (recipe) {
       setBusy(true);
       try {
+        const spec = toSpec(prompt, fromNodes(Object.fromEntries(steps.map((x) => [x.name, x.node]))));
+        if (stepAccounts) {
+          for (const x of steps) if (x.account && spec.nodes[x.name]) spec.nodes[x.name].account = x.account.id;
+        }
         await api.queueTreeRun(chosen.machine_id, {
-          ...toSpec(prompt, fromNodes(recipe.nodes)), recipe: recipe.id,
+          ...spec, recipe: recipe.id,
           ...(where === NEW_FOLDER ? { new_folder: folderName } : { repo: where }),
         });
         setDone(true);
@@ -2480,8 +2754,28 @@ function NewSession({ hosts, send, access }: {
             <div style={row}>
               <span style={lbl}>How</span>
               <div role="radiogroup" aria-label="recipe" data-testid="new-session-recipes" style={rowsCard}>
-                {[{ id: "", name: "one agent", about: "One session you can chat with" }, ...recipes].map((r, i) => {
+                {[{ id: "", name: "one agent", about: "One session you can chat with", mixed: false }, ...recipes].map((r, i) => {
                   const on = r.id === (recipe?.id ?? "");
+                  // two agent families on the free plan: shown, and said why it cannot be picked
+                  const locked = oneFamily && r.mixed;
+                  if (locked) return (
+                    <div key={r.id} data-testid="new-session-recipe-locked"
+                      style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px",
+                        borderTop: i ? rowLine : "none" }}>
+                      <Lock size={16} color={C.dim} style={{ flex: "none", marginTop: 3, marginLeft: 2 }} aria-hidden="true" />
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <span className="cap-first" style={{ display: "block", fontFamily: SANS, fontSize: 15,
+                          fontWeight: 500, color: C.mut }}>{r.name}</span>
+                        <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 1,
+                          overflowWrap: "anywhere" }}>
+                          Two agent families in one run are on the paid plan; yours runs one at a time.{" "}
+                          <button data-testid="new-session-recipe-pricing" onClick={() => navigate("pricing?for=coding")}
+                            style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                              fontFamily: SANS, fontSize: 13 }}>See plans</button>
+                        </span>
+                      </span>
+                    </div>
+                  );
                   return (
                     <div key={r.id} onClick={() => setRecipeId(r.id)}
                       style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "12px 16px", cursor: "pointer",
@@ -2508,8 +2802,7 @@ function NewSession({ hosts, send, access }: {
                             style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 1,
                               overflowWrap: "anywhere" }}>
                             {recipe.about || `your team's recipe${recipe.by ? `, saved by ${recipe.by}` : ""}`}
-                            {recipe.mixed && !recipesQ.data?.mixed_ok
-                              && " · Claude Code and Codex in one tree is the paid plan"}
+
                           </span>
                         ))}
                       </span>
@@ -2525,20 +2818,35 @@ function NewSession({ hosts, send, access }: {
               </div>
             </div>
           )}
+          {recipe && steps.length > 0 && (
+            <div style={row}>
+              <span style={lbl}>Who does each step</span>
+              {oneFamily && (
+                <>
+                  <AgentPick value={steps[0].agent} onChange={(a) => setStepPicks((all) => Object.fromEntries(
+                    steps.map((x) => [x.name, { ...all[x.name], agent: a, model: undefined, account: undefined }])))} />
+                  <span data-testid="new-session-one-family" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                    every step runs on one agent on your plan — mixing them is the paid plan
+                  </span>
+                </>
+              )}
+              <div data-testid="new-session-steps" style={rowsCard}>
+                {steps.map((x, i) => (
+                  <RecipeStep key={x.name} step={x} first={i === 0} accounts={stepAccounts} agents={!oneFamily}
+                    pick={(p) => setStepPicks((all) => ({ ...all, [x.name]: { ...all[x.name], ...p } }))} />
+                ))}
+              </div>
+              {!stepAccounts && machine && accountsOf(machine).length > 1 && (
+                <span data-testid="new-session-steps-no-accounts" style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
+                  {chosen?.host || "this machine"} runs every step on its default account — update axor-wrap there
+                  to pick one per step
+                </span>
+              )}
+            </div>
+          )}
           {!recipe && <div style={row}>
             <span style={lbl}>Agent</span>
-            <div className="flex" role="group" aria-label="agent" style={{ gap: 3, padding: 3, background: C.panel,
-              border: `1px solid ${C.line}`, borderRadius: 12 }}>
-              {(["claude-code", "codex", "qwen-code"] as RemoteAgent[]).map((a) => (
-                <button key={a} onClick={() => setAgent(a)} aria-pressed={agent === a}
-                  style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
-                    border: "none", borderRadius: 9, padding: "6px 0", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
-                    background: agent === a ? "#2A2F3A" : "none", color: agent === a ? C.text : C.mut,
-                    fontWeight: agent === a ? 600 : 400 }}>
-                  <AgentAvatar agent={a} size={22} />{AGENT_LABEL[a]}
-                </button>
-              ))}
-            </div>
+            <AgentPick value={agent} onChange={setAgent} />
             {agent === "qwen-code" && (
               <span data-testid="new-session-qwen-rules" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5 }}>
                 {QWEN_RULES}
@@ -2934,16 +3242,55 @@ function MachinePane({ machineId, hosts }: { machineId: string; hosts: RemoteHos
   const name = machineName(machineId, h?.host || m?.host, mine);
   const text: React.CSSProperties = { fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6 };
   const loading = useMachinesLoading();
+  // a push about one session (`?s=` its tag, a hash of machine and session —
+  // what the plane knows of it): straight to that session
+  const tag = currentRoute().query.s ?? "";
+  const ids = (h?.sessions ?? []).map((x) => x.id).join("\n");
+  useEffect(() => {
+    if (!/^s:[0-9a-f]{16}$/.test(tag) || !ids) return;
+    let gone = false;
+    void (async () => {
+      for (const id of ids.split("\n")) {
+        const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${machineId}|${id}`));
+        const hex = [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+        if (`s:${hex.slice(0, 16)}` === tag) {
+          // in place of the machine page: Back does not land here and bounce again
+          if (!gone) window.location.replace(`#/sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(id)}`);
+          return;
+        }
+      }
+    })();
+    return () => { gone = true; };
+  }, [tag, ids, machineId]);
   if (!m && !h && loading) return <Waiting words="loading…" />;
   if (!m && !h) {
     return <div data-testid="machine-pane-unknown" style={text}>no machine {machineId} of yours here</div>;
   }
   if (h?.online || m?.online) {
-    const n = h?.sessions.length ?? 0;
+    // the one that last finished first: a "finished its task" push lands here
+    // when the phone could not open the laptop's own link to the session
+    const list = [...(h?.sessions ?? [])].sort((a, b) => (b.finished || "").localeCompare(a.finished || ""));
     return (
       <div data-testid="machine-back" style={text}>
         <div style={{ color: C.text, fontWeight: 700, marginBottom: 6 }}>{name} is {m?.back_ts ? "back" : "on"}</div>
-        {n ? `${n} session${n === 1 ? "" : "s"} there — pick one on the left` : "no sessions there now"}
+        {!list.length && "no sessions there now"}
+        <div className="flex flex-col" style={{ gap: 6 }}>
+          {list.map((s) => (
+            <button key={s.id} data-testid={`machine-session-${s.id}`}
+              onClick={() => navigate(`sessions/${encodeURIComponent(machineId)}/${encodeURIComponent(s.id)}`)}
+              style={{ display: "block", width: "100%", textAlign: "left", cursor: "pointer", borderRadius: 12,
+                padding: "9px 12px", background: C.panel, border: `1px solid ${C.line}`, minWidth: 0 }}>
+              <div className="flex items-baseline gap-2" style={{ minWidth: 0 }}>
+                <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, overflow: "hidden",
+                  textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>{s.topic || sessionTitle(s)}</span>
+                <span data-testid="machine-session-state" style={{ fontFamily: SANS, fontSize: 12, color: C.dim,
+                  whiteSpace: "nowrap", flexShrink: 0 }}>{lastWords(s)}</span>
+              </div>
+              <div title={s.cwd} style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 3, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{s.cwd || sessionTitle(s)}</div>
+            </button>
+          ))}
+        </div>
       </div>
     );
   }

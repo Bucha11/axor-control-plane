@@ -1,4 +1,5 @@
-// A remote session's changes (its folder's git, as the laptop reads it): the
+// A remote session's changes (its folder's git, as the laptop reads it, and
+// every other repository its agent worked in, each in a block of its own): the
 // files with lines added and removed, each file's diff folded until opened, a
 // "Viewed" box per file (kept on this device for that file's content: a file
 // that changes again is unviewed), and — for a device with control rights — a
@@ -9,7 +10,9 @@
 // host); the plane sees none of it.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw } from "lucide-react";
-import type { RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteSession } from "../api";
+import type {
+  RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteRepoChanges, RemoteSession,
+} from "../api";
 import { onRemoteFrame, type SentCommand } from "../remoteStore";
 import { useApp } from "../store";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
@@ -126,15 +129,6 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const [error, setError] = useState<string | null>(null);
   const key = viewedKey(machineId, session.id);
   const [viewed, setViewed] = useState<Record<string, string>>(() => loadViewed(key));
-  const [message, setMessage] = useState(session.topic ?? "");
-  const [acting, setActing] = useState<Act | null>(null);
-  const [act, setAct] = useState<RemoteActFrame | null>(null);
-  const [committed, setCommitted] = useState(false);
-  const account = useApp((s) => s.identityEmail);
-  const [who, setWho] = useState(() => ({ name: nameFrom(account || ""), email: account || "" }));
-  const [copied, setCopied] = useState(false);
-  // the commit git refused for want of an identity: made again once it is set
-  const lastCommit = useRef<RemoteInnerCommand | null>(null);
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -149,14 +143,99 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   }, [ask, session.id]);
   useEffect(() => { void refresh(); }, [refresh]);
 
-  const mark = (f: RemoteChangedFile, on: boolean) => {
+  const mark = (id: string, f: RemoteChangedFile, on: boolean) => {
     setViewed((v) => {
       const next = { ...v };
-      if (on) next[f.path] = hashOf(f); else delete next[f.path];
+      if (on) next[id] = hashOf(f); else delete next[id];
       try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode: kept in memory */ }
       return next;
     });
   };
+
+  // every repository the session worked in: the laptop lists them (`repos`),
+  // its own folder's first; a laptop that lists none answered for that one only
+  const repos = data ? data.repos ?? (data.repo ? [data] : []) : [];
+  const many = repos.length > 1;
+
+  return (
+    <div data-testid="session-changes" className="axor-scroll"
+      style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
+        overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain" }}>
+      <div className="flex items-center gap-2 flex-wrap">
+        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
+        {many && <span data-testid="changes-repo-count" style={{ ...small, color: C.mut }}>{repos.length} repositories</span>}
+        {!many && repos[0] && <RepoHeader r={repos[0]} />}
+        <span style={{ flex: 1 }} />
+        <button data-testid="changes-refresh" onClick={() => void refresh()} disabled={busy} title="read the changes again"
+          style={btn({ padding: "3px 8px", fontSize: 12.5 })}>
+          {busy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} refresh
+        </button>
+      </div>
+
+      {error && (
+        <div role="alert" data-testid="changes-error" className="flex items-center gap-2 flex-wrap"
+          style={{ ...small, color: C.red }}>
+          <span style={{ flex: 1, minWidth: 0 }}>{error}</span>
+          <button data-testid="changes-retry" onClick={() => void refresh()} disabled={busy} style={btn({ padding: "4px 12px" })}>
+            Try again
+          </button>
+        </div>
+      )}
+      {!data && busy && !error && (
+        <span className="flex items-center gap-2" style={{ ...small, color: C.mut }}>
+          <Loader2 size={12} className="animate-spin" /> asking the machine…
+        </span>
+      )}
+      {data && repos.length === 0 && data.repo === false && (
+        <div data-testid="changes-no-repo" style={{ ...small, color: C.mut }}>{data.message}</div>
+      )}
+      {repos.map((r, n) => {
+        const idOf = (f: RemoteChangedFile) => (r.top ? `${r.top}\0${f.path}` : f.path);
+        return (
+          <RepoChanges key={r.top ?? n} r={r} many={many} session={session} canCommit={canCommit} ask={ask}
+            refresh={refresh} viewed={(f) => viewed[idOf(f)] === hashOf(f)} mark={(f, on) => mark(idOf(f), f, on)} />
+        );
+      })}
+      {data?.others_note && <div data-testid="changes-others-note" style={{ ...small, color: C.amber }}>{data.others_note}</div>}
+    </div>
+  );
+}
+
+/** A repository's branch, ahead / behind, as the panel's header (one repository)
+ *  or its block's (several). */
+function RepoHeader({ r }: { r: RemoteRepoChanges }) {
+  return (<>
+    <span data-testid="changes-branch" style={{ ...small, fontFamily: MONO, color: C.mut }}>
+      {r.branch || "detached HEAD"}{r.base && r.base !== "HEAD" ? ` vs ${r.base}` : " · not committed"}
+    </span>
+    {r.ahead != null && (
+      <span data-testid="changes-ahead" title={`against ${r.upstream ?? ""}`} style={{ ...small, color: C.mut }}>
+        ↑{r.ahead} ↓{r.behind ?? 0}
+      </span>
+    )}
+  </>);
+}
+
+type Ask = ReturnType<typeof useAsk>;
+
+/** One repository's files, and — with control rights — its commit, branch and pull request. */
+function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }: {
+  r: RemoteRepoChanges; many: boolean; session: RemoteSession; canCommit: boolean; ask: Ask;
+  refresh: () => Promise<void>; viewed: (f: RemoteChangedFile) => boolean;
+  mark: (f: RemoteChangedFile, on: boolean) => void;
+}) {
+  const data = r;
+  const [message, setMessage] = useState(session.topic ?? "");
+  const [acting, setActing] = useState<Act | null>(null);
+  const [act, setAct] = useState<RemoteActFrame | null>(null);
+  const [committed, setCommitted] = useState(false);
+  const account = useApp((s) => s.identityEmail);
+  const [who, setWho] = useState(() => ({ name: nameFrom(account || ""), email: account || "" }));
+  const [copied, setCopied] = useState(false);
+  // the commit git refused for want of an identity: made again once it is set
+  const lastCommit = useRef<RemoteInnerCommand | null>(null);
+  // the repository an act runs in: named when the laptop names it
+  const where = r.top ? { repo: r.top } : {};
 
   const run = async (cmd: RemoteInnerCommand & { type: Act }): Promise<RemoteActFrame> => {
     setActing(cmd.type);
@@ -175,22 +254,22 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   };
 
   const setIdentity = async () => {
-    const done = await run({ type: "git_identity", session: session.id, name: who.name.trim(), email: who.email.trim() });
+    const done = await run({ type: "git_identity", session: session.id, name: who.name.trim(), email: who.email.trim(), ...where });
     if (done.ok && lastCommit.current) await run(lastCommit.current as RemoteInnerCommand & { type: Act });
   };
 
-  const files = data?.files ?? [];
+  const files = data.files ?? [];
   const added = files.reduce((n, f) => n + f.added, 0);
   const removed = files.reduce((n, f) => n + f.removed, 0);
-  const seen = files.filter((f) => viewed[f.path] === hashOf(f)).length;
-  const onBranch = !!data?.base && data.base !== "HEAD" && data.base !== "no commits yet";
+  const seen = files.filter(viewed).length;
+  const onBranch = !!data.base && data.base !== "HEAD" && data.base !== "no commits yet";
   const firstLine = message.trim().split("\n")[0];
   // one next step, the main button: a branch first when the changes sit on the
   // default branch, then the commit, then the pull request
   // nothing to commit and no commit of its own to open a pull request for:
   // the session changed nothing here — no next step, no buttons (it read
   // "Next: open a pull request" over a branch 0 ahead, merged long ago)
-  const idle = files.length === 0 && !committed && data?.ahead === 0;
+  const idle = files.length === 0 && !committed && data.ahead === 0;
   const nextStep: "branch" | "commit" | "pr" | null = files.length > 0 ? (onBranch ? "commit" : "branch")
     : idle ? null : committed || onBranch ? "pr" : null;
   const stepStyle = (step: "branch" | "commit" | "pr", off: boolean) => (nextStep === step
@@ -200,51 +279,23 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   const code = act && !act.ok ? act.code : undefined;
 
   return (
-    <div data-testid="session-changes" className="axor-scroll"
-      style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
-        overflowY: "auto", overflowX: "hidden" }}>
-      <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
-        {data?.repo && (
-          <span data-testid="changes-branch" style={{ ...small, fontFamily: MONO, color: C.mut }}>
-            {data.branch || "detached HEAD"}{data.base && data.base !== "HEAD" ? ` vs ${data.base}` : " · not committed"}
+    <section data-testid="changes-repo" data-name={data.name ?? ""} title={data.top}
+      style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flexShrink: 0,
+        ...(many ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : {}) }}>
+      {many && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span data-testid="changes-repo-name" style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, overflowWrap: "anywhere" }}>
+            {data.name || data.top}
           </span>
-        )}
-        {data?.repo && data.ahead != null && (
-          <span data-testid="changes-ahead" title={`against ${data.upstream ?? ""}`} style={{ ...small, color: C.mut }}>
-            ↑{data.ahead} ↓{data.behind ?? 0}
-          </span>
-        )}
-        <span style={{ flex: 1 }} />
-        <button data-testid="changes-refresh" onClick={() => void refresh()} disabled={busy} title="read the changes again"
-          style={btn({ padding: "3px 8px", fontSize: 12.5 })}>
-          {busy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} refresh
-        </button>
-      </div>
-
-      {data?.repo && data.last_commit && (
+          <RepoHeader r={data} />
+        </div>
+      )}
+      {data.last_commit && (
         <div data-testid="changes-last-commit" style={{ ...small }}>
           last commit {data.last_commit.sha} · {data.last_commit.subject}
         </div>
       )}
-      {error && (
-        <div role="alert" data-testid="changes-error" className="flex items-center gap-2 flex-wrap"
-          style={{ ...small, color: C.red }}>
-          <span style={{ flex: 1, minWidth: 0 }}>{error}</span>
-          <button data-testid="changes-retry" onClick={() => void refresh()} disabled={busy} style={btn({ padding: "4px 12px" })}>
-            Try again
-          </button>
-        </div>
-      )}
-      {!data && busy && !error && (
-        <span className="flex items-center gap-2" style={{ ...small, color: C.mut }}>
-          <Loader2 size={12} className="animate-spin" /> asking the machine…
-        </span>
-      )}
-      {data && data.repo === false && (
-        <div data-testid="changes-no-repo" style={{ ...small, color: C.mut }}>{data.message}</div>
-      )}
-      {data?.repo && (files.length === 0 ? (
+      {files.length === 0 ? (
         <div data-testid="changes-none" style={{ ...small, color: C.mut }}>
           {idle ? <>Nothing changed here: no file differs, and {data.branch || "this branch"} has no commit
             that {data.base || "its base"} lacks — nothing to commit or open a pull request for.</> : "no changes"}
@@ -255,19 +306,21 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
             {files.length} {files.length === 1 ? "file" : "files"} · <Counts added={added} removed={removed} />
             {" · "}{seen} of {files.length} viewed
           </div>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column",
+          {/* never shrunk to the panel's height: overflow hidden lets a flex item
+              shrink to nothing, and an open diff was cut off with no scroll */}
+          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", flexShrink: 0,
             background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden" }}
             className="changes-files">
             {files.map((f) => (
-              <FileDiff key={`${f.path}\0${hashOf(f)}`} f={f} viewed={viewed[f.path] === hashOf(f)}
+              <FileDiff key={`${f.path}\0${hashOf(f)}`} f={f} viewed={viewed(f)}
                 onViewed={(on) => mark(f, on)} />
             ))}
           </ul>
         </>
-      ))}
-      {data?.note && <div data-testid="changes-note" style={{ ...small, color: C.amber }}>{data.note}</div>}
+      )}
+      {data.note && <div data-testid="changes-note" style={{ ...small, color: C.amber }}>{data.note}</div>}
 
-      {data?.repo && !idle && (canCommit ? (
+      {!idle && (canCommit ? (
         <div data-testid="changes-actions" style={{ borderTop: `1px solid ${C.line}`, paddingTop: 8, marginTop: 4,
           display: "flex", flexDirection: "column", gap: 6 }}>
           <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={2} maxLength={5000}
@@ -284,19 +337,19 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           )}
           <div className="flex items-center gap-2 flex-wrap">
             <button data-testid="changes-commit" disabled={!!acting || !message.trim() || files.length === 0}
-              onClick={() => void run({ type: "commit", session: session.id, message: message.trim() })}
+              onClick={() => void run({ type: "commit", session: session.id, message: message.trim(), ...where })}
               style={stepStyle("commit", !!acting || !message.trim() || files.length === 0)}>
               {acting === "commit" && <Loader2 size={12} className="animate-spin" />} Commit
             </button>
             <button data-testid="changes-new-branch" disabled={!!acting} title={`git switch -c ${newBranch}`}
-              onClick={() => void run({ type: "branch", session: session.id, name: newBranch })}
+              onClick={() => void run({ type: "branch", session: session.id, name: newBranch, ...where })}
               style={stepStyle("branch", !!acting)}>
               {acting === "branch" && <Loader2 size={12} className="animate-spin" />}
               New branch <span style={{ fontFamily: MONO, fontSize: 12, color: C.mut, overflowWrap: "anywhere" }}>{newBranch}</span>
             </button>
             {(committed || onBranch) && (
               <button data-testid="changes-pr" disabled={!!acting}
-                onClick={() => void run({ type: "pr", session: session.id,
+                onClick={() => void run({ type: "pr", session: session.id, ...where,
                   ...(firstLine ? { title: firstLine, body: message.trim().split("\n").slice(1).join("\n").trim() } : {}) })}
                 style={stepStyle("pr", !!acting)}>
                 {acting === "pr" && <Loader2 size={12} className="animate-spin" />} Open PR
@@ -340,7 +393,7 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           )}
           {code === "behind" && (
             <button data-testid="changes-pull" disabled={!!acting} title="git pull --rebase"
-              onClick={() => void run({ type: "pull", session: session.id })}
+              onClick={() => void run({ type: "pull", session: session.id, ...where })}
               style={btn({ color: C.text, borderColor: C.steel, padding: "5px 12px", alignSelf: "flex-start" })}>
               Pull first (git pull --rebase)
             </button>
@@ -358,6 +411,6 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
           commit and pull request need control rights on this machine
         </div>
       ))}
-    </div>
+    </section>
   );
 }

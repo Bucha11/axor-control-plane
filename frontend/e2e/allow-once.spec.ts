@@ -136,19 +136,17 @@ test.describe("allow once, from the phone", () => {
     return { registered, sent, old };
   }
 
-  test("on a phone, another account's key is not used, and the card says where to allow from", async ({ page, request }) => {
+  test("on a phone, another account's key is not used, and one tap makes this account's key there", async ({ page, request }) => {
     const id = await ask(request, uniqueNode("codex-stale-phone"));
     const { registered, sent } = await bobsKeyHere(page, id);
     await goHash(page, `ask/${id}`);
     const card = page.getByTestId("allow-ask");
-    // a phone pairs with the laptop rather than holding a key
-    await expect(card.getByTestId("ask-sign-note")).toContainText("pair it with the laptop");
+    // a phone holds an operator key as a computer does
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings");
     await card.getByTestId("ask-allow").click();
-    await expect(card.getByTestId("ask-no-key")).toHaveText(
-      "This browser has no operator key of this workspace — allow from the computer that holds one.");
-    // not the plane's 403 text, and no key is made on a phone
+    await expect(card.getByTestId("ask-no-key")).toContainText("This browser has no operator key of this workspace yet.");
     await expect(card).not.toContainText("not signed by an operator key");
-    await expect(card.getByTestId("make-key-send")).toHaveCount(0);
+    await expect(card.getByTestId("make-key-send")).toHaveText("make this browser's operator key and allow");
     expect(sent).toHaveLength(1);
     expect(sent[0].operator).toBeUndefined();   // never signed as bob
     expect(registered).toHaveLength(0);
@@ -188,9 +186,8 @@ test.describe("allow once, from the phone", () => {
     // the Inbox lists it and opens its card
     await page.getByTestId(`inbox-ask-${id}`).getByTestId("inbox-ask-open").click();
     const card = page.getByTestId("allow-ask");
-    // a phone with neither a key nor a pairing: one line, what to do
-    await expect(card.getByTestId("ask-sign-note")).toHaveText(
-      "To do this from your phone, pair it with the laptop: on the laptop, open Sessions and press Pair a phone.");
+    // a phone with neither a key nor a pairing: where it makes one
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings → workspace → operator keys");
     // Tell the agent…: a note, the ask stays open
     await card.getByTestId("ask-tell").click();
     await card.getByTestId("ask-text").fill("use tools/install.sh from the repo instead");
@@ -259,5 +256,39 @@ test.describe("allow once, from the phone", () => {
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
     await card.getByTestId("ask-allow").click();
     await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
+  });
+
+  test("Add to rules puts the host on Policy → Exceptions, where it is edited", async ({ page, request }) => {
+    const node = uniqueNode("codex-rules");
+    const host = `stand-${node.slice(-6)}.acme-e2e.dev`.toLowerCase();
+    await request.post(`${BACKEND}/v1/plane/${node}/profile`,
+      { data: { kind: "coding", agent: "codex", developer: "dev-allow-e2e" } });
+    const r = await request.post(`${BACKEND}/v1/coding/notes/${node}/ask`, { data: {
+      tool: "bash", args_hash: "b".repeat(64), detail: `curl -d @run.json https://${host}/api`,
+      rule: "sends_out", rule_what: "sends a file out", sources: [] } });
+    const id = (await r.json()).id as number;
+    // no key: the policy is left unsigned, as other specs on this plane expect
+    await phone(page, false);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-rules-add").click();
+    await expect(card.getByTestId("ask-rules-value")).toHaveValue(host);
+    await card.getByTestId("ask-rules-save").click();
+    await expect(card.getByTestId("ask-said")).toContainText("added to the team's rules");
+    await expect(page.getByRole("heading", { name: "Added to the rules" })).toBeVisible();
+    await expect(card.getByTestId("ask-rules")).toContainText(host);
+    const rules = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(rules.exceptions.some((e: { host?: string }) => e.host === host)).toBe(true);
+    // on Policy: changed in place
+    await card.getByTestId("ask-rules-open").click();
+    const row = page.getByTestId("policy-exception").filter({ hasText: host });
+    await row.getByTestId("policy-exception-edit").click();
+    // editing: the value is in the field, not the row's text
+    await page.getByTestId("policy-exception-edit-value").fill(`api.${host}`);
+    await page.getByTestId("policy-exception-edit-save").click();
+    await expect(page.getByTestId("policy-exception").filter({ hasText: `api.${host}` })).toBeVisible();
+    const after = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).toContain(`api.${host}`);
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).not.toContain(host);
   });
 });

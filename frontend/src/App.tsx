@@ -12,7 +12,10 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
-import { useEffect, useRef, useState } from "react";
+import RouteBuilder from "./tabs/RouteBuilder";
+import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
 import { api, renewSession } from "./api";
@@ -30,18 +33,6 @@ import Tour from "./components/Tour";
 import { usePendingSkills } from "./components/SkillsOff";
 import Home, { HOME_TAB } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
-import Experiment from "./tabs/Experiment";
-import ControlTab from "./tabs/ControlTab";
-import ReplayTab from "./tabs/ReplayTab";
-import ChaosTests from "./tabs/ChaosTests";
-import ReplaySearch from "./tabs/ReplaySearch";
-import Onboarding from "./tabs/Onboarding";
-import RunControl from "./tabs/RunControl";
-import TreeView from "./tabs/Trees";
-import ConfigBuilder from "./tabs/ConfigBuilder";
-import Health from "./tabs/Health";
-import Sentinel from "./tabs/Sentinel";
-import Regression from "./tabs/Regression";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
@@ -50,22 +41,37 @@ import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
 import { AgentsOnline } from "./components/Look";
-import Pricing from "./tabs/Pricing";
-import CodingPolicy from "./tabs/CodingPolicy";
-import Skills from "./tabs/Skills";
-import SkillEvals from "./tabs/SkillEvals";
-import SetupHealth from "./tabs/SetupHealth";
-import Pair from "./tabs/Pair";
-import TeamMemory from "./tabs/TeamMemory";
-import Handoffs from "./tabs/Handoffs";
-import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
-import { useNeedsYou } from "./needsYou";
+import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
-import { useRemoteFeed } from "./remoteStore";
+import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
+
+// screens off the phone's way from a notification to a chat: loaded when
+// opened, so the app starts on Sessions, Inbox and the ask card alone
+const Experiment = lazy(() => import("./tabs/Experiment"));
+const ControlTab = lazy(() => import("./tabs/ControlTab"));
+const ReplayTab = lazy(() => import("./tabs/ReplayTab"));
+const ChaosTests = lazy(() => import("./tabs/ChaosTests"));
+const ReplaySearch = lazy(() => import("./tabs/ReplaySearch"));
+const Onboarding = lazy(() => import("./tabs/Onboarding"));
+const RunControl = lazy(() => import("./tabs/RunControl"));
+const TreeView = lazy(() => import("./tabs/Trees"));
+const ConfigBuilder = lazy(() => import("./tabs/ConfigBuilder"));
+const Health = lazy(() => import("./tabs/Health"));
+const Sentinel = lazy(() => import("./tabs/Sentinel"));
+const Regression = lazy(() => import("./tabs/Regression"));
+const Pricing = lazy(() => import("./tabs/Pricing"));
+const CodingPolicy = lazy(() => import("./tabs/CodingPolicy"));
+const Skills = lazy(() => import("./tabs/Skills"));
+const SkillEvals = lazy(() => import("./tabs/SkillEvals"));
+const SetupHealth = lazy(() => import("./tabs/SetupHealth"));
+const Pair = lazy(() => import("./tabs/Pair"));
+const TeamMemory = lazy(() => import("./tabs/TeamMemory"));
+const Handoffs = lazy(() => import("./tabs/Handoffs"));
+const Invite = lazy(() => import("./tabs/Invite"));
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -201,7 +207,22 @@ function routeKey(segments: string[]): string {
   return ALIAS[head] ?? head;
 }
 
+/** Notifications that are on stay on: checked when the app opens and each
+ *  time it comes back to the front (src/push.ts healPush). */
+function usePushHeal() {
+  // again on a sign-in; an open plane has no token and still has push. Not
+  // signed in: nothing is remembered, or the plane answers 401 — nothing done
+  const token = useApp((s) => s.apiToken);
+  useEffect(() => {
+    void healPush(true);
+    const back = () => { if (document.visibilityState === "visible") void healPush(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [token]);
+}
+
 export default function App() {
+  usePushHeal();
   const menu = useMenu();
   const hasTeam = useHasTeam();
   const route = useRoute();
@@ -234,6 +255,20 @@ export default function App() {
     if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
     window.location.replace(route.query.build === "1" ? "#/sessions/new" : "#/sessions/team");
   }, [noAgents, head, runIdParam, route.query.build]);
+  // an agent's page (a push about it) on a coding menu: its session, at Activity —
+  // the agent page is one the menu never reaches
+  const remoteHosts = useRemote((st) => st.hosts);
+  useEffect(() => {
+    if (!noAgents || (head !== "govern" && head !== "control") || !runIdParam
+        || runIdParam === "run" || runIdParam === "tree") return;
+    for (const h of remoteHosts ?? []) {
+      const s = h.sessions.find((x) => sessionNode([runIdParam], x) === runIdParam);
+      if (s) {
+        window.location.replace(`#/sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}?tab=activity`);
+        return;
+      }
+    }
+  }, [noAgents, head, runIdParam, remoteHosts]);
   // ...and what is still under the govern route (a tree, a run, pair sessions,
   // team memory, context health) belongs to Sessions there
   const section = key === "govern" && noAgents ? "sessions" : PARENT_TAB[key] ?? key;
@@ -300,7 +335,7 @@ export default function App() {
     </div>
   );
   const body = (
-    <>
+    <Suspense fallback={<div data-testid="screen-loading" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "12px 0" }}>loading…</div>}>
       {/* only while the account it greets is signed in: after a sign-out it read
           "signed in as ." over the guest that came next */}
       {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
@@ -333,6 +368,13 @@ export default function App() {
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
+            : runIdParam === "swarm" && route.segments[2] === "new"
+              ? <RouteBuilder from={route.query.from} task={route.query.task} />
+            : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
+              ? <SwarmReport id={safeDecode(route.segments[2])} />
+            : runIdParam === "swarm" && route.segments[2]
+              ? <SwarmRunView key={route.segments[2]} id={safeDecode(route.segments[2])} gate={route.query.gate} />
             : runIdParam === "run" && route.segments[2]
               ? <RunControl runId={safeDecode(route.segments[2])} />
             : runIdParam === "tree" && route.segments[2]
@@ -366,7 +408,7 @@ export default function App() {
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("home")}>Go home →</span>
         </div>
       )}
-    </>
+    </Suspense>
   );
 
   // the sign-in screen; signed out, the only one — at any width: a page of

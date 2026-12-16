@@ -15,6 +15,7 @@ import { errorWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useNodeNames } from "../useNodeName";
 import Busy from "../components/Busy";
+import { swipeBack } from "../swipeBack";
 
 const card: React.CSSProperties = {
   background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
@@ -149,7 +150,7 @@ function One({ id }: { id: string }) {
   }
   const redacted = Object.entries(h.redacted).map(([k, n]) => `${n} ${k}`).join(", ");
   return (
-    <div data-testid="handoff" style={{ maxWidth: 760, margin: "0 auto" }}>
+    <div data-testid="handoff" style={{ maxWidth: 760, margin: "0 auto" }} {...swipeBack(() => navigate("handoffs"))}>
       <div className="flex items-center" style={{ marginBottom: 14 }}>
         <button onClick={() => navigate("handoffs")} aria-label="back to the handoffs"
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,

@@ -185,8 +185,12 @@ async def test_a_runner_jobs_incident_pushes_its_responders(c: httpx.AsyncClient
     await c.app.state.notifier.emit("refused", NODE, {"tool": "read"})  # type: ignore[attr-defined]
     push = c.app.state.push  # type: ignore[attr-defined]
     assert [e for e, _ in push.sent] == ["ann@acme.io"]
-    # another agent's incident goes to the workspace, as before
+    # another agent's refusal rings no phone (the Inbox has it); a dangerous
+    # call let through goes to the workspace, as before
     await c.app.state.notifier.emit("refused", "someone-else", {"tool": "read"})  # type: ignore[attr-defined]
+    assert [e for e, _ in push.sent] == ["ann@acme.io"]
+    await c.app.state.notifier.emit(  # type: ignore[attr-defined]
+        "dangerous_let_through", "someone-else", {"call": "rm -rf build"})
     assert [e for e, _ in push.sent] == ["ann@acme.io", "*"]
 
 
