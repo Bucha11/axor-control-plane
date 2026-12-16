@@ -1,7 +1,7 @@
 // The product's example never changes the workspace's real data, and never
 // counts as the workspace's own work (QA-194, QA-215, QA-216).
 import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, goHash, setConnection } from "./helpers";
+import { BACKEND, goHash, openSideMore, setConnection } from "./helpers";
 
 async function journey(page: Page, j: string) {
   await page.addInitScript((value) => {
@@ -45,6 +45,8 @@ test("QA-215: Settings → start tour on a coding workspace runs the coding tour
   await page.getByRole("button", { name: "start tour", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "guided tour" });
   await expect(dialog.getByText("Your coding agents, on one plane")).toBeVisible({ timeout: 15_000 });
+  // the tour opens on Sessions (a coding menu has no Agents): Skills is under More
+  await openSideMore(page);
   await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
   await dialog.getByRole("button", { name: "skip tour" }).click();
   await expect(dialog).toHaveCount(0);

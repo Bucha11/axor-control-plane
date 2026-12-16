@@ -37,7 +37,7 @@ const LEARN = "Lost later? “learn” at the top puts a short note on every scr
 export const TOURS: Record<TourSide, TourStep[]> = {
   coding: [
     {
-      route: "govern", target: sel("coding-example-story"), example: true, title: "Your coding agents, on one plane",
+      route: "sessions/team", target: sel("coding-example-story"), example: true, title: "Your coding agents, on one plane",
       body: "Example data: Claude Code and Codex in one repository. Claude Code read a docs page — what it brought back stays marked “from the web”. Codex then tried to run the command that page suggested and was refused at the shell, though Codex never saw the page. Every session shows up here live: pause it, stop it, cap it.",
     },
     {

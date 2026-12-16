@@ -77,11 +77,9 @@ test("a lie caught by a chaos test is not offered as keepable (QA-193)", async (
   await expect(page.getByText("and it can become a test.")).toHaveCount(0);
   await goHash(page, "evidence");
   const row = page.locator('[data-kind="made_up"]').filter({ hasText: node });
-  await expect(row.getByTestId("incident-status")).toBeVisible();
-  const options = await row.getByTestId("incident-status").locator("option").allTextContents();
-  expect(options).toContain("not a problem");
-  expect(options).not.toContain("kept as a test");
-  expect(options).not.toContain("made a rule");
+  // one action, no words that only label it ("kept as a test" made no test)
+  await expect(row.getByTestId("incident-status")).toHaveText("Mark as handled");
+  await expect(row.locator("select")).toHaveCount(0);
 });
 
 test.describe("operator keys (QA-173)", () => {

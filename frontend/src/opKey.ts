@@ -4,7 +4,15 @@
 // it can only ask this browser to, through the page it serves. Lose the
 // browser (or clear its data) and the key is gone: make a new one, have an
 // operator vouch for it, revoke the old one.
+//
+// One key per browser. A key registered for another account (an earlier
+// sign-in here), or one this workspace does not hold (never registered here,
+// or revoked), is not offered to sign — the plane refused it as an unknown
+// operator. Registering this browser's key for the account signed in reuses
+// the account's own key (registered in another workspace); another account's,
+// or one revoked here, is replaced by a new one.
 import { canonicalize } from "./jcs";
+import { useApp } from "./store";
 
 const DB = "axor-operator";
 const STORE = "keys";
@@ -13,6 +21,8 @@ const SLOT = "this-browser";
 interface Stored { pair: CryptoKeyPair; pubHex: string; operatorId: string | null }
 
 let cached: Stored | null | undefined;
+// this workspace's operator keys, once read (knownHere): active and revoked ids
+let here: { active: Set<string>; revoked: Set<string> } | null = null;
 
 function db(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -42,20 +52,54 @@ export async function supported(): Promise<boolean> {
   } catch { return false; }
 }
 
+/** The key, unless it was registered for an account other than the one
+ *  signed in (an operator id is `<email>#<fingerprint>`, operators.py). With
+ *  nobody signed in (an open plane, a deployment token) there is no other. */
+function accounts(k: Stored | null): boolean {
+  const who = (useApp.getState().identityEmail || "").toLowerCase();
+  if (!k?.operatorId || !who) return true;
+  const at = k.operatorId.lastIndexOf("#");
+  return at < 0 || k.operatorId.slice(0, at).toLowerCase() === who;
+}
+
+/** The key, when it may sign here: this account's, and — once this
+ *  workspace's keys were read, when it holds any (it asks for signatures
+ *  then) — one of them, not revoked. */
+function mine(k: Stored | null): Stored | null {
+  if (!k || !accounts(k)) return null;
+  return here?.active.size && k.operatorId && !here.active.has(k.operatorId) ? null : k;
+}
+
+/** What this workspace holds (GET /v1/operators): a key it does not is not
+ *  offered to sign. */
+export function knownHere(keys: { operator_id: string; revoked_ts: string | null }[]): void {
+  here = { active: new Set(keys.filter((k) => !k.revoked_ts).map((k) => k.operator_id)),
+           revoked: new Set(keys.filter((k) => k.revoked_ts).map((k) => k.operator_id)) };
+}
+
 export async function load(): Promise<Stored | null> {
-  if (cached !== undefined) return cached;
-  try {
-    cached = (await tx<Stored | undefined>("readonly", (s) => s.get(SLOT))) ?? null;
-  } catch { cached = null; }
-  return cached;
+  if (cached === undefined) {
+    try {
+      cached = (await tx<Stored | undefined>("readonly", (s) => s.get(SLOT))) ?? null;
+    } catch { cached = null; }
+  }
+  return mine(cached);
 }
 
 /** Whether a registered key is ready to sign — sync, after load(). */
 export function ready(): boolean {
-  return !!cached && !!cached.operatorId;
+  return !!mine(cached ?? null)?.operatorId;
 }
 
-export async function create(): Promise<Stored> {
+/** A key to register: this account's own when it is only not known here
+ *  yet (registered in another workspace), else — or `fresh` — a new one. */
+export async function create(fresh = false): Promise<Stored> {
+  await load();
+  const k = cached ?? null;
+  if (!fresh && k?.operatorId && accounts(k) && !here?.revoked.has(k.operatorId)) {
+    cached = { ...k, operatorId: null };
+    return cached;
+  }
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]) as CryptoKeyPair;
   const pubHex = hex(await crypto.subtle.exportKey("raw", pair.publicKey));
   const stored: Stored = { pair, pubHex, operatorId: null };
@@ -70,6 +114,7 @@ export async function setOperatorId(operatorId: string): Promise<void> {
   const next = { ...k, operatorId };
   await tx("readwrite", (s) => s.put(next, SLOT));
   cached = next;
+  here?.active.add(operatorId);
 }
 
 export async function forget(): Promise<void> {

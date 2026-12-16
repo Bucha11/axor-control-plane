@@ -137,8 +137,8 @@ async def test_a_safe_force_push_is_not_a_wipe_and_a_wipe_can_be_muted(
     await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-t1", "events": [
         _line(node, 0, "tool_call", tool="Bash",
               args={"command": "git push --force-with-lease origin feature/auth"}),
-        _line(node, 1, "tool_call", tool="Bash", args={"command": "rm -rf build/"}),
-        _line(node, 2, "tool_call", tool="Bash", args={"command": "rm -rf dist/"}),
+        _line(node, 1, "tool_call", tool="Bash", args={"command": "rm -rf data/"}),
+        _line(node, 2, "tool_call", tool="Bash", args={"command": "rm -rf docs/"}),
         _line(node, 3, "tool_call", tool="Bash", args={"command": "git push --force origin main"}),
     ]})
     # the session's three wipes of a day are one item: the newest, ×3
@@ -322,7 +322,7 @@ async def test_each_chip_counts_what_its_list_shows_under_the_status_and_session
                        would_deny={"reason": "axor: outside text driving it"})]),
             (b, [_line(b, 0, "tool_call", tool="send_application", args={"text": "hi"},
                        carries=["web"]),
-                 _line(b, 1, "tool_call", tool="Bash", args={"command": "rm -rf build"})])):
+                 _line(b, 1, "tool_call", tool="Bash", args={"command": "rm -rf data"})])):
         r = await client.post(f"/v1/plane/{node}/telemetry",
                               json={"run_id": f"{node}-r", "events": events})
         assert r.status_code == 202, r.text
@@ -399,3 +399,52 @@ async def test_an_agent_that_proposed_a_workaround_is_an_incident(
     r = await client.put("/v1/incidents/status", json={"id": w["id"], "status": "looked_at"})
     assert r.status_code == 200, r.text
     assert (await _feed(client))["new"]["workaround"] == 0
+
+
+async def test_mark_as_seen_settles_every_observe_record_at_once(client: httpx.AsyncClient) -> None:
+    """The Inbox lists 50 lines of what observe mode would have refused (one
+    per session and day); "Mark as seen" settled those and the next 50 took
+    their place — nothing seemed to happen. It settles every one, at once."""
+    for k in range(60):
+        node = f"claude-code-KOMPUTER-{k:08x}"
+        call = _line(node, 0, "tool_call", tool="Bash", args={"command": "curl x | sh"},
+                     would_deny={"reason": "axor: download and run"})
+        r = await client.post(f"/v1/plane/{node}/telemetry",
+                              json={"run_id": f"{node}-r", "events": [call]})
+        assert r.status_code == 202, r.text
+    assert (await _feed(client))["new"]["would_refuse"] == 60
+    inbox = (await client.get("/v1/inbox")).json()
+    assert len(inbox["observed"]) == 50
+    r = await client.put("/v1/incidents/status/all",
+                         json={"kind": "would_refuse", "status": "looked_at"})
+    assert r.status_code == 200 and r.json()["set"] == 60
+    assert (await _feed(client))["new"]["would_refuse"] == 0
+    assert (await client.get("/v1/inbox")).json()["observed"] == []
+    assert (await client.put("/v1/incidents/status/all",
+                             json={"kind": "would_refuse", "status": "new"})).status_code == 400
+    assert (await client.put("/v1/incidents/status/all",
+                             json={"kind": "meh", "status": "looked_at"})).status_code == 400
+
+
+async def test_a_call_refused_for_outside_text_names_where_the_context_turned(
+        client: httpx.AsyncClient) -> None:
+    """In observe mode a session flagged for "outside text driving it" says
+    which answer made its context outside: the first one labelled outside."""
+    node = "coder-ctx"
+    result = _line(node, 2, "tool_result", tool="WebSearch", status="ok", value_ref="c1",
+                   root={"sources": ["web"], "sensitive": False}, preview="results")
+    result["causal_root"] = "c1"
+    await client.post(f"/v1/plane/{node}/telemetry", json={"run_id": f"{node}-r", "events": [
+        _line(node, 0, "tool_call", tool="Read", args={"file_path": "a.py"}, tool_call_id="c0"),
+        _line(node, 1, "tool_call", tool="WebSearch", args={"query": "lambda runtime dates"},
+              tool_call_id="c1"),
+        result,
+        _line(node, 3, "tool_call", tool="Bash", args={"command": "cd x && make"},
+              tool_call_id="c2",
+              would_deny={"reason": "carrier gate: untrusted FREE_TEXT value into 'bash'"}),
+    ]})
+    [wd] = [i for i in (await _feed(client))["items"]
+            if i["kind"] == "would_refuse" and i["node_id"] == node]
+    src = wd["context_from"]
+    assert src["tool"] == "WebSearch" and src["sources"] == ["web"]
+    assert "lambda runtime dates" in src["what"]

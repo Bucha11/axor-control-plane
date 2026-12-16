@@ -11,19 +11,20 @@
 //
 // UI strings are Russian, as in Sessions: this feature's audience reads Russian.
 import { SwarmInbox } from "./Swarm";
+import { useApp } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Loader2 } from "lucide-react";
+import { ChevronRight, Loader2, X } from "lucide-react";
 import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
-import { useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
+import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
 import { needWords, useInbox, useNeedsYou } from "../needsYou";
 import { navigate } from "../router";
-import { errorWords } from "../refusal";
-import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
-import { incidentWhat } from "./Evidence";
+import { errorWords, refusalWords } from "../refusal";
+import { C, EASE_OUT, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
+import { incidentTitle } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
@@ -96,7 +97,11 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const asks = d?.asks ?? [];
   const held = d?.held_messages ?? [];
   const pairs = d?.pair_requests ?? [];
-  const incidents = d?.incidents ?? { new: 0, items: [] };
+  // a coding menu: only what puts the work in doubt — a plain refusal held,
+  // and the agent stopped on one asks above; the rest is on Incidents (More)
+  const coding = useApp((st) => st.journey) === "coding";
+  const all = d?.incidents ?? { new: 0, items: [] };
+  const incidents = coding && all.caught ? all.caught : all;
   const keys = d?.operator_keys ?? [];
   const observed = d?.observed ?? [];
   const suggested = d?.suggestions ?? [];
@@ -257,7 +262,8 @@ export default function Inbox({ item }: { item?: string } = {}) {
           <div style={group} data-testid="inbox-incidents">
             {incidents.items.slice(0, 5).map((i) => <IncidentRow key={i.id} i={i} />)}
             {incidents.new > incidents.items.length && (
-              <button onClick={() => navigate("evidence")} style={{ ...btn(), alignSelf: "flex-start" }}>
+              <button onClick={() => navigate("evidence")}
+                style={{ ...btn(), alignSelf: "flex-start" }}>
                 all {incidents.new} in Incidents →
               </button>
             )}
@@ -265,11 +271,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
         </>
       )}
 
-      {/* what observe mode would have refused: a record, one quiet line per
-          session and day, not counted — the operator chose to only record */}
+      {/* what observe mode would have refused: a record, one quiet line for
+          all of it, not counted — the operator chose to only record (a line per
+          session and day read "1 call would have been refused in repo" ×30) */}
       {observed.length > 0 && (
-        <div className="flex flex-col" style={{ gap: 6, marginTop: 14 }} data-testid="inbox-observed">
-          {observed.map((o) => <ObservedLine key={`${o.node_id}/${o.day}`} o={o} />)}
+        <div style={{ marginTop: 14 }} data-testid="inbox-observed">
+          <ObservedLine all={observed} />
         </div>
       )}
     </div>
@@ -285,12 +292,7 @@ function Today() {
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
-  // what happened lately, newest first: what Home would have said, here when
-  // nothing waits (handled ones too — it is a log, not a to-do)
-  const recentQ = useQuery({ queryKey: ["incidents", "recent"], queryFn: () => api.incidents({}),
-                             staleTime: 30_000, retry: false });
-  const recent = (recentQ.data?.items ?? []).slice(0, 4);
-  if (!working.length && !t?.runs && !recent.length) return null;
+  if (!working.length && !t?.runs) return null;
   const stat = (n: number, words: string) => (
     <div style={{ ...card, padding: "12px 14px", flex: 1, minWidth: 0 }}>
       <div style={{ fontSize: 22, fontWeight: 700 }}>{n}</div>
@@ -305,7 +307,7 @@ function Today() {
           <div style={{ ...card, padding: 0, overflow: "hidden" }}>
             {working.slice(0, 5).map(({ h, s }, i) => (
               <button key={`${h.machine_id}/${s.id}`}
-                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)}
+                onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
                 className="flex items-center gap-3" style={{ width: "100%", background: "none", border: "none",
                   cursor: "pointer", textAlign: "left", padding: "11px 16px", color: C.text,
                   borderTop: i ? "1px solid #20242D" : "none" }}>
@@ -316,7 +318,7 @@ function Today() {
                   <span style={{ display: "block", fontSize: 13, color: C.dim, marginTop: 2 }}>
                     {AGENT_LABEL[s.agent] ?? s.agent} · {h.host}
                     {s.started && Date.now() - Date.parse(s.started) > 60_000
-                      ? ` · ${Math.round((Date.now() - Date.parse(s.started)) / 60_000)} min` : ""}
+                      ? ` · ${runningFor(Date.now() - Date.parse(s.started))}` : ""}
                   </span>
                 </span>
               </button>
@@ -328,38 +330,30 @@ function Today() {
         <>
           <SectionHead>Last 24 hours</SectionHead>
           <div className="flex" style={{ gap: 10 }}>
-            {stat(t.runs, t.runs === 1 ? "run" : "runs")}
+            {/* the calls too, as Agents' "last 24h" line said them */}
+            {stat(t.runs, `${t.runs === 1 ? "run" : "runs"} · ${t.calls} call${t.calls === 1 ? "" : "s"}`)}
             {stat(t.denied, "stopped by Axor")}
             {stat(t.lies, t.lies === 1 ? "made-up claim" : "made-up claims")}
           </div>
         </>
       )}
-      {recent.length > 0 && (
-        <>
-          <SectionHead testId="inbox-recently" right={
-            <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0,
-              cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel }}>All incidents →</button>}>
-            Recently
-          </SectionHead>
-          <div>
-            {recent.map((i, k) => (
-              <button key={i.id} data-testid="inbox-recent" onClick={() => navigate("evidence", { agent: i.node_id })}
-                className="flex" style={{ width: "100%", gap: 14, background: "none", border: "none", cursor: "pointer",
-                  textAlign: "left", padding: "10px 4px", color: C.text, borderTop: k ? "1px solid #20242D" : "none",
-                  fontFamily: SANS }}>
-                <span style={{ fontSize: 13.5, color: C.dim, flex: "none", width: 44 }}>
-                  {i.ts ? new Date(i.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}
-                </span>
-                <span className="cap-first" style={{ flex: 1, minWidth: 0, fontSize: 14.5, lineHeight: 1.4, overflowWrap: "anywhere",
-                  color: i.status === "new" ? C.text : C.mut }}>
-                  {i.kind === "made_up" ? incidentWhat(i.what) : i.what}
-                </span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
     </div>
+  );
+}
+
+/** The call itself (its command, address or path) and why, under an
+ *  incident's title: not the tool's name alone. */
+function IncidentCall({ i }: { i: IncidentItem }) {
+  const call = (i.target?.command || i.target?.path || i.detail || "").split("\n")[0].trim();
+  const why = i.cause_words || (i.reason ? refusalWords(i.reason) : "");
+  const line: React.CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
+  return (
+    <>
+      {call && call !== i.what && (
+        <span data-testid="inbox-incident-call" style={{ ...line, fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4 }}>{call}</span>
+      )}
+      {why && <span data-testid="inbox-incident-why" style={{ ...line, fontSize: 12.5, color: C.dim, marginTop: 2 }}>{why}</span>}
+    </>
   );
 }
 
@@ -405,7 +399,7 @@ function WaitingRow({ w }: { w: WaitingSession }) {
   const asks = prompt ? (prompt.kind === "question" ? prompt.detail : prompt.detail.split("\n")[0] || prompt.title) : "";
   return (
     <button data-testid={`inbox-session-${s.id}`}
-      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
+      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
       style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
       <CardHead agent={s.agent}
         title={s.topic || sessionTitle(s)}
@@ -422,18 +416,66 @@ function WaitingRow({ w }: { w: WaitingSession }) {
 }
 
 /** A session that finished its task since its chat was last opened here:
- *  opening it takes it off. */
+ *  opening it takes it off, and so does "seen" — or a swipe left on a phone —
+ *  without opening it. */
 function FinishedRow({ w }: { w: WaitingSession }) {
   const s = w.session;
+  const [dx, setDx] = useState(0);
+  const [leaving, setLeaving] = useState(false);
+  // where the finger went down; whether it goes sideways (settled past a few
+  // pixels, so a tap that wobbles is still a tap and a scroll stays a scroll)
+  const start = useRef<{ x: number; y: number; t: number; along: boolean | null } | null>(null);
+  const swiped = useRef(false);
+  const seen = () => markOpened(w.machineId, s.id, s.finished);
+  const away = () => { setLeaving(true); window.setTimeout(seen, 200); };
+  const open = () => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" });
   return (
-    <button data-testid={`inbox-finished-${s.id}`}
-      onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`)}
-      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
+    <div data-testid={`inbox-finished-${s.id}`} role="button" tabIndex={0}
+      onClick={() => { if (!swiped.current) open(); swiped.current = false; }}
+      onKeyDown={(e) => { if (e.key === "Enter") open(); }}
+      onTouchStart={(e) => {
+        start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), along: null };
+        swiped.current = false;
+      }}
+      onTouchMove={(e) => {
+        const at = start.current;
+        if (!at) return;
+        const x = e.touches[0].clientX - at.x, y = e.touches[0].clientY - at.y;
+        if (at.along === null && Math.hypot(x, y) > 10) at.along = Math.abs(x) > Math.abs(y);
+        if (!at.along) return;
+        swiped.current = true;
+        // left takes it off; right only gives a little, then holds
+        setDx(x < 0 ? x : Math.min(24, x / 4));
+      }}
+      onTouchEnd={() => {
+        const at = start.current;
+        start.current = null;
+        if (!at?.along) return;
+        // far enough, or a quick flick left
+        const flick = dx < -40 && Date.now() - at.t < 250;
+        if (dx < -90 || flick) away();
+        else setDx(0);
+      }}
+      style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text,
+               transform: leaving ? "translateX(-110%)" : dx ? `translateX(${dx}px)` : undefined,
+               opacity: leaving ? 0 : dx < 0 ? Math.max(0.35, 1 + dx / 260) : 1,
+               transition: start.current?.along
+                 ? "none" : `transform ${leaving ? 200 : 280}ms ${EASE_OUT}, opacity 200ms ${EASE_OUT}` }}>
       <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
         meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
           <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
-        right={<Pill tone="green">✓ done</Pill>} />
-    </button>
+        right={
+          <span className="inline-flex items-center" style={{ gap: 8 }}>
+            <Pill tone="green">✓ done</Pill>
+            <button data-testid={`inbox-finished-seen-${s.id}`} aria-label="mark as seen" title="mark as seen"
+              onClick={(e) => { e.stopPropagation(); away(); }}
+              style={{ background: "none", border: "1px solid #343A47", borderRadius: 999, width: 30, height: 30,
+                       display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
+                       color: C.mut, flexShrink: 0 }}>
+              <X size={14} />
+            </button>
+          </span>} />
+    </div>
   );
 }
 
@@ -448,9 +490,10 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
       const full = await api.allowAsk(a.id);
       return api.answerAsk(full, "refuse", `The developer refused \`${a.detail.slice(0, 200)}\` — do not run it; carry on another way.`);
     },
-    onSuccess: () => {
+    // the spinner stays until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
       onSaid(`Refused. ${agent} was told why and goes on another way.`);
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   return (
@@ -551,9 +594,9 @@ function SuggestionRow({ x }: { x: InboxSuggestion }) {
   const decide = useMutation({
     mutationFn: async (allow: boolean): Promise<unknown> =>
       (allow ? api.acceptSuggestion(x.id) : api.dismissSuggestion(x.id)),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   return (
@@ -592,7 +635,7 @@ function HeldRow({ m, focused }: { m: InboxHeldMessage; focused: boolean }) {
   const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (send: boolean) => api.decideAgentMessage(m.node_id, m.id, send),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["inbox"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox"] }),
   });
   return (
     <div ref={ref} data-testid="inbox-held-row" data-focused={focused || undefined}
@@ -636,8 +679,8 @@ function PairRow({ r, focused }: { r: InboxPairRequest; focused: boolean }) {
   const ref = useFocus(focused);
   const decide = useMutation({
     mutationFn: (accept: boolean) => api.decidePairRequest(r.id, accept),
-    onSuccess: (out) => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    onSuccess: async (out) => {
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
       void qc.invalidateQueries({ queryKey: ["pair-requests"] });
       void qc.invalidateQueries({ queryKey: ["pairs"] });
       if (out.token) navigate(`pair/${out.token}`);
@@ -678,14 +721,18 @@ function IncidentRow({ i }: { i: IncidentItem }) {
   const settle = useMutation({
     // the card is the group: settling it settles every call in it
     mutationFn: () => api.setIncidentStatus(i.id, "looked_at"),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    // "Mark as handled" spins until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
-  const title = i.kind === "made_up" ? incidentWhat(i.what) : i.what;
-  // the Incidents tab narrows to this agent's: the incident is at the top of it
-  const open = () => navigate("evidence", { agent: i.node_id });
+  const title = incidentTitle(i);
+  // the call itself, its step lit in its run; with no run, the agent's incidents
+  const open = () => i.run_id
+    ? navigate(`explain/${encodeURIComponent(i.run_id)}`,
+        i.seq != null ? { seq: i.seq, node: i.anchor_node ?? i.node_id } : undefined)
+    : navigate("evidence", { agent: i.node_id });
   return (
     <div style={{ ...card }}>
       <button data-testid="inbox-incident" onClick={open}
@@ -696,11 +743,12 @@ function IncidentRow({ i }: { i: IncidentItem }) {
         <span style={{ flex: 1, minWidth: 0 }}>
           <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
             overflowWrap: "anywhere" }}>
-            {title}{i.count > 1 ? ` ×${i.count}` : ""}
+            {title}
           </span>
           <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 2, overflowWrap: "anywhere" }}>
             {KIND_WORDS[i.kind] ?? i.kind} · {i.where || name(i.node_id)}{i.ts ? ` · ${when(i.ts)}` : ""}
           </span>
+          <IncidentCall i={i} />
         </span>
       </button>
       <div className="flex items-center" style={{ gap: 18, marginTop: 12, paddingLeft: 18 }}>
@@ -719,30 +767,62 @@ function IncidentRow({ i }: { i: IncidentItem }) {
   );
 }
 
-function ObservedLine({ o }: { o: InboxObserved }) {
+/** How long it has been running: "12 min", "3h 5m", "7d 18h". */
+export function runningFor(ms: number): string {
+  const m = Math.round(ms / 60_000);
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+function ObservedLine({ all }: { all: InboxObserved[] }) {
   const qc = useQueryClient();
+  const count = all.reduce((n, o) => n + o.count, 0);
+  const nodes = [...new Set(all.map((o) => o.node_id))];
+  const wheres = [...new Set(all.map((o) => o.where).filter(Boolean))];
+  const days = [...new Set(all.map((o) => o.day))];
   const settle = useMutation({
-    mutationFn: () => Promise.all(o.ids.map((id) => api.setIncidentStatus(id, "looked_at"))),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: ["inbox"] });
+    // all of them, not only the lines listed here (the Inbox lists 50 of a session and day each)
+    mutationFn: () => api.setIncidentStatusAll("would_refuse", "looked_at"),
+    // "Mark as handled" spins until the Inbox is read again: the card goes with it
+    onSuccess: async () => {
       void qc.invalidateQueries({ queryKey: ["incidents"] });
+      await qc.invalidateQueries({ queryKey: ["inbox"] });
     },
   });
   const today = new Date().toISOString().slice(0, 10);
+  const where = wheres.length === 1 ? ` in ${wheres[0]}` : nodes.length > 1 ? ` in ${nodes.length} sessions` : "";
+  const when = days.length === 1 && days[0] && days[0] !== today
+    ? ` on ${new Date(`${days[0]}T12:00:00`).toLocaleDateString()}` : "";
   return (
-    <div data-testid="inbox-observed-line" className="flex items-center flex-wrap"
-      style={{ gap: 6, fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
-      <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
-        observe mode: {o.count} {o.count === 1 ? "call" : "calls"} would have been refused in {o.where}
-        {o.day && o.day !== today ? ` on ${new Date(`${o.day}T12:00:00`).toLocaleDateString()}` : ""}
-      </span>
-      <button data-testid="inbox-observed-review"
-        onClick={() => navigate("evidence", { agent: o.node_id, kind: "would_refuse" })}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
-          fontFamily: SANS, fontSize: 12.5 }}>review →</button>
-      <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
-        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim,
-          fontFamily: SANS, fontSize: 12.5, textDecoration: "underline" }}>{settle.isPending ? "dismissing…" : "dismiss"}</button>
+    <div data-testid="inbox-observed-line" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5,
+      border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 14px" }}>
+      {/* observe mode: the rules record what they would refuse, and let it run */}
+      <div style={{ fontSize: 14, color: C.text, fontWeight: 500, overflowWrap: "anywhere" }}>
+        {count} {count === 1 ? "call" : "calls"} ran that your rules would have stopped{where}{when}
+      </div>
+      <div style={{ marginTop: 2, overflowWrap: "anywhere" }}>
+        {nodes.length === 1 ? "This session runs" : "These sessions run"} in observe mode: rules only watch and
+        record, nothing is refused.
+      </div>
+      <div className="flex items-center" style={{ gap: 18, marginTop: 8 }}>
+        <button data-testid="inbox-observed-review"
+          onClick={() => navigate("evidence", nodes.length === 1
+            ? { agent: nodes[0], kind: "would_refuse" } : { kind: "would_refuse" })}
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+            fontFamily: SANS, fontSize: 14 }}>See the calls</button>
+        <button data-testid="inbox-observed-dismiss" disabled={settle.isPending} onClick={() => settle.mutate()}
+          title="Mark them as looked at: they leave the Inbox, and stay in Incidents"
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.mut,
+            fontFamily: SANS, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Busy on={settle.isPending} /> Mark as seen</button>
+      </div>
+      {settle.isError && (
+        <div role="alert" data-testid="inbox-observed-error" style={{ fontSize: 12.5, color: C.red, marginTop: 6 }}>
+          {errorWords((settle.error as Error).message)}
+        </div>
+      )}
     </div>
   );
 }

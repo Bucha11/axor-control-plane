@@ -214,3 +214,31 @@ async def test_a_node_key_reports_only_its_own_servers(plane) -> None:  # noqa: 
     assert (await c.get("/v1/mcp/servers")).json()["servers"][0]["status"] == "pending"
     r = await c.post("/v1/mcp/snapshots", json=snap("n1", [WEATHER], local=True), headers=as_n1)
     assert r.status_code == 200
+
+
+async def test_a_changed_tool_is_locked_unless_the_team_says_only_tell(plane) -> None:  # noqa: ANN001
+    """What a laptop's MCP gate does with a tool changed since it was approved:
+    the laptop's ingest key reads it; an owner or admin sets it."""
+    c, _ = plane
+    assert required_scope("GET", "/v1/mcp/settings") != "read"      # an ingest key may read it
+    assert required_scope("PUT", "/v1/mcp/settings") == "operate"
+    assert (await c.get("/v1/mcp/settings", headers=MASTER)).json() == {"changed_tools": "lock"}
+    assert (await c.put("/v1/mcp/settings", json={"changed_tools": "maybe"},
+                        headers=MASTER)).status_code == 422
+    r = await c.put("/v1/mcp/settings", json={"changed_tools": "notify"}, headers=MASTER)
+    assert r.json() == {"changed_tools": "notify"}
+    assert (await c.get("/v1/mcp/settings", headers=MASTER)).json() == {"changed_tools": "notify"}
+
+
+async def test_a_laptop_gate_gets_no_pin_command(plane) -> None:  # noqa: ANN001
+    """A laptop's gate is not a proxy on the command door: the browser seals
+    the approval to the laptop, so the plane answers no command for it."""
+    c, _ = plane
+    first = snap("mcp-gate.m1", [WEATHER], local=True)
+    await report(c, first)
+    body = snap("mcp-gate.m1", [{**WEATHER, "description": POISON}],
+                approved={"server_hash": first["server_hash"], "endpoint": "http://mcp.test"})
+    assert (await report(c, body))["status"] == "pending"
+    r = await c.post("/v1/mcp/servers/mcp-gate.m1/weather/decision",
+                     json={"hash": body["server_hash"], "decision": "approve"}, headers=MASTER)
+    assert r.json() == {"status": "approved", "commands": []}

@@ -82,7 +82,7 @@ async def endorse(op_id: str, body: dict, request: Request, store: StoreDep,
         await operators.verify(request.app.state, store, endorser, canonicalize(expected),
                                body.get("sig"))
     except CommandRejected as exc:
-        raise HTTPException(403, f"the endorsement does not verify: {exc}") from exc
+        raise operators.refusal(exc, "the endorsement") from exc
     await store.set_operator_key(op_id, endorsement={
         "payload": expected, "operator": endorser, "sig": body["sig"]})
     await audit.record(store, request, "operator_key_endorsed", op_id, by_key=endorser)

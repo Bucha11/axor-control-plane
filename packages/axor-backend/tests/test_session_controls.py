@@ -64,6 +64,51 @@ async def test_a_held_call_is_not_a_refusal(client: httpx.AsyncClient) -> None:
     assert [i["what"] for i in refused] == ["Bash"]
 
 
+async def test_a_pasted_title_reads_as_its_words(client: httpx.AsyncClient) -> None:
+    """Claude Code wraps a paste in ``<pasted_content id=…>``: the session's
+    title showed the tag."""
+    node = "claude-code-pasted-1"
+    pasted = '<pasted_content id="49fe"> Hi! look at this: og:image preview'
+    await client.post(f"/v1/plane/{node}/title", json={"title": pasted})
+    await client.post(f"/v1/plane/{node}/profile", json={"kind": "coding", "agent": "claude-code",
+                                                          "developer": "dev-ada"})
+    await _heartbeat(client, node)
+    nodes = (await client.get("/v1/plane/nodes")).json()
+    prof = next(n for n in nodes if n["node_id"] == node)["profile"]
+    assert prof["title"] == "Hi! look at this: og:image preview"
+
+
+async def test_a_background_task_notice_names_no_session(client: httpx.AsyncClient) -> None:
+    """Claude Code writes a finished background task into the session as a
+    prompt; an older sidecar sent it as the title and the phone showed
+    "b38762ojj toolu_01XNQ…" for the session's name."""
+    from axor_backend.storage import notice
+
+    node = "claude-code-notice-1"
+    note = ("<task-notification><task-id>b38762ojj</task-id><tool-use-id>"
+            "toolu_01XNQJHro4GNxSZ1xsFFePzn</tool-use-id><status>completed</status>"
+            "</task-notification>")
+    r = await client.post(f"/v1/plane/{node}/title", json={"title": note})
+    assert r.json()["titled"] is False
+    await client.post(f"/v1/plane/{node}/profile", json={"kind": "coding", "agent": "claude-code",
+                                                          "developer": "dev-ada"})
+    await _heartbeat(client, node)
+    prof = next(n for n in (await client.get("/v1/plane/nodes")).json()
+                if n["node_id"] == node)["profile"]
+    assert prof["title"] == ""
+    # one stored before this, untagged, does not read as a name either
+    assert notice("b38762ojj toolu_01XNQJHro4GNxSZ1xsFFePzn completed")
+    assert not notice("fix the toolu_ parser") and not notice("Fix the MCP pins API")
+
+
+def test_a_file_named_with_at_reads_as_its_name() -> None:
+    from axor_backend.storage import untagged
+
+    said = '@"/home/me/.claude/uploads/8fa4d3b4/9622fdd5-swarm-plan.md" pull every step'
+    assert untagged(said) == "9622fdd5-swarm-plan.md pull every step"
+    assert untagged("mail me@example.com") == "mail me@example.com"
+
+
 async def test_a_title_before_the_profile_is_kept(client: httpx.AsyncClient) -> None:
     node = "codex-race-1"
     r = await client.post(f"/v1/plane/{node}/title", json={"title": "write integration tests"})

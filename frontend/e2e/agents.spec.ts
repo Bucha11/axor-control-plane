@@ -23,14 +23,12 @@ async function as(page: Page, journey: string): Promise<void> {
     new: { made_up: 1, dangerous: 0, would_refuse: 0, refused: 0 }, needs_a_look: 1 } }));
 }
 
-test("coding agents only, and the rest one click away", async ({ page }) => {
+test("coding agents only: a coding menu's #/govern lands on Sessions → Team", async ({ page }) => {
   await as(page, "coding");
   await goHash(page, "govern");
+  await expect(page).toHaveURL(/#\/sessions\/team$/);
   await expect(page.getByTestId(`agent-row-${CODER}`)).toBeVisible();
   await expect(page.getByTestId(`agent-row-${PROD}`)).toHaveCount(0);
-  await page.getByTestId("totals-details").click();
-  await page.getByTestId("agents-show-other").click();
-  await expect(page.getByTestId(`agent-row-${PROD}`)).toBeVisible();
 });
 
 test("production agents only, without the coding sessions", async ({ page }) => {

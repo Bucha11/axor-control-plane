@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 import random
+import re
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from typing import Any, NamedTuple
@@ -436,6 +437,10 @@ node_profiles = Table(
     Column("region", String(10), nullable=False, server_default=""),
     Column("session", String(128), nullable=False, server_default=""),
     Column("usage", _JSON, nullable=True),
+    # what a device paired with the laptop did to it (migration 0055):
+    # {state: paused | stopped | running, cap, by, device, ts} — never the
+    # node's desired state, which is what an operator signed
+    Column("held", _JSON, nullable=True),
 )
 
 # Agent tree runs (axor-wrap `tree run`): the latest snapshot of each run —
@@ -862,6 +867,32 @@ api_keys = Table(
 # Upper bound on one optimistic-write backoff. Deliberately tiny: the contention
 # it breaks up lasts as long as a single UPDATE.
 _BACKOFF_CEILING_SECONDS = 0.01
+
+
+
+_TAG = re.compile(r"</?[A-Za-z][\w:-]*(?:\s[^<>]*)?/?>")
+# a file named with Claude Code's `@`: its name, not the folder it was uploaded to
+_AT_FILE = re.compile(r'@"?[^"\s]*/([^"/\s]+)"?')
+
+
+def untagged(title: str) -> str:
+    """A session's title as it reads: markup a client wraps around a paste
+    (``<pasted_content id=…>…</pasted_content>``) left out, its text kept; a
+    file named with ``@"/long/path/plan.md"`` as ``plan.md``."""
+    return " ".join(_AT_FILE.sub(r"\1", _TAG.sub(" ", title)).split())
+
+# what Claude Code writes into a session's turn itself — a background task
+# finished, a reminder — never the developer's request; an older sidecar
+# sent it as the session's title. Stored untagged, such a
+# title reads "<task id> toolu_… completed …".
+_NOTICES = ("<task-notification>", "<system-reminder>")
+_NOTICE_LEFT = re.compile(r"\A\S+ toolu_\w+")
+
+
+def notice(title: str) -> bool:
+    """Whether a session title is Claude Code's own notice, raw or untagged."""
+    text = title.lstrip()
+    return text.startswith(_NOTICES) or bool(_NOTICE_LEFT.match(text))
 
 
 class IngestResult(NamedTuple):
@@ -3031,18 +3062,14 @@ class Store:
                 # heartbeat has landed and the node still counts as reported.
                 "stale_notified": None,
             }
-            if row is None:
-                await conn.execute(insert(reported_state).values(
-                    node_id=node_id, org_id=current_org_id(), **values,
-                ))
-            else:
-                await conn.execute(
-                    update(reported_state)
-                    .where(
-                        reported_state.c.node_id == node_id,
-                        reported_state.c.org_id == current_org_id(),
-                    ).values(**values)
-                )
+            # one statement: a new node's first posts arrive together, and a
+            # read-then-insert lets the second fail on the key (a 500)
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(reported_state).values(
+                node_id=node_id, org_id=current_org_id(), **values)
+            await conn.execute(stmt.on_conflict_do_update(
+                index_elements=[reported_state.c.org_id, reported_state.c.node_id],
+                set_={k: stmt.excluded[k] for k in values}))
         if row is None:
             from axor_backend.examples import WORK_STARTED, is_real_node
 
@@ -3367,14 +3394,25 @@ class Store:
         return {r.node_id: {"kind": r.kind, "agent": r.agent,
                             "developer": bound.get(r.developer, r.developer),
                             **({"developer_id": r.developer} if r.developer in bound else {}),
-                            "repo": r.repo, "repo_label": r.repo_label, "title": r.title,
+                            "repo": r.repo, "repo_label": r.repo_label,
+                            "title": "" if notice(r.title) else untagged(r.title),
                             **({"parent": r.parent} if r.parent else {}),
                             **({"test_bench": True} if r.test_bench else {}),
                             **({"backend": r.backend} if r.backend else {}),
                             **({"provider": r.provider, "region": r.region} if r.provider else {}),
                             **({"session": r.session} if r.session else {}),
-                            **({"usage": r.usage} if r.usage else {})}
+                            **({"usage": r.usage} if r.usage else {}),
+                            **({"held": r.held} if r.held else {})}
                 for r in rows}
+
+    async def set_node_held(self, node_id: str, held: dict[str, Any]) -> bool:
+        """What a paired device did to a coding session, as its laptop said
+        (routers/remote_api). False when the node has no profile."""
+        async with self.engine.begin() as conn:
+            done = await conn.execute(update(node_profiles).where(
+                node_profiles.c.org_id == current_org_id(), node_profiles.c.node_id == node_id,
+            ).values(held=held))
+        return bool(done.rowcount)
 
     async def set_node_usage(self, node_id: str, session: str, provider: str, region: str,
                              usage: dict[str, Any]) -> bool:

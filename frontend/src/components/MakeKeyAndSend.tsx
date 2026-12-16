@@ -1,10 +1,12 @@
 // A command the plane refused for want of an operator key: for an owner or
 // admin, this browser's key is made right here and the command sent — on a
 // new workspace pause, stop and cap otherwise sent people to Settings, or (the
-// pair pane) said nothing at all (QA-501).
+// pair pane) said nothing at all (QA-501). On a phone no key is offered: its
+// pairing with the laptop is the path (pairedControl.ts), said in one line.
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "../api";
+import * as opKey from "../opKey";
 import { useCanAdmin } from "../team";
 import { C, MONO, btn, SANS } from "../theme";
 
@@ -23,7 +25,15 @@ export default function MakeKeyAndSend({ what, send, label }: { what: string; se
     setBusy(true);
     setErr(null);
     try {
-      await api.registerOperatorKey(navigator.platform || "browser");
+      const device = navigator.platform || "browser";
+      try {
+        await api.registerOperatorKey(device);
+      } catch (e) {
+        // this key is the workspace's already — revoked, so refused: a new one
+        if (!(e instanceof ApiError && e.status === 409)) throw e;
+        await opKey.create(true);
+        await api.registerOperatorKey(device);
+      }
       for (const k of ["operators", "op-key-local", "operator-keys"]) void qc.invalidateQueries({ queryKey: [k] });
       send();
     } catch (e) {

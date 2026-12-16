@@ -55,3 +55,22 @@ export function budgetCapTarget(entered: number, coding: boolean, callsSoFar: nu
 export function currentBudgetCap(desired: NodeInfo["desired"] | null | undefined): number | null {
   return typeof desired?.state.budget_cap_calls === "number" ? desired.state.budget_cap_calls : null;
 }
+
+// ── held from a paired device ────────────────────────────────────────────────
+// A coding session on a laptop can also be paused, stopped or limited from a
+// device paired with that laptop (no operator key: the laptop carries it out
+// and reports it — `profile.held`). Shown with what an operator commanded.
+
+/** Paused, as an operator commanded it or from a paired device. */
+export function nodePaused(n: Pick<NodeInfo, "desired" | "profile"> | undefined): boolean {
+  return n?.desired?.state.paused === true || n?.profile?.held?.state === "paused";
+}
+/** Stopped, as an operator commanded it or from a paired device. */
+export function nodeStopped(n: Pick<NodeInfo, "desired" | "profile"> | undefined): boolean {
+  return n?.desired?.state.stopped === true || n?.profile?.held?.state === "stopped";
+}
+/** The lower of the operator's cap and a paired device's, or null for none. */
+export function nodeBudgetCap(n: Pick<NodeInfo, "desired" | "profile">): number | null {
+  const caps = [currentBudgetCap(n.desired), n.profile?.held?.cap ?? null].filter((c): c is number => typeof c === "number");
+  return caps.length ? Math.min(...caps) : null;
+}

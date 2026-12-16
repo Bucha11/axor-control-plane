@@ -53,6 +53,12 @@ interface RemoteState {
   opened: Record<string, string>;
 }
 
+// what was seen of finished sessions (below): declared before the store, which
+// reads it as the module loads — declared after, the read threw and was
+// swallowed, and every finished session was new again on each app start
+const OPENED_KEY = "axor-sessions-opened";
+const OPENED_MAX = 300;
+
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
   syncEpoch: 0, pending: {}, prompts: {}, opened: loadOpened(),
@@ -152,7 +158,9 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
     || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
-    || cmd.type === "pull" || cmd.type === "answer") return false;   // sealed-only
+    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image" || cmd.type === "file"
+    || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
+    || (cmd.type === "text" && cmd.files?.length)) return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };
 }
@@ -170,9 +178,41 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
 /** How long a sent message waits for the transcript before it is said unseen. */
 export const PENDING_WINDOW_MS = 30 * 60 * 1000;
 
+/** A file attached to a message typed here. */
+export interface PendingFile {
+  name: string;
+  size: number;
+  /** its MIME type ("" when the browser cannot tell) */
+  type: string;
+  file: Blob;
+  /** an image's preview (an object URL) */
+  url?: string;
+  /** why it was refused (by this browser, or by the laptop) */
+  error?: string;
+}
+
+/** One file, at most: the phone sends it in pieces of UPLOAD_PIECE, each a
+ *  sealed `upload` the laptop answers before the next goes. A piece is sized
+ *  for the request that carries it: base64 inside the seal, base64 again
+ *  around it — about 700 KB, under the 1 MB the plane's proxy takes (and the
+ *  relay's 1.5 M characters for one sealed frame). */
+export const UPLOAD_MAX = 20 * 1024 * 1024;
+export const UPLOAD_PIECE = 384 * 1024;
+/** files one message carries */
+export const UPLOAD_FILES = 10;
+/** how long a piece waits for the laptop's answer (the plane drops a command
+ *  waiting longer than 120 s for its laptop) */
+const PIECE_WAIT_MS = 90_000;
+
 export interface PendingText {
   key: string;
   text: string;
+  /** files attached to it, shown as chips on its bubble */
+  files?: PendingFile[];
+  /** bytes of its files sent so far, while they go */
+  progress?: { done: number; total: number };
+  /** with files: the text the laptop typed (paths and all), what the transcript shows */
+  typed?: string;
   /** when it was (last) sent, ms */
   at: number;
   state: "sending" | "sent" | "failed";
@@ -192,20 +232,158 @@ function patchPending(k: string, key: string, patch: Partial<PendingText>): void
   });
 }
 
+// a sealed result someone waits for, by the id of the command it answers
+type ResultFrame = Extract<RemoteFrame, { type: "result" }>;
+const resultWaiters = new Map<string, (frame: ResultFrame) => void>();
+
+function awaitResult(id: string, ms: number): Promise<ResultFrame> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      resultWaiters.delete(id);
+      reject(new Error("the laptop did not answer — check that it is on and online"));
+    }, ms);
+    resultWaiters.set(id, (frame) => { clearTimeout(t); resolve(frame); });
+  });
+}
+
+function base64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+// pictures of the chat already taken from the laptop, as object URLs, for as long as the app is open
+const laptopImages = new Map<string, Promise<string>>();
+
+/** A picture of a session's chat, from the laptop a piece at a time (sealed
+ *  like the rest of the chat): an object URL. Asked once while the app is open. */
+export function laptopImage(machineId: string, session: string,
+  of: { event: string } | { path: string }): Promise<string> {
+  const key = `${machineId}|${session}|${"event" in of ? of.event : of.path}`;
+  let got = laptopImages.get(key);
+  if (!got) {
+    got = (async () => {
+      const parts: Uint8Array[] = [];
+      let offset = 0, size = 0, type = "image/png";
+      do {
+        const sent = await sendRemote(machineId, { type: "image", session, offset, ...of });
+        if (!sent || !sent.id) throw new Error("pictures come only from a laptop this device is paired with");
+        const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+        if (!r.ok || !r.image) throw new Error(r.error || "the laptop did not send the picture");
+        const bin = atob(r.image.data);
+        const piece = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) piece[i] = bin.charCodeAt(i);
+        if (!piece.length) break;
+        parts.push(piece);
+        offset += piece.length;
+        size = r.image.size;
+        type = r.image.type;
+      } while (offset < size);
+      return URL.createObjectURL(new Blob(parts as BlobPart[], { type }));
+    })();
+    got.catch(() => laptopImages.delete(key));        // asked again next time
+    laptopImages.set(key, got);
+  }
+  return got;
+}
+
+/** A file of the session's folder, as the chat names it, from the laptop a
+ *  piece at a time (sealed): to keep on this device. */
+export async function laptopFile(machineId: string, session: string, path: string): Promise<File> {
+  const parts: Uint8Array[] = [];
+  let offset = 0, size = 0, name = path.split(/[\\/]/).pop() || "file", type = "application/octet-stream";
+  do {
+    const sent = await sendRemote(machineId, { type: "file", session, path, offset });
+    if (!sent || !sent.id) throw new Error("files come only from a laptop this device is paired with");
+    const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+    if (!r.ok || !r.file) throw new Error(r.error || "the laptop did not send the file");
+    const bin = atob(r.file.data);
+    const piece = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) piece[i] = bin.charCodeAt(i);
+    ({ name, type, size } = r.file);
+    if (!piece.length) break;
+    parts.push(piece);
+    offset += piece.length;
+  } while (offset < size);
+  return new File(parts as BlobPart[], name, { type });
+}
+
+/** Sends a message's files, piece by piece, each answered before the next;
+ *  their upload ids, for the message. Throws, the refused file marked. */
+async function uploadFiles(machineId: string, session: string, k: string, key: string,
+  files: PendingFile[]): Promise<string[]> {
+  const total = files.reduce((n, f) => n + f.size, 0);
+  let done = 0;
+  const ids: string[] = [];
+  patchPending(k, key, { progress: { done, total } });
+  for (const [i, f] of files.entries()) {
+    const upload = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    let offset = 0;
+    do {
+      const piece = new Uint8Array(await f.file.slice(offset, offset + UPLOAD_PIECE).arrayBuffer());
+      const sent = await sendRemote(machineId, { type: "upload", session, upload, name: f.name, size: f.size,
+        offset, data: base64(piece) });
+      if (!sent || !sent.id) throw new Error("files go only to a laptop this device is paired with");
+      const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+      if (!r.ok) {
+        const why = r.error || "the laptop refused it";
+        patchPending(k, key, { files: files.map((x, j) => (j === i ? { ...x, error: why } : x)) });
+        throw new Error(`${f.name}: ${why}`);
+      }
+      offset += piece.length;
+      done += piece.length;
+      patchPending(k, key, { progress: { done, total } });
+    } while (offset < f.size);
+    ids.push(upload);
+  }
+  return ids;
+}
+
+// the plane restarting (a deploy: its proxy says 502 for half a minute) or the
+// phone between networks — not a refusal: said again, quietly, for a while
+const PLANE_AWAY = /\b50[234]\b|bad gateway|service unavailable|gateway time-?out|failed to fetch|networkerror|load failed|network connection was lost/i;
+export const PLANE_AWAY_MS = 90_000;
+
+/** ``send()`` again while the plane is away, for up to PLANE_AWAY_MS — safe
+ *  for a message: the laptop types its id (`mid`) once. */
+export async function untilThePlaneAnswers<T>(send: () => Promise<T>, waitMs = PLANE_AWAY_MS): Promise<T> {
+  const until = Date.now() + waitMs;
+  for (let pause = 1_000; ; pause = Math.min(pause * 2, 8_000)) {
+    try {
+      return await send();
+    } catch (e) {
+      const status = (e as { status?: unknown } | null)?.status;
+      const away = typeof status === "number" ? [502, 503, 504].includes(status)
+        : PLANE_AWAY.test(String((e as Error | null)?.message ?? e));
+      if (!away || Date.now() + pause > until) throw e;
+      await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+}
+
 /** Types a message into the session and shows it as pending; `retry` sends a
- *  failed one again. Never throws: a refusal is said on the bubble. */
+ *  failed one again. With files, they go first, then the message names them.
+ *  Never throws: a refusal is said on the bubble. */
 export async function sendText(machineId: string, session: string, text: string, before: string[],
-  retry?: string): Promise<void> {
+  retry?: string, files?: PendingFile[]): Promise<void> {
   const k = chatKey(machineId, session);
   const key = retry ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let attached = files;
   if (retry) {
-    patchPending(k, key, { state: "sending", error: undefined, sent: undefined, at: Date.now() });
+    attached = useRemote.getState().pending[k]?.find((p) => p.key === retry)?.files;
+    patchPending(k, key, { state: "sending", error: undefined, sent: undefined, at: Date.now(), typed: undefined,
+      progress: undefined, files: attached?.map((f) => ({ ...f, error: undefined })) });
   } else {
-    const p: PendingText = { key, text, at: Date.now(), state: "sending", before };
+    const p: PendingText = { key, text, at: Date.now(), state: "sending", before,
+      ...(files?.length ? { files } : {}) };
     useRemote.setState((st) => ({ pending: { ...st.pending, [k]: [...(st.pending[k] ?? []), p] } }));
   }
   try {
-    const sent = await sendRemote(machineId, { type: "text", session, text, submit: true });
+    const ids = attached?.length ? await uploadFiles(machineId, session, k, key, attached) : undefined;
+    // the bubble's key as the message's id: a retry carries the same one
+    const cmd: RemoteInnerCommand = { type: "text", session, text, submit: true, mid: key,
+      ...(ids ? { files: ids } : {}) };
+    const sent = await untilThePlaneAnswers(() => sendRemote(machineId, cmd));
     // the laptop's result comes through the feed, after the relay took it
     patchPending(k, key, sent ? { sent } : { state: "failed", error: "not sent" });
   } catch (e) {
@@ -235,7 +413,8 @@ function settleText(machineId: string, frame: Extract<RemoteFrame, { type: "resu
     if (!k.startsWith(`${machineId}/`)) continue;
     const p = list.find((x) => x.state === "sending" && x.sent && answers(frame, x.sent));
     if (p) {
-      patchPending(k, p.key, frame.ok ? { state: "sent" } : { state: "failed", error: frame.error || "error on the machine" });
+      patchPending(k, p.key, frame.ok ? { state: "sent", progress: undefined, ...(frame.typed ? { typed: frame.typed } : {}) }
+        : { state: "failed", error: frame.error || "error on the machine" });
       return true;
     }
   }
@@ -272,7 +451,9 @@ export function resetRemote(): void {
  *  ("<pasted_content …>…</pasted_content>") left out, its text kept. An older
  *  laptop still sends it in; a newer one leaves it out itself. */
 export function untagged(topic: string): string {
-  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ").replace(/\s+/g, " ").trim();
+  return topic.replace(/<\/?[A-Za-z][\w:-]*(?:\s[^<>]*)?\/?>/g, " ")
+    // a file named with Claude Code's `@`: its name, not the folder it was uploaded to
+    .replace(/@"?[^"\s]*\/([^"/\s]+)"?/g, "$1").replace(/\s+/g, " ").trim();
 }
 
 // `viaSeal`: the frame came out of a sealed one, so its machine encrypts
@@ -314,6 +495,13 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
     case "result":
       // a sealed result answers a sealed command sent from here, by its id
       if (viaSeal && !(typeof frame.id === "string" && pendingIds.delete(frame.id))) break;
+      // a piece of a file: whoever sent it waits for this
+      if (typeof frame.id === "string" && resultWaiters.has(frame.id)) {
+        const w = resultWaiters.get(frame.id)!;
+        resultWaiters.delete(frame.id);
+        w(frame);
+        break;
+      }
       // a typed message's result is said on its bubble, not in a toast
       if (settleText(machineId, frame)) break;
       for (const f of frameListeners) f(machineId, frame);
@@ -480,6 +668,10 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             useRemote.setState((st) => ({ syncEpoch: st.syncEpoch + 1 }));
           }
           first = false;
+          // the page's frames are opened first (in order: the counter check
+          // is per frame) and applied together after: one render for the
+          // page, not one per frame — a phone back from sleep gets hundreds
+          const opened: [string, RemoteFrame, boolean][] = [];
           for (const it of r.items) {
             if (it.frame.type !== "sealed") {
               // a machine that encrypts (or that this browser holds a key for)
@@ -489,7 +681,7 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
               if (signal.aborted) return;
               const sealedHere = keyedHere
                 || !!useRemote.getState().hosts?.find((h) => h.machine_id === it.machine_id)?.sealed;
-              if (!sealedHere || it.frame.type === "devices") applyFrame(it.machine_id, it.frame);
+              if (!sealedHere || it.frame.type === "devices") opened.push([it.machine_id, it.frame, false]);
               continue;
             }
             if (!device || it.frame.to !== device) continue;
@@ -501,8 +693,9 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             }
             if (signal.aborted) return;
             const t = (inner as { type?: unknown } | null)?.type;
-            if (typeof t === "string" && INNER_FRAMES.has(t)) applyFrame(it.machine_id, inner as RemoteFrame, true);
+            if (typeof t === "string" && INNER_FRAMES.has(t)) opened.push([it.machine_id, inner as RemoteFrame, true]);
           }
+          for (const [m, f, viaSeal] of opened) applyFrame(m, f, viaSeal);
           after = r.next;
           // after=0 is "the first request" to the plane, which answers at once:
           // never spin on an empty, instant answer
@@ -577,8 +770,7 @@ export function useWaitingSessions(): WaitingSession[] {
 
 // Kept in this browser: the session's own `finished` (the laptop's clock, so a
 // phone whose clock is off does not matter) as it was when its chat was open.
-const OPENED_KEY = "axor-sessions-opened";
-const OPENED_MAX = 300;
+// (OPENED_KEY is declared at the top: the store reads it as the module loads.)
 
 function loadOpened(): Record<string, string> {
   try {

@@ -21,12 +21,14 @@ const BAR: { key: string; label: string; Icon: typeof InboxIcon }[] = [
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, bar: keys, top, scope, extra = [] }: {
+export default function MobileNav({ items, active, badges, quiet = [], bar: keys, top, scope, extra = [], extraTitle = "Agents" }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
   active: string;
   badges: Partial<Record<string, number>>;
+  /** tabs whose number is only to look at, nobody waiting: a quieter badge */
+  quiet?: string[];
   /** which sections the bar shows (the journey's), besides "more" */
   bar: string[];
   /** the coding / production switch, at the top of the sheet */
@@ -35,6 +37,8 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
   scope?: React.ReactNode;
   /** more places for the sheet, after the menu's sections (Agents' own views) */
   extra?: NavItem[];
+  /** their group's heading: Agents — or Sessions, a coding menu having no Agents */
+  extraTitle?: string;
 }) {
   const [open, setOpen] = useState(false);
   const has = new Set(items.map((i) => i.key));
@@ -81,9 +85,9 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
               <span style={{ position: "relative", display: "flex" }}>
                 <Icon size={20} color={on ? C.text : C.mut} />
                 {n > 0 && (
-                  <span data-testid={`bar-badge-${key}`} aria-hidden="true" style={{
+                  <span data-testid={`bar-badge-${key}`} data-quiet={quiet.includes(key) || undefined} aria-hidden="true" style={{
                     position: "absolute", top: -6, left: 13, minWidth: 16, height: 16, borderRadius: 12,
-                    padding: "0 4px", background: key === "evidence" ? C.amber : C.red, color: C.bg,
+                    padding: "0 4px", background: quiet.includes(key) ? C.steel : key === "evidence" ? C.amber : C.red, color: C.bg,
                     fontSize: 10.5, fontWeight: 700, lineHeight: "16px", textAlign: "center",
                   }}>{n > 99 ? "99+" : n}</span>
                 )}
@@ -101,11 +105,11 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
         </button>
       </nav>
       {open && (
-        <div onClick={() => setOpen(false)} style={{
+        <div onClick={() => setOpen(false)} className="fade-in" style={{
           position: "fixed", inset: 0, zIndex: 45, background: "rgba(0,0,0,0.5)",
         }}>
           <div role="dialog" aria-label="more sections" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
-            style={{
+            className="sheet-in" style={{
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
               borderTop: `1px solid ${C.line}`, borderRadius: "20px 20px 0 0",
               maxHeight: "80dvh", overflowY: "auto",
@@ -132,7 +136,7 @@ export default function MobileNav({ items, active, badges, bar: keys, top, scope
             {extra.length > 0 && (
               <div data-testid="more-sheet-agents" style={{ padding: "14px 18px 4px" }}>
                 <div style={{ fontFamily: SANS, fontSize: 12, fontWeight: 600, letterSpacing: "0.06em", color: C.dim,
-                  textTransform: "uppercase", marginBottom: 4 }}>Agents</div>
+                  textTransform: "uppercase", marginBottom: 4 }}>{extraTitle}</div>
                 {extra.map((i) => (
                   <button key={i.key} aria-label={i.label} title={i.short || i.hint}
                     aria-current={active === i.key ? "page" : undefined}

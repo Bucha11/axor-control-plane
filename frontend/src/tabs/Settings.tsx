@@ -2,6 +2,7 @@
 // 16) plus connection and license. Notifications emit-and-route (webhook), with
 // the dead-letter log surfaced honestly; a notification system that fails
 // silently is worse than none.
+import { McpMode, McpServers } from "../components/McpServers";
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
 import { PushSettings } from "../components/PushSettings";
@@ -193,7 +194,6 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
  *  by one vouch, not by every machine reconnecting. */
 function OperatorKeys() {
   const qc = useQueryClient();
-  const onPhone = useOnPhone();
   const list = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false });
   const mine = useQuery({ queryKey: ["op-key-local"], queryFn: () => opKey.load() });
   const can = useQuery({ queryKey: ["op-key-supported"], queryFn: () => opKey.supported() });
@@ -234,10 +234,6 @@ function OperatorKeys() {
         </div>
         {registered ? null : can.data === false ? (
           <div style={{ color: C.amber }}>this browser cannot make Ed25519 keys — use a current Chrome, Edge, Firefox or Safari</div>
-        ) : onPhone ? (
-          <div data-testid="op-key-on-computer" style={{ color: C.mut }}>
-            make a key on your computer — it stays in the browser that makes it
-          </div>
         ) : (
           <button data-testid="op-key-make" onClick={() => makeOnce()} disabled={make.isPending}
             style={{ ...btn({ fontSize: 12.5, padding: "4px 10px", color: C.text }), alignSelf: "flex-start" }}>
@@ -1403,6 +1399,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
     // a runner is the team's: an open plane (no sign-in) has no team to own one
     ...(coding && canAdmin && authStatus.data?.auth_enabled ? [["runners", "runners"]] as [SettingsTab, string][] : []),
     ["alerts", "alerts"],
+    ["mcp", "MCP tools"],
     ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
     ["learn", "learn"],
@@ -1686,6 +1683,13 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
+      {active === "mcp" && (
+        <Section title="MCP TOOLS · CHANGED AFTER YOU STARTED USING THEM">
+          <McpMode />
+          <McpServers empty />
+        </Section>
+      )}
+
       {active === "alerts" && (
         <Section title="ALERTS · WEBHOOK OR E-MAIL">
         <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
@@ -1902,7 +1906,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "security" | "audit"
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "mcp" | "security" | "audit"
   | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;

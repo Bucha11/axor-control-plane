@@ -27,7 +27,9 @@ router = APIRouter(tags=["inbox"])
 
 MAX_ITEMS = 50
 MAX_TEXT = 500
-ASK_KEEP = timedelta(hours=24)   # an ask older than this waits for nobody
+# an ask older than this waits for nobody: its call waited seconds on the
+# laptop, and an hour on the agent has gone on without it
+ASK_KEEP = timedelta(hours=1)
 
 
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:
@@ -171,6 +173,7 @@ async def inbox(request: Request) -> dict:
     # said where: the session's folder, not its node id
     fresh = [{**i, "where": _where(profiles, str(i["node_id"]))}
              for i in own if i["kind"] in incidents.NEEDS_A_LOOK]
+    caught = [i for i in fresh if i["kind"] in incidents.CAUGHT]
     observed = _observed([i for i in own if i["kind"] == "would_refuse"], profiles)
 
     keys = []
@@ -212,7 +215,9 @@ async def inbox(request: Request) -> dict:
         if t["tree_run"]:
             nodes[t["tree_run"]] = nodes.get(t["tree_run"], 0) + 1
     return {"asks": asks_out, "held_messages": held_out, "pair_requests": pair_out,
-            "incidents": {"new": len(fresh), "items": fresh[:5]},
+            "incidents": {"new": len(fresh), "items": fresh[:5],
+                          # a coding menu's Inbox: only what puts the work in doubt
+                          "caught": {"new": len(caught), "items": caught[:5]}},
             "observed": observed,
             "operator_keys": keys,
             # what agents keep running into: an allowlist entry to offer, to

@@ -23,6 +23,7 @@ import { TreeJobDetail, useMachineJobs } from "../components/TreeBuilder";
 import TreeChanges from "../components/TreeChanges";
 import { StepLine } from "./Pair";
 import Busy from "../components/Busy";
+import { swipeBack } from "../swipeBack";
 
 const LIVE_MS = 2000;
 const IDLE_MS = 15000;
@@ -50,8 +51,8 @@ function stageState(t: TreeRun, stage: string[]): StageState {
   return "next";
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div style={{ maxWidth: 1200, margin: "0 auto" }}>{children}</div>;
+function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () => void }) {
+  return <div style={{ maxWidth: 1200, margin: "0 auto" }} {...(onBack ? swipeBack(onBack) : {})}>{children}</div>;
 }
 
 /** A tree run's own page, opened from its row on Agents (#/govern/tree/<id>);
@@ -77,6 +78,8 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
   const locked = ent.data?.locked_trees[treeRun];
   const folded = useApp((s) => s.planNoticesFolded);
   const setFolded = useApp((s) => s.setPlanNoticesFolded);
+  // a coding menu has no Agents: its tree runs are listed on Sessions
+  const noAgents = useApp((s) => s.journey === "coding" && !s.menuAll);
   const self = (nodes.data ?? []).find((n) => n.node_id === treeRun);
   const pending = new Set(
     ((self?.desired?.state.pending_excision as { target_refs?: string[] } | undefined)?.target_refs) ?? []);
@@ -102,19 +105,19 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
   const canCut = t.status === "running" && !!self && !example;
   // its job waits for the person: after its plan, or on a step's question
   const needsYou = job?.state === "running" && !!job.progress.waiting && !job.cancel_requested;
-  if (run) return <Shell><StepChat tree={t} nodeId={run} live={live} /></Shell>;
+  if (run) return <Shell onBack={() => navigate(`govern/tree/${encodeURIComponent(t.tree_run)}`)}><StepChat tree={t} nodeId={run} live={live} /></Shell>;
   const light = (ref: string) => {
     setLit(ref);
     document.querySelector(`[data-testid="tree-item-${ref}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
   };
 
   return (
-    <Shell>
+    <Shell onBack={() => navigate(noAgents ? "sessions" : "govern")}>
       <div className="flex items-center" style={{ marginBottom: 12, gap: 8 }}>
-        <button data-testid="tree-back" onClick={() => navigate("govern")}
+        <button data-testid="tree-back" onClick={() => navigate(noAgents ? "sessions" : "govern")}
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} color={C.mut} /> Agents
+          <ChevronLeft size={20} color={C.mut} /> {noAgents ? "Sessions" : "Agents"}
         </button>
         <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 12.5, color: C.dim, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
@@ -210,9 +213,9 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
               style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "7px 16px" })}>
               Connect your coding agents →
             </button>
-            <button onClick={() => navigate("govern")} data-testid="example-agents"
+            <button onClick={() => navigate(noAgents ? "sessions/team" : "govern")} data-testid="example-agents"
               style={btn({ color: C.mut, fontSize: 13, padding: "7px 14px" })}>
-              See these sessions in Agents →
+              See these sessions in {noAgents ? "Sessions" : "Agents"} →
             </button>
           </div>
           <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>

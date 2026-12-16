@@ -8,7 +8,7 @@ import { Bell, Loader2 } from "lucide-react";
 import { api } from "../api";
 import type { PushTopic } from "../api";
 import {
-  ALL_TOPICS, PUSH_TOPICS, PushDenied, disablePush, enablePush, forgetPushLocal, isOldPlane,
+  ALL_TOPICS, PUSH_TOPICS, PushDenied, disablePush, enablePush, forgetPushLocal, healPush, isOldPlane,
   notificationPermission, pushSupport, setPushTopics, testPush, usePushLocal,
 } from "../push";
 import { errorWords } from "../refusal";
@@ -44,12 +44,17 @@ export function PushSettings() {
   const [sent, setSent] = useState(false);
 
   // the plane drops a subscription its push service refused (404/410): if ours
-  // is gone from the plane's list, it is gone here too
+  // is gone from the plane's list, it is made and registered again; only when
+  // that cannot be done is it gone here too
   const devices = useQuery({ queryKey: ["push-devices"], queryFn: api.pushDevices, retry: false,
     enabled: support === "ok" && !!local });
   useEffect(() => {
-    if (local && devices.data && !devices.data.devices.some((d) => d.id === local.id)) forgetPushLocal();
-  }, [local, devices.data]);
+    if (!local || !devices.data || devices.data.devices.some((d) => d.id === local.id)) return;
+    void healPush(true).then((ok) => {
+      if (!ok) forgetPushLocal();
+      void qc.invalidateQueries({ queryKey: ["push-devices"] });
+    });
+  }, [local, devices.data, qc]);
 
   const run = async (what: NonNullable<typeof busy>, fn: () => Promise<unknown>) => {
     setBusy(what);

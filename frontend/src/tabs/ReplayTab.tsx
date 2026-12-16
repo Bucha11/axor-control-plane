@@ -3,11 +3,12 @@
 // call refused and why — where a call's input came from, as a chain of tools,
 // and "what if": the same recorded steps decided again under other rules
 // (/v1/replay/{run}/counterfactual — no model call, deterministic).
+import { untagged } from "../remoteStore";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { refusalWords } from "../refusal";
 import { api, ApiError, ScrubberPayload, ScrubberStep } from "../api";
-import { navigate } from "../router";
+import { cameFrom, navigate, type Route } from "../router";
 import { useApp } from "../store";
 import { incidentWhat } from "./Evidence";
 import { agentLabel } from "../agentName";
@@ -27,6 +28,7 @@ import {
   argsText, checkFailed, EXAMPLE_RUNS, isRefused, isShellTool, isTainted, keepsAsOwn, lineage, noShellConfig,
   origin, outsideRuleConfig, syntheticTaintConfig, taintRef, toolOf, usedOutside as stepUsedOutside, verdictOf,
 } from "@axor/client";
+import { swipeBack } from "../swipeBack";
 
 type Cf = "noexec" | "taint" | "policy" | "outside";
 
@@ -64,13 +66,36 @@ function stepRow(s: ScrubberStep): { kind: string; name: string } {
   if (s.kind === "fault_injected") return { kind: "broken on purpose", name: toolWords(tool) || "a tool" };
   if (s.kind === "context_excision") return { kind: "cut", name: "an item cut from the agent's context" };
   if (s.kind === "fact") return { kind: "note", name: firstLine(String(s.payload.text ?? s.payload.fact ?? "")) || "a note" };
+  if (s.kind === "intent") return intentWords(s);
   return { kind: "", name: s.kind.replace(/_/g, " ") };
+}
+
+/** A call observe mode let through that the rules, enforced, would refuse:
+ *  its reason. */
+function wouldRefuse(s: ScrubberStep): string | null {
+  const w = s.kind === "tool_call" ? (s.payload as { would_deny?: { reason?: string } }).would_deny : undefined;
+  return w ? String(w.reason || "the rules refuse it") : null;
+}
+
+/** What a coding session's person or agent said, or where its model runs
+ *  (axor-wrap's `intent`), as a row. */
+function intentWords(s: ScrubberStep): { kind: string; name: string } {
+  const p = s.payload as { role?: string; text?: string; provider?: string; refused?: string };
+  const text = firstLine(untagged(String(p.text ?? "")));
+  // Claude Code hands a background subagent's report back as a user turn: not the person's words
+  if (p.role === "developer" && /^\[Subagent hand-back\]/.test(text)) return { kind: "subagent reported", name: "a subagent's report" };
+  if (p.role === "developer") return { kind: "you asked", name: text || "a request (its words are not shared)" };
+  if (p.role === "assistant") return { kind: "agent said", name: text || "…" };
+  if (p.role === "provider") return { kind: "model", name: `runs on ${p.provider || "another provider"}` };
+  if (p.role === "workaround") return { kind: "worked around a refusal", name: firstLine(String(p.refused ?? "")) || "a refused call" };
+  return { kind: "", name: text || "intent" };
 }
 
 /** A step's mark, in words (the colour only repeats them). */
 function stepMark(steps: ScrubberStep[], s: ScrubberStep): { word: string; color: string } | null {
   if (isRefused(s)) return { word: "refused", color: C.red };
   if (checkFailed(s)) return { word: "check failed", color: C.red };
+  if (wouldRefuse(s)) return { word: "would be refused", color: C.amber };
   if (isTainted(s)) return { word: "outside text", color: C.amber };
   if (stepUsedOutside(steps, s)) return { word: "used outside text", color: C.amber };
   if (s.kind === "tool_call") return { word: "let through", color: C.green };
@@ -81,7 +106,7 @@ type Filter = "all" | "outside" | "refused";
 const FILTERS: { id: Filter; label: string; test: (steps: ScrubberStep[], s: ScrubberStep) => boolean }[] = [
   { id: "all", label: "all", test: () => true },
   { id: "outside", label: "outside text", test: (steps, s) => isTainted(s) || stepUsedOutside(steps, s) },
-  { id: "refused", label: "refused", test: (_steps, s) => isRefused(s) },
+  { id: "refused", label: "refused", test: (_steps, s) => isRefused(s) || !!wouldRefuse(s) },
 ];
 
 /** A coding session's node id says its agent and machine:
@@ -120,7 +145,11 @@ function sentence(steps: ScrubberStep[], s: ScrubberStep): string {
 function said(steps: ScrubberStep[], s: ScrubberStep): string {
   const tool = toolOf(s);
   if (s.kind === "tool_call") {
-    return isRefused(s) ? `${tool} — refused: ${plainReason(steps, s)}.` : `The agent called ${tool}.`;
+    const would = wouldRefuse(s);
+    return isRefused(s) ? `${tool} — refused: ${plainReason(steps, s)}.`
+      : would ? `The agent called ${tool}. Your rules refuse this call — ${would} — but they only watch `
+        + "for now (observe mode), so it ran."
+      : `The agent called ${tool}.`;
   }
   if (s.kind === "tool_result") {
     return isTainted(s)
@@ -132,6 +161,17 @@ function said(steps: ScrubberStep[], s: ScrubberStep): string {
     return `${tool || "a tool"} was ${FAULT_WORDS[String(s.payload.mode)] ?? "broken"} — on purpose, for the test.`;
   }
   if (s.kind === "context_excision") return "An item was cut from the agent's context.";
+  if (s.kind === "intent") {
+    const p = s.payload as { role?: string; text?: string; reason?: string };
+    const text = untagged(String(p.text ?? "")).slice(0, 600);
+    if (p.role === "developer" && /^\[Subagent hand-back\]/.test(text)) {
+      return `A subagent handed its report back: “${text.replace(/^\[Subagent hand-back\]\s*/, "").slice(0, 400)}”`;
+    }
+    if (p.role === "developer") return text ? `You asked: “${text}”` : "You asked the agent something — its words are not shared.";
+    if (p.role === "assistant") return `The agent said: “${text}”`;
+    if (p.role === "provider") return `${intentWords(s).name}${p.reason ? ` — ${p.reason}` : ""}.`;
+    if (p.role === "workaround") return `After a refusal the agent did it another way: ${intentWords(s).name}${text ? ` — it said “${text}”` : ""}.`;
+  }
   return s.kind.replace(/_/g, " ");
 }
 
@@ -146,12 +186,42 @@ function decoded(id: string | undefined): string | undefined {
   try { return decodeURIComponent(id); } catch { return id; }
 }
 
-export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: seqProp, node: nodeProp }: {
+/** The way back from Replay, in words: where the app was before it, `null`
+ *  when Replay was opened from outside the app. */
+const SEARCH = "find another step";
+
+export function backWords(was: Route | null, from?: string): string | null {
+  if (!was) return from === "incidents" ? "Incidents" : null;
+  const [head, second] = was.segments;
+  switch (head ?? "") {
+    case "": case "inbox": return "Inbox";
+    case "evidence": return "Incidents";
+    case "sessions": return second ? "the session" : "Sessions";
+    case "govern": case "control": return second ? "the agent" : "Agents";
+    case "explain": return second ? "the run" : SEARCH;
+    case "chaos": return "Chaos tests";
+    case "prevent": return "Safe to ship?";
+    case "catch": return "the test run";
+    default: return "back";
+  }
+}
+
+export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: seqProp, node: nodeProp, from }: {
   runId?: string; cursor?: string; seq?: string; node?: string;
+  /** "incidents": opened from an incident — the way back leads there */
+  from?: string;
 }) {
   const runIdProp = decoded(rawRunId);
+  // back where it was opened from: the Inbox, an incident, a session — what
+  // the app showed before; opened from a link, a coding menu (no search of
+  // its own there) goes to the Inbox, the others to the search
+  const [back] = useState(() => backWords(cameFrom(), from));
+  const coding = useApp((st) => st.journey) === "coding";
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.listRuns });
   const policy = useApp((st) => st.toolPolicy);
+  // a kept test is checked on Safe to ship?, which a coding menu does not have:
+  // there, keeping one would lead nowhere
+  const keepsTests = useApp((st) => st.journey) !== "coding";
   const [pickedRun, setPickedRun] = useState<string | null>(runIdProp ?? null);
   const runId = pickedRun ?? runIdProp ?? runs.data?.[0]?.run_id ?? null;
 
@@ -373,7 +443,7 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   // the run in words: what the session was asked first, in which folder, when
   const profile = (nodes.data ?? []).find((n) => n.node_id === run?.node_id)?.profile;
   const session = run ? sessionOf(run.node_id) : null;
-  const heading = profile?.title ? `“${profile.title}”` : session ?? (run ? agentLabel(run.node_id) : runId);
+  const heading = profile?.title ? `“${untagged(profile.title)}”` : session ?? (run ? agentLabel(run.node_id) : runId);
   const where = [profile?.repo_label ? `in ${profile.repo_label}` : "", profile?.title || !session ? session ?? "" : "",
                  run ? localTime(run.created_ts) : ""].filter(Boolean);
   const at = Math.max(0, Math.min(cursor, steps.length - 1));
@@ -392,8 +462,11 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     else { setCursor(i); setCardOpen(true); }
   };
 
+  // its way back, as the button below says it, and as a swipe right
+  const goBack = back ? (back === SEARCH ? backToSearch : () => window.history.back())
+    : coding ? () => navigate("inbox") : backToSearch;
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto" }}>
+    <div style={{ maxWidth: 720, margin: "0 auto" }} {...swipeBack(goBack)}>
       <Coach id="replay" title="Replay — a run, step by step">
         Each row is one step: the agent calling a tool, the tool answering, the agent speaking — marked
         let through, outside text (it came from outside, or was built from it) or refused, with why. Open a
@@ -401,7 +474,12 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
         changed the run: the same recorded steps are decided again — no model is called.
       </Coach>
       <div data-tour="replay-picker" className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 14, fontFamily: SANS, fontSize: 13 }}>
-        <button onClick={backToSearch} data-testid="replay-back" style={link}>← find another step</button>
+        {back
+          // the search keeps what was typed in it, not in its address: it is
+          // put back as it was
+          ? <button onClick={goBack} data-testid="replay-back" style={link}>← {back}</button>
+          : <button onClick={goBack} data-testid="replay-back" style={link}>
+              {coding ? "← Inbox" : "← find another step"}</button>}
       </div>
 
       <h1 data-testid="replay-title" style={{ fontSize: 21, fontWeight: 650, lineHeight: 1.35, margin: "0 0 4px", overflowWrap: "anywhere" }}>
@@ -583,12 +661,12 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
           </div>}
           </div>}
 
-          {rulesQuestion && keepsAsOwn(runId) && (
+          {rulesQuestion && keepsTests && keepsAsOwn(runId) && (
             <div data-testid="replay-keep-example" className="mt-4" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               this is the example — on your own agent's run, this is where you keep it as a test for Safe to ship?
             </div>
           )}
-          {rulesQuestion && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
+          {rulesQuestion && keepsTests && !keepsAsOwn(runId) && <div data-testid="replay-keep" className="mt-4 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
             keep this run as a test:
             {!mayKeep && <RoleNote inline need="operate" what="keep runs as tests" testid="replay-keep-viewer" />}
             {mayKeep && (["must_block", "must_pass"] as const).map((side) => (

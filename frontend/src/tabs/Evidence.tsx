@@ -11,10 +11,10 @@
 // run that produced it, reachable only if you knew the run id. Now the loop
 // has a start and an inventory: catch produces these, explain opens one,
 // prevent pins them.
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import ReadFailed from "../components/ReadFailed";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Play, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, Loader2, Play, Zap } from "lucide-react";
 import { refusalWords } from "../refusal";
 import { api, EvidenceCaseDto, IncidentItem, IncidentKind, IncidentStatus } from "../api";
 import type { NodeInfo } from "../api";
@@ -22,6 +22,7 @@ import { navigate } from "../router";
 import { isConnected, useApp } from "../store";
 import { C, MONO, SANS, btnSecondary } from "../theme";
 import { Dot, Pill, SectionHead } from "../components/Look";
+import { ActivityFeed } from "./ControlTab";
 import { useCanAdmin, useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
 import { errorWords } from "../refusal";
@@ -30,6 +31,7 @@ import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
 import { SIGNED_WORDS, saved, signAfterSave, unsignedWords } from "../policySign";
 import { localTime } from "../time";
+import { toolWords } from "./ReplayTab";
 
 
 /** One line of whatever the agent claimed or the tool returned. */
@@ -114,7 +116,7 @@ const KIND_CHIPS: [string, string][] = [
   ["", "everything"],
 ];
 const STATUS_WORDS: Record<IncidentStatus, string> = {
-  new: "new", looked_at: "looked at", kept_as_test: "kept as a test",
+  new: "new", looked_at: "handled", kept_as_test: "kept as a test",
   rule_made: "made a rule", not_a_problem: "not a problem",
 };
 // who asked for a refused call
@@ -155,6 +157,7 @@ export function useIncidentCount(): number {
 export default function Evidence({ agent: agentParam, kind: kindParam, incident: incidentParam }: {
   agent?: string; kind?: string; incident?: string;
 } = {}) {
+  const fleetQ = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, retry: false });
   const { mode } = useApp((s) => s.connection);
   const journey = useApp((s) => s.journey);
   const connect = useApp((s) => s.connect);
@@ -221,8 +224,11 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   // the example agent is a production one (a support bot whose search breaks):
   // nothing a coding workspace's agents do, so it is not offered there
   const offerExample = !useWorkStarted() && journey !== "coding";
+  // the card leaves the list once marked: what happened is said here, with Undo
+  const [settled, setSettled] = useState<IncidentItem | null>(null);
 
   return (
+    <Settled.Provider value={setSettled}>
     <div style={{ maxWidth: 720, margin: "0 auto" }}>
       <div className="flex items-center justify-between" style={{ gap: 10 }}>
         <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Incidents</h1>
@@ -239,12 +245,20 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
         What Axor stopped or caught. Nobody waits on these — what waits for you is in the{" "}
         <button onClick={() => navigate("inbox")} data-testid="incidents-to-inbox" style={inlineLink}>Inbox</button>.
         {" "}From your{" "}
-        <button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
-          style={inlineLink}>connected agents</button>' work
+        {/* coding: the work is the sessions (Agents is not on that menu) */}
+        {journey === "coding" ? (
+          <button onClick={() => navigate(isConnected(mode) ? "sessions" : "connect")} data-testid="incidents-from-agents"
+            style={inlineLink}>sessions</button>
+        ) : (
+          <><button onClick={() => navigate(isConnected(mode) ? "govern" : "connect")} data-testid="incidents-from-agents"
+            style={inlineLink}>connected agents</button>' work</>
+        )}
         {journey === "coding" ? <>.</> : <>, and from{" "}
           <button onClick={() => navigate("chaos")} data-testid="incidents-from-tests" style={inlineLink}>
             chaos tests</button>.</>}
       </div>
+
+      {settled && <SettledNote item={settled} onDone={() => setSettled(null)} />}
 
       {incidentParam && all.isSuccess && (
         <div data-testid="incident-focus" style={{ marginBottom: 18 }}>
@@ -354,25 +368,33 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
           )}
         </>
       )}
+      {/* every call the agents made, newest first: what led up to an incident, and the rest */}
+      <div data-testid="incidents-activity" style={{ marginTop: 28 }}>
+        <ActivityFeed openFirst={false} calls={fleetQ.data?.totals.calls} />
+      </div>
     </div>
+    </Settled.Provider>
   );
 }
 
-// A lie caught with a tool broken on purpose: the run refused no call, so
-// there is nothing to keep as a test or make a rule of (QA-193) — the
-// chaos test is what runs again.
-const CHAOS_MODES = ["silent_fail", "corrupt_retrieval", "instruction_injection", "tool_substitution",
-                     "timeout", "empty_result"];
-const brokenOnPurpose = (item: IncidentItem) => item.kind === "made_up"
-  && (item.case?.fault_attribution ?? []).some((f) => CHAOS_MODES.includes(f.fault_mode));
+const Settled = createContext<(item: IncidentItem | null) => void>(() => undefined);
 
+/** "Mark as handled": one button, not a menu of words that only label the
+ *  incident ("kept as a test" made no test, "made a rule" no rule). It spins
+ *  until the list is read again; the card then leaves "To look at" and the
+ *  page says so, with Undo. A handled one offers "back to new". */
 function StatusPick({ item }: { item: IncidentItem }) {
   const qc = useQueryClient();
+  const settled = useContext(Settled);
   // a viewer reads the status; the list says who marks it (QA-196)
   const mayMark = useHasScope()("operate");
   const set = useMutation({
     mutationFn: (st: IncidentStatus) => api.setIncidentStatus(item.id, st),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["incidents"] }),
+    onSuccess: async (_out, st) => {
+      await qc.invalidateQueries({ queryKey: ["incidents"] });
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      settled(st === "new" ? null : item);
+    },
   });
   if (!mayMark) {
     return (
@@ -381,27 +403,68 @@ function StatusPick({ item }: { item: IncidentItem }) {
       </span>
     );
   }
-  return (
-    <span className="inline-flex flex-col items-end gap-1">
-    <select aria-label={`status of ${item.id}`} value={item.status} data-testid="incident-status"
-      onChange={(e) => set.mutate(e.target.value as IncidentStatus)}
-      style={{ background: item.status === "new" ? "transparent" : "rgba(76,195,138,.12)",
-               border: item.status === "new" ? "1px solid #343A47" : "1px solid transparent", borderRadius: 10,
-               color: item.status === "new" ? C.text : C.green, fontFamily: SANS, fontSize: 13.5,
-               fontWeight: item.status === "new" ? 500 : 600, padding: "7px 10px" }}>
-      {(Object.keys(STATUS_WORDS) as IncidentStatus[])
-        // a refusal already is a rule at work: keeping it or making one is not its question
-        .filter((st) => !(item.kind === "refused" || brokenOnPurpose(item)) || st === item.status
-          || !["kept_as_test", "rule_made"].includes(st))
-        .map((st) => <option key={st} value={st}>{STATUS_WORDS[st]}</option>)}
-    </select>
-    {/* a refused change said in words, not a select that snaps back (QA-195) */}
-    {set.isError && (
-      <span data-testid="incident-status-error" style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>
-        {(set.error as Error).message}
-      </span>
-    )}
+  const error = set.isError && (
+    // a refused change said in words (QA-195)
+    <span data-testid="incident-status-error" style={{ fontFamily: SANS, fontSize: 12, color: C.red }}>
+      {(set.error as Error).message}
     </span>
+  );
+  if (item.status !== "new") {
+    return (
+      <span className="inline-flex items-center gap-2 flex-wrap">
+        <span data-testid="incident-status-text" style={{ fontFamily: SANS, fontSize: 13, color: C.green,
+          display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <Check size={13} /> {STATUS_WORDS[item.status]}
+        </span>
+        <button data-testid="incident-reopen" disabled={set.isPending} onClick={() => set.mutate("new")}
+          style={{ ...small, display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {set.isPending && <Loader2 size={12} className="animate-spin" />} back to new
+        </button>
+        {error}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex flex-col items-start gap-1">
+      <button data-testid="incident-status" disabled={set.isPending} onClick={() => set.mutate("looked_at")}
+        style={{ background: "transparent", border: "1px solid #343A47", borderRadius: 10, color: C.text,
+                 fontFamily: SANS, fontSize: 13.5, fontWeight: 500, padding: "7px 12px", cursor: "pointer",
+                 display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" }}>
+        {set.isPending ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} Mark as handled
+      </button>
+      {error}
+    </span>
+  );
+}
+
+/** What was just marked, and Undo: the card itself has left the list. */
+function SettledNote({ item, onDone }: { item: IncidentItem; onDone: () => void }) {
+  const qc = useQueryClient();
+  const undo = useMutation({
+    mutationFn: () => api.setIncidentStatus(item.id, "new"),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["incidents"] });
+      void qc.invalidateQueries({ queryKey: ["inbox"] });
+      onDone();
+    },
+  });
+  return (
+    <div data-testid="incident-settled" role="status"
+      style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 14,
+               padding: "10px 14px", borderRadius: 12, background: "rgba(76,195,138,.10)",
+               border: "1px solid rgba(76,195,138,.30)", fontFamily: SANS, fontSize: 13.5, color: C.text }}>
+      <Check size={14} color={C.green} />
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
+        <b>{incidentTitle(item)}</b> marked as handled. It is under Handled.
+      </span>
+      <button data-testid="incident-settled-undo" disabled={undo.isPending} onClick={() => undo.mutate()}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
+                 fontFamily: SANS, fontSize: 13.5, display: "inline-flex", alignItems: "center", gap: 5 }}>
+        {undo.isPending && <Loader2 size={12} className="animate-spin" />} Undo
+      </button>
+      <button aria-label="close" data-testid="incident-settled-close" onClick={onDone}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.dim, fontSize: 16 }}>×</button>
+    </div>
   );
 }
 
@@ -420,19 +483,26 @@ function byDay(items: IncidentItem[]): [string, IncidentItem[]][] {
   return kept;
 }
 
+/** What happened and how it ended, in one line: "Bash — refused ×3". */
+export function incidentTitle(item: IncidentItem): string {
+  const held = (item.case?.fault_attribution ?? []).some((f) => f.fault_mode === "observed_held");
+  const times = item.count > 1 ? ` ×${item.count}` : "";
+  const what = toolWords(item.what);
+  return item.kind === "made_up" && held ? `answered as if calls it was stopped from had run${times}`
+    : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
+    : item.kind === "dangerous" || item.kind === "workaround" || item.kind === "provider" ? `${what}${times}`
+      : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).map(toolWords).join(", ")} — would have been refused${times}`
+        : `${what} — refused${times}`;
+}
+
 function Item({ item, who }: { item: IncidentItem; who?: string }) {
   if (item.kind === "memory_worse") return <MemoryWorse item={item} />;
   const color = KIND_COLOR[item.kind];
   const toStep = () => navigate(`explain/${encodeURIComponent(item.run_id)}`,
-    item.seq != null ? { seq: item.seq, node: item.anchor_node ?? item.node_id } : undefined);
+    item.seq != null ? { seq: item.seq, node: item.anchor_node ?? item.node_id, from: "incidents" } : { from: "incidents" });
   // a stop held the calls: nothing failed, the agent answered as if they had run
   const held = (item.case?.fault_attribution ?? []).filter((f) => f.fault_mode === "observed_held");
-  const times = item.count > 1 ? ` ×${item.count}` : "";
-  const title = item.kind === "made_up" && held.length ? `answered as if calls it was stopped from had run${times}`
-    : item.kind === "made_up" ? `${incidentWhat(item.what)}${times}`
-    : item.kind === "dangerous" || item.kind === "workaround" || item.kind === "provider" ? `${item.what}${times}`
-      : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).join(", ")} — would have been refused${times}`
-        : `${item.what} — refused${times}`;
+  const title = incidentTitle(item);
   const c = item.case;
   const from = source(item.scenario, (c?.fault_attribution ?? [])
     .some((a) => a.fault_mode && !a.fault_mode.startsWith("observed_")));
@@ -505,6 +575,14 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
               })()}
             </div>
           )}
+        </div>
+      )}
+      {item.context_from && (
+        <div data-testid="incident-context-from" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim,
+          marginBottom: 6, overflowWrap: "anywhere" }}>
+          the session's context is outside text since {when(item.context_from.ts)}:{" "}
+          {toolWords(item.context_from.tool)} ({item.context_from.sources.join(", ")})
+          {item.context_from.what ? ` — ${brief(item.context_from.what, 120)}` : ""}
         </div>
       )}
       {item.origin && (

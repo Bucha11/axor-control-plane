@@ -15,6 +15,12 @@ class CommandRejected(BackendError):
     """Operator command failed validation (bad signature, unknown node, malformed state)."""
 
 
+class OperatorKeyNeeded(CommandRejected):
+    """Signed by no operator key this workspace holds: none sent, one it does not
+    know (another account's, another workspace's), or one it revoked. The
+    caller's fix is a key of its own, here — not a different signature."""
+
+
 class TraceNotFound(BackendError):
     pass
 

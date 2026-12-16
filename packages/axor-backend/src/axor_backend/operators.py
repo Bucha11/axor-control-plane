@@ -16,9 +16,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from fastapi import HTTPException
+
+from axor_backend.errors import OperatorKeyNeeded
 from axor_backend.signing import CommandRejected
 
 OPERATOR_KIND = "operator_key"
+KEY_NEEDED = "operator_key_needed"
 
 
 def operator_id(email: str, pubkey: str) -> str:
@@ -58,7 +62,7 @@ async def verify(state: Any, store: Any, operator: Any, message: bytes,  # noqa:
     """Good signature by a browser key of this workspace or the deployment's
     keyring, or :class:`CommandRejected`."""
     if not isinstance(operator, str):
-        raise CommandRejected("operator must be a string")
+        raise OperatorKeyNeeded("operator must be a string")
     keys = await store.operator_keys_list()
     key = next((k["pubkey"] for k in keys
                 if k["operator_id"] == operator and not k["revoked_ts"]), None)
@@ -68,8 +72,20 @@ async def verify(state: Any, store: Any, operator: Any, message: bytes,  # noqa:
     if any(k["operator_id"] == operator for k in keys):
         # said as what it is: "unknown operator" sent its holder to register
         # a key the workspace had taken away on purpose (QA-173)
-        raise CommandRejected(f"operator key {operator!r} was revoked")
+        raise OperatorKeyNeeded(f"operator key {operator!r} was revoked")
     state.keyring.verify(operator, message, sig)
+
+
+def refusal(exc: CommandRejected, what: str) -> HTTPException:
+    """The 403 for a signature refused. One by no key this workspace holds
+    carries ``operator_key_needed``: the browser can make its key for the
+    signed-in account and try again (a plain sentence left it nowhere to go)."""
+    if isinstance(exc, OperatorKeyNeeded):
+        return HTTPException(403, {
+            "code": KEY_NEEDED,
+            "detail": f"{what} is not signed by an operator key of yours in this workspace "
+                      f"({exc}) — make this browser's operator key and try again"})
+    return HTTPException(403, f"{what} does not verify: {exc}")
 
 
 async def for_machines(store: Any) -> dict[str, Any]:  # noqa: ANN401

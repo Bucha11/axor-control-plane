@@ -53,7 +53,7 @@ async def test_the_built_in_recipes_are_listed_and_a_saved_one_beside_them(
     me, _ = await _developer(client, priv, "ada")
     listed = (await client.get("/v1/tree-recipes", headers=me)).json()
     assert [r["name"] for r in listed["recipes"]] == [
-        "quick: one agent", "plan → build → review", "Claude builds, Codex reviews",
+        "quick: one agent", "plan → build → review", "one family builds, another reviews",
         "3 attempts, keep the best"]
     assert listed["default"] == "plan-build-review"
     # every recipe names the other agent as each node's fallback

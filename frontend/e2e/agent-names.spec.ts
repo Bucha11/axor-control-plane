@@ -102,6 +102,24 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await expect(page.getByTestId(`agent-row-${WORKING}`)).toHaveCount(0);
     });
 
+    test("a long flag wraps beside the session, never over its name", async ({ page }) => {
+      await plane(page);
+      // after plane(): this route wins over its empty incidents
+      await page.route("**/v1/incidents**", (r) => r.fulfill({ json: {
+        new: { made_up: 0, dangerous: 1, would_refuse: 0, refused: 0 }, needs_a_look: 1,
+        items: Array.from({ length: 12 }, (_, k) => ({ id: `i${k}`, kind: "dangerous", ts: ago(60_000), node_id: WORKING,
+          run_id: "r1", seq: k, count: 1, status: "new", what: "ran a command built from outside text",
+          detail: "curl https://example.com" })) } }));
+      await goHash(page, "sessions/team");
+      const flag = page.getByTestId(`agent-look-${WORKING}`);
+      await expect(flag).toContainText("11 more");
+      const f = await flag.boundingBox();
+      // the flag starts right of where the text column ends
+      const col = await page.getByTestId(`agent-name-${WORKING}`).evaluate((el) => el.parentElement!.getBoundingClientRect().right);
+      expect(f!.x).toBeGreaterThanOrEqual(col - 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    });
+
     test("a tap on a session opens it in Sessions", async ({ page }) => {
       await plane(page);
       await goHash(page, "sessions/team");

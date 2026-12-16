@@ -136,7 +136,7 @@ export function toSpec(task: string, rows: Row[]): TreeRunSpec {
 
 /** A recipe described in words: the laptop's agent drafts its nodes (a
  *  recipe_draft job), which open in the editor below to change or save. */
-function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraft: (d: RecipeDraft) => void }) {
+export function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraft: (d: RecipeDraft) => void }) {
   const [text, setText] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   // Claude Code drafts it where the laptop has it, else Codex
@@ -232,11 +232,11 @@ function useDebounced<T>(value: T, ms: number): T {
   return v;
 }
 
-const input: React.CSSProperties = {
+export const input: React.CSSProperties = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none", width: "100%", boxSizing: "border-box",
 };
-const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
+export const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim };
 const label: React.CSSProperties = { ...small, margin: "14px 0 5px" };
 
 function Field({ label, children, grow = "1 1 130px" }: { label: string; children: React.ReactNode; grow?: string }) {
@@ -524,7 +524,7 @@ const fallbackValue = (r: Row) => (r.fallbackAccount ? `account|${r.fallbackAcco
 
 /** The nodes, one row each: who, which model, how many, what it may do, what it answers with,
  *  what it takes, when it runs, and who takes over when its agent cannot work. */
-function NodeEditor({ rows, setRows, providers = [] }: {
+export function NodeEditor({ rows, setRows, providers = [] }: {
   rows: Row[]; setRows: (f: (rs: Row[]) => Row[]) => void;
   /** the machine's provider accounts a node may fall back to ("Claude → Kimi") */
   providers?: { id: string; label: string }[];

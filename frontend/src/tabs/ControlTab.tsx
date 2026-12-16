@@ -8,6 +8,7 @@ import RoleNote from "../components/RoleNote";
 import { isValidElement, useEffect, useRef, useState } from "react";
 import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
+import Busy from "../components/Busy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
 import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun, type LockReason, type TreeSummary } from "../api";
@@ -19,7 +20,7 @@ import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
 import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnSecondary, SANS } from "../theme";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
@@ -37,8 +38,11 @@ import TreeBuilder from "../components/TreeBuilder";
 import { useMachinePick } from "../components/MachinePicker";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
-  injectionState, isCodingNode, nextCommandVersion, pauseState, replanState, resumeState, stopState,
+  injectionState, isCodingNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
+  stopState,
 } from "@axor/client";
+import { commandViaPairing } from "../pairedControl";
+import { swipeBack } from "../swipeBack";
 
 const REFETCH_MS = 5000;
 
@@ -158,8 +162,8 @@ function ReputationCard({ nodeId }: { nodeId: string }) {
 function attention(n: NodeInfo): { label: string; color: string; route?: string }[] {
   const out: { label: string; color: string; route?: string }[] = [];
   const level = n.reported?.level ?? "NORMAL";
-  const paused = n.desired?.state.paused === true;
-  const stopped = n.desired?.state.stopped === true;
+  const paused = nodePaused(n);
+  const stopped = nodeStopped(n);
   // A paused node reports CAUTIOUS and a stopped one RESTRICTED: the level
   // mirrors the posture the operator set. Say the posture, not the mirror;
   // a level beyond it is still news and is shown.
@@ -475,19 +479,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // counted as "not shown" (QA-370)
   const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
   // what each agent did that needs a look (the Incidents feed, newest first)
-  const examples = useExamplesAsked();
-  const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
-                                refetchInterval: REFETCH_MS });
-  const lookOf = new Map<string, { label: string; more: number }>();
-  for (const i of incidentsQ.data?.items ?? []) {
-    // refusals count too: an attack the rules stopped is something to look at,
-    // not "all agents healthy" (an operator's own pause / stop is not a refusal)
-    // (what observe mode would have refused is a record, not a look)
-    if (i.status !== "new" || i.kind === "would_refuse") continue;
-    const had = lookOf.get(i.node_id);
-    if (had) { had.more += 1; continue; }
-    lookOf.set(i.node_id, { more: 0, label: lookLabel(i) });
-  }
+  const { incidentsQ, lookOf } = useLooks();
   const topo = useQuery({
     queryKey: ["topology"],
     queryFn: api.topology,
@@ -558,8 +550,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const looseTrees = side === "production" ? [] : (treesQ.data?.trees ?? []).filter((t) =>
     ![t.tree_run, ...(t.members ?? [])].some((id) => listedIds.has(id) || hiddenIds.has(id)));
   const laptops = useMachinePick("tree_run");
-  const newTree = side !== "production" && (
-    <button data-testid="agents-new-tree" onClick={() => navigate("govern", { build: 1 })}
+  // coding: a tree run is New session's, by its recipe — no second form
+  const newTree = side !== "production" && side !== "coding" && (
+    <button data-testid="agents-new-tree"
+      onClick={() => navigate("govern", { build: 1 })}
       style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 8px", whiteSpace: "nowrap" })}>
       New tree run
     </button>
@@ -600,9 +594,12 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   }, [focusNode]);
 
   const command = useMutation({
-    mutationFn: ({ nodeId, version, state }: {
+    // a pause or a stop of a session on a laptop this browser is paired with
+    // goes to that laptop, no operator key needed (pairedControl.ts)
+    mutationFn: async ({ nodeId, version, state }: {
       nodeId: string; version: number; state: Record<string, unknown>;
-    }) => api.command(nodeId, version, state),
+    }) => (await commandViaPairing(list.find((n) => n.node_id === nodeId), state)
+      ? undefined : api.command(nodeId, version, state)),
     onSuccess: () => {
       setCmdError(null);
       setLost(null);
@@ -803,8 +800,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // a demo node that had left still read "applying…" for good (QA-171)
   const quietSince = reported?.updated_ts && Date.now() - Date.parse(reported.updated_ts) > QUIET_MS
     ? reported.updated_ts : null;
-  const paused = desired?.state.paused === true;
-  const stopped = desired?.state.stopped === true;
+  const paused = nodePaused(node ?? undefined);
+  const stopped = nodeStopped(node ?? undefined);
   // what this person may do here: operate it (pause, stop, cap — never an
   // example: QA-344), and say something to their own session
   const operable = !!node && mayOperate && !node.example
@@ -1250,7 +1247,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       {!examplesOffered && <MoreExamples nodes={nodes.data ?? []} />}
 
     </div>
-    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}>
+    <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}
+      {...(node && oneColumn ? swipeBack(() => pick(node.node_id)) : {})}>
       {node ? (
         <>
           <div className="flex items-center" style={{ marginBottom: 8 }}>
@@ -1685,7 +1683,7 @@ const panelLink: React.CSSProperties = {
 
 /** What this agent did that needs a look (the Incidents feed): the newest
  * three, each opening where it happened. */
-function NeedsALook({ nodeId, items }: { nodeId: string; items: IncidentItem[] }) {
+export function NeedsALook({ nodeId, items }: { nodeId: string; items: IncidentItem[] }) {
   if (items.length === 0) return null;
   return (
     <div data-testid="agent-needs-a-look" className="mb-4 p-3"
@@ -1873,7 +1871,17 @@ function NotYours({ developer, nodeId, hasTeam }: { developer: string; nodeId: s
   );
 }
 
-function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
+/** A spinner and a word, while a list is on its way. */
+export function Loading({ what }: { what: string }) {
+  return (
+    <div data-testid="loading" style={{ display: "flex", alignItems: "center", gap: 8,
+                                         fontFamily: SANS, fontSize: 12.5, color: C.dim, padding: "6px 0" }}>
+      <Busy on size={14} /> Loading {what}…
+    </div>
+  );
+}
+
+export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
   nodeId: string; paused: boolean; stopped: boolean; disabled: boolean; hideControls: boolean;
   send: (state: Record<string, unknown>) => void;
 }) {
@@ -1886,11 +1894,17 @@ function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
   return (
     <div className="mb-4" data-testid="node-runs">
       <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginBottom: 6 }}>
-        runs {rows.length ? `· ${rows.length} recent` : ""}
+        Runs{rows.length ? ` · ${rows.length} recent` : ""}
       </div>
+      {runs.isPending && <Loading what="runs" />}
+      {runs.isError && (
+        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+          Couldn't load runs. Retrying…
+        </div>
+      )}
       {runs.isSuccess && rows.length === 0 && (
         <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
-          no runs yet — connected, no work since
+          No runs yet: connected, no work since.
         </div>
       )}
       {rows.length > 0 && (
@@ -1993,7 +2007,7 @@ function useBrake() {
 }
 
 /** The brake while it is on: said to everyone, above the list. */
-function BrakeOn() {
+export function BrakeOn() {
   const { canAdmin, brake, solo, set } = useBrake();
   // the one who pulled it is "you"; anyone else watching reads whose agents
   // are held — a viewer read "of yours" (QA-363)
@@ -2017,7 +2031,8 @@ function BrakeOn() {
 }
 
 /** Pulling the brake: a small button in the page's header, asked first. */
-function HoldButton() {
+/** ``big``: beside New in Sessions' header, as tall as it. */
+export function HoldButton({ big = false }: { big?: boolean }) {
   const { canAdmin, brake, solo, set } = useBrake();
   if (!canAdmin || !brake || brake.on) return null;
   // it holds coding agents only: said so, on the "both" journey too (QA-361)
@@ -2030,8 +2045,10 @@ function HoldButton() {
           : "Hold every coding agent of the team? Their calls wait until you let them go. Why (they see it)?");
         if (reason != null) set.mutate({ on: true, reason });
       }}
-      style={btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
-      <Pause size={10} /> hold…
+      style={big
+        ? btnSecondary({ minHeight: 36, padding: "6px 12px", fontSize: 14.5, borderRadius: 12, gap: 6, whiteSpace: "nowrap" })
+        : btn({ fontSize: 12.5, padding: "4px 8px", gap: 4, color: C.mut, whiteSpace: "nowrap" })}>
+      <Pause size={big ? 14 : 10} /> {big ? "Hold all" : "hold…"}
     </button>
   );
 }
@@ -2052,8 +2069,8 @@ function DemoLeft({ nodeId, at }: { nodeId: string; at: string }) {
 
 function statusesOf(n: NodeInfo, row?: FleetRow, needsLook = false, waiting = 0, working = false): Status[] {
   const out: Status[] = [];
-  const stopped = n.desired?.state.stopped === true;
-  const paused = n.desired?.state.paused === true;
+  const stopped = nodeStopped(n);
+  const paused = nodePaused(n);
   const posture = attention(n).filter((a) => a.label !== "paused" && a.label !== "stopped");
   // the workspace's own agent needs you when something about it waits in the
   // Inbox (needsYou.ts) — the one definition; the product's example, which
@@ -2727,8 +2744,9 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
   const avatar = label?.coding ? (n.profile?.agent || familyOf(n.node_id) || "claude-code") : "production";
   const pillLink = (tone: Tone, text: React.ReactNode, go: () => void, testId?: string) => (
     <button data-testid={testId} onClick={(e) => { e.stopPropagation(); go(); }}
-      style={{ background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-      <Pill tone={tone}>{text}</Pill>
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", maxWidth: "100%" }}>
+      {/* a long one wraps in its column: on a phone it ran over the agent's name */}
+      <Pill tone={tone} style={{ whiteSpace: "normal", display: "inline-block", textAlign: "right" }}>{text}</Pill>
     </button>
   );
   return (
@@ -2996,7 +3014,7 @@ const FEED_PAGE = 20;
 
 /** Every call across the agents, newest first: folded to one line on a phone
  * (open beside the list on a wide screen), then the latest 20 at a time. */
-function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: number; openFirst: boolean }) {
+export function ActivityFeed({ only, calls, openFirst }: { only?: Set<string>; calls?: number; openFirst: boolean }) {
   const [open, setOpen] = useFold("activity", openFirst);
   const [limit, setLimit] = useState(FEED_PAGE);
   const feed = useQuery({ queryKey: ["activity"], queryFn: api.activity, refetchInterval: 2000 });
@@ -3146,6 +3164,25 @@ export function confirmStop(nodeId: string, cascade: boolean, under: string[] = 
 
 
 /** One incident in a few words, for "needs a look". */
+/** What each agent did that needs a look (the Incidents feed, newest first):
+ *  per node, its newest one in a few words and how many more. */
+function useLooks() {
+  const examples = useExamplesAsked();
+  const incidentsQ = useQuery({ queryKey: ["incidents", "all", examples], queryFn: () => api.incidents({ examples }),
+                                refetchInterval: REFETCH_MS });
+  const lookOf = new Map<string, { label: string; more: number }>();
+  for (const i of incidentsQ.data?.items ?? []) {
+    // refusals count too: an attack the rules stopped is something to look at,
+    // not "all agents healthy" (an operator's own pause / stop is not a refusal)
+    // (what observe mode would have refused is a record, not a look)
+    if (i.status !== "new" || i.kind === "would_refuse") continue;
+    const had = lookOf.get(i.node_id);
+    if (had) { had.more += 1; continue; }
+    lookOf.set(i.node_id, { more: 0, label: lookLabel(i) });
+  }
+  return { incidentsQ, lookOf };
+}
+
 function lookLabel(i: IncidentItem): string {
   if (i.kind === "made_up") return incidentWhat(i.what);
   if (i.kind === "would_refuse") return `${i.what} — would have been refused`;

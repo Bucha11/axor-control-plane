@@ -28,7 +28,7 @@ from nacl.exceptions import BadSignatureError
 from nacl.signing import VerifyKey
 
 from axor_backend.env import EnvError
-from axor_backend.errors import CommandRejected
+from axor_backend.errors import CommandRejected, OperatorKeyNeeded
 
 
 def jcs_canonical(value: Any) -> bytes:  # noqa: ANN401 - arbitrary JSON input
@@ -75,12 +75,12 @@ class OperatorKeyring:
         verify" made indistinguishable from "the backend broke".
         """
         if not isinstance(operator, str):
-            raise CommandRejected("operator must be a string")
+            raise OperatorKeyNeeded("operator must be a string")
         if not isinstance(sig_hex, str):
             raise CommandRejected("sig must be a hex string")
         key = self._keys.get(operator)
         if key is None:
-            raise CommandRejected(f"unknown operator {operator!r}")
+            raise OperatorKeyNeeded(f"unknown operator {operator!r}")
         try:
             key.verify(message, bytes.fromhex(sig_hex))
         except (BadSignatureError, ValueError) as exc:

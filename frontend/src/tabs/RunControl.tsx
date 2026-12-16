@@ -6,6 +6,7 @@
 //
 // Every command goes through the node's one door (`api.command`, signed when
 // the deployment signs); nothing here writes desired state any other way.
+import Busy from "../components/Busy";
 import { askConfirm, askPrompt } from "../components/Ask";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,6 +14,8 @@ import { ChevronLeft, CornerDownLeft, FlaskConical, MessageSquare, OctagonX, Syr
 import { AgentAvatar, Pill, rowLine } from "../components/Look";
 import { describeNode, detailWords } from "../nodeNames";
 import { useRemote } from "../remoteStore";
+import { commandViaPairing } from "../pairedControl";
+import { nodePaused, nodeStopped } from "@axor/client";
 import { refusalWords } from "../refusal";
 import { api, KernelEvent, NodeRun } from "../api";
 import { navigate } from "../router";
@@ -26,6 +29,7 @@ import RoleNote from "../components/RoleNote";
 import { useHasScope } from "../team";
 import Tooltip from "../components/Tooltip";
 import { NOT_A_TEST_BENCH, agentLabel, behindProxy, cannotCut, demoLeftAt, isTestBench } from "../agentName";
+import { swipeBack } from "../swipeBack";
 
 const LIVE_MS = 1500;
 const IDLE_MS = 5000;
@@ -107,8 +111,9 @@ export default function RunControl({ runId }: { runId: string }) {
   const canOperate = useHasScope()("operate");
   const remoteHosts = useRemote((st) => st.hosts);
   const command = useMutation({
-    mutationFn: (state: Record<string, unknown>) =>
-      api.command(nodeId!, (node?.desired?.version ?? 0) + 1, state),
+    // on a laptop this browser is paired with: sent there, no operator key (pairedControl.ts)
+    mutationFn: async (state: Record<string, unknown>) => (await commandViaPairing(node, state))
+      ? undefined : api.command(nodeId!, (node?.desired?.version ?? 0) + 1, state),
     onSuccess: () => {
       setError(null);
       void qc.invalidateQueries({ queryKey: ["nodes"] });
@@ -131,8 +136,9 @@ export default function RunControl({ runId }: { runId: string }) {
   if (!nodeId) return <Shell><div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div></Shell>;
 
   const desired = node?.desired?.state ?? {};
-  const paused = desired.paused === true;
-  const stopped = desired.stopped === true;
+  // as an operator commanded it, or from a device paired with the laptop
+  const paused = nodePaused(node);
+  const stopped = nodeStopped(node);
   const cap = typeof desired.budget_cap_calls === "number" ? desired.budget_cap_calls : null;
   const applying = (node?.desired?.version ?? 0) > (node?.reported?.applied_version ?? 0);
   const pendingCut = (desired.pending_excision as { target_refs?: string[] } | undefined)?.target_refs ?? [];
@@ -164,7 +170,7 @@ export default function RunControl({ runId }: { runId: string }) {
   const title = (nodes.data ?? []).find((n) => n.node_id === nodeId)?.profile?.title;
   const label = describeNode(nodeId, node, remoteHosts);
   return (
-    <Shell>
+    <Shell onBack={() => navigate(coding ? "sessions" : "govern")}>
       <ExampleStory runId={runId} />
       {/* header: what this run is, and the controls that act on it */}
       {/* the drawn head: back, the agent's mark and what it works on, its
@@ -369,6 +375,7 @@ export default function RunControl({ runId }: { runId: string }) {
             <Tooltip content={paused ? "Let the agent continue." : "Hold the agent at its next model or tool boundary — nothing is lost."}>
               <button onClick={() => send({ paused: !paused })} disabled={stopped || command.isPending}
                 style={btnPrimary({ width: "100%", opacity: stopped ? 0.45 : 1 })}>
+                <Busy on={command.isPending && command.variables?.paused !== undefined} size={14} />
                 {paused ? "Resume" : "Pause"}
               </button>
             </Tooltip>
@@ -377,6 +384,7 @@ export default function RunControl({ runId }: { runId: string }) {
                 onClick={async () => { if (await askConfirm(`Stop ${nodeId}?\n\nIts running process cannot be resumed — every tool call is refused (the proxy answers 503; a wrapped agent's call raises AdmissionHeld). To bring it back, start it again on its agent card and restart the agent's process.`)) send({ stopped: true }); }}
                 disabled={stopped || command.isPending}
                 style={btnSecondary({ width: "100%", color: stopped ? C.dim : C.text })}>
+                <Busy on={command.isPending && command.variables?.stopped !== undefined} size={14} />
                 Stop
               </button>
             </Tooltip>
@@ -444,8 +452,8 @@ function ExampleStory({ runId }: { runId: string }) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return <div style={{ maxWidth: 1040, margin: "0 auto" }}>{children}</div>;
+function Shell({ children, onBack }: { children: React.ReactNode; onBack?: () => void }) {
+  return <div style={{ maxWidth: 1040, margin: "0 auto" }} {...(onBack ? swipeBack(onBack) : {})}>{children}</div>;
 }
 
 function Side({ title, children }: { title: string; children: React.ReactNode }) {

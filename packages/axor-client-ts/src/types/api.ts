@@ -35,6 +35,9 @@ export interface IncidentItem {
   // a refusal: its cause (a rule's id, outside_text, skill_scripts…), who asked
   // for the call, and what a team exception would name
   cause?: string; cause_words?: string; origin?: IncidentOrigin;
+  // refused for outside text: the session's first answer labelled outside,
+  // from which on its whole context counts as outside text
+  context_from?: { ts: string | null; tool: string; sources: string[]; what: string };
   target?: { path?: string; command?: string };
   compare?: { before: { sessions: number; bad: number }; after: { sessions: number; bad: number }; p: number | null };
   // a group of a session's same calls of a day: its first call's time and the
@@ -262,9 +265,16 @@ export interface CodingException {
   /** sends_out only: every place the line sends to is this host */
   host?: string; note?: string; by?: string; ts?: string;
 }
+/** One of the team's own rules: what it checks, how, and what a match does
+ *  (refused, or the developer asked to allow it once) — never an allow. */
+export interface OwnRule {
+  id?: string; on: "command" | "path" | "host"; op: "contains" | "starts" | "matches";
+  pattern: string; action: "refuse" | "ask"; label?: string; off?: boolean; by?: string; ts?: string;
+}
 export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
   exceptions: CodingException[]; trusted_sources: string[];
+  own: OwnRule[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];
@@ -311,7 +321,21 @@ export interface NodeInfo {
     // a team runner's job's session: the runner's, for the job — `developer`
     // then names no person (`runner:<machine>`)
     runner?: { host: string; job: string | null; asked_for: string };
+    // what a device paired with its laptop did to it (the laptop's report, not a
+    // signed command): held, and a calls limit counted the sidecar's way
+    held?: NodeHeld;
   } | null;
+}
+
+/** A coding session held from a device paired with its laptop: the laptop carried
+ *  out the device's sealed command and said so (routers/remote_api `control`). */
+export interface NodeHeld {
+  state?: "paused" | "running" | "stopped";
+  cap?: number | null;
+  /** the device's label */
+  by: string;
+  device: string;
+  ts: string;
 }
 
 // Behavioral health check (axor-probe, ui-spec 8.2). A family's state is
@@ -1163,6 +1187,8 @@ export interface TreeNodeSpec {
   fallback?: RemoteAgent; fallback_model?: string;
   /** ...or Claude Code on another of the machine's accounts — a provider's (DeepSeek, Kimi, …) */
   fallback_account?: string;
+  /** the machine's account the step runs on (none: the agent's default; a machine with step_accounts) */
+  account?: string;
 }
 export interface TreeRunSpec {
   task: string; nodes: Record<string, TreeNodeSpec>;
@@ -1264,6 +1290,8 @@ export interface RemoteSession {
   /** why it cannot be typed into, when the laptop knows: "wsl_interop" — WSL
    *  cannot reach Windows to drive WezTerm (axor-wrap 0.5.18); "" or absent otherwise */
   unreachable?: string;
+  /** its terminal did not answer, yet its agent still runs there: not one to resume */
+  runs_there?: boolean;
   /** what it is about: its pane's title (Claude Code's topic), else its summary or first prompt */
   topic?: string;
   started?: string;
@@ -1284,6 +1312,8 @@ export interface RemotePromptOption { key: string; label: string; more?: string;
 export interface RemotePrompt {
   session: string; id: string; kind: "permission" | "question" | "plan";
   title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
+  /** a question of many choices with a Submit row: `choice: "submit"` sends the ticks */
+  submit?: boolean;
 }
 
 export interface RemoteEvent {
@@ -1293,6 +1323,8 @@ export interface RemoteEvent {
   tool: string;
   is_error: boolean;
   ts: string;
+  /** a picture pasted into the agent: its kind and size; the phone asks for it (`image`) */
+  image?: { type: string; size: number };
 }
 
 export interface RemoteHost {
@@ -1333,19 +1365,45 @@ export type RemoteSealedOnlyCommand =
   | { type: "rights"; device: string; rights: RemoteRights | "none"; allow_spawn: boolean }
   /** the session's changes (view rights): answered with a `changes` frame */
   | { type: "changes"; session: string }
-  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame */
-  | { type: "commit"; session: string; message: string; paths?: string[] }
+  /** control rights: `git add` the paths (or everything), commit; answered with an `act` frame.
+   *  `repo` (on every git act): one of the answer's `repos` by its `top`; none, the session's folder */
+  | { type: "commit"; session: string; message: string; paths?: string[]; repo?: string }
   /** control rights: push the branch (never forced), `gh pr create`; answered with an `act` frame */
-  | { type: "pr"; session: string; title?: string; body?: string }
+  | { type: "pr"; session: string; title?: string; body?: string; repo?: string }
   /** control rights: `git config --global user.name / user.email` on the laptop */
-  | { type: "git_identity"; session: string; name: string; email: string }
+  | { type: "git_identity"; session: string; name: string; email: string; repo?: string }
   /** control rights: `git switch -c name` */
-  | { type: "branch"; session: string; name: string }
+  | { type: "branch"; session: string; name: string; repo?: string }
   /** control rights: `git pull --rebase` (a conflict is undone and said) */
-  | { type: "pull"; session: string }
+  | { type: "pull"; session: string; repo?: string }
   /** control rights: pick option `choice` of the dialog `prompt_id`, then type `text`
    *  (an option that leads to typing); refused when the pane shows another dialog */
-  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string };
+  | { type: "answer"; session: string; prompt_id: string; choice: string; text?: string }
+  /** a picture of the chat, a piece at a time: one pasted into the agent (`event`), or
+   *  a file sent with a message (`path`, under the laptop's uploads) — axor-wrap 0.5.30 */
+  | { type: "image"; session: string; event?: string; path?: string; offset: number }
+  /** control rights: a file of the session's folder the chat names, to keep on the
+   *  phone, a piece at a time like a picture — axor-wrap 0.5.52 */
+  | { type: "file"; session: string; path: string; offset: number }
+  /** control rights: one piece of a file attached to a message, `data` base64 of the bytes
+   *  from `offset`; pieces go one at a time, each answered by a `result` before the next */
+  | { type: "upload"; session: string; upload: string; name: string; size: number; offset: number;
+      data: string }
+  /** control rights: let through, once, the call this session was refused and asked
+   *  about — the laptop's sidecar checks tool, hash and the command shown against its
+   *  own ask; no operator key: the laptop trusts the device it paired */
+  | { type: "allow_once"; session: string; ask: number; tool: string; args_hash: string; detail: string }
+  /** control rights: approve an MCP server's tools as the laptop's gate sees
+   *  them now (`hash` its server hash; a newer change is refused) */
+  | { type: "mcp_approve"; server: string; hash: string }
+  /** control rights: the team's policy as it stands, taken by this laptop as
+   *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
+  | { type: "policy_approve"; payload: Record<string, unknown> }
+  /** control rights: pause / resume / stop the session's agent on the laptop
+   *  (`ask`: paused from that ask's card) */
+  | { type: "hold"; session: string; state: "paused" | "running" | "stopped"; ask?: number }
+  /** control rights: a calls limit, `more` calls from now; null removes it */
+  | { type: "cap"; session: string; more: number | null };
 
 /** a file in a session's changes; `diff` is "" when `cut` (past the answer's 300 KB) */
 export interface RemoteChangedFile {
@@ -1354,16 +1412,27 @@ export interface RemoteChangedFile {
   added: number; removed: number; binary: boolean; diff: string; cut?: boolean;
 }
 
-/** the answer to `changes`: `repo` false says why in `message`; `base` is what the
- *  diff is against (the default branch's merge base, or "HEAD": the work not committed) */
-export interface RemoteChangesFrame {
-  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+/** one repository's changes: `base` is what the diff is against (the default
+ *  branch's merge base, or "HEAD": the work not committed) */
+export interface RemoteRepoChanges {
   repo?: boolean; message?: string; branch?: string; base?: string;
+  /** its folder on the laptop and that folder's name (a laptop older than 0.5.36: none) */
+  top?: string; name?: string;
   files?: RemoteChangedFile[]; truncated?: boolean; note?: string;
   /** the header: commits ahead of / behind `upstream` (its upstream, else the default
    *  branch it left; null with nothing to count against), and the last commit */
   ahead?: number | null; behind?: number | null; upstream?: string | null;
   last_commit?: { sha: string; subject: string } | null;
+}
+
+/** the answer to `changes`: its own fields are the session's folder's repository
+ *  (`repo` false says why in `message`); `repos` that one first, then every other
+ *  repository the session's agent worked in with changes or commits of its own */
+export interface RemoteChangesFrame extends RemoteRepoChanges {
+  type: "changes"; session: string; id?: string; ok: boolean; error?: string | null;
+  repos?: RemoteRepoChanges[];
+  /** why another repository the session worked in is not among `repos` (git was slow, …) */
+  others_note?: string;
 }
 
 /** why a git act was refused, for the way out the phone offers */
@@ -1417,7 +1486,13 @@ export type RemoteFrame =
   | { type: "screen"; session: string; text: string }
   /** `id`: inside a sealed frame, the id of the sealed command it answers
    *  (`ref` is the clear envelope's seq, which the plane could change) */
-  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string }
+  | { type: "result"; ref: number; ok: boolean; error: string | null; id?: string;
+      /** a message with files: the text the laptop typed, paths and all */
+      typed?: string;
+      /** an `image` command's answer: its piece from `offset`, base64 */
+      image?: { type: string; size: number; data: string };
+      /** a `file` command's answer: its piece from `offset`, base64 */
+      file?: { name: string; type: string; size: number; data: string } }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1427,11 +1502,16 @@ export type RemoteFrame =
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
 export type RemoteKey =
-  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"
+  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace" | "page_up" | "page_down"
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
 
 export type RemoteCommand =
-  | { type: "text"; session: string; text: string; submit: boolean }
+  /** `files`: upload ids of files sent before it (sealed only); the laptop types
+   *  their paths after the text, and says what it typed in the result's `typed` */
+  // mid: the phone's own id for the message (a sealed command's `id` is the
+  // command's, new on each send) — the laptop types a mid once, so a retry of
+  // one that went through (its answer lost) is not typed twice
+  | { type: "text"; session: string; text: string; submit: boolean; files?: string[]; mid?: string }
   | { type: "keys"; session: string; keys: RemoteKey[] }
   | { type: "screen"; session: string; watch: boolean }
   /** `cwd`: one of the machine's folders; `new_folder`: a folder it makes, by name */
@@ -1478,7 +1558,16 @@ export interface InboxAsk {
   /** a team runner's job: the runner's host, and who queued the job */
   runner?: string; asked_for?: string;
 }
-export type AskStatus = "asked" | "allowed" | "refused";
+// gone: the laptop said no call like it waits any more; excepted: let
+// through for the team from now on (an exception or a trusted source)
+export type AskStatus = "asked" | "allowed" | "refused" | "gone" | "excepted";
+/** What adding this ask to the team's rules adds (asks_api._always_of): an
+ *  exception (a host, a path, a command) or a trusted source (a site). */
+export interface AskAlways {
+  rule: string; kind: "host" | "source" | "path" | "command"; value: string;
+  /** the rules have it already */
+  allowed: boolean;
+}
 export interface AllowAsk {
   id: number; node_id: string; ts: string; tool: string; args_hash: string; detail: string;
   rule: string; rule_what: string; sources: string[]; status: AskStatus;
@@ -1487,6 +1576,8 @@ export interface AllowAsk {
   hold: { paused: boolean; desired_version: number; confirmed: boolean };
   /** a team runner's job: the runner, and who queued the job */
   runner?: string; asked_for?: string;
+  /** null: never allowed for good (a secret, root), or not this caller's to grant */
+  always: AskAlways | null;
 }
 /** What agents keep running into (suggestions.py): one allowlist entry to
  *  offer — a host a line sends to, a site read as outside text (a trusted
@@ -1571,7 +1662,10 @@ export interface Inbox {
   asks?: InboxAsk[];
   held_messages: InboxHeldMessage[];
   pair_requests: InboxPairRequest[];
-  incidents: { new: number; items: IncidentItem[] };
+  incidents: { new: number; items: IncidentItem[];
+    /** of them, what puts a coding agent's own work in doubt (made_up,
+     *  workaround): a coding menu's Inbox lists only these; absent on an older plane */
+    caught?: { new: number; items: IncidentItem[] } };
   /** what observe mode would have refused: one line per session and day, not in `total` */
   observed?: InboxObserved[];
   /** keys nobody has vouched for yet; only for owner/admin (empty otherwise) */

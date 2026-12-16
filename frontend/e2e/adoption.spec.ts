@@ -66,7 +66,6 @@ test.describe("adoption", () => {
       localStorage.setItem("axor-app", JSON.stringify(data));
     });
     const cases: [string, string][] = [
-      ["govern", "every coding session of the team"],
       ["policy", "what every coding agent is refused"],
       ["evidence", "what needs a look"],
       ["memory", "what the agents learned in each repository"],

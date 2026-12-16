@@ -19,9 +19,12 @@ const node = (id: string, profile: object | null) => ({
   reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: now() },
 });
 
-async function plane(page: Page): Promise<void> {
-  await page.addInitScript(() => window.localStorage.setItem("axor-app", JSON.stringify({
-    state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "coding" }, version: 0 })));
+// `menuAll`: the menu shows everything — Agents too (a coding menu has none:
+// its sessions are on Sessions → Team, where #/govern lands)
+async function plane(page: Page, menuAll = false): Promise<void> {
+  await page.addInitScript((menuAll) => window.localStorage.setItem("axor-app", JSON.stringify({
+    state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "coding", menuAll },
+    version: 0 })), menuAll);
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
     ...SESSIONS.map((id, i) => node(id, { kind: "coding", agent: "claude-code", developer: DEV,
                                            title: i === 2 ? "fix the login redirect" : `task ${i}` })),
@@ -52,7 +55,7 @@ test.describe("Agents on a 390px phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   test("fits, and what needs you is the first thing — it opens the session", async ({ page }) => {
-    await plane(page);
+    await plane(page, true);
     await goHash(page, "govern");
     const needs = page.getByTestId("needs-you");
     await expect(needs).toContainText("1 needs you");
@@ -68,7 +71,7 @@ test.describe("Agents on a 390px phone", () => {
   });
 
   test("state chips: only the states that count something", async ({ page }) => {
-    await plane(page);
+    await plane(page, true);
     await goHash(page, "govern");
     const chips = page.getByTestId("status-chips");
     await expect(chips.getByRole("button", { name: /^all/i })).toBeVisible();
@@ -79,14 +82,13 @@ test.describe("Agents on a 390px phone", () => {
   });
 
   test("24h figures: one line, the rest under details", async ({ page }) => {
-    await plane(page);
+    await plane(page, true);
     await goHash(page, "govern");
     const totals = page.getByTestId("fleet-totals");
     await expect(totals).toContainText("last 24h: 49 runs · 594 calls · 12 refused");
     await expect(totals).not.toContainText("answers from outside text");
     await page.getByTestId("totals-details").click();
     await expect(page.getByTestId("totals-more")).toContainText("354 answers from outside text");
-    await expect(page.getByTestId("totals-more")).toContainText("1 production agent not shown");
   });
 
   test("one developer's sessions are under their machine; the activity is folded, a tap unfolds it, and the fold is remembered", async ({ page }) => {
@@ -147,6 +149,8 @@ test.describe("Agents on a 390px phone", () => {
     await ask.getByRole("button", { name: "cancel" }).click();
     await expect(ask).toHaveCount(0);
     expect(held).toBe(false);
+    // the entitlements' fetch may still be in flight
+    await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 
   test("the panel: the session in words, its commands in one row, the rest folded", async ({ page }) => {

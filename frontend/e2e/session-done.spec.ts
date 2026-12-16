@@ -113,12 +113,15 @@ test.describe("a session that finished its task", () => {
     ] }));
 
     const finished = page.getByTestId("inbox-finished");
-    await expect(finished.getByRole("button")).toHaveCount(1);
+    await expect(finished.locator('[data-testid^="inbox-finished-s"]:not([data-testid*="seen"])')).toHaveCount(1);
     await expect(page.getByTestId("inbox-finished-s1")).toContainText("api");
     await expect(page.getByTestId("inbox-finished-s1")).toContainText("2 min ago");
     await expect(page.getByTestId("inbox-to-look")).toBeVisible();
     await expect(page.getByTestId("inbox-waiting")).toHaveCount(0);       // nobody waits on it
     await expect(page.getByTestId("needs-you-count")).toHaveCount(0);
+    // yet the tab says there is something: a quiet number (the plane's incidents count in it too)
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveText(/^[1-9]/);
+    await expect(page.getByTestId("bar-badge-inbox")).toHaveAttribute("data-quiet", "true");
 
     await page.getByTestId("inbox-finished-s1").click();
     await expect(page.getByTestId("session-title")).toHaveText("api");
@@ -136,6 +139,140 @@ test.describe("a session that finished its task", () => {
     await waitFor(plane, "sync", before);
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [done] }));
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("seen, or a swipe left, takes a finished one off without opening it", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    const both = [session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))];
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("inbox-finished-s1")).toBeVisible();
+    await page.getByTestId("inbox-finished-seen-s1").click();
+    await expect(page.getByTestId("inbox-finished-s1")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);                     // not opened
+    // a swipe left on the other
+    const row = page.getByTestId("inbox-finished-s4");
+    const box = (await row.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await row.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: box.x + 300, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 150, clientY: y }] });
+    await row.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: box.x + 60, clientY: y }] });
+    await row.dispatchEvent("touchend", { touches: [] });
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // and the next time the app opens, they stay off
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("inbox")).toBeVisible();
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("opened from the Inbox, back leads to the Inbox; a swipe right is back too", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))] }));
+    await page.getByTestId("inbox-finished-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.getByTestId("sessions-back").click();
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // the other, by a swipe right from the edge
+    await page.getByTestId("inbox-finished-s4").click();
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    const view = page.getByTestId("session-view");
+    const swipe = async (fromX: number, toX: number) => {
+      await view.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: fromX, clientY: 400 }] });
+      await view.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: toX, clientY: 410 }] });
+    };
+    await swipe(200, 240);                           // too short: nothing
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    // typing in the box: no back
+    await page.getByTestId("session-input").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 60, clientY: 800 }] });
+    await page.getByTestId("session-input").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 300, clientY: 800 }] });
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await swipe(120, 320);                           // from the middle of the chat, not only the edge
+    await expect(page).toHaveURL(/#\/inbox$/);
+    // opened from Sessions: back (and a swipe) lead to Sessions
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.getByTestId("session-view").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 8, clientY: 400 }] });
+    await page.getByTestId("session-view").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 180, clientY: 400 }] });
+    await expect(page).toHaveURL(/#\/sessions$/);
+  });
+
+  test("every screen with a way back takes a swipe right as back: Recipes, New session", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    const swipe = async (testId: string) => {
+      const el = page.getByTestId(testId);
+      await el.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 40, clientY: 300 }] });
+      await el.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 260, clientY: 305 }] });
+    };
+    await page.goto("/#/sessions/recipes");
+    await waitFor(plane, "sync");
+    await expect(page.getByTestId("recipes")).toBeVisible();
+    await swipe("recipes");
+    await expect(page).toHaveURL(/#\/sessions\/new$/);
+    await swipe("new-session");
+    await expect(page).toHaveURL(/#\/sessions$/);
+  });
+
+  test("opened from Sessions, it is off the Inbox; the list puts the last active first", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [
+      { ...session("s2", "waits", "asks"), updated: ago(20) },
+      { ...session("s3", "busy", "working"), updated: ago(10) },
+      session("s1", "api", "done", ago(2))] }));
+    // by when each last moved, whatever its state
+    await expect(page.locator('[data-testid^="session-row-"]')).toHaveCount(3);
+    const ids = await page.locator('[data-testid^="session-row-"]').evaluateAll(
+      (els) => els.map((e) => e.getAttribute("data-testid")));
+    expect(ids).toEqual(["session-row-s1", "session-row-s3", "session-row-s2"]);
+    await page.getByTestId("session-row-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.goto("/#/inbox");
+    await expect(page.getByTestId("inbox")).toBeVisible();
+    await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
+  });
+
+  test("an agent's reply fits the phone: a long path wraps, a long command scrolls in its box", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "api", "done", ago(3))],
+      terminals: ["wezterm"] }));
+    await page.getByTestId("session-row-s1").click();
+    const asked = await waitFor(plane, "history");
+    const path = "/home/ppqq/devstark/spreadsimple/_maintenance/domains_by_provider_and_certificate_stage.sh";
+    const text = `The script is ready: \`${path}\` — it only reads.\n\n`
+      + "1. Takes the showcases with a custom domain from the database, nothing archived\n\n"
+      + `Run it:\n\n\`\`\`\n! ssh ss-api 'bash -s' < ${path} > /tmp/out.txt 2>&1\n\`\`\`\n\nThen I read the numbers.`;
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: asked.id,
+      events: [{ id: "e1", role: "assistant", text, tool: "", is_error: false, ts: "" }] }));
+    const reply = page.getByTestId("event-assistant");
+    await expect(reply).toContainText("Then I read the numbers.");
+    const box = (await reply.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(390);
+    for (const el of await reply.locator("p, pre").all()) {
+      const b = (await el.boundingBox())!;
+      expect(b.x + b.width).toBeLessThanOrEqual(390);
+    }
+    // the command keeps its line, in a box that scrolls
+    const pre = reply.locator("pre");
+    expect(await pre.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/chat-wrap-390.png` });
   });
 
   test("its chat ends with a quiet Done, gone once it works again", async ({ page }) => {
@@ -156,5 +293,18 @@ test.describe("a session that finished its task", () => {
     plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...done, status: "working", updated: ago(0) }],
       terminals: ["wezterm"] }));
     await expect(page.getByTestId("session-done")).toHaveCount(0);
+  });
+});
+
+// Every call the agents made: on the Incidents page, folded.
+test.describe("the activity list", () => {
+  test("is on the Incidents page", async ({ page }) => {
+    const node = "claude-code-laptop-abcd1234";
+    await page.route("**/v1/plane/activity", (r) => r.fulfill({ json: { events: [
+      { ts: ago(1), node_id: node, kind: "tool_call", run_id: "r1", verdict: "allow",
+        payload: { tool_call_id: "t1", tool: "Bash", args: { command: "ls -la src" } } }] } }));
+    await page.goto("/#/evidence");
+    await page.getByTestId("incidents-activity").getByTestId("activity-toggle").click();
+    await expect(page.getByTestId("incidents-activity")).toContainText("Bash");
   });
 });

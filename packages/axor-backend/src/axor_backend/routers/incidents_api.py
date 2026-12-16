@@ -88,6 +88,29 @@ async def set_status(body: dict, request: Request, store: StoreDep) -> dict:
     return {"id": item, "status": status}
 
 
+@router.put("/status/all")
+async def set_status_all(body: dict, request: Request, store: StoreDep) -> dict:
+    """Every new item of a kind at once — "Mark as seen" on the Inbox's line of
+    what observe mode would have refused: one item per session and day, more
+    than the Inbox lists, and each set one by one scanned the feed again."""
+    kind, status = body.get("kind"), body.get("status")
+    if kind not in incidents.KINDS:
+        raise HTTPException(400, f"kind is one of {', '.join(incidents.KINDS)}")
+    if status not in incidents.STATUSES or status == "new":
+        raise HTTPException(400, "status is one an operator gives an item, not new")
+    off = await _off_call(request, store)
+    items = await without_examples(store, await incidents.incidents(store, SEARCH_SCAN))
+    mine = [i for i in items if i["kind"] == kind and i["status"] == "new"
+            and is_real_node(str(i.get("node_id") or ""))
+            and str(i.get("node_id") or "") not in off]
+    for i in mine:
+        await store.set_incident_status(i["id"], status, str(i.get("ts") or now()))
+    from axor_backend import audit
+
+    await audit.record(store, request, f"incident_{status}", f"{kind} ×{len(mine)}")
+    return {"kind": kind, "status": status, "set": len(mine)}
+
+
 MAX_MUTES = 200
 
 

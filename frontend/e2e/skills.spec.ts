@@ -34,17 +34,19 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: agents, replay, skills, its own policy — everything else one click away", async ({ page }) => {
+  test("the coding menu: skills, its own policy, no Agents, no Replay — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
     const side = page.getByTestId("sidebar");
+    await openSideMore(page);
+    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
     await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Replay", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Skill evals", exact: true })).toBeVisible();
     await expect(side.getByRole("button", { name: "Incidents", exact: true })).toBeVisible();
-    for (const hidden of ["Chaos tests", "Safe to ship?"]) {
+    // Replay is opened from what it explains (an incident, a session's activity), not the menu
+    for (const hidden of ["Chaos tests", "Safe to ship?", "Replay"]) {
       await expect(side.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
     }
     await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();
@@ -639,7 +641,7 @@ test.describe("the team's policy for coding agents", () => {
                         reason: `axor: reads a secret file — ${team}` }),
       line(1, "deny", { tool: "Bash", args: { command: "pip install pyjwt" },
                         reason: "axor: this call follows an instruction that came from a web page this session read — Axor does not run what outside text tells the agent to do." }),
-      line(2, null, { tool: "Bash", args: { command: "rm -rf build/" } }),
+      line(2, null, { tool: "Bash", args: { command: "rm -rf data/" } }),
     ] } });
     await setConnection(page, { mode: "adapter" });
     await journey(page, "coding");
@@ -663,14 +665,14 @@ test.describe("the team's policy for coding agents", () => {
     await expect(page.locator('[data-testid="incident-row"][data-cause="secrets"]')).toHaveCount(0);
     // the wipe that is fine
     await page.getByRole("button", { name: /^dangerous, let through/ }).click();
-    const wipe = page.locator('[data-testid="incident-row"]', { hasText: "rm -rf build/" });
+    const wipe = page.locator('[data-testid="incident-row"]', { hasText: "rm -rf data/" });
     await wipe.getByTestId("incident-mute").click();
-    await wipe.getByTestId("incident-mute-detail").fill("rm -rf build*");
+    await wipe.getByTestId("incident-mute-detail").fill("rm -rf data*");
     await wipe.getByTestId("incident-mute-save").click();
-    await expect(page.locator('[data-testid="incident-row"]', { hasText: "rm -rf build/" })).toHaveCount(0);
+    await expect(page.locator('[data-testid="incident-row"]', { hasText: "rm -rf data/" })).toHaveCount(0);
     await request.put(`${B}/v1/coding/rules`, { data: { allow: [], mode: "enforce", exceptions: [], trusted_sources: [] } });
     await request.put(`${B}/v1/incidents/mute`, { data: { kind: "dangerous", what: "deleted or wiped something",
-                                                          detail: "rm -rf build*", on: false } });
+                                                          detail: "rm -rf data*", on: false } });
   });
 
   test("a shared skill the check found dangerous: reject, or turn on only when sure", async ({ page, request }) => {

@@ -38,7 +38,7 @@ const FAKE_ENDPOINT = "https://push.example.test/send/e2e-subscription";
 interface Seen { method: string; path: string; body: unknown }
 
 /** Answer the plane's push routes; record what the app sent. */
-async function mockPlane(page: Page, opts: { missing?: boolean } = {}): Promise<Seen[]> {
+async function mockPlane(page: Page, opts: { missing?: boolean; plane?: { key: string; ids: string[] } } = {}): Promise<Seen[]> {
   const seen: Seen[] = [];
   let topics = ["sessions", "agents", "prod"];
   await page.route("**/v1/notifications/push/**", async (route: Route) => {
@@ -49,14 +49,16 @@ async function mockPlane(page: Page, opts: { missing?: boolean } = {}): Promise<
     const json = (status: number, b: unknown) =>
       route.fulfill({ status, contentType: "application/json", body: JSON.stringify(b) });
     if (opts.missing) return json(404, { detail: "Not Found" });
-    if (path.endsWith("/push/key")) return json(200, { vapid_public_key: v.host_pub });
+    if (path.endsWith("/push/key")) return json(200, { vapid_public_key: opts.plane?.key ?? v.host_pub });
     if (path.endsWith("/push/devices") && req.method() === "POST") {
       topics = body.topics;
-      return json(201, { id: "pd-e2e" });
+      const id = opts.plane ? `pd-e2e-${opts.plane.ids.length}` : "pd-e2e";
+      opts.plane?.ids.push(id);
+      return json(201, { id });
     }
     if (path.endsWith("/push/devices") && req.method() === "GET") {
-      return json(200, { devices: [{ id: "pd-e2e", label: "x", topics, remote_device: null,
-        created_ts: "2026-11-29T00:00:00Z", last_ok_ts: null }] });
+      return json(200, { devices: (opts.plane?.ids ?? ["pd-e2e"]).map((id) => ({ id, label: "x", topics,
+        remote_device: null, created_ts: "2026-11-29T00:00:00Z", last_ok_ts: null })) });
     }
     if (path.endsWith("/test")) return json(200, { sent: true });
     if (req.method() === "PUT") { topics = body.topics; return json(200, { id: "pd-e2e", topics }); }
@@ -215,6 +217,45 @@ test.describe("web push", () => {
     await expect(page.getByTestId("push-enable")).toBeVisible();
     expect(seen.some((s) => s.method === "DELETE" && s.path === "/v1/notifications/push/devices/pd-e2e")).toBe(true);
     expect(await page.evaluate(() => localStorage.getItem("axor-push"))).toBeNull();
+  });
+
+  test("notifications that are on stay on: a lost subscription, a new plane key, a dropped device", async ({ page }) => {
+    const plane = { key: v.host_pub as string, ids: [] as string[] };
+    const seen = await mockPlane(page, { plane });
+    await fakeSubscribe(page);
+    await openSettings(page);
+    await page.getByTestId("push-enable").click();
+    await expect(page.getByTestId("push-on")).toBeVisible();
+    const posts = () => seen.filter((s) => s.method === "POST" && s.path === "/v1/notifications/push/devices").length;
+    const subscribes = () => page.evaluate(() => (window as unknown as { __subscribeCalls: unknown[] }).__subscribeCalls.length);
+
+    // the browser lost its subscription: opening the app makes and registers a new one
+    await page.evaluate(() => localStorage.removeItem("__e2e_fake_push_sub"));
+    let before = posts();
+    await page.reload();
+    await expect.poll(posts).toBeGreaterThan(before);
+    expect(await subscribes()).toBe(1);   // a fresh page: its own count
+    await expect(page.getByTestId("push-on")).toBeVisible();
+
+    // the plane's VAPID key changed (a new deploy): the old subscription is
+    // useless — subscribed again with the new key, registered again
+    plane.key = v.device_pub as string;
+    before = posts();
+    await page.reload();
+    await expect.poll(posts).toBeGreaterThan(before);
+    expect(await subscribes()).toBe(1);
+    expect(await page.evaluate(() => localStorage.getItem("__e2e_fake_push_sub")))
+      .toBe(Buffer.from(plane.key, "base64url").toString("base64"));
+
+    // the plane dropped the device (its push service said 410): Settings
+    // registers it again instead of quietly showing notifications off
+    plane.ids.length = 0;
+    before = posts();
+    await page.reload();
+    await expect.poll(posts).toBeGreaterThan(before);
+    await expect(page.getByTestId("push-on")).toBeVisible();
+    const id = await page.evaluate(() => JSON.parse(localStorage.getItem("axor-push")!).id as string);
+    expect(plane.ids).toContain(id);
   });
 
   test("a plane without push (404) is said so, and the Inbox does not offer it", async ({ page }) => {

@@ -8,7 +8,7 @@ import type {
   InboxSuggestion, Handoff, HandoffDetail, HandoffEvidence,
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
-  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, NodeInfo, ProbeHealth,
+  FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest,
@@ -383,6 +383,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         (r) => j<{ seeded: string[]; config: Record<string, unknown> }>(r),
       ),
     // ── MCP tool pinning: what each proxy's MCP servers list, and the operator's decision ──
+    mcpSettings: () => af("/v1/mcp/settings").then((r) => j<{ changed_tools: "lock" | "notify" }>(r)),
+    setMcpSettings: (changed_tools: "lock" | "notify") =>
+      af("/v1/mcp/settings", { method: "PUT", headers: { "content-type": "application/json" },
+                               body: JSON.stringify({ changed_tools }) })
+        .then((r) => j<{ changed_tools: "lock" | "notify" }>(r)),
     mcpServers: () => af("/v1/mcp/servers").then((r) => j<{ servers: McpServerRow[] }>(r)),
     mcpDrift: (node: string, server: string) =>
       af(`/v1/mcp/servers/${encodeURIComponent(node)}/${encodeURIComponent(server)}/drift`)
@@ -564,7 +569,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // `version`: the one the screen read — a save from an older one is refused
     // with what changed since (409 "stale", QA-212)
     setCodingRules: (allow: string[], mode: "enforce" | "observe",
-                     more: { exceptions?: CodingException[]; trusted_sources?: string[] } = {},
+                     more: { exceptions?: CodingException[]; trusted_sources?: string[]; own?: OwnRule[] } = {},
                      version?: number) =>
       af("/v1/coding/rules", {
         method: "PUT", headers: { "content-type": "application/json" },
@@ -833,6 +838,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       return j<{ seq: number; current: boolean }>(r);
     },
     canSign: () => signer.ownReady(),
+    // the document a signature would cover: a paired laptop takes it as signed
+    codingPolicyDocument: () =>
+      af("/v1/coding/policy/document").then((r) => j<{ payload: Record<string, unknown> }>(r)),
     saidToAgent: (nodeId: string) =>
       af(`/v1/coding/say/${encodeURIComponent(nodeId)}`).then((r) =>
         j<{ notes: (PairNote & { pair: boolean })[] }>(r)),
@@ -926,6 +934,31 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         body: JSON.stringify({ answer, text, ...(signed ? { signed } : {}) }),
       });
       return j<{ id: number; status: string; note?: number }>(r);
+    },
+    // the laptop said no call like it waits any more: off the Inbox
+    askGone: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "gone" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
+    // a paired device let it through on the laptop itself: off the Inbox
+    askAllowedOnLaptop: async (ask: AllowAsk) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/answer`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ answer: "allowed" }),
+      });
+      return j<{ id: number; status: string }>(r);
+    },
+    // what it was refused for, into the team's rules (an exception or a
+    // trusted source, `value` as edited): this ask and those it covers close
+    askToRules: async (ask: AllowAsk, value: string) => {
+      const r = await af(`/v1/coding/asks/${ask.id}/always`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ value }),
+      });
+      return j<{ id: number; rule: string; kind: string; value: string; closed: number[] }>(r);
     },
     // the session paused through the signed command door, then recorded here
     pauseForAsk: async (ask: AllowAsk) => {
@@ -1358,6 +1391,12 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<{ muted: { kind: string; what: string; detail: string; ts: string }[] }>(r)),
     incidentMutes: () => af("/v1/incidents/mute").then((r) =>
       j<{ muted: { kind: IncidentKind; what: string; detail: string; ts: string }[] }>(r)),
+    /** every new item of a kind at once (the Inbox's observe-mode line) */
+    setIncidentStatusAll: (kind: string, status: IncidentStatus) =>
+      af("/v1/incidents/status/all", {
+        method: "PUT", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind, status }),
+      }).then((r) => j<{ kind: string; status: IncidentStatus; set: number }>(r)),
     setIncidentStatus: (id: string, status: IncidentStatus) =>
       af("/v1/incidents/status", {
         method: "PUT", headers: { "content-type": "application/json" },
@@ -1386,7 +1425,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       ),
     searchSteps: (q: StepQuery) => {
       const qs = new URLSearchParams(Object.entries(q).filter(([, v]) => v) as [string, string][]);
-      return af(`/v1/runs/search?${qs}`).then((r) => j<{ steps: FoundStep[]; scanned: number; more: boolean }>(r));
+      // `tools`: every tool called among the steps scanned, the most called first
+      return af(`/v1/runs/search?${qs}`).then((r) =>
+        j<{ steps: FoundStep[]; scanned: number; more: boolean; tools?: string[] }>(r));
     },
     seedAdapterRuns: () =>
       af("/v1/demo/seed-adapter-runs", { method: "POST" }).then(

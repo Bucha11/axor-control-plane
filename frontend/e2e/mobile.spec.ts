@@ -196,8 +196,9 @@ test.describe("on a phone", () => {
     await held.getByTestId("inbox-held-send").click();
     await expect(page.getByTestId("inbox-held-row")).toHaveCount(0);
     expect(decided).toEqual({ send: true });
+    // the call itself, its step lit in its run — not the list of every incident
     await page.getByTestId("inbox-incident").click();
-    await expect(page).toHaveURL(/#\/evidence\?agent=n-api$/);
+    await expect(page).toHaveURL(/#\/explain\/r\?.*seq=1/);
   });
 
   test("Inbox: a plane without /v1/inbox still opens (laptop sessions only)", async ({ page }) => {
@@ -227,7 +228,7 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("bar-badge-sessions")).toHaveText("2");
     await expect(page.getByTestId("bar-badge-inbox")).toHaveText("2");
     await rows.nth(0).click();
-    await expect(page).toHaveURL(/#\/sessions\/m-laptop\/asks$/);
+    await expect(page).toHaveURL(/#\/sessions\/m-laptop\/asks\?from=inbox$/);
     // the list on a phone fits, with the bar under it
     await goHash(page, "sessions");
     await expect(page.getByTestId("session-row-asks")).toBeVisible();
@@ -359,7 +360,8 @@ test("no agents yet: one thing to do, one example to look at", async ({ page }) 
 // (New session sends it to Connect, with Pair a phone beside: launch-clarity.spec.ts)
 const SETUP_PAGES: [string, "coding" | "production"][] = [
   ["connect?for=coding", "coding"], ["sessions", "coding"],
-  ["settings?tab=connect", "coding"], ["trees?build=1", "coding"],
+  // (a coding tree run is started from New session: no setup page of its own)
+  ["settings?tab=connect", "coding"],
   ["connect?for=production&how=code", "production"], ["connect?for=production&how=guard", "production"],
 ];
 

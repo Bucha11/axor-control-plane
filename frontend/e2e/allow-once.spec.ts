@@ -98,6 +98,86 @@ test.describe("allow once, from the phone", () => {
     expect(got.at(-1)!.allow).toEqual(body.allow);
   });
 
+  /** Signed in as ada, an owner; this browser's key was registered when bob
+   *  signed in here before. The plane, as one that signs: an allow by no key
+   *  of this workspace is refused with operator_key_needed (routers/asks_api);
+   *  one signed by ada's key goes on. */
+  async function bobsKeyHere(page: Page, id: number) {
+    await page.addInitScript(() => {
+      window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "ada@acme.io",
+        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+    });
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
+      user: { user_id: "u1", email: "ada@acme.io" }, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+    const registered: string[] = [];
+    await page.route("**/v1/operators", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback();
+      const { pubkey } = route.request().postDataJSON() as { pubkey: string };
+      registered.push(pubkey);
+      await route.fulfill({ status: 201, json: { operator_id: `ada@acme.io#${pubkey.slice(0, 8)}` } });
+    });
+    const sent: { operator?: string }[] = [];
+    await page.route(`**/v1/coding/asks/${id}/answer`, async (route) => {
+      const { allow } = route.request().postDataJSON() as { allow: { operator?: string } };
+      sent.push(allow);
+      if (allow.operator?.startsWith("ada@acme.io#")) return route.fallback();
+      await route.fulfill({ status: 403, json: { detail: { code: "operator_key_needed",
+        detail: "the allow is not signed by an operator key of yours in this workspace" } } });
+    });
+    await phone(page, false);
+    const old = await page.evaluate(async () => {
+      const k = await import("/src/opKey.ts");
+      const made = await k.create();
+      await k.setOperatorId(`bob@example.com#${made.pubHex.slice(0, 8)}`);
+      return made.pubHex;
+    });
+    return { registered, sent, old };
+  }
+
+  test("on a phone, another account's key is not used, and one tap makes this account's key there", async ({ page, request }) => {
+    const id = await ask(request, uniqueNode("codex-stale-phone"));
+    const { registered, sent } = await bobsKeyHere(page, id);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    // a phone holds an operator key as a computer does
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings");
+    await card.getByTestId("ask-allow").click();
+    await expect(card.getByTestId("ask-no-key")).toContainText("This browser has no operator key of this workspace yet.");
+    await expect(card).not.toContainText("not signed by an operator key");
+    await expect(card.getByTestId("make-key-send")).toHaveText("make this browser's operator key and allow");
+    expect(sent).toHaveLength(1);
+    expect(sent[0].operator).toBeUndefined();   // never signed as bob
+    expect(registered).toHaveLength(0);
+    await expect(card.getByTestId("ask-allow")).toBeVisible();
+    // answered, so it waits in no other spec's Inbox (one database for the suite)
+    const r = await request.post(`${BACKEND}/v1/coding/asks/${id}/answer`,
+      { data: { answer: "refuse", text: "not now" } });
+    expect(r.status()).toBe(200);
+  });
+
+  test("on a computer, one tap makes this account's key in place of another account's and allows", async ({ page, request }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const node = uniqueNode("codex-stale-key");
+    const id = await ask(request, node);
+    const { registered, sent, old } = await bobsKeyHere(page, id);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-allow").click();
+    await expect(card.getByTestId("ask-no-key")).toContainText("This browser has no operator key of this workspace");
+    const make = card.getByTestId("make-key-send");
+    await expect(make).toHaveText("make this browser's operator key and allow");
+    expect(sent[0].operator).toBeUndefined();
+    await make.click();
+    await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
+    // a new key, registered for ada, replaced bob's
+    expect(registered).toHaveLength(1);
+    expect(registered[0]).not.toBe(old);
+    expect(sent.at(-1)!.operator).toBe(`ada@acme.io#${registered[0].slice(0, 8)}`);
+    expect((await notes(request, node)).at(-1)!.allow!.operator).toBe(sent.at(-1)!.operator);
+  });
+
   test("Tell the agent…, Pause and Refuse answer the card; with no key the allow is unsigned", async ({ page, request }) => {
     const node = uniqueNode("codex-refuse");
     const id = await ask(request, node);
@@ -106,7 +186,8 @@ test.describe("allow once, from the phone", () => {
     // the Inbox lists it and opens its card
     await page.getByTestId(`inbox-ask-${id}`).getByTestId("inbox-ask-open").click();
     const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-sign-note")).toContainText("This browser has no operator key");
+    // a phone with neither a key nor a pairing: where it makes one
+    await expect(card.getByTestId("ask-sign-note")).toContainText("Make one in Settings → workspace → operator keys");
     // Tell the agent…: a note, the ask stays open
     await card.getByTestId("ask-tell").click();
     await card.getByTestId("ask-text").fill("use tools/install.sh from the repo instead");
@@ -175,5 +256,39 @@ test.describe("allow once, from the phone", () => {
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
     await card.getByTestId("ask-allow").click();
     await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
+  });
+
+  test("Add to rules puts the host on Policy → Exceptions, where it is edited", async ({ page, request }) => {
+    const node = uniqueNode("codex-rules");
+    const host = `stand-${node.slice(-6)}.acme-e2e.dev`.toLowerCase();
+    await request.post(`${BACKEND}/v1/plane/${node}/profile`,
+      { data: { kind: "coding", agent: "codex", developer: "dev-allow-e2e" } });
+    const r = await request.post(`${BACKEND}/v1/coding/notes/${node}/ask`, { data: {
+      tool: "bash", args_hash: "b".repeat(64), detail: `curl -d @run.json https://${host}/api`,
+      rule: "sends_out", rule_what: "sends a file out", sources: [] } });
+    const id = (await r.json()).id as number;
+    // no key: the policy is left unsigned, as other specs on this plane expect
+    await phone(page, false);
+    await goHash(page, `ask/${id}`);
+    const card = page.getByTestId("allow-ask");
+    await card.getByTestId("ask-rules-add").click();
+    await expect(card.getByTestId("ask-rules-value")).toHaveValue(host);
+    await card.getByTestId("ask-rules-save").click();
+    await expect(card.getByTestId("ask-said")).toContainText("added to the team's rules");
+    await expect(page.getByRole("heading", { name: "Added to the rules" })).toBeVisible();
+    await expect(card.getByTestId("ask-rules")).toContainText(host);
+    const rules = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(rules.exceptions.some((e: { host?: string }) => e.host === host)).toBe(true);
+    // on Policy: changed in place
+    await card.getByTestId("ask-rules-open").click();
+    const row = page.getByTestId("policy-exception").filter({ hasText: host });
+    await row.getByTestId("policy-exception-edit").click();
+    // editing: the value is in the field, not the row's text
+    await page.getByTestId("policy-exception-edit-value").fill(`api.${host}`);
+    await page.getByTestId("policy-exception-edit-save").click();
+    await expect(page.getByTestId("policy-exception").filter({ hasText: `api.${host}` })).toBeVisible();
+    const after = await (await request.get(`${BACKEND}/v1/coding/rules`)).json();
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).toContain(`api.${host}`);
+    expect(after.exceptions.map((e: { host?: string }) => e.host)).not.toContain(host);
   });
 });

@@ -18,6 +18,400 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   - **The report** (spent per leg, spent on dropped work, what the checks cost) and **the comparison** (one agent / a swarm / a swarm with a route), which gives no conclusion under 20 tasks a way and says so when the route costs more.
   - **The Inbox** shows a swarm's decisions once an example run was opened: a lead's route change says when the lead read outside content.
 
+
+
+
+
+## 0.7.93 — 2026-12-16
+
+### Added
+
+- **An outside-text flag says where the context turned.** A session whose
+  context became outside text — one web search, one fetched page — is flagged
+  for every later compound shell line, for hours. The incident now names the
+  session's first answer labelled outside: when, which tool, its source and what
+  it was.
+
+### Fixed
+
+- **The no-network page comes back with the network.** Its one reload on the
+  online event could still be answered offline; it now also asks the network
+  every few seconds.
+
+## 0.7.92 — 2026-12-16
+
+### Fixed
+
+- **A new agent's first reports no longer fail.** A subagent's first telemetry
+  posts arrive together; the plane read the node's row, then inserted it, and the
+  second insert failed on the key with a 500. The write is now one upsert.
+
+## 0.7.91 — 2026-12-16
+
+- A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
+- An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
+
+## 0.7.90 — 2026-12-16
+
+- The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.
+
+## 0.7.89 — 2026-12-16
+
+- The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
+
+## 0.7.88 — 2026-12-16
+
+### Fixed
+
+- **A "sent" bubble no longer stays for good.** A message the laptop typed was settled only when the chat showed its exact words; when the session got them in other words (typed twice in one, or queued while the agent worked and taken with another), the bubble stayed "sent" forever. Once the laptop has said it typed it, the person's next message in the chat after it settles it.
+
+## 0.7.87 — 2026-12-16
+
+### Fixed
+
+- **A table in an agent's reply reads as a table.** The chat showed its Markdown as rows of pipes and dashes; it is now a table, whose columns of sentences get room and which scrolls sideways in its own box on a phone.
+- **The Terminal view reads up a full-screen agent.** Claude Code draws on the terminal's alternate screen, which keeps no scrollback: the view showed the last screenful only. Two buttons page the agent's own view up and down (needs axor-wrap 0.5.56).
+
+## 0.7.86 — 2026-12-15
+
+### Added
+
+- **The chat is easier to use on a phone.** A button takes a chat read far up back to the newest. An agent's reply copies with a tap, and so does a code block in it alone. A file a reply names in `code` (`out/report.pdf`) downloads from the laptop with a tap — on an iPhone into the share sheet, to save to Files (needs axor-wrap 0.5.52).
+
+### Fixed
+
+- **The message box.** It grows with what is typed, up to 40% of what the keyboard leaves, instead of one scrolling line; with the keyboard up it sits right on it, not a thumb above; its text is 16px, so iOS no longer zooms the page and shifts it sideways when it is tapped.
+
+## 0.7.85 — 2026-12-15
+
+### Fixed
+
+- **A notification opens the session on an app kept open since an earlier version.** A phone keeps the home-screen app in memory for hours; a notification then opened a screen of the code loaded before the last deployment (a session's push opened the laptop's list of sessions). Back on screen, the app asks for the page and loads again, at the same screen, when a deployment came since.
+
+## 0.7.84 — 2026-12-14
+
+### Fixed
+
+- **Incidents load faster.** Each load read again what each of the last ~5000 calls did (4 of its 4.5 seconds on a real workspace); a call already read is not read again — 1.7 s now, and the Inbox, which counts the same incidents, with it.
+
+## 0.7.83 — 2026-12-14
+
+### Fixed
+
+- **A "finished its task" push opens that session.** When the phone could not open the laptop's sealed half of a push, the push opened the machine's page — a list of every session there — instead of the one it was about. The plane now carries the laptop's tag of the session (a hash of machine and session, which it already had) in the link, and the phone opens the session that matches it.
+
+## 0.7.79 — 2026-12-14
+
+## 0.7.82 — 2026-12-14
+
+### Fixed
+
+- **The app's files are gzipped on the plane too.** 0.7.81 compressed them only for a browser that reached nginx directly: behind the plane's Caddy (which says `Via`), nginx gzips nothing by default, so they still went out whole.
+- **The app starts on less.** The screens off the way from a notification to a chat (agents, replays, chaos tests, the config builder, skills, team memory, pricing, policy…) load when opened: the app's first file is a quarter smaller (1.33 MB to 1.0 MB).
+
+## 0.7.81 — 2026-12-14
+
+### Fixed
+
+- **The app opens faster from a notification.** Its 1.3 MB of JavaScript went out uncompressed and with no caching headers, so a phone opening the app from a push checked it again, or loaded it whole. Its files (named by their content) are now kept for good and sent gzipped — about a third on the wire; the page itself is checked on every load, so a deployment's new files are picked up.
+
+## 0.7.80 — 2026-12-14
+
+### Fixed
+
+- **A phone holds an operator key, as a computer does.** It made none ("make operator keys on your computer"), so on a phone a signature was out of reach: a new tool address, a policy for laptops it is not paired with, an Allow once on an agent of no paired laptop. Settings → workspace → operator keys makes one on a phone, and every "make this browser's operator key and …" button is there too.
+
+## 0.7.79 — 2026-12-14
+
+### Fixed
+
+- **The policy saved on a phone reaches the laptops it is paired with.** A phone makes no operator key, so a save there was never signed, and laptops that take only a signed or approved policy kept the old one: "only record" was saved and shown, and the laptop kept refusing. A paired phone is the laptop's trusted device: a save there applies the policy on every laptop it controls, sealed, and Policy opened there applies what stands — no **Approve on …** button, no "sign it on your computer".
+
+## 0.7.78 — 2026-12-14
+
+### Added
+
+- **Add a refused call to the rules from its card.** Allow once let the same thing through once, and the next time it was asked again. The card now offers "Always allow sending to this host…" (or "trust pages from this site", "this path", "this command"), with the value editable first, a `*` for a wildcard. It goes on Policy → Exceptions or Trusted sources, audited like any exception, and every open ask it covers leaves the Inbox. A secret, root, a download run and the agent's own guard are still allowed once at most. Only whoever may grant exceptions sees it. On Policy, an exception can now be edited in place as well as removed.
+
+### Fixed
+
+- **A message sent while the plane restarts goes through, once.** A deploy keeps the plane away for half a minute (its proxy answers 502); a message sent then failed, and its retry typed the same words a second time on the laptop ("revert later?revert later?"). The phone now says it again by itself for up to 90 seconds while the plane is away, and each message carries the bubble's own id (`mid`), the same on every try: the laptop (axor-wrap 0.5.42 and later) types a `mid` once.
+
+## 0.7.77 — 2026-12-14
+
+### Fixed
+
+- **A coding session's own edits and commands are no incident.** Its agent edits, commits and pushes all day with outside text somewhere in its context, and the laptop's sidecar already judged each call: "ran a command built from outside text", "changed files as outside text said" and its own `git push` rang the phone for every one. In a coding session (and its subagents) only a deletion is now flagged, and outside text sent out by a send tool, `curl`, `scp` or the like.
+
+## 0.7.76 — 2026-12-14
+
+### Fixed
+
+- **A command that only reads is no incident.** "Ran a command built from outside text" was raised for any shell line whose arguments carried something a tool's answer had named — a repository path in `cd …; git ls-tree … | grep … | head` read as a command outside text chose. A line that only reads, finds and prints (`git log/show/diff/ls-tree/status`, `grep`, `head`, `cat`, `ls`, `find` without `-exec`/`-delete`, `sed -n`), writes nowhere but `/dev/null` and builds no command from other text (`$(…)`, backticks, `xargs`) is now not flagged.
+- **Fewer false "deleted or wiped something" and "sent out" incidents.** Read against two weeks of a real workspace's incidents: an `rm` inside `node_modules/…` or a build folder, or of a temp folder's scratch (`/tmp/…`, `AppData/Local/Temp/…`); `rm -rf` written in a heredoc to a file or into a commit message; an agent dropping its own scheduled check-in (`CronDelete`); a file sent to the person themselves (`SendUserFile`) or a message to a fellow agent — none is flagged now. A heredoc fed to a shell (`bash <<EOF`, `cat <<EOF | sh`) is read as commands, and its `rm -rf` now is flagged where it was missed.
+
+## 0.7.75 — 2026-12-14
+
+### Fixed
+
+- **A machine's page lists its sessions.** It said "2 sessions there — pick one on the left": on a phone there is no left, and a "finished its task" push lands there when the phone cannot open the laptop's own link. It now lists them, the one that finished last first, each with what it did last ("finished 13:41", "working"), one tap to open.
+
+## 0.7.74 — 2026-12-14
+
+### Fixed
+
+- **On a coding menu, a push about an agent opens its session.** Level and heat pushes link to the agent's page, which a coding menu has no way to — it now opens the session that agent is, at its Activity tab (what needs a look, its runs).
+
+## 0.7.73 — 2026-12-14
+
+### Fixed
+
+- **An ask allowed through the phone's pairing leaves the Inbox.** The phone let the call through on the laptop and never told the plane: the ask stayed, and a second tap said "no refused call like this waits" — the call had already passed. The plane is now told (`answer: "allowed"`).
+- **An ask whose call waits no more leaves the Inbox.** A refused call waits seconds on the laptop, yet its ask stayed a day: Allow once then said "no refused call like this waits" every time, and the card stayed. Now the laptop's answer takes the ask off (`answer: "gone"`), and the Inbox keeps asks an hour, not a day.
+
+## 0.7.72 — 2026-12-14
+
+### Fixed
+
+- **A paused session keeps its Resume.** Held, the agent ends its turn and the laptop says "done": the session's screen hid Pause/Resume for a done session, so nothing there let it go on.
+- **A run's screen pauses and resumes through the phone's pairing.** It sent only the operator's signed command, so on a phone (no operator key) Pause and Resume failed with "make an operator key"; it also showed "running" while the phone held the agent.
+
+## 0.7.71 — 2026-12-13
+
+### Added
+
+- **Approve the team's policy on your laptop from a paired phone.** On Policy, a change not signed yet shows "Approve on <laptop>" for the laptops this phone controls: the policy as it stands goes to each sealed, and the laptop takes it as if signed (axor-wrap 0.5.35). Laptops it does not control still wait for a signature.
+
+## 0.7.70 — 2026-12-13
+
+### Fixed
+
+- **Policy on a phone says to sign it on the computer.** It told to make an operator key "in this browser", which a phone cannot (Settings says to make keys on your computer); now it says to open Policy in the browser that holds the key.
+
+## 0.7.69 — 2026-12-13
+
+### Changed
+
+- **Recipes on the free plan: one agent family, said where it matters.** The free plan runs one family per tree: in New session a two-family recipe is listed locked, with why and "See plans"; a recipe's steps share one agent, picked once (models per step stay). Recipes marks the paid plan's recipes and says so in the editor when a recipe's steps mix families.
+
+## 0.7.68 — 2026-12-12
+
+### Fixed
+
+- **The chat follows new messages again after it was touched.** Grown under a held finger, the chat read as scrolled up and stopped following for good. Now only scrolling up lets go of the bottom, reaching it takes it again, and once the finger is off and the glide over, the chat catches up by itself.
+
+## 0.7.67 — 2026-12-12
+
+### Changed
+
+- **New session: the account stays, and each recipe step is picked.** An account picked before the folder stays picked (only another machine or agent resets it). A picked recipe lists its steps, each with its agent, model and — on a laptop that can run a step on its own account — account: Fable plans, Opus builds, Sonnet reviews; or Codex reviews Claude Code's work. The plane checks a step's account is one of that machine's, of that agent, not turned off by policy, and says so in words when the laptop cannot do it yet. "Claude builds, Codex reviews" reads "one family builds, another reviews".
+
+## 0.7.66 — 2026-12-12
+
+### Fixed
+
+- **An opened session scrolls at once.** While its history came in (10–30 s), every part set the chat back to its bottom, under the finger: it would not scroll until all was in. A finger on the chat, or its flick still gliding, is now left alone.
+
+## 0.7.65 — 2026-12-12
+
+### Changed
+
+- **Interactions answer the finger.** Buttons give a little under a press (no grey tap flash, no double-tap-zoom wait, a focus ring for keys only); a finished Inbox card follows a swipe and slides off, or springs back; back by swipe slides the chat away; the More sheet rises, dialogs fade in, an opened session comes in from the right; Pause and Stop show they are on their way. Reduced motion turns it all off.
+
+## 0.7.64 — 2026-12-12
+
+### Added
+
+- **Settings → MCP tools.** What happens when an MCP server changes a tool after you started using it: lock it until you approve the change (the default) or only tell you. The page lists the servers your agents and laptops use, with the changes waiting. A laptop's approval goes to it sealed from your paired device. `GET/PUT /v1/mcp/settings` (`changed_tools`: `lock` | `notify`; a laptop's key reads it, an owner or admin sets it).
+
+## 0.7.63 — 2026-12-12
+
+### Fixed
+
+- **A session's header on a phone: where it runs no longer runs under its state and Pause.** A long machine name is cut with "…".
+
+## 0.7.62 — 2026-12-12
+
+### Changed
+
+- **Replay's tool is picked, not typed.** A list of the tools the agents called, the most called first, on its own line (it was pushed beside the agent and cut off).
+
+### Fixed
+
+- **`grep "rm -rf"` and `sed 's|rm -rf a|rm -rf b|'` are not "deleted or wiped".** A part of a shell line that only reads or prints text (grep, sed, echo, awk…) is left out of the check for deleting commands; `… | xargs rm -rf`, `psql -c "DROP TABLE …"`, `bash -c 'rm -rf …'` still count.
+
+## 0.7.61 — 2026-12-12
+
+### Changed
+
+- **Replay's agent picker names sessions.** It listed node ids (`claude-code-KOMPUTER-12f16a05.general-purpose-6fed8f6e`); each is now what it works on and where ("plan the swarm · KOMPUTER (WSL)"), the newest first, and a session's subagents are not listed apart — picking the session finds their steps too. Found steps name their agent the same way.
+
+## 0.7.60 — 2026-12-12
+
+### Fixed
+
+- **`rm -rf .venv` is not "deleted or wiped something".** Removing what a build or a tool makes again by itself (`.venv`, `node_modules`, `dist`, `build`, `target`, caches) loses nothing and is no incident; an `rm` of anything else beside them still is.
+- **A session named by a file sent with `@` reads as the file's name,** not `@"/home/…/.claude/uploads/…/plan.md"`.
+- **A subagent's report in Replay is not "you asked".** Claude Code hands a background subagent's report back as a user turn (`[Subagent hand-back]`); Replay says "subagent reported".
+
+## 0.7.59 — 2026-12-11
+
+### Fixed
+
+- **Writing a file that names `git reset --hard` is not "deleted or wiped something".** The check for deleting commands read every argument of a call, the text of a file being written too: a plan with a rollback section was a dangerous incident. A file write or edit is checked by where it writes, not by what it says.
+
+## 0.7.58 — 2026-12-11
+
+### Changed
+
+- **No incident chips on Sessions' rows.** A red chip per session was noise on a list of work; incidents stay in the Inbox, on Incidents and in a session's Activity tab.
+
+## 0.7.57 — 2026-12-11
+
+### Fixed
+
+- **"was last seen 20799 days ago".** A machine with no time of its own (its WSL side, say) sorted above the one seen, and its missing time read as 1970. It now sorts last and reads "a while ago".
+
+## 0.7.56 — 2026-12-11
+
+### Fixed
+
+- **A call observe mode let through, but the rules would refuse, says so in Replay.** An incident's "What it did" opened its step marked "let through", green, with nothing on why it was an incident. The step is now marked "would be refused" and says why and that observe mode let it run; the "refused" filter counts it; opened from an incident, the way back is "← Incidents", not "find another step".
+- **Replay says what the person asked and what the agent said.** A coding session's `intent` steps read as a bare "intent": now "you asked · <their words>", "agent said · …", where the model runs, a refusal worked around — each with its words when opened.
+- **A session's title no longer shows `<pasted_content id=…>`.** The tag Claude Code wraps around a paste is left out of the title, when it is set and when it is read (titles stored before read clean too).
+
+## 0.7.55 — 2026-12-11
+
+### Changed
+
+- **Mine says what needs a look.** A session's row on Sessions → Mine shows its newest incident still to look at (and how many more), leading to Incidents — what only the Team screen showed, which a one-person workspace never reached. The list of every call (activity) is on the Incidents page, folded. The Mine / Team switch shows only once the workspace's members say there is a team: it no longer flashes in while they load.
+
+## 0.7.53 — 2026-12-11
+
+### Added
+
+- **Pictures from the laptop show in a session's chat.** A picture pasted into Claude Code on the laptop, and one sent with a message from another device, are asked of the laptop when shown — sealed, a piece at a time — and shown as themselves; a tap opens one whole, a failed one says why and is asked again on a tap. Needs axor-wrap 0.5.30.
+
+## 0.7.54 — 2026-12-11
+
+### Added
+
+- **Paste an image into a session's message box** (a screenshot from the clipboard): it is attached as a picked file is, under a name of its own (`pasted-HHMMSS.png`).
+- **Images sent from this device show in the chat as images** (pending and sent), a tap opens one whole — was: a 32-px chip, then only its name. For as long as the app stays open; an image sent from elsewhere is still its name.
+
+## 0.7.52 — 2026-12-11
+
+### Changed
+
+- **The Inbox tab shows a number whenever there is something in it.** Red, as before, for what waits on you; when nothing waits, a quieter (steel) number for what is there to look at — sessions that finished a task since last opened, new incidents. Was: no badge at all then.
+
+## 0.7.51 — 2026-12-11
+
+### Changed
+
+- **A swipe right anywhere on a session leaves it**, not only from the screen's very edge (which was too narrow to catch). Not from the message box, nor from a code block scrolled sideways; the swipe's start survives the chat re-rendering mid-gesture.
+
+## 0.7.50 — 2026-12-11
+
+### Changed
+
+- **Sessions: the last active first.** Each machine's list is ordered by when a session last moved, whatever its state (was: those asking first, then working, then done).
+- **Back from a session opened in the Inbox leads to the Inbox** (`?from=inbox`), not to Sessions.
+
+### Added
+
+- **A swipe right from the left edge leaves a session** for the list it was opened from (a home-screen app has no back gesture of its own).
+
+## 0.7.49 — 2026-12-11
+
+### Fixed
+
+- **No Resume on a session still open in its terminal.** A laptop whose WezTerm did not answer once made such a session read only, and Resume opened a second agent on the same chat. A row with `runs_there` (axor-wrap 0.5.28) says "read only for now: it is open on the laptop…" and offers no Resume.
+
+## 0.7.48 — 2026-12-11
+
+### Added
+
+- **Recipes page (Sessions → New session → edit recipes).** Every recipe with its steps in a line; a built-in one is copied under a new name, a team one changed in place (same name) or deleted, a new one starts from a preset or is drafted from words by the laptop's agent. Nothing runs there: a recipe is picked in New session. On a phone the header's back leads to New session.
+
+## 0.7.47 — 2026-12-11
+
+### Changed
+
+- **A coding workspace starts a tree run from New session only.** Sessions had a second form, New tree run, asking the same task, recipe, machine and folder as New session (whose recipes already start a tree). It is gone from the coding menu: no New tree run beside New, no "or start a tree run" link, and Connect's "build a tree", an old #/sessions/tree-new or #/trees?build=1 open New session. Agents (production and both) keep their builder.
+
+## 0.7.46 — 2026-12-11
+
+### Fixed
+
+- **A finished session marked seen stays off the Inbox when the app opens again.** What was seen was kept in this browser but never read back: its storage key was declared after the store that reads it as the app loads, the read threw and was swallowed, and every finished session — opened, ×-ed or swiped — was new again on each start.
+
+## 0.7.45 — 2026-12-11
+
+### Fixed
+
+- **A session's Changes says when nothing changed, and offers no pull request.** With no file changed and no commit the base lacks — a branch merged long ago, 5 behind master — it read "no changes" under "Next: open a pull request", with Commit, New branch and Open PR. It now says nothing changed here: no file differs and the branch has no commit its base lacks, and shows no commit, branch or PR.
+
+## 0.7.44 — 2026-12-11
+
+### Changed
+
+- **What observe mode recorded is one line in the Inbox.** A line per session and day read "observe mode: 1 call would have been refused in repo" thirty times down the page; now one line sums every session's ("observe mode: 74 calls would have been refused in acme/api", or "across 12 sessions"), its review opens them on Incidents, its dismiss settles them all.
+- **A finished session comes off the Inbox without opening it.** Each "done" card has a seen button (×), and on a phone a swipe left does the same; opening it still takes it off too.
+
+## 0.7.43 — 2026-12-11
+
+### Fixed
+
+- **A coding workspace's last ways to Agents lead to Sessions.** Incidents said its work came from your "connected agents" (a link to Agents, which the coding menu no longer lists); it now says "sessions" and opens Sessions. A viewer's "watch the team's agents" is "watch the team's sessions" (Sessions → Team), and Connect's "build a tree" opens the new tree run form on Sessions.
+- **An incident is marked with one button, and the page says what happened.** Its status was a menu — new, looked at, kept as a test, made a rule, not a problem — where "kept as a test" made no test and "made a rule" no rule (they only labelled it), and whatever was picked the card just left To look at without a word. Now one button, Mark as handled: it spins until the list is read again, then the page says which incident was marked and that it is under Handled, with Undo. A handled one reads "handled" and offers "back to new". "Not a problem — don't flag this again" is unchanged.
+- **A coding workspace's Replay no longer offers keeping a run as a test.** A kept test is checked on Safe to ship?, which a coding menu does not have: "normal work — must keep passing" ended in "check it in Safe to ship? →", a page that workspace never shows. Production and both keep it.
+
+## 0.7.42 — 2026-12-11
+
+### Changed
+
+- **The Inbox lists what to look at once, and a tap opens the call.** "Recently" (a log of the last incidents, handled ones and observe mode's records too) sat above "To look at" and listed the same ones again; a tap on either opened the list of every incident. Recently is gone: each card under To look at now says how it ended, the call itself and why, and a tap (or "What it did") opens that call, its step lit in its run. What observe mode only recorded stays one quiet line.
+
+### Fixed
+
+- **An Inbox button spins until its card is gone.** "Mark as handled", Refuse, a rule's suggestion, a held message and a pairing request stopped spinning when the plane answered, and the card went a second later, when the Inbox was read again; now they spin until it is.
+
+## 0.7.41 — 2026-12-11
+
+### Changed
+
+- **A session's ⋯ ends or interrupts the agent, as it says.** Its Stop was the plane's kill switch: every later tool call refused for good, while the agent's process lived on — on a finished session it did nothing anyone could see. Now "Interrupt the task" (while it works) types Esc into its terminal, and "End the session" asks, then types the agent's own exit (`/exit`, `/quit`): the chat stays, and Resume starts it again. The kill switch stays on an agent's page, for production agents.
+- **What a session's agent did is its Activity tab, beside Terminal.** "What it did →" led to the Agents page, which the coding menu no longer lists; Activity shows what needs a look and its runs, each opening its calls, without leaving the session.
+
+## 0.7.40 — 2026-12-10
+
+### Changed
+
+- **A coding workspace's menu has no Agents.** Its sessions were already on Sessions (Mine / Team), so the coding menu (the phone's More sheet and the desktop sidebar) drops Agents; production agents and the "both" menu keep it, as does "show everything". What only Agents offered moved to Sessions: "New tree run" and the brake ("hold…") sit small under Sessions' header beside New, the brake's notice under them while it is on, and the form opens at `#/sessions/tree-new`. Running tree runs and those of the last 24 hours are listed on Sessions under "Tree runs", each opening its page; a tree's page goes back to Sessions. Pair sessions, team memory and context health hang under Sessions in the sidebar (and under "Sessions" in the More sheet). The Inbox's "Last 24 hours" now also counts calls. An old `#/govern` link in a coding workspace lands on Sessions → Team, and `#/govern?build=1` on the new tree run form; an agent's, a run's and a tree's own pages keep their addresses.
+- **The Inbox's "Recently" says what happened, not only the tool.** A row read just "Bash" or "Mcp__claude-in-chrome__navigate". Each now says how it ended ("Bash — refused", "… — would have been refused ×3"), the call itself on one line (its command, address or path), and why and where (the refusal's cause, the session). An MCP tool reads by its connector and name ("claude-in-chrome · navigate") here and on Incidents.
+
+### Fixed
+
+- **The session's ⋯ menu opens inside a phone's screen.** It opened rightwards from the button at the screen's edge, so Stop and the calls limit were cut off; it now opens leftwards, its right edge at the button's.
+- **An agent's reply reads as written, not as Markdown source.** Claude Code and Codex answer in Markdown; the chat showed `**Sources**` with its stars. Headings, lists, code blocks, bold, italics, inline code and links now render (as elements, never HTML from the text).
+- **A long flag on an agent's row no longer runs over its name on a phone.** "ran a command built from outside text · 11 more →" kept to one line and spread left over the session's name and folder; it now wraps in its own column.
+
+## 0.7.39 — 2026-12-10
+
+### Added
+
+- **Attach files and images to a message in a session's chat.** A paperclip next to the chat input opens the file picker (on a phone: photos, the camera or files). Picked files show as chips above the input, an image with its thumbnail; one can be removed, and one too large (over 20 MB) or past 10 in a message says so on its chip and is not sent. Send uploads them with the message, end to end encrypted: each file goes in sealed `upload` pieces of 384 KiB, one at a time, each answered by the laptop before the next, so the plane sees neither contents nor names (docs/remote-sessions-e2e-v0.1.md, "Файлы к сообщению"). The bubble shows the files and "sending 2 files · 40%" while they go; a file the laptop refuses says why on its chip, and retry sends them again. The laptop (axor-wrap with upload support) types the files' paths after the text and says what it typed, so the transcript's message replaces the bubble, its files shown as chips instead of paths. Needs a paired laptop; a plaintext (dev mode) machine is not sent files.
+- **Approve from the phone with no operator key.** On a phone (or any browser) paired with the laptop a session runs on, with control, the ask card's Allow once and Pause, and the session's Pause / Resume, ⋯ Stop and calls limit, go sealed to that laptop. The laptop carries them out with no operator key and reports the outcome. The plane marks the ask allowed by "<device> (paired device)", shows the session paused, stopped or limited on Sessions and Agents (kept apart from the operator-signed desired state), and audits it with `via: paired_device` and the device's label. The plane cannot forge or replay such a command. Agents on no paired machine (production agents, team runners) still take an operator key.
+- **On a phone, pairing is the path.** With neither a pairing nor an operator key, the ask card says in one line what to do: pair this phone with the laptop. The "make this browser's operator key" offers on pause, the pair screen and Agents become that line on a phone, and Settings says it too.
+- **The laptop reports what it did for a paired device in a `control` frame:** `allow_once`, `pause`, `resume`, `stop`, `cap`, `uncap`. It is recorded only for the laptop's own person's sessions. Migration 0055 adds `node_profiles.held`.
+- **Your rules: the team's own rules for coding agents, chosen, not coded.** Under the built-in rules on Policy, "Add a rule": what to check (the command, a file path, or a network address), how (contains, starts with, or matches a glob such as `**/.env*` or `*.prod.example.com`) and what happens to a match (refused, or ask me: the developer is asked to allow that one call, as for a built-in rule). Only the pattern is typed; the name is made from the parts (``command contains `prisma migrate reset` → ask me``), with an optional label. A rule can be turned off or deleted. They are part of the team's policy (`rules.own` in `GET /v1/coding/policy`, saved with `PUT /v1/coding/rules` `{"own": [...]}` by an owner or admin), signed with the rest of it, and each change is on the audit trail (`own_rule_added`, `own_rule_changed`, `own_rule_off`, `own_rule_on`, `own_rule_removed`). The plane checks each rule: a pattern of at most 200 characters on one line, no glob that matches everything, no unclosed `[`, a host name with no `https://` or path, no duplicates, at most 100 rules. There is no "allowed": letting a call through a built-in rule stays an exception, which names that rule and matches a whole command. A refusal by one of them is grouped under its name on Incidents, and the allow-once card shows the rule's name.
+
+### Fixed
+
+- **A `!` command sent from the phone is matched however it was typed.** Claude Code's bash mode is read by axor-wrap as the person's `! cmd`; a command typed `!cmd` (no space, or several) now matches it, so it no longer stays "not seen in the chat yet".
+- **Allow once from a browser whose operator key is not this workspace's.** A browser keeps one operator key. If that key was registered for a different account (for example after signing in as someone else), or is unknown or revoked in this workspace, the browser no longer signs with it. Before, the plane refused the allow with a raw "not signed by an operator of this workspace: unknown operator …" message. The plane now refuses an allow, a policy signature or a vouch made with no key it holds using the structured code `operator_key_needed`. The ask card says it in one line: on a phone, "This browser has no operator key of this workspace — allow from the computer that holds one". On a computer it also offers "make this browser's operator key and allow", which makes a key for the signed-in account in place of the other account's key and sends the allow. Pause on the card and approving a tool's new address work the same way. As in Settings, a phone is never offered to make a key.
+
 ## 0.7.38 — 2026-12-09
 
 ### Added

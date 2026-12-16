@@ -149,3 +149,26 @@ test("an approval its proxy has not taken yet does not count as awaiting approva
   await expect(page.getByTestId("mcp-row-old").getByTestId("mcp-status")).toContainText("its proxy takes it");
   await expect(page.getByTestId("mcp-waiting")).toHaveText("1 awaiting approval");
 });
+
+test("Settings has its own MCP tools page: what to do with a changed tool, and the servers",
+  async ({ page, request }) => {
+    const server = uniqueNode("gated");
+    const node = `mcp-gate.${uniqueNode("m")}`;
+    const v1 = await report(request, node, server, [WEATHER], null);
+    await report(request, node, server, [WEATHER], v1);
+
+    await setConnection(page, { mode: "none" });
+    await goHash(page, "settings?tab=mcp");
+    await expect(page.getByTestId("settings-tab-mcp")).toHaveText("MCP tools");
+    const lock = page.getByTestId("mcp-mode-lock").locator("input");
+    const notify = page.getByTestId("mcp-mode-notify").locator("input");
+    await expect(lock).toBeChecked();
+    await notify.click();
+    await expect(notify).toBeChecked();
+    await page.reload();
+    await expect(page.getByTestId("mcp-mode-notify").locator("input")).toBeChecked();
+    await page.getByTestId("mcp-mode-lock").locator("input").click();
+    await expect(page.getByTestId("mcp-mode-lock").locator("input")).toBeChecked();
+    // a laptop's gate reads as a laptop, not as its node id
+    await expect(page.getByTestId(`mcp-row-${server}`)).toContainText("on a laptop");
+  });

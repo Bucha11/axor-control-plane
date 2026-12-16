@@ -36,10 +36,21 @@ function parse(hash: string): Route {
   return { segments, query, raw };
 }
 
+// the screen the last in-app navigation left: a screen opened from another
+// (Replay, from an incident, a session, the Inbox) leads back there
+let left: string | null = null;
+
+/** Where the app was before the last `navigate` — `null` when the screen was
+ *  opened from outside (a link, a push, a reload). */
+export function cameFrom(): Route | null {
+  return left === null ? null : parse(left);
+}
+
 export function navigate(
   path: string,
   query?: Record<string, string | number | undefined>,
 ): void {
+  const was = window.location.hash;
   let hash = `#/${path.replace(/^\//, "")}`;
   if (query) {
     const parts = Object.entries(query)
@@ -47,7 +58,14 @@ export function navigate(
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`);
     if (parts.length) hash += `?${parts.join("&")}`;
   }
+  if (hash === was) return;      // the same screen: no step to go back from
+  left = was;
   window.location.hash = hash;
+}
+
+/** The route as the address says it now (no subscription). */
+export function currentRoute(): Route {
+  return parse(window.location.hash);
 }
 
 export function useRoute(): Route {

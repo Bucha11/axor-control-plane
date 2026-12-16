@@ -26,6 +26,8 @@ const WORDS: Record<string, string> = {
   brake_on: "pulled the team's brake on", brake_off: "released the team's brake on",
   rule_allowed: "allowed the rule", rule_refused: "refused again the rule", rules_mode: "set the rules to",
   exception_granted: "granted an exception", exception_withdrawn: "withdrew the exception",
+  own_rule_added: "added the rule", own_rule_changed: "changed the rule", own_rule_removed: "deleted the rule",
+  own_rule_off: "turned off the rule", own_rule_on: "turned back on the rule",
   source_trusted: "trusted the source", source_untrusted: "stopped trusting",
   suggestion_dismissed: "dismissed the suggestion to allow",
   skill_off: "turned off the skill", skill_on: "turned back on the skill",

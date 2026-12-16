@@ -1,14 +1,19 @@
 // A call a rule refused, asked of its developer (routers/asks_api): the card a
 // push opens (#/ask/<id>). The whole call, the rule, where its values came from
 // — and the answers: Allow once (exactly this call, this session, once, for 15
-// minutes, signed with this browser's operator key), Refuse (a note with the
-// reason), Pause (the session, through the signed command door), Tell the
-// agent… (a note). The hook could not wait for this: the agent was refused at
-// once, and repeats the call when it is told it may.
+// minutes), Refuse (a note with the reason), Pause (the session), Tell the
+// agent… (a note), and Add to rules (what it was refused for — a host, a
+// site, a path, a command — let through for the team from now on: an
+// exception on Policy, where it is changed or removed). Allow once and Pause go sealed to the laptop when this
+// browser is paired with it with control (pairedControl.ts) — no operator key;
+// otherwise they are signed with this browser's operator key, as before. The
+// hook could not wait for this: the agent was refused at once, and repeats the
+// call when it is told it may.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, Loader2, TriangleAlert } from "lucide-react";
 import { AgentAvatar } from "../components/Look";
+import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import { api, ApiError } from "../api";
 import type { AllowAsk as Ask } from "../api";
 import * as opKey from "../opKey";
@@ -20,6 +25,10 @@ import { useInbox } from "../needsYou";
 import { sayInInbox } from "./Inbox";
 import { AGENT_LABEL } from "./Sessions";
 import { useNodeNames } from "../useNodeName";
+import { sendToLaptop, usePairedSession } from "../pairedControl";
+import { signAfterSave } from "../policySign";
+import { useCanAdmin } from "../team";
+import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12.5, fontWeight: 600, color: C.dim, letterSpacing: "0.06em", margin: "18px 2px 6px",
@@ -41,6 +50,11 @@ export function cameFrom(sources: string[]): string {
   return "built from " + sources.map((s) => SOURCE_WORDS[s] ?? s).join(", ");
 }
 
+const RULES_WORDS: Record<string, string> = {
+  host: "Always allow sending to this host", source: "Always trust pages from this site",
+  path: "Always allow this path", command: "Always allow this command",
+};
+
 function shortCall(detail: string): string {
   const d = detail.split(/\s+/).join(" ");
   return d.length <= 60 ? d : `${d.slice(0, 44)} … ${d.slice(-12)}`;
@@ -61,12 +75,25 @@ export default function AllowAsk({ id }: { id: number }) {
   const myEmail = (useApp((s) => s.identityEmail) || "").toLowerCase();
   // canSign() is sync: it knows the key once it was read from IndexedDB
   const [canSign, setCanSign] = useState(false);
-  useEffect(() => { void opKey.load().then(() => setCanSign(api.canSign())); }, []);
   const [open, setOpen] = useState<"" | "refuse" | "tell">("");
   const [text, setText] = useState("");
   const [said, setSaid] = useState("");
+  // Add to rules: the value, as the person edits it (a * for a wildcard)
+  const [rulesValue, setRulesValue] = useState<string | null>(null);
+  const admin = useCanAdmin();
   const inbox = useInbox(false);
   const { name, describe } = useNodeNames();
+  // the laptop this session runs on, when this browser drives it: answered there
+  const paired = usePairedSession(q.data?.node_id);
+  // a key this workspace does not hold (another account's, revoked) does not
+  // sign; the paired laptop needs none, so the keys are not asked for then
+  const ops = useQuery({ queryKey: ["operators"], queryFn: api.operators, retry: false, enabled: !paired });
+  useEffect(() => {
+    void opKey.load().then(() => {
+      if (ops.data) opKey.knownHere(ops.data.operators);
+      setCanSign(api.canSign());
+    });
+  }, [ops.data]);
   // after the answer: the next ask that waits, else back to the Inbox
   const next = (inbox.data?.asks ?? []).find((x) => x.id !== id);
   const done = (words: string, final = false) => {
@@ -78,9 +105,29 @@ export default function AllowAsk({ id }: { id: number }) {
     void qc.invalidateQueries({ queryKey: ["inbox"] });
   };
   const allow = useMutation({
-    mutationFn: (a: Ask) => api.allowOnce(a),
+    mutationFn: async (a: Ask) => {
+      if (!paired) return api.allowOnce(a);
+      try {
+        await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
+          tool: a.tool, args_hash: a.args_hash, detail: a.detail });
+      } catch (e) {
+        // the call stopped waiting (the agent went on, the session ended):
+        // nothing to allow — off the Inbox, not an error to tap again
+        if (!(e instanceof Error && /no refused call like this waits/.test(e.message))) throw e;
+        await api.askGone(a);
+        return { id: a.id, status: "gone", signed: false, paired: true };
+      }
+      // the laptop let it through: the plane is told, or the ask stays on the
+      // Inbox and a second tap finds nothing waiting
+      await api.askAllowedOnLaptop(a);
+      return { id: a.id, status: "allowed", signed: false, paired: true };
+    },
     onMutate: () => setSaid(""),
-    onSuccess: (out) => done(out.signed
+    onSuccess: (out) => done(out.status === "gone"
+      ? "that call no longer waits on the laptop — nothing to allow, taken off the Inbox"
+      : "paired" in out
+      ? "allowed once from this device — the agent is told to repeat the call"
+      : out.signed
       ? "allowed once, signed — the agent is told to repeat the call"
       : "allowed once, not signed — laptops connected with operator keys ignore it", true),
   });
@@ -91,17 +138,44 @@ export default function AllowAsk({ id }: { id: number }) {
     onSuccess: (out) => done(out.status === "refused" ? "refused — the agent is told" : "sent to the agent",
       out.status === "refused"),
   });
+  const toRules = useMutation({
+    mutationFn: async ({ a, value }: { a: Ask; value: string }) => {
+      // the call that waits now goes through too, when the laptop is paired
+      if (paired && a.status === "asked") {
+        await sendToLaptop(paired.machineId, { type: "allow_once", session: paired.session.id, ask: a.id,
+          tool: a.tool, args_hash: a.args_hash, detail: a.detail }).catch(() => undefined);
+      }
+      await api.askToRules(a, value);
+      // the laptops take the widened policy signed, or approved by this paired device
+      const signed = await signAfterSave(admin).catch(() => false);
+      if (paired && !signed) {
+        const { payload } = await api.codingPolicyDocument();
+        await sendToLaptop(paired.machineId, { type: "policy_approve", payload });
+      }
+    },
+    onMutate: () => setSaid(""),
+    onSuccess: () => {
+      setRulesValue(null);
+      void qc.invalidateQueries({ queryKey: ["coding-rules"] });
+      done("added to the team's rules — change or remove it on Policy → Exceptions", true);
+    },
+  });
   const pause = useMutation({
-    mutationFn: (a: Ask) => api.pauseForAsk(a),
+    mutationFn: async (a: Ask) => {
+      if (!paired) return api.pauseForAsk(a);
+      await sendToLaptop(paired.machineId, { type: "hold", session: paired.session.id, state: "paused", ask: a.id });
+    },
     onMutate: () => setSaid(""),
     onSuccess: () => done("paused — the agent waits until you resume it"),
   });
-  const busy = allow.isPending || answer.isPending || pause.isPending;
-  const failed = (allow.error ?? answer.error ?? pause.error) as Error | null;
+  const busy = allow.isPending || answer.isPending || pause.isPending || toRules.isPending;
+  const failed = (allow.error ?? answer.error ?? pause.error ?? toRules.error) as Error | null;
   // someone else answered first: said as the card's state, not as an error
   const late = failed instanceof ApiError && failed.status === 409;
   useEffect(() => { if (late) void qc.invalidateQueries({ queryKey: ["ask", id] }); }, [late, qc, id]);
-  const err = late ? null : failed;
+  // no key of this workspace here: said in one line, not the plane's 403
+  const keyless = needsKey(allow.error) ? "allow" : needsKey(pause.error) ? "pause" : null;
+  const err = late || keyless ? null : failed;
 
   if (q.isPending) {
     return (
@@ -139,7 +213,7 @@ export default function AllowAsk({ id }: { id: number }) {
     fontFamily: SANS, fontSize: 14, padding: "5px 0" };
   const key: React.CSSProperties = { color: C.dim, width: 84, flex: "none" };
   return (
-    <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }}>
+    <div data-testid="allow-ask" style={{ maxWidth: 640, margin: "0 auto" }} {...swipeBack(() => navigate("inbox"))}>
       <div className="flex items-center justify-between" style={{ marginBottom: 14 }}>
         <button onClick={() => navigate("inbox")} style={{ display: "flex", alignItems: "center", gap: 4,
           background: "none", border: "none", padding: "4px 0", cursor: "pointer", fontFamily: SANS, fontSize: 15,
@@ -158,7 +232,9 @@ export default function AllowAsk({ id }: { id: number }) {
         </span>
       )}
       <h1 style={{ fontSize: 26, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>
-        {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once" : "Refused"}
+        {open_ ? `${agent} wants to run this` : a.status === "allowed" ? "Allowed once"
+          : a.status === "excepted" ? "Added to the rules"
+          : a.status === "gone" ? "No longer waits" : "Refused"}
       </h1>
 
       {/* who asks and where, as drawn: the agent's card with the call in it */}
@@ -194,7 +270,8 @@ export default function AllowAsk({ id }: { id: number }) {
           <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600 }}>Why Axor stopped it</div>
           <div data-testid="ask-rule" style={{ fontSize: 14.5, color: C.text, lineHeight: 1.5, marginTop: 4 }}>
             {a.rule_what ? a.rule_what.charAt(0).toUpperCase() + a.rule_what.slice(1) : a.rule}
-            {" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span>
+            {/* the team's own rule: its name is in rule_what (axor_wrap.agents.own_rules) */}
+            {a.rule !== "own_rule" && <>{" "}<span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>({a.rule})</span></>}
           </div>
           <div data-testid="ask-source" style={{ fontSize: 14, color: a.sources.length ? C.amber : C.mut, lineHeight: 1.5, marginTop: 4 }}>
             {cameFrom(a.sources)}
@@ -207,7 +284,8 @@ export default function AllowAsk({ id }: { id: number }) {
           {other ? `already answered by ${a.answered_by}: ` : ""}
           {a.status === "allowed"
             ? `allowed once${a.expires_ts ? ` until ${clock(a.expires_ts)}` : ""}`
-            : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
+            : a.status === "excepted" ? "let through for the team from now on"
+            : a.status === "gone" ? "its call no longer waited on the laptop — taken off" : "refused"}{!other && a.answered_by ? ` by ${a.answered_by}` : ""}
         </div>
       )}
 
@@ -238,11 +316,45 @@ export default function AllowAsk({ id }: { id: number }) {
             </div>
           )}
           <div data-testid="ask-sign-note" style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, lineHeight: 1.5, marginTop: 10 }}>
-            {canSign
+            {paired
+              ? `Allow once lets exactly this call through, in this session, once, for 15 minutes — sent to ${paired.host || "the laptop"}, which this device is paired with.`
+              : canSign
               ? "Allow once lets exactly this call through, in this session, once, for 15 minutes — signed with this browser's operator key."
               : "This browser has no operator key: the allow goes unsigned, and laptops connected with operator keys ignore it. Make one in Settings → workspace → operator keys."}
           </div>
         </>
+      )}
+
+      {a.always && (
+        <div data-testid="ask-rules" style={{ marginTop: 14, fontFamily: SANS, fontSize: 14 }}>
+          {a.always.allowed ? (
+            <div style={{ color: C.mut }}>
+              In the team's rules: <code style={{ fontFamily: MONO }}>{a.always.value}</code>{" "}
+              <button data-testid="ask-rules-open" onClick={() => navigate("policy")} style={{ ...link, color: C.steel }}>
+                change or remove on Policy →</button>
+            </div>
+          ) : rulesValue === null ? (
+            <button data-testid="ask-rules-add" disabled={busy} onClick={() => setRulesValue(a.always!.value)}
+              style={btnSecondary({ width: "100%", minHeight: 46 })}>{RULES_WORDS[a.always.kind]}…</button>
+          ) : (
+            <div className="flex flex-col" style={{ gap: 8 }}>
+              <div style={{ color: C.mut, lineHeight: 1.5 }}>
+                {RULES_WORDS[a.always.kind]} — for the team, from now on. Edit it first if you like
+                {a.always.kind === "path" || a.always.kind === "command" ? " (* matches anything)" : ""};
+                it goes on Policy → Exceptions, where you change or remove it.
+              </div>
+              <input data-testid="ask-rules-value" value={rulesValue} onChange={(e) => setRulesValue(e.target.value)}
+                style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
+                  fontFamily: MONO, fontSize: 14, padding: "10px 12px", width: "100%", boxSizing: "border-box" }} />
+              <div className="flex" style={{ gap: 10 }}>
+                <button data-testid="ask-rules-save" disabled={busy || !rulesValue.trim()}
+                  onClick={() => toRules.mutate({ a, value: rulesValue.trim() })}
+                  style={btnPrimary({ flex: 1 })}>{toRules.isPending ? "adding…" : "Add to rules"}</button>
+                <button onClick={() => setRulesValue(null)} disabled={busy} style={{ ...link, color: C.mut }}>cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {said && (
@@ -253,6 +365,13 @@ export default function AllowAsk({ id }: { id: number }) {
       {err && (
         <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 8 }}>
           {errorWords(err.message)}
+        </div>
+      )}
+      {open_ && keyless && (
+        <div role="alert" data-testid="ask-no-key" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 8 }}>
+          {`This browser has no operator key of this workspace yet.`}
+          <div><MakeKeyAndSend what="" label={`make this browser's operator key and ${keyless}`}
+            send={() => { setCanSign(api.canSign()); (keyless === "allow" ? allow : pause).mutate(a); }} /></div>
         </div>
       )}
       {!open_ ? (

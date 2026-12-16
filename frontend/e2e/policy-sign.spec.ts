@@ -49,7 +49,7 @@ test.describe("saving the team's policy signs it (one press)", () => {
     const view = page.getByTestId("coding-policy");
     await view.getByTestId("policy-mode-observe").check();
     await view.getByTestId("policy-save").click();
-    await expect(view.getByTestId("policy-saved")).toHaveText("saved and signed — every laptop applies it within a minute");
+    await expect(view.getByTestId("policy-saved")).toHaveText("saved — the laptops apply it within a minute");
     expect((await signed(request)).current).toBe(true);
     await expect(view.getByTestId("policy-signature")).toContainText("signed — sidecars with operator keys apply this policy");
     const doc = (await (await request.get(`${BACKEND}/v1/coding/policy`)).json()).signed.payload;
@@ -59,7 +59,7 @@ test.describe("saving the team's policy signs it (one press)", () => {
     await ex.getByLabel("rule").selectOption("secrets");
     await ex.getByTestId("policy-exception-value").fill("tests/fixtures/*");
     await ex.getByTestId("policy-exception-add").click();
-    await expect(ex.getByTestId("policy-saved")).toContainText("saved and signed");
+    await expect(ex.getByTestId("policy-saved")).toContainText("saved — the laptops apply it");
     expect((await signed(request)).current).toBe(true);
   });
 
@@ -73,6 +73,20 @@ test.describe("saving the team's policy signs it (one press)", () => {
     await expect(said).toContainText("laptops connected with operator keys keep refusing it until it is signed");
     await expect(said).toContainText("Settings → workspace → operator keys");
     await expect(view).not.toContainText("every sidecar picks it up");
+    expect((await signed(request)).current).toBe(false);
+  });
+
+  test("on a phone with no key yet, it says to make one there, as on a computer", async ({ page, request }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await policyPage(page, false);
+    const view = page.getByTestId("coding-policy");
+    await view.getByTestId("policy-mode-observe").check();
+    await view.getByTestId("policy-save").click();
+    const said = view.getByTestId("policy-saved");
+    await expect(said).toContainText("make an operator key in this browser");
+    await expect(said).not.toContainText("on your computer");
+    await expect(page.getByTestId("policy-sign-where")).toHaveText(
+      "make an operator key in this browser (Settings → workspace → operator keys) to sign it");
     expect((await signed(request)).current).toBe(false);
   });
 

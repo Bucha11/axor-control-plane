@@ -9,8 +9,9 @@
 //     the plane cannot read them (E2E).
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
+import { useApp } from "./store";
 import type { Inbox, RemoteSession } from "./api";
-import { useWaitingSessions, type WaitingSession } from "./remoteStore";
+import { useFinishedSessions, useWaitingSessions, type WaitingSession } from "./remoteStore";
 
 export const INBOX_POLL_MS = 15_000;
 
@@ -39,19 +40,35 @@ export interface NeedsYou {
   total: number;
   /** to look at, nobody waiting: new incidents and rules to offer */
   toLook: number;
+  /** everything else the Inbox lists, nobody waiting: the plane's to-look
+   *  items and sessions that finished a task since last opened here — the
+   *  quiet number on the Inbox's tab when nothing waits */
+  quiet: number;
   inbox: Inbox | undefined;
   sessions: WaitingSession[];
   /** the plane's items by the agent they are about */
   byNode: Record<string, number>;
 }
 
+/** What the Inbox has to look at: in a coding menu, only incidents that put
+ *  the work in doubt (a refusal held — the agent asks when it is stopped on
+ *  one) and rules to offer; else every new incident. */
+export function toLook(d: Inbox | undefined, coding: boolean): number {
+  if (!d) return 0;
+  const caught = d.incidents?.caught;
+  return coding && caught ? caught.new + (d.suggestions?.length ?? 0) : d.to_look ?? 0;
+}
+
 export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
   const q = useInbox(pollMs);
   const sessions = useWaitingSessions();
+  const finished = useFinishedSessions();
+  const coding = useApp((s) => s.journey) === "coding";
   return {
+    quiet: toLook(q.data, coding) + finished.length,
     // a plane before `waiting` counted everything in `total`
     total: (q.data?.waiting ?? q.data?.total ?? 0) + sessions.length,
-    toLook: q.data?.to_look ?? 0,
+    toLook: toLook(q.data, coding),
     inbox: q.data,
     sessions,
     byNode: q.data?.nodes ?? {},

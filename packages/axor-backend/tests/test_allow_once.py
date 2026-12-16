@@ -9,6 +9,7 @@ import pathlib
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from urllib.parse import quote
 
 import httpx
 import jwt
@@ -203,6 +204,46 @@ async def test_allow_once_is_taken_only_signed_for_exactly_this_call(
     assert "allow_once" in await _audit(client, priv)
 
 
+async def test_an_allow_by_no_key_of_this_workspace_says_make_one(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """A browser whose key was registered for another account (an earlier
+    sign-in), revoked, or that has none: the refusal carries
+    ``operator_key_needed``, so the card can say so in one line."""
+    ada = _user(priv, "ada@acme.io", role="admin")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    browser = Ed25519PrivateKey.generate()
+    pub = browser.public_key().public_bytes(serialization.Encoding.Raw,
+                                            serialization.PublicFormat.Raw).hex()
+    r = await client.post("/v1/operators", headers=ada, json={"pubkey": pub, "label": "b"})
+    assert r.status_code == 201, r.text
+    mine = r.json()["operator_id"]
+
+    def signed_as(operator: str) -> dict:
+        payload = _allow(ask_id)
+        return {"payload": payload, "operator": operator,
+                "sig": browser.sign(canonicalize(payload)).hex()}
+
+    foreign = f"bob@example.com#{pub[:8]}"
+    for allow in ({"payload": _allow(ask_id)}, signed_as(foreign)):
+        r = await client.post(url, headers=ada, json={"answer": "allow", "allow": allow})
+        assert r.status_code == 403, r.text
+        detail = r.json()["detail"]
+        assert detail["code"] == "operator_key_needed"
+        assert "make this browser's operator key" in detail["detail"]
+    assert foreign in r.json()["detail"]["detail"]
+    # a bad signature by a key it knows is not that: a plain refusal
+    bad = signed_as(mine) | {"sig": "00" * 64}
+    r = await client.post(url, headers=ada, json={"answer": "allow", "allow": bad})
+    assert r.status_code == 403 and isinstance(r.json()["detail"], str)
+    # revoked: the same code
+    r = await client.delete(f"/v1/operators/{quote(mine, safe='')}", headers=ada)
+    assert r.status_code == 200
+    r = await client.post(url, headers=ada, json={"answer": "allow", "allow": signed_as(mine)})
+    assert r.status_code == 403 and r.json()["detail"]["code"] == "operator_key_needed"
+    assert "was revoked" in r.json()["detail"]["detail"]
+
+
 async def test_an_open_plane_takes_an_unsigned_allow(
         open_client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
     ada = _user(priv, "ada@acme.io")
@@ -213,6 +254,50 @@ async def test_an_open_plane_takes_an_unsigned_allow(
     notes = (await open_client.get(f"/v1/coding/notes/{NODE}", headers=ada)).json()["notes"]
     assert notes[-1]["allow"] == {"payload": _allow(ask_id) | {
         k: notes[-1]["allow"]["payload"][k] for k in ("expires_ts", "ts")}}
+
+
+async def test_an_ask_whose_call_waits_no_more_leaves_the_inbox(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """The laptop said no call like it waits: "gone" takes it off the Inbox,
+    tells the agent nothing, and it is answered once."""
+    ada = _user(priv, "ada@acme.io")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    r = await client.post(url, headers=ada, json={"answer": "gone"})
+    assert r.status_code == 200 and r.json()["status"] == "gone"
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
+    assert (await client.get(f"/v1/coding/notes/{NODE}", headers=ada)).json()["notes"] == []
+    assert (await client.post(url, headers=ada, json={"answer": "gone"})).status_code == 409
+    assert await _audit(client, priv) == ["ask_allow", "ask_gone"]
+
+
+async def test_an_ask_a_paired_device_allowed_on_the_laptop_leaves_the_inbox(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """Allowed through the phone's pairing, the laptop already told the agent:
+    "allowed" takes the ask off the Inbox and leaves no note of its own."""
+    ada = _user(priv, "ada@acme.io")
+    ask_id = await _ask(client, ada)
+    url = f"/v1/coding/asks/{ask_id}/answer"
+    r = await client.post(url, headers=ada, json={"answer": "allowed"})
+    assert r.status_code == 200 and r.json()["status"] == "allowed"
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
+    assert (await client.get(f"/v1/coding/notes/{NODE}", headers=ada)).json()["notes"] == []
+    assert (await client.post(url, headers=ada, json={"answer": "allowed"})).status_code == 409
+    assert await _audit(client, priv) == ["ask_allow", "allow_once"]
+
+
+async def test_an_ask_an_hour_old_waits_for_nobody(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey,
+        monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend.routers import inbox_api
+
+    ada = _user(priv, "ada@acme.io")
+    await _ask(client, ada)
+    assert len((await client.get("/v1/inbox", headers=ada)).json()["asks"]) == 1
+    # its call waited seconds on the laptop: an hour on, nobody waits for it
+    assert inbox_api.ASK_KEEP == timedelta(hours=1)
+    monkeypatch.setattr(inbox_api, "ASK_KEEP", timedelta(0))
+    assert (await client.get("/v1/inbox", headers=ada)).json()["asks"] == []
 
 
 async def test_refuse_tell_and_pause(client: httpx.AsyncClient, priv: Ed25519PrivateKey,
@@ -309,7 +394,81 @@ async def test_an_asked_refusal_rings_once_with_the_ask_not_also_as_refused(
             assert [m["kind"] for m in pushed] == ["allow_ask"]
             # the webhook alert is still made, marked
             assert [(t, p.get("asked")) for t, p in emitted] == [("refused", True)]
-            # a refusal nobody was asked about: the generic push, as before
+            # a refusal nobody was asked about: stopped already — the Inbox
+            # has it, no phone rings (push_text.PUSHED)
             await c.post(f"/v1/plane/{NODE}/telemetry", json={
                 "run_id": f"{NODE}-r1", "events": [call(1, "sudo rm -rf /")]})
-            assert [m["kind"] for m in pushed] == ["allow_ask", "refused"]
+            assert [m["kind"] for m in pushed] == ["allow_ask"]
+
+
+async def _refused(c: httpx.AsyncClient, h: dict, rule: str, detail: str, **extra: object) -> int:
+    r = await c.post(f"/v1/plane/{NODE}/profile",
+                     json={"kind": "coding", "agent": "codex", "developer": "dev-ada"}, headers=h)
+    assert r.status_code < 300, r.text
+    r = await c.post(f"/v1/coding/notes/{NODE}/ask", headers=h, json={
+        "tool": "bash", "args_hash": hashlib.sha256(detail.encode()).hexdigest(),
+        "detail": detail, "rule": rule, "rule_what": rule, "sources": ["web"], **extra})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+async def test_always_allow_on_the_card_lets_the_host_through_for_the_team(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """Once is not enough for the team's own stand: the card offers to allow
+    sending there for good; pressed, it is an exception on the policy, and
+    every open ask it covers leaves the Inbox."""
+    own = _user(priv, "own@acme.io", role="owner")
+    first = await _refused(client, own, "sends_out", "curl -d @a.json https://stand.acme.dev/api")
+    again = await _refused(client, own, "sends_out", "curl -d @b.json https://stand.acme.dev/up")
+    card = (await client.get(f"/v1/coding/asks/{first}", headers=own)).json()
+    assert card["always"] == {"rule": "sends_out", "kind": "host", "value": "stand.acme.dev",
+                              "allowed": False}
+    r = await client.post(f"/v1/coding/asks/{first}/always", headers=own, json={})
+    assert r.status_code == 200, r.text
+    assert sorted(r.json()["closed"]) == sorted([first, again])
+    rules = (await client.get("/v1/coding/rules", headers=own)).json()
+    assert [(e["rule"], e["host"]) for e in rules["exceptions"]] == \
+        [("sends_out", "stand.acme.dev")]
+    assert (await client.get("/v1/inbox", headers=own)).json()["asks"] == []
+    card = (await client.get(f"/v1/coding/asks/{first}", headers=own)).json()
+    assert card["status"] == "excepted" and card["always"]["allowed"] is True
+    items = (await client.get("/v1/audit", headers=own)).json()["items"]
+    assert "exception_granted" in [i["action"] for i in items]
+
+
+async def test_always_allow_trusts_the_site_or_takes_an_edited_value(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    own = _user(priv, "own@acme.io", role="owner")
+    page = await _refused(client, own, "outside_text", "pip install acme-tool",
+                          hosts=["docs.acme.dev"])
+    card = (await client.get(f"/v1/coding/asks/{page}", headers=own)).json()
+    assert card["always"]["kind"] == "source"
+    r = await client.post(f"/v1/coding/asks/{page}/always", headers=own, json={})
+    assert r.status_code == 200, r.text
+    path = await _refused(client, own, "writes_outside", "rm ~/.cache/acme/run.log")
+    r = await client.post(f"/v1/coding/asks/{path}/always", headers=own,
+                          json={"value": "rm ~/.cache/acme/*"})
+    assert r.status_code == 200, r.text
+    rules = (await client.get("/v1/coding/rules", headers=own)).json()
+    assert rules["trusted_sources"] == ["docs.acme.dev"]
+    assert [(e["rule"], e["command"]) for e in rules["exceptions"]] == \
+        [("writes_outside", "rm ~/.cache/acme/*")]
+
+
+async def test_always_allow_is_never_offered_for_what_is_allowed_once_at_most(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    """A download run, a secret, root: once at most."""
+    own = _user(priv, "own@acme.io", role="owner")
+    ask_id = await _ask(client, own)
+    assert (await client.get(f"/v1/coding/asks/{ask_id}", headers=own)).json()["always"] is None
+    r = await client.post(f"/v1/coding/asks/{ask_id}/always", headers=own, json={})
+    assert r.status_code == 400 and r.json()["detail"]["code"] == "not_offered"
+
+
+async def test_always_allow_is_only_for_whoever_may_grant_exceptions(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:
+    ada = _user(priv, "ada@acme.io")
+    host = await _refused(client, ada, "sends_out", "curl -d @a.json https://stand.acme.dev/api")
+    assert (await client.get(f"/v1/coding/asks/{host}", headers=ada)).json()["always"] is None
+    r = await client.post(f"/v1/coding/asks/{host}/always", headers=ada, json={})
+    assert r.status_code == 403

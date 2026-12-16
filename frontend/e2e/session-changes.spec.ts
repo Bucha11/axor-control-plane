@@ -305,6 +305,101 @@ test.describe("a session's changes on a phone", () => {
     expect(await fits(page)).toBeLessThanOrEqual(390);
   });
 
+  test("nothing changed and no commit of its own: it says so, and offers no commit, branch or PR", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    // a branch merged long ago, 5 behind its base, the session touched no file
+    await openChanges(page, plane, [], { branch: "fix/old-auth", base: "origin/master", ahead: 0, behind: 5,
+      last_commit: { sha: "16e4fd7", subject: "fix: an old one" } });
+    await expect(page.getByTestId("changes-none"))
+      .toContainText("Nothing changed here: no file differs, and fix/old-auth has no commit that origin/master lacks");
+    await expect(page.getByTestId("changes-actions")).toHaveCount(0);
+    await expect(page.getByTestId("changes-pr")).toHaveCount(0);
+    await expect(page.getByTestId("changes-next")).toHaveCount(0);
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+  });
+
+  test("a session that worked in two repositories shows both, and commits in the one asked", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    const api = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: FILES,
+      truncated: false, note: "", ahead: 0, behind: 0 };
+    const web = { repo: true, top: "/home/me/web", name: "web", branch: "main", base: "HEAD",
+      files: [FILES[1]], truncated: false, note: "", ahead: 0, behind: 0 };    // the same path, another repo
+    await openChanges(page, plane, FILES, { ...api, repos: [api, web] });
+    await expect(page.getByTestId("changes-repo")).toHaveCount(2);
+    await expect(page.getByTestId("changes-repo-name")).toHaveText(["api", "web"]);
+    await expect(page.getByTestId("changes-file")).toHaveCount(3);
+    const second = page.getByTestId("changes-repo").nth(1);
+    await expect(second.getByTestId("changes-branch")).toHaveText("main · not committed");
+    expect(await fits(page)).toBeLessThanOrEqual(390);
+    if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/changes-two-repos-390.png` });
+
+    // a file viewed in one repository is not viewed in the other
+    await page.getByTestId("changes-repo").first().getByTestId("changes-viewed").nth(1).check();
+    await expect(second.getByTestId("changes-viewed")).not.toBeChecked();
+
+    let from = plane.sent.length;
+    await second.getByTestId("changes-new-branch").click();
+    const branch = await waitFor(plane, "branch", from);
+    expect(branch).toMatchObject({ type: "branch", session: "s1", repo: "/home/me/web" });
+    plane.feed.push(await sealed({ type: "act", act: "branch", session: "s1", id: branch.id, ok: true,
+      text: "Switched to a new branch axor/fix-the-login-redirect" }));
+    await expect(second.getByTestId("changes-act")).toHaveText("Switched to a new branch axor/fix-the-login-redirect");
+    await expect(page.getByTestId("changes-repo").first().getByTestId("changes-act")).toHaveCount(0);
+
+    from = plane.sent.length;
+    await page.getByTestId("changes-repo").first().getByTestId("changes-commit").click();
+    const commit = await waitFor(plane, "commit", from);
+    expect(commit).toMatchObject({ type: "commit", session: "s1", repo: "/home/me/api" });
+  });
+
+  test("a laptop that names no repositories: the panel reads as before, its acts name none", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openChanges(page, plane, FILES);
+    await expect(page.getByTestId("changes-repo-name")).toHaveCount(0);
+    const from = plane.sent.length;
+    await page.getByTestId("changes-commit").click();
+    const commit = await waitFor(plane, "commit", from);
+    expect(commit.repo).toBeUndefined();
+  });
+
+  test("many files scroll: the list is never squeezed to the panel's height", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
+    await openChanges(page, plane, many);
+    await expect(page.getByTestId("changes-file")).toHaveCount(40);
+    const panel = page.getByTestId("session-changes");
+    const sizes = await panel.evaluate((el) => {
+      const ul = el.querySelector("ul.changes-files") as HTMLElement;
+      return { scroll: el.scrollHeight, client: el.clientHeight, ul: ul.clientHeight, inner: ul.scrollHeight };
+    });
+    expect(sizes.ul).toBe(sizes.inner);                 // nothing clipped inside the list
+    expect(sizes.scroll).toBeGreaterThan(sizes.client); // the panel itself scrolls
+    await page.getByTestId("changes-file").last().scrollIntoViewIfNeeded();
+    await expect(page.getByTestId("changes-file").last()).toBeInViewport();
+  });
+
+  test("an open long diff is never cut off: the panel scrolls to its end", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    const body = Array.from({ length: 120 }, (_, i) => `+line ${i}`).join("\n");
+    const long = [{ ...FILES[0], added: 120, diff: `diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1,120 @@\n${body}\n` }];
+    await openChanges(page, plane, long);
+    await page.getByTestId("changes-file-toggle").click();
+    const panel = page.getByTestId("session-changes");
+    const sizes = await panel.evaluate((el) => {
+      const ul = el.querySelector("ul.changes-files") as HTMLElement;
+      return { ul: ul.clientHeight, inner: ul.scrollHeight, scroll: el.scrollHeight, client: el.clientHeight };
+    });
+    expect(sizes.ul).toBe(sizes.inner);                 // the list is as tall as its diff, not squeezed
+    expect(sizes.scroll).toBeGreaterThan(sizes.client); // so the panel scrolls
+    await page.getByText("+line 119").scrollIntoViewIfNeeded();
+    await expect(page.getByText("+line 119")).toBeInViewport();
+  });
+
   test("a view-only device reads the changes but is offered no commit or PR", async ({ page }) => {
     const plane = await mockPlane(page, "view");
     await storeKeys(page);
@@ -336,6 +431,27 @@ test.describe("a session's changes on a phone", () => {
 
 test.describe("a session's changes on a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+  for (const repos of [1, 2]) {
+    test(`beside the chat, many files scroll (${repos} repositories)`, async ({ page }) => {
+      const plane = await mockPlane(page, "control");
+      await storeKeys(page);
+      const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
+      const one = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: many,
+        truncated: false, note: "", ahead: 0, behind: 0 };
+      await openChanges(page, plane, many, repos === 2 ? { ...one, repos: [one, { ...one, top: "/home/me/web", name: "web" }] } : {});
+      await expect(page.getByTestId("changes-file")).toHaveCount(40 * repos);
+      const panel = page.getByTestId("session-changes");
+      const sizes = await panel.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight,
+        lists: [...el.querySelectorAll("ul.changes-files")].map((ul) => [ul.clientHeight, ul.scrollHeight]) }));
+      for (const [h, inner] of sizes.lists) expect(h).toBe(inner);
+      expect(sizes.scroll).toBeGreaterThan(sizes.client);
+      const box = (await panel.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.wheel(0, 3000);
+      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+    });
+  }
+
   test("open beside the chat, not in its place", async ({ page }) => {
     const plane = await mockPlane(page, "control");
     await storeKeys(page);

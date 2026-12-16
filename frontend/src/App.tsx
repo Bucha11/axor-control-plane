@@ -14,7 +14,8 @@
 // static mock (expert) behind the same "more".
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
 import { api, renewSession } from "./api";
@@ -32,18 +33,6 @@ import Tour from "./components/Tour";
 import { usePendingSkills } from "./components/SkillsOff";
 import Home, { HOME_TAB } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
-import Experiment from "./tabs/Experiment";
-import ControlTab from "./tabs/ControlTab";
-import ReplayTab from "./tabs/ReplayTab";
-import ChaosTests from "./tabs/ChaosTests";
-import ReplaySearch from "./tabs/ReplaySearch";
-import Onboarding from "./tabs/Onboarding";
-import RunControl from "./tabs/RunControl";
-import TreeView from "./tabs/Trees";
-import ConfigBuilder from "./tabs/ConfigBuilder";
-import Health from "./tabs/Health";
-import Sentinel from "./tabs/Sentinel";
-import Regression from "./tabs/Regression";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
@@ -52,22 +41,37 @@ import { ToolAddresses } from "./components/ToolAddresses";
 import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
 import { AgentsOnline } from "./components/Look";
-import Pricing from "./tabs/Pricing";
-import CodingPolicy from "./tabs/CodingPolicy";
-import Skills from "./tabs/Skills";
-import SkillEvals from "./tabs/SkillEvals";
-import SetupHealth from "./tabs/SetupHealth";
-import Pair from "./tabs/Pair";
-import TeamMemory from "./tabs/TeamMemory";
-import Handoffs from "./tabs/Handoffs";
-import Invite from "./tabs/Invite";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
-import { useNeedsYou } from "./needsYou";
+import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
 import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
-import { useRemoteFeed } from "./remoteStore";
+import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
+
+// screens off the phone's way from a notification to a chat: loaded when
+// opened, so the app starts on Sessions, Inbox and the ask card alone
+const Experiment = lazy(() => import("./tabs/Experiment"));
+const ControlTab = lazy(() => import("./tabs/ControlTab"));
+const ReplayTab = lazy(() => import("./tabs/ReplayTab"));
+const ChaosTests = lazy(() => import("./tabs/ChaosTests"));
+const ReplaySearch = lazy(() => import("./tabs/ReplaySearch"));
+const Onboarding = lazy(() => import("./tabs/Onboarding"));
+const RunControl = lazy(() => import("./tabs/RunControl"));
+const TreeView = lazy(() => import("./tabs/Trees"));
+const ConfigBuilder = lazy(() => import("./tabs/ConfigBuilder"));
+const Health = lazy(() => import("./tabs/Health"));
+const Sentinel = lazy(() => import("./tabs/Sentinel"));
+const Regression = lazy(() => import("./tabs/Regression"));
+const Pricing = lazy(() => import("./tabs/Pricing"));
+const CodingPolicy = lazy(() => import("./tabs/CodingPolicy"));
+const Skills = lazy(() => import("./tabs/Skills"));
+const SkillEvals = lazy(() => import("./tabs/SkillEvals"));
+const SetupHealth = lazy(() => import("./tabs/SetupHealth"));
+const Pair = lazy(() => import("./tabs/Pair"));
+const TeamMemory = lazy(() => import("./tabs/TeamMemory"));
+const Handoffs = lazy(() => import("./tabs/Handoffs"));
+const Invite = lazy(() => import("./tabs/Invite"));
 
 // Governance first: the product is the policy membrane between an agent and its
 // tools. "Incidents" is the proof it works, not the product.
@@ -75,15 +79,17 @@ type Journey = "coding" | "production" | "both";
 // `for`: which journeys a section belongs to. Coding agents come with their
 // rules built in (what Bash or WebFetch does is known), so describing tools,
 // catching made-up tool results and checking a rule change are production's;
-// a coding team's question before trusting a skill is coding's.
+// a coding team's question before trusting a skill is coding's. Coding has no
+// Agents: its sessions are on Sessions (Mine / Team), and what only Agents
+// offered — a new tree run, the brake, the tree runs — is there too.
 const LOOP: { key: string; label: string; hint: string; short: string; for: Journey[] }[] = [
   { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", short: "What waits for you", for: ["coding", "production", "both"] },
   { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", short: "Your machines' sessions", for: ["coding", "both"] },
-  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["coding", "production", "both"] },
+  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["production", "both"] },
   { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", short: "What agents may read, send and run", for: ["coding", "production", "both"] },
   { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", short: "Break a tool on purpose, see what the agent says", for: ["production", "both"] },
   { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", short: "What Axor stopped or caught", for: ["coding", "production", "both"] },
-  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", short: "Find a step and where it came from", for: ["coding", "production", "both"] },
+  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", short: "Find a step and where it came from", for: ["production", "both"] },
   { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", short: "Check a policy change before it ships", for: ["production", "both"] },
   { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", short: "The team's skills and what they ask for", for: ["coding", "both"] },
   { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", short: "Which skills help, and what they cost", for: ["coding", "both"] },
@@ -201,7 +207,22 @@ function routeKey(segments: string[]): string {
   return ALIAS[head] ?? head;
 }
 
+/** Notifications that are on stay on: checked when the app opens and each
+ *  time it comes back to the front (src/push.ts healPush). */
+function usePushHeal() {
+  // again on a sign-in; an open plane has no token and still has push. Not
+  // signed in: nothing is remembered, or the plane answers 401 — nothing done
+  const token = useApp((s) => s.apiToken);
+  useEffect(() => {
+    void healPush(true);
+    const back = () => { if (document.visibilityState === "visible") void healPush(); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [token]);
+}
+
 export default function App() {
+  usePushHeal();
   const menu = useMenu();
   const hasTeam = useHasTeam();
   const route = useRoute();
@@ -226,6 +247,31 @@ export default function App() {
     window.location.replace(runIdParam ? `#/govern/tree/${runIdParam}`
       : route.query.build === "1" ? "#/govern?build=1" : "#/govern");
   }, [head, runIdParam, route.query.build]);
+  // a coding menu has no Agents: its old address lands on Sessions → Team
+  // (every coding session of the team, as Agents listed them), its "new tree
+  // run" on Sessions' form; an agent's, a run's or a tree's own page stays
+  const noAgents = !menu.items.some((l) => l.key === "govern");
+  useEffect(() => {
+    if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
+    window.location.replace(route.query.build === "1" ? "#/sessions/new" : "#/sessions/team");
+  }, [noAgents, head, runIdParam, route.query.build]);
+  // an agent's page (a push about it) on a coding menu: its session, at Activity —
+  // the agent page is one the menu never reaches
+  const remoteHosts = useRemote((st) => st.hosts);
+  useEffect(() => {
+    if (!noAgents || (head !== "govern" && head !== "control") || !runIdParam
+        || runIdParam === "run" || runIdParam === "tree") return;
+    for (const h of remoteHosts ?? []) {
+      const s = h.sessions.find((x) => sessionNode([runIdParam], x) === runIdParam);
+      if (s) {
+        window.location.replace(`#/sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}?tab=activity`);
+        return;
+      }
+    }
+  }, [noAgents, head, runIdParam, remoteHosts]);
+  // ...and what is still under the govern route (a tree, a run, pair sessions,
+  // team memory, context health) belongs to Sessions there
+  const section = key === "govern" && noAgents ? "sessions" : PARENT_TAB[key] ?? key;
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -269,7 +315,7 @@ export default function App() {
         {!firstVisit && !bottomBar && <nav className="app-nav">
           {menu.items.map((l) => (
             <NavLink key={l.key} id={l.key} label={l.label} hint={l.hint}
-              active={(PARENT_TAB[key] ?? key) === l.key} />
+              active={section === l.key} />
           ))}
         </nav>}
       </div>
@@ -289,7 +335,7 @@ export default function App() {
     </div>
   );
   const body = (
-    <>
+    <Suspense fallback={<div data-testid="screen-loading" style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "12px 0" }}>loading…</div>}>
       {/* only while the account it greets is signed in: after a sign-out it read
           "signed in as ." over the guest that came next */}
       {welcome && signedInAs && <SignedUpNote onDismiss={() => setWelcome(false)} />}
@@ -311,12 +357,13 @@ export default function App() {
         agent={route.query.agent} kind={route.query.kind} incident={route.query.incident} />}
       {key === "catch" && <Experiment runId={runIdParam} autostart={route.query.auto === "1"} />}
       {key === "explain" && (runIdParam
-        ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node} />
+        ? <ReplayTab runId={runIdParam} cursor={route.query.cursor} seq={route.query.seq} node={route.query.node}
+            from={route.query.from} />
         : <ReplaySearch query={route.query} />)}
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {!sidebar && !bottomBar && <SubNav active={governView} items={GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam))} />}
+          {!sidebar && !bottomBar && <SubNav active={governView} items={governTabs(menu, hasTeam)} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
@@ -345,6 +392,10 @@ export default function App() {
           : <><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
+      {/* a coding menu's views that hung under Agents, beside Sessions (mid width) */}
+      {key === "sessions" && noAgents && !sidebar && !bottomBar && governTabs(menu, hasTeam).length > 1 && (
+        <SubNav active="sessions" items={governTabs(menu, hasTeam)} />
+      )}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
         session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
       {key === "connect" && <Onboarding />}
@@ -357,7 +408,7 @@ export default function App() {
           <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("home")}>Go home →</span>
         </div>
       )}
-    </>
+    </Suspense>
   );
 
   // the sign-in screen; signed out, the only one — at any width: a page of
@@ -372,10 +423,10 @@ export default function App() {
   if (sidebar) {
     return (
       <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
-        <Sidebar active={PARENT_TAB[key] ?? key} view={key === "govern" ? governView : ""} />
+        <Sidebar active={section} view={key === "govern" ? governView : ""} />
         <main style={{ flex: 1, minWidth: 0, paddingBottom: 28 }}>
           <TopBar
-            section={SECTION_TITLE[PARENT_TAB[key] ?? key] ?? ""}
+            section={SECTION_TITLE[section] ?? ""}
             view={key === "govern" && governView !== "govern"
               ? (GOVERN_VIEWS.find(([r]) => r === governView)?.[1] ?? "") : ""}
             connectPage={key === "connect"} settingsPage={key === "settings"} onSignedUp={signedUp} />
@@ -399,7 +450,7 @@ export default function App() {
       {header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
-      {bottomBar && <PhoneNav active={PARENT_TAB[key] ?? key} />}
+      {bottomBar && <PhoneNav active={section} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />
@@ -415,7 +466,9 @@ export default function App() {
  * open. Only for someone whose menu has Sessions (or on Sessions / Inbox). */
 function RemoteFeed({ open }: { open: string }) {
   const menu = useMenu();
-  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox";
+  // an ask's card too: a phone paired with the laptop answers it through the laptop
+  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox"
+    || open === "ask";
   useRemoteFeed(enabled, open === "sessions");
   return null;
 }
@@ -425,7 +478,8 @@ function RemoteFeed({ open }: { open: string }) {
 function PhoneNav({ active }: { active: string }) {
   const menu = useMenu();
   const needs = useNeedsYou(60_000);
-  const inbox = needs.total;
+  // what waits on you (red); else, quieter, what is there to look at
+  const inbox = needs.total || needs.quiet;
   const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
   const bar = BAR_FOR[menu.journey ?? "both"];
@@ -437,7 +491,9 @@ function PhoneNav({ active }: { active: string }) {
     .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
   return (
     <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+      quiet={needs.total ? [] : ["inbox"]}
       bar={bar} top={<JourneySwitch />} extra={extra}
+      extraTitle={menu.items.some((l) => l.key === "govern") ? "Agents" : "Sessions"}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={active === "connect"} full />
@@ -551,6 +607,14 @@ function governViewShown(route: string, menu: { journey: Journey | null }, hasTe
   return !only || !menu.journey || menu.journey === "both" || menu.journey === only;
 }
 
+/** The views' tabs on a mid-width screen: under Agents, or — a coding menu has
+ *  no Agents — beside Sessions. */
+function governTabs(menu: { items: typeof LOOP; journey: Journey | null }, hasTeam: boolean): [string, string][] {
+  const views = GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam));
+  return menu.items.some((l) => l.key === "govern") ? views
+    : [["sessions", "sessions"], ...views.filter(([r]) => r !== "govern")];
+}
+
 const WIDE = "(min-width: 1000px)";
 
 const SECTION_TITLE: Record<string, string> = {
@@ -597,7 +661,8 @@ function Sidebar({ active, view }: { active: string; view: string }) {
   const hasTeam = useHasTeam();
   const menu = useMenu();
   const incidentCount = useIncidentCount();
-  const needsYou = useNeedsYou(60_000).total;
+  const needs = useNeedsYou(60_000);
+  const needsYou = needs.total || needs.quiet;
   // signed in, the logo leads to the app's home tab, not the marketing Home
   const signedIn = useApp((s) => s.identityEmail !== "");
   const item = (on: boolean, indent: boolean): React.CSSProperties => ({
@@ -608,18 +673,21 @@ function Sidebar({ active, view }: { active: string; view: string }) {
     fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
     padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
   });
+  // Agents' own views hang under it — or, a coding menu has no Agents, under Sessions
+  const viewsUnder = menu.items.some((l) => l.key === "govern") ? "govern" : "sessions";
   const row = (l: (typeof LOOP)[number]) => (
           <div key={l.key}>
             <button title={l.hint} onClick={() => navigate(l.key)}
               aria-current={active === l.key ? "page" : undefined}
-              style={item(active === l.key && (l.key !== "govern" || view === "govern"), false)}>
+              style={item(active === l.key && !(l.key === viewsUnder && view && view !== "govern"), false)}>
               {l.label}
               {l.key === "skills" && pendingSkills > 0 && (
                 <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
               )}
               {l.key === "inbox" && needsYou > 0 && (
-                <span data-testid="inbox-count" aria-hidden="true" title="waiting on your decision" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
+                <span data-testid="inbox-count" aria-hidden="true" title={needs.total ? "waiting on your decision" : "to look at"}
+                  style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: needs.total ? C.amber : C.steel,
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
               )}
               {l.key === "evidence" && incidentCount > 0 && (
@@ -627,7 +695,7 @@ function Sidebar({ active, view }: { active: string; view: string }) {
                   borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{incidentCount}</span>
               )}
             </button>
-            {l.key === "govern" && (
+            {l.key === viewsUnder && (
               <div className="flex flex-col" style={{ gap: 1, margin: "2px 0 6px" }}>
                 {GOVERN_VIEWS.slice(1).filter(([route]) => governViewShown(route, menu, hasTeam)).map(([route, label]) => (
                   <button key={route} onClick={() => navigate(route)}
@@ -822,7 +890,7 @@ const PAGE_NOTES: Record<string, { title: string; text: string; coding?: boolean
     text: "The skills found on the team's machines, and which are on. Turn one off and the agents stop loading it." },
   connect: { coding: true, title: "Connect — one command on each machine",
     text: "axor-wrap connects this machine's Claude Code and Codex to the workspace. "
-      + "Once a session reports in, it is under Agents." },
+      + "Once a session reports in, it is under Sessions." },
 };
 
 function PageCoach({ page, journey }: { page: string; journey: string | null }) {

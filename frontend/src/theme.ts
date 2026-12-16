@@ -16,6 +16,9 @@ export const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
 /** Type scale: nothing a person reads is smaller than `meta`. */
 export const T = { meta: 12.5, small: 13.5, body: 14.5, card: 15.5, title: 24, page: 28 } as const;
 
+/** How things move: out fast, settle slow — a swipe let go, a card that leaves. */
+export const EASE_OUT = "cubic-bezier(.2,.8,.2,1)";
+
 /** The screen's one main action: filled, light. */
 export const btnPrimary = (extra: React.CSSProperties = {}): React.CSSProperties => ({
   display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 6,

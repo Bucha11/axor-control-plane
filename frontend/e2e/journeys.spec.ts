@@ -232,6 +232,8 @@ test("a tree's agents fold into one row on Agents", async ({ page }) => {
   await goHash(page, "home");
   await page.getByTestId("home-example-coding").click();
   await expect(page).toHaveURL(/#\/govern\/run\/ex_coding_claude$/);
+  // a coding menu has no Agents: everything shown, it is there with its counters
+  await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();
   await goHash(page, "govern");
   const row = page.getByTestId("tree-row-tree-example-coding");
   await expect(row).toContainText("Add rate limiting to the auth module");

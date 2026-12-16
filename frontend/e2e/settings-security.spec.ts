@@ -110,15 +110,15 @@ test.describe("Settings · workspace security", () => {
     await expect(box).not.toContainText("dev-479b9a16cdf27175");
   });
 
-  test("on a phone: no key made here, and nothing wider than the screen", async ({ page }) => {
+  test("on a phone: a key is made here, and nothing wider than the screen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await owner(page, false);
     await goHash(page, "settings?tab=workspace");
     const keys = page.getByTestId("operator-keys");
     await keys.getByTestId("op-keys-open").click();
-    await expect(keys.getByTestId("op-key-on-computer")).toHaveText(
-      "make a key on your computer — it stays in the browser that makes it");
-    await expect(keys.getByTestId("op-key-make")).toHaveCount(0);
+    // a phone holds an operator key as a computer does
+    await expect(keys.getByTestId("op-key-on-computer")).toHaveCount(0);
+    await expect(keys.getByTestId("op-key-make")).toBeVisible();
     await expect(page.getByTestId("machine-ids")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });

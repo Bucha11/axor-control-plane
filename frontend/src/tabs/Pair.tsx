@@ -19,6 +19,7 @@ import { useWorkStarted } from "../workStarted";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import Busy from "../components/Busy";
+import { swipeBack } from "../swipeBack";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -365,7 +366,7 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
     ...remembered(),
   ].filter((o, i, all) => o.token !== token && all.findIndex((x) => x.token === o.token) === i);
   return (
-    <div style={{ maxWidth: withToken ? 1400 : 900, margin: "0 auto" }}>
+    <div style={{ maxWidth: withToken ? 1400 : 900, margin: "0 auto" }} {...swipeBack(() => navigate("pair"))}>
       <div className="flex items-center gap-3 mb-4 flex-wrap">
         <button onClick={() => navigate("pair")} style={btn({ fontSize: 12.5, padding: "4px 10px" })}>← pair sessions</button>
         <span style={{ flex: 1 }} />

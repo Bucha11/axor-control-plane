@@ -72,6 +72,8 @@ test.describe("config builder", () => {
     // has no filesystem entries behind it, which is exactly the fallback path
     // this asserts: plain files must keep working.
     await goHash(page, "config-builder");
+    // the screen loads when opened: its drop zone first
+    await expect(page.getByTestId("wrap-dropzone")).toBeVisible();
     await page.evaluate((source) => {
       const dt = new DataTransfer();
       dt.items.add(new File([source], "tools.py", { type: "text/x-python" }));
@@ -91,6 +93,7 @@ test.describe("config builder", () => {
     // is the walk: nested files, and the relative path that keeps two tools.py
     // apart.
     await goHash(page, "config-builder");
+    await expect(page.getByTestId("wrap-dropzone")).toBeVisible();
     const sent = page.waitForRequest((r) => r.url().includes("/v1/wrap/scan"));
     await page.evaluate((source) => {
       const fileEntry = (name: string, body: string) => ({
