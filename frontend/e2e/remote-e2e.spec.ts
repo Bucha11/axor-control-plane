@@ -1267,6 +1267,41 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-user").last()).toHaveText("! ls -la");
   });
 
+  test("a message the laptop typed is settled by the person's next message in the chat, whatever its words", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "working on it")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["working on it"]);
+    const before = plane.sent.length;
+    await page.getByTestId("session-input").fill("nothing in the terminal");
+    await page.getByTestId("session-send").click();
+    let cmd: { id?: string; type?: string } | undefined;
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "text") cmd = c;
+      }
+      return !!cmd;
+    }).toBe(true);
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: cmd!.id }));
+    await expect(page.getByTestId("event-pending-state")).toContainText("sent");
+    // the transcript has it in other words (typed twice in one): the person's
+    // message after it was sent is the agent reading it — the bubble goes
+    const user = (id: string, text: string) => ({ id, role: "user", text, tool: "", is_error: false,
+      ts: new Date().toISOString() });
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "200:bbbb",
+      events: [user("u1", "nothing in the terminalnothing in the terminal")] }));
+    await expect(page.getByTestId("event-user")).toHaveCount(1);
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
+  });
+
   test("a call Axor's rule refused is a quiet line in the chat, not the agent's red error", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
       last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });

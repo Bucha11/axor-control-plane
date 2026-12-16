@@ -6,6 +6,13 @@ images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
 
+
+## Unreleased
+
+### Fixed
+
+- **A "sent" bubble no longer stays for good.** A message the laptop typed was settled only when the chat showed its exact words; when the session got them in other words (typed twice in one, or queued while the agent worked and taken with another), the bubble stayed "sent" forever. Once the laptop has said it typed it, the person's next message in the chat after it settles it.
+
 ## 0.7.87 — 2026-12-16
 
 ### Fixed
