@@ -93,7 +93,11 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     await page.route("**/v1/pair", (r) => r.fulfill({ json: { pairs: [{ token: "tok1", node_id: "claude-code-mac-1234abcd",
       created_by: "bob@acme.io", created_ts: "2026-12-15T10:00:00Z", expires_ts: "2026-12-15T18:00:00Z", outside: false,
-      guests: [], invited: ["ada@acme.io"], title: "File upload service", agent: "claude-code", developer: "bob@acme.io" }] } }));
+      guests: [], invited: ["ada@acme.io"], title: "File upload service", agent: "claude-code", developer: "bob@acme.io" },
+      // the product's example ("Show an example"): nobody's shared work
+      { token: "tok-ex", node_id: "claude-code-example-3f9a21c0", created_by: "ada@acme.io", created_ts: "2026-12-15T10:00:00Z",
+        expires_ts: "2026-12-15T18:00:00Z", outside: false, guests: [], invited: [], title: "", agent: "claude-code",
+        developer: "dev-example-ada", example: true }] } }));
     const job = (id: string, by: string, current: string) => ({ job_id: id, machine_id: "runner-1", created_by: by,
       kind: "tree", spec: {}, state: "running", cancel_requested: false, lease_until: null,
       progress: { current }, eval_id: null, error: "", created_ts: "2026-12-15T10:00:00Z", updated_ts: "2026-12-15T10:05:00Z" });
@@ -101,6 +105,7 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
       job("j1", "ada@acme.io", "API documentation"), job("j2", "carol@acme.io", "Carol's private refactor")] } }));
     await goHash(page, "home");
     const shared = page.getByTestId("home-shared-work");
+    await expect(shared.getByTestId("home-shared-pair")).toHaveCount(1);
     await expect(shared.getByTestId("home-shared-pair")).toContainText("File upload service");
     await expect(shared.getByTestId("home-shared-pair").getByTestId("visibility-collaborative")).toBeVisible();
     await expect(shared.getByTestId("home-shared-job")).toHaveCount(1);

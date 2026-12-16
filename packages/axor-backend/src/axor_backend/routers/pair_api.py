@@ -36,6 +36,7 @@ from fastapi import APIRouter, Header, HTTPException, Request
 
 from axor_backend import push_text
 from axor_backend.deps import PrincipalDep, StoreDep
+from axor_backend.examples import is_example_node
 from axor_backend.tenancy import PUBLIC_ORG, current_org_id, set_current_org
 
 router = APIRouter(tags=["pair"])
@@ -185,6 +186,8 @@ async def list_pairs(store: StoreDep, principal: PrincipalDep) -> dict:
         prof = kinds.get(p["node_id"], {})
         p["title"], p["agent"] = prof.get("title", ""), prof.get("agent", "")
         p["developer"] = prof.get("developer", "")
+        # the product's own example (a demo seed): not anyone's shared work
+        p["example"] = is_example_node(p["node_id"])
         p["yours"] = not _person(principal) or \
             str(p["created_by"]).lower() == str(principal.email).lower()
     return {"pairs": pairs}

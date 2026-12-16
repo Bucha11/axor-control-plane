@@ -11,7 +11,7 @@ import VisibilityBadge from "./VisibilityBadge";
 
 export function useSharedWithMe(on: boolean): PairInfo[] {
   const q = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, enabled: on, retry: false, refetchInterval: 30_000 });
-  return (q.data?.pairs ?? []).filter((p) => !p.yours);
+  return (q.data?.pairs ?? []).filter((p) => !p.yours && !p.example);
 }
 
 export default function SharedWithMe({ pairs }: { pairs: PairInfo[] }) {

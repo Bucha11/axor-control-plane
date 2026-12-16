@@ -146,7 +146,7 @@ function SharedWork({ coding }: { coding: boolean }) {
   const mine = (jobs.data?.jobs ?? [])
     .filter((j) => !email || j.created_by.toLowerCase() === email.toLowerCase()).slice(0, 4);
   const shared: { key: string; v: Visibility; row: React.ReactNode }[] = [
-    ...(pairs.data?.pairs ?? []).map((p) => ({ key: `pair-${p.token}`, v: "collaborative" as const,
+    ...(pairs.data?.pairs ?? []).filter((p) => !p.example).map((p) => ({ key: `pair-${p.token}`, v: "collaborative" as const,
       row: <Row key={p.token} testid="home-shared-pair" icon={<Users size={18} />}
         title={p.title || p.node_id} sub={`Pair session${p.developer ? ` · ${p.developer}` : ""}${p.agent ? ` · ${AGENT[p.agent] ?? p.agent}` : ""}`}
         right={<VisibilityBadge v="collaborative" />} onClick={() => navigate(`pair/${p.token}`)} /> })),

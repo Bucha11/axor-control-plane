@@ -101,6 +101,9 @@ async def test_a_teammate_watches_and_the_note_reaches_the_agent(
     r = await client.post("/v1/pair", json={"node_id": "claude-code-ada-1"}, headers=ada)
     assert r.status_code == 201, r.text
     token = r.json()["token"]
+    # a developer's own session: shared work, not the product's example
+    listed = (await client.get("/v1/pair", headers=ada)).json()["pairs"]
+    assert [(p["token"], p["example"]) for p in listed] == [(token, False)]
     feed = (await client.get(f"/v1/pair/{token}/feed", headers=sam)).json()
     assert feed["pair"]["you"] == "teammate" and feed["pair"]["agent"] == "claude-code"
     assert [s["kind"] for s in feed["steps"]] == ["tool_call", "tool_result"]

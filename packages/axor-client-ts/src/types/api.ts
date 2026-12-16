@@ -743,6 +743,8 @@ export interface PairInfo {
   token: string; node_id: string; created_by: string; created_ts: string; expires_ts: string;
   outside: boolean; guests: { who: string; org?: string; ts: string; team?: boolean }[];
   invited: string[]; title?: string; agent?: string; developer?: string;
+  // the product's own example (a demo seed), not anyone's shared work
+  example?: boolean;
   // opened by me (the session's developer), or one I was let into
   yours?: boolean;
 }
