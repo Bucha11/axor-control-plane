@@ -318,3 +318,6 @@ html:has([data-testid="sessions-fullscreen"]), body:has([data-testid="sessions-f
 .session-tabs-phone [data-testid="session-changes-count"] { position: absolute; top: 4px; right: calc(50% - 26px); }
 .session-tabs-phone { flex-wrap: wrap; }
 .session-tabs-phone > span { flex-basis: 100%; margin-left: 0 !important; justify-content: center; padding-top: 4px; }
+/* an agent's pills: a column at the right at a desk; on a phone, under its line */
+.agent-row-pills { flex-direction: column; align-items: flex-end; gap: 6px; max-width: 45vw; }
+@media (max-width: 767px) { .agent-row-pills { flex-direction: row; align-items: center; max-width: none; } }

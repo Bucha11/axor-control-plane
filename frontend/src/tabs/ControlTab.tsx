@@ -12,7 +12,7 @@ import { ONE_COLUMN, useMedia } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
 import Busy from "../components/Busy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
+import { BarChart3, ChevronDown, ChevronRight, Circle, Gauge, GitBranch, Lock, Pause, Play, Square, Syringe } from "lucide-react";
 import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun, type LockReason, type TreeSummary } from "../api";
 import { describeAck } from "./RunControl";
 import Coverage from "../components/Coverage";
@@ -2164,20 +2164,22 @@ function StatusChips({ all, units, filter, setFilter, example, needsCount }: {
 }) {
   const count = (s: Status) => s === "needs_you" && needsCount !== undefined ? needsCount
     : units.filter((st) => st.includes(s)).length;
-  // the drawn segmented control: one row, the picked one lit
+  // the drawn pills: one row that scrolls, the picked one filled — never one
+  // word over another on a phone
   const chip = (id: Status | "all", label: string, n: number) => (
     <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id} aria-label={`${label} ${n}`}
-      style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14, fontWeight: filter === id ? 600 : 400,
-               background: filter === id ? "var(--axor-selection)" : "none", border: "none", borderRadius: 9, padding: "8px 10px",
-               color: filter === id ? C.text : n ? C.mut : C.dim, cursor: "pointer", whiteSpace: "nowrap" }}>
+      style={{ flex: "none", fontFamily: SANS, fontSize: 14, fontWeight: filter === id ? 600 : 500, minHeight: 36,
+               background: filter === id ? "var(--axor-primary)" : C.panel, borderRadius: 999, padding: "6px 14px",
+               border: `1px solid ${filter === id ? "var(--axor-primary)" : C.line}`,
+               color: filter === id ? "var(--axor-on-primary)" : n ? C.text : C.dim, cursor: "pointer", whiteSpace: "nowrap" }}>
       {label.charAt(0).toUpperCase() + label.slice(1)} {n}
     </button>
   );
   // a state that counts nothing is no filter to offer (the one in use stays,
   // so it can be left)
   return (
-    <div className="chips-narrow flex flex-wrap" data-testid="status-chips"
-      style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 3, gap: 2, marginBottom: 12 }}>
+    <div className="axor-scroll flex" data-testid="status-chips"
+      style={{ gap: 8, marginBottom: 12, overflowX: "auto", paddingBottom: 2 }}>
       {chip("all", example ? "all examples" : "all", all)}
       {(["needs_you", "running", "paused", "stopped", "idle"] as Status[])
         .filter((s) => count(s) > 0 || filter === s)
@@ -2785,12 +2787,15 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
     </button>
   );
   return (
-    <div onClick={onPick} data-testid={`agent-row-${n.node_id}`}
-      style={{ cursor: "pointer", borderTop: first ? "none" : rowLine, padding: "13px 16px",
-               display: "flex", alignItems: "center", gap: 12, fontFamily: SANS,
+    <div onClick={onPick} data-testid={`agent-row-${n.node_id}`} className="kit-row"
+      style={{ cursor: "pointer", borderTop: first ? "none" : rowLine, padding: "13px 16px", fontFamily: SANS,
                background: selected ? "color-mix(in srgb, var(--axor-accent) 6%, transparent)" : "transparent" }}>
-      <AgentAvatar agent={avatar} letters={label?.coding ? undefined : initials(name)} />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      {/* as drawn: a coding session's agent mark; a production agent's state as a dot */}
+      <span className="kit-row-icon" style={{ display: "flex", justifyContent: "center", minWidth: label?.coding ? undefined : 14 }}>
+        {label?.coding ? <AgentAvatar agent={avatar} />
+          : <Dot color={locked ? C.dim : row?.active_run ? C.green : STATUS_DOT[p]} size={10} />}
+      </span>
+      <div className="kit-row-text">
         {member ? (
           <span style={{ display: "block", fontSize: 15, fontWeight: 500, color: locked ? C.mut : C.text }} title={n.node_id}>
             {member.label}
@@ -2859,7 +2864,7 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
         </div>
         )}
       </div>
-      <div className="flex flex-col items-end" style={{ gap: 6, flex: "none", maxWidth: "45%" }}>
+      <div className="kit-row-right agent-row-pills">
         {n.example && (
           // the product's example beside your own agents reads as yours
           // without it (QA-344)
@@ -2881,16 +2886,20 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
           : p !== "idle" && !attention(n).some((a) => a.label === STATUS_LABEL[p])
             && <Pill tone={STATUS_PILL[p]}>{STATUS_LABEL[p]}</Pill>)}
       </div>
+      <span className="kit-row-go flex items-center" style={{ gap: 10 }}>
+        <span aria-hidden="true" className="hide-narrow" style={{ width: 32, height: 32, borderRadius: 8, display: "flex",
+          alignItems: "center", justifyContent: "center", background: "var(--axor-surface-subtle)", color: C.mut }}>
+          <BarChart3 size={16} /></span>
+        <ChevronRight size={18} aria-hidden="true" style={{ color: C.dim }} />
+      </span>
     </div>
   );
 }
 
+const STATUS_DOT: Record<Status, string> = { needs_you: C.amber, running: C.green, paused: C.amber, stopped: C.red, idle: C.green };
+
 const TONE_PILL: Record<SessionTone, Tone> = { asks: "amber", working: "green", open: "gray", ended: "gray" };
 const STATUS_PILL: Record<Status, Tone> = { needs_you: "amber", running: "green", paused: "amber", stopped: "red", idle: "gray" };
-const initials = (s: string) => {
-  const w = s.replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return (w.charAt(0).toUpperCase() + (w.charAt(1) || "").toLowerCase()) || "·";
-};
 
 function FleetSidebar({ list, statuses, rows, sel, onPick }: {
   list: NodeInfo[]; statuses: Map<string, Status[]>; rows: Map<string, FleetRow>;

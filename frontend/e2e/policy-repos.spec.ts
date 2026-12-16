@@ -34,9 +34,10 @@ test("an admin allows a repository sessions reported, and takes it back", async 
   await expect(box.getByTestId("repos-any")).toBeVisible();
   await box.getByTestId("repo-pick").selectOption({ label: "acme/web" });
   await box.getByTestId("repo-add").click();
-  await expect(box.getByTestId("allowed-repo")).toHaveText(["acme/web×"]);
+  await expect(box.getByTestId("allowed-repo")).toHaveText(["acme/webAllowed"]);
   expect(saved).toEqual([["e5f6a7b8"]]);
-  // what is allowed is no longer offered
+  // what is allowed is no longer offered (one named: the picker is behind "Add")
+  await box.getByTestId("repo-add-open").click();
   await expect(box.getByTestId("repo-pick").locator("option")).toHaveText(["a repository sessions reported…", "acme/api"]);
   await box.getByRole("button", { name: "stop allowing acme/web" }).click();
   await expect(box.getByTestId("repos-any")).toBeVisible();

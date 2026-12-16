@@ -343,7 +343,8 @@ export default function App() {
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")
         : key} journey={menu.journey} />
       <AuthReturn />
-      {!firstVisit && <SectionTabs tabs={menu.sections.find((x) => x.key === navSection)?.tabs ?? []} active={navTab} />}
+      {!firstVisit && <SectionTabs section={menu.sections.find((x) => x.key === navSection)}
+        tabs={menu.sections.find((x) => x.key === navSection)?.tabs ?? []} active={navTab} phone={narrow} />}
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox item={route.query.item} />}
       {/* a production agent's handoff: the card a push opens */}
@@ -695,13 +696,31 @@ function Sidebar({ active, page }: { active: string; page: string }) {
 // the tab moved to by keyboard, for a moment: kept through the page drawing the tabs again
 let tabFocus = { key: "", at: 0 };
 
-function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: string }) {
+/** What the design kit says under a section's name, where the section has a
+ *  head of its own (its pages are the tabs under it). */
+const SECTION_SUB: Record<string, string> = {
+  governance: "Control how agents work across your workspace.",
+  fleet: "Production agents, trees and runners.",
+};
+
+function SectionTabs({ section, tabs, active, phone = false }: {
+  section?: NavSection; tabs: NavSection["tabs"]; active: string; phone?: boolean;
+}) {
   const pendingSkills = usePendingSkills();
   const incidentCount = useIncidentCount();
   const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
     if (el && tabFocus.key === key && Date.now() - tabFocus.at < 3000 && document.activeElement !== el) el.focus();
   };
-  if (tabs.length < 2) return null;
+  const sub = section ? SECTION_SUB[section.key] : undefined;
+  // as drawn: the section's name and what it is over its pages
+  const head = sub && section && (
+    <div data-testid="section-head" style={{ maxWidth: 1200, margin: "0 auto 14px" }}>
+      <div style={{ fontFamily: SANS, fontSize: 28, lineHeight: "34px", fontWeight: 650, color: C.text,
+        letterSpacing: "-0.01em" }}>{section.label}</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 2 }}>{sub}</div>
+    </div>
+  );
+  if (tabs.length < 2) return head || null;
   const move = (e: React.KeyboardEvent, i: number) => {
     const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1
       : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -712,9 +731,13 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
     tabFocus = { key: tabs[j].key, at: Date.now() };
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="section-tab-${tabs[j].key}"]`)?.focus());
   };
-  return (
-    <div role="tablist" aria-label="pages" data-testid="section-tabs" className="axor-scroll" style={{
-      maxWidth: 1200, margin: "-8px auto 24px", display: "flex", gap: 22, overflowX: "auto",
+  // a phone: the pages as one row of pills (a segmented control), as drawn
+  const pills = phone && !!head;
+  return (<>
+    {head}
+    <div role="tablist" aria-label="pages" data-testid="section-tabs" className="axor-scroll" style={pills ? {
+      margin: "0 -12px 20px", padding: "0 12px 2px", display: "flex", gap: 8, overflowX: "auto" } : {
+      maxWidth: 1200, margin: head ? "0 auto 24px" : "-8px auto 24px", display: "flex", gap: 22, overflowX: "auto",
       borderBottom: `1px solid ${C.line}` }}>
       {tabs.map((t, i) => {
         const on = t.key === active;
@@ -723,7 +746,11 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
         return (
           <button key={t.key} ref={focusRef(t.key)} role="tab" aria-selected={on} tabIndex={reach ? 0 : -1} title={t.hint}
             data-testid={`section-tab-${t.key}`} onClick={() => navigate(t.key)} onKeyDown={(e) => move(e, i)}
-            style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
+            style={pills ? { display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer",
+              border: `1px solid ${on ? "var(--axor-primary)" : C.line}`, borderRadius: 999, padding: "7px 16px",
+              minHeight: 38, fontFamily: SANS, fontSize: 14, fontWeight: on ? 600 : 500, flex: "none",
+              background: on ? "var(--axor-primary)" : C.panel, color: on ? "var(--axor-on-primary)" : C.text } : {
+              display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
               borderBottom: `2px solid ${on ? "var(--axor-primary)" : "transparent"}`, marginBottom: -1,
               padding: "10px 0", minHeight: 44, whiteSpace: "nowrap", cursor: "pointer", fontFamily: SANS,
               fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.text : C.mut }}>
@@ -735,7 +762,7 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
         );
       })}
     </div>
-  );
+  </>);
 }
 
 /** The bar over the page beside the sidebar: where you are, and the
