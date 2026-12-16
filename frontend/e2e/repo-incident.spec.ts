@@ -1,5 +1,5 @@
 // A coding session in a repository the team's Allowed repositories do not
-// name (axor-wrap ≥ 0.5.60 sends it once): an incident on Incidents, under its
+// name (axor-wrap ≥ 0.5.62 sends it once): an incident on Incidents, under its
 // own filter, with the sidecar's words.
 import { expect, test } from "@playwright/test";
 import { BACKEND, goHash, setConnection, uniqueNode } from "./helpers";
