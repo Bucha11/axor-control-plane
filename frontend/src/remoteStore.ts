@@ -158,7 +158,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
     || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
-    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image"
+    || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image" || cmd.type === "file"
     || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
     || (cmd.type === "text" && cmd.files?.length)) return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
@@ -285,6 +285,27 @@ export function laptopImage(machineId: string, session: string,
     laptopImages.set(key, got);
   }
   return got;
+}
+
+/** A file of the session's folder, as the chat names it, from the laptop a
+ *  piece at a time (sealed): to keep on this device. */
+export async function laptopFile(machineId: string, session: string, path: string): Promise<File> {
+  const parts: Uint8Array[] = [];
+  let offset = 0, size = 0, name = path.split(/[\\/]/).pop() || "file", type = "application/octet-stream";
+  do {
+    const sent = await sendRemote(machineId, { type: "file", session, path, offset });
+    if (!sent || !sent.id) throw new Error("files come only from a laptop this device is paired with");
+    const r = await awaitResult(sent.id, PIECE_WAIT_MS);
+    if (!r.ok || !r.file) throw new Error(r.error || "the laptop did not send the file");
+    const bin = atob(r.file.data);
+    const piece = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) piece[i] = bin.charCodeAt(i);
+    ({ name, type, size } = r.file);
+    if (!piece.length) break;
+    parts.push(piece);
+    offset += piece.length;
+  } while (offset < size);
+  return new File(parts as BlobPart[], name, { type });
 }
 
 /** Sends a message's files, piece by piece, each answered before the next;
@@ -647,6 +668,10 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             useRemote.setState((st) => ({ syncEpoch: st.syncEpoch + 1 }));
           }
           first = false;
+          // the page's frames are opened first (in order: the counter check
+          // is per frame) and applied together after: one render for the
+          // page, not one per frame — a phone back from sleep gets hundreds
+          const opened: [string, RemoteFrame, boolean][] = [];
           for (const it of r.items) {
             if (it.frame.type !== "sealed") {
               // a machine that encrypts (or that this browser holds a key for)
@@ -656,7 +681,7 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
               if (signal.aborted) return;
               const sealedHere = keyedHere
                 || !!useRemote.getState().hosts?.find((h) => h.machine_id === it.machine_id)?.sealed;
-              if (!sealedHere || it.frame.type === "devices") applyFrame(it.machine_id, it.frame);
+              if (!sealedHere || it.frame.type === "devices") opened.push([it.machine_id, it.frame, false]);
               continue;
             }
             if (!device || it.frame.to !== device) continue;
@@ -668,8 +693,9 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
             }
             if (signal.aborted) return;
             const t = (inner as { type?: unknown } | null)?.type;
-            if (typeof t === "string" && INNER_FRAMES.has(t)) applyFrame(it.machine_id, inner as RemoteFrame, true);
+            if (typeof t === "string" && INNER_FRAMES.has(t)) opened.push([it.machine_id, inner as RemoteFrame, true]);
           }
+          for (const [m, f, viaSeal] of opened) applyFrame(m, f, viaSeal);
           after = r.next;
           // after=0 is "the first request" to the plane, which answers at once:
           // never spin on an empty, instant answer

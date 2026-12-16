@@ -1391,6 +1391,9 @@ export type RemoteSealedOnlyCommand =
   /** a picture of the chat, a piece at a time: one pasted into the agent (`event`), or
    *  a file sent with a message (`path`, under the laptop's uploads) — axor-wrap 0.5.30 */
   | { type: "image"; session: string; event?: string; path?: string; offset: number }
+  /** control rights: a file of the session's folder the chat names, to keep on the
+   *  phone, a piece at a time like a picture — axor-wrap 0.5.52 */
+  | { type: "file"; session: string; path: string; offset: number }
   /** control rights: one piece of a file attached to a message, `data` base64 of the bytes
    *  from `offset`; pieces go one at a time, each answered by a `result` before the next */
   | { type: "upload"; session: string; upload: string; name: string; size: number; offset: number;
@@ -1496,7 +1499,9 @@ export type RemoteFrame =
       /** a message with files: the text the laptop typed, paths and all */
       typed?: string;
       /** an `image` command's answer: its piece from `offset`, base64 */
-      image?: { type: string; size: number; data: string } }
+      image?: { type: string; size: number; data: string };
+      /** a `file` command's answer: its piece from `offset`, base64 */
+      file?: { name: string; type: string; size: number; data: string } }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1506,7 +1511,7 @@ export type RemoteFrame =
   | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
 
 export type RemoteKey =
-  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace"
+  | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace" | "page_up" | "page_down"
   | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "y" | "n";
 
 export type RemoteCommand =

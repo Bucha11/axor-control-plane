@@ -1027,7 +1027,7 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
     plane.feed.push(await sealed({ type: "screen", session: "s1", text: SCREEN }));
     const box = page.getByTestId("session-screen");
     await expect(box.locator("pre")).toContainText("fix the failing test");
-    return box;
+    return Object.assign(box, { plane });
   }
 
   test.describe("on a desktop", () => {
@@ -1052,6 +1052,26 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       const box = await openTerminal(page);
       await expect(box.locator("pre")).toHaveCSS("white-space", "pre");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
+
+    test("Claude Code's full screen keeps no scrollback: the arrows page the agent itself", async ({ page }) => {
+      const { plane } = await openTerminal(page);
+      const before = plane.sent.length;
+      await page.getByTestId("screen-page-up").click();
+      await page.getByTestId("screen-page-down").click();
+      const keys = async () => {
+        const out: Record<string, unknown>[] = [];
+        for (const b of plane.sent.slice(before)) {
+          const c = await opened(b as never);
+          if (c.type === "keys") out.push(c);
+        }
+        return out;
+      };
+      await expect.poll(async () => (await keys()).length).toBe(2);
+      const [up, down] = await keys();
+      expect(up).toMatchObject({ session: "s1", keys: ["page_up"] });
+      expect(down).toMatchObject({ session: "s1", keys: ["page_down"] });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-paging-390.png` });
     });
   });
 });
@@ -1111,6 +1131,13 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e3", "three")],
       reset: false, cursor: "300:cccc", id: again.id }));
     await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two", "three", "four"]);
+    // written at most every 15 s, so not yet; the app sent to the background writes it
+    await page.waitForTimeout(1000);
+    expect(await cachedChat(page)).toMatchObject({ cursor: "100:aaaa" });
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
     await expect.poll(() => cachedChat(page)).toMatchObject({ cursor: "400:dddd" });
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-cached-390.png` });
   });
@@ -1245,6 +1272,41 @@ test.describe("remote sessions: a chat kept on the phone", () => {
       { id: "b2", role: "tool_result", text: "total 0", tool: "Bash", is_error: false, ts: new Date().toISOString() }] }));
     await expect(page.getByTestId("event-pending")).toHaveCount(0);
     await expect(page.getByTestId("event-user").last()).toHaveText("! ls -la");
+  });
+
+  test("a message the laptop typed is settled by the person's next message in the chat, whatever its words", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);          // the sync
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    plane.feed.push(await sealed({ type: "chat", session: "s1", events: [said("e1", "working on it")],
+      reset: true, cursor: "100:aaaa", id: first!.id }));
+    await expect(page.getByTestId("event-assistant")).toHaveText(["working on it"]);
+    const before = plane.sent.length;
+    await page.getByTestId("session-input").fill("nothing in the terminal");
+    await page.getByTestId("session-send").click();
+    let cmd: { id?: string; type?: string } | undefined;
+    await expect.poll(async () => {
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "text") cmd = c;
+      }
+      return !!cmd;
+    }).toBe(true);
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: cmd!.id }));
+    await expect(page.getByTestId("event-pending-state")).toContainText("sent");
+    // the transcript has it in other words (typed twice in one): the person's
+    // message after it was sent is the agent reading it — the bubble goes
+    const user = (id: string, text: string) => ({ id, role: "user", text, tool: "", is_error: false,
+      ts: new Date().toISOString() });
+    plane.feed.push(await sealed({ type: "chat", session: "s1", cursor: "200:bbbb",
+      events: [user("u1", "nothing in the terminalnothing in the terminal")] }));
+    await expect(page.getByTestId("event-user")).toHaveCount(1);
+    await expect(page.getByTestId("event-pending")).toHaveCount(0);
   });
 
   test("a call Axor's rule refused is a quiet line in the chat, not the agent's red error", async ({ page }) => {
@@ -1395,6 +1457,96 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resent.id }));
     await expect(page.getByTestId("event-pending-state").last()).toHaveText("sent · the agent reads it at its next turn");
     await page.unroute("**/v1/remote/hosts/*/send");
+  });
+
+  test("a table reads as a table: its columns line up, a wide one scrolls in its own box", async ({ page }) => {
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const long = "a notification centre: only push today, a list of the latest and a read mark are needed";
+    const reply = "### B. A small backend\n\n| # | What | Missing | Size |\n|---|:---|---|---:|\n"
+      + `| B1 | **Bell** | ${long} | S / M |\n| B2 | Search in the header: sessions, runs, skills, memory | only \`/runs/search\` | M |\n\nafter the table`;
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [said("t", reply)] }));
+    const table = page.getByTestId("chat-table");
+    await expect(table).toHaveCount(1);
+    await expect(table.locator("th")).toHaveText(["#", "What", "Missing", "Size"]);
+    await expect(table.locator("tbody tr")).toHaveCount(2);
+    await expect(table.locator("tbody tr").first().locator("td").nth(1).locator("strong")).toHaveText("Bell");
+    await expect(table.locator("code")).toHaveText("/runs/search");
+    await expect(page.getByTestId("event-assistant")).not.toContainText("|---");
+    await expect(page.getByTestId("event-assistant")).toContainText("after the table");
+    // the page never scrolls sideways: the table does, in its box
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const fit = await table.evaluate((el) => ({ scroll: el.scrollWidth, client: el.clientWidth }));
+    expect(fit.scroll).toBeGreaterThan(fit.client);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/chat-table-390.png` });
+  });
+
+  test("a reply copies, its code block copies, a file it names downloads from the laptop, the chat goes back down", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const plane = await mockPlane(page, { machine_id: M, host: "laptop", online: true,
+      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const first = await history(plane, 0);
+    const reply = "The report is in `out/report.pdf`, see `host.notify`.\n\n```\nnpm run build\n```";
+    plane.feed.push(await sealed({ type: "chat", session: "s1", reset: true, cursor: "100:aaaa", id: first!.id,
+      events: [...Array.from({ length: 30 }, (_, i) => said(`e${i}`, `line ${i}\n\nmore of it`)), said("last", reply)] }));
+    const last = page.getByTestId("event-assistant").last();
+    await expect(last).toContainText("The report is in");
+
+    // the whole reply, as written; the code block alone
+    await page.getByTestId("event-assistant-copy").last().click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(reply);
+    await last.getByTestId("chat-code-copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("npm run build");
+
+    // a file's path gets a download, a function's name none
+    await expect(last.getByTestId("chat-file-download")).toHaveCount(1);
+    const before = plane.sent.length;
+    const asked = async () => {
+      const out = [];
+      for (const b of plane.sent.slice(before)) {
+        const c = await opened(b as never);
+        if (c.type === "file") out.push(c);
+      }
+      return out;
+    };
+    const downloaded = page.waitForEvent("download");
+    await last.getByTestId("chat-file-download").click();
+    await expect.poll(async () => (await asked()).length).toBe(1);
+    const pdf = Buffer.from("%PDF-1.4 a report");
+    const [ask] = await asked();
+    expect(ask).toMatchObject({ session: "s1", path: "out/report.pdf", offset: 0 });
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: ask.id,
+      file: { name: "report.pdf", type: "application/pdf", size: pdf.length, data: pdf.toString("base64") } }));
+    const got = await downloaded;
+    expect(got.suggestedFilename()).toBe("report.pdf");
+    expect(readFileSync((await got.path())!)).toEqual(pdf);
+
+    // read up the chat: a button takes it back to the newest
+    const chat = page.getByTestId("session-chat");
+    await expect(page.getByTestId("session-to-end")).toHaveCount(0);
+    await chat.evaluate((el) => { el.scrollTop = 0; el.dispatchEvent(new Event("scroll")); });
+    await page.getByTestId("session-to-end").click();
+    await expect.poll(() => chat.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThan(40);
+    await expect(page.getByTestId("session-to-end")).toHaveCount(0);
+
+    // the box grows with what is typed, at 16px (iOS does not zoom in on it)
+    const input = page.getByTestId("session-input");
+    const one = (await input.boundingBox())!.height;
+    await input.fill("a\nb\nc\nd");
+    await expect.poll(async () => (await input.boundingBox())!.height).toBeGreaterThan(one + 30);
+    expect(await input.evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
   });
 
   test("a picture pasted on the laptop, and one sent from another device, come from the laptop in sealed pieces", async ({ page }) => {

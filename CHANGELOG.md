@@ -5,6 +5,39 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+
+
+## 0.7.90 — 2026-12-16
+
+- The phone no longer freezes on coming back to the app or in an open chat: the frames a page of the feed brings are applied in one render instead of one each (600 frames: 16.5 s and 304 renders before, 2.8 s and one after), and the open chat is written to the phone's store at most every 15 s and when the app goes to the background, not after every laptop round.
+
+## 0.7.89 — 2026-12-16
+
+- The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
+
+## 0.7.88 — 2026-12-16
+
+### Fixed
+
+- **A "sent" bubble no longer stays for good.** A message the laptop typed was settled only when the chat showed its exact words; when the session got them in other words (typed twice in one, or queued while the agent worked and taken with another), the bubble stayed "sent" forever. Once the laptop has said it typed it, the person's next message in the chat after it settles it.
+
+## 0.7.87 — 2026-12-16
+
+### Fixed
+
+- **A table in an agent's reply reads as a table.** The chat showed its Markdown as rows of pipes and dashes; it is now a table, whose columns of sentences get room and which scrolls sideways in its own box on a phone.
+- **The Terminal view reads up a full-screen agent.** Claude Code draws on the terminal's alternate screen, which keeps no scrollback: the view showed the last screenful only. Two buttons page the agent's own view up and down (needs axor-wrap 0.5.56).
+
+## 0.7.86 — 2026-12-15
+
+### Added
+
+- **The chat is easier to use on a phone.** A button takes a chat read far up back to the newest. An agent's reply copies with a tap, and so does a code block in it alone. A file a reply names in `code` (`out/report.pdf`) downloads from the laptop with a tap — on an iPhone into the share sheet, to save to Files (needs axor-wrap 0.5.52).
+
+### Fixed
+
+- **The message box.** It grows with what is typed, up to 40% of what the keyboard leaves, instead of one scrolling line; with the keyboard up it sits right on it, not a thumb above; its text is 16px, so iOS no longer zooms the page and shifts it sideways when it is tapped.
+
 ## 0.7.85 — 2026-12-15
 
 ### Fixed
