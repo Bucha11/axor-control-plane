@@ -182,8 +182,20 @@ function matchPending(pending: PendingText[], events: RemoteEvent[], now: number
       && !(Date.parse(x.ts) < p.at - PENDING_WINDOW_MS));
     if (e) { taken.add(e.id); out.set(p.key, e.id); }
   }
+  // one the laptop typed (it said so) whose words the transcript never shows
+  // as typed — two sends in one, messages queued while the agent worked and
+  // taken as one: once a later message of the person's is there, the agent
+  // has read it. It stayed a "sent" bubble for good
+  for (const p of pending) {
+    if (out.has(p.key) || p.state !== "sent") continue;
+    const later = events.some((x) => x.role === "user" && !p.before.includes(x.id)
+      && Date.parse(x.ts) >= p.at - CLOCK_SKEW_MS);
+    if (later) out.set(p.key, "");
+  }
   return out;
 }
+// the phone's clock and the laptop's, apart
+const CLOCK_SKEW_MS = 5_000;
 
 // what the laptop types after a message's text: the files' paths, one a line
 // (axor_wrap.remote.uploads.typed), all under its ~/.axor/uploads
@@ -1514,7 +1526,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const shown = (pending ?? []).filter((p) => !matched.has(p.key));
   // the transcript has them: the real bubble replaces the pending one
   useEffect(() => {
-    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()]);
+    if (sessionId && matched.size) dropPending(machineId, sessionId, [...matched.keys()], [...matched.values()].filter(Boolean));
   }, [matched, machineId, sessionId]);
   // one still waiting is said unseen once the window passes
   const waiting = shown.some((p) => p.state !== "failed" && now - p.at <= PENDING_WINDOW_MS);
