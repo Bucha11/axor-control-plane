@@ -8,6 +8,23 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+
+## Unreleased
+
+### Added
+
+- **An outside-text flag says where the context turned.** A session whose
+  context became outside text — one web search, one fetched page — is flagged
+  for every later compound shell line, for hours. The incident now names the
+  session's first answer labelled outside: when, which tool, its source and what
+  it was.
+
+### Fixed
+
+- **The no-network page comes back with the network.** Its one reload on the
+  online event could still be answered offline; it now also asks the network
+  every few seconds.
+
 ## 0.7.92 — 2026-12-16
 
 ### Fixed
