@@ -18,6 +18,7 @@
   --axor-primary-pressed: #20354A;
   --axor-on-primary: #FFFFFF;
   --axor-accent: #344E68;
+  --axor-mark: #3D556C;          /* the A's lit side (the app icon) */
   --axor-selection: #DCE6F0;
   --axor-selection-strong: #B6C8DD;
   --axor-focus: #426F9B;
@@ -58,6 +59,7 @@
   --axor-primary-pressed: #C9CDD6;
   --axor-on-primary: #0F1115;
   --axor-accent: #7C9CFF;
+  --axor-mark: #7FA8CC;
   --axor-selection: rgba(127, 168, 204, 0.12);
   --axor-selection-strong: rgba(127, 168, 204, 0.22);
   --axor-focus: #7C9CFF;
