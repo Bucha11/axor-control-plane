@@ -7,7 +7,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
-## Unreleased
+## 0.7.91 — 2026-12-16
 
 - A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
 - An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
