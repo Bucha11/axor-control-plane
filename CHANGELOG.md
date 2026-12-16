@@ -7,6 +7,15 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+
+## Unreleased
+
+### Fixed
+
+- **A new agent's first reports no longer fail.** A subagent's first telemetry
+  posts arrive together; the plane read the node's row, then inserted it, and the
+  second insert failed on the key with a 500. The write is now one upsert.
+
 ## 0.7.91 — 2026-12-16
 
 - A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
