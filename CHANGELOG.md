@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+## 0.7.89 — 2026-12-16
+
+- The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
+
 ## 0.7.88 — 2026-12-16
 
 ### Fixed
