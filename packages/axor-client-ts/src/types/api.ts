@@ -1309,6 +1309,8 @@ export interface RemotePromptOption { key: string; label: string; more?: string;
 export interface RemotePrompt {
   session: string; id: string; kind: "permission" | "question" | "plan";
   title: string; detail: string; tool?: string; options: RemotePromptOption[]; multi?: boolean;
+  /** a question of many choices with a Submit row: `choice: "submit"` sends the ticks */
+  submit?: boolean;
 }
 
 export interface RemoteEvent {

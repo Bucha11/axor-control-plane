@@ -37,7 +37,7 @@ async function opened(body: { from: string; n: number; nonce: string; ct: string
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
-interface Plane { feed: unknown[]; sent: { type: string; [k: string]: unknown }[] }
+interface Plane { feed: unknown[]; sent: { type: string; [k: string]: unknown }[]; away?: number }
 
 async function mockPlane(page: Page, rights: "view" | "control"): Promise<Plane> {
   const plane: Plane = { feed: [], sent: [] };
@@ -46,6 +46,8 @@ async function mockPlane(page: Page, rights: "view" | "control"): Promise<Plane>
   let seq = 0;
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host] } }));
   await page.route("**/v1/remote/hosts/*/send", (r) => {
+    // the plane restarting (a deploy): the next `away` sends are answered 503
+    if (plane.away) { plane.away -= 1; return r.fulfill({ status: 503, json: { detail: "restarting" } }); }
     plane.sent.push(JSON.parse(r.request().postData()!));
     return r.fulfill({ json: { seq: ++seq } });
   });
@@ -168,6 +170,30 @@ test.describe("a session's dialog on a phone", () => {
     plane.feed.push(await sealed({ type: "result", ref: 1, id: answer.id, ok: true, error: null }));
     await expect(page.getByTestId("prompt-answered"))
       .toHaveText("answered: No, and tell Claude what to do differently — “run only the api tests”");
+  });
+
+  test("a question of many choices: taps tick, Submit sends them, through a plane that restarts", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await page.goto(`/#/sessions`);
+    await waitFor(plane, "sync");
+    const multi = { session: "s1", id: "f0e1d2c3b4a59687", kind: "question", title: "Features",
+      detail: "Which features do you want to enable?", multi: true, submit: true, options: [
+        { key: "1", label: "Dark mode", checked: false }, { key: "2", label: "Offline cache", checked: true },
+        { key: "3", label: "Type something else", checked: false, text: true }] };
+    plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...S1, status: "asks", prompt: multi.id }],
+      terminals: ["wezterm"] }));
+    plane.feed.push(await sealed({ type: "prompt", ...multi }));
+    await page.getByTestId("session-row-s1").click();
+    await expect(page.getByTestId("prompt-card")).toContainText("Submit sends them");
+    // the Submit row is a button of its own, not an option
+    await expect(page.getByTestId("prompt-option")).toHaveCount(3);
+    plane.away = 2;
+    const from = plane.sent.length;
+    await page.getByTestId("prompt-submit").click();
+    const answer = await waitFor(plane, "answer", from);
+    expect(answer).toMatchObject({ session: "s1", prompt_id: multi.id, choice: "submit" });
+    await expect(page.getByTestId("prompt-error")).toHaveCount(0);
   });
 
   test("a dialog that changed is said on the card; a session list naming no prompt clears it", async ({ page }) => {

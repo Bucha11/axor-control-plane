@@ -7,6 +7,11 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 
 
+## Unreleased
+
+- A question of many choices has a Submit button on the phone (with axor-wrap 0.5.60), instead of only the raw keys.
+- An answer to a session's question goes through a plane that restarts: it is sent again while the plane answers 502/503, and the plane answers 503, not 403, to a device's command while the laptop has not yet said its devices since the restart.
+
 ## 0.7.89 — 2026-12-16
 
 - The installed app opened with no internet shows the no-network page instead of a blank white screen: a page load the network hangs on gives way after 8 s, the page is dark from the first paint and says so when the app's code does not arrive, and the app loads again by itself when the network is back.
