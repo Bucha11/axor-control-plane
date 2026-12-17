@@ -133,7 +133,7 @@ function JourneySwitch({ compact = false }: { compact?: boolean }) {
   const journey = useApp((s) => s.journey) ?? "both";
   const switchTo = useSwitchJourney();
   return (
-    <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
+    <div role="group" aria-label="mode" data-testid="journey-switch" className="flex"
       style={{ padding: 3, gap: 2, background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`,
         borderRadius: 12, margin: compact ? "0 0 14px" : "0 0 16px" }}>
       {(["coding", "production", "both"] as const).map((j) => (

@@ -69,7 +69,7 @@ function FirstVisit() {
 
       {side === "coding" ? (
         <>
-          <h2 style={{ fontSize: "clamp(22px, 6vw, 28px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 10px" }}>
+          <h2 style={{ fontSize: "clamp(19px, 5vw, 24px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
             Govern Claude Code and Codex.
             <br />
             <span style={{ color: C.steel }}>Text from the web stays marked, whichever agent carries it.</span>
@@ -107,7 +107,7 @@ function FirstVisit() {
         </>
       ) : (
         <>
-          <h2 style={{ fontSize: "clamp(22px, 6vw, 28px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 10px" }}>
+          <h2 style={{ fontSize: "clamp(19px, 5vw, 24px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
             Govern your production agents.
             <br />
             <span style={{ color: C.steel }}>Policy decides what they may do — not the prompt.</span>
@@ -187,28 +187,28 @@ function Hero() {
   const promise: [React.ReactNode, string][] = [
     [<Code2 size={22} />, "Build together"], [<Layers size={22} />, "Run & scale agents"], [<ShieldCheck size={22} />, "Keep control"]];
   return (
-    <section data-testid="home-hero" style={{ margin: "0 0 28px", borderRadius: 20, overflow: "hidden",
+    <section data-testid="home-hero" style={{ margin: "0 0 20px", borderRadius: 20, overflow: "hidden",
       border: `1px solid ${C.line}`, background: "linear-gradient(180deg, var(--axor-surface-subtle), var(--axor-bg))" }}>
-      <div style={{ padding: "28px 24px 0" }}>
-        <h1 style={{ fontSize: "clamp(28px, 8vw, 40px)", lineHeight: 1.12, fontWeight: 700, margin: 0, color: C.text,
+      <div className="home-hero-text">
+        <h1 style={{ fontSize: "clamp(24px, 6.2vw, 40px)", lineHeight: 1.12, fontWeight: 700, margin: 0, color: C.text,
           letterSpacing: "-0.01em" }}>
           Govern agents.<br />Empower developers.
         </h1>
-        <p style={{ fontSize: 16, lineHeight: 1.5, color: C.mut, margin: "12px 0 0", maxWidth: 420 }}>
+        <p style={{ fontSize: 15, lineHeight: 1.45, color: C.mut, margin: "8px 0 0", maxWidth: 420 }}>
           A collaborative control plane for building, running and operating AI agents at scale.
         </p>
       </div>
       <div style={{ position: "relative", marginTop: 8 }}>
-        <svg viewBox="0 0 400 190" preserveAspectRatio="none" aria-hidden="true" style={{ display: "block", width: "100%", height: 230 }}>
+        <svg viewBox="0 0 400 190" preserveAspectRatio="none" aria-hidden="true" className="home-hero-art" style={{ display: "block", width: "100%" }}>
           <path d="M0 52 C40 34 70 28 110 38 S180 18 230 26 S320 6 400 24 V190 H0 Z" fill="#B7C2CC" />
           <path d="M0 70 C50 52 90 58 140 50 S220 32 270 44 S350 36 400 46 V190 H0 Z" fill="#8C9BA9" />
           <path d="M0 88 C60 72 110 80 160 70 S250 60 300 72 S370 66 400 70 V190 H0 Z" fill="#5E7183" />
           <path d="M0 106 C70 94 130 100 190 92 S300 86 400 94 V190 H0 Z" fill="#33465A" />
         </svg>
-        <div className="flex" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px 16px" }}>
+        <div className="flex" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px 12px" }}>
           {promise.map(([icon, words], i) => (
-            <div key={words} className="flex flex-col items-center" style={{ flex: 1, gap: 8, color: "#fff",
-              fontSize: 14, fontWeight: 600, textAlign: "center",
+            <div key={words} className="flex flex-col items-center" style={{ flex: 1, gap: 6, color: "#fff",
+              fontSize: 13, fontWeight: 600, textAlign: "center",
               borderLeft: i ? "1px solid rgba(255,255,255,.25)" : "none" }}>
               <span aria-hidden="true" style={{ display: "flex" }}>{icon}</span>{words}
             </div>

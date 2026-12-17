@@ -326,3 +326,10 @@ html:has([data-testid="sessions-fullscreen"]), body:has([data-testid="sessions-f
 @media (min-width: 768px) { .home-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 @media (min-width: 1000px) { .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* the first visit's welcome: compact on a phone, so the ways in stay on its first screen */
+.home-hero-text { padding: 28px 24px 0; }
+.home-hero-art { height: 230px; }
+@media (max-width: 767px) {
+  .home-hero-text { padding: 18px 18px 0; }
+  .home-hero-art { height: 140px; }
+}
