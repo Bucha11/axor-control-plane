@@ -259,3 +259,21 @@ async def test_h1_a_variant_s_runtime_is_in_the_plane_s_spawn_labels(
     await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
     (slot,) = (await c.get("/v1/swarms/bot")).json()["slots"]
     assert (slot["labels"]["runtime"], slot["labels"]["model"]) == ("codex", "gpt-5")
+
+
+async def test_o2_the_org_ceiling_caps_what_the_plane_proposes(client: httpx.AsyncClient) -> None:
+    c = client
+    await c.post("/v1/swarms/bot/spec", json=env({**SPEC, "lanes": {"answers": {"replicas": 5}}}))
+    ceiling = {"kind": "org_ceiling", "seq": 1, "ceiling": {"max_replicas_per_lane": 2}}
+    assert (await c.post("/v1/swarms/bot/ceiling", json=env(ceiling))).status_code == 204
+    assert (await c.post("/v1/swarms/bot/ceiling", json=env(ceiling))).status_code == 204
+    bad = {**ceiling, "seq": 2, "ceiling": {"max_agents": 1}}
+    assert (await c.post("/v1/swarms/bot/ceiling", json=env(bad))).status_code == 409
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 9})
+    assert len((await c.get("/v1/swarms/bot/orders")).json()["orders"]) == 2
+    docs = (await c.get("/v1/swarms/bot/documents")).json()
+    assert docs["ceiling"]["doc"]["body"]["seq"] == 1
+    # a command is checked against the spec's own numbers, not the capped ones
+    cmd = {"kind": "command", "swarm": "bot", "spec_seq": 1, "doc_id": "c1",
+           "action": "scale_down", "selector": {"lane": "answers"}, "params": {"replicas": 4}}
+    assert (await c.post("/v1/swarms/bot/commands", json=env(cmd))).status_code == 204

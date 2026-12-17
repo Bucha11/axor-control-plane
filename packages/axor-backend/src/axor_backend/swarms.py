@@ -44,8 +44,10 @@ def new_doc() -> dict[str, Any]:
             "next": 1, "pub": 0, "backoff": {}, "trace": [], "refusals": [], "gates": []}
 
 
-def effective(doc: dict[str, Any]) -> Any:  # noqa: ANN401 - swarm.Effective | Refusal
-    """The spec in force with the commands since, as the plane reads them."""
+def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN401
+    """The spec in force with the commands since, as the plane reads them,
+    under the org ceiling (O2) unless ``capped`` is off: a command is checked
+    against the spec's own numbers, as the signer checks it."""
     from axor_core.kernel import swarm as sw
     from axor_core.kernel.org import Refusal
 
@@ -61,7 +63,36 @@ def effective(doc: dict[str, Any]) -> Any:  # noqa: ANN401 - swarm.Effective | R
         got = sw.apply_command(eff, cmd["doc"]["body"])
         if not isinstance(got, Refusal):
             eff = got
+    ceiling = doc.get("ceiling")
+    if capped and ceiling:
+        cap = sw.parse_ceiling(ceiling["doc"]["body"].get("ceiling"))
+        eff = sw.cap(eff, None if isinstance(cap, Refusal) else cap)
     return eff
+
+
+def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+    """The org ceiling, as an org admin signed it (the signer verifies it):
+    a newer version only."""
+    from axor_core.kernel import swarm as sw
+    from axor_core.kernel.org import Refusal
+
+    try:
+        body = env["doc"]["body"]
+        seq = body["seq"]
+    except (TypeError, KeyError):
+        return "not a signed document"
+    if body.get("kind") != "org_ceiling" or not isinstance(seq, int) or isinstance(seq, bool):
+        return "not an org ceiling with its seq"
+    held = doc.get("ceiling")
+    if held and seq == held["doc"]["body"]["seq"]:
+        return None                       # posted again (a new swarm's spec brings it)
+    if held and seq < held["doc"]["body"]["seq"]:
+        return "not newer than the ceiling in force"
+    parsed = sw.parse_ceiling(body.get("ceiling"))
+    if isinstance(parsed, Refusal):
+        return parsed.reason
+    doc["ceiling"] = {"doc": env["doc"], "chain": env.get("chain")}
+    return None
 
 
 def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa: ANN401
@@ -96,7 +127,7 @@ def take_command(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
     from axor_core.kernel import swarm as sw
     from axor_core.kernel.org import Refusal
 
-    eff = effective(doc)
+    eff = effective(doc, capped=False)
     if isinstance(eff, Refusal):
         return eff.reason
     try:
@@ -376,7 +407,7 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
             raise ValueError(got.reason)
         item: dict[str, Any] = {"kind": "spec", "spec": spec}
     else:
-        eff = effective(doc)
+        eff = effective(doc, capped=False)
         if isinstance(eff, Refusal):
             raise ValueError("no spec in force: nothing to command")
         cmd = {"action": body.get("action"), "selector": body.get("selector"),
@@ -408,7 +439,7 @@ def documents(doc: dict[str, Any]) -> dict[str, Any]:
     """What the operator signed, as signed: for the client's signer and for
     axor Keys to show a change against."""
     return {"spec": doc.get("spec"), "commands": doc.get("commands", []),
-            "org": doc.get("org")}
+            "org": doc.get("org"), "ceiling": doc.get("ceiling")}
 
 
 def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]:

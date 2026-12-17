@@ -47,6 +47,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/swarms/{swarm}"): "read",
     ("POST", "/v1/swarms/{swarm}/spec"): "operate",
     ("POST", "/v1/swarms/{swarm}/commands"): "operate",
+    ("POST", "/v1/swarms/{swarm}/ceiling"): "operate",
     ("POST", "/v1/swarms/{swarm}/requests"): "operate",
     ("POST", "/v1/swarms/{swarm}/requests/{rid}/close"): "operate",
     ("POST", "/v1/swarms/{swarm}/hosts/{host}/report"): "ingest",

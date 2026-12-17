@@ -83,6 +83,15 @@ async def post_spec(swarm: str, body: dict, request: Request) -> None:
         raise HTTPException(409, why)
 
 
+@router.post("/{swarm}/ceiling", status_code=204)
+async def post_ceiling(swarm: str, body: dict, request: Request) -> None:
+    """The org ceiling (O2), as the org's admin signed it in axor Keys."""
+    why = await _change(request, _id(swarm, "swarm"), lambda doc, _now: sw.take_ceiling(doc, body),
+                        create=True)
+    if why:
+        raise HTTPException(409, why)
+
+
 @router.post("/{swarm}/commands", status_code=204)
 async def post_command(swarm: str, body: dict, request: Request) -> None:
     why = await _change(request, _id(swarm, "swarm"), lambda doc, _now: sw.take_command(doc, body))
