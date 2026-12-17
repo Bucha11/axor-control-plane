@@ -3,14 +3,13 @@
 // the dead-letter log surfaced honestly; a notification system that fails
 // silently is worse than none.
 import { workerState } from "../components/MachinePicker";
-import { McpMode, McpServers } from "../components/McpServers";
 import { askConfirm } from "../components/Ask";
 import { LockToggle } from "../lock/AppLock";
 import { PushSettings } from "../components/PushSettings";
 import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Building2, Check, Copy, CreditCard, GraduationCap, KeyRound, Laptop, Loader2, Plug, ScrollText, Shield, Trash2, Upload, Wrench, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, Copy, CreditCard, GraduationCap, KeyRound, Loader2, Plug, ScrollText, Shield, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useSwitchWorkspace } from "../workspaces";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
@@ -1396,20 +1395,20 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const coding = !journey || menuAll || journey !== "production";
   const tabs: [SettingsTab, string][] = [
     ["workspace", "Workspace"], ["billing", "Billing"], ["connect", "Connect agents"],
-    ...(coding ? [["machines", "Machines"]] as [SettingsTab, string][] : []),
     ["alerts", "Alerts"],
-    ["mcp", "MCP tools"],
     ...(prod ? [["security", "Security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "Audit"]] as [SettingsTab, string][] : []),
     ["learn", "Learn"],
     ...(funnel.data ? [["operator", "Operator"]] as [SettingsTab, string][] : []),
   ];
-  const TAB_ICON: Record<string, LucideIcon> = { workspace: Building2, billing: CreditCard, connect: Plug, machines: Laptop,
-    alerts: Bell, mcp: Wrench, security: Shield, audit: ScrollText, learn: GraduationCap, operator: KeyRound };
+  const TAB_ICON: Record<string, LucideIcon> = { workspace: Building2, billing: CreditCard, connect: Plug,
+    alerts: Bell, security: Shield, audit: ScrollText, learn: GraduationCap, operator: KeyRound };
   const active: SettingsTab = tabs.some(([t]) => t === tab) ? tab as SettingsTab : "workspace";
-  // runners moved to Sessions → Runners: an old link lands there
-  useEffect(() => { if (tab === "runners") window.location.replace("#/runners"); }, [tab]);
-  if (tab === "runners") return null;
+  // one home each: a machine's accounts and the runners are Sessions → Machines,
+  // MCP tools are Governance → Policy; an old link lands there
+  const moved = tab === "runners" || tab === "machines" ? "#/runners" : tab === "mcp" ? "#/policy" : null;
+  useEffect(() => { if (moved) window.location.replace(moved); }, [moved]);
+  if (moved) return null;
 
   return (
     <div className="settings-page" style={{ margin: "0 auto" }}>
@@ -1698,13 +1697,6 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
-      {active === "mcp" && (
-        <Section title="MCP TOOLS · CHANGED AFTER YOU STARTED USING THEM">
-          <McpMode />
-          <McpServers empty />
-        </Section>
-      )}
-
       {active === "alerts" && (
         <Section title="ALERTS · WEBHOOK OR E-MAIL">
         <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
@@ -1870,14 +1862,6 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
-      {active === "machines" && (
-        <Section title="ACCOUNTS · which one a new session starts with">
-          <MachineAccounts />
-          {canAdmin && authStatus.data?.auth_enabled && <button data-testid="settings-runners-link" onClick={() => navigate("runners")}
-            style={{ background: "none", border: "none", padding: 0, marginTop: 10, cursor: "pointer",
-                     fontFamily: SANS, fontSize: 13, color: C.steel }}>The team's runners are in Sessions → Runners →</button>}
-        </Section>
-      )}
 
 
       {active === "learn" && (
@@ -1921,7 +1905,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "alerts" | "mcp" | "security" | "audit"
+type SettingsTab = "workspace" | "billing" | "connect" | "alerts" | "security" | "audit"
   | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
@@ -2372,12 +2356,13 @@ export function RunnersPage() {
   return (
     <div style={{ maxWidth: 680, margin: "0 auto" }}>
       <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, margin: "0 0 14px" }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Runners</h1>
+        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Machines</h1>
         {usable && (
           <button data-testid="runners-run" onClick={() => navigate("sessions/new", { runner: usable.machine_id })}
             style={btnPrimary({ fontSize: 14, padding: "6px 14px", whiteSpace: "nowrap" })}>Run on a runner</button>
         )}
       </div>
+      <Section title="YOUR MACHINES · which account a new session starts with"><MachineAccounts /></Section>
       {!authStatus.data ? null
         : !authStatus.data.auth_enabled ? note("A runner is the team's: this plane has no sign-in, so no team to own one.")
         : !canAdmin ? note("The workspace's owner or an admin adds and removes runners.")

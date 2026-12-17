@@ -136,18 +136,21 @@ test.describe("on a phone", () => {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
+    // Governance's pages are its own row of tabs, one way to each — not the account menu
+    await bar.getByTestId("bar-policy").click();
+    for (const key of ["skills", "explain", "prevent"]) {
+      const tab = page.getByTestId(`section-tab-${key}`);
+      await tab.scrollIntoViewIfNeeded();
+      await expect(tab).toBeInViewport();
+    }
+    await page.getByTestId("section-tab-skills").click();
+    await expect(page).toHaveURL(/#\/skills$/);
+    await expect(bar.getByTestId("bar-policy")).toHaveAttribute("aria-current", "page");
     await page.getByTestId("menu-button").click();
     const sheet = page.getByTestId("more-sheet");
-    // the sheet scrolls: each is on screen once scrolled to
-    for (const id of ["Skills", "Replay", "Safe to ship?", "Settings"]) {
-      const item = sheet.getByRole("button", { name: id, exact: true });
-      await item.scrollIntoViewIfNeeded();
-      await expect(item).toBeInViewport();
-    }
-    await sheet.getByRole("button", { name: "Skills", exact: true }).click();
-    await expect(page).toHaveURL(/#\/skills$/);
-    await expect(sheet).toHaveCount(0);
-    await expect(bar.getByTestId("bar-policy")).toHaveAttribute("aria-current", "page");
+    await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+    for (const id of ["Skills", "Replay", "Safe to ship?"])
+      await expect(sheet.getByRole("button", { name: id, exact: true })).toHaveCount(0);
   });
 
   test("the bottom bar covers no page: the end of the page scrolls above it", async ({ page }) => {

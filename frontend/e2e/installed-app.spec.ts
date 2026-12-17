@@ -137,16 +137,19 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await goHash(page, "inbox");
   const bar = page.getByTestId("bottom-bar");
   await expect(bar.getByTestId("bar-sessions")).toBeVisible();
-  // coding: what you decide and where you work, and its rules; the rest is in the menu
+  // coding: what you decide and where you work, and its rules; a section's pages are its own tabs
   await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
   await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
+  await bar.getByTestId("bar-policy").click();
+  for (const key of ["evidence", "skills", "memory"])
+    await expect(page.getByTestId(`section-tab-${key}`)).toBeVisible();
+  // the account menu is you and the workspace: no page of a section, no Agents
   await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
-  for (const name of ["Incidents", "Skills", "Team memory"])
-    await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
-  // a coding menu has no Agents: its sessions are on Sessions
-  await expect(sheet.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+  for (const name of ["Incidents", "Skills", "Team memory", "Agents"])
+    await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0);
   await sheet.getByRole("button", { name: "close" }).click();
   // the switch is always on screen, under the header (as the design kit draws it)
   const sw = page.getByTestId("journey-switch");

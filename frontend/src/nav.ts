@@ -31,7 +31,7 @@ export const SECTIONS: NavSection[] = [
     tabs: [
       { key: "sessions", label: "Sessions", hint: "Your machines' sessions", for: CODING },
       { key: "pair", label: "Pair sessions", hint: "Two people on one agent", for: CODING, team: true, own: true },
-      { key: "runners", label: "Runners", hint: "The team's machines that run its work", for: CODING, team: true, own: true },
+      { key: "runners", label: "Machines", hint: "Your machines' accounts, and the team's runners", for: CODING, own: true },
     ] },
   { key: "fleet", label: "Fleet", Icon: Network, for: PRODUCTION,
     hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.",
