@@ -1470,6 +1470,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               </div>
             ) : authStatus.data?.authenticated && !authStatus.data.guest && <TokenFold />}
           </Section>
+          <Section title="AGENTS · which ones this app shows">
+            <JourneyChoice />
+          </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
           <Section title="THIS DEVICE · app lock · notifications">
             <ThemeChoice />
@@ -3411,6 +3414,23 @@ function ThemeChoice() {
         </button>
       ))}
     </div>
+  );
+}
+
+/** Coding, production or both: the workspace's choice until one is picked
+ *  here; the menu and the bottom bar follow it. */
+function JourneyChoice() {
+  const journey = useApp((s) => s.journey) ?? "both";
+  const setJourney = useApp((s) => s.setJourney);
+  const setAll = useApp((s) => s.setMenuAll);
+  return (
+    <select data-testid="journey-choice" aria-label="agents this app shows" value={journey}
+      onChange={(e) => { setJourney(e.target.value as typeof journey); setAll(false); }}
+      style={{ ...INPUT_STYLE, width: 220 }}>
+      <option value="coding">Coding agents</option>
+      <option value="production">Production agents</option>
+      <option value="both">Both</option>
+    </select>
   );
 }
 
