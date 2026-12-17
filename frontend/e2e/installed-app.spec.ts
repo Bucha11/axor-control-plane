@@ -151,10 +151,11 @@ test("a phone switches between coding and production agents, and the bottom bar 
   for (const name of ["Incidents", "Skills", "Team memory", "Agents"])
     await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0);
   await sheet.getByRole("button", { name: "close" }).click();
-  // the switch is always on screen, under the header (as the design kit draws it)
-  const sw = page.getByTestId("journey-switch");
-  await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
-  await sw.getByRole("button", { name: "Production" }).click();
+  // no switch on every screen: which agents the app shows is a setting
+  await expect(page.getByTestId("journey-switch")).toHaveCount(0);
+  await goHash(page, "settings");
+  await expect(page.getByTestId("journey-choice")).toHaveValue("coding");
+  await page.getByTestId("journey-choice").selectOption("production");
   await expect(bar.getByTestId("bar-govern")).toBeVisible();
   await expect(bar.getByTestId("bar-policy")).toBeVisible();
   await expect(bar.getByTestId("bar-sessions")).toHaveCount(0);
@@ -164,7 +165,7 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(page.getByTestId("bottom-bar").getByTestId("bar-govern")).toBeVisible();
 });
 
-test("the sidebar's Coding / Production switch changes the menu", async ({ page }) => {
+test("the sidebar has no Coding / Production switch; Settings' choice changes the menu", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 800 });
   await setConnection(page, { mode: "adapter" });
   await page.addInitScript(() => {
@@ -176,13 +177,18 @@ test("the sidebar's Coding / Production switch changes the menu", async ({ page 
   await expect(page.getByTestId("section-tab-skills")).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");
-  const sw = page.getByTestId("sidebar").getByTestId("journey-switch");
-  await expect(sw.getByTestId("mode-coding")).toHaveAttribute("aria-pressed", "true");
-  await sw.getByTestId("mode-production").click();
+  await expect(page.getByTestId("journey-switch")).toHaveCount(0);
+  await goHash(page, "settings");
+  const choice = page.getByTestId("journey-choice");
+  await expect(choice).toHaveValue("coding");
+  await choice.selectOption("production");
   await expect(scope).toContainText("production agents");
+  await goHash(page, "policy");
   await expect(page.getByTestId("section-tab-chaos")).toBeVisible();
   await expect(page.getByTestId("section-tab-skills")).toHaveCount(0);
-  await sw.getByTestId("mode-coding").click();
+  await goHash(page, "settings");
+  await choice.selectOption("coding");
+  await goHash(page, "policy");
   await expect(page.getByTestId("section-tab-skills")).toBeVisible();
 });
 
