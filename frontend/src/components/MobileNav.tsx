@@ -44,10 +44,7 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
   // the bar's sections in the order the journey gives them
   const bar = keys.map((k) => BAR.find((b) => b.key === k)).filter((b): b is (typeof BAR)[number] => !!b);
   const sections = items.filter((i) => !bar.some((b) => b.key === i.key));
-  const rest = sections;
-  // Governance carries what its pages count (new incidents), off the bar themselves
-  const count = (key: string) => (badges[key] ?? 0)
-    + (key === "policy" ? rest.reduce((n, i) => n + (badges[i.key] ?? 0), 0) : 0);
+  const count = (key: string) => badges[key] ?? 0;
 
   useEffect(() => {
     const show = () => setOpen(true);
@@ -112,7 +109,7 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
         <div onClick={() => setOpen(false)} className="fade-in" style={{
           position: "fixed", inset: 0, zIndex: 45, background: "var(--axor-overlay)",
         }}>
-          <div role="dialog" aria-label="menu" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
+          <div role="dialog" aria-label="account" data-testid="more-sheet" onClick={(e) => e.stopPropagation()}
             className="sheet-in" style={{
               position: "absolute", left: 0, right: 0, bottom: 0, background: C.panel,
               borderTop: `1px solid ${C.line}`, borderRadius: "20px 20px 0 0",
@@ -123,20 +120,23 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
               margin: "0 auto 8px" }} />
             <div className="flex items-center justify-between" style={{ padding: "4px 18px 12px",
               borderBottom: "1px solid var(--axor-divider)" }}>
-              <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 700, color: C.text }}>Menu</span>
+              <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 700, color: C.text }}>Account</span>
               <button aria-label="close" onClick={() => setOpen(false)}
                 style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", padding: 4 }}>
                 <X size={16} />
               </button>
             </div>
             {account}
+            <SheetItem label="Settings" hint="Workspace, keys, alerts, app lock" on={active === "settings"}
+              icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
+            {scope}
+            {/* a section the bar has no place for (show everything): the way to it */}
+            {sections.length > 0 && <div style={{ padding: "16px 18px 4px", fontFamily: SANS, fontSize: 12,
+              fontWeight: 650, letterSpacing: "0.06em", color: C.dim }}>MORE SECTIONS</div>}
             {sections.map((i) => (
               <SheetItem key={i.key} label={i.label} hint={i.short || i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />
             ))}
-            <SheetItem label="Settings" hint="Workspace, keys, alerts, app lock" on={active === "settings"}
-              icon={<SettingsIcon size={14} />} onClick={() => { setOpen(false); navigate("settings"); }} />
-            {scope}
           </div>
         </div>
       )}

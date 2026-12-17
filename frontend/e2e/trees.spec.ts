@@ -191,9 +191,9 @@ test.describe("agent trees", () => {
       await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
       await setConnection(page, { mode: "adapter" });
       await goHash(page, "govern");
-      // on a phone Agents' own views are in More, not a tab row; trees are none of them
-      await page.getByTestId("menu-button").click();
-      await expect(page.getByText("Team memory", { exact: true })).toBeVisible();
+      // on a phone the pages are their section's own tabs; trees are none of them
+      await page.getByTestId("bar-policy").click();
+      await expect(page.getByTestId("section-tab-memory")).toHaveCount(1);
       await expect(page.getByText("Agent trees", { exact: true })).toHaveCount(0);
       await goHash(page, `govern/tree/${tree}`);
       await expect(page.getByTestId("tree-status")).toBeVisible();

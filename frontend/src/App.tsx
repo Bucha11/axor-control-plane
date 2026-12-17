@@ -486,11 +486,12 @@ function PhoneNav({ section, tab }: { section: string; tab: string }) {
   // a section on the bar is lit for any of its pages; Incidents for its own
   const first = menu.sections.find((x) => x.key === section)?.tabs[0]?.key ?? tab;
   const active = bar.includes(tab) ? tab : bar.includes(first) ? first : tab;
-  const items = menu.sections.flatMap((x) => (bar.includes(x.tabs[0].key) && x.key !== "governance"
-    ? [] : x.tabs.filter((t) => !bar.includes(t.key))))
-    .map((t) => ({ key: t.key, label: t.label, hint: t.hint, short: t.hint }));
+  // one way to each page: a section's pages are its own tabs, so the menu lists
+  // only a section the bar has no place for ("show everything"), never a page
+  const items = menu.sections.filter((x) => !x.tabs.some((t) => bar.includes(t.key)))
+    .map((x) => ({ key: x.tabs[0].key, label: x.label, hint: x.hint, short: x.hint }));
   return (
-    <MobileNav items={items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+    <MobileNav items={items} active={active} badges={{ inbox, sessions, policy: incidents }}
       quiet={needs.total ? [] : ["inbox"]}
       bar={bar} account={<MenuAccount />}
       scope={<>
@@ -1055,7 +1056,7 @@ function MenuAccount() {
 function MenuButton() {
   const email = useApp((s) => s.identityEmail);
   return (
-    <button data-testid="menu-button" onClick={openMenu} aria-label="menu" title={email || "menu"} style={{
+    <button data-testid="menu-button" onClick={openMenu} aria-label="account" title={email || "account"} style={{
       width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
       background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
       display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none" }}>

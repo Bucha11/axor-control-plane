@@ -48,7 +48,7 @@ test.describe("coding: no Agents", () => {
     await expect(page).toHaveURL(/#\/sessions$/);
   });
 
-  test("the phone's More sheet has no Agents", async ({ page }) => {
+  test("the phone's account menu has no Agents, and Team memory is Governance's", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await as(page, "coding");
     await goHash(page, "inbox");
@@ -58,7 +58,10 @@ test.describe("coding: no Agents", () => {
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText("Agents", { exact: true })).toHaveCount(0);
     await expect(sheet.getByText("Fleet", { exact: true })).toHaveCount(0);
-    await expect(sheet.getByText("Team memory", { exact: true })).toBeVisible();
+    await expect(sheet.getByText("Team memory", { exact: true })).toHaveCount(0);
+    await sheet.getByRole("button", { name: "close" }).click();
+    await page.getByTestId("bar-policy").click();
+    await expect(page.getByTestId("section-tab-memory")).toBeVisible();
   });
 
   test("#/govern lands on Sessions → Team; ?build=1 on the new tree run form", async ({ page }) => {
