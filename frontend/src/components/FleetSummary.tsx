@@ -7,15 +7,20 @@ import { navigate } from "../router";
 
 export interface FleetCounts {
   /** as the list under it counts them: a developer's sessions are one, an agent of no tree one */
-  agents: number; trees: number;
+  agents: number;
+  /** the coding side's tree runs; left out on the production side */
+  trees?: number;
+  /** of the agents, how many are at work now */
+  running?: number;
   /** the team's runners; left out where runners are not the page's (the production side) */
   runners?: number; runnersOnline?: number;
 }
 
 export default function FleetSummary({ c }: { c: FleetCounts }) {
   const tiles = [
-    { key: "agents", Icon: Bot, label: "Agents", n: c.agents, status: c.agents ? "live" : "none yet", warn: false },
-    { key: "trees", Icon: Workflow, label: "Tree runs", n: c.trees, status: c.trees ? "in the list below" : "none", warn: false },
+    { key: "agents", Icon: Bot, label: "Agents", n: c.agents, status: !c.agents ? "none yet" : c.running ? `${c.running} running now` : "none running now", warn: false },
+    ...(c.trees === undefined ? [] : [{ key: "trees", Icon: Workflow, label: "Tree runs", n: c.trees,
+      status: c.trees ? "in the list below" : "none", warn: false }]),
     ...(c.runners === undefined ? [] : [{ key: "runners", Icon: Server, label: "Runners", n: c.runners,
       status: c.runners ? `${c.runnersOnline ?? 0} online` : "add one", warn: c.runners > 0 && !c.runnersOnline,
       go: () => navigate("runners") }]),

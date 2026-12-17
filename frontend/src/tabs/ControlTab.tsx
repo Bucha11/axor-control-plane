@@ -465,7 +465,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const hideFleet = useApp((st) => st.setFleetExampleHidden);
   // a demo node past its last heartbeat has left: not an agent here, not
   // counted, nothing to command — its panel says so (QA-347)
+  // a laptop's helpers (a skill's try, a recipe's draft) are its jobs' work, not agents
   const everyone = (nodes.data ?? []).filter((n) => !n.node_id.startsWith("skill-try.")
+    && !n.node_id.startsWith("recipe-draft.")
     && !n.example_hidden && !(n.example && hiddenExample(n.node_id)) && !demoLeftAt(n));
   const goneSel = (nodes.data ?? []).find((n) => n.node_id === sel && demoLeftAt(n)) ?? null;
   // the example fleet beside the workspace's own agents can be hidden there (QA-344)
@@ -476,12 +478,6 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const menuAll = useApp((st) => st.menuAll);
   const setMenuAll = useApp((st) => st.setMenuAll);
   const side = only ?? (menuAll || !journey || journey === "both" ? null : journey);
-  const list = side ? everyone.filter((n) => (side === "coding") === isCodingNode(n)) : everyone;
-  // the product's example is no one's production or coding agent: not
-  // counted as "not shown" (QA-370)
-  const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
-  // what each agent did that needs a look (the Incidents feed, newest first)
-  const { incidentsQ, lookOf } = useLooks();
   const topo = useQuery({
     queryKey: ["topology"],
     queryFn: api.topology,
@@ -491,10 +487,30 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
     // commanded — a traced tree's children are in the topology and not in that
     // list. Gating this query on the graph lens meant Control said "no governed
     // nodes connected yet" while it held the whole tree.
-    enabled: lens === "graph" || list.length === 0
+    // and on one side: a node that said nothing of itself goes with the agent that spawned it
+    enabled: lens === "graph" || !!side || everyone.length === 0
       // an address naming an agent the list does not have: is it traced, or none?
       || (sel != null && !everyone.some((n) => n.node_id === sel)),
   });
+  // a node that posted no profile of its own (a subagent axor-core spawned,
+  // named node_…) is on the side of the one that spawned it: a coding
+  // session's subagents were listed with the production agents
+  const spawnedBy = new Map((topo.data?.edges ?? []).filter((e) => e.kind === "delegation").map((e) => [e.to, e.from]));
+  const byId = new Map(everyone.map((n) => [n.node_id, n]));
+  const coding = (n: NodeInfo): boolean => {
+    for (let id: string | undefined = n.node_id, hops = 0; id && hops < 20; id = spawnedBy.get(id), hops++) {
+      const at = byId.get(id);
+      if (at?.profile?.kind || /^(claude-code|codex|qwen-code)-/.test(id)) return isCodingNode(at ?? { node_id: id });
+      if (!at && isCodingSession(id)) return true;
+    }
+    return isCodingNode(n);
+  };
+  const list = side ? everyone.filter((n) => (side === "coding") === coding(n)) : everyone;
+  // the product's example is no one's production or coding agent: not
+  // counted as "not shown" (QA-370)
+  const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
+  // what each agent did that needs a look (the Incidents feed, newest first)
+  const { incidentsQ, lookOf } = useLooks();
   // the topology draws every node that traced here — a skill's dry run too,
   // which is not an agent to operate (see `everyone` above)
   // ...and no coding session: sessions do not delegate to each other, so on a
@@ -562,6 +578,13 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   );
   const builder = build && <div className="mt-3 mb-4"><TreeBuilder onClose={() => navigate("govern")} /></div>;
   const fleetRows = new Map((fleetQ.data?.nodes ?? []).map((r) => [r.node_id, r]));
+  // the day's figures of the side shown: the workspace's totals counted the
+  // other side's sessions too (a production page said coding's runs)
+  const ownListed = new Set(list.filter((n) => !n.example).map((n) => n.node_id));
+  const listedRows = (fleetQ.data?.nodes ?? []).filter((r) => ownListed.has(r.node_id));
+  const shownTotals = !fleetQ.data ? null : !side ? fleetQ.data.totals
+    : { runs: listedRows.reduce((k, r) => k + r.runs, 0), calls: listedRows.reduce((k, r) => k + r.calls, 0),
+        denied: listedRows.reduce((k, r) => k + r.denied, 0) };
   // what needs the person: the Inbox's count, by agent (needsYou.ts) — and a
   // laptop session that asks them something, on the agent it reports as
   const needs = useNeedsYou();
@@ -943,7 +966,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // "needs you", only the workspace's own (the fleet's totals count the
   // example until work starts)
   const runningNow = exampleOnly ? 0
-    : Math.max(fleetQ.data?.totals.active ?? 0, ownUnits.filter((st) => st.includes("running")).length);
+    : Math.max(side ? listedRows.filter((r) => r.active_run).length : fleetQ.data?.totals.active ?? 0,
+      ownUnits.filter((st) => st.includes("running")).length);
   // "healthy" said of a fleet whose agent was just stopped read as all clear
   const heldStopped = ownUnits.filter((st) => st.includes("stopped")).length;
   const heldPaused = ownUnits.filter((st) => st.includes("paused")).length;
@@ -1024,7 +1048,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       </div>
       <BrakeOn />
       {only !== "coding" && !exampleOnly && (
-        <FleetSummary c={{ agents: ownKeys.length - treeCount, trees: treeCount,
+        <FleetSummary c={{ running: runningNow,
+          // tree runs are the coding side's (a laptop's agents): on the
+          // production side the agents are counted, each one
+          ...(side === "production" ? { agents: ownListed.size } : { agents: ownKeys.length - treeCount, trees: treeCount }),
           // runners are the coding side's: not on the production one
           ...(side === "production" ? {} : {
             runners: (machinesQ.data?.machines ?? []).filter((m) => m.team).length,
@@ -1072,7 +1099,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
         needsCount={exampleOnly ? undefined : listedItems} />
       <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 16 }}>
         <div className="flex items-center gap-3 flex-wrap">
-          {fleetQ.data && <FleetTotals totals={fleetQ.data.totals} />}
+          {shownTotals && <FleetTotals totals={shownTotals} />}
           <FoldButton open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} testId="totals-details">
             details
           </FoldButton>
@@ -2776,6 +2803,10 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
   // the drawn row: the agent's mark, what it is and a line under it, and
   // where it stands as a pill on the right
   const held = p === "stopped" || p === "paused";
+  // a production agent heartbeats while it runs: silence is news. A coding
+  // session's goes silent when it ends or its folder idles — its state says so
+  const quiet = !state && !n.example && p !== "stopped" && !row?.active_run && !!n.reported?.updated_ts
+    && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS;
   const [stateHead, ...stateTail] = (state?.word ?? "").split(" · ");
   const name = member ? member.label : label?.coding ? label.name : n.profile?.title || n.node_id;
   const avatar = label?.coding ? (n.profile?.agent || familyOf(n.node_id) || "claude-code") : "production";
@@ -2793,7 +2824,7 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
       {/* as drawn: a coding session's agent mark; a production agent's state as a dot */}
       <span className="kit-row-icon" style={{ display: "flex", justifyContent: "center", minWidth: label?.coding ? undefined : 14 }}>
         {label?.coding ? <AgentAvatar agent={avatar} />
-          : <Dot color={locked ? C.dim : row?.active_run ? C.green : STATUS_DOT[p]} size={10} />}
+          : <Dot color={locked || quiet ? C.dim : row?.active_run ? C.green : STATUS_DOT[p]} size={10} />}
       </span>
       <div className="kit-row-text">
         {member ? (
@@ -2850,13 +2881,9 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
               {n.reported?.budget_remaining != null ? ` · ${n.reported.budget_remaining} left` : ""}
             </span>
           )}
-          {/* a production agent heartbeats while it runs: silence is news. A
-              coding session's goes silent when it ends or its folder idles —
-              its state above says so */}
-          {!state && !n.example && p !== "stopped" && !row?.active_run && n.reported?.updated_ts
-            && Date.now() - Date.parse(n.reported.updated_ts) > QUIET_MS && (
+          {quiet && (
             <span data-testid={`row-quiet-${n.node_id}`} style={{ color: C.amber }}>
-              · quiet · last heartbeat {lastActive(n.reported.updated_ts)}
+              · quiet · last heartbeat {lastActive(n.reported!.updated_ts)}
             </span>
           )}
           {row && row.tainted > 0 && <span>· {row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}

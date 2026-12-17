@@ -609,6 +609,52 @@ test("Fleet at a glance: agents as the list counts them, runners and how many ar
   await expect(page).toHaveURL(/#\/runners$/);
 });
 
+test("the production side counts its own agents: no coding session's run or subagent, no tree step, no recipe draft, no silent one as live", async ({ page }) => {
+  const now = new Date().toISOString();
+  const days = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const node = (id: string, updated: string, profile?: Record<string, unknown>) => ({ node_id: id, desired: null, facts: [],
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: updated }, ...(profile ? { profile } : {}) });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
+    node("refund-bot", days(9), { kind: "agent", agent: "refund-bot", title: "Refund bot" }),
+    node("recipe-draft.claude-code.8cea4a1b", days(9)),
+    node("claude-code-komputer-1234abcd", now, { kind: "coding", agent: "claude-code", developer: "ada@acme.io" }),
+    // said nothing of themselves: a subagent the session spawned, and its own child;
+    // a tree's step; and a production agent's helper, which stays production
+    node("node_b78ae2474908", days(9)), node("node_9aee212577cf", days(9)),
+    node("tree-orch-1", days(9), { kind: "tree" }), node("node_5c0ffee00001", days(9)),
+    node("node_feed00000001", days(9))] }));
+  const spawn = (from: string, to: string) => ({ from, to, kind: "delegation", messages: 0, denied: 0, last_gate: null });
+  await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: { nodes: [], edges: [
+    spawn("claude-code-komputer-1234abcd", "node_b78ae2474908"), spawn("node_b78ae2474908", "node_9aee212577cf"),
+    spawn("tree-orch-1", "node_5c0ffee00001"), spawn("refund-bot", "node_feed00000001")] } }));
+  const row = (id: string, o: Record<string, unknown>) => ({ node_id: id, active_run: null, current_tool: null, last_ts: null,
+    runs: 0, calls: 0, tainted: 0, denied: 0, lies: 0, ...o });
+  await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: { nodes: [row("refund-bot", {}),
+    row("claude-code-komputer-1234abcd", { active_run: "run-c1", runs: 251, calls: 2022, last_ts: now })],
+    totals: { runs: 251, calls: 2022, tainted: 0, denied: 0, lies: 0, active: 2 }, since: days(1) } }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "production", menuAll: false });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agent-row-refund-bot")).toBeVisible();
+  await expect(page.getByTestId("agent-row-recipe-draft.claude-code.8cea4a1b")).toHaveCount(0);
+  await expect(page.getByTestId("agent-row-claude-code-komputer-1234abcd")).toHaveCount(0);
+  await expect(page.getByTestId("agent-row-node_feed00000001")).toBeVisible();
+  for (const id of ["node_b78ae2474908", "node_9aee212577cf", "node_5c0ffee00001"])
+    await expect(page.getByTestId(`agent-row-${id}`)).toHaveCount(0);
+  await expect(page.getByTestId("fleet-summary-agents-n")).toHaveText("2");
+  await expect(page.getByTestId("fleet-summary-trees")).toHaveCount(0);
+  await expect(page.getByTestId("fleet-summary-agents")).toContainText("none running now");
+  await expect(page.getByTestId("fleet-summary-agents")).not.toContainText("live");
+  await expect(page.getByText("all agents idle · nothing needs you")).toBeVisible();
+  await expect(page.getByTestId("fleet-totals")).toHaveCount(0);
+  await expect(page.getByTestId("row-quiet-refund-bot")).toBeVisible();
+});
+
 test("Recent activity: newest first, five at most, and a poll that changes nothing moves nothing", async ({ page }) => {
   const ts = (m: number) => new Date(Date.UTC(2026, 11, 15, 10, m)).toISOString();
   const row = (id: string, m: number) => ({ node_id: id, active_run: null, current_tool: m === 9 ? "Bash" : null, last_ts: ts(m),
