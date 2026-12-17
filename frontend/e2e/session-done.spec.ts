@@ -141,6 +141,20 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
   });
 
+  test("on a phone, a finished one's seen button is a circle", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/inbox");
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [{ ...session("s1", "a long topic that wraps onto two lines on a phone", "done", ago(2)) }] }));
+    const seen = page.getByTestId("inbox-finished-seen-s1");
+    await expect(seen).toBeVisible();
+    const b = (await seen.boundingBox())!;
+    expect(Math.abs(b.width - b.height)).toBeLessThanOrEqual(1);
+  });
+
   test("seen, or a swipe left, takes a finished one off without opening it", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);
