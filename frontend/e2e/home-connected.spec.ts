@@ -113,6 +113,24 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     await expect(page.getByTestId("home-connected")).not.toContainText("Carol's private refactor");
   });
 
+  test("team runners: any member sees the ones they may use, online of all; a teammate's own machine is not one", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    // a member, not an admin: the runners' admin list is not theirs to read
+    await page.route("**/v1/runners", (r) => r.fulfill({ status: 403, json: { detail: "admins only" } }));
+    const m = (id: string, o: { team: boolean; usable: boolean; online: boolean; yours?: boolean }) => ({
+      machine_id: id, host: id, repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", yours: false, ...o });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+      m("r1", { team: true, usable: true, online: true }), m("r2", { team: true, usable: true, online: false }),
+      m("r3", { team: true, usable: false, online: true }), m("bobs-laptop", { team: false, usable: false, online: true })] } }));
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await goHash(page, "home");
+    await expect(page.getByTestId("home-team-runners")).toContainText("1 of 2 available");
+  });
+
   test("what waits: the first three and the way to the Inbox; nothing waiting, no block", async ({ page }) => {
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     const ask = (id: number) => ({ id, node_id: "n", title: `push ${id}`, agent: "claude-code", detail: "", rule: "sends_out",

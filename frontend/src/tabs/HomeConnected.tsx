@@ -179,15 +179,16 @@ function GovernanceCard() {
   );
 }
 
-/** The team's runners: how many machines, how many online (an admin's to see). */
+/** The team's runners you may run work on: how many, how many online — what
+ *  every member sees (the machines list), not only an admin. */
 function TeamRunners() {
-  const q = useQuery({ queryKey: ["runners"], queryFn: api.runners, retry: false });
+  const q = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
   if (!q.data) return null;
-  const machines = q.data.runners.flatMap((r) => r.machines);
-  const up = machines.filter((m) => m.online).length;
+  const team = q.data.machines.filter((m) => m.team && m.usable);
+  const up = team.filter((m) => m.online).length;
   return (
     <SmallCard testid="home-team-runners" icon={<Layers size={20} />} title="Team runners"
-      sub={machines.length ? `${up} of ${machines.length} available` : "None set up yet"} go="runners" />
+      sub={team.length ? `${up} of ${team.length} available` : "None set up yet"} go="runners" />
   );
 }
 
