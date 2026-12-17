@@ -113,10 +113,11 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await goHash(page, "sessions/team");
       const flag = page.getByTestId(`agent-look-${WORKING}`);
       await expect(flag).toContainText("11 more");
-      const f = await flag.boundingBox();
-      // the flag starts right of where the text column ends
+      const f = (await flag.boundingBox())!;
+      // beside the text column, or (a phone's row, as the design kit draws it) under the name — never on it
+      const name = (await page.getByTestId(`agent-name-${WORKING}`).boundingBox())!;
       const col = await page.getByTestId(`agent-name-${WORKING}`).evaluate((el) => el.parentElement!.getBoundingClientRect().right);
-      expect(f!.x).toBeGreaterThanOrEqual(col - 1);
+      expect(f.x >= col - 1 || f.y >= name.y + name.height - 1).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     });
 
