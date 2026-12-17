@@ -59,3 +59,21 @@ test("signed out: no bell", async ({ page }) => {
   await expect(page.getByTestId("topbar")).toBeVisible();
   await expect(page.getByTestId("bell")).toHaveCount(0);
 });
+
+test("on a phone the panel opens whole on the screen, a long command wrapped inside it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedIn(page);
+  const long = { id: 3, kind: "alert", title: "A command went through", url: "/#/inbox", everyone: true,
+    ts: "2026-12-16T11:00:00+00:00",
+    body: "`cd /tmp/claude-1000/-home-dev-work/0123456789abcdef0123456789abcdef/scratchpad/kh && ssh -o BatchMode=yes` went through" };
+  await page.route("**/v1/notices", (r) => r.fulfill({ json: { notices: [long, ...NOTICES], seen: "", unread: 3 } }));
+  await page.route("**/v1/notices/seen", (r) => r.fulfill({ json: { seen: "2026-12-16T11:00:00+00:00" } }));
+  await goHash(page, "home");
+  await page.getByTestId("bell").click();
+  const box = (await page.getByTestId("bell-panel").boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  // nothing in it runs wider than the panel
+  expect(await page.getByTestId("bell-panel").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+});

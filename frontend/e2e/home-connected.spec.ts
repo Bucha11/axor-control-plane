@@ -93,7 +93,11 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     await page.route("**/v1/pair", (r) => r.fulfill({ json: { pairs: [{ token: "tok1", node_id: "claude-code-mac-1234abcd",
       created_by: "bob@acme.io", created_ts: "2026-12-15T10:00:00Z", expires_ts: "2026-12-15T18:00:00Z", outside: false,
-      guests: [], invited: ["ada@acme.io"], title: "File upload service", agent: "claude-code", developer: "bob@acme.io" }] } }));
+      guests: [], invited: ["ada@acme.io"], title: "File upload service", agent: "claude-code", developer: "bob@acme.io" },
+      // the product's example ("Show an example"): nobody's shared work
+      { token: "tok-ex", node_id: "claude-code-example-3f9a21c0", created_by: "ada@acme.io", created_ts: "2026-12-15T10:00:00Z",
+        expires_ts: "2026-12-15T18:00:00Z", outside: false, guests: [], invited: [], title: "", agent: "claude-code",
+        developer: "dev-example-ada", example: true }] } }));
     const job = (id: string, by: string, current: string) => ({ job_id: id, machine_id: "runner-1", created_by: by,
       kind: "tree", spec: {}, state: "running", cancel_requested: false, lease_until: null,
       progress: { current }, eval_id: null, error: "", created_ts: "2026-12-15T10:00:00Z", updated_ts: "2026-12-15T10:05:00Z" });
@@ -101,11 +105,30 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
       job("j1", "ada@acme.io", "API documentation"), job("j2", "carol@acme.io", "Carol's private refactor")] } }));
     await goHash(page, "home");
     const shared = page.getByTestId("home-shared-work");
+    await expect(shared.getByTestId("home-shared-pair")).toHaveCount(1);
     await expect(shared.getByTestId("home-shared-pair")).toContainText("File upload service");
     await expect(shared.getByTestId("home-shared-pair").getByTestId("visibility-collaborative")).toBeVisible();
     await expect(shared.getByTestId("home-shared-job")).toHaveCount(1);
     await expect(shared.getByTestId("home-shared-job")).toContainText("API documentation");
     await expect(page.getByTestId("home-connected")).not.toContainText("Carol's private refactor");
+  });
+
+  test("team runners: any member sees the ones they may use, online of all; a teammate's own machine is not one", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    // a member, not an admin: the runners' admin list is not theirs to read
+    await page.route("**/v1/runners", (r) => r.fulfill({ status: 403, json: { detail: "admins only" } }));
+    const m = (id: string, o: { team: boolean; usable: boolean; online: boolean; yours?: boolean }) => ({
+      machine_id: id, host: id, repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", yours: false, ...o });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+      m("r1", { team: true, usable: true, online: true }), m("r2", { team: true, usable: true, online: false }),
+      m("r3", { team: true, usable: false, online: true }), m("bobs-laptop", { team: false, usable: false, online: true })] } }));
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await goHash(page, "home");
+    await expect(page.getByTestId("home-team-runners")).toContainText("1 of 2 available");
   });
 
   test("what waits: the first three and the way to the Inbox; nothing waiting, no block", async ({ page }) => {

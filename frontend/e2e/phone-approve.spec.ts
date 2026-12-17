@@ -267,12 +267,11 @@ test.describe("approve from the phone, through its pairing with the laptop", () 
     const pause = page.getByTestId("session-pause");
     await expect(pause).toBeVisible();
     const a = (await state.boundingBox())!, b = (await pause.boundingBox())!;
+    // as the design kit draws a phone's session: the state under the title, Pause at the right
     expect(a.x + a.width).toBeLessThanOrEqual(b.x);
-    // where it runs, however long, ends before the state: nothing of it shows under the pill
-    const where = page.getByTestId("session-where");
-    const w = (await where.boundingBox())!;
-    expect(w.x + w.width).toBeLessThanOrEqual(a.x);
-    expect(await where.evaluate((e) => getComputedStyle(e).overflow)).toBe("hidden");
+    // the title, however long, ends before Pause
+    const title = (await page.getByTestId("session-view").getByTestId("session-title").boundingBox())!;
+    expect(title.x + title.width).toBeLessThanOrEqual(b.x);
   });
 
   test("the team's policy, changed and not signed, is applied on the laptop the phone drives as Policy opens", async ({ page }) => {

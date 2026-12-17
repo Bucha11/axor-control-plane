@@ -287,8 +287,10 @@ test.describe("signing in (QA-052, QA-053)", () => {
     await goHash(page, "govern");
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.getByRole("button", { name: user.email }).click();
-      const out = page.getByRole("dialog", { name: "account" }).getByRole("button", { name: "log out" });
+      // a phone's account is at the top of its menu (the header's round button)
+      await (width === 390 ? page.getByTestId("menu-button") : page.getByRole("button", { name: user.email })).click();
+      const out = (width === 390 ? page.getByTestId("menu-account") : page.getByRole("dialog", { name: "account" }))
+        .getByRole("button", { name: "log out" });
       await expect(out).toBeVisible();
       const box = (await out.boundingBox())!;
       expect(box.height, `log out at ${width}`).toBeLessThan(28);

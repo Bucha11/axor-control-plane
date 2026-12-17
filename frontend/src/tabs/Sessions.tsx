@@ -22,7 +22,7 @@ import { createContext, memo, useCallback, useContext, useEffect, useLayoutEffec
 import {
   ArrowDown, ArrowLeft, ArrowUp, Check, ChevronDown, Download, ChevronLeft, ChevronRight, FileText, Loader2, Lock, Paperclip, Pencil, Plus, Smartphone,
   Trash2, X,
-  ShieldX, Activity, ArrowRight, FileDiff, MessageSquare, SquareTerminal,
+  ShieldX, Activity, ArrowRight, Search, FileDiff, MessageSquare, SquareTerminal,
 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -575,12 +575,48 @@ function tab(on: boolean): React.CSSProperties {
     fontWeight: on ? 600 : 500, color: on ? C.text : C.mut, whiteSpace: "nowrap" };
 }
 
-function chip(on: boolean, color: string = C.steel): React.CSSProperties {
+/** a filter pill, as the design kit draws them: the one on is filled */
+function chip(on: boolean, color?: string): React.CSSProperties {
   return {
-    background: on ? "color-mix(in srgb, var(--axor-info) 12%, transparent)" : "none", border: `1px solid ${on ? color : C.line}`,
-    color: on ? C.text : C.mut, borderRadius: 999, padding: "3px 10px", fontFamily: SANS, fontSize: 13,
-    cursor: "pointer", whiteSpace: "nowrap",
+    background: on ? "var(--axor-primary)" : C.panel, border: `1px solid ${on ? color ?? "var(--axor-primary)" : C.line}`,
+    color: on ? "var(--axor-on-primary)" : C.text, borderRadius: 999, padding: "6px 14px", fontFamily: SANS, fontSize: 14,
+    fontWeight: on ? 600 : 500, cursor: "pointer", whiteSpace: "nowrap", minHeight: 36,
   };
+}
+
+/** All · My work · Shared · Team: whose sessions, as one row of pills. Team is
+ *  the team's coding sessions and runs (its own page). */
+function ScopePills({ on, pick, shared, team }: {
+  on: "all" | "mine" | "shared" | "team"; pick?: (k: "all" | "mine" | "shared") => void; shared: boolean; team: boolean;
+}) {
+  const go = (k: "all" | "mine" | "shared") => (pick ? pick(k) : navigate("sessions", k === "all" ? undefined : { scope: k }));
+  const keys = ([["all", "All"], ["mine", "My work"], ["shared", "Shared"]] as const).filter(([k]) => k !== "shared" || shared);
+  return (
+    <div className="flex gap-2 mb-3 scroll-x" role="group" aria-label="whose sessions" data-testid="sessions-scope"
+      style={{ overflowX: "auto", paddingBottom: 2 }}>
+      {keys.map(([k, label]) => (
+        <button key={k} data-testid={`sessions-scope-${k}`} onClick={() => go(k)} aria-pressed={on === k}
+          style={chip(on === k)}>{label}</button>
+      ))}
+      {team && (
+        <button data-testid="sessions-team" aria-pressed={on === "team"} onClick={() => navigate("sessions/team")}
+          style={chip(on === "team")}>Team</button>
+      )}
+    </div>
+  );
+}
+
+/** The page's title as drawn: the name, and what is on it under it. */
+function SessionsTitle({ children }: { children?: React.ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-2" style={{ flexWrap: "wrap", marginBottom: 14 }}>
+      <div style={{ minWidth: 0 }}>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", margin: 0 }}>Sessions</h1>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 2 }}>Your sessions, shared sessions and runs.</div>
+      </div>
+      <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>{children}</div>
+    </div>
+  );
 }
 
 // ── page ─────────────────────────────────────────────────────────────────────
@@ -602,35 +638,17 @@ export default function Sessions({ machine, session, query }: {
   return <SessionsPage machine={machine} session={session} from={query?.from} runner={query?.runner} />;
 }
 
-/** Mine / Team: your machines' sessions, or every coding session of the team
- *  (the Agents view of the coding side: what each did, refused, pause, stop). */
-function MineTeam({ on }: { on: "mine" | "team" }) {
-  const tab = (key: "mine" | "team", words: string) => (
-    <button data-testid={`sessions-${key}`} aria-pressed={on === key}
-      onClick={() => navigate(key === "mine" ? "sessions" : "sessions/team")}
-      style={{ flex: 1, border: "none", borderRadius: 9, padding: "8px 0", cursor: "pointer", fontFamily: SANS,
-        fontSize: 14, fontWeight: on === key ? 600 : 400, color: on === key ? C.text : C.mut,
-        background: on === key ? "var(--axor-selection)" : "transparent" }}>{words}</button>
-  );
-  return (
-    <div data-testid="sessions-mine-team" className="flex" style={{ gap: 3, padding: 3, marginBottom: 14,
-      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
-      {tab("mine", "Mine")}{tab("team", "Team")}
-    </div>
-  );
-}
-
 function TeamSessions() {
+  const shared = useSharedWithMe(true);
   return (
     <div data-testid="sessions-team">
-      <div className="flex items-center" style={{ margin: "0 0 14px", gap: 8 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0, flex: 1 }}>Sessions</h1>
+      <SessionsTitle>
         <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
           style={btnPrimary({ padding: "6px 16px", fontSize: 14, whiteSpace: "nowrap" })}>
           <Plus size={16} /> New<span className="hide-narrow"> session</span>
         </button>
-      </div>
-      <MineTeam on="team" />
+      </SessionsTitle>
+      <div data-testid="sessions-mine-team"><ScopePills on="team" shared={shared.length > 0} team /></div>
       <ControlTab only="coding" />
     </div>
   );
@@ -921,7 +939,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
   // ── layout ────────────────────────────────────────────────────────────────
   const list = (
     <SessionList hosts={hosts} error={hostsError} retry={loadHosts} openKey={openKey}
-      feedDown={feedDown} access={access} send={send} />
+      feedDown={feedDown} access={access} send={send} head={narrow} />
   );
   // the machines are not known yet: "no machine" would be said too soon
   const hostsLoading = hosts == null && hostsError == null;
@@ -948,7 +966,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
   const backInHeader = !!openKey && !isNew && !isPairPhone && !isRecipes && !machineOnly && !!openSession
     && openAccess.kind !== "unpaired" && openAccess.kind !== "revoked";
 
-  const paneHeight = "calc(100vh - 150px)";
+  const paneHeight = "calc(100vh - 230px)";
   const area = useVisibleArea(narrow && !!right);
   const keyboardUp = !!area && area.height < window.innerHeight - 120;
 
@@ -978,8 +996,10 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
           </div>
         ) : list
       ) : (
+        <>
+        <SessionsHead />
         <div style={{ display: "flex", gap: 16, height: paneHeight, minHeight: 480 }}>
-          <div className="axor-scroll" style={{ width: 340, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>
+          <div className="axor-scroll sessions-col" style={{ width: 320, flexShrink: 0, overflowY: "auto", paddingRight: 4 }}>
             {list}
           </div>
           <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
@@ -991,6 +1011,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
             )}
           </div>
         </div>
+        </>
       )}
       {toasts.length > 0 && (
         <div role="alert" className="fade-in" style={{ position: "fixed", left: "50%", transform: "translateX(-50%)",
@@ -1017,8 +1038,33 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
 
 // ── list ─────────────────────────────────────────────────────────────────────
 
-function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
-  hosts: RemoteHost[] | null; error: unknown; retry: () => void;
+/** The page's title and its actions; at a desk over both of its columns. */
+function SessionsHead() {
+  // a coding menu's hold sits beside New (CodingActions says it while it is on)
+  const coding = useApp((s) => s.journey) === "coding";
+  const phone = useOnPhone();
+  return (
+    <>
+      <SessionsTitle>
+        {!phone && (
+          <button data-testid="sessions-pair-phone" onClick={() => navigate("sessions/pair-phone")}
+            style={btn({ padding: "6px 12px", whiteSpace: "nowrap" })}>
+            <Smartphone size={15} /> Pair a phone
+          </button>
+        )}
+        {coding && <HoldButton big />}
+        <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
+          style={btnPrimary({ padding: "8px 18px", fontSize: 14, whiteSpace: "nowrap" })}>
+          <Plus size={16} /> New<span className="hide-narrow"> session</span>
+        </button>
+      </SessionsTitle>
+      <CodingActions />
+    </>
+  );
+}
+
+function SessionList({ hosts, error, retry, openKey, feedDown, access, send, head = true }: {
+  hosts: RemoteHost[] | null; error: unknown; retry: () => void; head?: boolean;
   openKey: { machine: string; session: string } | null; feedDown: boolean;
   access: (h: RemoteHost) => Access; send: SendFn;
 }) {
@@ -1026,9 +1072,11 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
   const hasTeam = useHasTeam(false);
   // pairs a teammate let you into: under your own, or alone with the Shared pill
   const shared = useSharedWithMe(hasTeam);
-  const [scope, setScope] = useState<"all" | "mine" | "shared">("all");
-  // a coding menu's hold sits beside New (CodingActions says it while it is on)
-  const coding = useApp((s) => s.journey) === "coding";
+  const [scope, setScope] = useState<"all" | "mine" | "shared">(
+    () => (["mine", "shared"].includes(currentRoute().query.scope ?? "") ? currentRoute().query.scope as "mine" | "shared" : "all"));
+  const [find, setFind] = useState("");
+  const found = (s: RemoteSession) => !find.trim() || [s.topic, s.title, s.cwd, agentWords(s)]
+    .some((t) => (t ?? "").toLowerCase().includes(find.trim().toLowerCase()));
   const [accountPick, setAccountPick] = useState<string | null>(null);
   const downgraded = useRemote((s) => s.downgraded);
   const phone = useOnPhone();
@@ -1062,24 +1110,23 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
 
   return (
     <div data-testid="sessions-list">
-      <div className="flex items-center justify-between gap-2 mb-3" style={{ flexWrap: "wrap" }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Sessions</h1>
-        <div className="flex items-center gap-2" style={{ flexWrap: "wrap" }}>
-          {!phone && (
-            <button data-testid="sessions-pair-phone" onClick={() => navigate("sessions/pair-phone")}
-              style={btn({ padding: "4px 10px", whiteSpace: "nowrap" })}>
-              <Smartphone size={13} /> Pair a phone
-            </button>
-          )}
-          {coding && <HoldButton big />}
-          <button data-testid="sessions-new" aria-label="New session" onClick={() => navigate("sessions/new")}
-            style={btnPrimary({ padding: "6px 16px", fontSize: 14, whiteSpace: "nowrap" })}>
-            <Plus size={16} /> New<span className="hide-narrow"> session</span>
-          </button>
+      {head && <SessionsHead />}
+      {/* search, as drawn: what a session works on, its folder or agent */}
+      {(hosts?.length ?? 0) > 0 && (
+        <label className="flex items-center gap-2" style={{ border: `1px solid ${C.line}`, borderRadius: 12,
+          background: C.panel, padding: "0 12px", minHeight: 44, marginBottom: 12, cursor: "text" }}>
+          <Search size={18} aria-hidden="true" style={{ color: C.mut, flex: "none" }} />
+          <input data-testid="sessions-search" value={find} onChange={(e) => setFind(e.target.value)}
+            placeholder="Search sessions…" aria-label="search sessions"
+            style={{ flex: 1, minWidth: 0, border: "none", outline: "none", background: "none", fontFamily: SANS,
+              fontSize: 15, color: C.text, padding: "10px 0" }} />
+        </label>
+      )}
+      {(hasTeam || shared.length > 0) && (
+        <div data-testid="sessions-mine-team">
+          <ScopePills on={scope} pick={setScope} shared={shared.length > 0} team={hasTeam} />
         </div>
-      </div>
-      <CodingActions />
-      {hasTeam && <MineTeam on="mine" />}
+      )}
       {/* the count Agents, the Inbox and the menu's badge say (needsYou.ts) */}
       {needs.total > 0 && (
         <button data-testid="needs-you" onClick={() => navigate("inbox")}
@@ -1144,18 +1191,10 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send }: {
           <SetupOnLaptop for="coding" testId="sessions-setup" />
         </div>
       )}
-      {shared.length > 0 && (
-        <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label="whose sessions" data-testid="sessions-scope">
-          {([["all", "All"], ["mine", "My work"], ["shared", "Shared"]] as const).map(([k, label]) => (
-            <button key={k} data-testid={`sessions-scope-${k}`} onClick={() => setScope(k)} aria-pressed={scope === k}
-              style={chip(scope === k)}>{label}</button>
-          ))}
-        </div>
-      )}
       {scope !== "shared" && (hosts ?? []).map((h) => {
         const a = access(h);
         const machine = mine.find((m) => m.machine_id === h.machine_id);
-        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now)));
+        const shown = sortSessions(h.sessions.filter((s) => ofAccount(h, s) && !endedLongAgo(s, now) && found(s)));
         const endedHere = ended.some((e) => e.h === h);
         const windows = onWindows.has(h.machine_id);
         const blocked = a.kind === "unpaired" || a.kind === "revoked";
@@ -1463,12 +1502,19 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
   const st = STATUS[status] ?? STATUS.unknown;
   const tone: Tone = status === "working" ? "green" : status === "permission" ? "red"
     : asksPerson(status) ? "amber" : "gray";
-  // done / ended stay quiet: a plain grey word, no weight
-  return <Pill tone={tone} testId="session-status" style={tone === "gray" ? { fontWeight: 400 } : undefined}>{st.label}</Pill>;
+  // done / ended stay quiet: a plain grey word, no weight; working has the kit's dot
+  return (
+    <Pill tone={tone} testId="session-status" style={{ display: "inline-flex", alignItems: "center", gap: 6,
+      ...(tone === "gray" ? { fontWeight: 400 } : {}) }}>
+      {status === "working" && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: "currentColor" }} />}
+      {st.label}
+    </Pill>
+  );
 }
 
-/** One session in its machine's card, as drawn: the agent's mark, what it
- *  works on with the folder · agent · when under it, its state on the right. */
+/** One session in its machine's card, as the design kit draws it: a terminal
+ *  tile, what it works on, the agent · folder · when under it, and its state —
+ *  on the right at a desk, under the line on a phone. */
 function SessionRow({ s, offline, active, onOpen, account, paused }: {
   s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
 }) {
@@ -1478,42 +1524,39 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
   const profile = s.profile !== IMPLICIT_PROFILE;
   return (
     <button onClick={onOpen} aria-current={active ? "page" : undefined} data-testid={`session-row-${s.id}`}
-      className="session-row"
+      className="session-row kit-row"
       style={{
-        display: "flex", alignItems: "center", gap: 12, width: "100%", textAlign: "left", cursor: "pointer",
-        background: active ? "color-mix(in srgb, var(--axor-accent) 8%, transparent)" : "none", border: "none", padding: "12px 16px",
-        boxShadow: active ? `inset 3px 0 0 ${C.steel}` : "none", opacity: offline ? 0.6 : 1, color: C.text,
+        width: "100%", textAlign: "left", cursor: "pointer",
+        background: active ? "var(--axor-selection)" : "none", border: "none", padding: "12px 14px",
+        opacity: offline ? 0.6 : 1, color: C.text,
       }}>
-      <AgentAvatar agent={s.agent} />
-      <span style={{ flex: 1, minWidth: 0 }}>
+      <span aria-hidden="true" className="kit-row-icon" style={{ width: 40, height: 40, borderRadius: 10, display: "flex",
+        alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
+        <SquareTerminal size={20} />
+      </span>
+      <span className="kit-row-text">
         <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
           color: s.status === "ended" ? C.mut : C.text }}>
           {s.topic ? <span data-testid="session-topic">{s.topic}</span> : sessionTitle(s)}
         </span>
         <span className="flex items-center flex-wrap" style={{ gap: "0 6px", marginTop: 2, minWidth: 0 }}>
-          {s.topic && <span style={{ ...meta, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{sessionTitle(s)}</span>}
-          {s.topic && dot}
           <span data-testid="session-backend" style={meta}>{agentWords(s)}</span>
+          {s.topic && <>{dot}<span style={{ ...meta, overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{sessionTitle(s)}</span></>}
           {dot}
           <span data-testid="session-when" style={{ ...meta, color: C.dim, fontSize: 13 }}>{sessionWhen(s)}</span>
           {cost && <>{dot}<span data-testid="session-cost" style={{ ...meta,
             color: cost.usd === null ? C.amber : C.mut }}>{costWords(cost)}</span></>}
-          {s.last_tool && <>{dot}<span style={{ ...meta, color: C.dim, overflow: "hidden", textOverflow: "ellipsis",
-            maxWidth: "100%" }}>{s.last_tool}</span></>}
           {offline && <>{dot}<span style={{ ...meta, color: C.dim }}>offline</span></>}
         </span>
-        {(account || profile) && (
-          <span className="flex items-center flex-wrap" style={{ gap: 6, marginTop: 5 }}>
-            {account && <AccountBadge account={account} />}
-            {profile && <ProfileChip s={s} />}
-          </span>
-        )}
       </span>
-      <span className="flex items-center" style={{ gap: 6, flex: "none" }}>
+      <span className="kit-row-right">
         {paused && <PausedBadge />}
         <StatusBadge status={s.status} />
+        {account && <AccountBadge account={account} />}
+        {profile && <ProfileChip s={s} />}
       </span>
+      <ChevronRight size={18} aria-hidden="true" className="kit-row-go" style={{ color: C.dim }} />
     </button>
   );
 }
@@ -1788,8 +1831,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   };
 
   // whose chat a picture in it is asked of (LaptopImage): before any return, a hook
-  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId, files: canDrive } : null),
-    [machineId, sessionId, canDrive]);
+  const agentName = session ? agentWords(session) : "";
+  const chatOf = useMemo(() => (sessionId ? { machineId, session: sessionId, files: canDrive, agent: agentName } : null),
+    [machineId, sessionId, canDrive, agentName]);
   if (access.kind === "unpaired") {
     return <Unpaired machineId={machineId} testId="session-unpaired"
       style={{ fontFamily: SANS, fontSize: 14, color: C.amber, padding: 8, lineHeight: 1.6 }} />;
@@ -1822,39 +1866,75 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const view = (
     <div data-testid="session-view" style={{ display: "flex", flexDirection: "column", flex: 1, minHeight: 0, minWidth: 0 }}
       {...(onBack ? swipeBack(onBack) : {})}>
-      {/* header, as drawn: back, the session and where it runs, its state, ⋯ */}
-      <div className="flex items-center" style={{ gap: 10, paddingBottom: 10, minWidth: 0 }}>
-        {onBack && (
-          <button onClick={onBack} data-testid="sessions-back" aria-label="back to the list" title="Back to the list"
-            style={{ background: "none", border: "none", padding: "4px 2px", marginLeft: -4, cursor: "pointer",
-              color: C.mut, display: "flex", flex: "none" }}>
-            <ChevronLeft size={22} />
-          </button>
-        )}
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div className="flex items-center" style={{ gap: 6, minWidth: 0 }}>
-            <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 16, color: C.text, fontWeight: 600,
-              overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-              {sessionTitle(session)}</span>
-            {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
+      {/* header, as drawn — a phone: back, the session centred with its state
+          under it, ⋯; a desk: its tile, the session, the agent · machine · state,
+          Pause and ⋯ */}
+      {narrow ? (
+        <div className="flex items-center" style={{ gap: 8, paddingBottom: 10, minWidth: 0 }}>
+          {onBack ? (
+            <button onClick={onBack} data-testid="sessions-back" aria-label="back to the list" title="Back to the list"
+              style={{ background: "none", border: "none", padding: 4, marginLeft: -6, cursor: "pointer",
+                color: C.text, display: "flex", flex: "none", width: 40 }}>
+              <ChevronLeft size={24} />
+            </button>
+          ) : <span style={{ width: 40 }} />}
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+            <div className="flex items-center" style={{ gap: 4, minWidth: 0, maxWidth: "100%" }}>
+              <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 17, color: C.text, fontWeight: 650,
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                {sessionTitle(session)}</span>
+              {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
+            </div>
+            <div className="flex items-center" style={{ gap: 6, minWidth: 0, maxWidth: "100%" }}>
+              {sessionPaused && <PausedBadge />}
+              <StatusBadge status={session.status} />
+              <span data-testid="session-backend" style={{ fontFamily: SANS, fontSize: 13, color: C.mut,
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{agentWords(session)}</span>
+            </div>
           </div>
-          {/* clipped: run on, it went under the state and Pause */}
-          <div data-testid="session-where" className="flex items-center" style={{ gap: 5, marginTop: 2, fontFamily: SANS,
-            fontSize: 13, color: C.mut, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" }}>
-            <span data-testid="session-backend" style={{ flex: "none" }}>{agentWords(session)}</span>
-            <span style={{ color: C.dim }}>·</span>
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-              {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
-            <span style={{ color: C.dim }}>·</span>
-            <span title={session.cwd} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
-              {session.topic ? `${session.topic} · ` : ""}{session.cwd}</span>
+          <div className="flex items-center justify-end" style={{ gap: 4, flex: "none", minWidth: 40 }}>
+            <SessionPauseButton session={session} />
+            <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
           </div>
         </div>
-        {sessionPaused && <PausedBadge />}
-        <StatusBadge status={session.status} />
-        <SessionPauseButton session={session} />
-        <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
-      </div>
+      ) : (
+        <div className="flex items-center" style={{ gap: 12, paddingBottom: 12, minWidth: 0 }}>
+          {onBack && (
+            <button onClick={onBack} data-testid="sessions-back" aria-label="back to the list" title="Back to the list"
+              style={{ background: "none", border: "none", padding: "4px 2px", marginLeft: -4, cursor: "pointer",
+                color: C.mut, display: "flex", flex: "none" }}>
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          <span aria-hidden="true" style={{ width: 44, height: 44, borderRadius: 10, flex: "none", display: "flex",
+            alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
+            <SquareTerminal size={22} />
+          </span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="flex items-center" style={{ gap: 6, minWidth: 0 }}>
+              <span data-testid="session-title" style={{ fontFamily: SANS, fontSize: 18, color: C.text, fontWeight: 650,
+                overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                {sessionTitle(session)}</span>
+              {rightsOk && <SessionManage machineId={machineId} session={session} send={send} />}
+            </div>
+            {/* clipped: run on, it went under Pause */}
+            <div data-testid="session-where" className="flex items-center" style={{ gap: 6, marginTop: 3, fontFamily: SANS,
+              fontSize: 13, color: C.mut, minWidth: 0, whiteSpace: "nowrap", overflow: "hidden" }}>
+              <span data-testid="session-backend" style={{ flex: "none" }}>{agentWords(session)}</span>
+              <span style={{ color: C.dim }}>·</span>
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                {host?.host ?? machineId}{host && !host.online ? " · offline" : ""}</span>
+              <span style={{ color: C.dim }}>·</span>
+              <span title={session.cwd} style={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+                {session.topic ? `${session.topic} · ` : ""}{session.cwd}</span>
+              {sessionPaused && <PausedBadge />}
+              <StatusBadge status={session.status} />
+            </div>
+          </div>
+          <SessionPauseButton session={session} />
+          <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
+        </div>
+      )}
       {/* what only some sessions have: a cost, an account, a profile */}
       {(hasCost || account || session.profile !== IMPLICIT_PROFILE) && (
         <div className="flex items-center gap-2 flex-wrap" style={{ marginBottom: 8 }}>
@@ -1863,14 +1943,15 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           {!(account && session.profile === IMPLICIT_PROFILE) && <ProfileChip s={session} />}
         </div>
       )}
-      <div role="group" aria-label="view mode" className="flex" style={{ gap: 22, borderBottom: `1px solid ${C.line}`,
-        marginBottom: 12, marginLeft: narrow ? -12 : 0, marginRight: narrow ? -12 : 0, padding: narrow ? "0 16px" : 0 }}>
+      <div role="group" aria-label="view mode" className={`flex${narrow ? " session-tabs-phone" : ""}`}
+        style={{ gap: narrow ? 4 : 22, borderBottom: `1px solid ${C.line}`, marginBottom: 12,
+          marginLeft: narrow ? -12 : 0, marginRight: narrow ? -12 : 0, padding: narrow ? "0 8px 8px" : 0 }}>
         <button onClick={() => setMode("chat")} aria-pressed={mode === "chat"} style={tab(mode === "chat")}>
-          <MessageSquare size={15} aria-hidden="true" className="hide-narrow" />Chat</button>
+          <MessageSquare size={15} aria-hidden="true" />Chat</button>
         {canChanges && (
           <button data-testid="session-changes-tab" aria-pressed={changesHere} style={tab(changesHere)}
             onClick={() => (narrow ? setMode(changesHere ? "chat" : "changes") : setSide(!side))}>
-            <FileDiff size={15} aria-hidden="true" className="hide-narrow" />Changes
+            <FileDiff size={15} aria-hidden="true" />Changes
             {/* known once the laptop answered for them */}
             {changedFiles != null && changedFiles > 0 && (
               <span data-testid="session-changes-count" style={{ fontSize: 12, fontWeight: 600, borderRadius: 999,
@@ -1879,9 +1960,9 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </button>
         )}
         <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
-          style={tab(mode === "terminal")}><SquareTerminal size={15} aria-hidden="true" className="hide-narrow" />Terminal</button>
+          style={tab(mode === "terminal")}><SquareTerminal size={15} aria-hidden="true" />Terminal</button>
         <button data-testid="session-activity-tab" onClick={() => setMode("activity")} aria-pressed={mode === "activity"}
-          style={tab(mode === "activity")}><Activity size={15} aria-hidden="true" className="hide-narrow" />Activity</button>
+          style={tab(mode === "activity")}><Activity size={15} aria-hidden="true" />Activity</button>
         {refresh.kind === "updating" && events.length > 0 && (
           <span data-testid="history-updating" className="flex items-center gap-1"
             style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 13, color: C.mut }}>
@@ -2377,7 +2458,7 @@ function WorkingLine({ session, now }: { session: RemoteSession; now: number }) 
 }
 
 /** The chat on screen: whose session a picture in it is asked of. */
-const ChatOf = createContext<{ machineId: string; session: string; files: boolean } | null>(null);
+const ChatOf = createContext<{ machineId: string; session: string; files: boolean; agent?: string } | null>(null);
 const PICTURE = /\.(png|jpe?g|gif|webp|heic)$/i;
 
 /** A file the reply names, kept on this device: a tap takes it from the
@@ -2459,6 +2540,36 @@ function LaptopImage({ of, name, testId }: { of: { event: string } | { path: str
   );
 }
 
+/** Who said it, as the design kit draws a chat: a round mark, the name, the time. */
+function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children: React.ReactNode }) {
+  const chat = useContext(ChatOf);
+  const email = useApp((s) => s.identityEmail);
+  const t = ts ? new Date(ts) : null;
+  const time = t && !Number.isNaN(t.getTime()) ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
+  return (
+    <div className="flex" style={{ gap: 10, alignItems: "flex-start", minWidth: 0 }}>
+      <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 999, flex: "none", display: "flex",
+        alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13, fontWeight: 600,
+        background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`, color: C.text }}>
+        {mine ? (email || "Y").charAt(0).toUpperCase() : (
+          <svg viewBox="240 300 774 646" style={{ width: 16, height: 14 }}>
+            <path style={{ fill: C.text }} d="M627 300 L240 946 H419 L627 548 Z" />
+            <path style={{ fill: "var(--axor-mark)" }} d="M627 300 L1014 946 H835 L627 548 Z" />
+          </svg>
+        )}
+      </span>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="flex items-baseline" style={{ gap: 8, fontFamily: SANS, marginBottom: 2 }}>
+          <span style={{ fontSize: 14, fontWeight: 650, color: C.text }}>
+            {mine ? "You" : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
+          {time && <span style={{ fontSize: 12, color: C.dim }}>{time}</span>}
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   const [open, setOpen] = useState(false);
   if (e.role === "user" && e.image) {
@@ -2474,14 +2585,12 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
     // only "[Image #N]" and the header: the picture is the next event
     if (mine && !said.text.trim() && !said.files.length) return null;
     return (
-      // as drawn: the person's words in a bubble on the right, the agent's as plain text
-      <div style={{ display: "flex", justifyContent: mine ? "flex-end" : "flex-start",
-        ...(mine ? {} : { flexDirection: "column", alignItems: "flex-start" }) }}>
+      // as drawn: each message under who said it and when
+      <Speaker mine={mine} ts={e.ts}>
         <div data-testid={`event-${e.role}`} style={mine ? {
-          maxWidth: "82%", whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.45, fontSize: 15,
-          background: "var(--axor-selection)", color: e.is_error ? C.red : C.text,
-          border: e.is_error ? `1px solid ${C.red}` : "none",
-          borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
+          whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
+          color: e.is_error ? C.red : C.text, minWidth: 0, maxWidth: "100%",
+          ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
         } : {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
           color: e.is_error ? C.red : C.text, padding: "0 2px", minWidth: 0, maxWidth: "100%",
@@ -2504,7 +2613,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
             <CopyButton text={e.text} testId="event-assistant-copy" />
           </div>
         )}
-      </div>
+      </Speaker>
     );
   }
   // a call Axor's rules refused: not an error of the agent's — one quiet line

@@ -129,25 +129,25 @@ test.describe("on a phone", () => {
       expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "home");
     // a phone: the sections are a bottom tab bar (phase 1.4), not a header row
-    // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
+    // that wrapped to three lines; the rest of the menu is one tap away, behind the header's round mark
     await expect(page.locator(".app-nav")).toHaveCount(0);
     const bar = page.getByTestId("bottom-bar");
-    for (const id of ["Home", "Inbox", "Sessions", "Fleet", "More"]) {
+    for (const id of ["Home", "Inbox", "Sessions", "Fleet", "Governance"]) {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
-    await bar.getByTestId("bar-more").click();
+    await page.getByTestId("menu-button").click();
     const sheet = page.getByTestId("more-sheet");
     // the sheet scrolls: each is on screen once scrolled to
-    for (const id of ["Policy", "Replay", "Safe to ship?", "Settings"]) {
+    for (const id of ["Skills", "Replay", "Safe to ship?", "Settings"]) {
       const item = sheet.getByRole("button", { name: id, exact: true });
       await item.scrollIntoViewIfNeeded();
       await expect(item).toBeInViewport();
     }
-    await sheet.getByRole("button", { name: "Policy", exact: true }).click();
-    await expect(page).toHaveURL(/#\/policy$/);
+    await sheet.getByRole("button", { name: "Skills", exact: true }).click();
+    await expect(page).toHaveURL(/#\/skills$/);
     await expect(sheet).toHaveCount(0);
-    await expect(bar.getByTestId("bar-more")).toHaveAttribute("aria-current", "page");
+    await expect(bar.getByTestId("bar-policy")).toHaveAttribute("aria-current", "page");
   });
 
   test("the bottom bar covers no page: the end of the page scrolls above it", async ({ page }) => {
@@ -263,14 +263,16 @@ test.describe("on a phone", () => {
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     await goHash(page, "govern");
-    const chip = page.getByRole("button", { name: email });
-    await expect(chip).toBeVisible();
+    // as drawn: the account is the round mark with its initial; the account is in the menu it opens
+    const chip = page.getByTestId("menu-button");
+    await expect(chip).toHaveAttribute("title", email);
+    await expect(chip).toHaveText("A");
     await page.waitForLoadState("networkidle");
     const scroll = () => page.evaluate(() => document.documentElement.scrollWidth);
     expect(await scroll()).toBeLessThanOrEqual(390);
     await chip.click();
-    const menu = page.getByRole("dialog", { name: "account" });
-    await expect(menu).toBeVisible();
+    const menu = page.getByTestId("more-sheet");
+    await expect(menu.getByTestId("menu-account")).toContainText(email);
     expect(await scroll()).toBeLessThanOrEqual(390);
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);

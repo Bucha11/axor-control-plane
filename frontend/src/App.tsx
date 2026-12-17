@@ -12,14 +12,14 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
-import PolicyList from "./components/PolicyList";
+import PolicyList, { type PolicyFilter } from "./components/PolicyList";
 import { RunnersPage } from "./tabs/Settings";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
+import { AlertTriangle, Circle, GraduationCap, History, Plug, Settings as SettingsIcon, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import { type Journey as NavJourney, type NavSection, sectionOf, SECTIONS, visibleSections } from "./nav";
 import { api, renewSession } from "./api";
 import { C, MONO, btn, SANS } from "./theme";
@@ -45,12 +45,11 @@ import { Brand } from "./components/Brand";
 import Bell from "./components/Bell";
 import GlobalSearch from "./components/GlobalSearch";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
-import { AgentsOnline } from "./components/Look";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
-import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
+import MobileNav, { BAR_HEIGHT, openMenu } from "./components/MobileNav";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
@@ -121,37 +120,41 @@ function MenuScope({ switcher = true }: { switcher?: boolean }) {
 }
 
 /** Switching journeys changes what the menu and the bottom bar show, nothing else. */
-function useSwitchJourney(): (j: "coding" | "production") => void {
+function useSwitchJourney(): (j: Journey) => void {
   const setJourney = useApp((s) => s.setJourney);
   const setAll = useApp((s) => s.setMenuAll);
   return (j) => { setJourney(j); setAll(false); };
 }
 
-/** The phone's two-way switch, at the top of the "more" sheet. */
-function JourneySwitch() {
-  const journey = useApp((s) => s.journey);
+/** Coding · Production · Both, as the design kit draws it: always on screen —
+ *  under the workspace in the sidebar, under the header on a phone — the one
+ *  in use on a pill. Each has its own menu and Home. */
+function JourneySwitch({ compact = false }: { compact?: boolean }) {
+  const journey = useApp((s) => s.journey) ?? "both";
   const switchTo = useSwitchJourney();
   return (
-    <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
-      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
-      {(["coding", "production"] as const).map((j) => (
-        <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
-          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
-          background: journey === j ? "color-mix(in srgb, var(--axor-info) 14%, transparent)" : "none",
-          color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
-          {j === "coding" ? "Coding" : "Production"}
+    <div role="group" aria-label="mode" data-testid="journey-switch" className="flex"
+      style={{ padding: 3, gap: 2, background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`,
+        borderRadius: 12, margin: compact ? "0 0 14px" : "0 0 16px" }}>
+      {(["coding", "production", "both"] as const).map((j) => (
+        <button key={j} aria-pressed={journey === j} data-testid={`mode-${j}`} onClick={() => switchTo(j)} style={{
+          flex: j === "production" ? 1.45 : 1, minWidth: 0, padding: compact ? "6px 0" : "8px 0", border: "none",
+          borderRadius: 9, cursor: "pointer", fontFamily: SANS, fontSize: compact ? 12 : 14, fontWeight: journey === j ? 600 : 500, whiteSpace: "nowrap",
+          background: journey === j ? "var(--axor-primary)" : "none",
+          color: journey === j ? "var(--axor-on-primary)" : C.mut }}>
+          {j === "coding" ? "Coding" : j === "production" ? "Production" : "Both"}
         </button>
       ))}
     </div>
   );
 }
 
-/** The phone's bottom bar for a journey (route heads; "more" always): Home and
- * Inbox, then where the journey works — production keeps Incidents there. */
+/** The phone's bottom bar for a journey (route heads): Home and Inbox, then
+ * where the journey works, then Governance (its rules, and Incidents). */
 const BAR_FOR: Record<Journey, string[]> = {
-  coding: ["home", "inbox", "sessions"],
-  production: ["home", "inbox", "govern", "evidence"],
-  both: ["home", "inbox", "sessions", "govern"],
+  coding: ["home", "inbox", "sessions", "policy"],
+  production: ["home", "inbox", "govern", "policy"],
+  both: ["home", "inbox", "sessions", "govern", "policy"],
 };
 
 /** Screens without a tab of their own light up the tab they belong to. */
@@ -326,9 +329,11 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
-        {bottomBar && <AgentsOnline />}
         {!firstVisit && <Bell />}
-        <AccountButton onSignedUp={signedUp} />
+        {/* a phone: the round mark opens the menu, the account in it; a guest
+            keeps "sign in" beside it */}
+        {(!bottomBar || !signedInAs) && <AccountButton onSignedUp={signedUp} />}
+        {bottomBar && <MenuButton />}
       </div>
     </div>
   );
@@ -342,7 +347,8 @@ export default function App() {
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")
         : key} journey={menu.journey} />
       <AuthReturn />
-      {!firstVisit && <SectionTabs tabs={menu.sections.find((x) => x.key === navSection)?.tabs ?? []} active={navTab} />}
+      {!firstVisit && <SectionTabs section={menu.sections.find((x) => x.key === navSection)}
+        tabs={menu.sections.find((x) => x.key === navSection)?.tabs ?? []} active={navTab} phone={narrow} />}
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox item={route.query.item} />}
       {/* a production agent's handoff: the card a push opens */}
@@ -386,13 +392,7 @@ export default function App() {
                   only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
-      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
-        : <>
-          <PolicyList show={menu.journey === "both" ? ["coding", "mcp", "production"] : ["mcp", "production"]} />
-          {menu.journey === "both" && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
-          <div id="policy-mcp"><McpServers /><ToolAddresses /></div>
-          <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
-        </>)}
+      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy /> : <PolicyPage both={menu.journey === "both"} />)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
@@ -446,6 +446,7 @@ export default function App() {
       paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
       paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
       {header}
+      {!firstVisit && key !== "pricing" && <div style={{ maxWidth: 1200, margin: "0 auto" }}><JourneySwitch /></div>}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
       {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
@@ -491,7 +492,7 @@ function PhoneNav({ section, tab }: { section: string; tab: string }) {
   return (
     <MobileNav items={items} active={active} badges={{ inbox, sessions, evidence: incidents }}
       quiet={needs.total ? [] : ["inbox"]}
-      bar={bar} top={<JourneySwitch />}
+      bar={bar} account={<MenuAccount />}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={tab === "connect"} full />
@@ -649,6 +650,10 @@ function Sidebar({ active, page }: { active: string; page: string }) {
     padding: "0 12px", minHeight: 40,
   });
   const governance = (menu.has("evidence") ? incidentCount : 0) + (menu.has("skills") ? pendingSkills : 0);
+  const shortcuts: [string, string, LucideIcon][] = menu.journey === "production"
+    ? ([["evidence", "Incidents", AlertTriangle], ["explain", "Replay", History], ["prevent", "Safe to ship", ShieldCheck]] as
+      [string, string, LucideIcon][]).filter(([k]) => menu.has(k)) : [];
+  const onShortcut = shortcuts.some(([k]) => k === page);
   return (
     <aside data-testid="sidebar" style={{
       width: 224, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
@@ -662,20 +667,30 @@ function Sidebar({ active, page }: { active: string; page: string }) {
         <Brand />
       </button>
       <WorkspaceSwitcher />
+      <JourneySwitch compact />
       <nav aria-label="sections" className="flex flex-col" style={{ gap: 2 }}>
-        {menu.sections.map((x) => (
-          <button key={x.key} title={x.hint} data-testid={`side-${x.key}`} onClick={() => navigate(x.tabs[0].key)}
-            aria-current={active === x.key ? "page" : undefined} style={item(active === x.key)}>
+        {menu.sections.map((x) => (<Fragment key={x.key}>
+          {/* production's day-to-day pages, as the design kit draws its menu: by
+              themselves under Fleet, not only Governance's tabs */}
+          {x.key === "governance" && shortcuts.map(([k, label, Icon]) => (
+            <button key={k} data-testid={`side-${k}`} onClick={() => navigate(k)}
+              aria-current={page === k ? "page" : undefined} style={item(page === k)}>
+              <Icon size={20} aria-hidden="true" style={{ flex: "none" }} />{label}
+              {k === "evidence" && <Count n={incidentCount} testid="side-incidents-count" title="new, needing a look" />}
+            </button>
+          ))}
+          <button title={x.hint} data-testid={`side-${x.key}`} onClick={() => navigate(x.tabs[0].key)}
+            aria-current={active === x.key && !onShortcut ? "page" : undefined} style={item(active === x.key && !onShortcut)}>
             <x.Icon size={20} aria-hidden="true" style={{ flex: "none" }} />
             {x.label}
             {x.key === "inbox" && <Count n={needsYou} quiet={!needs.total} testid="inbox-count"
               title={needs.total ? "waiting on your decision" : "to look at"} />}
-            {x.key === "governance" && <Count n={governance} testid="governance-count"
-              title="new incidents and skills waiting to be turned on" />}
+            {x.key === "governance" && <Count n={shortcuts.length ? governance - incidentCount : governance}
+              testid="governance-count" title="new incidents and skills waiting to be turned on" />}
           </button>
-        ))}
+        </Fragment>))}
       </nav>
-      <MenuScope />
+      <MenuScope switcher={false} />
       <div style={{ flex: 1 }} />
       <button onClick={() => navigate("settings")} aria-current={page === "settings" ? "page" : undefined}
         style={item(page === "settings")}>
@@ -694,13 +709,31 @@ function Sidebar({ active, page }: { active: string; page: string }) {
 // the tab moved to by keyboard, for a moment: kept through the page drawing the tabs again
 let tabFocus = { key: "", at: 0 };
 
-function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: string }) {
+/** What the design kit says under a section's name, where the section has a
+ *  head of its own (its pages are the tabs under it). */
+const SECTION_SUB: Record<string, string> = {
+  governance: "Control how agents work across your workspace.",
+  fleet: "Production agents and trees.",
+};
+
+function SectionTabs({ section, tabs, active, phone = false }: {
+  section?: NavSection; tabs: NavSection["tabs"]; active: string; phone?: boolean;
+}) {
   const pendingSkills = usePendingSkills();
   const incidentCount = useIncidentCount();
   const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
     if (el && tabFocus.key === key && Date.now() - tabFocus.at < 3000 && document.activeElement !== el) el.focus();
   };
-  if (tabs.length < 2) return null;
+  const sub = section ? SECTION_SUB[section.key] : undefined;
+  // as drawn: the section's name and what it is over its pages
+  const head = sub && section && (
+    <div data-testid="section-head" style={{ maxWidth: 1200, margin: "0 auto 14px" }}>
+      <div style={{ fontFamily: SANS, fontSize: 28, lineHeight: "34px", fontWeight: 650, color: C.text,
+        letterSpacing: "-0.01em" }}>{section.label}</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 2 }}>{sub}</div>
+    </div>
+  );
+  if (tabs.length < 2) return head || null;
   const move = (e: React.KeyboardEvent, i: number) => {
     const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1
       : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
@@ -711,9 +744,13 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
     tabFocus = { key: tabs[j].key, at: Date.now() };
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="section-tab-${tabs[j].key}"]`)?.focus());
   };
-  return (
-    <div role="tablist" aria-label="pages" data-testid="section-tabs" className="axor-scroll" style={{
-      maxWidth: 1200, margin: "-8px auto 24px", display: "flex", gap: 22, overflowX: "auto",
+  // a phone: the pages as one row of pills (a segmented control), as drawn
+  const pills = phone && !!head;
+  return (<>
+    {head}
+    <div role="tablist" aria-label="pages" data-testid="section-tabs" className="axor-scroll" style={pills ? {
+      margin: "0 -12px 20px", padding: "0 12px 2px", display: "flex", gap: 8, overflowX: "auto" } : {
+      maxWidth: 1200, margin: head ? "0 auto 24px" : "-8px auto 24px", display: "flex", gap: 22, overflowX: "auto",
       borderBottom: `1px solid ${C.line}` }}>
       {tabs.map((t, i) => {
         const on = t.key === active;
@@ -722,7 +759,11 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
         return (
           <button key={t.key} ref={focusRef(t.key)} role="tab" aria-selected={on} tabIndex={reach ? 0 : -1} title={t.hint}
             data-testid={`section-tab-${t.key}`} onClick={() => navigate(t.key)} onKeyDown={(e) => move(e, i)}
-            style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
+            style={pills ? { display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer",
+              border: `1px solid ${on ? "var(--axor-primary)" : C.line}`, borderRadius: 999, padding: "7px 16px",
+              minHeight: 38, fontFamily: SANS, fontSize: 14, fontWeight: on ? 600 : 500, flex: "none",
+              background: on ? "var(--axor-primary)" : C.panel, color: on ? "var(--axor-on-primary)" : C.text } : {
+              display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
               borderBottom: `2px solid ${on ? "var(--axor-primary)" : "transparent"}`, marginBottom: -1,
               padding: "10px 0", minHeight: 44, whiteSpace: "nowrap", cursor: "pointer", fontFamily: SANS,
               fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.text : C.mut }}>
@@ -734,7 +775,22 @@ function SectionTabs({ tabs, active }: { tabs: NavSection["tabs"]; active: strin
         );
       })}
     </div>
-  );
+  </>);
+}
+
+/** Governance → Policy beyond coding alone: the library, then each policy's own
+ *  screen; All / Coding / Production narrows both. */
+function PolicyPage({ both }: { both: boolean }) {
+  const [filter, setFilter] = useState<PolicyFilter>("all");
+  const on = (g: "coding" | "production") => filter === "all" || filter === g;
+  return (<>
+    <PolicyList show={both ? ["coding", "mcp", "production"] : ["mcp", "production"]} filter={filter} setFilter={setFilter} />
+    {both && on("coding") && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
+    {on("production") && <>
+      <div id="policy-mcp"><McpServers /><ToolAddresses /></div>
+      <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
+    </>}
+  </>);
 }
 
 /** The bar over the page beside the sidebar: where you are, and the
@@ -979,6 +1035,33 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
 /** Sign in from anywhere, in one click — not a wall in front of the product
  * and not a form buried in Settings. Anyone can look around first; the moment
  * they want their own data, the button is in the corner of every screen. */
+/** The menu sheet's account: who is signed in, the workspace, sign out. */
+function MenuAccount() {
+  const email = useApp((s) => s.identityEmail);
+  if (!email) return null;
+  return (
+    <div data-testid="menu-account" style={{ padding: "12px 18px", borderBottom: "1px solid var(--axor-divider)" }}>
+      <IdentityLogin compact />
+    </div>
+  );
+}
+
+/** The phone's menu, as the design kit draws it: a round mark in the header —
+ *  the account's initial, or a person for nobody signed in. */
+function MenuButton() {
+  const email = useApp((s) => s.identityEmail);
+  return (
+    <button data-testid="menu-button" onClick={openMenu} aria-label="menu" title={email || "menu"} style={{
+      width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+      background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+      display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none" }}>
+      {email ? email.charAt(0).toUpperCase() : <UserRound size={18} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** Signed in: the avatar, the account's initial in a circle, as the design kit
+ *  draws it; it opens the account. */
 function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
   const email = useApp((s) => s.identityEmail);
   const guest = isGuestToken(useApp((s) => s.apiToken));
@@ -1037,7 +1120,13 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           setOpen((v) => !v);
         }}
         aria-expanded={open}
-        style={{
+        aria-label={email ? `account ${email}` : undefined} title={email || undefined}
+        data-testid="account-button"
+        style={email ? {
+          width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+          background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none",
+        } : {
           background: "none", cursor: "pointer", borderRadius: 20, padding: "4px 12px",
           fontFamily: SANS, fontSize: 12,
           border: `1px solid ${email ? C.line : late ? C.amber : C.steel}`,
@@ -1045,7 +1134,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           maxWidth: `min(${guest ? 260 : 180}px, 100%)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         }}
       >
-        {email || (late
+        {email ? email.charAt(0).toUpperCase() : (late
           ? <><span className="hide-narrow">save your work · </span>guest, {guestTimeLeft(guestExpiresAt)}</>
           : "sign in")}
       </button>

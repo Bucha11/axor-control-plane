@@ -10,7 +10,7 @@ import { PushSettings } from "../components/PushSettings";
 import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Loader2, Trash2, Upload } from "lucide-react";
+import { Bell, Building2, Check, Copy, CreditCard, GraduationCap, KeyRound, Laptop, Loader2, Plug, ScrollText, Shield, Trash2, Upload, Wrench, type LucideIcon } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useSwitchWorkspace } from "../workspaces";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
@@ -745,8 +745,12 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     mutationFn: (change: Parameters<typeof api.setPermissions>[0]) => api.setPermissions(change),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["permissions"] }),
   });
+  // each journey's own: production's agents are one line, the rest are coding's
+  const journey = useApp((s) => s.journey);
+  const menuAll = useApp((s) => s.menuAll);
   if (!q.data) return null;
-  const caps = Object.entries(q.data.capabilities) as [Capability, Permissions["capabilities"][Capability]][];
+  const caps = (Object.entries(q.data.capabilities) as [Capability, Permissions["capabilities"][Capability]][])
+    .filter(([cap]) => !journey || menuAll || journey === "both" || (cap === "production") === (journey === "production"));
   // people who may be named: members (owners and admins already may, viewers never)
   const named = (members.data?.members ?? []).filter((m) => m.role === "member").map((m) => m.email);
   // changing who may is the Business plan's; what is set holds on any plan
@@ -839,8 +843,11 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   // its price, or nothing past the workspace's seat limit
   const billing = useQuery({ queryKey: ["billing"], queryFn: api.billing, retry: false });
   const forecast = billing.data?.forecast ?? null;
+  const journey = useApp((s) => s.journey);
+  const menuAll = useApp((s) => s.menuAll);
   const seatNote = (() => {
-    if (!forecast || role === "viewer" || ent.data?.free !== false) return null;
+    // a seat is a developer's running coding agents: nothing a production-only view speaks of
+    if (!forecast || role === "viewer" || ent.data?.free !== false || (journey === "production" && !menuAll)) return null;
     const next = forecast.developers_so_far + 1;
     if (forecast.seat_cap !== null && (forecast.seats_left ?? 0) <= 0) {
       return { warn: true, text: `The seat limit (${forecast.seat_cap}) is used up this month: if they run coding agents, their sessions stay protected but are not shown — and not billed — until you raise it.` };
@@ -1388,15 +1395,17 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const prod = !journey || menuAll || journey !== "coding";
   const coding = !journey || menuAll || journey !== "production";
   const tabs: [SettingsTab, string][] = [
-    ["workspace", "workspace"], ["billing", "billing"], ["connect", "connect agents"],
-    ...(coding ? [["machines", "machines"]] as [SettingsTab, string][] : []),
-    ["alerts", "alerts"],
+    ["workspace", "Workspace"], ["billing", "Billing"], ["connect", "Connect agents"],
+    ...(coding ? [["machines", "Machines"]] as [SettingsTab, string][] : []),
+    ["alerts", "Alerts"],
     ["mcp", "MCP tools"],
-    ...(prod ? [["security", "security"]] as [SettingsTab, string][] : []),
-    ...(canAdmin ? [["audit", "audit"]] as [SettingsTab, string][] : []),
-    ["learn", "learn"],
-    ...(funnel.data ? [["operator", "operator"]] as [SettingsTab, string][] : []),
+    ...(prod ? [["security", "Security"]] as [SettingsTab, string][] : []),
+    ...(canAdmin ? [["audit", "Audit"]] as [SettingsTab, string][] : []),
+    ["learn", "Learn"],
+    ...(funnel.data ? [["operator", "Operator"]] as [SettingsTab, string][] : []),
   ];
+  const TAB_ICON: Record<string, LucideIcon> = { workspace: Building2, billing: CreditCard, connect: Plug, machines: Laptop,
+    alerts: Bell, mcp: Wrench, security: Shield, audit: ScrollText, learn: GraduationCap, operator: KeyRound };
   const active: SettingsTab = tabs.some(([t]) => t === tab) ? tab as SettingsTab : "workspace";
   // runners moved to Sessions → Runners: an old link lands there
   useEffect(() => { if (tab === "runners") window.location.replace("#/runners"); }, [tab]);
@@ -1408,8 +1417,11 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         Workspace: who you are, your team, your plan. Connect agents: the keys your agents report with.
         Alerts: where you hear about it when something goes wrong.
       </Coach>
-      <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, margin: "0 0 14px" }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Settings</h1>
+      <div className="flex items-start justify-between flex-wrap" style={{ gap: 8, margin: "0 0 18px" }}>
+        <div>
+          <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, margin: 0 }}>Settings</h1>
+          <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 2 }}>Team, integrations and infrastructure.</div>
+        </div>
         <button onClick={() => navigate("pricing")}
           style={{ background: "none", border: "none", color: C.steel, fontFamily: SANS, fontSize: 13, cursor: "pointer", padding: 0 }}>
           plans &amp; pricing →
@@ -1420,15 +1432,19 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           screen a list of the sections beside them */}
       <div role="tablist" aria-label="settings sections" data-testid="settings-tabs" className="flex settings-tabs"
         style={{ gap: 4, marginBottom: 18, borderBottom: `1px solid ${C.line}`, overflowX: "auto", scrollbarWidth: "none" }}>
-        {tabs.map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={active === id} data-testid={`settings-tab-${id}`}
-            onClick={() => navigate("settings", { tab: id })}
-            style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
-                     padding: "6px 10px", color: active === id ? C.text : C.dim, flexShrink: 0, whiteSpace: "nowrap",
-                     borderBottom: `2px solid ${active === id ? C.steel : "transparent"}`, marginBottom: -1 }}>
-            {label}
-          </button>
-        ))}
+        {tabs.map(([id, label]) => {
+          const Icon = TAB_ICON[id];
+          return (
+            <button key={id} role="tab" aria-selected={active === id} data-testid={`settings-tab-${id}`}
+              onClick={() => navigate("settings", { tab: id })}
+              style={{ background: "none", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
+                       padding: "8px 10px", color: active === id ? C.text : C.mut, flexShrink: 0, whiteSpace: "nowrap",
+                       fontWeight: active === id ? 600 : 500, display: "flex", alignItems: "center", gap: 10,
+                       borderBottom: `2px solid ${active === id ? "var(--axor-primary)" : "transparent"}`, marginBottom: -1 }}>
+              {Icon && <Icon size={18} aria-hidden="true" />}{label}
+            </button>
+          );
+        })}
       </div>
       <div style={{ minWidth: 0 }}>
 

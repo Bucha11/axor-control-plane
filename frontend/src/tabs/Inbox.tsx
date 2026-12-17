@@ -14,7 +14,7 @@ import { SwarmInbox } from "./Swarm";
 import { useApp } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight, Loader2, X } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, SquareTerminal, X, type LucideIcon } from "lucide-react";
 import { api } from "../api";
 import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
@@ -28,7 +28,7 @@ import { incidentTitle } from "./Evidence";
 import { platformWord } from "../deviceLabel";
 import { useNodeNames } from "../useNodeName";
 import { AGENT_LABEL, ProfileChip, StatusBadge, sessionTitle } from "./Sessions";
-import { AgentAvatar, Dot, Pill, SectionHead } from "../components/Look";
+import { Dot, Pill, SectionHead } from "../components/Look";
 import Busy from "../components/Busy";
 
 export { INBOX_POLL_MS, useInbox } from "../needsYou";
@@ -126,13 +126,13 @@ export default function Inbox({ item }: { item?: string } = {}) {
   return (
     <div data-testid="inbox" className="inbox-page" style={{ margin: "0 auto" }}>
       <div className="flex items-center justify-between" style={{ gap: 8 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em", margin: 0 }}>Inbox</h1>
+        <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, letterSpacing: "-0.01em", margin: 0 }}>Inbox</h1>
         {inbox.isFetching && <Loader2 size={14} className="animate-spin" style={{ color: C.dim }} />}
       </div>
       {/* nothing waiting is said once, below, with the day's summary */}
       {needs.total > 0 ? (
         <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
-          <span data-testid="needs-you-count">{needWords(needs.total)}</span>
+          Actions, requests and handoffs that need your input · <span data-testid="needs-you-count">{needWords(needs.total)}</span>
         </div>
       ) : !loading && waitsHere === 0 && !(inbox.isError && !inbox.missing) && (
         <div data-testid="inbox-empty" style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 4 }}>
@@ -326,7 +326,9 @@ function KindPills({ counts, kind, set }: { counts: Record<Kind, number>; kind: 
 function Today() {
   const hosts = useRemote((s) => s.hosts);
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
-  const working = (hosts ?? []).flatMap((h) => h.sessions
+  // coding sessions on your machines: not a production menu's
+  const coding = useApp((s) => s.journey) !== "production";
+  const working = (coding ? hosts ?? [] : []).flatMap((h) => h.sessions
     .filter((s) => s.status === "working")
     .map((s) => ({ h, s })));
   const t = fleet.data?.totals;
@@ -409,13 +411,24 @@ function openOperatorKeys() {
   }, 100);
 }
 
-/** A card's head, as drawn: the agent's mark, a title, a quiet line under it. */
-function CardHead({ agent, title, meta, right }: {
-  agent: string | null | undefined; title: React.ReactNode; meta?: React.ReactNode; right?: React.ReactNode;
+/** what a card is, in its tile's colour */
+const TILE = {
+  amber: { bg: "color-mix(in srgb, var(--axor-warning) 14%, transparent)", fg: "var(--axor-warning)" },
+  green: { bg: "color-mix(in srgb, var(--axor-success) 14%, transparent)", fg: "var(--axor-success)" },
+  steel: { bg: "var(--axor-selection)", fg: "var(--axor-primary)" },
+} as const;
+
+/** A card's head, as drawn: a tile with what it is, a title, a quiet line under it. */
+function CardHead({ icon: Icon, tone = "steel", title, meta, right }: {
+  icon: LucideIcon; tone?: keyof typeof TILE;
+  title: React.ReactNode; meta?: React.ReactNode; right?: React.ReactNode;
 }) {
   return (
     <div className="flex items-start" style={{ gap: 12, minWidth: 0 }}>
-      <AgentAvatar agent={agent} />
+      <span aria-hidden="true" style={{ width: 40, height: 40, borderRadius: 10, flex: "none", display: "flex",
+        alignItems: "center", justifyContent: "center", background: TILE[tone].bg, color: TILE[tone].fg }}>
+        <Icon size={20} />
+      </span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35, color: C.text,
           overflowWrap: "anywhere" }}>{title}</div>
@@ -439,7 +452,7 @@ function WaitingRow({ w }: { w: WaitingSession }) {
     <button data-testid={`inbox-session-${s.id}`}
       onClick={() => navigate(`sessions/${encodeURIComponent(w.machineId)}/${encodeURIComponent(s.id)}`, { from: "inbox" })}
       style={{ ...card, display: "block", width: "100%", textAlign: "left", cursor: "pointer", color: C.text }}>
-      <CardHead agent={s.agent}
+      <CardHead icon={s.status === "permission" ? ShieldAlert : SquareTerminal} tone="amber"
         title={s.topic || sessionTitle(s)}
         meta={<>{s.topic && <>{sessionTitle(s)}{sep}</>}<span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>
           {s.last_tool && <>{sep}<span style={{ color: C.dim }}>{s.last_tool}</span></>}</>}
@@ -499,7 +512,7 @@ function FinishedRow({ w }: { w: WaitingSession }) {
                opacity: leaving ? 0 : dx < 0 ? Math.max(0.35, 1 + dx / 260) : 1,
                transition: start.current?.along
                  ? "none" : `transform ${leaving ? 200 : 280}ms ${EASE_OUT}, opacity 200ms ${EASE_OUT}` }}>
-      <CardHead agent={s.agent} title={s.topic || sessionTitle(s)}
+      <CardHead icon={CheckCircle2} tone="green" title={s.topic || sessionTitle(s)}
         meta={<><span>{w.host}</span>{sep}<span>{AGENT_LABEL[s.agent] ?? s.agent}</span>{sep}
           <span style={{ color: C.dim }}>{when(s.finished)}</span><ProfileChip s={s} /></>}
         right={
@@ -536,7 +549,7 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
   });
   return (
     <div data-testid={`inbox-ask-${a.id}`} style={{ ...card, display: "flex", flexDirection: "column", gap: 12 }}>
-      <CardHead agent={a.agent || describe(a.node_id).agent}
+      <CardHead icon={ShieldAlert} tone="amber"
         title={`${upper(agent)} wants to run`}
         meta={<><span style={{ overflowWrap: "anywhere" }}>{name(a.node_id, a.title)}</span>
           {a.sources.length > 0 && <>{sep}<span style={{ color: C.amber }}>from {a.sources.join(", ")}</span></>}
@@ -582,7 +595,7 @@ const HANDOFF_WAITS: Record<InboxHandoff["waits"], string> = {
 function TreeRow({ t }: { t: InboxTree }) {
   return (
     <div data-testid={`inbox-tree-${t.job_id}`} style={{ ...card }}>
-      <CardHead agent="tree"
+      <CardHead icon={GitFork}
         title={t.waits === "plan" ? <>The plan for “{t.task}” is ready</> : <>“{t.task}” asks you</>}
         meta={<><span>tree of agents</span>{sep}<span>{when(t.ts)}</span>
           {t.tree_run && <>{sep}<button data-testid="inbox-tree-open"
@@ -601,7 +614,7 @@ function HandoffRow({ x }: { x: InboxHandoff }) {
   const open = () => navigate(`handoffs/${x.id}`);
   return (
     <div data-testid={`inbox-handoff-${x.id}`} onClick={open} style={{ ...card, cursor: "pointer", color: C.text }}>
-      <CardHead agent="production" title={x.title || x.id}
+      <CardHead icon={ArrowLeftRight} tone="amber" title={x.title || x.id}
         meta={<><span>{name(x.node_id)}</span>{sep}<span style={{ color: C.amber }}>{HANDOFF_WAITS[x.waits]}</span>
           {x.held > 1 && <span>({x.held})</span>}{sep}<span style={{ color: C.dim }}>{when(x.ts)}</span></>} />
       {/* as drawn: what to do, and the whole story a tap away */}

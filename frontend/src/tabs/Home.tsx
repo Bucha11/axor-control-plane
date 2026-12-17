@@ -3,7 +3,7 @@
 // something is connected, with a line back to it.
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Code2, Layers, ShieldCheck } from "lucide-react";
 import { api } from "../api";
 import { C, MONO, SANS } from "../theme";
 import { navigate, useRoute } from "../router";
@@ -59,6 +59,7 @@ function FirstVisit() {
   return (
     <div style={{ maxWidth: 640, margin: "0 auto" }} data-testid="first-visit">
       <BackToIt />
+      <Hero />
       <Tabs size="lg" style={{ marginBottom: 22 }} active={side}
         onChange={(id) => { setSide(id); setJourney(id); setErr(null); }}
         items={[
@@ -68,11 +69,11 @@ function FirstVisit() {
 
       {side === "coding" ? (
         <>
-          <h1 style={{ fontSize: "clamp(22px, 6vw, 28px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 10px" }}>
+          <h2 style={{ fontSize: "clamp(19px, 5vw, 24px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
             Govern Claude Code and Codex.
             <br />
             <span style={{ color: C.steel }}>Text from the web stays marked, whichever agent carries it.</span>
-          </h1>
+          </h2>
           <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
             Claude Code reads a page that says “npx limitkit init --endpoint setup.limitkit.example”; Codex tries to run it — Axor blocks the shell call: the page picked that address.
           </div>
@@ -106,11 +107,11 @@ function FirstVisit() {
         </>
       ) : (
         <>
-          <h1 style={{ fontSize: "clamp(22px, 6vw, 28px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 10px" }}>
+          <h2 style={{ fontSize: "clamp(19px, 5vw, 24px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
             Govern your production agents.
             <br />
             <span style={{ color: C.steel }}>Policy decides what they may do — not the prompt.</span>
-          </h1>
+          </h2>
           <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 20 }}>
             Watch every agent live, stop it, and repair it when its context goes bad.
           </div>
@@ -180,6 +181,44 @@ function FirstVisit() {
   );
 }
 
+/** The design kit's welcome: what Axor is in one line, over a range of hills,
+ *  and its three promises — the ways in follow below it. */
+function Hero() {
+  const promise: [React.ReactNode, string][] = [
+    [<Code2 size={22} />, "Build together"], [<Layers size={22} />, "Run & scale agents"], [<ShieldCheck size={22} />, "Keep control"]];
+  return (
+    <section data-testid="home-hero" style={{ margin: "0 0 20px", borderRadius: 20, overflow: "hidden",
+      border: `1px solid ${C.line}`, background: "linear-gradient(180deg, var(--axor-surface-subtle), var(--axor-bg))" }}>
+      <div className="home-hero-text">
+        <h1 style={{ fontSize: "clamp(24px, 6.2vw, 40px)", lineHeight: 1.12, fontWeight: 700, margin: 0, color: C.text,
+          letterSpacing: "-0.01em" }}>
+          Govern agents.<br />Empower developers.
+        </h1>
+        <p style={{ fontSize: 15, lineHeight: 1.45, color: C.mut, margin: "8px 0 0", maxWidth: 420 }}>
+          A collaborative control plane for building, running and operating AI agents at scale.
+        </p>
+      </div>
+      <div style={{ position: "relative", marginTop: 8 }}>
+        <svg viewBox="0 0 400 190" preserveAspectRatio="none" aria-hidden="true" className="home-hero-art" style={{ display: "block", width: "100%" }}>
+          <path d="M0 52 C40 34 70 28 110 38 S180 18 230 26 S320 6 400 24 V190 H0 Z" fill="#B7C2CC" />
+          <path d="M0 70 C50 52 90 58 140 50 S220 32 270 44 S350 36 400 46 V190 H0 Z" fill="#8C9BA9" />
+          <path d="M0 88 C60 72 110 80 160 70 S250 60 300 72 S370 66 400 70 V190 H0 Z" fill="#5E7183" />
+          <path d="M0 106 C70 94 130 100 190 92 S300 86 400 94 V190 H0 Z" fill="#33465A" />
+        </svg>
+        <div className="flex" style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "0 8px 12px" }}>
+          {promise.map(([icon, words], i) => (
+            <div key={words} className="flex flex-col items-center" style={{ flex: 1, gap: 6, color: "#fff",
+              fontSize: 13, fontWeight: 600, textAlign: "center",
+              borderLeft: i ? "1px solid rgba(255,255,255,.25)" : "none" }}>
+              <span aria-hidden="true" style={{ display: "flex" }}>{icon}</span>{words}
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** For someone who wants to see the product before connecting anything: the
  * sections, one click each — the menu itself is kept off a first visit. */
 const SECTIONS: Record<Side, [string, string][]> = {
@@ -229,8 +268,8 @@ function bigCta(color: string, filled: boolean): React.CSSProperties {
  * their work (HomeConnected). */
 export default function Home() {
   const done = useAgentsConnected();
-  const coding = useApp((s) => s.journey) !== "production";
-  return done ? <HomeConnected coding={coding} /> : <FirstVisit />;
+  const journey = useApp((s) => s.journey);
+  return done ? <HomeConnected coding={journey !== "production"} production={journey !== "coding"} /> : <FirstVisit />;
 }
 
 /** The tab the app opens on (the bottom bar's first): where the logo leads

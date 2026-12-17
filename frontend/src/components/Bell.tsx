@@ -14,6 +14,10 @@ export default function Bell() {
   const email = useApp((s) => s.identityEmail);
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
+  // where the panel opens: under the bell, its right edge on the bell's but never
+  // past the screen's — on a phone the bell is not at the edge, so a panel hung
+  // off it went out of sight on the left
+  const [at, setAt] = useState({ top: 0, right: 12 });
   // what was seen when it opened: what is new stays marked while it is open
   const [seenAtOpen, setSeenAtOpen] = useState("");
   const box = useRef<HTMLDivElement>(null);
@@ -34,6 +38,9 @@ export default function Bell() {
   const toggle = () => {
     setOpen(!open);
     if (open) return;
+    const r = button.current!.getBoundingClientRect();
+    const w = window.innerWidth, width = Math.min(360, w - 24);
+    setAt({ top: r.bottom + 8, right: Math.min(Math.max(12, w - r.right), w - 12 - width) });
     setSeenAtOpen(q.data?.seen ?? "");
     // seen up to the newest one shown, not the server's now: one kept meanwhile stays new
     if (unread > 0 && notices[0]) seen.mutate(notices[0].ts);
@@ -57,7 +64,8 @@ export default function Bell() {
       </button>
       {open && (
         <div data-testid="bell-panel" role="dialog" aria-label="Notifications" style={{
-          position: "absolute", right: 0, top: 44, width: "min(360px, calc(100vw - 24px))", maxHeight: 420,
+          position: "fixed", right: at.right, top: at.top, width: "min(360px, calc(100vw - 24px))",
+          maxHeight: `min(420px, calc(100dvh - ${at.top + 12}px))`, overflowWrap: "anywhere",
           overflowY: "auto", background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12,
           boxShadow: "0 8px 24px var(--axor-shadow)", zIndex: 40, fontFamily: SANS,
         }}>

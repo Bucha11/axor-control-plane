@@ -53,7 +53,7 @@ test.describe("coding: no Agents", () => {
     await as(page, "coding");
     await goHash(page, "inbox");
     await expect(page.getByTestId("bar-govern")).toHaveCount(0);
-    await page.getByTestId("bar-more").click();
+    await page.getByTestId("menu-button").click();
     const sheet = page.getByTestId("more-sheet");
     await expect(sheet).toBeVisible();
     await expect(sheet.getByText("Agents", { exact: true })).toHaveCount(0);

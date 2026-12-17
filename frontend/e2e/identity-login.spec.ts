@@ -344,6 +344,37 @@ test.describe("identity login (Settings)", () => {
     await expect(page.getByTestId("may-skills-members")).toBeChecked();
   });
 
+  test("who may, in production: only production agents' line; show everything brings coding's back", async ({ page }) => {
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      Object.assign(d.state, { journey: "production", menuAll: false });
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
+    await page.route("**/identity/v1/me", jsonRoute(200, {
+      user: SESSION.user, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+    }));
+    await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
+    await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
+    const cap = (what: string) => ({ what, members: true, people: [] as string[] });
+    await page.route("**/v1/permissions", jsonRoute(200, { capabilities: {
+      stop_others: cap("pause, stop and cap a teammate's coding session or tree"),
+      runners: cap("queue work on the team's runners"),
+      production: cap("pause, stop and steer production agents") },
+      you: { stop_others: true, runners: true, production: true } }));
+    await goHash(page, "settings");
+    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await page.getByLabel("password").fill("correct horse");
+    await page.getByRole("button", { name: "log in", exact: true }).click();
+    await expect(page.getByTestId("may-production")).toBeVisible();
+    await expect(page.getByTestId("may-stop_others")).toHaveCount(0);
+    await expect(page.getByTestId("may-runners")).toHaveCount(0);
+    await page.getByTestId("menu-scope").getByText("show everything").click();
+    await expect(page.getByTestId("may-stop_others")).toBeVisible();
+    await expect(page.getByTestId("may-production")).toBeVisible();
+  });
+
   test("a new tab is signed out, not signed in with nothing working (QA-004)", async ({ page, context }) => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await goHash(page, "settings");
