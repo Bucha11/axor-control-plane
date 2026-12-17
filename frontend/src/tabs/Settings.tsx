@@ -745,8 +745,12 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     mutationFn: (change: Parameters<typeof api.setPermissions>[0]) => api.setPermissions(change),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["permissions"] }),
   });
+  // each journey's own: production's agents are one line, the rest are coding's
+  const journey = useApp((s) => s.journey);
+  const menuAll = useApp((s) => s.menuAll);
   if (!q.data) return null;
-  const caps = Object.entries(q.data.capabilities) as [Capability, Permissions["capabilities"][Capability]][];
+  const caps = (Object.entries(q.data.capabilities) as [Capability, Permissions["capabilities"][Capability]][])
+    .filter(([cap]) => !journey || menuAll || journey === "both" || (cap === "production") === (journey === "production"));
   // people who may be named: members (owners and admins already may, viewers never)
   const named = (members.data?.members ?? []).filter((m) => m.role === "member").map((m) => m.email);
   // changing who may is the Business plan's; what is set holds on any plan
@@ -839,8 +843,11 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
   // its price, or nothing past the workspace's seat limit
   const billing = useQuery({ queryKey: ["billing"], queryFn: api.billing, retry: false });
   const forecast = billing.data?.forecast ?? null;
+  const journey = useApp((s) => s.journey);
+  const menuAll = useApp((s) => s.menuAll);
   const seatNote = (() => {
-    if (!forecast || role === "viewer" || ent.data?.free !== false) return null;
+    // a seat is a developer's running coding agents: nothing a production-only view speaks of
+    if (!forecast || role === "viewer" || ent.data?.free !== false || (journey === "production" && !menuAll)) return null;
     const next = forecast.developers_so_far + 1;
     if (forecast.seat_cap !== null && (forecast.seats_left ?? 0) <= 0) {
       return { warn: true, text: `The seat limit (${forecast.seat_cap}) is used up this month: if they run coding agents, their sessions stay protected but are not shown — and not billed — until you raise it.` };
