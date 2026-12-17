@@ -15,6 +15,7 @@
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
+import { SwarmBuild } from "./tabs/SwarmBuild";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -372,6 +373,9 @@ export default function App() {
             : runIdParam === "swarm" && route.segments[2] === "new"
               ? <RouteBuilder from={route.query.from} task={route.query.task} />
             : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] === "build" ? <SwarmBuild />
+            : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3] && route.segments[4] === "edit"
+              ? <SwarmBuild key={`edit-${route.segments[3]}`} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]
               ? <SwarmLive key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"

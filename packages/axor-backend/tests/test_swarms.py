@@ -216,3 +216,33 @@ async def test_the_signer_reads_what_was_signed_with_the_org_s_word(
     assert got["org"] == bundle
     assert [e["doc"]["body"]["doc_id"] for e in got["commands"]] == ["c1"]
     assert (await c.get("/v1/swarms/nope/documents")).status_code == 404
+
+
+async def test_the_console_asks_keys_to_sign_and_keys_closes_the_request(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    # a new swarm: the request comes before any spec
+    r = await c.post("/v1/swarms/bot/requests", json={"kind": "spec", "spec": SPEC})
+    assert r.status_code == 200, r.text
+    rid = r.json()["id"]
+    v = (await c.get("/v1/swarms/bot")).json()
+    assert v["spec_seq"] is None and [q["id"] for q in v["requests"]] == [rid]
+    assert v["requests"][0]["spec"]["swarm"] == "bot"
+    # nothing to command yet; a spec that does not hold is refused
+    assert (await c.post("/v1/swarms/bot/requests", json={
+        "kind": "command", "action": "pause", "selector": {}})).status_code == 400
+    bad = {"kind": "spec", "spec": {**SPEC, "lanes": {"answers": {"replicas": -1}}}}
+    assert (await c.post("/v1/swarms/bot/requests", json=bad)).status_code == 400
+
+    assert (await c.post("/v1/swarms/bot/spec", json=env(SPEC))).status_code == 204
+    assert (await c.post(f"/v1/swarms/bot/requests/{rid}/close",
+                         json={"status": "done"})).status_code == 204
+    assert (await c.post(f"/v1/swarms/bot/requests/{rid}/close",
+                         json={"status": "done"})).status_code == 409
+    # a command is checked against the spec in force: only narrowing
+    ok = {"kind": "command", "action": "scale_down", "selector": {"lane": "answers"},
+          "params": {"replicas": 1}}
+    assert (await c.post("/v1/swarms/bot/requests", json=ok)).status_code == 200
+    up = {**ok, "params": {"replicas": 5}}
+    assert (await c.post("/v1/swarms/bot/requests", json=up)).status_code == 400
+    assert [q["kind"] for q in (await c.get("/v1/swarms/bot")).json()["requests"]] == ["command"]

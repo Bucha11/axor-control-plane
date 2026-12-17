@@ -1819,4 +1819,25 @@ export interface SwarmView {
   pending: number;
   refusals: { ts: number; n: number; kind: string; why: string }[];
   gates: SwarmGate[];
+  /** what the console composed, waiting for axor Keys to sign */
+  requests: SwarmRequest[];
 }
+
+/** A swarm spec's body as the console composes it (core kernel/swarm.py). */
+export interface SwarmSpecBody {
+  lanes: Record<string, { replicas: number | Record<string, number>; focus?: string;
+    open_prs?: number; open_prs_per_agent?: number }>;
+  template: { id: string; version: string };
+  pools: string[];
+  budgets?: { usd_total?: number; usd_per_hour?: number };
+  lifetime?: { turns?: number; hours?: number; tokens?: number };
+  route_mode?: string;
+  probe_rate?: number;
+}
+
+export type SwarmAsk =
+  | { kind: "spec"; spec: SwarmSpecBody }
+  | { kind: "command"; action: string; selector: Record<string, string>;
+      params?: Record<string, number> };
+
+export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };

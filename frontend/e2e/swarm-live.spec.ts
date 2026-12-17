@@ -1,6 +1,7 @@
 // A swarm the hosted controller runs (plans U7, U8): a row on Agents; its page
 // shows lanes declared against live, slots, a gate's refused checks and the
-// signer's refusals; it signs nothing (axor Keys, U0).
+// signer's refusals. It signs nothing: the command bar and the builder send
+// signing requests to axor Keys (U0, U5).
 import { expect, test } from "@playwright/test";
 import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
@@ -8,7 +9,7 @@ function env(body: Record<string, unknown>) {
   return { doc: { body, sigs: [] }, chain: [] };
 }
 
-test("a live swarm: lanes, slots, a refused gate, read-only", async ({ page, request }) => {
+test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", async ({ page, request }) => {
   const swarm = uniqueNode("swarm").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
   const base = `${BACKEND}/v1/swarms/${swarm}`;
   expect((await request.post(`${base}/spec`, { data: env({
@@ -35,5 +36,50 @@ test("a live swarm: lanes, slots, a refused gate, read-only", async ({ page, req
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("short");
   await expect(page.getByTestId("swarm-live-gate-g1")).toContainText("no gain");
   await expect(page.getByTestId("swarm-live-refusals")).toContainText("beyond replicas");
-  await expect(page.getByTestId("swarm-live-keys")).toContainText("axor Keys");
+
+  // the command bar: a lane chip, an action, how many running agents it reaches
+  await page.getByTestId("swarm-chip-lane-answers").click();
+  await page.getByTestId("swarm-action-drain").click();
+  await expect(page.getByTestId("swarm-command-reach")).toHaveText("drain on lane=answers: reaches 1 of 1 running");
+  await page.getByTestId("swarm-command-send").click();
+  await expect(page.getByTestId("swarm-command-note")).toContainText(`axor-wrap keys sign ${swarm}`);
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("drain on lane=answers");
+  // widening is never a command: scaling down above the spec is refused by the plane
+  await page.getByTestId("swarm-action-scale_down").click();
+  await page.getByTestId("swarm-scale-to").fill("5");
+  await page.getByTestId("swarm-command-send").click();
+  await expect(page.getByTestId("swarm-command-note")).toContainText("only decrease");
+});
+
+test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, request }) => {
+  const swarm = uniqueNode("built").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  await page.getByTestId("swarm-new").click();
+  await expect(page).toHaveURL(/#\/govern\/swarm\/build$/);
+  await page.getByTestId("swarm-build-name").fill(swarm);
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("template");
+  await page.getByTestId("swarm-build-template").fill("worker");
+  await page.getByTestId("swarm-build-version").fill("7");
+  await page.getByTestId("swarm-build-pools").fill("laptops");
+  await page.getByTestId("swarm-build-add-lane").click();
+  const lane = page.getByTestId("swarm-build-lane-1");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("not a name");
+  await lane.getByLabel("lane name").fill("review");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("Keys shows the change");
+  // a lane field set in JSON survives the way back to the form
+  await page.getByTestId("swarm-build-json").click();
+  const text = page.getByTestId("swarm-build-json-text");
+  const spec = JSON.parse(await text.inputValue());
+  spec.lanes.review.open_prs = 3;
+  await text.fill(JSON.stringify(spec));
+  await page.getByTestId("swarm-build-json").click();
+  await page.getByTestId("swarm-build-send").click();
+  await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
+
+  const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
+  expect(v.spec_seq).toBeNull();
+  expect(v.requests[0].spec.lanes).toEqual({ answers: { replicas: { default: 2 } },
+    review: { replicas: { default: 1 }, open_prs: 3 } });
 });

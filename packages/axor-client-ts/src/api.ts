@@ -15,7 +15,7 @@ import type {
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
@@ -213,6 +213,15 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     swarms: () => af("/v1/swarms").then((r) => j<{ swarms: string[] }>(r)),
     swarm: (swarm: string) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}`).then((r) => j<SwarmView>(r)),
+    /** The spec in force as signed (its body is what a new version starts from). */
+    swarmDocuments: (swarm: string) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/documents`)
+        .then((r) => j<{ spec: { doc: { body: SwarmSpecBody & { seq: number } } } | null }>(r)),
+    /** Ask axor Keys to sign what the console composed. */
+    swarmAsk: (swarm: string, ask: SwarmAsk) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask),
+      }).then((r) => j<{ id: string }>(r)),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),

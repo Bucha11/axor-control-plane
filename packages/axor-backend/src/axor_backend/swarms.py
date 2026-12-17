@@ -35,6 +35,7 @@ HOST_FORGET_S = 86_400.0
 STALE_S = 300.0               # a host or a heartbeat silent this long is gone
 REFUSAL_BACKOFF_S = 600.0
 TRACE_MAX = 500
+REQUESTS_MAX = 20             # waiting for axor Keys at once, per swarm
 ORDERS_MAX = 2000
 
 
@@ -356,6 +357,57 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if o["status"] == "pending"]
 
 
+def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401
+    """A signing request the console composed (U4, U5, U7): a spec version or
+    a narrowing command, checked as the signer will check it, waiting for
+    axor Keys. Keys shows it in its own words and signs it; nothing here is
+    authority. Returns its id; raises ValueError when it would not hold."""
+    import uuid
+
+    from axor_core.kernel import swarm as sw
+    from axor_core.kernel.org import Refusal
+
+    if not isinstance(body, dict) or body.get("kind") not in ("spec", "command"):
+        raise ValueError("a signing request is {kind: spec | command, ...}")
+    if body["kind"] == "spec":
+        spec = body.get("spec")
+        if not isinstance(spec, dict):
+            raise ValueError("a spec request carries the spec")
+        spec = {k: v for k, v in spec.items() if k in sw._SPEC_KEYS}
+        spec["swarm"] = swarm
+        got = sw.parse_spec(spec, 1)
+        if isinstance(got, Refusal):
+            raise ValueError(got.reason)
+        item: dict[str, Any] = {"kind": "spec", "spec": spec}
+    else:
+        eff = effective(doc)
+        if isinstance(eff, Refusal):
+            raise ValueError("no spec in force: nothing to command")
+        cmd = {"action": body.get("action"), "selector": body.get("selector"),
+               "params": body.get("params") or {}}
+        got = sw.apply_command(eff, {**cmd, "swarm": swarm, "spec_seq": eff.spec.seq,
+                                     "doc_id": "request"})
+        if isinstance(got, Refusal):
+            raise ValueError(got.reason)
+        item = {"kind": "command", **cmd}
+    waiting = doc.setdefault("requests", [])
+    waiting[:] = [r for r in waiting if r["status"] == "pending"][-(REQUESTS_MAX - 1):]
+    rid = uuid.uuid4().hex[:12]
+    waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
+    return rid
+
+
+def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401
+    """axor Keys signed (``done``) or declined a request."""
+    if status not in ("done", "declined"):
+        raise ValueError("a request closes as done or declined")
+    for r in doc.get("requests", []):
+        if r["id"] == rid and r["status"] == "pending":
+            r["status"] = status
+            return None
+    return "no such request waiting"
+
+
 def documents(doc: dict[str, Any]) -> dict[str, Any]:
     """What the operator signed, as signed: for the client's signer and for
     axor Keys to show a change against."""
@@ -395,4 +447,5 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "pending": len(for_signer(doc)),
         "refusals": doc["refusals"][-20:],
         "gates": list(reversed(doc.get("gates", [])[-50:])),
+        "requests": [r for r in doc.get("requests", []) if r["status"] == "pending"],
     }

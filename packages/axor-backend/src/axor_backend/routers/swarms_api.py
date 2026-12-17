@@ -90,6 +90,22 @@ async def post_command(swarm: str, body: dict, request: Request) -> None:
         raise HTTPException(409, why)
 
 
+@router.post("/{swarm}/requests")
+async def post_request(swarm: str, body: dict, request: Request) -> dict:
+    """A spec or command the console composed, for axor Keys to sign."""
+    rid = await _change(request, _id(swarm, "swarm"),
+                        lambda doc, now: sw.ask(doc, swarm, body, now), create=True)
+    return {"id": rid}
+
+
+@router.post("/{swarm}/requests/{rid}/close", status_code=204)
+async def close_request(swarm: str, rid: str, body: dict, request: Request) -> None:
+    why = await _change(request, _id(swarm, "swarm"),
+                        lambda doc, _now: sw.close(doc, rid, body.get("status")))
+    if why:
+        raise HTTPException(409, why)
+
+
 @router.post("/{swarm}/hosts/{host}/report", status_code=204)
 async def post_report(swarm: str, host: str, body: dict, request: Request) -> None:
     _id(host, "host")

@@ -1,4 +1,4 @@
-// A swarm the hosted controller runs (plans U7, U8): read-only.
+// A swarm the hosted controller runs (plans U7, U8).
 //
 // What it shows comes from the plane (routers/swarms_api):
 // - lanes, declared against live;
@@ -7,15 +7,18 @@
 // - the signer's refusals;
 // - each gate result, check by check.
 //
-// The page signs nothing. Commands and spec versions are signed in axor Keys
-// (U0), which is not built yet, so the page says that and offers no button that
-// would pretend otherwise. Opened from its row on Agents (#/govern/swarm/live/<swarm>).
-import { useQuery } from "@tanstack/react-query";
+// The page signs nothing. Its command bar composes a narrowing command (chips
+// select lanes and variants; it shows how many running agents that reaches) and
+// sends it to axor Keys as a signing request, as the builder does a new spec
+// version (U0, U4). Keys shows each in its own words and signs it. Opened from
+// its row on Agents (#/govern/swarm/live/<swarm>).
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
-import { api, type SwarmGate, type SwarmLane, type SwarmSlot, type SwarmView } from "../api";
+import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { C, MONO, SANS } from "../theme";
+import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 
 const LIVE_MS = 5000;
@@ -43,11 +46,14 @@ function short(sha: string): string {
 export function SwarmLiveRows() {
   const q = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false });
   const names = q.data?.swarms ?? [];
-  if (!names.length) return null;
+  if (q.isLoading || q.error) return null;
   return (
     <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
-      <SectionHead>Swarms</SectionHead>
-      <div className="rows-card" style={rowsCard}>
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <span style={{ flex: 1 }}><SectionHead>Swarms</SectionHead></span>
+        <button data-testid="swarm-new" style={btnSecondary()} onClick={() => navigate("govern/swarm/build")}>New swarm</button>
+      </div>
+      {names.length > 0 && <div className="rows-card" style={rowsCard}>
         {names.map((n, i) => (
           <button key={n} data-testid={`swarm-live-row-${n}`}
             onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(n)}`)}
@@ -55,7 +61,7 @@ export function SwarmLiveRows() {
               borderTop: i ? rowLine : "none", padding: "12px 14px", cursor: "pointer", color: C.text,
               fontFamily: SANS, fontSize: 15, fontWeight: 600 }}>{n}</button>
         ))}
-      </div>
+      </div>}
     </section>
   );
 }
@@ -147,12 +153,98 @@ export function SwarmLive({ swarm }: { swarm: string }) {
       <h2 style={{ margin: "0 0 4px", fontSize: 22 }}>{swarm}</h2>
       {q.error ? <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>
         : !q.data ? <p style={{ color: C.mut }}>Loading…</p>
-        : <SwarmBody v={q.data} />}
+        : <SwarmBody swarm={swarm} v={q.data} />}
     </div>
   );
 }
 
-function SwarmBody({ v }: { v: SwarmView }) {
+function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[] }) {
+  if (!requests.length) return null;
+  return (
+    <div data-testid="swarm-live-requests" style={{ ...rowsCard, padding: "10px 14px", marginBottom: 16 }}>
+      <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature in axor Keys</p>
+      {requests.map((r) => (
+        <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
+          {r.kind === "spec" ? "a new spec version" : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
+          {" · "}<code style={{ fontFamily: MONO }}>axor-wrap keys sign {swarm} {r.id}</code>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function selectorWords(sel: Record<string, string>): string {
+  const parts = Object.entries(sel).map(([k, v]) => `${k}=${v}`);
+  return parts.length ? parts.join(", ") : "the whole swarm";
+}
+
+/** Narrowing only (core's closed set, without floor). Widening is a new spec version. */
+const ACTIONS = ["pause", "drain", "stop", "quarantine", "recycle", "scale_down", "halt_merge_train"] as const;
+const LANE_WIDE = new Set(["scale_down"]);
+
+function chip(on: boolean): React.CSSProperties {
+  return { border: `1px solid ${on ? C.accent : C.line}`, background: on ? C.accent : "transparent",
+    color: on ? "#fff" : C.text, borderRadius: 999, padding: "4px 10px", fontSize: 13, cursor: "pointer", fontFamily: SANS };
+}
+
+function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
+  const qc = useQueryClient();
+  const [lane, setLane] = useState("");
+  const [variant, setVariant] = useState("");
+  const [action, setAction] = useState<(typeof ACTIONS)[number]>("pause");
+  const [replicas, setReplicas] = useState(0);
+  const [note, setNote] = useState("");
+  const selector: Record<string, string> = action === "halt_merge_train" ? {}
+    : { ...(lane ? { lane } : {}), ...(lane && variant && !LANE_WIDE.has(action) ? { variant } : {}) };
+  const running = v.slots.filter((s) => s.state === "signed");
+  const hit = running.filter((s) => Object.entries(selector).every(([k, x]) => (s.labels ?? {})[k] === x));
+  const variants = lane ? Object.keys(v.lanes[lane]?.replicas ?? {}) : [];
+  const problem = action === "scale_down" && !lane ? "scale down picks a lane" : "";
+  const send = () => {
+    setNote("");
+    const params = action === "scale_down" ? { replicas } : undefined;
+    api.swarmAsk(swarm, { kind: "command", action, selector, ...(params ? { params } : {}) }).then(
+      (r) => { setNote(`sent: axor-wrap keys sign ${swarm} ${r.id}`); void qc.invalidateQueries({ queryKey: ["swarm", swarm] }); },
+      (e: Error) => setNote(errorWords(e.message)));
+  };
+  return (
+    <div data-testid="swarm-command-bar" style={{ ...rowsCard, padding: 12, marginTop: 10 }}>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: C.mut }}>Select</span>
+        <button style={chip(!lane)} onClick={() => { setLane(""); setVariant(""); }}>whole swarm</button>
+        {Object.keys(v.lanes).map((n) => (
+          <button key={n} data-testid={`swarm-chip-lane-${n}`} style={chip(lane === n)}
+            onClick={() => { setLane(n); setVariant(""); }}>lane={n}</button>
+        ))}
+        {variants.length > 1 && variants.map((n) => (
+          <button key={n} data-testid={`swarm-chip-variant-${n}`} style={chip(variant === n)}
+            onClick={() => setVariant(variant === n ? "" : n)}>variant={n}</button>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
+        {ACTIONS.map((a) => (
+          <button key={a} data-testid={`swarm-action-${a}`} style={chip(action === a)} onClick={() => setAction(a)}>
+            {a.replace(/_/g, " ")}</button>
+        ))}
+        {action === "scale_down" && <label style={{ fontSize: 13, color: C.mut }}> to{" "}
+          <input data-testid="swarm-scale-to" type="number" min={0} value={replicas}
+            onChange={(e) => setReplicas(Number(e.target.value))}
+            style={{ width: 64, background: C.panel, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "3px 6px" }} />
+          {" "}per variant</label>}
+      </div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 10 }}>
+        <span data-testid="swarm-command-reach" style={{ flex: 1, fontSize: 13.5 }}>
+          {problem || (action === "halt_merge_train" ? "halts merging for the whole swarm"
+            : `${action.replace(/_/g, " ")} on ${selectorWords(selector)}: reaches ${hit.length} of ${running.length} running`)}
+        </span>
+        <button data-testid="swarm-command-send" style={btnPrimary()} disabled={!!problem} onClick={send}>Send to axor Keys</button>
+      </div>
+      {note && <p data-testid="swarm-command-note" style={{ fontSize: 13, color: C.mut, margin: "8px 0 0" }}>{note}</p>}
+    </div>
+  );
+}
+
+function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
   return (
     <>
       <p style={{ color: C.mut, fontSize: 13.5, margin: "0 0 14px" }}>
@@ -160,11 +252,15 @@ function SwarmBody({ v }: { v: SwarmView }) {
         {v.merge_halted ? " Merging is halted." : ""}
         {v.pending ? ` ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your signer.` : ""}
       </p>
-      <p data-testid="swarm-live-keys" style={{ fontSize: 13, color: C.mut, margin: "0 0 16px" }}>
-        Read-only. Commands and new spec versions are signed in axor Keys, which is not available yet.
-      </p>
-      <SectionHead>Lanes</SectionHead>
+      <Requests swarm={swarm} requests={v.requests ?? []} />
+      <div style={{ display: "flex", alignItems: "center" }}>
+        <span style={{ flex: 1 }}><SectionHead>Lanes</SectionHead></span>
+        <button data-testid="swarm-live-edit" style={btnSecondary()}
+          onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(swarm)}/edit`)}>
+          {v.spec_seq == null ? "Write the spec" : "New version"}</button>
+      </div>
       <Lanes v={v} />
+      {v.spec_seq != null && <CommandBar swarm={swarm} v={v} />}
       <div style={{ height: 16 }} />
       <SectionHead>Slots</SectionHead>
       <Slots slots={v.slots} />
