@@ -9,7 +9,7 @@ import { PushSettings } from "../components/PushSettings";
 import { useEffect, useRef, useState } from "react";
 import { track } from "../funnel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, Building2, Check, Copy, CreditCard, GraduationCap, KeyRound, Loader2, Plug, ScrollText, Shield, Trash2, Upload, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, Copy, CreditCard, GraduationCap, KeyRound, Laptop, Loader2, Plug, ScrollText, Server, Shield, Trash2, Upload, type LucideIcon } from "lucide-react";
 import { api, BillingReport, BillingStatement, type Capability, type GitHubHook, type Permissions } from "../api";
 import { useSwitchWorkspace } from "../workspaces";
 import { useCanAdmin, useHasScope, useHasScopeKnown, useVaultReadable } from "../team";
@@ -1395,6 +1395,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   const coding = !journey || menuAll || journey !== "production";
   const tabs: [SettingsTab, string][] = [
     ["workspace", "Workspace"], ["billing", "Billing"], ["connect", "Connect agents"],
+    ...(coding ? [["machines", "Machines"], ["runners", "Runners"]] as [SettingsTab, string][] : []),
     ["alerts", "Alerts"],
     ...(prod ? [["security", "Security"]] as [SettingsTab, string][] : []),
     ...(canAdmin ? [["audit", "Audit"]] as [SettingsTab, string][] : []),
@@ -1402,11 +1403,10 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
     ...(funnel.data ? [["operator", "Operator"]] as [SettingsTab, string][] : []),
   ];
   const TAB_ICON: Record<string, LucideIcon> = { workspace: Building2, billing: CreditCard, connect: Plug,
-    alerts: Bell, security: Shield, audit: ScrollText, learn: GraduationCap, operator: KeyRound };
+    machines: Laptop, runners: Server, alerts: Bell, security: Shield, audit: ScrollText, learn: GraduationCap, operator: KeyRound };
   const active: SettingsTab = tabs.some(([t]) => t === tab) ? tab as SettingsTab : "workspace";
-  // one home each: a machine's accounts and the runners are Sessions → Machines,
-  // MCP tools are Governance → Policy; an old link lands there
-  const moved = tab === "runners" || tab === "machines" ? "#/runners" : tab === "mcp" ? "#/policy" : null;
+  // MCP tools are Governance → Policy: an old link lands there
+  const moved = tab === "mcp" ? "#/policy" : null;
   useEffect(() => { if (moved) window.location.replace(moved); }, [moved]);
   if (moved) return null;
 
@@ -1697,6 +1697,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
+      {active === "machines" && (
+        <Section title="ACCOUNTS · which one a new session starts with">
+          <MachineAccounts />
+        </Section>
+      )}
+
+      {active === "runners" && <RunnersTab />}
+
       {active === "alerts" && (
         <Section title="ALERTS · WEBHOOK OR E-MAIL">
         <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginBottom: 10 }}>
@@ -1905,7 +1913,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
   );
 }
 
-type SettingsTab = "workspace" | "billing" | "connect" | "alerts" | "security" | "audit"
+type SettingsTab = "workspace" | "billing" | "connect" | "machines" | "runners" | "alerts" | "security" | "audit"
   | "learn" | "operator";
 
 const PLANE_URL = typeof window === "undefined" ? "" : window.location.origin;
@@ -2343,9 +2351,9 @@ function KeyRole({ keyId, scopes }: { keyId: string; scopes: string[] }) {
   );
 }
 
-/** Sessions → Runners: a runner is the team's, so the owner's or an admin's to
+/** Settings → Runners: a runner is the team's, so the owner's or an admin's to
  *  manage — and an open plane (no sign-in) has no team to own one */
-export function RunnersPage() {
+function RunnersTab() {
   const apiToken = useApp((s) => s.apiToken);
   const authStatus = useQuery({ queryKey: ["auth-status", apiToken], queryFn: api.authStatus });
   const canAdmin = useCanAdmin();
@@ -2354,20 +2362,18 @@ export function RunnersPage() {
   const usable = (machines.data?.machines ?? []).find((m) => m.team && m.usable && workerState(m, "tree_run") === "ready");
   const note = (t: string) => <div data-testid="runners-not-here" style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>{t}</div>;
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto" }}>
-      <div className="flex items-center justify-between flex-wrap" style={{ gap: 8, margin: "0 0 14px" }}>
-        <h1 style={{ fontSize: 22, fontWeight: 650, margin: 0 }}>Machines</h1>
-        {usable && (
+    <>
+      {usable && (
+        <div className="flex justify-end" style={{ margin: "0 0 14px" }}>
           <button data-testid="runners-run" onClick={() => navigate("sessions/new", { runner: usable.machine_id })}
             style={btnPrimary({ fontSize: 14, padding: "6px 14px", whiteSpace: "nowrap" })}>Run on a runner</button>
-        )}
-      </div>
-      <Section title="YOUR MACHINES · which account a new session starts with"><MachineAccounts /></Section>
+        </div>
+      )}
       {!authStatus.data ? null
         : !authStatus.data.auth_enabled ? note("A runner is the team's: this plane has no sign-in, so no team to own one.")
         : !canAdmin ? note("The workspace's owner or an admin adds and removes runners.")
         : <Section title="TEAM RUNNERS · machines that belong to the team"><Runners /></Section>}
-    </div>
+    </>
   );
 }
 

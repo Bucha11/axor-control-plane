@@ -13,7 +13,6 @@
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
 import PolicyList, { type PolicyFilter } from "./components/PolicyList";
-import { RunnersPage } from "./tabs/Settings";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -244,6 +243,8 @@ export default function App() {
     window.location.replace(runIdParam ? `#/govern/tree/${runIdParam}`
       : route.query.build === "1" ? "#/govern?build=1" : "#/govern");
   }, [head, runIdParam, route.query.build]);
+  // a machine's accounts and the team's runners are Settings' tabs again
+  useEffect(() => { if (head === "runners") window.location.replace("#/settings?tab=runners"); }, [head]);
   // a coding menu has no Agents: its old address lands on Sessions → Team
   // (every coding session of the team, as Agents listed them), its "new tree
   // run" on Sessions' form; an agent's, a run's or a tree's own page stays
@@ -371,7 +372,6 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
-            : head === "runners" ? <RunnersPage />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "swarm" && route.segments[2] === "new"
               ? <RouteBuilder from={route.query.from} task={route.query.task} />

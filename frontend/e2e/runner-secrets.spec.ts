@@ -78,7 +78,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         secret = { ts: "2026-12-01T10:00:00+00:00", by: "lead@acme.io", stale: false };
         await r.fulfill({ json: { machine_id: "m-runner", name: "GH_TOKEN", ...secret } });
       });
-      await goHash(page, "runners");
+      await goHash(page, "settings?tab=runners");
       const state = page.getByTestId("runner-token-state");
       await expect(state).toHaveText("not set");
 
@@ -138,7 +138,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         { key_id: "ak_new", created_ts: NOW, machines: [{ machine_id: "m-new", host: "new-box", platform: "linux",
           last_seen: NOW, online: true, responders: [], seal_key: "BAAA",
           secrets: { GH_TOKEN: { ts: NOW, by: "lead@acme.io", stale: true } } }] }] } }));
-      await goHash(page, "runners");
+      await goHash(page, "settings?tab=runners");
       const states = page.getByTestId("runner-token-state");
       await expect(states.nth(0)).toHaveText("update axor-wrap on this runner to give it one");
       await expect(states.nth(1)).toHaveText("sealed to a key this runner no longer has — set it again");
@@ -157,7 +157,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         capabilities: [], repos: [], account_settings: {},
         accounts: [{ id: "claude-code:.claude", agent: "claude-code", name: "personal", standard: true },
                    { id: "claude-code:.claude-team", agent: "claude-code", name: "team", standard: false }] }] } }));
-      await goHash(page, "runners");
+      await goHash(page, "settings?tab=runners");
       await expect(page.getByTestId("runner-accounts")).toBeVisible();
       await expect(page.getByTestId("machine-accounts-m-runner")).toBeVisible();
       await fits(page, viewport.width);
