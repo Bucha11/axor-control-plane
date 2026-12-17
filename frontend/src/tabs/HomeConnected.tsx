@@ -5,10 +5,11 @@
 // Shared work is pair sessions they opened or were let into and their own jobs
 // on the team's runners. A teammate's session is never listed here.
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronRight, Code, Database, Lock, Network, Play, Plus, Puzzle, SquareTerminal, Users, Workflow } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Code, Database, Layers, Lock, Network, Play, Plus, Puzzle, ShieldCheck, SquareTerminal, Users, Workflow } from "lucide-react";
 import { api, type MachineJob, type RemoteSession } from "../api";
 import { useRemote } from "../remoteStore";
 import { useNeedsYou } from "../needsYou";
+import { useIncidentCount } from "./Evidence";
 import { useHasTeam } from "../team";
 import { navigate } from "../router";
 import { useApp } from "../store";
@@ -22,36 +23,195 @@ const card: React.CSSProperties = {
 };
 
 export default function HomeConnected({ coding, production = !coding }: { coding: boolean; production?: boolean }) {
+  // as the design kit draws the three modes: each its own Home
+  const both = coding && production;
+  const [title, sub] = both ? ["Home · Both", "Development and production"]
+    : coding ? ["Home · Coding", "Development workspace"] : ["Overview · Production", "Production agents and operations"];
   return (
     <div data-testid="home-connected" style={{ maxWidth: 1200, margin: "0 auto", fontFamily: SANS }}>
-      <div className="flex items-start" style={{ gap: 16, marginBottom: 24, flexWrap: "wrap" }}>
+      <div className="flex items-start" style={{ gap: 16, marginBottom: 20, flexWrap: "wrap" }}>
         <div style={{ flex: 1, minWidth: 220 }}>
-          <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, margin: 0, color: C.text }}>Home</h1>
-          <div style={{ fontSize: 15, color: C.mut, marginTop: 4 }}>Your work and shared work, in one place.</div>
+          <h1 style={{ fontSize: 28, lineHeight: "34px", fontWeight: 650, margin: 0, color: C.text }}>{title}</h1>
+          <div style={{ fontSize: 15, color: C.mut, marginTop: 4 }}>{sub}</div>
         </div>
-        {coding && (
+        {coding ? (
           <button data-testid="home-new-session" className="kit-page-action" onClick={() => navigate("sessions/new")}
             style={btnPrimary()}>
             <Plus size={16} aria-hidden="true" /> New session
           </button>
+        ) : (
+          <button data-testid="home-new-agent" className="kit-page-action" onClick={() => navigate("connect")}
+            style={btnPrimary()}>
+            <Plus size={16} aria-hidden="true" /> New agent
+          </button>
         )}
       </div>
-      <div className="home-grid">
-        <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
-          {coding && <MyWork />}
-          {production && <MyAgents />}
-          <SharedWork coding={coding} />
+      {both ? (
+        <div className="flex flex-col" style={{ gap: 20 }}>
+          <div className="home-pair">
+            <MyWork compact />
+            <MyAgents compact />
+          </div>
+          <div className="home-pair">
+            <SharedWork coding />
+            <HandoffsCard />
+          </div>
+          <div className="home-pair">
+            <GovernanceCard />
+            <NeedsInput />
+          </div>
         </div>
-        <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
-          {coding && <ReadyToPair />}
-          <NeedsInput />
-          {coding && <TeamKnowledge />}
+      ) : coding ? (
+        <div className="home-grid">
+          <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
+            <MyWork />
+            <SharedWork coding />
+            <div className="home-pair">
+              <TeamRunners />
+              <PairCoding />
+            </div>
+          </div>
+          <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
+            <ReadyToPair />
+            <NeedsInput />
+            <TeamKnowledge />
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col" style={{ gap: 20 }}>
+          <ProductionStats />
+          <div className="home-grid">
+            <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
+              <MyAgents />
+              <SharedWork coding={false} />
+            </div>
+            <div className="flex flex-col" style={{ gap: 20, minWidth: 0 }}>
+              <NeedsInput />
+              <HandoffsCard />
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex items-center" style={{ gap: 8, marginTop: 24, fontSize: 13, color: C.mut }}>
         <Lock size={14} aria-hidden="true" /> {coding ? "Personal sessions stay private · " : ""}workspace policy applies to all agents
       </div>
     </div>
+  );
+}
+
+/** Your own production agents (never the product's examples) and whether each
+ *  reported lately: what Production's Home counts and lists. */
+function useOwnAgents() {
+  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
+  const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
+  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && n.profile?.kind !== "coding");
+  const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
+  const online = (n: (typeof own)[number]) => !!row(n.node_id)?.active_run
+    || (!!n.reported?.updated_ts && Date.now() - Date.parse(n.reported.updated_ts) < 10 * 60_000);
+  return { loaded: nodes.data !== undefined, own, row, online: own.filter(online).length };
+}
+
+/** Pending handoffs: production's failures waiting on a developer's fix. */
+const OPEN_HANDOFF = new Set(["open", "fixing", "fix_proposed", "reopened"]);
+function useOpenHandoffs() {
+  const q = useQuery({ queryKey: ["handoffs"], queryFn: api.handoffs, retry: false, refetchInterval: 30_000 });
+  return { loaded: q.data !== undefined, list: (q.data?.handoffs ?? []).filter((h) => OPEN_HANDOFF.has(h.status)) };
+}
+
+/** Production's figures, as drawn: agents online, what needs you, incidents, handoffs. */
+function ProductionStats() {
+  const agents = useOwnAgents();
+  const needs = useNeedsYou();
+  const incidents = useIncidentCount();
+  const handoffs = useOpenHandoffs();
+  const tile = (testid: string, icon: React.ReactNode, n: number, words: string, go: string) => (
+    <button data-testid={testid} onClick={() => navigate(go)} style={{ ...card, padding: "14px 16px", display: "flex",
+      alignItems: "center", gap: 12, cursor: "pointer", textAlign: "left", fontFamily: SANS, color: C.text, minWidth: 0 }}>
+      <span aria-hidden="true" style={{ display: "flex", flex: "none" }}>{icon}</span>
+      <span style={{ minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: 24, fontWeight: 700, lineHeight: 1.1 }}>{n}</span>
+        <span style={{ display: "block", fontSize: 13, color: C.mut }}>{words}</span>
+      </span>
+    </button>
+  );
+  return (
+    <div className="home-stats" data-testid="home-stats">
+      {tile("stat-online", <span style={{ width: 14, height: 14, borderRadius: 999, background: C.green }} />,
+        agents.online, "Agents online", "govern")}
+      {tile("stat-attention", <AlertTriangle size={22} style={{ color: C.amber }} />, needs.total, "Needs attention", "inbox")}
+      {tile("stat-incidents", <ShieldCheck size={22} style={{ color: C.mut }} />, incidents, "Active incidents", "evidence")}
+      {tile("stat-handoffs", <ArrowLeftRight size={22} style={{ color: C.mut }} />, handoffs.list.length, "Pending handoffs", "inbox")}
+    </div>
+  );
+}
+
+/** Production handoffs waiting on a developer: the first three, and the way to them. */
+function HandoffsCard() {
+  const h = useOpenHandoffs();
+  return (
+    <Block title="Handoffs" note={h.loaded ? `${h.list.length} in progress` : "Production failures handed to a developer."}
+      testid="home-handoffs">
+      {h.loaded && h.list.length === 0 && <Empty>Nothing handed off.</Empty>}
+      {h.list.slice(0, 3).map((x) => (
+        <Row key={x.id} testid="home-handoff" icon={<ArrowLeftRight size={18} />} title={x.title || x.id}
+          sub={x.taken_by ? `taken by ${x.taken_by}` : "waiting for a developer"}
+          right={<StatusPill tone={x.status === "open" || x.status === "reopened" ? "amber" : "blue"}
+            label={x.status === "fix_proposed" ? "Review" : x.status === "open" || x.status === "reopened" ? "Pending" : "Fixing"} />}
+          onClick={() => navigate(`handoffs/${encodeURIComponent(x.id)}`)} />
+      ))}
+    </Block>
+  );
+}
+
+/** The team's coding policy and the production tool policy, in force or not, and the way there. */
+function GovernanceCard() {
+  const rules = useQuery({ queryKey: ["coding-rules"], queryFn: api.codingRules, retry: false });
+  const set = rules.data?.set;
+  return (
+    <Block title="Governance" note="Policies, access and guardrails." testid="home-governance">
+      <Row icon={<ShieldCheck size={18} />} title="Coding policy"
+        sub={rules.data ? (set ? `the team's policy · by ${rules.data.by || "an admin"}` : "each repository decides") : "the team's rules"}
+        right={rules.data ? <StatusPill tone={set ? "green" : "gray"} label={set ? "Active" : "Not set"} /> : undefined}
+        onClick={() => navigate("policy")} />
+      <Row icon={<Network size={18} />} title="Production policy" sub="What each agent's tools may do"
+        onClick={() => navigate("policy")} />
+    </Block>
+  );
+}
+
+/** The team's runners: how many machines, how many online (an admin's to see). */
+function TeamRunners() {
+  const q = useQuery({ queryKey: ["runners"], queryFn: api.runners, retry: false });
+  if (!q.data) return null;
+  const machines = q.data.runners.flatMap((r) => r.machines);
+  const up = machines.filter((m) => m.online).length;
+  return (
+    <SmallCard testid="home-team-runners" icon={<Layers size={20} />} title="Team runners"
+      sub={machines.length ? `${up} of ${machines.length} available` : "None set up yet"} go="runners" />
+  );
+}
+
+/** Pair sessions open now (yours or you were let into; never the example). */
+function PairCoding() {
+  const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, retry: false });
+  const n = (pairs.data?.pairs ?? []).filter((p) => !p.example).length;
+  return (
+    <SmallCard testid="home-pair-coding" icon={<Users size={20} />} title="Pair coding"
+      sub={n ? `${n} shared session${n === 1 ? "" : "s"}` : "Work with a teammate on one agent"} go="pair" />
+  );
+}
+
+function SmallCard({ testid, icon, title, sub, go }: { testid: string; icon: React.ReactNode; title: string; sub: string; go: string }) {
+  return (
+    <button data-testid={testid} onClick={() => navigate(go)} className="flex items-center" style={{ ...card, gap: 12,
+      cursor: "pointer", textAlign: "left", fontFamily: SANS, color: C.text, width: "100%", minWidth: 0 }}>
+      <span aria-hidden="true" style={{ color: "var(--axor-primary)", display: "flex", flex: "none" }}>{icon}</span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span style={{ display: "block", fontSize: 17, fontWeight: 650 }}>{title}</span>
+        <span style={{ display: "block", fontSize: 13, color: C.mut }}>{sub}</span>
+      </span>
+      <ChevronRight size={18} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />
+    </button>
   );
 }
 
@@ -110,16 +270,18 @@ const SESSION_STATUS: Record<RemoteSession["status"], [string, Tone]> = {
 };
 
 /** This person's own sessions on their machines: the running ones first. */
-function MyWork() {
+function MyWork({ compact = false }: { compact?: boolean }) {
   const loaded = useRemote((s) => s.hosts);
   const failed = useRemote((s) => s.hostsError) != null;
   const hosts = loaded ?? [];
   const order: RemoteSession["status"][] = ["asks", "permission", "working", "done", "unknown", "ended"];
   const rows = hosts.flatMap((h) => h.sessions.map((s) => ({ h, s })))
     .sort((a, b) => order.indexOf(a.s.status) - order.indexOf(b.s.status) || b.s.updated.localeCompare(a.s.updated))
-    .slice(0, 5);
+    .slice(0, compact ? 3 : 5);
+  const active = hosts.flatMap((h) => h.sessions).filter((s) => s.status !== "ended" && s.status !== "done").length;
   return (
-    <Block title="My work" note="Your coding sessions." testid="home-my-work">
+    <Block title={compact ? "Development" : "My work"} testid="home-my-work"
+      note={loaded == null ? "Your coding sessions." : `${active} active session${active === 1 ? "" : "s"}`}>
       {loaded == null && !failed && <Empty>Loading your sessions…</Empty>}
       {(loaded != null || failed) && rows.length === 0 && <Empty>No sessions yet — start one with New session, or run claude or codex on a paired machine.</Empty>}
       {rows.map(({ h, s }) => {
@@ -175,16 +337,14 @@ function SharedWork({ coding }: { coding: boolean }) {
 
 /** Production: the workspace's own agents (never the product's examples), what
  *  each does now — the coding side's My work. */
-function MyAgents() {
-  const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
-  const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
-  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && n.profile?.kind !== "coding").slice(0, 5);
-  const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
+function MyAgents({ compact = false }: { compact?: boolean }) {
+  const a = useOwnAgents();
   return (
-    <Block title="Your agents" note="Production agents reporting to this workspace." testid="home-my-agents">
-      {nodes.data && own.length === 0 && <Empty>None of your agents reports here yet.</Empty>}
-      {own.map((n) => {
-        const r = row(n.node_id);
+    <Block title={compact ? "Production" : "Agent fleet"} testid="home-my-agents"
+      note={a.loaded ? `${a.online} agent${a.online === 1 ? "" : "s"} online` : "Production agents reporting to this workspace."}>
+      {a.loaded && a.own.length === 0 && <Empty>None of your agents reports here yet.</Empty>}
+      {a.own.slice(0, compact ? 3 : 5).map((n) => {
+        const r = a.row(n.node_id);
         const held = n.desired?.state.stopped ? "Stopped" : n.desired?.state.paused ? "Paused" : null;
         return (
           <Row key={n.node_id} testid="home-agent" icon={<Network size={18} />} title={n.profile?.title || n.node_id}

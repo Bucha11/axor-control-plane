@@ -25,7 +25,7 @@ export const openMenu = () => window.dispatchEvent(new Event("axor-menu"));
 /** Height of the bar above the safe area; pages pad their bottom by it. */
 export const BAR_HEIGHT = 58;
 
-export default function MobileNav({ items, active, badges, quiet = [], bar: keys, top, scope, account }: {
+export default function MobileNav({ items, active, badges, quiet = [], bar: keys, scope, account }: {
   /** the person's menu (their journey's sections) */
   items: NavItem[];
   /** the section lit now (a route's parent tab) */
@@ -35,8 +35,6 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
   quiet?: string[];
   /** which sections the bar shows (the journey's), besides "more" */
   bar: string[];
-  /** the coding / production switch, at the top of the sheet */
-  top?: React.ReactNode;
   /** "show everything / fewer", under the sheet's list */
   scope?: React.ReactNode;
   /** the account: who is signed in, the workspace, sign out — the sheet's top */
@@ -132,7 +130,6 @@ export default function MobileNav({ items, active, badges, quiet = [], bar: keys
               </button>
             </div>
             {account}
-            {top}
             {sections.map((i) => (
               <SheetItem key={i.key} label={i.label} hint={i.short || i.hint} on={active === i.key}
                 onClick={() => { setOpen(false); navigate(i.key); }} />

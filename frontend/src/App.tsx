@@ -12,14 +12,14 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
-import PolicyList from "./components/PolicyList";
+import PolicyList, { type PolicyFilter } from "./components/PolicyList";
 import { RunnersPage } from "./tabs/Settings";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, GraduationCap, Plug, Settings as SettingsIcon, UserRound } from "lucide-react";
+import { AlertTriangle, Circle, GraduationCap, History, Plug, Settings as SettingsIcon, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
 import { type Journey as NavJourney, type NavSection, sectionOf, SECTIONS, visibleSections } from "./nav";
 import { api, renewSession } from "./api";
 import { C, MONO, btn, SANS } from "./theme";
@@ -126,19 +126,22 @@ function useSwitchJourney(): (j: Journey) => void {
   return (j) => { setJourney(j); setAll(false); };
 }
 
-/** The phone's switch at the top of the menu: coding, production, or both —
- *  a workspace on both lights Both, not neither. */
-function JourneySwitch() {
-  const journey = useApp((s) => s.journey);
+/** Coding · Production · Both, as the design kit draws it: always on screen —
+ *  under the workspace in the sidebar, under the header on a phone — the one
+ *  in use on a pill. Each has its own menu and Home. */
+function JourneySwitch({ compact = false }: { compact?: boolean }) {
+  const journey = useApp((s) => s.journey) ?? "both";
   const switchTo = useSwitchJourney();
   return (
     <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
-      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
+      style={{ padding: 3, gap: 2, background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`,
+        borderRadius: 12, margin: compact ? "0 0 14px" : "0 0 16px" }}>
       {(["coding", "production", "both"] as const).map((j) => (
-        <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
-          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 14,
-          background: journey === j ? "color-mix(in srgb, var(--axor-info) 14%, transparent)" : "none",
-          color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
+        <button key={j} aria-pressed={journey === j} data-testid={`mode-${j}`} onClick={() => switchTo(j)} style={{
+          flex: j === "production" ? 1.45 : 1, minWidth: 0, padding: compact ? "6px 0" : "8px 0", border: "none",
+          borderRadius: 9, cursor: "pointer", fontFamily: SANS, fontSize: compact ? 12 : 14, fontWeight: journey === j ? 600 : 500, whiteSpace: "nowrap",
+          background: journey === j ? "var(--axor-primary)" : "none",
+          color: journey === j ? "var(--axor-on-primary)" : C.mut }}>
           {j === "coding" ? "Coding" : j === "production" ? "Production" : "Both"}
         </button>
       ))}
@@ -389,13 +392,7 @@ export default function App() {
                   only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
-      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
-        : <>
-          <PolicyList show={menu.journey === "both" ? ["coding", "mcp", "production"] : ["mcp", "production"]} />
-          {menu.journey === "both" && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
-          <div id="policy-mcp"><McpServers /><ToolAddresses /></div>
-          <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
-        </>)}
+      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy /> : <PolicyPage both={menu.journey === "both"} />)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
@@ -449,6 +446,7 @@ export default function App() {
       paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
       paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
       {header}
+      {!firstVisit && key !== "pricing" && <div style={{ maxWidth: 1200, margin: "0 auto" }}><JourneySwitch /></div>}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
       {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
@@ -494,7 +492,7 @@ function PhoneNav({ section, tab }: { section: string; tab: string }) {
   return (
     <MobileNav items={items} active={active} badges={{ inbox, sessions, evidence: incidents }}
       quiet={needs.total ? [] : ["inbox"]}
-      bar={bar} top={<JourneySwitch />} account={<MenuAccount />}
+      bar={bar} account={<MenuAccount />}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={tab === "connect"} full />
@@ -652,6 +650,10 @@ function Sidebar({ active, page }: { active: string; page: string }) {
     padding: "0 12px", minHeight: 40,
   });
   const governance = (menu.has("evidence") ? incidentCount : 0) + (menu.has("skills") ? pendingSkills : 0);
+  const shortcuts: [string, string, LucideIcon][] = menu.journey === "production"
+    ? ([["evidence", "Incidents", AlertTriangle], ["explain", "Replay", History], ["prevent", "Safe to ship", ShieldCheck]] as
+      [string, string, LucideIcon][]).filter(([k]) => menu.has(k)) : [];
+  const onShortcut = shortcuts.some(([k]) => k === page);
   return (
     <aside data-testid="sidebar" style={{
       width: 224, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
@@ -665,20 +667,30 @@ function Sidebar({ active, page }: { active: string; page: string }) {
         <Brand />
       </button>
       <WorkspaceSwitcher />
+      <JourneySwitch compact />
       <nav aria-label="sections" className="flex flex-col" style={{ gap: 2 }}>
-        {menu.sections.map((x) => (
-          <button key={x.key} title={x.hint} data-testid={`side-${x.key}`} onClick={() => navigate(x.tabs[0].key)}
-            aria-current={active === x.key ? "page" : undefined} style={item(active === x.key)}>
+        {menu.sections.map((x) => (<Fragment key={x.key}>
+          {/* production's day-to-day pages, as the design kit draws its menu: by
+              themselves under Fleet, not only Governance's tabs */}
+          {x.key === "governance" && shortcuts.map(([k, label, Icon]) => (
+            <button key={k} data-testid={`side-${k}`} onClick={() => navigate(k)}
+              aria-current={page === k ? "page" : undefined} style={item(page === k)}>
+              <Icon size={20} aria-hidden="true" style={{ flex: "none" }} />{label}
+              {k === "evidence" && <Count n={incidentCount} testid="side-incidents-count" title="new, needing a look" />}
+            </button>
+          ))}
+          <button title={x.hint} data-testid={`side-${x.key}`} onClick={() => navigate(x.tabs[0].key)}
+            aria-current={active === x.key && !onShortcut ? "page" : undefined} style={item(active === x.key && !onShortcut)}>
             <x.Icon size={20} aria-hidden="true" style={{ flex: "none" }} />
             {x.label}
             {x.key === "inbox" && <Count n={needsYou} quiet={!needs.total} testid="inbox-count"
               title={needs.total ? "waiting on your decision" : "to look at"} />}
-            {x.key === "governance" && <Count n={governance} testid="governance-count"
-              title="new incidents and skills waiting to be turned on" />}
+            {x.key === "governance" && <Count n={shortcuts.length ? governance - incidentCount : governance}
+              testid="governance-count" title="new incidents and skills waiting to be turned on" />}
           </button>
-        ))}
+        </Fragment>))}
       </nav>
-      <MenuScope />
+      <MenuScope switcher={false} />
       <div style={{ flex: 1 }} />
       <button onClick={() => navigate("settings")} aria-current={page === "settings" ? "page" : undefined}
         style={item(page === "settings")}>
@@ -763,6 +775,21 @@ function SectionTabs({ section, tabs, active, phone = false }: {
         );
       })}
     </div>
+  </>);
+}
+
+/** Governance → Policy beyond coding alone: the library, then each policy's own
+ *  screen; All / Coding / Production narrows both. */
+function PolicyPage({ both }: { both: boolean }) {
+  const [filter, setFilter] = useState<PolicyFilter>("all");
+  const on = (g: "coding" | "production") => filter === "all" || filter === g;
+  return (<>
+    <PolicyList show={both ? ["coding", "mcp", "production"] : ["mcp", "production"]} filter={filter} setFilter={setFilter} />
+    {both && on("coding") && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
+    {on("production") && <>
+      <div id="policy-mcp"><McpServers /><ToolAddresses /></div>
+      <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
+    </>}
   </>);
 }
 

@@ -321,3 +321,8 @@ html:has([data-testid="sessions-fullscreen"]), body:has([data-testid="sessions-f
 /* an agent's pills: a column at the right at a desk; on a phone, under its line */
 .agent-row-pills { flex-direction: column; align-items: flex-end; gap: 6px; max-width: 45vw; }
 @media (max-width: 767px) { .agent-row-pills { flex-direction: row; align-items: center; max-width: none; } }
+/* Home's cards two by two, and production's four figures (two by two on a phone) */
+.home-pair { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 768px) { .home-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.home-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 1000px) { .home-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
