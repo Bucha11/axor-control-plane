@@ -1778,12 +1778,18 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two"]);
     await expect(page.getByTestId("history-not-updated")).toContainText("not updated");
     await expect(page.getByTestId("history-updating")).toHaveCount(0);
+    // at the chat's end, where the next message comes, not at its top
+    const below = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
+      > (await page.getByTestId("event-assistant").last().boundingBox())!.y;
+    await expect(page.getByTestId("session-chat").getByTestId("history-not-updated")).toBeVisible();
+    expect(await below("history-not-updated")).toBe(true);
 
     // retry: "updating…" while the laptop is asked, gone with its answer
     plane.failSends = false;
     const before = plane.sent.length;
     await page.getByTestId("history-not-updated").getByRole("button", { name: "retry" }).click();
-    await expect(page.getByTestId("history-updating")).toBeVisible();
+    await expect(page.getByTestId("session-chat").getByTestId("history-updating")).toBeVisible();
+    expect(await below("history-updating")).toBe(true);
     await expect(page.getByTestId("history-not-updated")).toHaveCount(0);
     const asked = await history(plane, before);
     expect(asked).toMatchObject({ type: "history", session: "s1", after: "100:aaaa" });
