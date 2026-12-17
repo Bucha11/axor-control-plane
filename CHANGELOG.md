@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.99 — 2026-12-18
+
+### Changed
+
+- **Share on a session pairs that session right there.** It asks who to invite, starts pairing on it and opens its pair with the invitation link; a pair already open on the session is where Share goes.
+
+### Fixed
+
+- **Fleet's production side lists production agents only.** A coding session's subagents, a tree's steps and a laptop's recipe drafts are gone from it, and its counts (running, live, runs in the last 24h) no longer include the coding side.
+
 ## 0.7.98 — 2026-12-17
 
 ### Fixed
