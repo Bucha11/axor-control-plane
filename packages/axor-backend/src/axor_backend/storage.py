@@ -1286,7 +1286,22 @@ class Store:
         async with self.engine.connect() as conn:
             rows = await conn.execute(select(swarms.c.swarm).where(
                 swarms.c.org_id == current_org_id()).order_by(swarms.c.swarm))
-        return [r.swarm for r in rows]
+        return [r.swarm for r in rows if not r.swarm.startswith("@")]
+
+    # programs (programs.py) share the table under "@p/<id>", a name no swarm has
+
+    async def get_program(self, program: str) -> dict[str, Any] | None:
+        return await self.get_swarm(f"@p/{program}")
+
+    async def put_program(self, program: str, doc: dict[str, Any], ts: str) -> None:
+        await self.put_swarm(f"@p/{program}", doc, ts)
+
+    async def list_programs(self) -> list[str]:
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(select(swarms.c.swarm).where(
+                swarms.c.org_id == current_org_id(),
+                swarms.c.swarm.startswith("@p/")).order_by(swarms.c.swarm))
+        return [r.swarm[3:] for r in rows]
 
     # ── the team's memory ─────────────────────────────────────────────────────
 

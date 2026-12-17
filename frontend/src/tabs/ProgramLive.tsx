@@ -1,0 +1,148 @@
+// A program across members (plan PG10).
+//
+// What it shows comes from the plane (routers/programs_api), as the owner's
+// program gateway reported it over the program its owner signed:
+// - the route, gate by gate, and the integration branch's head;
+// - workstreams with their legs: who holds each, which attempt;
+// - members: asleep or working, capacity in seats and windows, breakers;
+// - who reviewed whom.
+// The page signs nothing. Opened from its row on Agents (#/govern/program/<id>).
+import { useQuery } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
+import { api, type ProgramView } from "../api";
+import { navigate } from "../router";
+import { errorWords } from "../refusal";
+import { C, MONO, SANS, btnSecondary } from "../theme";
+import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+
+const LIVE_MS = 5000;
+
+const STATE: Record<string, [Tone, string]> = {
+  working: ["blue", "working"],
+  asleep: ["gray", "asleep"],
+  gone: ["red", "lease lapsed"],
+};
+
+function short(sha: string | null | undefined): string {
+  return sha ? sha.slice(0, 10) : "—";
+}
+
+/** Programs as rows on Agents. Nothing when there are none. */
+export function ProgramRows() {
+  const q = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false });
+  const names = q.data?.programs ?? [];
+  if (q.isLoading || q.error || !names.length) return null;
+  return (
+    <section data-testid="program-rows" style={{ marginBottom: 16 }}>
+      <SectionHead>Programs</SectionHead>
+      <div className="rows-card" style={rowsCard}>
+        {names.map((n, i) => (
+          <button key={n} data-testid={`program-row-${n}`}
+            onClick={() => navigate(`govern/program/${encodeURIComponent(n)}`)}
+            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
+              borderTop: i ? rowLine : "none", padding: "12px 14px", cursor: "pointer", color: C.text,
+              fontFamily: SANS, fontSize: 15, fontWeight: 600 }}>{n}</button>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Gates({ v }: { v: ProgramView }) {
+  return (
+    <div className="rows-card" style={rowsCard} data-testid="program-gates">
+      {(v.gates ?? []).map((g, i) => (
+        <div key={g.id} data-testid={`program-gate-${g.id}`} style={{ display: "flex", gap: 12,
+          alignItems: "center", borderTop: i ? rowLine : "none", padding: "10px 14px", fontSize: 13.5 }}>
+          <span style={{ flex: 1, minWidth: 0 }}><b>{g.id}</b>
+            {g.after.length > 0 && <span style={{ color: C.mut }}> after {g.after.join(", ")}</span>}</span>
+          {g.reached ? <><span style={{ fontFamily: MONO, color: C.mut }}>{short(g.reached)}</span>
+            <Pill tone="blue">reached</Pill></>
+            : <Pill tone={g.open ? "amber" : "gray"}>{g.open ? "open" : "waits"}</Pill>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Workstreams({ v }: { v: ProgramView }) {
+  return (
+    <div className="rows-card" style={rowsCard} data-testid="program-workstreams">
+      {(v.workstreams ?? []).map((w, i) => {
+        const leg = w.legs[w.legs.length - 1];
+        return (
+          <div key={w.id} data-testid={`program-ws-${w.id}`} style={{ display: "flex", gap: 12,
+            alignItems: "center", borderTop: i ? rowLine : "none", padding: "12px 14px" }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{w.id}</span>
+              <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
+                {w.paths.join(", ")} · {w.members.join(", ")} · falls back to {w.fallback}</span>
+              {leg && (leg.history ?? []).length > 0 && (
+                <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
+                  before: {(leg.history ?? []).map(([m, a, why]) => `${m} attempt ${a} (${why})`).join(" · ")}</span>)}
+              {leg && (leg.refused ?? []).length > 0 && (
+                <span style={{ display: "block", fontSize: 12.5, color: C.red, marginTop: 2 }}>
+                  not merged: {(leg.refused ?? []).join("; ")}</span>)}
+            </span>
+            {leg ? <Pill tone={leg.status === "live" ? "blue" : leg.status === "done" ? "gray" : "amber"}>
+              {leg.member} · attempt {leg.attempt} · {leg.status}</Pill>
+              : <Pill tone="gray">not assigned</Pill>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Members({ v }: { v: ProgramView }) {
+  return (
+    <div className="rows-card" style={rowsCard} data-testid="program-members">
+      {(v.members ?? []).map((m, i) => {
+        const [tone, word] = STATE[m.state ?? ""] ?? ["gray", "not reported"];
+        return (
+          <div key={m.id} data-testid={`program-member-${m.id}`} style={{ display: "flex", gap: 12,
+            alignItems: "center", borderTop: i ? rowLine : "none", padding: "12px 14px" }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{m.id}</span>
+              <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
+                {m.capacity ?? `mode ${m.mode}`} · {m.workstreams.join(", ")}
+                {" · signed: "}{Object.entries(m.caps).map(([k, n]) => `${k} ${n}`).join(", ") || "no caps"}
+                {m.spend != null ? ` · $${m.spend.toFixed(2)} spent` : ""}
+                {m.refusal_rate != null ? ` · ${Math.round(m.refusal_rate * 100)}% refused` : ""}</span>
+            </span>
+            {m.breaker ? <Pill tone="red">quarantined: {m.breaker}</Pill> : <Pill tone={tone}>{word}</Pill>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function ProgramLive({ program }: { program: string }) {
+  const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
+    refetchInterval: LIVE_MS, retry: false });
+  const v = q.data;
+  return (
+    <div data-testid="program-live" style={{ maxWidth: 920, fontFamily: SANS }}>
+      <button style={btnSecondary()} onClick={() => navigate("govern")}><ChevronLeft size={14} /> Agents</button>
+      {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
+      {v && !v.program && <p style={{ color: C.mut }}>{v.refused ?? "No program yet."}</p>}
+      {v?.program && <>
+        <h2 style={{ margin: "14px 0 2px" }}>{v.program.feature}</h2>
+        <p style={{ color: C.mut, fontSize: 13.5, margin: 0 }}>
+          {v.program.repo} · <span style={{ fontFamily: MONO }}>{v.program.branch}</span> at{" "}
+          <span style={{ fontFamily: MONO }}>{short(v.integration_head)}</span> · version {v.program.seq}
+          {v.reported_ago != null ? ` · reported ${v.reported_ago}s ago` : " · no report yet"}</p>
+        <SectionHead>Route</SectionHead><Gates v={v} />
+        <SectionHead>Workstreams</SectionHead><Workstreams v={v} />
+        <SectionHead>Members</SectionHead><Members v={v} />
+        {(v.reviews ?? []).length > 0 && <>
+          <SectionHead>Reviews across members</SectionHead>
+          <ul data-testid="program-reviews" style={{ fontSize: 13.5 }}>
+            {v.reviews!.map((r) => <li key={`${r.author}-${r.reviewer}`}>{r.reviewer} reviewed {r.author} · {r.count}</li>)}
+          </ul>
+        </>}
+      </>}
+    </div>
+  );
+}

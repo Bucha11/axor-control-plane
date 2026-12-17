@@ -194,6 +194,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/swarms/", "/report", "ingest"),
     ("/v1/swarms/", "/answer", "ingest"),
     ("/v1/swarms/", "/gates", "ingest"),     # a gate runner posts its signed result
+    # the program gateway reports its legs and members (routers/programs_api)
+    ("/v1/programs/", "/report", "ingest"),
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
@@ -209,6 +211,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/trees/", "ingest"),
     # a swarm's spec and commands: what an operator signed (routers/swarms_api)
     ("/v1/swarms/", "operate"),
+    # a program: what its owner signed (routers/programs_api)
+    ("/v1/programs/", "operate"),
     # an eval run posts its own report, like a tree run its snapshot
     ("/v1/skill-evals", "ingest"),
     # a developer's worker: its heartbeat, and claiming / reporting / finishing

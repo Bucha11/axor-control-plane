@@ -15,6 +15,7 @@
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
+import { ProgramLive } from "./tabs/ProgramLive";
 import { SwarmBuild } from "./tabs/SwarmBuild";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
@@ -370,6 +371,8 @@ export default function App() {
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
+            : runIdParam === "program" && route.segments[2]
+              ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
             : runIdParam === "swarm" && route.segments[2] === "new"
               ? <RouteBuilder from={route.query.from} task={route.query.task} />
             : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />

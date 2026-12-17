@@ -1848,3 +1848,23 @@ export type SwarmAsk =
       params?: Record<string, number> };
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
+
+/** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
+export interface ProgramView {
+  program: { id: string; seq: number; feature: string; repo: string; branch: string } | null;
+  refused?: string;
+  integration_head?: string | null;
+  gates?: { id: string; after: string[]; reached: string | null; open: boolean }[];
+  workstreams?: {
+    id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
+    legs: { workstream: string; member: string; attempt: number; status: string;
+            lease_until?: number; history?: [string, string, string][]; refused?: string[] }[];
+  }[];
+  members?: {
+    id: string; operator: string; mode: string; workstreams: string[]; caps: Record<string, number>;
+    state?: string | null; capacity?: string | null; spend?: number | null;
+    breaker?: string | null; refusal_rate?: number | null; sessions_live?: number | null;
+  }[];
+  reviews?: { author: string; reviewer: string; count: number }[];
+  reported_ago?: number | null;
+}
