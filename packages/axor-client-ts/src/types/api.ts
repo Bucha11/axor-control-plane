@@ -1836,6 +1836,10 @@ export interface SwarmSpecBody {
   /** what each variant runs (plans H1, H2): a lane's replicas name only these */
   variants?: Record<string, { runtime: string; provider: string; model?: string;
     account_class?: "subscription" | "api" }>;
+  /** the peer swarms it federates with (plan F1); undeclared is L0 */
+  peers?: Record<string, { level: "L0" | "L1" | "L2"; public_key?: string;
+    governance_attested?: boolean; discount_classes?: string[]; send_lanes?: string[];
+    receive_lanes?: string[]; usd_per_hour?: number }>;
 }
 
 export type SwarmAsk =

@@ -110,7 +110,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
       if (body) {
         const { seq: _seq, ...rest } = body as unknown as Record<string, unknown>;
         const spec = Object.fromEntries(Object.entries(rest).filter(([k]) =>
-          ["lanes", "template", "pools", "budgets", "lifetime", "route_mode", "probe_rate", "flow", "variants"].includes(k))) as unknown as SwarmSpecBody;
+          ["lanes", "template", "pools", "budgets", "lifetime", "route_mode", "probe_rate", "flow", "variants", "peers"].includes(k))) as unknown as SwarmSpecBody;
         setDraft(fromSpec(spec));
       } else setDraft(EMPTY);
     }, (e: Error) => setError(errorWords(e.message)));
