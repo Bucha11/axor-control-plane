@@ -41,10 +41,10 @@ export const SECTIONS: NavSection[] = [
     hint: "Policies, skills, memory and what Axor caught.",
     tabs: [
       { key: "policy", label: "Policy", hint: "What agents may read, send and run", for: ALL },
+      { key: "evidence", label: "Incidents", hint: "What Axor stopped or caught", for: ALL },
       { key: "skills", label: "Skills", hint: "The team's skills and what they ask for", for: CODING },
       { key: "skill-evals", label: "Skill evals", hint: "Which skills help, and what they cost", for: CODING },
       { key: "memory", label: "Team memory", hint: "What agents remember for the team", for: CODING, own: true },
-      { key: "evidence", label: "Incidents", hint: "What Axor stopped or caught", for: ALL },
       { key: "explain", label: "Replay", hint: "Find a step and where it came from", for: PRODUCTION },
       { key: "prevent", label: "Safe to ship?", hint: "Check a policy change before it ships", for: PRODUCTION },
       { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose, see what the agent says", for: PRODUCTION },

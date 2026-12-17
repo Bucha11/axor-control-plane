@@ -89,3 +89,21 @@ test("another workspace is picked, then switched to with the button", async ({ p
   await side.getByTestId("side-workspace-switch").click();
   await expect.poll(() => switched).toBe("org_2");
 });
+
+test("on a phone Governance's count is in sight: Incidents, with its number, is right after Policy", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await journey(page, "coding");
+  await page.route("**/v1/incidents?*", async (r) => {
+    const real = await (await r.fetch()).json();
+    await r.fulfill({ json: { ...real, needs_a_look: 23 } });
+  });
+  for (const at of ["policy", "evidence", "memory"]) {
+    await goHash(page, at);
+    // the page open is never past the row's edge
+    await expect(page.getByTestId(`section-tab-${at}`)).toBeInViewport({ ratio: 1 });
+  }
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-evidence")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("incidents-count")).toHaveText("23");
+});
