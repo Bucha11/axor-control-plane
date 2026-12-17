@@ -25,7 +25,12 @@ bounded trace, from which a run's decisions replay.
 """
 from __future__ import annotations
 
+import uuid
 from typing import Any
+
+from axor_core.kernel import swarm as sw
+from axor_core.kernel.controller import Host, Slot, reconcile
+from axor_core.kernel.org import Refusal
 
 LEASE_S = 900                 # the signer's lease_max
 LEASE_ASK_S = 870             # what a renewal asks for: within lease_max with clock slack
@@ -48,14 +53,11 @@ def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN4
     """The spec in force with the commands since, as the plane reads them,
     under the org ceiling (O2) unless ``capped`` is off: a command is checked
     against the spec's own numbers, as the signer checks it."""
-    from axor_core.kernel import swarm as sw
-    from axor_core.kernel.org import Refusal
-
     env = doc.get("spec")
     if not env:
         return Refusal("no spec")
     body = env["doc"]["body"]
-    spec = sw.parse_spec({k: v for k, v in body.items() if k in sw._SPEC_KEYS}, int(body["seq"]))
+    spec = sw.parse_signed_spec(body)
     if isinstance(spec, Refusal):
         return spec
     eff = sw.effective(spec)
@@ -73,9 +75,6 @@ def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN4
 def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
     """The org ceiling, as an org admin signed it (the signer verifies it):
     a newer version only."""
-    from axor_core.kernel import swarm as sw
-    from axor_core.kernel.org import Refusal
-
     try:
         body = env["doc"]["body"]
         seq = body["seq"]
@@ -98,9 +97,6 @@ def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
 def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa: ANN401
     """Store a signed spec version (not verified here: the signer does).
     Returns why not, or None."""
-    from axor_core.kernel import swarm as sw
-    from axor_core.kernel.org import Refusal
-
     try:
         body = env["doc"]["body"]
         seq = body["seq"]
@@ -113,7 +109,7 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
     held = doc.get("spec")
     if held and seq <= held["doc"]["body"]["seq"]:
         return "not newer than the version in force"
-    parsed = sw.parse_spec({k: v for k, v in body.items() if k in sw._SPEC_KEYS}, seq)
+    parsed = sw.parse_signed_spec(body, seq)
     if isinstance(parsed, Refusal):
         return parsed.reason
     doc["spec"] = {"doc": env["doc"], "chain": env.get("chain")}
@@ -124,9 +120,6 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
 
 
 def take_command(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
-    from axor_core.kernel import swarm as sw
-    from axor_core.kernel.org import Refusal
-
     eff = effective(doc, capped=False)
     if isinstance(eff, Refusal):
         return eff.reason
@@ -190,9 +183,6 @@ def _fence(doc: dict[str, Any], s: dict[str, Any], attempt: int) -> None:
 
 def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """One controller round. Returns its events."""
-    from axor_core.kernel.controller import Host, Slot, reconcile
-    from axor_core.kernel.org import Refusal
-
     eff = effective(doc)
     if isinstance(eff, Refusal):
         return []
@@ -389,10 +379,7 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     a narrowing command, checked as the signer will check it, waiting for
     axor Keys. Keys shows it in its own words and signs it; nothing here is
     authority. Returns its id; raises ValueError when it would not hold."""
-    import uuid
 
-    from axor_core.kernel import swarm as sw
-    from axor_core.kernel.org import Refusal
 
     if not isinstance(body, dict) or body.get("kind") not in ("spec", "command"):
         raise ValueError("a signing request is {kind: spec | command, ...}")
@@ -454,8 +441,6 @@ def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]
 def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
     """What the console shows (U5): the spec in force and its narrowing, the
     slots, the hosts, the refusals."""
-    from axor_core.kernel.org import Refusal
-
     eff = effective(doc)
     lanes = {} if isinstance(eff, Refusal) else {
         name: {"replicas": dict(st.replicas), "paused": st.paused, "draining": st.draining,

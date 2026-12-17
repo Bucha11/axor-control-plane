@@ -1839,7 +1839,7 @@ export interface SwarmSpecBody {
   /** the peer swarms it federates with (plan F1); undeclared is L0 */
   peers?: Record<string, { level: "L0" | "L1" | "L2"; public_key?: string;
     governance_attested?: boolean; discount_classes?: string[]; send_lanes?: string[];
-    receive_lanes?: string[]; usd_per_hour?: number }>;
+    receive_lanes?: string[] }>;
 }
 
 export type SwarmAsk =
