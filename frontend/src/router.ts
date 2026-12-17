@@ -71,8 +71,13 @@ export function currentRoute(): Route {
 export function useRoute(): Route {
   const [route, setRoute] = useState<Route>(() => parse(window.location.hash));
   useEffect(() => {
-    const onChange = (): void => setRoute(parse(window.location.hash));
+    const onChange = (): void => {
+      const next = parse(window.location.hash);
+      setRoute((r) => (r.raw === next.raw ? r : next));
+    };
     window.addEventListener("hashchange", onChange);
+    // a change between the first render and this listener was missed: read it now
+    onChange();
     return () => window.removeEventListener("hashchange", onChange);
   }, []);
   return route;
