@@ -235,8 +235,9 @@ const splitStorage: Storage = {
     for (const key of SECRET_KEYS) {
       secretState[key] = parsed.state[key];
       // keep the shape stable for readers that run before rehydration, and
-      // overwrite any token an older build left on disk
-      durableState[key] = "";
+      // overwrite any token an older build left on disk; a list stays a list,
+      // or a tab with no session of its own reads "" where it calls .filter
+      durableState[key] = Array.isArray(parsed.state[key]) ? [] : "";
     }
     safeSet(window.sessionStorage, name,
             JSON.stringify({ ...parsed, state: secretState }));

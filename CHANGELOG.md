@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A tab with no session of its own starts a guest again.** The copy kept on disk wrote the guest list as `""`; a new Safari tab (or one whose session storage was cleared) read it and "continue as a guest" failed with `guestTokens.filter is not a function`. A list stays a list on disk.
+
 ## 0.7.97 — 2026-12-17
 
 ### Changed
