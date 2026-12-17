@@ -103,6 +103,8 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
       progress: { current }, eval_id: null, error: "", created_ts: "2026-12-15T10:00:00Z", updated_ts: "2026-12-15T10:05:00Z" });
     await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [
       job("j1", "ada@acme.io", "API documentation"), job("j2", "carol@acme.io", "Carol's private refactor")] } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "runner-1", host: "ci-box",
+      repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", online: true, yours: false, team: true, usable: true }] } }));
     await goHash(page, "home");
     const shared = page.getByTestId("home-shared-work");
     await expect(shared.getByTestId("home-shared-pair")).toHaveCount(1);
@@ -110,7 +112,29 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     await expect(shared.getByTestId("home-shared-pair").getByTestId("visibility-collaborative")).toBeVisible();
     await expect(shared.getByTestId("home-shared-job")).toHaveCount(1);
     await expect(shared.getByTestId("home-shared-job")).toContainText("API documentation");
+    await expect(shared.getByTestId("home-shared-job")).toContainText("Team runner · ci-box");
     await expect(page.getByTestId("home-connected")).not.toContainText("Carol's private refactor");
+  });
+
+  test("a run on your own machine is your work, not shared — though its id looks like a runner's", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "coding";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [{ job_id: "j1",
+      machine_id: "h-f68bc0017e7fbb3a", created_by: "ada@acme.io", kind: "tree", spec: {}, state: "cancelled",
+      cancel_requested: false, lease_until: null, progress: { current: "full · document-config" }, eval_id: null,
+      error: "", created_ts: "2026-12-15T10:00:00Z", updated_ts: "2026-12-15T10:05:00Z" }] } }));
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "h-f68bc0017e7fbb3a",
+      host: "komputer", repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", online: true, yours: true,
+      team: false, usable: true }] } }));
+    await goHash(page, "home");
+    await expect(page.getByTestId("home-my-work").getByTestId("home-my-job")).toContainText("Your machine · komputer");
+    await expect(page.getByTestId("home-my-job").getByTestId("visibility-private")).toBeVisible();
+    await expect(page.getByTestId("home-shared-work").getByTestId("home-shared-job")).toHaveCount(0);
+    await expect(page.getByTestId("home-team-runners")).toContainText("None set up yet");
   });
 
   test("team runners: any member sees the ones they may use, online of all; a teammate's own machine is not one", async ({ page }) => {

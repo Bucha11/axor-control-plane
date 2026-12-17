@@ -184,11 +184,13 @@ function GovernanceCard() {
 function TeamRunners() {
   const q = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
   if (!q.data) return null;
-  const team = q.data.machines.filter((m) => m.team && m.usable);
+  const all = q.data.machines.filter((m) => m.team);
+  const team = all.filter((m) => m.usable);
   const up = team.filter((m) => m.online).length;
   return (
     <SmallCard testid="home-team-runners" icon={<Layers size={20} />} title="Team runners"
-      sub={team.length ? `${up} of ${team.length} available` : "None set up yet"} go="runners" />
+      sub={team.length ? `${up} of ${team.length} available`
+        : all.length ? `${all.length} — not open to you; an admin decides` : "None set up yet"} go="runners" />
   );
 }
 
@@ -280,11 +282,14 @@ function MyWork({ compact = false }: { compact?: boolean }) {
     .sort((a, b) => order.indexOf(a.s.status) - order.indexOf(b.s.status) || b.s.updated.localeCompare(a.s.updated))
     .slice(0, compact ? 3 : 5);
   const active = hosts.flatMap((h) => h.sessions).filter((s) => s.status !== "ended" && s.status !== "done").length;
+  // runs you queued on your own machines: yours, not shared work
+  const jobs = useMyJobs();
+  const ownJobs = jobs.own.slice(0, compact ? 2 : 3);
   return (
     <Block title={compact ? "Development" : "My work"} testid="home-my-work"
       note={loaded == null ? "Your coding sessions." : `${active} active session${active === 1 ? "" : "s"}`}>
       {loaded == null && !failed && <Empty>Loading your sessions…</Empty>}
-      {(loaded != null || failed) && rows.length === 0 && <Empty>No sessions yet — start one with New session, or run claude or codex on a paired machine.</Empty>}
+      {(loaded != null || failed) && rows.length === 0 && ownJobs.length === 0 && <Empty>No sessions yet — start one with New session, or run claude or codex on a paired machine.</Empty>}
       {rows.map(({ h, s }) => {
         const [label, tone] = SESSION_STATUS[s.status] ?? ["Unknown", "gray"];
         return (
@@ -294,6 +299,7 @@ function MyWork({ compact = false }: { compact?: boolean }) {
             onClick={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
         );
       })}
+      {ownJobs.map((j) => <JobRow key={j.job_id} j={j} where={jobs.host(j.machine_id)} v="private" testid="home-my-job" />)}
     </Block>
   );
 }
@@ -303,29 +309,50 @@ const JOB_STATUS: Record<MachineJob["state"], [string, Tone]> = {
   failed: ["Failed", "red"], cancelled: ["Stopped", "gray"], lost: ["Lost", "red"],
 };
 
+/** This person's own runs, split by where they ran: on a team runner (shared
+ *  work) or on one of their own machines (their own work). A runner and a
+ *  laptop have ids alike ("h-" + a hash): the machines list says which is which. */
+function useMyJobs() {
+  const email = useApp((s) => s.identityEmail);
+  const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, retry: false });
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
+  const byId = new Map((machines.data?.machines ?? []).map((m) => [m.machine_id, m]));
+  const mine = (jobs.data?.jobs ?? []).filter((j) => !email || j.created_by.toLowerCase() === email.toLowerCase());
+  // until the machines are known, a run is neither: never called the team's by guess
+  const known = machines.data ? mine : [];
+  return {
+    team: known.filter((j) => byId.get(j.machine_id)?.team === true),
+    own: known.filter((j) => byId.get(j.machine_id)?.team !== true),
+    host: (id: string) => byId.get(id)?.host || id,
+  };
+}
+
+function JobRow({ j, where, v, testid }: { j: MachineJob; where: string; v: Visibility; testid: string }) {
+  const [label, tone] = JOB_STATUS[j.state];
+  const tree = j.progress.tree_run;
+  return (
+    <Row testid={testid} icon={<Workflow size={18} />}
+      title={j.progress.current || (tree ? "Tree run" : j.kind === "skill_eval" ? "Skill eval" : j.kind)}
+      sub={`${v === "shared" ? "Team runner" : "Your machine"} · ${where}`}
+      right={<><VisibilityBadge v={v} /><StatusPill tone={tone} label={label} /></>}
+      onClick={tree ? () => navigate(`govern/tree/${encodeURIComponent(tree)}`)
+        : j.eval_id ? () => navigate(`skill-evals/${encodeURIComponent(j.eval_id!)}`) : undefined} />
+  );
+}
+
 /** Pair sessions this person opened or was let into, and their own jobs on the
  *  team's runners. */
 function SharedWork({ coding }: { coding: boolean }) {
-  const email = useApp((s) => s.identityEmail);
   const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, enabled: coding, retry: false });
-  const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, retry: false });
-  const mine = (jobs.data?.jobs ?? [])
-    .filter((j) => !email || j.created_by.toLowerCase() === email.toLowerCase()).slice(0, 4);
+  const jobs = useMyJobs();
+  const mine = jobs.team.slice(0, 4);
   const shared: { key: string; v: Visibility; row: React.ReactNode }[] = [
     ...(pairs.data?.pairs ?? []).filter((p) => !p.example).map((p) => ({ key: `pair-${p.token}`, v: "collaborative" as const,
       row: <Row key={p.token} testid="home-shared-pair" icon={<Users size={18} />}
         title={p.title || p.node_id} sub={`Pair session${p.developer ? ` · ${p.developer}` : ""}${p.agent ? ` · ${AGENT[p.agent] ?? p.agent}` : ""}`}
         right={<VisibilityBadge v="collaborative" />} onClick={() => navigate(`pair/${p.token}`)} /> })),
-    ...mine.map((j) => {
-      const [label, tone] = JOB_STATUS[j.state];
-      const tree = j.progress.tree_run;
-      return { key: `job-${j.job_id}`, v: "shared" as const,
-        row: <Row key={j.job_id} testid="home-shared-job" icon={<Workflow size={18} />}
-          title={j.progress.current || (tree ? "Tree run" : j.kind === "skill_eval" ? "Skill eval" : j.kind)}
-          sub={`Team runner · ${j.machine_id}`} right={<><VisibilityBadge v="shared" /><StatusPill tone={tone} label={label} /></>}
-          onClick={tree ? () => navigate(`govern/tree/${encodeURIComponent(tree)}`)
-            : j.eval_id ? () => navigate(`skill-evals/${encodeURIComponent(j.eval_id!)}`) : undefined} /> };
-    }),
+    ...mine.map((j) => ({ key: `job-${j.job_id}`, v: "shared" as const,
+      row: <JobRow key={j.job_id} j={j} where={jobs.host(j.machine_id)} v="shared" testid="home-shared-job" /> })),
   ];
   return (
     <Block title="Shared work" note={coding ? "Pair sessions you are in, and your runs on the team's runners."

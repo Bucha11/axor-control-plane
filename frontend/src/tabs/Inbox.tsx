@@ -518,7 +518,7 @@ function FinishedRow({ w }: { w: WaitingSession }) {
         right={
           <span className="inline-flex items-center" style={{ gap: 8 }}>
             <Pill tone="green">✓ done</Pill>
-            <button data-testid={`inbox-finished-seen-${s.id}`} aria-label="mark as seen" title="mark as seen"
+            <button data-testid={`inbox-finished-seen-${s.id}`} className="round" aria-label="mark as seen" title="mark as seen"
               onClick={(e) => { e.stopPropagation(); away(); }}
               style={{ background: "none", border: "1px solid var(--axor-border-strong)", borderRadius: 999, width: 30, height: 30,
                        display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "pointer",

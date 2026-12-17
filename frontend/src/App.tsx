@@ -724,6 +724,10 @@ function SectionTabs({ section, tabs, active, phone = false }: {
   const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
     if (el && tabFocus.key === key && Date.now() - tabFocus.at < 3000 && document.activeElement !== el) el.focus();
   };
+  // the page open is in view in the row, not past its edge on a phone
+  useEffect(() => {
+    document.querySelector(`[data-testid="section-tab-${active}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
   const sub = section ? SECTION_SUB[section.key] : undefined;
   // as drawn: the section's name and what it is over its pages
   const head = sub && section && (

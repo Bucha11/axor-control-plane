@@ -270,6 +270,8 @@ html:has([data-testid="sessions-fullscreen"]), body:has([data-testid="sessions-f
 /* a phone: every action in a card is a thumb's size */
 @media (max-width: 767px), (pointer: coarse) {
   [data-testid="inbox"] button { min-height: var(--axor-button-height); }
+  /* a round one stays round at that size */
+  [data-testid="inbox"] button.round { min-width: var(--axor-button-height); }
 }
 
 /* Settings: its sections as a row on a phone, a list beside them on a wide screen */

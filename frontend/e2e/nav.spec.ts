@@ -89,3 +89,20 @@ test("another workspace is picked, then switched to with the button", async ({ p
   await side.getByTestId("side-workspace-switch").click();
   await expect.poll(() => switched).toBe("org_2");
 });
+
+test("on a phone Governance's count is in sight: Incidents, with its number, is right after Policy", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await journey(page, "coding");
+  // answered here, not passed through: the pages below move on before a fetched reply is read
+  await page.route("**/v1/incidents?*", (r) => r.fulfill({ json: {
+    new: { made_up: 0, dangerous: 23, would_refuse: 0, refused: 0 }, needs_a_look: 23, items: [] } }));
+  for (const at of ["policy", "evidence", "memory"]) {
+    await goHash(page, at);
+    // the page open is never past the row's edge
+    await expect(page.getByTestId(`section-tab-${at}`)).toBeInViewport({ ratio: 1 });
+  }
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-evidence")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("incidents-count")).toHaveText("23");
+});
