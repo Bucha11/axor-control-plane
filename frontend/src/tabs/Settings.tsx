@@ -66,7 +66,7 @@ const TRIGGERS: { id: string; label: string; for: Journey[] }[] = [
 
 const KEY_SCOPES = ["read", "ingest", "operate", "admin"];
 
-const INPUT_STYLE = {
+export const INPUT_STYLE = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: MONO, fontSize: 14, padding: "7px 9px", outline: "none", width: "100%",
 } as const;
@@ -1045,7 +1045,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
 }
 
 // a way somewhere else, not an action of this form: text, not a button
-const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
+export const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
                                     color: C.steel, fontFamily: SANS, fontSize: 13 };
 
 export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compact = false }: {

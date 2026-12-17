@@ -9,7 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
-- **A reset link's new-password dialog stays open.** It closed by itself when the screen was drawn again (a phone's layout for a desk's, the sign-in screen for the app's), and the link was gone from the address. The link's token is now kept until the password is set or the dialog cancelled.
+- **A reset link opens a page of its own.** The new password was a dialog over whatever screen read the link, and it closed by itself when that screen was drawn again (a phone's layout for a desk's, the sign-in screen for the app's). The link now opens #/reset, a page like sign-in's, signed in or out; after the new password, log in goes on to sign in and back where the link was asked for.
 
 ## 0.7.99 — 2026-12-18
 
