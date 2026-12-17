@@ -18,6 +18,7 @@ import { askConfirm } from "./Ask";
 import { Loading, NeedsALook, RunsPanel } from "../tabs/ControlTab";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
 import { commandViaPairing, sendToLaptop, usePairedSession } from "../pairedControl";
+import ShareSession from "./ShareSession";
 
 /** Every agent node, polled: what each laptop session reports as. */
 export function useNodes(): NodeInfo[] {
@@ -112,6 +113,10 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<{ e: Error; what: string; again: () => void } | null>(null);
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, enabled: open && !!node });
+  // a pair already open on it is where Share goes; else Share asks who, here
+  const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, enabled: open && !!node, retry: false });
+  const paired_ = (pairs.data?.pairs ?? []).find((p) => p.yours && p.node_id === node?.node_id);
+  const [sharing, setSharing] = useState(false);
   // a laptop this browser is paired with takes the limit from it (pairedControl.ts)
   const paired = usePairedSession(node?.node_id);
   const command = useMutation({
@@ -179,11 +184,11 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
           <div role="menu" data-testid="session-more-menu"
             style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 20, minWidth: 220,
                      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 0" }}>
-            {/* share it: Pair opens with this session picked, to choose who joins */}
+            {/* share this one: who to invite, then its pair (a pair open on it already: there) */}
             {live && node && !node.example && (
               <button role="menuitem" data-testid="session-share" style={item}
-                onClick={() => { setOpen(false); navigate("pair", { node: node.node_id }); }}>
-                <Users size={11} /> Share with a teammate
+                onClick={() => { setOpen(false); if (paired_) navigate(`pair/${paired_.token}`); else setSharing(true); }}>
+                <Users size={11} /> {paired_ ? "Open its pair" : "Share with a teammate"}
               </button>
             )}
             {live && working && (
@@ -239,6 +244,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
           {needsKey(err.e) && <MakeKeyAndSend what={err.what} send={err.again} />}
         </span>
       )}
+      {sharing && node && <ShareSession nodeId={node.node_id} title={title} onClose={() => setSharing(false)} />}
     </>
   );
 }
