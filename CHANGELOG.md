@@ -5,6 +5,25 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+##  — 2026-12-17
+
+### Changed
+
+- **Settings keeps only the workspace's own.** MCP (what to do with a changed tool, and the servers) is on Governance → Policy; your machines' accounts and the team's runners are in Sessions.
+- **One way to each page.** The phone's account menu is you and the workspace: who you are, the workspace, Settings, the connection and show everything. Governance's and Sessions' pages stay on their own tabs.
+- **Governance: Incidents right after Policy**, with its count, and the row of pages scrolls to the open one.
+- **Share with a teammate from a session's ⋯.** It opens Pair with that session picked.
+- **Pair offers every session open on the laptop**, not only one that made a tool call in the last 30 seconds.
+- **Home shows a run only while it is queued or running.** Finished ones stay on their own pages (Skill evals, Trees).
+- **A run on your own machine is My work**, private; a run on a team runner stays in Shared work, named by host.
+
+### Fixed
+
+- **Session chat: your messages stay on the right** once the transcript has them; they jumped to the left.
+- **The app's icon by a new address**, so a phone that keeps an installed app's icon fetches the kit's.
+- **Inbox: a finished session's seen button stays a circle on a phone.**
+- **CI keeps a failed e2e test's trace and screenshot.**
+
 ## 0.7.96 — 2026-12-17
 
 ### Changed
