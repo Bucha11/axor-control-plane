@@ -443,9 +443,9 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
     slots, the hosts, the refusals."""
     eff = effective(doc)
     lanes = {} if isinstance(eff, Refusal) else {
-        name: {"replicas": dict(st.replicas), "paused": st.paused, "draining": st.draining,
-               "stopped": st.stopped, "quarantined": st.quarantined,
-               "open_prs": st.open_prs}
+        name: {"replicas": dict(st.replicas), "paused": "pause" in st.held,
+               "draining": "drain" in st.held, "stopped": "stop" in st.held,
+               "quarantined": "quarantine" in st.held, "open_prs": st.open_prs}
         for name, st in sorted(eff.lanes.items())}
     return {
         "spec_seq": None if isinstance(eff, Refusal) else eff.spec.seq,
