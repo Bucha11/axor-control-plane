@@ -322,3 +322,31 @@ test.describe("the activity list", () => {
     await expect(page.getByTestId("incidents-activity")).toContainText("Bash");
   });
 });
+
+test.describe("pairing on an open session", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("a session open on the laptop, its turn over, is one to pair on — not only one stepping this very moment",
+    async ({ page }) => {
+      const plane = await mockPlane(page);
+      await storeKeys(page);
+      const sid = "abcdef12-0000-4000-8000-000000000001";
+      const node = "claude-code-laptop-abcdef12";
+      await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [{ node_id: node, desired: null, reported: null,
+        facts: [], profile: { kind: "coding", title: "api", agent: "claude-code", developer: "" } }] }));
+      // its last step 5 minutes ago: no run active on the plane's count
+      await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: { since: ago(1440), nodes: [{ node_id: node,
+        active_run: null, current_tool: null, last_ts: ago(5), runs: 1, calls: 3, tainted: 0, denied: 0, held: 0, lies: 0 }],
+        totals: { runs: 1, calls: 3, tainted: 0, denied: 0, lies: 0, active: 0 } } }));
+      await page.goto("/#/pair");
+      await waitFor(plane, "sync");
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+        sessions: [{ ...session(sid, "api", "done", ago(5)), session_id: sid }] }));
+      await expect(page.getByTestId(`pair-session-${node}`)).toBeVisible();
+      await expect(page.getByTestId(`pair-activity-${node}`)).toContainText("open · last step 5 min ago");
+      // ended on the laptop: no longer one to pair on
+      plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+        sessions: [{ ...session(sid, "api", "ended", ago(5)), session_id: sid }] }));
+      await expect(page.getByTestId(`pair-session-${node}`)).toHaveCount(0);
+    });
+});

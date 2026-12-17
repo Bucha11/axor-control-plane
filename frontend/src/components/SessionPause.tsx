@@ -4,7 +4,8 @@
 // no node has nothing to pause from here — no button.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square } from "lucide-react";
+import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square, Users } from "lucide-react";
+import { navigate } from "../router";
 import { budgetCapState, budgetCapTarget, nextCommandVersion, nodeBudgetCap, nodePaused, nodeStopped, pauseState } from "@axor/client";
 import { api, ApiError } from "../api";
 import type { NodeInfo, RemoteSession } from "../api";
@@ -178,6 +179,13 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
           <div role="menu" data-testid="session-more-menu"
             style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 20, minWidth: 220,
                      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 0" }}>
+            {/* share it: Pair opens with this session picked, to choose who joins */}
+            {live && node && !node.example && (
+              <button role="menuitem" data-testid="session-share" style={item}
+                onClick={() => { setOpen(false); navigate("pair", { node: node.node_id }); }}>
+                <Users size={11} /> Share with a teammate
+              </button>
+            )}
             {live && working && (
               <button role="menuitem" data-testid="session-interrupt" disabled={busy} style={item}
                 title="Esc in its terminal: the task stops, the session stays open"

@@ -1408,6 +1408,11 @@ test.describe("remote sessions: a chat kept on the phone", () => {
       { id: "u1", role: "user", text: "also run the tests", tool: "", is_error: false, ts: new Date().toISOString() }] }));
     await expect(page.getByTestId("event-user")).toHaveText(["also run the tests"]);
     await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    // yours stays where it was sent: on the right, as a chat reads
+    const mine = (await page.getByTestId("event-user").boundingBox())!;
+    const chat = (await page.getByTestId("speaker-you").boundingBox())!;
+    expect(mine.x + mine.width).toBeGreaterThan(chat.x + chat.width - 50);
+    expect(mine.x).toBeGreaterThan(chat.x + 100);
     await expect(page.getByText("also run the tests")).toHaveCount(1);
 
     // the same words again: the earlier event is not taken for them

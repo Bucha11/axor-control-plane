@@ -22,6 +22,8 @@ import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import Busy from "../components/Busy";
 import { swipeBack } from "../swipeBack";
 import VisibilityBadge from "../components/VisibilityBadge";
+import { useRemote } from "../remoteStore";
+import { sessionNode } from "../needsYou";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -121,10 +123,17 @@ function PairHome({ node }: { node?: string }) {
     mutationFn: api.seedPair,
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ["pairs"] }); navigate(`pair/${r.token}`); },
   });
-  // a pair is on a session that is running: a note to one that ended never lands
+  // a pair is on a session that is open: a note to one that ended never lands.
+  // Open is the laptop's word (its session not ended) — a turn finished, or
+  // one waiting on you, is open too; "a step in the last 30 s" was only the
+  // ones working this very moment
   const rows = new Map((fleet.data?.nodes ?? []).map((r) => [r.node_id, r] as const));
+  const hosts = useRemote((s) => s.hosts) ?? [];
+  const ids = (nodes.data ?? []).map((n) => n.node_id);
+  const open_ = new Set(hosts.flatMap((h) => h.sessions).filter((s) => s.status !== "ended")
+    .map((s) => sessionNode(ids, s)).filter((id): id is string => !!id));
   const running = (nodes.data ?? []).filter((n) => n.profile?.kind === "coding"
-    && (n.example || rows.get(n.node_id)?.active_run) && n.desired?.state.stopped !== true)
+    && (n.example || rows.get(n.node_id)?.active_run || open_.has(n.node_id)) && n.desired?.state.stopped !== true)
     .sort((a, b) => String(rows.get(b.node_id)?.last_ts ?? "").localeCompare(String(rows.get(a.node_id)?.last_ts ?? "")));
   const yours = running.filter((n) => mine(n.profile?.developer));
   const theirs = running.filter((n) => !mine(n.profile?.developer));
@@ -192,7 +201,7 @@ function PairHome({ node }: { node?: string }) {
           </div>
         ) : yours.length === 0 ? (
           <div style={{ ...panel, padding: 16, fontSize: 14, color: C.mut }}>
-            None of your sessions is running now — start your agent, and it appears here.
+            None of your sessions is open now — start your agent, and it appears here.
             {!anySessions && !started && guest && <>{" "}
               <span data-testid="pair-guest">Pairing needs an account — a free one is enough.{" "}
                 <button onClick={() => navigate("settings")} style={{ ...link, fontSize: 14 }}>sign in →</button></span></>}
@@ -242,7 +251,7 @@ function PairHome({ node }: { node?: string }) {
                         </span>
                         <span data-testid={`pair-activity-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
-                            : r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}
+                            : `${open_.has(n.node_id) ? "open · " : ""}${r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}`}
                         </span>
                       </>
                     );

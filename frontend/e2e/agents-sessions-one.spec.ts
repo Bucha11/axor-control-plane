@@ -201,6 +201,16 @@ test.describe("Sessions: the session's ⋯", () => {
     await expect(page.getByTestId("session-end")).toBeInViewport({ ratio: 1 });
   });
 
+  test("Share with a teammate opens Pair with this session picked", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await plane(page);
+    await open(page);
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-share").click();
+    await expect(page).toHaveURL(new RegExp(`#/pair\\?node=${NODE}$`));
+    await expect(page.getByTestId("pair-home")).toBeVisible();
+  });
+
   test("Interrupt types Esc into its terminal; End asks, then Esc and /exit — no kill switch here", async ({ page }) => {
     const p = await plane(page);
     await open(page);

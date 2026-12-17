@@ -75,7 +75,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         await r.fulfill({ json: { revoked: id, machines: ["m-runner"] } });
       });
       await goHash(page, "runners");
-      await expect(page.getByRole("heading", { name: "Runners" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Machines" })).toBeVisible();
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-name")).toHaveText("ci-box");
 
