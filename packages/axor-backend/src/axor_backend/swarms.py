@@ -88,7 +88,9 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
         "probe_rate")}, seq)
     if isinstance(parsed, Refusal):
         return parsed.reason
-    doc["spec"] = env
+    doc["spec"] = {"doc": env["doc"], "chain": env.get("chain")}
+    if isinstance(env.get("org"), dict):
+        doc["org"] = env["org"]     # the org's word that it is current, for the signer
     doc["commands"] = []          # commands are bound to the version they were signed for
     return None
 
@@ -352,6 +354,13 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
     ``fenced()``, the rest for its ``sign()``."""
     return [{"n": o["n"], "order": o["order"]} for o in doc["orders"]
             if o["status"] == "pending"]
+
+
+def documents(doc: dict[str, Any]) -> dict[str, Any]:
+    """What the operator signed, as signed: for the client's signer and for
+    axor Keys to show a change against."""
+    return {"spec": doc.get("spec"), "commands": doc.get("commands", []),
+            "org": doc.get("org")}
 
 
 def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]:

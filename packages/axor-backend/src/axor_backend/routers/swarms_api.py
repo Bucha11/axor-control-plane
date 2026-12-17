@@ -106,6 +106,16 @@ async def signer_orders(swarm: str, request: Request) -> dict:
     return {"orders": sw.for_signer(doc)}
 
 
+@router.get("/{swarm}/documents")
+async def signed_documents(swarm: str, request: Request) -> dict:
+    """The spec in force and its commands as signed, and the org's word with
+    them: the client's signer takes them from here."""
+    doc = await request.app.state.store.get_swarm(_id(swarm, "swarm"))
+    if doc is None:
+        raise HTTPException(404, "no such swarm")
+    return sw.documents(doc)
+
+
 @router.post("/{swarm}/orders/{n}/answer", status_code=204)
 async def answer_order(swarm: str, n: int, body: dict, request: Request) -> None:
     why = await _change(request, _id(swarm, "swarm"),

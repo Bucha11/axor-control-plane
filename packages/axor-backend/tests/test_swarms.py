@@ -200,3 +200,19 @@ async def test_an_ill_formed_gate_result_is_refused(client: httpx.AsyncClient, b
     r = await c.post("/v1/swarms/bot/gates", json={"doc": {"body": body}, "chain": []})
     assert r.status_code == 409
     assert (await c.get("/v1/swarms/bot")).json()["gates"] == []
+
+
+async def test_the_signer_reads_what_was_signed_with_the_org_s_word(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    bundle = {"root": [], "freshness": []}
+    assert (await c.post("/v1/swarms/bot/spec", json={**env(SPEC), "org": bundle})
+            ).status_code == 204
+    stop = {"kind": "command", "swarm": "bot", "spec_seq": 1, "doc_id": "c1",
+            "action": "pause", "selector": {}}
+    assert (await c.post("/v1/swarms/bot/commands", json=env(stop))).status_code == 204
+    got = (await c.get("/v1/swarms/bot/documents")).json()
+    assert got["spec"]["doc"]["body"]["seq"] == 1 and "org" not in got["spec"]
+    assert got["org"] == bundle
+    assert [e["doc"]["body"]["doc_id"] for e in got["commands"]] == ["c1"]
+    assert (await c.get("/v1/swarms/nope/documents")).status_code == 404

@@ -336,6 +336,7 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "/provider-accounts"),  # its provider accounts, keys sealed to it
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
     ("/v1/swarms/", "/orders"),        # a swarm's signer, and its hosts, read their orders
+    ("/v1/swarms/", "/documents"),     # ...and the signer what the operator signed
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (
