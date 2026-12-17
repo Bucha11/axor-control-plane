@@ -771,6 +771,23 @@ test.describe("e-mail: reset and verification links", () => {
     expect(page.url()).not.toContain("axor_reset");
   });
 
+  test("a reset link's dialog stays when the screen is drawn again (a phone turned, a sign-in screen)", async ({ page }) => {
+    let body: { token?: string; password?: string } = {};
+    await page.route("**/identity/v1/password/reset", async (route) => {
+      body = route.request().postDataJSON();
+      await route.fulfill({ status: 204, body: "" });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/?axor_reset=reset-token-123456789#/settings");
+    await expect(page.getByRole("textbox", { name: "new password" })).toBeVisible();
+    // narrower, the app is a phone's: a bottom bar for a sidebar, the screen drawn anew
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("textbox", { name: "new password" }).fill("brand new pass");
+    await page.getByRole("button", { name: "set password" }).click();
+    await expect(page.getByTestId("auth-note")).toContainText("password changed");
+    expect(body).toEqual({ token: "reset-token-123456789", password: "brand new pass" });
+  });
+
   test("a verification link confirms the address", async ({ page }) => {
     await page.route("**/identity/v1/email/verify", jsonRoute(200, { email: "ada@acme.io", email_verified: true }));
     await page.goto("/?axor_verify=verify-token-123456789#/settings");

@@ -18,6 +18,12 @@ const INPUT = {
   fontFamily: SANS, fontSize: 14, padding: "7px 10px", outline: "none",
 } as const;
 
+// A reset link's token, held past the screen that took it from the address:
+// drawn again (a phone's layout for a desk's, the sign-in screen for the
+// app's), the dialog went with that screen and the address no longer had the
+// link. Whichever screen shows next asks for the password.
+let heldReset: string | null = null;
+
 function why(e: unknown, fallback: string): string {
   return e instanceof IdentityError ? e.message : fallback;
 }
@@ -26,7 +32,8 @@ export default function AuthReturn() {
   const setSession = useApp((s) => s.setSession);
   const qc = useQueryClient();
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
-  const [resetToken, setResetToken] = useState<string | null>(null);
+  const [resetToken, setResetTokenState] = useState<string | null>(() => heldReset);
+  const setResetToken = (token: string | null) => { heldReset = token; setResetTokenState(token); };
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 

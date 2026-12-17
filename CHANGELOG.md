@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A reset link's new-password dialog stays open.** It closed by itself when the screen was drawn again (a phone's layout for a desk's, the sign-in screen for the app's), and the link was gone from the address. The link's token is now kept until the password is set or the dialog cancelled.
+
 ## 0.7.99 — 2026-12-18
 
 ### Changed
