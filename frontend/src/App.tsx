@@ -38,6 +38,7 @@ import Home, { HOME_TAB, useAgentsConnected } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
+const ResetPassword = lazy(() => import("./components/ResetPassword"));
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
 import { McpMode, McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
@@ -394,6 +395,8 @@ export default function App() {
   // was what "sign up" on the landing page opened. Not over an invitation, nor
   // Pricing: the landing's "get Coding" opens it, and its card signs in first
   // and comes back to that plan's checkout
+  // a reset e-mail's link: its own page, signed in or out
+  if (key === "reset") return <Suspense fallback={null}><ResetPassword /></Suspense>;
   if (key === "signin" || (signedOut && key !== "invite" && key !== "pricing")) {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
