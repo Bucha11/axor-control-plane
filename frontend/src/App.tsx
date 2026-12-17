@@ -716,7 +716,7 @@ let tabFocus = { key: "", at: 0 };
  *  head of its own (its pages are the tabs under it). */
 const SECTION_SUB: Record<string, string> = {
   governance: "Control how agents work across your workspace.",
-  fleet: "Production agents and trees.",
+  fleet: "Your production agents, live.",
 };
 
 function SectionTabs({ section, tabs, active, phone = false }: {
