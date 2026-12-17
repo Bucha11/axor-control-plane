@@ -2547,7 +2547,9 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
   const t = ts ? new Date(ts) : null;
   const time = t && !Number.isNaN(t.getTime()) ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return (
-    <div className="flex" style={{ gap: 10, alignItems: "flex-start", minWidth: 0 }}>
+    // yours on the right, as a chat reads; the agent's on the left
+    <div className="flex" data-testid={mine ? "speaker-you" : "speaker-agent"}
+      style={{ gap: 10, alignItems: "flex-start", minWidth: 0, flexDirection: mine ? "row-reverse" : "row" }}>
       <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 999, flex: "none", display: "flex",
         alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13, fontWeight: 600,
         background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`, color: C.text }}>
@@ -2558,8 +2560,10 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
           </svg>
         )}
       </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="flex items-baseline" style={{ gap: 8, fontFamily: SANS, marginBottom: 2 }}>
+      <div style={mine ? { minWidth: 0, maxWidth: "85%", display: "flex", flexDirection: "column", alignItems: "flex-end" }
+        : { flex: 1, minWidth: 0 }}>
+        <div className="flex items-baseline" style={{ gap: 8, fontFamily: SANS, marginBottom: 2,
+          flexDirection: mine ? "row-reverse" : "row" }}>
           <span style={{ fontSize: 14, fontWeight: 650, color: C.text }}>
             {mine ? "You" : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
           {time && <span style={{ fontSize: 12, color: C.dim }}>{time}</span>}
@@ -2590,6 +2594,7 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
         <div data-testid={`event-${e.role}`} style={mine ? {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
           color: e.is_error ? C.red : C.text, minWidth: 0, maxWidth: "100%",
+          background: "var(--axor-selection)", borderRadius: "16px 16px 4px 16px", padding: "10px 14px",
           ...(e.is_error ? { border: `1px solid ${C.red}`, borderRadius: 12, padding: "8px 12px" } : {}),
         } : {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
