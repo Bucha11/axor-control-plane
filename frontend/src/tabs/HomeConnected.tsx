@@ -317,7 +317,9 @@ function useMyJobs() {
   const jobs = useQuery({ queryKey: ["machine-jobs"], queryFn: api.machineJobs, retry: false });
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, retry: false });
   const byId = new Map((machines.data?.machines ?? []).map((m) => [m.machine_id, m]));
-  const mine = (jobs.data?.jobs ?? []).filter((j) => !email || j.created_by.toLowerCase() === email.toLowerCase());
+  // only runs still going: a finished one is its own page's (Skill evals, Trees), not Home's
+  const mine = (jobs.data?.jobs ?? []).filter((j) => (j.state === "queued" || j.state === "running")
+    && (!email || j.created_by.toLowerCase() === email.toLowerCase()));
   // until the machines are known, a run is neither: never called the team's by guess
   const known = machines.data ? mine : [];
   return {
