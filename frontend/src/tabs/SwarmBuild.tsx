@@ -19,6 +19,11 @@ import { SectionHead, rowsCard } from "../components/Look";
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MAX_LANES = 256;          // core kernel/swarm.py
 const MAX_REPLICAS = 10_000;
+// core RUNTIME_PROVIDERS (plan H2): the providers each runtime can drive
+const RUNTIME_PROVIDERS: Record<string, string[]> = {
+  "claude-code": ["anthropic"], codex: ["openai"],
+  "qwen-code": ["qwen", "openrouter", "deepseek", "openai-compatible"],
+};
 
 // a lane's other fields (open_prs, …) ride along untouched in ``rest``
 type Lane = { name: string; variants: { name: string; n: number }[]; focus: string; rest: Record<string, unknown> };
@@ -68,6 +73,21 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
       if (!Number.isInteger(n) || n < 0 || n > MAX_REPLICAS) return `lane ${name}: ${v} is 0 to ${MAX_REPLICAS} agents`;
     }
   }
+  const declared = s.variants;
+  for (const [v, d] of Object.entries(declared ?? {})) {
+    if (!NAME.test(v)) return `variant "${v}" is not a name`;
+    const drives = RUNTIME_PROVIDERS[d?.runtime];
+    if (!drives) return `variant ${v}: runtime is one of ${Object.keys(RUNTIME_PROVIDERS).join(", ")}`;
+    if (!drives.includes(d.provider)) return `variant ${v}: ${d.runtime} cannot drive provider "${d.provider}" (it drives ${drives.join(", ")})`;
+    if (d.account_class && !["subscription", "api"].includes(d.account_class)) return `variant ${v}: account_class is subscription or api`;
+  }
+  if (declared && Object.keys(declared).length) {
+    for (const [name, l] of lanes) {
+      const reps = typeof l.replicas === "number" ? { default: l.replicas } : l.replicas;
+      const missing = Object.keys(reps).filter((v) => !(v in declared));
+      if (missing.length) return `lane ${name}: no variant ${missing.join(", ")}`;
+    }
+  }
   if (!NAME.test(s.template?.id ?? "") || !s.template?.version) return "the template is an id and a version";
   if (!s.pools?.length || !s.pools.every((p) => NAME.test(p))) return "name at least one pool of machines";
   return null;
@@ -90,7 +110,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
       if (body) {
         const { seq: _seq, ...rest } = body as unknown as Record<string, unknown>;
         const spec = Object.fromEntries(Object.entries(rest).filter(([k]) =>
-          ["lanes", "template", "pools", "budgets", "lifetime", "route_mode", "probe_rate", "flow"].includes(k))) as unknown as SwarmSpecBody;
+          ["lanes", "template", "pools", "budgets", "lifetime", "route_mode", "probe_rate", "flow", "variants"].includes(k))) as unknown as SwarmSpecBody;
         setDraft(fromSpec(spec));
       } else setDraft(EMPTY);
     }, (e: Error) => setError(errorWords(e.message)));

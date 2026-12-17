@@ -246,3 +246,16 @@ async def test_the_console_asks_keys_to_sign_and_keys_closes_the_request(
     up = {**ok, "params": {"replicas": 5}}
     assert (await c.post("/v1/swarms/bot/requests", json=up)).status_code == 400
     assert [q["kind"] for q in (await c.get("/v1/swarms/bot")).json()["requests"]] == ["command"]
+
+
+async def test_h1_a_variant_s_runtime_is_in_the_plane_s_spawn_labels(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    mix = {**SPEC, "lanes": {"answers": {"replicas": {"gpt": 1}}},
+           "variants": {"gpt": {"runtime": "codex", "provider": "openai", "model": "gpt-5"}}}
+    bad = {**mix, "variants": {"gpt": {"runtime": "codex", "provider": "anthropic"}}}
+    assert (await c.post("/v1/swarms/bot/spec", json=env(bad))).status_code >= 400
+    assert (await c.post("/v1/swarms/bot/spec", json=env(mix))).status_code == 204
+    await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
+    (slot,) = (await c.get("/v1/swarms/bot")).json()["slots"]
+    assert (slot["labels"]["runtime"], slot["labels"]["model"]) == ("codex", "gpt-5")

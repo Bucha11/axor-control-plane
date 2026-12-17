@@ -73,7 +73,14 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   const text = page.getByTestId("swarm-build-json-text");
   const spec = JSON.parse(await text.inputValue());
   spec.lanes.review.open_prs = 3;
+  // a variant outside the runtime × provider matrix is refused before Keys (H2)
+  spec.variants = { default: { runtime: "codex", provider: "anthropic" } };
   await text.fill(JSON.stringify(spec));
+  await page.getByTestId("swarm-build-json").click();
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("codex cannot drive provider");
+  await page.getByTestId("swarm-build-json").click();
+  spec.variants.default.provider = "openai";
+  await page.getByTestId("swarm-build-json-text").fill(JSON.stringify(spec));
   await page.getByTestId("swarm-build-json").click();
   await page.getByTestId("swarm-build-send").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
@@ -82,4 +89,5 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   expect(v.spec_seq).toBeNull();
   expect(v.requests[0].spec.lanes).toEqual({ answers: { replicas: { default: 2 } },
     review: { replicas: { default: 1 }, open_prs: 3 } });
+  expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
 });

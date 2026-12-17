@@ -53,9 +53,7 @@ def effective(doc: dict[str, Any]) -> Any:  # noqa: ANN401 - swarm.Effective | R
     if not env:
         return Refusal("no spec")
     body = env["doc"]["body"]
-    spec = sw.parse_spec({k: v for k, v in body.items() if k in (
-        "swarm", "lanes", "template", "pools", "budgets", "flow", "lifetime", "route_mode",
-        "probe_rate")}, int(body["seq"]))
+    spec = sw.parse_spec({k: v for k, v in body.items() if k in sw._SPEC_KEYS}, int(body["seq"]))
     if isinstance(spec, Refusal):
         return spec
     eff = sw.effective(spec)
@@ -84,9 +82,7 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
     held = doc.get("spec")
     if held and seq <= held["doc"]["body"]["seq"]:
         return "not newer than the version in force"
-    parsed = sw.parse_spec({k: v for k, v in body.items() if k in (
-        "swarm", "lanes", "template", "pools", "budgets", "flow", "lifetime", "route_mode",
-        "probe_rate")}, seq)
+    parsed = sw.parse_spec({k: v for k, v in body.items() if k in sw._SPEC_KEYS}, seq)
     if isinstance(parsed, Refusal):
         return parsed.reason
     doc["spec"] = {"doc": env["doc"], "chain": env.get("chain")}

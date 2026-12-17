@@ -1833,6 +1833,9 @@ export interface SwarmSpecBody {
   lifetime?: { turns?: number; hours?: number; tokens?: number };
   route_mode?: string;
   probe_rate?: number;
+  /** what each variant runs (plans H1, H2): a lane's replicas name only these */
+  variants?: Record<string, { runtime: string; provider: string; model?: string;
+    account_class?: "subscription" | "api" }>;
 }
 
 export type SwarmAsk =
