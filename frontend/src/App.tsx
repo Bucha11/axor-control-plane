@@ -39,7 +39,7 @@ import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
-import { McpServers } from "./components/McpServers";
+import { McpMode, McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
 import { Brand } from "./components/Brand";
 import Bell from "./components/Bell";
@@ -392,7 +392,9 @@ export default function App() {
                   only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
-      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy /> : <PolicyPage both={menu.journey === "both"} />)}
+      {key === "policy" && (menu.journey === "coding"
+        ? <><CodingPolicy /><div id="policy-mcp" style={{ marginTop: 40 }}><McpMode /><McpServers empty /></div></>
+        : <PolicyPage both={menu.journey === "both"} />)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
@@ -792,7 +794,7 @@ function PolicyPage({ both }: { both: boolean }) {
     <PolicyList show={both ? ["coding", "mcp", "production"] : ["mcp", "production"]} filter={filter} setFilter={setFilter} />
     {both && on("coding") && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
     {on("production") && <>
-      <div id="policy-mcp"><McpServers /><ToolAddresses /></div>
+      <div id="policy-mcp"><McpMode /><McpServers /><ToolAddresses /></div>
       <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
     </>}
   </>);
