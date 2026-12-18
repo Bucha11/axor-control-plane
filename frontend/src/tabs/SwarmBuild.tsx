@@ -20,6 +20,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { SectionHead, rowsCard } from "../components/Look";
+import { SignOnLaptop } from "../components/SignOnLaptop";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MAX_LANES = 256;          // core kernel/swarm.py
@@ -184,6 +185,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
             {launched ? "On the computer that will run it, run this. Keys shows the work, the swarm and where it runs, then signs it; that computer starts the swarm."
               : "On your computer, run this. Keys shows the change against the version in force, then signs it."}</p>
           <code style={{ fontFamily: MONO, fontSize: 13 }}>axor-wrap keys sign {name} {sent}</code>
+          <SignOnLaptop key={sent} swarm={name} request={sent} />
           <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
             {launched && <button style={btnPrimary()} data-testid="swarm-build-open-program"
               onClick={() => navigate(`govern/program/${encodeURIComponent(name)}`)}>Open the work</button>}

@@ -1396,6 +1396,11 @@ export type RemoteSealedOnlyCommand =
   /** control rights: approve an MCP server's tools as the laptop's gate sees
    *  them now (`hash` its server hash; a newer change is refused) */
   | { type: "mcp_approve"; server: string; hash: string }
+  /** start rights: a swarm's signing request, shown in the laptop's own words
+   *  (answered with `lines` and their `digest`); signed with the laptop's keys
+   *  only when `sign` names that digest (`decline`: closed unsigned) */
+  | { type: "sign_show"; swarm: string; request: string }
+  | { type: "sign"; swarm: string; request: string; digest: string; decline?: boolean }
   /** control rights: the team's policy as it stands, taken by this laptop as
    *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
   | { type: "policy_approve"; payload: Record<string, unknown> }
@@ -1492,7 +1497,11 @@ export type RemoteFrame =
       /** an `image` command's answer: its piece from `offset`, base64 */
       image?: { type: string; size: number; data: string };
       /** a `file` command's answer: its piece from `offset`, base64 */
-      file?: { name: string; type: string; size: number; data: string } }
+      file?: { name: string; type: string; size: number; data: string };
+      /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
+      lines?: string[]; digest?: string;
+      /** a `sign` answer: signed (false: declined) */
+      signed?: boolean }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame

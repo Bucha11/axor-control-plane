@@ -18,6 +18,7 @@ import { ChevronLeft } from "lucide-react";
 import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
+import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 
@@ -168,6 +169,7 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
           {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${r.program.feature}`
             : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
           {" · "}<code style={{ fontFamily: MONO }}>axor-wrap keys sign {swarm} {r.id}</code>
+          <SignOnLaptop swarm={swarm} request={r.id} />
         </div>
       ))}
     </div>

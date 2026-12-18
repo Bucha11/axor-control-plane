@@ -6,8 +6,10 @@
 // the command, and it learns only the outcome (the laptop's `control` report).
 // Agents on no machine this browser is paired with (production agents, team
 // runners) still take an operator key, as before.
-import type { NodeInfo, RemoteHost, RemoteInnerCommand, RemoteSession } from "./api";
+import type { NodeInfo, RemoteFrame, RemoteHost, RemoteInnerCommand, RemoteSession } from "./api";
 import { answers, onRemoteFrame, sendRemote, useRemote } from "./remoteStore";
+
+type ResultFrame = Extract<RemoteFrame, { type: "result" }>;
 
 export interface PairedSession { machineId: string; host: string; session: RemoteSession }
 
@@ -60,8 +62,8 @@ const ANSWER_MS = 30_000;
 
 /** Sends a command sealed to the laptop and waits for its result: resolves
  *  when the laptop carried it out, throws with the laptop's words when not. */
-export async function sendToLaptop(machineId: string, cmd: RemoteInnerCommand): Promise<void> {
-  const seen: { ref: number; id?: string; ok: boolean; error?: string | null }[] = [];
+export async function sendToLaptop(machineId: string, cmd: RemoteInnerCommand): Promise<ResultFrame> {
+  const seen: ResultFrame[] = [];
   let wake: () => void = () => undefined;
   const off = onRemoteFrame((m, f) => {
     if (m === machineId && f.type === "result") { seen.push(f); wake(); }
@@ -74,7 +76,7 @@ export async function sendToLaptop(machineId: string, cmd: RemoteInnerCommand): 
       const got = seen.find((f) => answers(f, sent));
       if (got) {
         if (!got.ok) throw new Error(got.error || "the laptop refused it");
-        return;
+        return got;
       }
       const left = deadline - Date.now();
       if (left <= 0) throw new Error("the laptop did not answer — is it on and connected?");
