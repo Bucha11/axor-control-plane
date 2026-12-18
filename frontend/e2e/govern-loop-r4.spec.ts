@@ -321,6 +321,8 @@ test("Free says what holds for governed nodes: one operated, more connect, demo 
 
 test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => {
   test("on the \"both\" journey the brake names coding agents", async ({ page, request }) => {
+    // the brake sits over the agents list: some agents there, not left to other specs
+    expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     expect((await request.post(`${BACKEND}/v1/demo/seed-coding`)).ok()).toBeTruthy();
     await page.route("**/v1/license/entitlements", async (r) => {
       const body = await (await r.fetch()).json();
@@ -339,6 +341,8 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
   });
 
   test("a viewer reads the owner's agents are held, not \"of yours\"", async ({ page, request }) => {
+    // the brake sits over the agents list: some agents there, not left to other specs
+    expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     expect((await request.post(`${BACKEND}/v1/demo/seed-coding`)).ok()).toBeTruthy();
     await page.addInitScript(() => {
       window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
