@@ -196,6 +196,46 @@ test.describe("a session's dialog on a phone", () => {
     await expect(page.getByTestId("prompt-error")).toHaveCount(0);
   });
 
+  test("a question with no Submit is finished on the laptop's screen", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await page.goto(`/#/sessions`);
+    await waitFor(plane, "sync");
+    const multi = { session: "s1", id: "f0e1d2c3b4a59688", kind: "question", title: "Features", detail: "Which?",
+      multi: true, options: [{ key: "1", label: "Dark mode", checked: false }] };
+    plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...S1, status: "asks", prompt: multi.id }],
+      terminals: ["wezterm"] }));
+    plane.feed.push(await sealed({ type: "prompt", ...multi }));
+    await page.getByTestId("session-row-s1").click();
+    await page.getByTestId("prompt-open-screen").click();
+    plane.feed.push(await sealed({ type: "screen", session: "s1", text: "1. [ ] Dark mode" }));
+    await expect(page.getByTestId("screen-keys")).toBeVisible();
+    await expect(page.getByTestId("prompt-card")).toContainText("the keys below");
+  });
+
+  test("a dialog no card came for: the chat offers the laptop's screen", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await page.goto(`/#/sessions`);
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...S1, prompt: "" }], terminals: ["wezterm"] }));
+    await page.getByTestId("session-row-s1").click();
+    await page.getByTestId("session-unseen-ask-open").click();
+    await expect(page.getByTestId("session-screen")).toBeVisible();
+    await expect(page.getByTestId("session-unseen-ask")).toHaveCount(0);
+  });
+
+  test("an answered dialog offers no screen while its command still runs", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openAsking(page, plane);
+    // the laptop keeps the status until the allowed command is done
+    plane.feed.push(await sealed({ type: "sessions", sessions: [{ ...S1, prompt: "" }], terminals: ["wezterm"] }));
+    await expect(page.getByTestId("prompt-card")).toHaveCount(0);
+    await page.waitForTimeout(5000);        // past the note's own delay (UNSEEN_ASK_MS)
+    await expect(page.getByTestId("session-unseen-ask")).toHaveCount(0);
+  });
+
   test("a dialog that changed is said on the card; a session list naming no prompt clears it", async ({ page }) => {
     const plane = await mockPlane(page, "control");
     await storeKeys(page);

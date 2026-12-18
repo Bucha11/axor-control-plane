@@ -27,7 +27,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, type TreeNodeSpec, type TreeRecipe, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
-  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteRights, RemoteSession, RemoteStatus,
+  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteKey, RemoteRights, RemoteSession, RemoteStatus,
 } from "../api";
 import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
@@ -36,7 +36,7 @@ import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, useRemote,
+  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, usePrompt, useRemote,
 } from "../remoteStore";
 import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -1563,6 +1563,23 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
 
 // ── session view ─────────────────────────────────────────────────────────────
 
+/** How long a session asks with no card before the chat says so. */
+const UNSEEN_ASK_MS = 4000;
+
+/** The laptop's screen only: what answers a dialog the chat has no card for. */
+const SCREEN_KEYS: { label: string; key: RemoteKey; title: string }[] = [
+  { label: "Esc", key: "esc", title: "Esc" },
+  { label: "Enter", key: "enter", title: "Enter" },
+  { label: "Tab", key: "tab", title: "Tab" },
+  { label: "⇧Tab", key: "shift_tab", title: "Shift+Tab: the agent's mode" },
+  { label: "↑", key: "up", title: "arrow up" },
+  { label: "↓", key: "down", title: "arrow down" },
+  { label: "1", key: "1", title: "1" },
+  { label: "2", key: "2", title: "2" },
+  { label: "3", key: "3", title: "3" },
+  { label: "Ctrl‑C", key: "ctrl_c", title: "Ctrl-C" },
+];
+
 function SessionCost({ id }: { id: string }) {
   const cost = useSessionCosts().get(id);
   if (!cost) return null;
@@ -1692,6 +1709,26 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
     const t = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(t);
   }, [working]);
+
+  // the laptop's screen is the fallback for what the chat does not show: opened
+  // from ⋯, from a card it alone can finish, or from the note below
+  const showScreen = canWatch && mode !== "terminal" ? () => setMode("terminal") : undefined;
+  // It asks, and no card says what: its dialog was not recognized. Not once a
+  // card was there — an allowed command keeps the status until it is done —
+  // and not at once: the card comes a moment after the status.
+  const prompt = usePrompt(machineId, sessionId);
+  const asking = !!session && asksPerson(session.status);
+  const carded = !!prompt || !!session?.prompt;
+  const [unseenAsk, setUnseenAsk] = useState(false);
+  const hadCard = useRef(false);
+  useEffect(() => { hadCard.current = false; }, [sessionId, asking]);
+  useEffect(() => {
+    if (carded) hadCard.current = true;
+    setUnseenAsk(false);
+    if (!asking || hadCard.current) return;
+    const t = setTimeout(() => setUnseenAsk(true), UNSEEN_ASK_MS);
+    return () => clearTimeout(t);
+  }, [sessionId, asking, carded]);
 
   // the screen is streamed only while the terminal view is open
   const watching = mode === "terminal" && canWatch && !!sessionId;
@@ -1894,7 +1931,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           </div>
           <div className="flex items-center justify-end" style={{ gap: 4, flex: "none", minWidth: 40 }}>
             <SessionPauseButton session={session} />
-            <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
+            <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
+              onScreen={showScreen} />
           </div>
         </div>
       ) : (
@@ -1932,7 +1970,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             </div>
           </div>
           <SessionPauseButton session={session} />
-          <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive} />
+          <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
+              onScreen={showScreen} />
         </div>
       )}
       {/* what only some sessions have: a cost, an account, a profile */}
@@ -1959,8 +1998,6 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             )}
           </button>
         )}
-        <button onClick={() => setMode("terminal")} aria-pressed={mode === "terminal"}
-          style={tab(mode === "terminal")}><SquareTerminal size={15} aria-hidden="true" />Terminal</button>
         <button data-testid="session-activity-tab" onClick={() => setMode("activity")} aria-pressed={mode === "activity"}
           style={tab(mode === "activity")}><Activity size={15} aria-hidden="true" />Activity</button>
       </div>
@@ -1973,6 +2010,13 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
         <SessionChanges machineId={machineId} session={session} send={send} onRead={setChangesRead}
           canCommit={access.kind === "paired" && access.rights === "control"} />
       ) : (<>
+      {mode === "terminal" && (
+        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 8 }}>
+          <span style={{ flex: 1 }}>The laptop's screen</span>
+          <button data-testid="screen-close" onClick={() => setMode("chat")} style={btn({ padding: "3px 10px" })}>
+            Back to chat</button>
+        </div>
+      )}
       {/* body */}
       <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
@@ -2096,7 +2140,26 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
       )}
 
       {/* what the pane asks now, as buttons */}
-      {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send} />}
+      {sessionId && <PromptCard machineId={machineId} session={sessionId} canAnswer={canDrive} send={send}
+        onScreen={showScreen} />}
+      {unseenAsk && showScreen && (
+        <div data-testid="session-unseen-ask" className="flex items-center gap-2 flex-wrap"
+          style={{ fontFamily: SANS, fontSize: 14, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12,
+            background: C.panel, padding: 10, marginTop: 8 }}>
+          <span style={{ flex: "1 1 200px" }}>The agent may be waiting for an answer the chat cannot show.</span>
+          <button data-testid="session-unseen-ask-open" onClick={showScreen} style={btn({ padding: "5px 10px" })}>
+            Open the screen</button>
+        </div>
+      )}
+      {mode === "terminal" && canDrive && screen != null && sessionId && (
+        <div role="group" aria-label="keys" data-testid="screen-keys" className="flex flex-wrap" style={{ gap: 4, marginTop: 8 }}>
+          {SCREEN_KEYS.map((k) => (
+            <button key={k.key} type="button" title={k.title}
+              onClick={() => { void send(machineId, { type: "keys", session: sessionId, keys: [k.key] }, true); }}
+              style={btn({ padding: "6px 10px", color: k.key === "ctrl_c" ? C.red : C.text })}>{k.label}</button>
+          ))}
+        </div>
+      )}
 
       {/* input */}
       <div style={{ paddingTop: narrow ? 6 : 10, marginTop: 4 }}>

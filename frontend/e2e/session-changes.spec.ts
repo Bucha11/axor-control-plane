@@ -484,7 +484,8 @@ test.describe("a session's changes on a desktop", () => {
     await page.getByTestId("session-changes-tab").click();
     await expect(page.getByTestId("session-side-changes")).toContainText("Changes (2)");
     await expect(page.getByTestId("session-info-branch")).toContainText("fix-login");
-    await page.getByRole("button", { name: "Terminal" }).click();
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-show-screen").click();
     await expect(page.getByTestId("session-side")).toHaveCount(0);
   });
 

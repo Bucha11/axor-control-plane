@@ -6,7 +6,8 @@
 // `answer`, which the laptop types only while the pane still shows that very
 // dialog. An option that leads to typing ("No, and tell Claude what to do
 // differently", "Type something") opens a text field first. Once answered the
-// card says the choice quietly. The key row under the chat stays as it was.
+// card says the choice quietly. A dialog it cannot finish is finished on the
+// laptop's screen, which has the keys (`onScreen` opens it).
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { RemoteInnerCommand, RemotePrompt, RemotePromptOption } from "../api";
@@ -36,8 +37,10 @@ function optionStyle(t: "primary" | "danger" | "plain", busy: boolean): React.CS
   });
 }
 
-export default function PromptCard({ machineId, session, canAnswer, send }: {
+export default function PromptCard({ machineId, session, canAnswer, send, onScreen }: {
   machineId: string; session: string; canAnswer: boolean; send: Send;
+  /** opens the laptop's screen; absent when it is already shown */
+  onScreen?: () => void;
 }) {
   const prompt = usePrompt(machineId, session);
   // the answer given here: shown quietly once the dialog is gone
@@ -107,7 +110,12 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
       {prompt.multi && (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 6 }}>
           {prompt.submit ? "each tap ticks or unticks one; Submit sends them"
+            : onScreen ? "each tap ticks or unticks one; finish on the laptop's screen (Tab, Enter) "
             : "each tap ticks or unticks one; finish with the keys below (Tab, Enter)"}
+          {!prompt.submit && onScreen && (
+            <button type="button" data-testid="prompt-open-screen" onClick={onScreen}
+              style={btn({ padding: "2px 8px" })}>Open the screen</button>
+          )}
         </div>
       )}
       <div className="flex flex-col" style={{ gap: 6 }}>

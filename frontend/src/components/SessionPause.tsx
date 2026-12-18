@@ -4,7 +4,7 @@
 // no node has nothing to pause from here — no button.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square, Users } from "lucide-react";
+import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square, SquareTerminal, Users } from "lucide-react";
 import { navigate } from "../router";
 import { budgetCapState, budgetCapTarget, nextCommandVersion, nodeBudgetCap, nodePaused, nodeStopped, pauseState } from "@axor/client";
 import { api, ApiError } from "../api";
@@ -100,10 +100,11 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
 const CAP_CHOICES = [20, 100, 500];
 
 /** "⋯" beside Pause: interrupt the task, end the session (both typed into its
- *  terminal on the laptop), and a calls limit (the agent page's, to the node
- *  the session reports as). What it did is the session's Activity tab. */
-export function SessionMoreMenu({ session, title, machineId, canDrive }: {
-  session: RemoteSession; title: string; machineId: string; canDrive: boolean;
+ *  terminal on the laptop), the laptop's screen when there is one to show
+ *  (`onScreen`), and a calls limit (the agent page's, to the node the session
+ *  reports as). What it did is the session's Activity tab. */
+export function SessionMoreMenu({ session, title, machineId, canDrive, onScreen }: {
+  session: RemoteSession; title: string; machineId: string; canDrive: boolean; onScreen?: () => void;
 }) {
   const qc = useQueryClient();
   const node = nodeOf(useNodes(), session);
@@ -158,7 +159,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
   const stopped = node ? nodeStopped(node) : false;
   // as the agent page: operate scope, and a teammate's session only for whoever may stop others
   const operable = !!node && !node.example && mayOperate && (mine(node.profile?.developer) || canAdmin) && !stopped;
-  if (!live && !operable) return null;
+  if (!live && !operable && !onScreen) return null;
   const cur = node ? nodeBudgetCap(node) : null;
   const calls = fleet.data?.nodes.find((r) => r.node_id === node?.node_id)?.calls ?? 0;
   // while it runs a cap can only be lowered: no choice above the one it has
@@ -191,6 +192,13 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
                 <Users size={11} /> {paired_ ? "Open its pair" : "Share with a teammate"}
               </button>
             )}
+            {onScreen && (
+              <button role="menuitem" data-testid="session-show-screen" style={item}
+                title="What its terminal shows now, with the keys to answer it"
+                onClick={() => { setOpen(false); onScreen(); }}>
+                <SquareTerminal size={11} /> Show the laptop's screen
+              </button>
+            )}
             {live && working && (
               <button role="menuitem" data-testid="session-interrupt" disabled={busy} style={item}
                 title="Esc in its terminal: the task stops, the session stays open"
@@ -209,7 +217,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
             )}
             {operable && <>
               <div data-testid="session-cap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, padding: "6px 10px 2px",
-                ...(live ? { borderTop: `1px solid ${C.line}`, marginTop: 4 } : {}) }}>
+                ...(live || onScreen ? { borderTop: `1px solid ${C.line}`, marginTop: 4 } : {}) }}>
                 calls limit: <span style={{ color: C.text }}>{cur == null ? "none"
                   : fleet.isPending ? `${cur.toLocaleString("en-US")} · …`
                   : `${cur.toLocaleString("en-US")} · ${Math.max(0, cur - calls)} left`}</span>
