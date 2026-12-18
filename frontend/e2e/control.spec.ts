@@ -623,7 +623,7 @@ test("Fleet at a glance: agents as the list counts them, runners and how many ar
   // the seeded agent is counted (the shared backend holds other specs' agents too)
   expect(Number(await summary.getByTestId("fleet-summary-agents-n").textContent())).toBeGreaterThanOrEqual(1);
   await summary.getByTestId("fleet-summary-runners").click();
-  await expect(page).toHaveURL(/#\/runners$/);
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
 });
 
 test("the production side counts its own agents: no coding session's run or subagent, no tree step, no recipe draft, no silent one as live", async ({ page }) => {

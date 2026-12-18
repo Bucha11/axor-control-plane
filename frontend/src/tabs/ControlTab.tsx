@@ -610,7 +610,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // beside New tree run: a coding menu starts its trees from New session
   const runOnRunner = side !== "production" && side !== "coding" && machinesQ.data && (runner || mayAddRunner) && (
     <button data-testid="agents-run-on-runner"
-      onClick={() => runner ? navigate("govern", { build: 1, runner: runner.machine_id }) : navigate("runners")}
+      onClick={() => runner ? navigate("govern", { build: 1, runner: runner.machine_id }) : navigate("settings", { tab: "runners" })}
       style={btnPrimary({ fontSize: 13, padding: "4px 10px", whiteSpace: "nowrap" })}>
       {runner ? "Run on a runner" : "Add a runner"}
     </button>

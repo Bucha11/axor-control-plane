@@ -23,7 +23,7 @@ export default function FleetSummary({ c }: { c: FleetCounts }) {
       status: c.trees ? "in the list below" : "none", warn: false }]),
     ...(c.runners === undefined ? [] : [{ key: "runners", Icon: Server, label: "Runners", n: c.runners,
       status: c.runners ? `${c.runnersOnline ?? 0} online` : "add one", warn: c.runners > 0 && !c.runnersOnline,
-      go: () => navigate("runners") }]),
+      go: () => navigate("settings", { tab: "runners" }) }]),
   ] as { key: string; Icon: typeof Bot; label: string; n: number; status: string; warn: boolean; go?: () => void }[];
   return (
     <div data-testid="fleet-summary" style={{ display: "grid", gap: 12, marginBottom: 16,

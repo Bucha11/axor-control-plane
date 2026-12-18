@@ -74,8 +74,8 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         runners = runners.filter((x) => x.key_id !== id);
         await r.fulfill({ json: { revoked: id, machines: ["m-runner"] } });
       });
-      await goHash(page, "runners");
-      await expect(page.getByRole("heading", { name: "Machines" })).toBeVisible();
+      await goHash(page, "settings?tab=runners");
+      await expect(page.getByTestId("settings-tab-runners")).toHaveAttribute("aria-selected", "true");
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-name")).toHaveText("ci-box");
 
@@ -127,7 +127,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
         if (r.request().method() === "POST") posted += 1;
         await r.fulfill({ json: { runners, admins: ["lead@acme.io"] } });
       });
-      await goHash(page, "runners");
+      await goHash(page, "settings?tab=runners");
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-oncall-admins")).toHaveText("the workspace's admins (lead@acme.io)");
       await expect(page.getByTestId("runner-oncall-add")).toBeDisabled();
@@ -172,13 +172,29 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
   });
 }
 
-test("an open plane (no sign-in) has no runners to manage; Settings' old address lands on Runners", async ({ page }) => {
+test("an open plane (no sign-in) has no runners to manage; the old address lands on Settings → Runners", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: false, authenticated: true, scopes: ["read", "ingest", "operate", "admin"], operator: true } }));
-  await goHash(page, "settings?tab=runners");
-  await expect(page).toHaveURL(/#\/runners$/);
+  await goHash(page, "runners");
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
   await expect(page.getByTestId("runners-not-here")).toContainText("no sign-in");
   await expect(page.getByTestId("runners")).toHaveCount(0);
+});
+
+test("a machine's accounts and the team's runners are two Settings tabs, not a Sessions page", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+    { ...LAPTOP, accounts: [{ id: "personal", agent: "claude-code", name: "personal" }] }, RUNNER] } }));
+  await page.route("**/v1/runners", (r) => r.fulfill({ json: { runners: [], admins: ["lead@acme.io"] } }));
+  await goHash(page, "sessions");
+  await expect(page.getByTestId("side-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("section-tab-runners")).toHaveCount(0);
+  await goHash(page, "settings?tab=machines");
+  await expect(page.getByTestId("machine-accounts-m-ada")).toBeVisible();
+  await expect(page.getByTestId("runners")).toHaveCount(0);
+  await page.getByTestId("settings-tab-runners").click();
+  await expect(page.getByTestId("runners")).toBeVisible();
+  await expect(page.getByTestId("machine-accounts-m-ada")).toHaveCount(0);
 });
 
 test.describe("on call, on a phone", () => {
@@ -232,7 +248,7 @@ test("Run on a runner opens New tree run with that runner picked; with none, an 
   await page.reload();
   await expect(page.getByTestId("agents-run-on-runner")).toHaveText("Add a runner");
   await page.getByTestId("agents-run-on-runner").click();
-  await expect(page).toHaveURL(/#\/runners$/);
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
 });
 
 test.describe("a coding menu: a recipe on a team runner, from New session", () => {
@@ -256,7 +272,7 @@ test.describe("a coding menu: a recipe on a team runner, from New session", () =
       queued.push(JSON.parse(r.request().postData()!));
       return r.fulfill({ status: 201, json: { job_id: "j1", machine_id: "m-runner", kind: "tree_run", state: "queued", spec: {} } });
     });
-    await goHash(page, "runners");
+    await goHash(page, "settings?tab=runners");
     await page.getByTestId("runners-run").click();
     await expect(page).toHaveURL(/#\/sessions\/new\?runner=m-runner$/);
     const where = page.getByTestId("new-session").getByRole("combobox").first();
@@ -280,7 +296,7 @@ test.describe("a coding menu: a recipe on a team runner, from New session", () =
     await goHash(page, "sessions/new");
     await expect(page.getByTestId("new-session")).toBeVisible();
     await expect(page.getByText("ci-box")).toHaveCount(0);
-    await goHash(page, "runners");
+    await goHash(page, "settings?tab=runners");
     await expect(page.getByTestId("runners-run")).toHaveCount(0);
   });
 });

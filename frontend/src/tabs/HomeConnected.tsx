@@ -190,7 +190,7 @@ function TeamRunners() {
   return (
     <SmallCard testid="home-team-runners" icon={<Layers size={20} />} title="Team runners"
       sub={team.length ? `${up} of ${team.length} available`
-        : all.length ? `${all.length} — not open to you; an admin decides` : "None set up yet"} go="runners" />
+        : all.length ? `${all.length} — not open to you; an admin decides` : "None set up yet"} go="settings?tab=runners" />
   );
 }
 

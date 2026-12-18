@@ -3126,7 +3126,7 @@ function NewSession({ hosts, send, access, runner }: {
                 style={{ fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.5, overflowWrap: "anywhere" }}>
                 {account.id === ruled.account?.id ? ruled.why : `chosen for this session — ${ruled.why}`}
                 {" · "}
-                <button onClick={() => navigate("runners")} data-testid="new-session-account-settings"
+                <button onClick={() => navigate("settings", { tab: "machines" })} data-testid="new-session-account-settings"
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
                     fontFamily: SANS, fontSize: 12 }}>
                   settings
