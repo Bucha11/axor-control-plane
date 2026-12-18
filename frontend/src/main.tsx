@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import App from "./App";
 import { AskHost } from "./components/Ask";
 import { load as loadOperatorKey } from "./opKey";
-import { openInviteLink } from "./identity";
+import { openInviteLink, openResetLink } from "./identity";
 import { registerServiceWorker } from "./pwa";
 import { freshenOnReturn } from "./freshApp";
 import { AppLock } from "./lock/AppLock";
@@ -14,6 +14,8 @@ import { useApp } from "./store";
 
 // an e-mailed invitation link opens the invitation, before anything routes
 openInviteLink();
+// a reset e-mail's link opens the new-password page, before anything routes
+openResetLink();
 
 // this browser's operator key, if it has one: read before the first command
 void loadOperatorKey();

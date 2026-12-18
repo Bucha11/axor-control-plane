@@ -1963,19 +1963,6 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
           style={tab(mode === "terminal")}><SquareTerminal size={15} aria-hidden="true" />Terminal</button>
         <button data-testid="session-activity-tab" onClick={() => setMode("activity")} aria-pressed={mode === "activity"}
           style={tab(mode === "activity")}><Activity size={15} aria-hidden="true" />Activity</button>
-        {refresh.kind === "updating" && events.length > 0 && (
-          <span data-testid="history-updating" className="flex items-center gap-1"
-            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 13, color: C.mut }}>
-            <Loader2 size={12} className="animate-spin" /> updating…
-          </span>
-        )}
-        {refresh.kind === "failed" && (
-          <span data-testid="history-not-updated" role="alert" className="flex items-center gap-1 flex-wrap"
-            style={{ marginLeft: "auto", alignSelf: "center", fontFamily: SANS, fontSize: 13, color: C.amber }}>
-            not updated: {errText(refresh.error)}
-            <button onClick={retry} style={btn({ padding: "1px 8px" })}>retry</button>
-          </span>
-        )}
       </div>
 
       {mode === "activity" ? (<>
@@ -2038,6 +2025,20 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
                   textAlign: "center", padding: "6px 0 2px" }}>
                   <span style={{ color: C.green }}>✓</span> Done · {seenAgo(session.finished || session.updated, now)}
                 </div>
+              )}
+              {/* where the next message comes: the eye is there, not at the top */}
+              {refresh.kind === "updating" && events.length > 0 && (
+                <span data-testid="history-updating" className="flex items-center justify-center gap-1"
+                  style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
+                  <Loader2 size={12} className="animate-spin" /> updating…
+                </span>
+              )}
+              {refresh.kind === "failed" && (
+                <span data-testid="history-not-updated" role="alert" className="flex items-center justify-center gap-1 flex-wrap"
+                  style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
+                  not updated: {errText(refresh.error)}
+                  <button onClick={retry} style={btn({ padding: "1px 8px" })}>retry</button>
+                </span>
               )}
             </div>
             </ChatOf.Provider>

@@ -236,16 +236,15 @@ export function ssoStartUrl(email: string): string {
 
 /** What a provider sign-in or an e-mailed link left in the address bar,
  * removed from it so a reload or a copied link does not carry it. */
-export function takeAuthReturn(): { code?: string; org?: string; error?: string; verify?: string; reset?: string } | null {
+export function takeAuthReturn(): { code?: string; org?: string; error?: string; verify?: string } | null {
   const params = new URLSearchParams(window.location.search);
   const got = {
     code: params.get("axor_login") ?? undefined,
     org: params.get("axor_org") ?? undefined,
     error: params.get("axor_login_error") ?? undefined,
     verify: params.get("axor_verify") ?? undefined,
-    reset: params.get("axor_reset") ?? undefined,
   };
-  if (!got.code && !got.error && !got.verify && !got.reset) return null;
+  if (!got.code && !got.error && !got.verify) return null;
   window.history.replaceState(null, "", here());
   return got;
 }
@@ -262,6 +261,31 @@ export function openInviteLink(): void {
   const query = params.toString();
   window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : "")
     + `#/invite/${encodeURIComponent(token)}`);
+}
+
+/** A reset e-mail's link, `/?axor_reset=<token>`, kept here and opened as the
+ * page #/reset before the app first renders: the token leaves the address (a
+ * reload or a copied link does not carry it), and no screen drawn again can
+ * lose it. `back`: where the person was when they asked for the link. */
+let resetLink: { token: string; back: string } | null = null;
+
+export function openResetLink(): void {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get("axor_reset");
+  if (!token) return;
+  params.delete("axor_reset");
+  const back = window.location.hash.replace(/^#\/?/, "");
+  resetLink = { token, back: back.startsWith("reset") ? "" : back };
+  const query = params.toString();
+  window.history.replaceState(null, "", window.location.pathname + (query ? `?${query}` : "") + "#/reset");
+}
+
+export function heldResetLink(): { token: string; back: string } | null {
+  return resetLink;
+}
+
+export function dropResetLink(): void {
+  resetLink = null;
 }
 
 // What a failed provider or SSO sign-in is said with (QA-235). The reason

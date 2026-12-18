@@ -66,7 +66,7 @@ const TRIGGERS: { id: string; label: string; for: Journey[] }[] = [
 
 const KEY_SCOPES = ["read", "ingest", "operate", "admin"];
 
-const INPUT_STYLE = {
+export const INPUT_STYLE = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
   fontFamily: MONO, fontSize: 14, padding: "7px 9px", outline: "none", width: "100%",
 } as const;
@@ -1045,7 +1045,7 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
 }
 
 // a way somewhere else, not an action of this form: text, not a button
-const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
+export const LINK: React.CSSProperties = { background: "none", border: "none", padding: 0, cursor: "pointer",
                                     color: C.steel, fontFamily: SANS, fontSize: 13 };
 
 export function IdentityLogin({ onDone, onSignedUp, initialMode = "login", compact = false }: {
@@ -1469,6 +1469,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
                 starts; set <span style={{ color: C.text }}>AXOR_API_TOKEN</span> on the backend to require one.
               </div>
             ) : authStatus.data?.authenticated && !authStatus.data.guest && <TokenFold />}
+          </Section>
+          <Section title="AGENTS · which ones this app shows">
+            <JourneyChoice />
           </Section>
           {/* the phone's app lock: this device's, not the workspace's */}
           <Section title="THIS DEVICE · app lock · notifications">
@@ -3417,6 +3420,23 @@ function ThemeChoice() {
         </button>
       ))}
     </div>
+  );
+}
+
+/** Coding, production or both: the workspace's choice until one is picked
+ *  here; the menu and the bottom bar follow it. */
+function JourneyChoice() {
+  const journey = useApp((s) => s.journey) ?? "both";
+  const setJourney = useApp((s) => s.setJourney);
+  const setAll = useApp((s) => s.setMenuAll);
+  return (
+    <select data-testid="journey-choice" aria-label="agents this app shows" value={journey}
+      onChange={(e) => { setJourney(e.target.value as typeof journey); setAll(false); }}
+      style={{ ...INPUT_STYLE, width: 220 }}>
+      <option value="coding">Coding agents</option>
+      <option value="production">Production agents</option>
+      <option value="both">Both</option>
+    </select>
   );
 }
 
