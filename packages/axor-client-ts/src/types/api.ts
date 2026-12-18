@@ -721,8 +721,13 @@ export interface MemoryChange {
   compare: { before: MemoryCompareSide; after: MemoryCompareSide; p: number | null;
              verdict: "worse" | "better" | "same" | "too_few" } | null;
 }
-export interface MemoryRepo {
-  repo: string; label: string; items: MemoryItem[]; preview: string; given_ids: number[]; sessions_given: number;
+export interface MemoryPlace {
+  repo: string; label: string;
+  /** a folder without a git remote: one machine's, no other developer shares it */
+  local?: boolean;
+}
+export interface MemoryRepo extends MemoryPlace {
+  items: MemoryItem[]; preview: string; given_ids: number[]; sessions_given: number;
   version: string; changes: MemoryChange[]; drift: MemoryChange | null; given: boolean;
 }
 

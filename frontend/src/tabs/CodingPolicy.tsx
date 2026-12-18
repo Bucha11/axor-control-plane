@@ -344,8 +344,11 @@ function AllowedRepos({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
     },
     onSettled: (_d, e) => { if (saved(e)) void qc.invalidateQueries({ queryKey: ["coding-rules"] }); },
   });
-  const label = (id: string) => known.data?.repos.find((r) => r.repo === id)?.label || id;
-  const left = (known.data?.repos ?? []).filter((r) => !d.repos.includes(r.repo));
+  // with something remembered in them or not: every one sessions reported
+  const reported = [...(known.data?.repos ?? []), ...(known.data?.others ?? [])];
+  const label = (id: string) => reported.find((r) => r.repo === id)?.label || id;
+  const left = reported.filter((r) => !d.repos.includes(r.repo));
+  const folders = left.filter((r) => r.local);
   return (
     <div data-testid="policy-repos" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16,
       padding: "14px 16px", marginTop: 20 }}>
@@ -383,7 +386,12 @@ function AllowedRepos({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, marginTop: 8 }}>
           <select data-testid="repo-pick" value={pick} onChange={(e) => setPick(e.target.value)} style={{ ...field, width: 260 }}>
             <option value="">a repository sessions reported…</option>
-            {left.map((r) => <option key={r.repo} value={r.repo}>{r.label || r.repo}</option>)}
+            {left.filter((r) => !r.local).map((r) => <option key={r.repo} value={r.repo}>{r.label || r.repo}</option>)}
+            {folders.length > 0 && (
+              <optgroup label="folders without a git remote">
+                {folders.map((r) => <option key={r.repo} value={r.repo}>{r.label || r.repo}</option>)}
+              </optgroup>
+            )}
           </select>
           <button data-testid="repo-add" disabled={!pick || save.isPending}
             onClick={() => save.mutate([...d.repos, pick], { onSuccess: () => { setPick(""); setAdding(false); } })}

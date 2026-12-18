@@ -59,7 +59,7 @@ test.describe("tour", () => {
     await expect(dialog.getByText("1 / 9")).toBeVisible();
     for (const [title, url] of [
       ["Pair on a session", /#\/pair\/[A-Za-z0-9_-]+$/],
-      ["What your agents learned, for the whole team", /#\/memory$/],
+      ["What your agents learned, for the whole team", /#\/memory\?repo=r-example-acme-api$/],
       ["Is your setup making agents worse?", /#\/health$/],
       ["Skills: which help, shared in one click", /#\/skill-evals$/],
       ["Incidents", /#\/evidence$/],
@@ -94,7 +94,7 @@ test.describe("tour", () => {
     await expect(dialog.getByText("1 / 8")).toBeVisible();
     await dialog.getByRole("button", { name: "next →" }).click();
     await expect(dialog.getByText("What your agents learned, for the whole team", { exact: true })).toBeVisible();
-    await expect(page).toHaveURL(/#\/memory$/);
+    await expect(page).toHaveURL(/#\/memory\?repo=r-example-acme-api$/);
   });
 
   test("Escape ends the tour, and so does leaving the step's page", async ({ page }) => {

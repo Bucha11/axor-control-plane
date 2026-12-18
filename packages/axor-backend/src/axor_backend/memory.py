@@ -450,10 +450,12 @@ _WHY_GONE = {"replaced": "replaced", "dormant": "not confirmed lately",
 
 
 async def refresh(store: Any, repo: str,  # noqa: ANN401
-                  label: str = "", *, given: bool = True) -> tuple[list[dict], str, list[int], str]:
+                  label: str = "", *, given: bool = True, deleted: list[dict] | None = None,
+                  by: str = "") -> tuple[list[dict], str, list[int], str]:
     """Rotate, render, and log a change of what agents get. Returns (items,
     text, ids, version). ``given`` False (the plan gives agents nothing):
-    agents get "" — and that is what is logged."""
+    agents get "" — and that is what is logged. ``deleted``: the items ``by``
+    just deleted, so the log still says what they were."""
     items = await rotate(store, repo)
     if not label:
         label = (await store.repo_labels()).get(repo, "")
@@ -466,7 +468,12 @@ async def refresh(store: Any, repo: str,  # noqa: ANN401
         added = [{"id": i, "text": by_id[i]["doc"]["text"], "kind": by_id[i]["kind"],
                   "why": _why_on(by_id[i])} for i in ids if i not in before and i in by_id]
         removed = []
+        gone = {i["id"]: i for i in deleted or []}
         for i in sorted(before - set(ids)):
+            if i in gone:
+                removed.append({"id": i, "text": gone[i]["doc"]["text"],
+                                "why": f"deleted by {by}" if by else "deleted"})
+                continue
             item = by_id.get(i)
             why = _WHY_GONE.get(item["status"], item["status"]) if item else "dropped"
             if item and item["status"] == "off" and item["doc"].get("decided_by"):

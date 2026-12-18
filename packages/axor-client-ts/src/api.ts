@@ -11,7 +11,7 @@ import type {
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
-  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, NoticeFeed, PairInfo, PairRequest, SearchResult,
+  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryPlace, MemoryRepo, NoticeFeed, PairInfo, PairRequest, SearchResult,
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
@@ -757,7 +757,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/skill-evals/${encodeURIComponent(id)}`).then((r) => j<SkillEval>(r)),
     seedSkillEval: () =>
       af("/v1/demo/seed-skill-eval", { method: "POST" }).then((r) => j<{ eval_id: string }>(r)),
-    memory: () => af("/v1/memory").then((r) => j<{ repos: MemoryRepo[]; fresh_days: number; plan_tier: string }>(r)),
+    // others: repositories sessions reported and nothing is remembered in
+    memory: () => af("/v1/memory").then((r) => j<{ repos: MemoryRepo[]; others?: MemoryPlace[]; fresh_days: number; plan_tier: string }>(r)),
     setMemorySettings: (freshDays: number) =>
       af("/v1/memory/settings", {
         method: "PUT",
@@ -775,6 +776,14 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status }),
       }).then((r) => j<{ id: number; status: string }>(r)),
+    deleteMemory: (id: number) =>
+      af(`/v1/memory/${id}`, { method: "DELETE" }).then((r) => j<{ id: number; deleted: boolean }>(r)),
+    forgetMemory: (repos: string[]) =>
+      af("/v1/memory/forget", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ repos }),
+      }).then((r) => j<{ repos: number; items: number }>(r)),
     addMemoryNote: (repo: string, text: string) =>
       af("/v1/memory/notes", {
         method: "POST",

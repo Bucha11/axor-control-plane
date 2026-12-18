@@ -289,3 +289,61 @@ async def test_a_fix_is_learned_when_the_command_was_wrong(client: httpx.AsyncCl
     await _call(client, "ada-1", "ada-r1", "Read", {"file_path": "pyproject.toml"})
     await _check(client, "ada-1", "ada-r1", "uv run pytest -q", True, summary="3 passed")
     assert "fix:tests:pytest -q->uv run pytest -q" in await _items(client)
+
+
+async def test_a_folder_that_taught_nothing_is_not_listed(client: httpx.AsyncClient) -> None:
+    """Hundreds of pytest's temporary folders, each a "repository" with no
+    memory, buried the real ones. They are only where a note may still go."""
+    await _session(client, "ada-1", "dev-ada")
+    for repo, label in (("p-tmp", "test_the_tree_waits0"), ("r-web", "acme/web")):
+        assert (await client.post(f"/v1/plane/n-{repo}/profile", json={
+            "kind": "coding", "agent": "claude-code", "developer": "dev-ada",
+            "repo": repo, "repo_label": label})).status_code < 300
+    await _check(client, "ada-1", "a1", "uv run pytest -q", True)
+    body = (await client.get("/v1/memory")).json()
+    assert [(r["repo"], r["local"]) for r in body["repos"]] == [(REPO, False)]
+    assert body["others"] == [{"repo": "r-web", "label": "acme/web", "local": False},
+                              {"repo": "p-tmp", "label": "test_the_tree_waits0", "local": True}]
+    # a note puts it on the list
+    assert (await client.post("/v1/memory/notes",
+                              json={"repo": "r-web", "text": "Use pnpm."})).status_code == 201
+    body = (await client.get("/v1/memory")).json()
+    assert {r["repo"] for r in body["repos"]} == {REPO, "r-web"}
+
+
+async def test_an_item_deleted_is_given_no_more_and_the_log_says_what_it_was(
+        client: httpx.AsyncClient) -> None:
+    await _session(client, "ada-1", "dev-ada")
+    ids = [(await client.post("/v1/memory/notes", json={"repo": REPO, "text": t})).json()["id"]
+           for t in ("Use pnpm.", "The old way.")]
+    assert (await client.delete(f"/v1/memory/{ids[1]}")).status_code == 200
+    text = (await client.get("/v1/coding/memory", params={"repo": REPO})).json()["text"]
+    assert "Use pnpm." in text and "The old way." not in text
+    repo = (await client.get("/v1/memory")).json()["repos"][0]
+    assert [i["id"] for i in repo["items"]] == [ids[0]]
+    gone = repo["changes"][0]["removed"]
+    assert [g["text"] for g in gone] == ["The old way."] and gone[0]["why"].startswith("deleted")
+    assert (await client.delete(f"/v1/memory/{ids[1]}")).status_code == 404
+
+
+async def test_repositories_forgotten_together_learn_again(client: httpx.AsyncClient) -> None:
+    from axor_backend import demo
+
+    await _session(client, "ada-1", "dev-ada")
+    await _check(client, "ada-1", "a1", "uv run pytest -q", True)
+    await client.post("/v1/memory/notes", json={"repo": REPO, "text": "Use pnpm."})
+    r = await client.post("/v1/memory/forget", json={"repos": [REPO, "p-unknown"]})
+    assert r.json() == {"repos": 1, "items": 2}
+    assert (await client.get("/v1/memory")).json()["repos"] == []
+    given = (await client.get("/v1/coding/memory", params={"repo": REPO})).json()
+    assert given["text"] == ""
+    # what passes again is learned again
+    await _check(client, "ada-1", "a2", "uv run pytest -q", True)
+    assert list(await _items(client)) == ["runs:tests:uv run pytest -q"]
+    # the example stays, and nothing is deleted beside it
+    await client.post("/v1/demo/seed-memory")
+    r = await client.post("/v1/memory/forget", json={"repos": [REPO, demo.CODING_REPO]})
+    assert r.status_code == 409 and await _items(client)
+    for bad in ([], "x", [1]):
+        r = await client.post("/v1/memory/forget", json={"repos": bad})
+        assert r.status_code == 400

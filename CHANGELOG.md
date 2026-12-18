@@ -11,6 +11,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.
 
+- **Team memory lists only what was learned, and can be tidied.** Every folder a session ever ran in was a button there, hundreds of temporary ones among them. Now a repository is listed once something is remembered in it, the one worked in last first, behind one switcher with a search. An item, a repository or several at once can be deleted (asked first, and in the audit trail); what passes in a session again is learned again. "Add a note" is at the top and takes any repository.
+
 ### Fixed
 
 - **Page up and Page down reach a laptop that is not sealed.** The plane refused both keys in a command sent in the clear.

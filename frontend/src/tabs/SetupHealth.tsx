@@ -76,7 +76,7 @@ export default function SetupHealth() {
           style={{ ...panel, borderLeft: `3px solid ${C.red}`, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           <span style={{ color: C.red, fontWeight: 600 }}>Agents did worse after the team memory changed in {r.label}.</span>{" "}
           Run a check — it takes each fact of the memory out in turn, like a skill or a section of CLAUDE.md.{" "}
-          <button onClick={() => navigate("memory")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+          <button onClick={() => navigate("memory", { repo: r.repo })} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
             fontFamily: SANS, fontSize: 13, color: C.steel }}>see what changed →</button>
         </div>
       ))}

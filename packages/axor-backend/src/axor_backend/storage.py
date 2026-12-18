@@ -1336,6 +1336,14 @@ class Store:
             await conn.execute(delete(memory_items).where(
                 memory_items.c.org_id == current_org_id(), memory_items.c.id == item_id))
 
+    async def forget_memory(self, repos: list[str]) -> list[dict[str, Any]]:
+        """Delete everything remembered in these repositories; what it was."""
+        where = (memory_items.c.org_id == current_org_id(), memory_items.c.repo.in_(repos))
+        async with self.engine.begin() as conn:
+            rows = (await conn.execute(select(memory_items).where(*where))).all()
+            await conn.execute(delete(memory_items).where(*where))
+        return [self._memory_row(r) for r in rows]
+
     async def add_memory_change(self, repo: str, version: str, ids: list[int], added: list,
                                 removed: list, previous: str, ts: str) -> None:
         async with self.engine.begin() as conn:
