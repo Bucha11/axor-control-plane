@@ -96,7 +96,7 @@ test("on a phone Governance's count is in sight: Incidents, with its number, is 
   await journey(page, "coding");
   // answered here, not passed through: the pages below move on before a fetched reply is read
   await page.route("**/v1/incidents?*", (r) => r.fulfill({ json: {
-    new: { made_up: 0, dangerous: 23, would_refuse: 0, refused: 0 }, needs_a_look: 23, items: [] } }));
+    new: { made_up: 0, workaround: 23, would_refuse: 0, refused: 0 }, needs_a_look: 23, items: [] } }));
   for (const at of ["policy", "evidence", "memory"]) {
     await goHash(page, at);
     // the page open is never past the row's edge

@@ -146,13 +146,27 @@ export function useExamplesAsked(): "1" | undefined {
   return useApp((s) => s.examplesAsked) ? "1" : undefined;
 }
 
+/** What "needs a look" is: on a coding menu what the Inbox lists there — what
+ *  puts the work in doubt (the plane's CAUGHT); a plain refusal held, and the
+ *  agent stopped on one asked. Seen in the Inbox, it leaves the count too. */
+function useLookKinds(): string {
+  return useApp((s) => s.journey) === "coding" ? "made_up,workaround" : KIND_CHIPS[0][0];
+}
+
 /** The menu's count: new items that need a look. */
 export function useIncidentCount(): number {
   const examples = useExamplesAsked();
+  const look = useLookKinds();
   const q = useQuery({ queryKey: ["incidents", "count", examples],
                        queryFn: () => api.incidents({ status: "new", examples }),
                        refetchInterval: 30_000 });
-  return q.data?.needs_a_look ?? 0;
+  return lookCount(q.data, look);
+}
+
+function lookCount(d: { new: Record<IncidentKind, number>; needs_a_look: number } | undefined, look: string): number {
+  if (!d) return 0;
+  return look === KIND_CHIPS[0][0] ? d.needs_a_look
+    : look.split(",").reduce((n, k) => n + (d.new[k as IncidentKind] ?? 0), 0);
 }
 
 export default function Evidence({ agent: agentParam, kind: kindParam, incident: incidentParam }: {
@@ -163,10 +177,12 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
   const journey = useApp((s) => s.journey);
   const connect = useApp((s) => s.connect);
   const mayMark = useHasScope()("operate");
-  // opens on "needs a look" — refusals included, the same kinds the menu's
-  // count counts (it said 2 while this listed 1: QA-040)
+  // opens on "needs a look" — the same kinds the menu's count counts (it said
+  // 2 while this listed 1: QA-040); on a coding menu, what its Inbox lists
   // `?kind=` — the Inbox's observe-mode line opens on its record
-  const [kind, setKind] = useState(KIND_CHIPS.find(([k]) => k && k === kindParam)?.[0] ?? KIND_CHIPS[0][0]);
+  const look = useLookKinds();
+  const chips: [string, string][] = [[look, KIND_CHIPS[0][1]], ...KIND_CHIPS.slice(1)];
+  const [kind, setKind] = useState(chips.find(([k]) => k && k === kindParam)?.[0] ?? look);
   const [status, setStatus] = useState<"new" | "handled" | "">("new");
   // the kinds and the session behind "Filters": open when a link narrowed them
   const [filtersOpen, setFiltersOpen] = useState(!!agentParam || !!kindParam);
@@ -220,8 +236,8 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
     return kind ? ["coding", "tree"].includes(String(kind)) : journey === "coding";
   };
   const nothingAtAll = all.isSuccess && all.data.items.length === 0;
-  const filtersOn = kind !== KIND_CHIPS[0][0] || !!agent;
-  const newCount = all.data?.needs_a_look ?? 0;
+  const filtersOn = kind !== look || !!agent;
+  const newCount = lookCount(all.data, look);
   // the example agent is a production one (a support bot whose search breaks):
   // nothing a coding workspace's agents do, so it is not offered there
   const offerExample = !useWorkStarted() && journey !== "coding";
@@ -316,7 +332,7 @@ export default function Evidence({ agent: agentParam, kind: kindParam, incident:
           <div data-testid="incident-filters" className="flex flex-col gap-2 mb-4"
             style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14, padding: 12 }}>
             <div className="flex gap-1.5 flex-wrap">
-              {KIND_CHIPS.map(([k, label]) => (
+              {chips.map(([k, label]) => (
                 <button key={label} onClick={() => setKind(k)} style={chip(kind === k)}>
                   {label}{k && counted.data?.counts
                     ? ` ${k.split(",").reduce((n, x) => n + (counted.data.counts[x as IncidentKind] ?? 0), 0) || ""}` : ""}

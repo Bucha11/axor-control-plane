@@ -49,3 +49,34 @@ test("Mark as handled spins, then says what it did and where it went; Undo bring
   await expect(page.getByTestId("incident-settled")).toHaveCount(0);
   expect(puts).toEqual(["looked_at", "new"]);
 });
+
+test("a coding menu counts what its Inbox lists: a plain refusal neither lights Governance nor waits in To look at", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("axor-app", JSON.stringify({
+    state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "coding" }, version: 0 })));
+  const refused = Array.from({ length: 17 }, (_, i) => ({ ...CARD, id: `refused:${i}`, kind: "refused", what: `refused ${i}`, status: "new" }));
+  let caught = [{ ...CARD, id: "workaround:a", kind: "workaround", what: "went around the refusal", status: "new" }];
+  const kinds: string[] = [];
+  await page.route("**/v1/incidents**", (r) => {
+    const url = new URL(r.request().url());
+    if (r.request().method() === "PUT") {
+      caught = [];
+      return r.fulfill({ json: { id: "workaround:a", status: "looked_at" } });
+    }
+    const kind = url.searchParams.get("kind");
+    if (kind) kinds.push(kind);
+    const all = [...refused, ...caught];
+    const items = kind ? all.filter((i) => kind.split(",").includes(i.kind)) : all;
+    return r.fulfill({ json: { new: { made_up: 0, refused: 17, workaround: caught.length },
+      needs_a_look: 17 + caught.length, counts: { workaround: caught.length, refused: 17 }, items } });
+  });
+  await goHash(page, "home");
+  const badge = page.getByTestId("bottom-bar").getByTestId("bar-badge-policy");
+  await expect(badge).toHaveText("1");
+  await goHash(page, "evidence");
+  await expect(page.getByTestId("incident-row")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "To look at 1", exact: true })).toBeVisible();
+  expect(kinds).toContain("made_up,workaround");
+  await page.getByTestId("incident-status").click();
+  await expect(page.getByTestId("incident-row")).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
+});
