@@ -6,7 +6,16 @@ test.describe("times on the operating screens", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });   // +05:45: never equal to UTC
 
   test("a stamp that is not ISO is never shown as a date (QA-081), one format (QA-105)", async ({ page, request }) => {
-    expect((await request.post(`${BACKEND}/v1/demo/seed-tree-run`)).ok()).toBeTruthy();
+    // two incidents of its own (the example's are not listed), not those other
+    // spec files left: the second one's stamp is the one formatted
+    for (const n of [1, 2]) {
+      const node = uniqueNode(`claude-code-stamp${n}`);
+      expect((await request.post(`${BACKEND}/v1/plane/${node}/profile`, { data: {
+        kind: "coding", agent: "claude-code", developer: "dev-e2e", title: "stamps" } })).ok()).toBeTruthy();
+      expect((await request.post(`${BACKEND}/v1/plane/${node}/telemetry`, { data: { run_id: `${node}-r`, events: [{
+        schema_version: "1.0", seq: 0, node_id: node, kind: "tool_call", ts: new Date().toISOString(),
+        causal_root: null, gate: null, verdict: null, payload: { tool: "Bash", args: { command: "rm -rf data" } } }] } })).status()).toBe(202);
+    }
     await page.route("**/v1/incidents**", async (route) => {
       const body = await (await route.fetch()).json();
       body.items[0].ts = "seq:3";
