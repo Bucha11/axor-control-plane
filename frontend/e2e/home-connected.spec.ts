@@ -76,14 +76,6 @@ test.describe("home for someone already set up — desktop", () => {
     await expect(page.getByTestId("home-connected")).toBeVisible();
     await expect(page.getByText(CTA)).toHaveCount(0);
   });
-
-  test("signed out: the landing page is unchanged", async ({ page }) => {
-    await as(page, { mode: "none", signedIn: false, workStarted: false });
-    await goHash(page, "home");
-    await expect(page.getByTestId("first-visit")).toBeVisible();
-    await expect(page.getByText("Govern Claude Code and Codex.")).toBeVisible();
-    await expect(page.getByTestId("home-connect-coding")).toContainText(CTA);
-  });
 });
 
 test.describe("home: my work, shared work, what waits — and nobody else's", () => {

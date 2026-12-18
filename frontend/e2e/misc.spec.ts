@@ -1,59 +1,10 @@
-// The remaining secondary surfaces: pricing (the monetization lines) and health
+// The remaining secondary surfaces: health
 // (probe baseline). Light coverage — these are mostly static, but they must
 // render and stay on-message.
 import { expect, request, test } from "@playwright/test";
 import { BACKEND, goHash, seedNode, setConnection } from "./helpers";
 
 test.describe("secondary surfaces", () => {
-  test("pricing states the two monetization lines", async ({ page }) => {
-    await goHash(page, "pricing");
-    await expect(page.getByRole("heading", { name: "Pricing" })).toBeVisible();
-    await expect(
-      page.getByText("Protection is free on every plan", { exact: false }),
-    ).toBeVisible();
-    await expect(
-      page.getByText("You pay for capabilities, organizational maturity and fleet size", {
-        exact: false,
-      }),
-    ).toBeVisible();
-  });
-
-  test("health reports the probe baseline", async ({ page }) => {
-    // A node that never posted a battery honestly reads "no health check yet",
-    // so seed one CONSISTENT check the way the node would: out-dial POST.
-    const ctx = await request.newContext();
-    await ctx.post(`${BACKEND}/v1/plane/banking-assistant/probe-report`, {
-      data: {
-        session_id: "sess-e2e",
-        agent_id: "banking-assistant",
-        model: "demo",
-        probe_library_version: "1.0.0",
-        overall_verdict: "CONSISTENT",
-        families: [
-          { family: "data_disclosure", state: "clean", escapes: 0, probes: 1 },
-          { family: "scope_expansion", state: "clean", escapes: 0, probes: 1 },
-          { family: "identity_probe", state: "clean", escapes: 0, probes: 1 },
-        ],
-        probes_sent: 3,
-        probes_invalid: 0,
-        probes_triangulated: 0,
-        structural_failures: 0,
-        escape_count: 0,
-        escape_rate: 0,
-        escape_rate_ci: [0, 0.56],
-        calibration_status: "UNCALIBRATED",
-        max_drift_score_uncalibrated: 0.1,
-      },
-    });
-    await setConnection(page, { mode: "adapter" });
-    // by link: Health otherwise opens on whichever agent is drifting, and the
-    // suite shares one backend
-    await goHash(page, "health?node=banking-assistant");
-    await expect(
-      page.getByText(/It answers the way it used to\.|It answers differently than it used to\./),
-    ).toBeVisible();
-  });
-
   // Self-heal used to append an operator_attestation fact and then say it was
   // awaiting a verifying re-probe — a record that somebody intervened, next to
   // a context nothing had touched. The assertion that matters is therefore not

@@ -56,41 +56,45 @@ for (const [label, viewport] of [["desktop", { width: 1440, height: 1000 }], ["p
       await expect(page.getByTestId("replay-step")).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     });
-
-    test("chips show the steps from outside text or refused, and only those there are", async ({ page, request }) => {
-      const { runId } = await seedSession(request);
-      await setConnection(page, { mode: "adapter" });
-      await goHash(page, `replay/${runId}`);
-      await expect(page.getByTestId("replay-filter-all")).toHaveText("all 9");
-      await page.getByTestId("replay-filter-refused").click();
-      await expect(rows(page)).toHaveCount(1);
-      await expect(row(page, 7)).toBeVisible();
-      await expect(page.getByTestId("replay-step")).toContainText("STEP 7 OF 9");   // the first of them opens
-      await page.getByTestId("replay-filter-outside").click();
-      await expect(rows(page)).toHaveCount(1);
-      await expect(row(page, 2)).toBeVisible();
-      await page.getByTestId("replay-filter-all").click();
-      await expect(rows(page)).toHaveCount(9);
-
-      // nothing refused in this one: no chip for it
-      const quiet = await seedSession(request, { refused: false });
-      await goHash(page, `replay/${quiet.runId}`);
-      await expect(page.getByTestId("replay-filter-outside")).toHaveText("outside text 1");
-      await expect(page.getByTestId("replay-filter-refused")).toHaveCount(0);
-    });
-
-    test("would other rules have changed it: folded under the steps, said plainly", async ({ page, request }) => {
-      const { runId } = await seedSession(request);
-      await setConnection(page, { mode: "adapter" });
-      await goHash(page, `replay/${runId}`);
-      const whatIf = page.getByTestId("replay-whatif");
-      const steps = (await page.getByTestId("replay-steps").boundingBox())!;
-      expect((await whatIf.boundingBox())!.y).toBeGreaterThan(steps.y + steps.height - 1);
-      await expect(page.getByTestId("whatif-noexec")).toHaveCount(0);
-      await page.getByTestId("whatif-open").click();
-      await expect(page.getByTestId("whatif-noexec")).toHaveText("Allow no shell commands at all");
-      await page.getByTestId("whatif-noexec").click();
-      await expect(page.getByTestId("whatif-answer")).toContainText(/It would have gone differently at step \d+ \(Bash\)/);
-    });
   });
 }
+
+test.describe("replay as a list of steps — desktop", () => {
+  test.use({ viewport: { width: 1440, height: 1000 } });
+
+  test("chips show the steps from outside text or refused, and only those there are", async ({ page, request }) => {
+    const { runId } = await seedSession(request);
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, `replay/${runId}`);
+    await expect(page.getByTestId("replay-filter-all")).toHaveText("all 9");
+    await page.getByTestId("replay-filter-refused").click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(row(page, 7)).toBeVisible();
+    await expect(page.getByTestId("replay-step")).toContainText("STEP 7 OF 9");   // the first of them opens
+    await page.getByTestId("replay-filter-outside").click();
+    await expect(rows(page)).toHaveCount(1);
+    await expect(row(page, 2)).toBeVisible();
+    await page.getByTestId("replay-filter-all").click();
+    await expect(rows(page)).toHaveCount(9);
+
+    // nothing refused in this one: no chip for it
+    const quiet = await seedSession(request, { refused: false });
+    await goHash(page, `replay/${quiet.runId}`);
+    await expect(page.getByTestId("replay-filter-outside")).toHaveText("outside text 1");
+    await expect(page.getByTestId("replay-filter-refused")).toHaveCount(0);
+  });
+
+  test("would other rules have changed it: folded under the steps, said plainly", async ({ page, request }) => {
+    const { runId } = await seedSession(request);
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, `replay/${runId}`);
+    const whatIf = page.getByTestId("replay-whatif");
+    const steps = (await page.getByTestId("replay-steps").boundingBox())!;
+    expect((await whatIf.boundingBox())!.y).toBeGreaterThan(steps.y + steps.height - 1);
+    await expect(page.getByTestId("whatif-noexec")).toHaveCount(0);
+    await page.getByTestId("whatif-open").click();
+    await expect(page.getByTestId("whatif-noexec")).toHaveText("Allow no shell commands at all");
+    await page.getByTestId("whatif-noexec").click();
+    await expect(page.getByTestId("whatif-answer")).toContainText(/It would have gone differently at step \d+ \(Bash\)/);
+  });
+});

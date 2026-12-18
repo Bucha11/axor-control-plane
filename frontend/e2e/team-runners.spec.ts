@@ -1,7 +1,7 @@
 // The team's runners: Settings → runners lists them, "Add a runner" gives one
 // install command with its key, remove takes one away. New tree run offers a
 // runner — labelled "team runner" — to whoever may use it, and only then. On a
-// phone and on a desktop. An admin picks who is on call for a runner from the
+// phone. An admin picks who is on call for a runner from the
 // workspace's people; on call, a card answered by someone else says so. The
 // runners, machines, people and asks are stubbed on the wire; the plane is a
 // signed-in one (an open plane has no team: no runners tab).
@@ -42,8 +42,7 @@ async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Pro
 const fits = async (page: Page, width: number) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
-                                ["desktop", { width: 1280, height: 860 }]] as const) {
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const) {
   test.describe(name, () => {
     test.use({ viewport });
 

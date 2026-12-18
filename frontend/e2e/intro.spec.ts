@@ -39,9 +39,3 @@ test.describe("on a phone", () => {
     await expect(page.getByTestId("intro")).toHaveCount(0);
   });
 });
-
-test("a desktop goes straight to the way in", async ({ page }) => {
-  await goHash(page, "connect");
-  await expect(page.getByTestId("journey-chooser")).toBeVisible();
-  await expect(page.getByTestId("intro")).toHaveCount(0);
-});

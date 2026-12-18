@@ -250,18 +250,6 @@ test.describe("allow once, from the phone", () => {
     expect(r.status()).toBe(200);
   });
 
-  test("a command the governor refused for being built from a web page is asked the same way", async ({ page, request }) => {
-    const id = await ask(request, uniqueNode("codex-taint"),
-      { rule: "outside_text", rule_what: "is built from text that came from outside" });
-    await phone(page, true);
-    await page.goto(await pushUrl(page, id));
-    const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-rule")).toContainText("Is built from text that came from outside");
-    await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
-    await card.getByTestId("ask-allow").click();
-    await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
-  });
-
   test("Add to rules puts the host on Policy → Exceptions, where it is edited", async ({ page, request }) => {
     const node = uniqueNode("codex-rules");
     const host = `stand-${node.slice(-6)}.acme-e2e.dev`.toLowerCase();

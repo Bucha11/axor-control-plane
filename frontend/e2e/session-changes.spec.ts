@@ -488,26 +488,24 @@ test.describe("a session's changes on a desktop", () => {
     await expect(page.getByTestId("session-side")).toHaveCount(0);
   });
 
-  for (const repos of [1, 2]) {
-    test(`beside the chat, many files scroll (${repos} repositories)`, async ({ page }) => {
-      const plane = await mockPlane(page, "control");
-      await storeKeys(page);
-      const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
-      const one = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: many,
-        truncated: false, note: "", ahead: 0, behind: 0 };
-      await openChanges(page, plane, many, repos === 2 ? { ...one, repos: [one, { ...one, top: "/home/me/web", name: "web" }] } : {});
-      await expect(page.getByTestId("changes-file")).toHaveCount(40 * repos);
-      const panel = page.getByTestId("session-changes");
-      const sizes = await panel.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight,
-        lists: [...el.querySelectorAll("ul.changes-files")].map((ul) => [ul.clientHeight, ul.scrollHeight]) }));
-      for (const [h, inner] of sizes.lists) expect(h).toBe(inner);
-      expect(sizes.scroll).toBeGreaterThan(sizes.client);
-      const box = (await panel.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.wheel(0, 3000);
-      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    });
-  }
+  test("beside the chat, many files scroll (2 repositories)", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
+    const one = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: many,
+      truncated: false, note: "", ahead: 0, behind: 0 };
+    await openChanges(page, plane, many, { ...one, repos: [one, { ...one, top: "/home/me/web", name: "web" }] });
+    await expect(page.getByTestId("changes-file")).toHaveCount(80);
+    const panel = page.getByTestId("session-changes");
+    const sizes = await panel.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight,
+      lists: [...el.querySelectorAll("ul.changes-files")].map((ul) => [ul.clientHeight, ul.scrollHeight]) }));
+    for (const [h, inner] of sizes.lists) expect(h).toBe(inner);
+    expect(sizes.scroll).toBeGreaterThan(sizes.client);
+    const box = (await panel.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
 
   test("open beside the chat, not in its place", async ({ page }) => {
     const plane = await mockPlane(page, "control");

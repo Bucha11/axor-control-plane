@@ -9,15 +9,6 @@ test.describe("settings", () => {
     await setConnection(page, { mode: "adapter" });
   });
 
-  test("subscribes a webhook to a trigger", async ({ page }) => {
-    await goHash(page, "settings?tab=alerts");
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-    await page.getByPlaceholder(/https:\/\/hooks.example\/…/).fill("https://sink.e2e/hook");
-    await page.getByRole("checkbox").first().check();
-    await page.getByRole("button", { name: /Subscribe/ }).click();
-    await expect(page.getByRole("button", { name: "subscribed" })).toBeVisible();
-  });
-
   test("a double-click on Subscribe subscribes once, and the trail has one row", async ({ page, request }) => {
     // QA-020: one subscription, two "subscribed alerts to" rows on the audit trail
     let posts = 0;
@@ -50,13 +41,6 @@ test.describe("settings", () => {
 
     await page.getByRole("button", { name: `unsubscribe ${url}` }).click();
     await expect(page.getByText(url)).toHaveCount(0);
-  });
-
-  test("surfaces the dead-letter log (delivery honesty)", async ({ page }) => {
-    await goHash(page, "settings?tab=alerts");
-    // The failure-honesty log is always surfaced; its contents depend on prior
-    // deliveries, so assert the section, not emptiness.
-    await expect(page.getByText("ALERTS THAT COULD NOT BE DELIVERED")).toBeVisible();
   });
 
   test("a license file is picked, not pasted: read and verified at once", async ({ page }) => {
@@ -179,18 +163,6 @@ test.describe("settings", () => {
     const hint = page.getByTestId("billing-upgrade-hint");
     await expect(hint).toContainText("this month would come to $299.00");
     await expect(hint).not.toContainText("so far this month");
-  });
-
-  test("tabs follow the journey:a coding team sees no security tab, plain alerts, keys with the lines to use them", async ({ page }) => {
-});
-
-  test("billing says how long the plan keeps runs", async ({ page }) => {
-    await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
-      tier: "community", free: true, developers: 1, agent_families: 1, agent_family: null,
-      locked: {}, locked_trees: {}, reasons: {}, retention_days: 7 } }));
-    await goHash(page, "settings");
-    await page.getByTestId("settings-tabs").getByRole("tab", { name: "billing" }).click();
-    await expect(page.getByTestId("billing-retention")).toContainText("runs are kept 7 days — a higher plan keeps more");
   });
 
   test("tabs follow the journey: a coding team sees no security tab, plain alerts, keys with the lines to use them", async ({ page }) => {

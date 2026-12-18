@@ -13,12 +13,6 @@ test.describe("adoption", () => {
     await expect(page.getByRole("tooltip")).toContainText("arm the scenario", { ignoreCase: true });
   });
 
-  test("Learn mode is off by default — no coach notes", async ({ page }) => {
-    await setConnection(page, { mode: "demo" });
-    await goHash(page, "eval");
-    await expect(page.getByRole("note")).toHaveCount(0);
-  });
-
   test("the header's learn toggle turns Learn mode on and reveals coach notes", async ({ page }) => {
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "home");

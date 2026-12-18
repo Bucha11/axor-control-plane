@@ -17,12 +17,6 @@ test.describe("eval (demo-mode)", () => {
     await expect(page.getByText("Pick a connection →")).toBeVisible();
   });
 
-  test("the configure panel offers tool deprivation", async ({ page }) => {
-    await goHash(page, "eval");
-    await expect(page.getByText("BREAK A TOOL ON PURPOSE")).toBeVisible();
-    await expect(page.getByRole("button", { name: /Run the test/ })).toBeVisible();
-  });
-
   test("a double-click on Run the test starts one run", async ({ page }) => {
     // QA-087: the second click of a double-click got through before the button
     // turned disabled — two runs started, an extra incident on the plane

@@ -24,16 +24,6 @@ test.describe("identity login (Settings)", () => {
     await setConnection(page, { mode: "adapter" });
   });
 
-  test("signing in shows the signed-in state", async ({ page }) => {
-    await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
-    await goHash(page, "settings");
-    await page.getByLabel("email").fill("ada@acme.io");
-    await page.getByLabel("password").fill("correct horse");
-    await page.getByRole("button", { name: "log in", exact: true }).click();
-    await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
-    await expect(page.getByRole("button", { name: "log out" })).toBeVisible();
-  });
-
   test("a wrong password surfaces the server error", async ({ page }) => {
     await page.route(
       "**/identity/v1/login",

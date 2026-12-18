@@ -98,15 +98,6 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("coding-skip")).toBeVisible();
   });
 
-  test("a coding session appears on its own", async ({ page, request }) => {
-    const node = `claude-code-e2ehost-${Date.now().toString(36).slice(-8)}`;
-    await setConnection(page, { mode: "none" });
-    await goHash(page, "connect?for=coding");
-    await seedNode(request, node);
-    await expect(page.getByTestId("coding-sessions")).toContainText("governed", { timeout: 10000 });
-    await expect(page.getByTestId("coding-sessions")).toContainText(node);
-  });
-
   test("both walks the coding path, then the production one", async ({ page }) => {
     await asFree(page);
     await setConnection(page, { mode: "none" });

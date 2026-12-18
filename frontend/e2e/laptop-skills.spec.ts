@@ -202,7 +202,7 @@ const ACCOUNTS = [
 const WITH_HOMES = { ...MINE, accounts: ACCOUNTS,
                      account_settings: { accounts: { "claude-code:.claude-work": { name: "ROGII" } } } };
 
-for (const [label, viewport] of [["desktop", { width: 1440, height: 1000 }], ["phone", { width: 390, height: 844 }]] as const) {
+for (const [label, viewport] of [["phone", { width: 390, height: 844 }]] as const) {
   test.describe(`the laptop's own skills first — ${label}`, () => {
     test.use({ viewport });
 

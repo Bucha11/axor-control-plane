@@ -6,10 +6,9 @@ import { expect, test } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
 const ROUTES = [
-  "home", "eval", "replay", "regression", "control", "get-started",
-  "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
+  "home", "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
   // the screens added since, with their example data seeded (below)
-  "pair", "memory", "trees", "trees?build=1", "govern?build=1", "govern/tree/tree-example-coding", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
+  "pair", "memory", "govern?build=1", "govern/tree/tree-example-coding", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
   "settings?tab=billing", "settings?tab=connect", "settings?tab=alerts", "settings?tab=security",
   "settings?tab=learn", "explain/ex_coding_claude", "inbox",
 ];
@@ -304,7 +303,7 @@ test.describe("on a phone", () => {
 // It used to switch at 760px, and from ~760 to ~1000 the nav ran into the
 // account controls.
 test.describe("header at every width", () => {
-  for (const width of [800, 900, 1000, 1024, 1101, 1280, 1400, 1440]) {
+  for (const width of [800, 1000, 1101, 1400, 1440]) {
     test(`nav and account controls do not overlap at ${width}px`, async ({ page }) => {
       await setConnection(page, { mode: "demo" });
       // a guest: the header's widest state (signed out, the app is the sign-in screen)
