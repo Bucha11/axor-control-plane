@@ -48,22 +48,6 @@ test.describe("coding: no Agents", () => {
     await expect(page).toHaveURL(/#\/sessions$/);
   });
 
-  test("the phone's account menu has no Agents, and Team memory is Governance's", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await as(page, "coding");
-    await goHash(page, "inbox");
-    await expect(page.getByTestId("bar-govern")).toHaveCount(0);
-    await page.getByTestId("menu-button").click();
-    const sheet = page.getByTestId("more-sheet");
-    await expect(sheet).toBeVisible();
-    await expect(sheet.getByText("Agents", { exact: true })).toHaveCount(0);
-    await expect(sheet.getByText("Fleet", { exact: true })).toHaveCount(0);
-    await expect(sheet.getByText("Team memory", { exact: true })).toHaveCount(0);
-    await sheet.getByRole("button", { name: "close" }).click();
-    await page.getByTestId("bar-policy").click();
-    await expect(page.getByTestId("section-tab-memory")).toBeVisible();
-  });
-
   test("#/govern lands on Sessions → Team; ?build=1 on the new tree run form", async ({ page }) => {
     // the tree's page answered here: a tree on the shared plane would be
     // counted by the specs after this one

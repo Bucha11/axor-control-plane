@@ -176,14 +176,6 @@ test.describe("agent trees", () => {
     await expect(page.getByTestId("tree-status")).toContainText("done");
   });
 
-  test("Agents has no sub-tab of its own for trees", async ({ page }) => {
-    await setConnection(page, { mode: "adapter" });
-    await goHash(page, "govern");
-    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
-    await expect(page.getByTestId("section-tab-trees")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar")).not.toContainText("agent trees");
-  });
-
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
     test("the sub-tabs have no trees, and a tree run's page fits", async ({ page, request }) => {

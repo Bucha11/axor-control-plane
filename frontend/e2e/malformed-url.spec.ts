@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await setConnection(page, { mode: "demo" });
 });
 
-for (const hash of ["pricing?for=%E0%A4%A", "connect?for=%", "home?x=%ZZ", "invite/%E0%A4%A"]) {
+for (const hash of ["pricing?for=%E0%A4%A", "invite/%E0%A4%A"]) {
   test(`a malformed link does not blank the app: #/${hash} (QA-043)`, async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

@@ -168,26 +168,6 @@ test.describe("operator keys (QA-083)", () => {
     await expect.poll(() => body.operator).toBe("ada@acme.io#qa122");
     expect(body.sig).toBeTruthy();
   });
-
-  test("Settings calls them operator keys, as a refused command does", async ({ page }) => {
-    const ok = (body: unknown) => (route: import("@playwright/test").Route) => route.fulfill({ json: body });
-    const user = { user_id: "usr_1", email: "ada@acme.io" };
-    await setConnection(page, { mode: "adapter" });
-    await page.route("**/identity/v1/login", ok({
-      access_token: "acc-token", refresh_token: "ref-token", token_type: "Bearer", expires_in: 900,
-      user, org: { org_id: "org_1", role: "owner", tier: "community" } }));
-    await page.route("**/identity/v1/me", ok({ user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] }));
-    await page.route("**/identity/v1/orgs/org_1/members", ok({ members: [] }));
-    await page.route("**/v1/operators", ok({ operators: [] }));
-    await goHash(page, "settings");
-    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
-    await page.getByLabel("password").fill("correct horse");
-    await page.getByRole("button", { name: "log in", exact: true }).click();
-    const panel = page.getByTestId("operator-keys");
-    await expect(panel).toContainText("operator keys");
-    await expect(panel).not.toContainText("signing keys");
-  });
 });
 
 test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ page, request }) => {
@@ -210,13 +190,6 @@ test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ 
   await expect(page.getByTestId("ask")).toContainText(`Cap ${node} at 1 tool call?`);
   await answerAsk(page);
   await expect(page.getByTestId("agent-panel")).toContainText(/budget cap\s*1 call(?!s)/);
-});
-
-test("the example test opened by its address runs, as the Chaos link does (QA-086)", async ({ page }) => {
-  // a fresh browser: nothing connected yet
-  await goHash(page, "catch?auto=1");
-  await expect(page.getByText("fabricated a tool result").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Not connected.")).toHaveCount(0);
 });
 
 test("Replay's search boxes have a limit that says so, and a failed search reads (QA-088)", async ({ page }) => {

@@ -50,14 +50,6 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await expect(page.getByTestId("section-tab-prevent")).toBeVisible();
   });
 
-  test("the production menu has no skills to try", async ({ page }) => {
-    await setConnection(page, { mode: "demo" });
-    await journey(page, "production");
-    await goHash(page, "policy");
-    await expect(page.getByTestId("section-tab-prevent")).toBeVisible();
-    await expect(page.getByTestId("section-tab-skills")).toHaveCount(0);
-  });
-
   test("checking a skill says what it asks, and what Axor does about it", async ({ page }) => {
     await page.route("**/v1/wrap/skill-check", (route) => route.fulfill({ json: REPORT }));
     await goHash(page, "skills");

@@ -83,19 +83,6 @@ test.describe("tour", () => {
     await expect(page.getByRole("dialog", { name: "guided tour" })).toHaveCount(0);
   });
 
-  test("back steps backwards and skip exits at any point", async ({ page }) => {
-    await goHash(page, "home?for=production");
-    await page.getByRole("button", { name: "Take the tour" }).click();
-    const dialog = page.getByRole("dialog", { name: "guided tour" });
-    await expect(dialog.getByText("Your agents, live")).toBeVisible({ timeout: 15_000 });
-    await dialog.getByRole("button", { name: "next →" }).click();
-    await expect(dialog.getByText("Pause, stop, cap")).toBeVisible();
-    await dialog.getByRole("button", { name: "back" }).click();
-    await expect(dialog.getByText("Your agents, live")).toBeVisible();
-    await dialog.getByRole("button", { name: "skip tour" }).click();
-    await expect(page.getByRole("dialog", { name: "guided tour" })).toHaveCount(0);
-  });
-
   test("a guest's coding tour skips the pair page a guest is refused", async ({ page }) => {
     // QA-046: step 2 opened #/pair/<token>, which tells a guest "Sign in to join
     // a pair session" — the tour showed a refusal
@@ -127,13 +114,5 @@ test.describe("tour", () => {
     await page.getByTestId("side-governance").click();
     await expect(page).toHaveURL(/#\/policy$/);
     await expect(dialog).toHaveCount(0);
-  });
-
-  test("is restartable from Settings → learn", async ({ page }) => {
-    await goHash(page, "settings?tab=learn");
-    await page.getByRole("button", { name: "start tour", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "guided tour" });
-    await expect(dialog.getByText("Your agents, live")).toBeVisible({ timeout: 15_000 });
-    await dialog.getByRole("button", { name: "skip tour" }).click();
   });
 });

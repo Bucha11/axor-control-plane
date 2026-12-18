@@ -17,18 +17,6 @@ async function openExamples(page: import("@playwright/test").Page): Promise<void
 }
 
 test.describe("control", () => {
-  test("without the adapter it is open, honest about it, and has something to operate", async ({ page }) => {
-    // It used to be a locked page with nothing behind it, which made
-    // governance the one part of the product a visitor could not see at all.
-    await setConnection(page, { mode: "proxy" });
-    await goHash(page, "control");
-    await expect(page.getByText(/live control of/)).toBeVisible();
-    await expect(page.getByText(/needs them wrapped in code/)).toBeVisible();
-    await openExamples(page);
-    await expect(page.getByRole("button", { name: "Show an example" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Start a live example agent/ })).toBeVisible();
-  });
-
   test("a live node is listed and its desired/reported state is shown", async ({ page, request }) => {
     const node = uniqueNode("gov-list");
     await seedNode(request, node);

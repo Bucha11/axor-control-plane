@@ -179,6 +179,7 @@ test.describe("pair a phone from the laptop's console", () => {
       await expect(unpaired).toContainText("open this page on the laptop itself");
       await expect(unpaired.getByTestId("use-this-browser")).toHaveCount(0);
     }
+    await expect(page.getByTestId("sessions-no-remote-h-win")).toHaveCount(0);
     const text = await page.locator("body").innerText();
     expect(text).not.toContain("host pair");
     expect(text).not.toContain("PowerShell");

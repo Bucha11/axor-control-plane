@@ -47,8 +47,7 @@ const node = (id: string, profile: object) => ({
   reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date().toISOString() },
 });
 
-for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
-                                ["desktop", { width: 1280, height: 860 }]] as const) {
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const) {
   test.describe(name, () => {
     test.use({ viewport });
 

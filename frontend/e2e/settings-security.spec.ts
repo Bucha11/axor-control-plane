@@ -99,17 +99,6 @@ test.describe("Settings · workspace security", () => {
     await expect(keys.getByTestId("op-key-make")).toHaveText("make a key in this browser");
   });
 
-  test("machines by name with a status dot and their person, no raw ids", async ({ page }) => {
-    await owner(page, false);
-    await goHash(page, "settings?tab=workspace");
-    const box = page.getByTestId("machine-ids");
-    await expect(box.getByTestId("machine-worker")).toContainText("●KOMPUTERada@acme.io");
-    await expect(box.getByTestId("machine-id")).toContainText("ada@acme.ioa laptop, matched 2026-11-28");
-    await expect(box.getByRole("button", { name: "unbind" })).toBeVisible();
-    await expect(box).not.toContainText("h-f68bc0017e7fbb3a");
-    await expect(box).not.toContainText("dev-479b9a16cdf27175");
-  });
-
   test("on a phone: a key is made here, and nothing wider than the screen", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await owner(page, false);

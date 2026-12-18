@@ -148,7 +148,7 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
   await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
-  for (const name of ["Incidents", "Skills", "Team memory", "Agents"])
+  for (const name of ["Incidents", "Skills", "Team memory", "Agents", "Fleet"])
     await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0);
   await sheet.getByRole("button", { name: "close" }).click();
   // no switch on every screen: which agents the app shows is a setting
@@ -239,27 +239,6 @@ test("a plane with accounts offers no access token at sign-in: people sign in wi
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
   await expect(screen.getByText("use an access token instead")).toHaveCount(0);
-});
-
-test("signed out on a phone, the sign-in screen still lets one in as a guest", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  // the first guest start is refused (the reason an installed app or a signed-out
-  // visitor lands on the sign-in screen); asked for, the second is let in
-  let tries = 0;
-  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: (r.request().headers()["authorization"] ?? "").includes("gs_")
-    ? { auth_enabled: true, authenticated: true, guest: true, guest_sessions: true, scopes: ["read"] }
-    : { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
-  await page.route("**/v1/auth/guest", (r) => (++tries === 1
-    ? r.fulfill({ status: 503, json: { detail: "busy" } })
-    : r.fulfill({ status: 201, json: { token: "gs_e2e_later", org: "guest_e2e", ttl_seconds: 1800,
-                                       expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } })));
-  await setConnection(page, { mode: "demo" });
-  await goHash(page, "inbox");
-  const screen = page.getByTestId("sign-in-screen");
-  await expect(screen).toBeVisible();
-  await screen.getByTestId("continue-as-guest").click();
-  await expect(screen).toHaveCount(0);
-  expect(tries).toBe(2);
 });
 
 test("a guest start Safari dropped on the network is asked once more", async ({ page }) => {

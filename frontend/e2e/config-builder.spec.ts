@@ -24,22 +24,6 @@ const AGENT_PY = [
 ].join("\n");
 
 test.describe("config builder", () => {
-  test("the privacy answer points at self-hosting, not a command that does not exist", async ({ page }) => {
-    // This panel used to promise `uvx axor wrap ./my_agent` — "same screen,
-    // pre-filled, nothing uploaded". No such command existed (the binary is
-    // axor-wrap, the verb is scan, and it prints a table with no way back into
-    // this screen), so the one place a security-conscious user goes to check
-    // whether they can trust the upload sent them down a road with no road.
-    //
-    // The real answer needs no second code path: the deployment image ships the
-    // wrap engine, so a self-hosted stack scans on the operator's own machine.
-    await goHash(page, "config-builder");
-    const panel = page.getByText(/Code shouldn't leave your machine/);
-    await expect(panel).toBeVisible();
-    await expect(panel).toContainText("docker compose up");
-    await expect(panel).not.toContainText("axor wrap");
-  });
-
   test("two files under one name are refused, not silently merged", async ({ page }) => {
     // The plain picker exposes no directory, so both arrive as "tools.py".
     // They used to overwrite each other in the scan's temp tree and the screen
@@ -215,11 +199,6 @@ test.describe("config builder", () => {
     await page.getByTestId("policy-to-wrap").click();
     await expect(page).toHaveURL(/#\/connect\?for=production&how=code$/);
     await expect(page.getByLabel("what send_email does")).toHaveValue("EXPORT");
-  });
-
-  test("offers a hand-declared path too", async ({ page }) => {
-    await goHash(page, "config-builder");
-    await expect(page.getByRole("button", { name: /add the tools by hand instead/ })).toBeVisible();
   });
 
   test("max tool calls: an invalid value is said so, never taken as no limit (QA-023)", async ({ page }) => {

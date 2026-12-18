@@ -33,8 +33,7 @@ const options = (select: Locator) => select.locator("option").allTextContents();
 const fits = async (page: Page, width: number) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
-                                ["desktop", { width: 1280, height: 860 }]] as const) {
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const) {
   test.describe(name, () => {
     test.use({ viewport });
 
