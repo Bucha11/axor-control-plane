@@ -1845,7 +1845,10 @@ export interface SwarmSpecBody {
 export type SwarmAsk =
   | { kind: "spec"; spec: SwarmSpecBody }
   | { kind: "command"; action: string; selector: Record<string, string>;
-      params?: Record<string, number> };
+      params?: Record<string, number> }
+  /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
+  | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
+      program: { feature: string; repo: string; workstreams: Record<string, string[]> } };
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 
@@ -1867,4 +1870,6 @@ export interface ProgramView {
   }[];
   reviews?: { author: string; reviewer: string; count: number }[];
   reported_ago?: number | null;
+  /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
+  stopped_at?: number | null;
 }

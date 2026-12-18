@@ -8,6 +8,11 @@
 //
 // #/govern/swarm/build: a new swarm. #/govern/swarm/live/<swarm>/edit: a new
 // version of a running one, starting from the version in force.
+//
+// Start: a new swarm can also be given its work — the feature, the parts of
+// the repository each workstream owns, the check its gate runs. Keys on your
+// computer signs it as a program of the swarm's own and the computer runs it
+// (program/<name>, reviewed by another lane, main only by your PR).
 import { useEffect, useState } from "react";
 import { ChevronLeft, Plus, X } from "lucide-react";
 import { api, type SwarmSpecBody } from "../api";
@@ -96,11 +101,34 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
 const input: React.CSSProperties = { background: C.panel, color: C.text, border: `1px solid ${C.line}`,
   borderRadius: 8, padding: "6px 8px", fontFamily: SANS, fontSize: 14 };
 
+type Work = { feature: string; repo: string; checkout: string; check: string;
+  streams: { id: string; paths: string }[] };
+const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
+  streams: [{ id: "", paths: "" }] };
+
+/** What the plane would refuse in a Start, or null. */
+export function workProblem(w: Work): string | null {
+  if (!w.feature.trim()) return "say what the swarm builds";
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(w.repo.trim())) return "the repository is owner/name";
+  if (!w.checkout.trim()) return "where the repository is on your computer";
+  if (!w.check.trim()) return "the check each change must pass, e.g. pytest -q";
+  if (!w.streams.length) return "at least one workstream";
+  for (const s of w.streams) {
+    if (!NAME.test(s.id)) return "a workstream's name is lowercase letters, digits, . _ -";
+    if (s.id === "ship") return "ship is the last gate: call the workstream something else";
+    if (w.streams.filter((x) => x.id === s.id).length > 1) return `two workstreams are called ${s.id}`;
+    if (!s.paths.split(",").map((p) => p.trim()).filter(Boolean).length) return `workstream ${s.id}: which paths it owns, e.g. src/api/**`;
+  }
+  return null;
+}
+
 export function SwarmBuild({ swarm }: { swarm?: string }) {
   const [name, setName] = useState(swarm ?? "");
   const [draft, setDraft] = useState<Draft | null>(swarm ? null : EMPTY);
   const [json, setJson] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  const [work, setWork] = useState<Work>(NO_WORK);
+  const [launched, setLaunched] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -132,6 +160,20 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     setError("");
     api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent(r.id), (e: Error) => setError(errorWords(e.message)));
   };
+  const wProblem = problem ?? workProblem(work);
+  const touched = JSON.stringify(work) !== JSON.stringify(NO_WORK);
+  const said = problem ?? (touched ? wProblem : null);
+  const start = () => {
+    if (!spec || wProblem) return;
+    setError("");
+    api.swarmAsk(name, { kind: "launch", spec, checkout: work.checkout.trim(), check: work.check.trim(),
+      program: { feature: work.feature.trim(), repo: work.repo.trim(),
+        workstreams: Object.fromEntries(work.streams.map((s) => [s.id,
+          s.paths.split(",").map((p) => p.trim()).filter(Boolean)])) } })
+      .then((r) => { setLaunched(true); setSent(r.id); }, (e: Error) => setError(errorWords(e.message)));
+  };
+  const setStream = (i: number, v: { id: string; paths: string }) =>
+    setWork({ ...work, streams: work.streams.map((x, k) => k === i ? v : x) });
 
   if (sent) {
     return (
@@ -139,9 +181,12 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
         <div data-testid="swarm-build-sent" style={{ ...rowsCard, padding: 16 }}>
           <p style={{ margin: "0 0 8px", fontWeight: 600 }}>Waiting for your signature in axor Keys</p>
           <p style={{ margin: "0 0 8px", color: C.mut, fontSize: 13.5 }}>
-            On your computer, run this. Keys shows the change against the version in force, then signs it.</p>
+            {launched ? "On the computer that will run it, run this. Keys shows the work, the swarm and where it runs, then signs it; that computer starts the swarm."
+              : "On your computer, run this. Keys shows the change against the version in force, then signs it."}</p>
           <code style={{ fontFamily: MONO, fontSize: 13 }}>axor-wrap keys sign {name} {sent}</code>
-          <div style={{ marginTop: 12 }}>
+          <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
+            {launched && <button style={btnPrimary()} data-testid="swarm-build-open-program"
+              onClick={() => navigate(`govern/program/${encodeURIComponent(name)}`)}>Open the work</button>}
             <button style={btnSecondary()} onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(name)}`)}>Open the swarm</button>
           </div>
         </div>
@@ -210,10 +255,43 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
             onChange={(e) => setDraft({ ...draft, pools: e.target.value })} placeholder="laptops" /></label>
         </div>
       </>}
-      <div style={{ marginTop: 18, display: "flex", gap: 12, alignItems: "center" }}>
-        <button data-testid="swarm-build-send" style={btnPrimary()} disabled={!!problem} onClick={send}>Send to axor Keys</button>
-        <span data-testid="swarm-build-problem" style={{ fontSize: 13, color: problem ? C.amber : C.mut }}>
-          {problem ?? "Keys shows the change in words before you sign it."}</span>
+      {!swarm && <>
+        <div style={{ height: 16 }} />
+        <SectionHead>Work</SectionHead>
+        <div data-testid="swarm-build-work" style={{ ...rowsCard, padding: 12, display: "grid", gap: 8, fontSize: 13.5, color: C.mut }}>
+          <input data-testid="swarm-build-feature" style={{ ...input, width: "100%" }} value={work.feature}
+            onChange={(e) => setWork({ ...work, feature: e.target.value })} placeholder="what the swarm builds, e.g. SSO login" />
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <label>Repository <input data-testid="swarm-build-repo" style={input} value={work.repo}
+              onChange={(e) => setWork({ ...work, repo: e.target.value })} placeholder="acme/app" /></label>
+            <label>On your computer <input data-testid="swarm-build-checkout" style={{ ...input, width: 260 }} value={work.checkout}
+              onChange={(e) => setWork({ ...work, checkout: e.target.value })} placeholder="/home/you/app" /></label>
+            <label>Check <input data-testid="swarm-build-check" style={input} value={work.check}
+              onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" /></label>
+          </div>
+          {work.streams.map((st, i) => (
+            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <input aria-label="workstream" data-testid={`swarm-build-ws-${i}`} style={input} value={st.id}
+                onChange={(e) => setStream(i, { ...st, id: e.target.value })} placeholder="api" />
+              <input aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={{ ...input, flex: 1 }} value={st.paths}
+                onChange={(e) => setStream(i, { ...st, paths: e.target.value })} placeholder="server/**, tests/server/**" />
+              {work.streams.length > 1 && <button aria-label="remove workstream" style={btnSecondary()}
+                onClick={() => setWork({ ...work, streams: work.streams.filter((_, k) => k !== i) })}><X size={14} /></button>}
+            </div>
+          ))}
+          <div><button style={btnSecondary()} data-testid="swarm-build-add-ws"
+            onClick={() => setWork({ ...work, streams: [...work.streams, { id: "", paths: "" }] })}>
+            <Plus size={14} /> workstream</button></div>
+          <span>Each workstream goes to an agent; another lane reviews its change; the check runs on the
+            merged result, sandboxed. Everything lands on program/{name || "<name>"}; main only by your PR.</span>
+        </div>
+      </>}
+      <div style={{ marginTop: 18, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+        {!swarm && <button data-testid="swarm-build-start" style={btnPrimary()} disabled={!!wProblem} onClick={start}>Start on my computer</button>}
+        <button data-testid="swarm-build-send" style={swarm ? btnPrimary() : btnSecondary()} disabled={!!problem} onClick={send}>
+          {swarm ? "Send to axor Keys" : "Only the swarm, no work"}</button>
+        <span data-testid="swarm-build-problem" style={{ fontSize: 13, color: said ? C.amber : C.mut }}>
+          {said ?? "Keys shows the change in words before you sign it."}</span>
       </div>
       {error && <p data-testid="swarm-build-error" style={{ color: C.red, fontSize: 13.5 }}>{error}</p>}
     </Page>

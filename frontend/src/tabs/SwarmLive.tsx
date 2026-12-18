@@ -165,7 +165,8 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
       <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature in axor Keys</p>
       {requests.map((r) => (
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
-          {r.kind === "spec" ? "a new spec version" : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
+          {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${r.program.feature}`
+            : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
           {" · "}<code style={{ fontFamily: MONO }}>axor-wrap keys sign {swarm} {r.id}</code>
         </div>
       ))}

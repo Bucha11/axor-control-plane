@@ -91,3 +91,43 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
     review: { replicas: { default: 1 }, open_prs: 3 } });
   expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
 });
+
+test("Start: a new swarm is given its work, Keys is asked, the work page stops it", async ({ page, request }) => {
+  const swarm = uniqueNode("solo").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern/swarm/build");
+  await page.getByTestId("swarm-build-name").fill(swarm);
+  await page.getByTestId("swarm-build-template").fill("worker");
+  await page.getByTestId("swarm-build-version").fill("1");
+  await page.getByTestId("swarm-build-pools").fill("laptops");
+  await expect(page.getByTestId("swarm-build-start")).toBeDisabled();
+  await page.getByTestId("swarm-build-feature").fill("SSO login");
+  await page.getByTestId("swarm-build-repo").fill("acme/app");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("on your computer");
+  await page.getByTestId("swarm-build-checkout").fill("/home/ada/app");
+  await page.getByTestId("swarm-build-check").fill("pytest -q");
+  await page.getByTestId("swarm-build-ws-0").fill("api");
+  await page.getByTestId("swarm-build-ws-paths-0").fill("server/**, tests/server/**");
+  await page.getByTestId("swarm-build-start").click();
+  await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
+  const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
+  expect(v.requests[0].kind).toBe("launch");
+  expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"] });
+
+  // what Keys posts once it signed: the program; the page shows it and stops it
+  const gates = [{ id: "api", world: [{ kind: "tests_pass", args: { path: "api" } }] },
+    { id: "ship", after: ["api"], world: [{ kind: "approved_by", args: { who: "ada" } }] }];
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}`, { data: env({
+    kind: "program", org: "acme", doc_id: `program/${swarm}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
+    namespace: `program/${swarm}`, scope: { program: swarm },
+    program: { id: swarm, feature: "SSO login", repo: "acme/app" },
+    route: { route_id: swarm, version: 1, gates }, ceiling: {},
+    workstreams: { api: { paths: ["server/**"], gates: ["api"], members: ["ada"] } },
+    members: { ada: { operator: "ada", workstreams: ["api"] } } }) })).status()).toBe(204);
+  await page.getByTestId("swarm-build-open-program").click();
+  await expect(page.getByTestId("program-state")).toContainText("waiting for your computer");
+  await page.getByTestId("program-stop").click();
+  await expect(page.getByTestId("program-state")).toContainText("stopped");
+  await expect(page.getByTestId("program-stop")).toHaveCount(0);
+});

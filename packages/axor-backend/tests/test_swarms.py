@@ -277,3 +277,20 @@ async def test_o2_the_org_ceiling_caps_what_the_plane_proposes(client: httpx.Asy
     cmd = {"kind": "command", "swarm": "bot", "spec_seq": 1, "doc_id": "c1",
            "action": "scale_down", "selector": {"lane": "answers"}, "params": {"replicas": 4}}
     assert (await c.post("/v1/swarms/bot/commands", json=env(cmd))).status_code == 204
+
+
+async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.AsyncClient) -> None:
+    c = client
+    launch = {"kind": "launch", "spec": SPEC, "checkout": "/home/ada/app", "check": "pytest -q",
+              "program": {"feature": "SSO", "repo": "acme/app",
+                          "workstreams": {"api": ["server/**"], "ui": ["web/**"]}}}
+    r = await c.post("/v1/swarms/bot/requests", json=launch)
+    assert r.status_code == 200, r.text
+    [q] = (await c.get("/v1/swarms/bot")).json()["requests"]
+    assert q["kind"] == "launch" and q["slots"] == 4 and q["check"] == "pytest -q"
+    assert q["program"]["workstreams"] == {"api": ["server/**"], "ui": ["web/**"]}
+    for bad in ({"check": ""}, {"checkout": None},
+                {"program": {**launch["program"], "repo": "nope"}},
+                {"program": {**launch["program"], "workstreams": {}}}):
+        assert (await c.post("/v1/swarms/bot/requests", json={**launch, **bad})).status_code \
+            == 400, bad

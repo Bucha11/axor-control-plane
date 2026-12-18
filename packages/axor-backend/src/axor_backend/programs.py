@@ -23,7 +23,14 @@ REVIEWS_MAX = 2000
 
 
 def new_doc() -> dict[str, Any]:
-    return {"program": None, "report": None, "seen": None}
+    return {"program": None, "report": None, "seen": None, "stopped_at": None}
+
+
+def stop(doc: dict[str, Any], now: float) -> str | None:
+    """Stop: the machine running the program ends it (narrowing, no
+    signature); it runs again only when its owner signs a new Start."""
+    doc["stopped_at"] = now
+    return None
 
 
 def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # noqa: ANN401
@@ -43,6 +50,7 @@ def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # 
     if old is not None and not isinstance(old, pg.Refusal) and old.seq >= got.seq:
         return "a program version replaces an earlier one (seq must rise)"
     doc["program"] = env
+    doc["stopped_at"] = None           # a new version is a new Start: it runs
     return None
 
 
@@ -102,7 +110,7 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
     from axor_core.kernel import program as pg
 
     if doc["program"] is None:
-        return {"program": None}
+        return {"program": None, "stopped_at": doc.get("stopped_at")}
     p = pg.parse_program(doc["program"]["doc"]["body"])
     if isinstance(p, pg.Refusal):
         return {"program": None, "refused": p.reason}
@@ -134,4 +142,5 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "reviews": [{"author": a, "reviewer": b, "count": n}
                     for (a, b), n in sorted(graph.items())],
         "reported_ago": None if doc["seen"] is None else round(now - doc["seen"]),
+        "stopped_at": doc.get("stopped_at"),
     }

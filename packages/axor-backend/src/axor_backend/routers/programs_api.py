@@ -67,3 +67,8 @@ async def post_program(program: str, body: dict, request: Request) -> None:
 @router.post("/{program}/report", status_code=204)
 async def post_report(program: str, body: dict, request: Request) -> None:
     await _change(request, _id(program), lambda doc, now: pr.take_report(doc, body, now))
+
+
+@router.post("/{program}/stop", status_code=204)
+async def stop_program(program: str, request: Request) -> None:
+    await _change(request, _id(program), pr.stop)

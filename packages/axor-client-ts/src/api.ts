@@ -226,6 +226,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     programs: () => af("/v1/programs").then((r) => j<{ programs: string[] }>(r)),
     program: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}`).then((r) => j<ProgramView>(r)),
+    /** Stop: the computer running the program ends it (no signature: it only stops). */
+    programStop: (program: string) =>
+      af(`/v1/programs/${encodeURIComponent(program)}/stop`, { method: "POST" })
+        .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),

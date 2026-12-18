@@ -6,8 +6,11 @@
 // - workstreams with their legs: who holds each, which attempt;
 // - members: asleep or working, capacity in seats and windows, breakers;
 // - who reviewed whom.
-// The page signs nothing. Opened from its row on Agents (#/govern/program/<id>).
-import { useQuery } from "@tanstack/react-query";
+// The page signs nothing; Stop needs no signature (it only stops: running
+// again is a new Start, signed). Opened from its row on Agents
+// (#/govern/program/<id>).
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { api, type ProgramView } from "../api";
 import { navigate } from "../router";
@@ -76,7 +79,7 @@ function Workstreams({ v }: { v: ProgramView }) {
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{w.id}</span>
               <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                {w.paths.join(", ")} · {w.members.join(", ")} · falls back to {w.fallback}</span>
+                {w.paths.join(", ")} · {w.members.join(", ")}{w.fallback ? ` · falls back to ${w.fallback}` : ""}</span>
               {leg && (leg.history ?? []).length > 0 && (
                 <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
                   before: {(leg.history ?? []).map(([m, a, why]) => `${m} attempt ${a} (${why})`).join(" · ")}</span>)}
@@ -118,17 +121,38 @@ function Members({ v }: { v: ProgramView }) {
   );
 }
 
+/** Running, stopped or quiet: from the last report and the Stop. */
+function runState(v: ProgramView): [Tone, string] {
+  const stopped = v.stopped_at != null;
+  if (v.reported_ago == null) return stopped ? ["gray", "stopped"] : ["amber", "waiting for your computer"];
+  if (stopped && v.reported_ago > 90) return ["gray", "stopped"];
+  if (stopped) return ["amber", "stopping"];
+  return v.reported_ago <= 90 ? ["blue", "running"] : ["red", `no word for ${Math.round(v.reported_ago / 60)} min`];
+}
+
 export function ProgramLive({ program }: { program: string }) {
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
+  const qc = useQueryClient();
+  const [stopError, setStopError] = useState("");
   const v = q.data;
+  const stop = () => {
+    setStopError("");
+    api.programStop(program).then(() => qc.invalidateQueries({ queryKey: ["program", program] }),
+      (e: Error) => setStopError(errorWords(e.message)));
+  };
   return (
     <div data-testid="program-live" style={{ maxWidth: 920, fontFamily: SANS }}>
       <button style={btnSecondary()} onClick={() => navigate("govern")}><ChevronLeft size={14} /> Agents</button>
       {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
       {v && !v.program && <p style={{ color: C.mut }}>{v.refused ?? "No program yet."}</p>}
       {v?.program && <>
-        <h2 style={{ margin: "14px 0 2px" }}>{v.program.feature}</h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "14px 0 2px" }}>
+          <h2 style={{ margin: 0, flex: 1 }}>{v.program.feature}</h2>
+          {(() => { const [tone, word] = runState(v); return <Pill tone={tone}><span data-testid="program-state">{word}</span></Pill>; })()}
+          {v.stopped_at == null && <button data-testid="program-stop" style={btnSecondary()} onClick={stop}>Stop</button>}
+        </div>
+        {stopError && <p style={{ color: C.red, fontSize: 13.5 }}>{stopError}</p>}
         <p style={{ color: C.mut, fontSize: 13.5, margin: 0 }}>
           {v.program.repo} · <span style={{ fontFamily: MONO }}>{v.program.branch}</span> at{" "}
           <span style={{ fontFamily: MONO }}>{short(v.integration_head)}</span> · version {v.program.seq}
@@ -137,7 +161,7 @@ export function ProgramLive({ program }: { program: string }) {
         <SectionHead>Workstreams</SectionHead><Workstreams v={v} />
         <SectionHead>Members</SectionHead><Members v={v} />
         {(v.reviews ?? []).length > 0 && <>
-          <SectionHead>Reviews across members</SectionHead>
+          <SectionHead>Reviews</SectionHead>
           <ul data-testid="program-reviews" style={{ fontSize: 13.5 }}>
             {v.reviews!.map((r) => <li key={`${r.author}-${r.reviewer}`}>{r.reviewer} reviewed {r.author} · {r.count}</li>)}
           </ul>

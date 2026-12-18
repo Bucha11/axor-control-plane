@@ -381,9 +381,9 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     authority. Returns its id; raises ValueError when it would not hold."""
 
 
-    if not isinstance(body, dict) or body.get("kind") not in ("spec", "command"):
-        raise ValueError("a signing request is {kind: spec | command, ...}")
-    if body["kind"] == "spec":
+    if not isinstance(body, dict) or body.get("kind") not in ("spec", "command", "launch"):
+        raise ValueError("a signing request is {kind: spec | command | launch, ...}")
+    if body["kind"] in ("spec", "launch"):
         spec = body.get("spec")
         if not isinstance(spec, dict):
             raise ValueError("a spec request carries the spec")
@@ -393,6 +393,8 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
         if isinstance(got, Refusal):
             raise ValueError(got.reason)
         item: dict[str, Any] = {"kind": "spec", "spec": spec}
+        if body["kind"] == "launch":
+            item = {"kind": "launch", "spec": spec, **_launch(swarm, body)}
     else:
         eff = effective(doc, capped=False)
         if isinstance(eff, Refusal):
@@ -409,6 +411,32 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     rid = uuid.uuid4().hex[:12]
     waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
     return rid
+
+
+def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Start: the swarm runs a program of its own (a program of one member),
+    on the machine whose Keys signs it, in its checkout there, its gate
+    running ``check``."""
+    from axor_core.kernel import program as pg
+
+    task = body.get("program")
+    if not isinstance(task, dict):
+        raise ValueError("a launch names its program: feature, repo and workstreams")
+    feature, repo = str(task.get("feature") or "")[:500], str(task.get("repo") or "")
+    workstreams = task.get("workstreams")
+    why = pg.single_swarm_holds(swarm, feature=feature, repo=repo, workstreams=workstreams)
+    if why:
+        raise ValueError(why)
+    checkout, check = body.get("checkout"), body.get("check")
+    if not isinstance(checkout, str) or not checkout.strip() or len(checkout) > 1000:
+        raise ValueError("a launch names the checkout on the machine (a path)")
+    if not isinstance(check, str) or not check.strip() or len(check) > 1000:
+        raise ValueError("a launch names the gate's check command, e.g. pytest -q")
+    slots = body.get("slots", 4)
+    if not isinstance(slots, int) or not 1 <= slots <= 64:
+        raise ValueError("slots is 1 to 64 agents at once")
+    return {"program": {"feature": feature, "repo": repo, "workstreams": workstreams},
+            "checkout": checkout.strip(), "check": check.strip(), "slots": slots}
 
 
 def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401

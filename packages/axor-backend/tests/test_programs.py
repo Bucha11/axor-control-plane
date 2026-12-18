@@ -71,3 +71,15 @@ async def test_pg10_a_program_only_moves_forward_and_names_itself(
     assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 409
     assert (await c.post("/v1/programs/other", json=env(PROGRAM))).status_code == 409
     assert (await c.post("/v1/programs/nope/report", json={})).status_code == 404
+
+
+async def test_stop_is_kept_for_the_machine_that_runs_the_program(client: httpx.AsyncClient):
+    c = client
+    assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
+    assert (await c.get("/v1/programs/auth")).json()["stopped_at"] is None
+    assert (await c.post("/v1/programs/auth/stop")).status_code == 204
+    assert (await c.get("/v1/programs/auth")).json()["stopped_at"] > 0
+    # a new Start (a new version, signed) runs again
+    nxt = {**PROGRAM, "seq": 2}
+    assert (await c.post("/v1/programs/auth", json=env(nxt))).status_code == 204
+    assert (await c.get("/v1/programs/auth")).json()["stopped_at"] is None

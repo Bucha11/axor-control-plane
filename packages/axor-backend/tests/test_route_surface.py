@@ -58,9 +58,10 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/swarms/{swarm}/hosts/{host}/orders"): "read|ingest",
     # a program (routers/programs_api)
     ("GET", "/v1/programs"): "read",
-    ("GET", "/v1/programs/{program}"): "read",
+    ("GET", "/v1/programs/{program}"): "read|ingest",
     ("POST", "/v1/programs/{program}"): "operate",
     ("POST", "/v1/programs/{program}/report"): "ingest",
+    ("POST", "/v1/programs/{program}/stop"): "operate",
     ("GET", "/v1/trees/{tree_run}"): "read",
     ("GET", "/v1/trees/{tree_run}/runs/{node_id}/steps"): "read",
     ("GET", "/v1/share/{token}"): "OPEN",
