@@ -49,3 +49,24 @@ test("wide: what is only to look at is beside what waits; a phone has them one u
   const refuse = (await page.getByTestId("inbox-ask-refuse").first().boundingBox())!;
   expect(refuse.height).toBeGreaterThanOrEqual(44);
 });
+
+test("what went quiet or runs out is a card to look at, and a tap opens its place", async ({ page }) => {
+  await setConnection(page, { mode: "adapter" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], operator_keys: [], nodes: {}, incidents: { new: 0, items: [] },
+    service: [
+      { kind: "machine_quiet", id: "m1", name: "ada-laptop", count: 2, ts: TS },
+      { kind: "node_stale", id: "orders-bot", name: "orders-bot", ts: TS },
+      { kind: "mcp_drift", id: "mcp", name: "weather", count: 1, ts: TS },
+      { kind: "license_expiring", id: "license", name: "2026-12-20", count: 1, ts: null },
+    ],
+    waiting: 0, to_look: 4, total: 4 } }));
+  await goHash(page, "inbox");
+  await expect(page.getByTestId("inbox-service-machine_quiet")).toContainText("ada-laptop went quiet");
+  await expect(page.getByTestId("inbox-service-node_stale")).toContainText("orders-bot stopped reporting");
+  await expect(page.getByTestId("inbox-service-license_expiring")).toContainText("The license expires in 1 day");
+  await expect(page.getByTestId("bell")).toHaveCount(0);
+  await page.getByTestId("inbox-service-mcp_drift").click();
+  await expect(page).toHaveURL(/#\/settings\?tab=mcp/);
+});

@@ -32,7 +32,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request, Response
 
 from axor_backend import push_text
 from axor_backend.deps import PrincipalDep, StoreDep
@@ -45,6 +45,10 @@ PAIR_TTL = timedelta(hours=8)
 OUTSIDE_CAP = 3
 NOTE_MAX = 2000
 FEED_LIMIT = 200
+IMAGE_MAX = 900_000              # one picture: the app sends a JPEG made smaller
+IMAGES_A_NOTE = 4
+IMAGES_A_PAIR = 40
+IMAGE_KEEP = timedelta(days=7)
 NOTE_KEEP = timedelta(hours=1)   # a note not taken within this is not given late
 
 
@@ -384,6 +388,11 @@ def _diff(tool: str, args: dict) -> dict | None:
     return None
 
 
+# the kinds _step shows: the rest of an open session's lines, mostly its
+# heartbeats, left no room in the feed for what was said
+STEP_KINDS = ("tool_call", "tool_result", "claim", "intent", "task", "prompt")
+
+
 def _step(event_id: int, line: dict) -> dict | None:
     """One recorded line, as the pair view shows it."""
     kind = line.get("kind")
@@ -418,9 +427,12 @@ def _step(event_id: int, line: dict) -> dict | None:
 
 @router.get("/v1/pair/{token}/feed")
 async def pair_feed(token: str, request: Request, store: StoreDep, principal: PrincipalDep,
-                    after: int = 0) -> dict:
+                    after: int = 0, before: int = 0) -> dict:
+    """The session's latest steps, or — with ``before``, a step's id — those
+    before it; ``more``: there are earlier ones."""
     pair, you = await _let_in(token, request, store, principal)
-    rows = await store.node_events_after(pair["node_id"], max(after, 0), FEED_LIMIT)
+    rows = await store.node_events_after(pair["node_id"], max(after, 0), FEED_LIMIT,
+                                         kinds=STEP_KINDS, before=max(before, 0))
     steps = [{**s, "run": run} for i, run, line in rows if (s := _step(i, line)) is not None]
     profile = (await store.node_kinds()).get(pair["node_id"], {})
     posture = ((await store.get_reported(pair["node_id"])) or {}).get("level") or ""
@@ -432,6 +444,7 @@ async def pair_feed(token: str, request: Request, store: StoreDep, principal: Pr
                  "created_by": pair["created_by"], "created_ts": pair["created_ts"],
                  "expires_ts": pair["expires_ts"], "outside": pair["outside"],
                  "guests": [g["who"] for g in pair["guests"] if not g.get("team")],
+                 "trusted": [g["who"] for g in pair["guests"] if g.get("trusted")],
                  "joined": [g["who"] for g in pair["guests"] if g.get("team")],
                  "invited": pair["invited"], "you": you,
                  # the developer holds their own agent; whoever they let in
@@ -443,6 +456,8 @@ async def pair_feed(token: str, request: Request, store: StoreDep, principal: Pr
                  "desired_version": desired[0] if desired else 0, "level": posture},
         "steps": steps,
         "cursor": rows[-1][0] if rows else after,
+        "first": rows[0][0] if rows else 0,
+        "more": not after and len(rows) == FEED_LIMIT,
         "notes": await store.pair_notes_of(token),
         # holds and let-gos, to mark in the feed
         "controls": await _controls(store, pair["node_id"]),
@@ -535,8 +550,8 @@ async def pair_stream(token: str, request: Request, store: StoreDep, principal: 
                 except HTTPException as exc:
                     yield {"event": "ended", "data": json.dumps({"status": exc.status_code})}
                     return
-                for event_id, run, line in await store.node_events_after(node, cursor,
-                                                                         FEED_LIMIT):
+                for event_id, run, line in await store.node_events_after(
+                        node, cursor, FEED_LIMIT, kinds=STEP_KINDS):
                     cursor = event_id
                     if (step := _step(event_id, line)) is not None:
                         yield {"event": "step", "id": str(event_id),
@@ -568,23 +583,72 @@ async def pair_stream(token: str, request: Request, store: StoreDep, principal: 
     return EventSourceResponse(stream())
 
 
+def _speaker(principal: Any, you: str) -> str:  # noqa: ANN401
+    return _who(principal) or ("a teammate" if you == "teammate" else "a guest")
+
+
+@router.post("/v1/pair/{token}/images", status_code=201)
+async def add_image(token: str, request: Request, store: StoreDep,
+                    principal: PrincipalDep) -> dict:
+    """A picture for the next note (the body, a JPEG): named in the note by
+    the id this answers."""
+    pair, you = await _let_in(token, request, store, principal)
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > IMAGE_MAX:
+            raise HTTPException(413, f"a picture is at most {IMAGE_MAX // 1000} KB")
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(415, "a picture is a JPEG")
+    now = _now()
+    image_id = await store.add_pair_image(
+        token, pair["node_id"], _speaker(principal, you), data, now.isoformat(),
+        keep_since=(now - IMAGE_KEEP).isoformat(), most=IMAGES_A_PAIR)
+    if image_id is None:
+        raise HTTPException(409, f"a pair session holds at most {IMAGES_A_PAIR} pictures")
+    return {"id": image_id}
+
+
+def _jpeg(data: bytes | None) -> Response:
+    if data is None:
+        raise HTTPException(404, "no such picture")
+    return Response(data, media_type="image/jpeg", headers={
+        "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=86400"})
+
+
+@router.get("/v1/pair/{token}/images/{image_id}")
+async def get_image(token: str, image_id: int, request: Request, store: StoreDep,
+                    principal: PrincipalDep) -> Response:
+    await _let_in(token, request, store, principal)
+    return _jpeg(await store.pair_image(image_id, token=token))
+
+
 @router.post("/v1/pair/{token}/notes", status_code=201)
 async def send_note(token: str, body: dict, request: Request, store: StoreDep,
                     principal: PrincipalDep) -> dict:
     pair, you = await _let_in(token, request, store, principal)
     text = str(body.get("text", "")).strip()
-    if not text:
-        raise HTTPException(400, "a note has text")
+    images = body.get("images") or []
+    if not isinstance(images, list) or len(images) > IMAGES_A_NOTE \
+            or not all(isinstance(i, int) for i in images):
+        raise HTTPException(400, f"images names at most {IMAGES_A_NOTE} uploaded pictures")
+    images = sorted(set(images))
+    if not text and not images:
+        raise HTTPException(400, "a note has text or a picture")
     if len(text) > NOTE_MAX:
         raise HTTPException(413, f"a note is at most {NOTE_MAX} characters")
-    by = _who(principal) or ("a teammate" if you == "teammate" else "a guest")
+    by = _speaker(principal, you)
     signed = _signed_note(body, pair["node_id"], text) if you != "guest" else None
     # a guest the developer trusted by name speaks as a teammate does
     trusted = you == "guest" and any(
         g.get("trusted") and str(g.get("who", "")).lower() == str(by).lower()
         for g in pair["guests"])
-    note_id = await store.add_pair_note(token, pair["node_id"], by, text, _now().isoformat(),
-                                        outside=you == "guest" and not trusted, signed=signed)
+    try:
+        note_id = await store.add_pair_note(
+            token, pair["node_id"], by, text, _now().isoformat(),
+            outside=you == "guest" and not trusted, signed=signed, images=images)
+    except LookupError:
+        raise HTTPException(400, "a picture did not reach the plane — add it again") from None
     wake(request, pair["node_id"])
     from axor_backend.funnel import used
 
@@ -592,7 +656,8 @@ async def send_note(token: str, body: dict, request: Request, store: StoreDep,
     from axor_backend import audit
 
     await audit.record(store, request, "pair_note", pair["node_id"], who=by,
-                       text=audit.first_words(text), **({"guest": True} if you == "guest" else {}))
+                       text=audit.first_words(text), **({"guest": True} if you == "guest" else {}),
+                       **({"images": len(images)} if images else {}))
     return {"id": note_id}
 
 
@@ -626,6 +691,14 @@ async def notes_for_agent(node_id: str, store: StoreDep, principal: PrincipalDep
         # the developer's own words, from the plane's session panel or a phone
         n["own"] = bool(developer) and str(n.get("by", "")).lower() == developer
     return {"notes": notes, "news": news}
+
+
+@router.get("/v1/coding/notes/{node_id}/images/{image_id}")
+async def note_image(node_id: str, image_id: int, store: StoreDep,
+                     principal: PrincipalDep) -> Response:
+    """A picture of a note to this session, for its sidecar to save."""
+    _speaks_for(principal, node_id)
+    return _jpeg(await store.pair_image(image_id, node_id=node_id))
 
 
 # ── the developer, to their own agent ────────────────────────────────────────

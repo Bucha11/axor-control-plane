@@ -77,10 +77,13 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/pair/{token}/stream"): "read",
     ("POST", "/v1/pair/{token}/notes"): "read",
     ("POST", "/v1/pair/{token}/trust"): "read",
+    ("POST", "/v1/pair/{token}/images"): "read",
+    ("GET", "/v1/pair/{token}/images/{image_id}"): "read",
     ("GET", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests/{request_id}"): "read",
     ("GET", "/v1/coding/notes/{node_id}"): "ingest",
+    ("GET", "/v1/coding/notes/{node_id}/images/{image_id}"): "ingest",
     ("POST", "/v1/coding/notes/{node_id}/delivered"): "ingest",
     # agents of a pair, to each other: the sidecar finds peers, sends, reads a thread
     ("GET", "/v1/coding/peers/{node_id}"): "read",
@@ -236,9 +239,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/feed"): "read",
     # the Inbox: what waits for the caller, each part narrowed as its own surface is
     ("GET", "/v1/inbox"): "read",
-    # the bell's notices and the top bar's search: each person's own, read-only but for "seen"
-    ("GET", "/v1/notices"): "read",
-    ("POST", "/v1/notices/seen"): "read",
+    # the top bar's search: each person's own
     ("GET", "/v1/search"): "read",
     # push (docs/push-v0.1.md): a person's own devices, whatever their role;
     # the laptop asks for a sealed session notification on its own key

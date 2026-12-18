@@ -9,9 +9,33 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
-- **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.
-
 - **Team memory lists only what was learned, and can be tidied.** Every folder a session ever ran in was a button there, hundreds of temporary ones among them. Now a repository is listed once something is remembered in it, the one worked in last first, behind one switcher with a search. An item, a repository or several at once can be deleted (asked first, and in the audit trail); what passes in a session again is learned again. "Add a note" is at the top and takes any repository.
+
+## 0.7.104 — 2026-12-19
+
+### Added
+
+- **Pictures in a pair session.** Up to four a note, picked or pasted, shown in the chat and given to the agent as files. The app makes each a JPEG under 900 KB; the plane keeps them for a week, 40 a pair. `POST /v1/pair/{token}/images`, `GET /v1/pair/{token}/images/{id}`, `GET /v1/coding/notes/{node}/images/{id}`. The agent gets them with axor-wrap 0.5.74.
+- **Trust a guest from the chat itself**, beside "end pairing"; it was only on the list of pairs. The guest sees it under the field.
+
+### Fixed
+
+- **A pair session has its history.** The chat took the session's last 200 events, and an open session's are nearly all heartbeats. Only what it shows is counted now, and "show earlier" goes back to the start. New steps no longer pull down someone who reads up.
+- **Sessions are named in Pair sessions**, by what they work on, with the agent and the machine under it. Subagents are not offered.
+
+## 0.7.103 — 2026-12-19
+
+### Removed
+
+- **The bell.** It kept copies of the plane's pushes and said what the Inbox says already. What only it had is in the Inbox now, under "To look at": your machine went quiet, a production agent stopped reporting, MCP servers whose changed tools wait for approval, a license about to end. These are read from how things are now, so a card goes by itself once the laptop is back. Pushes are as before. `GET /v1/notices` and `POST /v1/notices/seen` are gone, and the `notices` table with them.
+
+### Fixed
+
+- **Fewer false "deleted or wiped something".** A temporary folder named through a variable (`d=/tmp/x; rm -rf $d`), a file the same line wrote a moment before (`… > own.conf; run own.conf; rm -f own.conf`) and the `-f` of the command after a `git push` are no deletion or force push.
+
+### Changed
+
+- **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.
 
 ### Fixed
 

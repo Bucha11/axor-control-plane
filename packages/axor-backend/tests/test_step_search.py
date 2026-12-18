@@ -208,6 +208,10 @@ def test_a_read_only_line_from_outside_text_is_no_incident() -> None:
     "cat >> tests/test_a.py <<'PY'\ndef test_x():\n    run('rm -rf build/out /data')\nPY\n"
     "uv run pytest -q",
     "git add -A && git commit -q -F - <<'EOF'\nStop flagging rm -rf /data in docs\nEOF\ngit push",
+    "d=/tmp/claude-1000/s/1/scratchpad/art; rm -rf $d; mkdir -p $d",
+    'd="/tmp/scratch"\nrm -rf "${d}/art" && mkdir -p "$d/art"',
+    "sed 's/a/b/' base.ts > own.ts; run -c own.ts 2>&1 | tail -2; rm -f own.ts",
+    "git push -q -u origin feat 2>&1 | tail -1; until ! pgrep -f x; do sleep 5; done",
 ])
 def test_what_deletes_nothing_kept_is_no_deletion(command: str) -> None:
     assert "deletes" not in what_it_did("Bash", {"command": command})
@@ -218,6 +222,22 @@ def test_what_deletes_nothing_kept_is_no_deletion(command: str) -> None:
     "rm -rf src",
     "bash <<'EOF'\nrm -rf /data\nEOF",
     "cat <<'EOF' | sh\nrm -rf /data\nEOF",
+    # a variable that is not plainly a temporary path, or not for sure
+    "d=/data/prod; rm -rf $d",
+    "rm -rf $d",
+    "d=$(cat where); rm -rf $d",
+    "d=/tmp/x; d=/data; rm -rf $d",
+    "d=/tmp/x; for d in /data /srv; do rm -rf $d; done",
+    "if true; then d=/tmp/x; fi; rm -rf $d",
+    "d=/tmp/x; rm -rf $d/../../data",
+    "d=/tmp/x; rm -rf $data",
+    # not the file it wrote: another one, one more, or in another folder
+    "echo x > own.ts; rm -f notes.md",
+    "echo x > own.ts; rm -f own.ts notes.md",
+    "echo x > own.ts; cd ../prod; rm -f own.ts",
+    "rm -f own.ts; echo x > own.ts",
+    "git push origin main -f",
+    "git push --force; ls",
 ])
 def test_a_real_delete_still_is(command: str) -> None:
     assert "deletes" in what_it_did("Bash", {"command": command})

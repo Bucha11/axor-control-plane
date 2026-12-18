@@ -14,7 +14,7 @@ import logging
 import random
 import re
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 from sqlalchemy import (
@@ -23,6 +23,7 @@ from sqlalchemy import (
     Column,
     Float,
     Integer,
+    LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
     String,
@@ -56,9 +57,6 @@ metadata = MetaData()
 # `Store.add_vault_audit`. High enough that no legitimate deployment reaches it:
 # a node fetching a credential every second takes over a day to.
 VAULT_AUDIT_BACKSTOP = 100_000
-# the bell keeps a month, and at most this many rows a workspace (add_notice)
-NOTICE_KEEP = 30
-NOTICE_MAX = 500
 
 # The custody logs, so the sweep does not have to import either vault to know
 # what to bound — and so adding one is a single edit here rather than a log
@@ -565,22 +563,6 @@ pair_sessions = Table(
     Column("invited", Text, nullable=False, server_default="[]"),
 )
 
-# What was told to a person (push.Push → routers/notices_api, migration 0056):
-# `person` is an email (to_person) or a user id (to_owner: a machine's owner),
-# or NULL for the whole workspace.
-notices = Table(
-    "notices", metadata,
-    Column("id", Integer, primary_key=True, autoincrement=True),
-    Column("org_id", String(64), nullable=False, index=True),
-    Column("person", String(255), nullable=True, index=True),
-    Column("kind", String(40), nullable=False, server_default=""),
-    Column("title", String(200), nullable=False, server_default=""),
-    Column("body", String(400), nullable=False, server_default=""),
-    Column("url", String(400), nullable=False, server_default=""),
-    Column("tag", String(200), nullable=False, server_default=""),
-    Column("ts", String(40), nullable=False, index=True),
-)
-
 # A teammate asks to pair on someone's live session; the developer lets them
 # in (a pair opened for them) or not. Told to the developer in their agent once.
 pair_requests = Table(
@@ -599,6 +581,19 @@ pair_requests = Table(
 
 # A note from a pair session to the agent: queued here, fetched by the
 # developer's sidecar, and given to the agent at its next step.
+# a picture sent with a pair's note (a JPEG; `note_id` once the note is sent)
+pair_images = Table(
+    "pair_images", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("token", String(64), nullable=False, index=True),
+    Column("node_id", String(128), nullable=False),
+    Column("by", String(255), nullable=False, server_default=""),
+    Column("note_id", Integer, nullable=True, index=True),
+    Column("data", LargeBinary, nullable=False),
+    Column("ts", String(40), nullable=False),
+)
+
 pair_notes = Table(
     "pair_notes", metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
@@ -1456,47 +1451,6 @@ class Store:
                 status="pending", told=False))
             return int(res.inserted_primary_key[0])
 
-    async def add_notice(self, person: str | None, message: dict[str, Any], ts: str,
-                         *, same_within: str = "") -> bool:
-        """Keep what was told to ``person`` (None: the whole workspace). The same
-        tag to the same person since ``same_within`` is not kept twice; rows
-        before ``NOTICE_KEEP`` days and past ``NOTICE_MAX`` a workspace go."""
-        org = current_org_id()
-        tag = str(message.get("tag") or "")[:200]
-        who = notices.c.person.is_(None) if person is None else notices.c.person == person
-        async with self.engine.begin() as conn:
-            if tag and same_within:
-                held = (await conn.execute(select(notices.c.id).where(
-                    notices.c.org_id == org, who, notices.c.tag == tag,
-                    notices.c.ts >= same_within).limit(1))).first()
-                if held is not None:
-                    return False
-            await conn.execute(insert(notices).values(
-                org_id=org, person=person, kind=str(message.get("kind") or "")[:40],
-                title=str(message.get("title") or "")[:200],
-                body=str(message.get("body") or "")[:400],
-                url=str(message.get("url") or "")[:400], tag=tag, ts=ts))
-            cutoff = (datetime.fromisoformat(ts) - timedelta(days=NOTICE_KEEP)).isoformat()
-            await conn.execute(delete(notices).where(
-                notices.c.org_id == org, notices.c.ts < cutoff))
-            keep = select(notices.c.id).where(notices.c.org_id == org) \
-                .order_by(notices.c.ts.desc(), notices.c.id.desc()).limit(NOTICE_MAX)
-            await conn.execute(delete(notices).where(
-                notices.c.org_id == org, notices.c.id.not_in(keep)))
-        return True
-
-    async def notices_for(self, people: list[str], since: str,
-                          limit: int = 50) -> list[dict[str, Any]]:
-        """What was told to any of ``people`` (one person's email and user id)
-        and to the whole workspace since ``since``, newest first."""
-        q = select(notices).where(notices.c.org_id == current_org_id(), notices.c.ts >= since,
-                                  or_(notices.c.person.in_(people), notices.c.person.is_(None))) \
-            .order_by(notices.c.ts.desc(), notices.c.id.desc()).limit(limit)
-        async with self.engine.connect() as conn:
-            rows = (await conn.execute(q)).all()
-        return [{"id": r.id, "kind": r.kind, "title": r.title, "body": r.body, "url": r.url,
-                 "ts": r.ts, "everyone": r.person is None} for r in rows]
-
     async def pair_requests_of(self, *, developer: str = "", by: str = "",
                                since: str = "") -> list[dict[str, Any]]:
         q = select(pair_requests).where(pair_requests.c.org_id == current_org_id())
@@ -1585,7 +1539,10 @@ class Store:
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
                             signed: dict | None = None, allow: dict | None = None,
-                            handoff_id: str | None = None) -> int:
+                            handoff_id: str | None = None,
+                            images: Sequence[int] = ()) -> int:
+        """``images``: pictures ``by`` uploaded to this pair, not sent yet
+        (LookupError, and no note, when one is not)."""
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
@@ -1593,7 +1550,54 @@ class Store:
                 taint=json.dumps(list(taint or [])), held=held,
                 signed=json.dumps(signed) if signed else None,
                 allow=json.dumps(allow) if allow else None, handoff_id=handoff_id))
+            note_id = int(res.inserted_primary_key[0])
+            if images:
+                done = await conn.execute(update(pair_images).where(
+                    pair_images.c.org_id == current_org_id(), pair_images.c.token == token,
+                    pair_images.c.by == by, pair_images.c.note_id.is_(None),
+                    pair_images.c.id.in_(images)).values(note_id=note_id))
+                if done.rowcount != len(images):
+                    raise LookupError("no such picture")
+        return note_id
+
+    async def add_pair_image(self, token: str, node_id: str, by: str, data: bytes, ts: str,
+                             *, keep_since: str, most: int) -> int | None:
+        """One picture for a note to come; those before ``keep_since`` go.
+        None when the pair holds ``most`` already."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(pair_images).where(
+                pair_images.c.org_id == org, pair_images.c.ts < keep_since))
+            held = (await conn.execute(select(func.count()).select_from(pair_images).where(
+                pair_images.c.org_id == org, pair_images.c.token == token))).scalar_one()
+            if held >= most:
+                return None
+            res = await conn.execute(insert(pair_images).values(
+                org_id=org, token=token, node_id=node_id, by=by, data=data, ts=ts))
         return int(res.inserted_primary_key[0])
+
+    async def pair_image(self, image_id: int, *, token: str | None = None,
+                         node_id: str | None = None) -> bytes | None:
+        """A sent picture's bytes: of this pair, or to this session."""
+        q = select(pair_images.c.data).where(
+            pair_images.c.org_id == current_org_id(), pair_images.c.id == image_id,
+            pair_images.c.note_id.is_not(None))
+        if token is not None:
+            q = q.where(pair_images.c.token == token)
+        if node_id is not None:
+            q = q.where(pair_images.c.node_id == node_id)
+        async with self.engine.connect() as conn:
+            return (await conn.execute(q)).scalar_one_or_none()
+
+    @staticmethod
+    async def _images_of(conn: Any, note_ids: list[int]) -> dict[int, list[int]]:  # noqa: ANN401
+        out: dict[int, list[int]] = {}
+        if note_ids:
+            for r in (await conn.execute(select(pair_images.c.id, pair_images.c.note_id).where(
+                    pair_images.c.org_id == current_org_id(),
+                    pair_images.c.note_id.in_(note_ids)).order_by(pair_images.c.id))).all():
+                out.setdefault(r.note_id, []).append(r.id)
+        return out
 
     @staticmethod
     def _note_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
@@ -1748,7 +1752,8 @@ class Store:
             rows = (await conn.execute(select(pair_notes).where(
                 pair_notes.c.org_id == current_org_id(), pair_notes.c.token == token,
             ).order_by(pair_notes.c.id))).all()
-        return [self._note_row(r) for r in rows]
+            images = await self._images_of(conn, [r.id for r in rows])
+        return [{**self._note_row(r), "images": images.get(r.id, [])} for r in rows]
 
     async def notes_of_node(self, node_id: str, limit: int = 20) -> list[dict[str, Any]]:
         """The latest notes to one session, from anyone, with where they landed."""
@@ -1767,8 +1772,10 @@ class Store:
                 # an agent message waiting for the developer's OK, or dismissed
                 pair_notes.c.held.is_(False), pair_notes.c.dismissed_ts.is_(None),
             ).order_by(pair_notes.c.id))).all()
+            images = await self._images_of(conn, [r.id for r in rows])
         return [{"id": r.id, "by": r.by, "text": r.text, "ts": r.ts,
                  "outside": bool(r.outside),
+                 **({"images": images[r.id]} if r.id in images else {}),
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
                  **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
@@ -1787,12 +1794,18 @@ class Store:
         return res.rowcount or 0
 
     async def node_events_after(self, node_id: str, after_id: int,
-                                limit: int) -> list[tuple[int, str, dict[str, Any]]]:
+                                limit: int, *, kinds: Sequence[str] = (), before: int = 0,
+                                ) -> list[tuple[int, str, dict[str, Any]]]:
         """``(event id, run id, line)`` of every run of one node after a cursor,
         oldest first — a live session's steps. With no cursor, the last
-        ``limit`` of them."""
+        ``limit`` of them (the last before ``before``). ``kinds``: only these —
+        most of an open session's lines are its heartbeats."""
         q = select(events.c.id, events.c.run_id, events.c.line).where(
             events.c.org_id == current_org_id(), events.c.node_id == node_id)
+        if kinds:
+            q = q.where(events.c.kind.in_(kinds))
+        if before:
+            q = q.where(events.c.id < before)
         async with self.engine.connect() as conn:
             if after_id:
                 rows = (await conn.execute(q.where(events.c.id > after_id)
