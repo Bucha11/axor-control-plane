@@ -1866,7 +1866,9 @@ export interface ProgramView {
   program: { id: string; seq: number; feature: string; repo: string; branch: string } | null;
   refused?: string;
   integration_head?: string | null;
-  gates?: { id: string; after: string[]; reached: string | null; open: boolean }[];
+  gates?: { id: string; after: string[]; reached: string | null; open: boolean;
+            /** What the gate last saw there, against what the agent believed. */
+            seen?: { reached: boolean; verdict: string | null; saw: string | null } | null }[];
   workstreams?: {
     id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
     legs: { workstream: string; member: string; attempt: number; status: string;

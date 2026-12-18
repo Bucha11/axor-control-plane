@@ -26,6 +26,14 @@ const STATE: Record<string, [Tone, string]> = {
   gone: ["red", "lease lapsed"],
 };
 
+/** A gate's verdict in words: what the gate saw against what the agent, asked
+ *  after its work, believed. progress and not_yet need none. */
+const DRIFT: Record<string, string> = {
+  belief_gap: "The agent thought it was done; the check says no.",
+  context_lag: "It passes, though the agent did not know it.",
+  off_course: "The agent lost track of its task; a next attempt starts clean.",
+};
+
 function short(sha: string | null | undefined): string {
   return sha ? sha.slice(0, 10) : "—";
 }
@@ -58,7 +66,14 @@ function Gates({ v }: { v: ProgramView }) {
         <div key={g.id} data-testid={`program-gate-${g.id}`} style={{ display: "flex", gap: 12,
           alignItems: "center", borderTop: i ? rowLine : "none", padding: "10px 14px", fontSize: 13.5 }}>
           <span style={{ flex: 1, minWidth: 0 }}><b>{g.id}</b>
-            {g.after.length > 0 && <span style={{ color: C.mut }}> after {g.after.join(", ")}</span>}</span>
+            {g.after.length > 0 && <span style={{ color: C.mut }}> after {g.after.join(", ")}</span>}
+            {g.seen?.verdict && DRIFT[g.seen.verdict] && (
+              <span data-testid={`program-gate-drift-${g.id}`} style={{ display: "block", fontSize: 12.5,
+                color: C.text, marginTop: 2 }}>{DRIFT[g.seen.verdict]}</span>)}
+            {g.seen?.saw && (
+              <span data-testid={`program-gate-saw-${g.id}`} style={{ display: "block", fontSize: 12.5,
+                color: g.seen.reached ? C.mut : C.red, marginTop: 2, overflowWrap: "anywhere" }}>
+                last check: {g.seen.saw}</span>)}</span>
           {g.reached ? <><span style={{ fontFamily: MONO, color: C.mut }}>{short(g.reached)}</span>
             <Pill tone="blue">reached</Pill></>
             : <Pill tone={g.open ? "amber" : "gray"}>{g.open ? "open" : "waits"}</Pill>}

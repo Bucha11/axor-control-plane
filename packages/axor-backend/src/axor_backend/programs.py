@@ -69,6 +69,7 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         "integration_head": str(body.get("integration_head") or "")[:64],
         "reached": {k: str(v)[:64] for k, v in _str_map(body.get("reached")).items()
                     if isinstance(v, str) and v},
+        "gates": {k: v for k, v in _str_map(body.get("gates")).items() if isinstance(v, dict)},
         "legs": [leg for leg in legs[:LEGS_MAX] if isinstance(leg, dict)],
         "members": _str_map(body.get("members")),
         "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
@@ -98,6 +99,15 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
             if isinstance(raw.get("refused"), list) else []}
 
 
+def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """What the gate last saw there, and its verdict against what the agent
+    believed (progress, not_yet, belief_gap, context_lag, off_course)."""
+    if not isinstance(raw, dict):
+        return None
+    return {"reached": raw.get("reached") is True, "verdict": _text(raw.get("verdict")),
+            "saw": None if raw.get("saw") is None else str(raw["saw"])[:500]}
+
+
 def _member_report(raw: Any) -> dict[str, Any]:  # noqa: ANN401
     m = _str_map(raw)
     return {"state": _text(m.get("state")), "capacity": _text(m.get("capacity")),
@@ -119,7 +129,8 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
     legs = [_leg(leg) for leg in report.get("legs", [])]
     members = report.get("members", {})
     gates = [{"id": g.id, "after": list(g.after), "reached": reached.get(g.id),
-              "open": g.id not in reached and all(a in reached for a in g.after)}
+              "open": g.id not in reached and all(a in reached for a in g.after),
+              "seen": _gate_seen(report.get("gates", {}).get(g.id))}
              for g in p.route.gates]
     workstreams = [{"id": w.id, "paths": list(w.paths), "gates": list(w.gates),
                     "members": list(w.members), "fallback": w.fallback_member,

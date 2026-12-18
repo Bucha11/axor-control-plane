@@ -127,7 +127,15 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
     members: { ada: { operator: "ada", workstreams: ["api"] } } }) })).status()).toBe(204);
   await page.getByTestId("swarm-build-open-program").click();
   await expect(page.getByTestId("program-state")).toContainText("waiting for your computer");
+
+  // the computer reports: what the gate saw, against what the agent believed
+  expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: {
+    gates: { api: { reached: false, verdict: "belief_gap", saw: "tests lost: tests/test_a.py::test_b: removed" } },
+  } })).status()).toBe(204);
+  await expect(page.getByTestId("program-gate-saw-api")).toContainText("test_b: removed");
+  await expect(page.getByTestId("program-gate-drift-api")).toContainText("the check says no");
+  await expect(page.getByTestId("program-state")).toContainText("running");
   await page.getByTestId("program-stop").click();
-  await expect(page.getByTestId("program-state")).toContainText("stopped");
+  await expect(page.getByTestId("program-state")).toContainText("stopping");
   await expect(page.getByTestId("program-stop")).toHaveCount(0);
 });
