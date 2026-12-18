@@ -701,3 +701,33 @@ async def test_another_workspace_sees_and_drives_nothing_even_with_the_same_user
         assert r.status_code == 404, (path, r.text)
     assert (await client.get(f"/v1/remote/pairings/{pid}", headers=me)).json()["status"] \
         == "pending"
+
+
+async def test_a_laptop_learns_a_note_waits_for_its_idle_session_by_id_only(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    await _machine(client, key)
+    node = "claude-code-laptop-s1"
+    r = await client.post(f"/v1/plane/{node}/profile", headers=key,
+                          json={"kind": "coding", "agent": "claude-code"})
+    assert r.status_code < 300, r.text
+    asked = {"nodes": [node, "claude-code-laptop-other"]}
+    got = await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=key, json=asked)
+    assert got.status_code == 200 and got.json() == {"waiting": {}}
+    r = await client.post(f"/v1/coding/say/{node}", headers=me, json={"text": "also run lint"})
+    assert r.status_code == 201, r.text
+    got = (await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=key,
+                             json=asked)).json()
+    assert got == {"waiting": {node: r.json()["id"]}}          # its id, never its text
+    # taken by the agent: nothing waits
+    await client.post(f"/v1/coding/notes/{node}/delivered", headers=key,
+                      json={"ids": [r.json()["id"]], "at": "prompt"})
+    got = (await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=key,
+                             json=asked)).json()
+    assert got == {"waiting": {}}
+    # another's machine, and a body that is not a list of ids
+    _, other = await _developer(client, priv, "sam")
+    assert (await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=other,
+                              json=asked)).status_code == 404
+    assert (await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=key,
+                              json={"nodes": "x"})).status_code == 400

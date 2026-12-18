@@ -667,6 +667,29 @@ async def pairings_waiting(machine_id: str, request: Request) -> dict:
         who, machine_id, _wait(request.query_params.get("wait")))}
 
 
+@router.post("/hosts/{machine_id}/notes-waiting")
+async def notes_waiting(machine_id: str, body: dict, request: Request) -> dict:
+    """The newest note waiting for each session the laptop names — its id
+    only, never its text. A session whose turn is over takes notes at its
+    next step, and none comes: the laptop starts a turn with its own fixed
+    words, and the agent's prompt hook takes the notes as at any step."""
+    await _own(request, machine_id)
+    nodes = body.get("nodes") if isinstance(body, dict) else None
+    if not isinstance(nodes, list) or len(nodes) > 200 \
+            or not all(isinstance(n, str) and 0 < len(n) <= 200 for n in nodes):
+        raise HTTPException(400, "nodes is a list of session ids")
+    from axor_backend.routers.pair_api import NOTE_KEEP, _now
+
+    since = (_now() - NOTE_KEEP).isoformat()
+    store = request.app.state.store
+    waiting = {}
+    for node in dict.fromkeys(nodes):
+        notes = await store.pending_notes(node, since)
+        if notes:
+            waiting[node] = notes[-1]["id"]
+    return {"waiting": waiting}
+
+
 @router.post("/hosts/{machine_id}/pairings/{pairing_id}/decision")
 async def pairing_decision(machine_id: str, pairing_id: str, body: dict,
                            request: Request) -> dict:
