@@ -356,10 +356,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     // a second session beside it
     const other = await (await request.post(`${B}/v1/pair`, { data: { node_id: "codex-example-77b0e4d2" } })).json();
     await page.getByTestId("pair-split").click();
-    await page.getByTestId("pair-pick").getByRole("button", { name: /codex-example/ }).click();
+    await page.getByTestId("pair-pick").getByRole("button", { name: /acme\/api/ }).click();
     await expect(page).toHaveURL(new RegExp(`with=${other.token}`));
     await expect(page.getByTestId("pair-pane")).toHaveCount(2);
-    await expect(page.getByTestId("pair-pane").nth(1)).toContainText("codex");
+    await expect(page.getByTestId("pair-pane").nth(1)).toContainText("Codex");
     await request.delete(`${B}/v1/pair/${other.token}`);
     await request.delete(`${B}/v1/pair/${token}`);
     // an ended pair says so
