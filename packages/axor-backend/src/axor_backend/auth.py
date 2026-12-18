@@ -189,6 +189,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
     ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
+    ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.
