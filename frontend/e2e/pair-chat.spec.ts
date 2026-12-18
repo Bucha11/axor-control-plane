@@ -1,0 +1,55 @@
+// The pair's chat against the real plane: pictures, history, names.
+import { expect, test } from "@playwright/test";
+import { BACKEND, goHash, setConnection } from "./helpers";
+
+const ID = Date.now().toString(16).slice(-8);
+const NODE = `claude-code-KOMPUTER-WSL-${ID}`;
+const line = (seq: number, kind: string, payload: object) => ({
+  schema_version: "1.0", seq, node_id: NODE, kind, ts: new Date(Date.now() - 600_000 + seq * 1000).toISOString(),
+  causal_root: null, gate: null, verdict: null, payload });
+
+test("a picture goes with a note; what was said is there under the heartbeats, and earlier on asking", async ({ page, request }) => {
+  await request.post(`${BACKEND}/v1/plane/${NODE}/profile`, { data: {
+    kind: "coding", agent: "claude-code", developer: "dev-ada" } });
+  await request.post(`${BACKEND}/v1/plane/${NODE}/title`, { data: { title: "fix the login" } });
+  const sub = `${NODE}.subagent-abc123`;
+  await request.post(`${BACKEND}/v1/plane/${sub}/profile`, { data: {
+    kind: "coding", agent: "claude-code", developer: "dev-ada", parent: NODE } });
+  const said = Array.from({ length: 230 }, (_, i) => line(i, "intent", { role: "assistant", text: `said ${i}.` }));
+  const beats = Array.from({ length: 250 }, (_, i) => line(230 + i, "heartbeat",
+    { applied_version: 0, level: "NORMAL", budget_remaining: null }));
+  const sent = await request.post(`${BACKEND}/v1/plane/${NODE}/telemetry`, { data: { run_id: `${NODE}-r`, events: [...said, ...beats] } });
+  expect(sent.ok()).toBe(true);
+  const { token } = await (await request.post(`${BACKEND}/v1/pair`, { data: { node_id: NODE } })).json();
+
+  await setConnection(page, { mode: "adapter" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await goHash(page, "pair");
+  await expect(page.getByTestId("pair-open")).toContainText("fix the login · KOMPUTER (WSL)");
+  await expect(page.getByTestId("pair-home")).not.toContainText(ID);
+
+  await goHash(page, `pair/${token}`);
+  const feed = page.getByTestId("pair-feed");
+  await expect(feed).toContainText("said 229.");
+  await expect(feed).not.toContainText("said 29.");
+  await expect.poll(() => feed.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight)).toBeLessThan(60);
+  await page.getByTestId("pair-earlier").click();
+  await expect(feed).toContainText("said 0.");
+  await expect(page.getByTestId("pair-earlier")).toHaveCount(0);
+  // the place read stays: not thrown to the end
+  expect(await feed.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight)).toBeGreaterThan(500);
+
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
+  await page.getByTestId("pair-picture-input").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByTestId("pair-picture")).toHaveCount(1);
+  await page.getByTestId("pair-send").click();
+  await expect(page.getByTestId("pair-note-image")).toHaveJSProperty("naturalWidth", 1);
+  await expect(page.getByTestId("pair-picture")).toHaveCount(0);
+  // one's own note is in view, wherever the history was read
+  await expect.poll(() => feed.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight)).toBeLessThan(60);
+  const { notes } = await (await request.get(`${BACKEND}/v1/coding/notes/${NODE}`)).json();
+  expect(notes[0].images).toHaveLength(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: "test-results/pair-chat.png" });
+  await request.delete(`${BACKEND}/v1/pair/${token}`);
+});

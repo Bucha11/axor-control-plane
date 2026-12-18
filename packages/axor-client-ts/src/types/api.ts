@@ -768,6 +768,8 @@ export interface PairNote {
   // taint ledger found in the text, and whether it waits for the developer's OK
   from_node?: string | null; node_id?: string; taint?: string[];
   held?: boolean; dismissed_ts?: string | null;
+  /** pictures sent with it, by id (api.pairImage) */
+  images?: number[];
 }
 export type AgentMsgMode = "manual" | "auto";
 export interface OperatorKey {
@@ -784,10 +786,14 @@ export interface PairFeed {
   pair: { node_id: string; agent: string; title?: string; created_by: string; created_ts: string; expires_ts: string;
           outside: boolean; guests: string[]; you: "teammate" | "guest"; paused: boolean;
           joined?: string[]; invited?: string[]; yours?: boolean;
+          /** guests from outside whose notes reach the agent as a teammate's */
+          trusted?: string[];
           stopped: boolean; desired_version: number; level: string;
           // whether the agent has applied the last hold / let-go yet
           confirmed?: boolean };
   steps: PairStep[]; cursor: number; notes: PairNote[];
+  /** the id the steps start at, and whether there are earlier ones */
+  first?: number; more?: boolean;
   controls?: PairControl[];
 }
 /** A hold, a let-go or a stop of the session, from the audit trail. */
