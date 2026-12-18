@@ -348,10 +348,6 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
       window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
         apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "viewer@acme.io",
         vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
-      // the brake is hidden on the "production" journey: not left to other specs
-      const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
-      data.state.journey = "both";
-      localStorage.setItem("axor-app", JSON.stringify(data));
     });
     await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
       user: { user_id: "u1", email: "viewer@acme.io" }, active_org: "org_1", role: "viewer",
@@ -365,6 +361,13 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
     await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: {
       on: true, by: "owner@acme.io", reason: "a skill gone bad", ts: new Date().toISOString() } }));
     await setConnection(page, { mode: "demo" });
+    // after setConnection (it writes the stored state anew): the brake is hidden
+    // on the "production" journey, which other specs may leave the workspace on
+    await page.addInitScript(() => {
+      const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      data.state.journey = "both";
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
     await goHash(page, "govern");
     const on = page.getByTestId("brake-on");
     await expect(on).toContainText("every one of the owner's coding agents is held — owner@acme.io");
