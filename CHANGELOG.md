@@ -5,6 +5,18 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Pictures in a pair session.** Up to four a note, picked or pasted, shown in the chat and given to the agent as files. The app makes each a JPEG under 900 KB; the plane keeps them for a week, 40 a pair. `POST /v1/pair/{token}/images`, `GET /v1/pair/{token}/images/{id}`, `GET /v1/coding/notes/{node}/images/{id}`. The agent gets them with axor-wrap 0.5.74.
+- **Trust a guest from the chat itself**, beside "end pairing"; it was only on the list of pairs. The guest sees it under the field.
+
+### Fixed
+
+- **A pair session has its history.** The chat took the session's last 200 events, and an open session's are nearly all heartbeats. Only what it shows is counted now, and "show earlier" goes back to the start. New steps no longer pull down someone who reads up.
+- **Sessions are named in Pair sessions**, by what they work on, with the agent and the machine under it. Subagents are not offered.
+
 ## 0.7.103 — 2026-12-19
 
 ### Removed

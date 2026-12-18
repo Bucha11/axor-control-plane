@@ -994,16 +994,26 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<{ who: string; trusted: boolean }>(r)),
     closePair: (token: string) =>
       af(`/v1/pair/${encodeURIComponent(token)}`, { method: "DELETE" }).then((r) => j<{ closed: boolean }>(r)),
-    pairFeed: (token: string) =>
-      af(`/v1/pair/${encodeURIComponent(token)}/feed`).then((r) => j<PairFeed>(r)),
-    sendNote: async (token: string, text: string, nodeId?: string) => {
+    pairFeed: (token: string, before?: number) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/feed${before ? `?before=${before}` : ""}`).then((r) => j<PairFeed>(r)),
+    /** a JPEG for the next note; sendNote names it by this id */
+    addPairImage: (token: string, picture: Blob) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/images`, {
+        method: "POST", headers: { "content-type": "image/jpeg" }, body: picture,
+      }).then((r) => j<{ id: number }>(r)),
+    pairImage: async (token: string, id: number) => {
+      const r = await af(`/v1/pair/${encodeURIComponent(token)}/images/${id}`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.blob();
+    },
+    sendNote: async (token: string, text: string, nodeId?: string, images: number[] = []) => {
       const signed = nodeId
         ? await signedStatement(signer, { kind: "note", node_id: nodeId, text, ts: new Date().toISOString() })
         : undefined;
       const r = await af(`/v1/pair/${encodeURIComponent(token)}/notes`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, ...(signed ? { signed } : {}) }),
+        body: JSON.stringify({ text, ...(signed ? { signed } : {}), ...(images.length ? { images } : {}) }),
       });
       return j<{ id: number }>(r);
     },

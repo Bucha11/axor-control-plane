@@ -6,9 +6,9 @@
 // plan; people from outside the team — their own account, a free one too —
 // only when the pair was opened for them and the inviting workspace pays.
 // Two sessions side by side: ?with=<another pair's token>.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, Folder, SendHorizontal } from "lucide-react";
+import { Bot, Check, Copy, Folder, ImagePlus, SendHorizontal, X } from "lucide-react";
 import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
@@ -24,6 +24,9 @@ import { swipeBack } from "../swipeBack";
 import VisibilityBadge from "../components/VisibilityBadge";
 import { useRemote } from "../remoteStore";
 import { sessionNode } from "../needsYou";
+import { detailWords, parseCodingNode } from "../nodeNames";
+import { useNodeNames } from "../useNodeName";
+import { shrinkImage } from "../shrinkImage";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -37,7 +40,6 @@ const clock = (ts: string) => {
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? ts.slice(11, 19) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 };
-const short = (node: string) => (node.length > 28 ? `${node.slice(0, 26)}…` : node);
 const pairUrl = (token: string) =>
   `${typeof window === "undefined" ? "" : window.location.origin + window.location.pathname}#/pair/${token}`;
 
@@ -132,7 +134,9 @@ function PairHome({ node }: { node?: string }) {
   const ids = (nodes.data ?? []).map((n) => n.node_id);
   const open_ = new Set(hosts.flatMap((h) => h.sessions).filter((s) => s.status !== "ended")
     .map((s) => sessionNode(ids, s)).filter((id): id is string => !!id));
+  // not a subagent: it ends with its task, and its session is the one to watch
   const running = (nodes.data ?? []).filter((n) => n.profile?.kind === "coding"
+    && !n.profile.parent && !parseCodingNode(n.node_id)?.parent
     && (n.example || rows.get(n.node_id)?.active_run || open_.has(n.node_id)) && n.desired?.state.stopped !== true)
     .sort((a, b) => String(rows.get(b.node_id)?.last_ts ?? "").localeCompare(String(rows.get(a.node_id)?.last_ts ?? "")));
   const yours = running.filter((n) => mine(n.profile?.developer));
@@ -142,7 +146,7 @@ function PairHome({ node }: { node?: string }) {
   const toMe = requests.data?.to_me ?? [];
   const openMine = (pairs.data?.pairs ?? []).filter((p) => p.yours);
   const invitedTo = (pairs.data?.pairs ?? []).filter((p) => !p.yours);
-  const titleOf = (id: string) => (nodes.data ?? []).find((n) => n.node_id === id)?.profile?.title || short(id);
+  const { name: nameOf, describe } = useNodeNames();
   const err = (open.error ?? ask.error ?? decide.error) ? problem(open.error ?? ask.error ?? decide.error) : null;
   const join = () => {
     const m = paste.trim().match(/pair\/([A-Za-z0-9_-]+)/) ?? paste.trim().match(/^([A-Za-z0-9_-]{16,})$/);
@@ -177,7 +181,7 @@ function PairHome({ node }: { node?: string }) {
             {toMe.map((r, i) => (
               <div key={r.id} data-testid={`pair-request-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
                 <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
-                  {r.by} <span style={{ color: C.mut }}>asks to watch “{titleOf(r.node_id)}”</span>
+                  {r.by} <span style={{ color: C.mut }}>asks to watch “{nameOf(r.node_id)}”</span>
                 </span>
                 <button onClick={() => decide.mutate({ id: r.id, accept: true })} disabled={decide.isPending}
                   data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
@@ -231,7 +235,7 @@ function PairHome({ node }: { node?: string }) {
                 data-testid="pair-outside" style={{ marginTop: 3 }} />
               <span>
                 people from outside the team can join with the link too — their own account, a free one
-                too; at most three. <span style={{ color: C.dim }}>Paid plan.</span>
+                too; at most three. They see the whole session, from its start. <span style={{ color: C.dim }}>Paid plan.</span>
               </span>
             </label>
             <div style={panel}>
@@ -246,8 +250,8 @@ function PairHome({ node }: { node?: string }) {
                       <>
                         <span style={{ width: 7, height: 7, borderRadius: 4, background: now ? C.green : C.dim }} />
                         <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 200 }}>
-                          {n.profile?.title || short(n.node_id)}
-                          {n.profile?.title && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}> · {short(n.node_id)}</span>}
+                          {describe(n.node_id).name}
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>{detailWords(describe(n.node_id))}</span>
                         </span>
                         <span data-testid={`pair-activity-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
@@ -256,7 +260,6 @@ function PairHome({ node }: { node?: string }) {
                       </>
                     );
                   })()}
-                  <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{n.profile?.agent}</span>
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
                     data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>
                     <Busy on={open.isPending && open.variables === n.node_id} />
@@ -277,7 +280,7 @@ function PairHome({ node }: { node?: string }) {
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap"
                 style={{ ...row(i), fontFamily: MONO, fontSize: 13 }}>
                 <button onClick={() => navigate(`pair/${p.token}`)} style={{ ...link, fontSize: 14, color: C.text }}>
-                  {p.title || short(p.node_id)}
+                  {nameOf(p.node_id, p.title)}
                 </button>
                 <span style={{ color: C.dim, flex: 1 }}>
                   until {clock(p.expires_ts)}
@@ -286,14 +289,7 @@ function PairHome({ node }: { node?: string }) {
                   {p.outside ? " · open to outside the team" : ""}
                 </span>
                 {p.guests.filter((g) => !g.team).map((g) => (
-                  <button key={g.who} data-testid={`pair-trust-${g.who}`}
-                    title={g.trusted ? "their notes reach your agent as a teammate's — click to treat them as outside text again"
-                      : "let their notes reach your agent as a teammate's, not as outside text"}
-                    onClick={() => void api.trustGuest(p.token, g.who, !g.trusted)
-                      .then(() => qc.invalidateQueries({ queryKey: ["pairs"] }))}
-                    style={{ ...link, color: g.trusted ? C.text : C.mut }}>
-                    {g.trusted ? `trusted ${g.who} ✓` : `trust ${g.who}`}
-                  </button>
+                  <TrustGuest key={g.who} token={p.token} who={g.who} trusted={!!g.trusted} />
                 ))}
                 <CopyLink token={p.token} />
                 <button onClick={() => void api.closePair(p.token).then(() => qc.invalidateQueries({ queryKey: ["pairs"] }))}
@@ -311,7 +307,7 @@ function PairHome({ node }: { node?: string }) {
             {invitedTo.map((p, i) => (
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
                 <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
-                  {p.title || short(p.node_id)} <span style={{ color: C.mut }}>· {p.created_by}'s session</span>
+                  {nameOf(p.node_id, p.title)} <span style={{ color: C.mut }}>· {p.created_by}'s session</span>
                 </span>
                 <button onClick={() => navigate(`pair/${p.token}`)} data-testid={`pair-join-${p.node_id}`}
                   style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>join</button>
@@ -330,7 +326,7 @@ function PairHome({ node }: { node?: string }) {
               return (
                 <div key={n.node_id} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
                   <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
-                    {n.profile?.title || short(n.node_id)} <span style={{ color: C.mut }}>· {n.profile?.developer}</span>
+                    {nameOf(n.node_id)} <span style={{ color: C.mut }}>· {n.profile?.developer}</span>
                   </span>
                   {r?.status === "accepted" && r.token ? (
                     <button onClick={() => navigate(`pair/${r.token}`)} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
@@ -366,6 +362,24 @@ function PairHome({ node }: { node?: string }) {
   );
 }
 
+/** The developer trusts one guest from outside the team, by name, or takes it back. */
+function TrustGuest({ token, who, trusted }: { token: string; who: string; trusted: boolean }) {
+  const qc = useQueryClient();
+  const trust = useMutation({
+    mutationFn: () => api.trustGuest(token, who, !trusted),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["pairs"] }),
+                                  qc.invalidateQueries({ queryKey: ["pair", token] })]),
+  });
+  return (
+    <button data-testid={`pair-trust-${who}`} onClick={() => trust.mutate()} disabled={trust.isPending}
+      title={trusted ? "their notes reach your agent as a teammate's — click to treat them as outside text again"
+        : "let their notes reach your agent as a teammate's, not as outside text"}
+      style={{ ...link, color: trust.error ? C.red : trusted ? C.text : C.mut }}>
+      <Busy on={trust.isPending} /> {trusted ? `trusted ${who} ✓` : `trust ${who}`}{trust.error ? " — not saved" : ""}
+    </button>
+  );
+}
+
 function CopyLink({ token }: { token: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -381,9 +395,10 @@ function CopyLink({ token }: { token: string }) {
 function PairPage({ token, withToken }: { token: string; withToken?: string }) {
   const [picking, setPicking] = useState(false);
   const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, retry: false, enabled: picking });
+  const { name: nameOf } = useNodeNames();
   const others = [
     ...(pairs.data?.pairs ?? []).map((p) => ({ token: p.token,
-      label: p.title ? `${p.title} · ${short(p.node_id)}` : short(p.node_id) })),
+      label: nameOf(p.node_id, p.title) })),
     ...remembered(),
   ].filter((o, i, all) => o.token !== token && all.findIndex((x) => x.token === o.token) === i);
   return (
@@ -412,8 +427,8 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
         </div>
       )}
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: withToken ? "repeat(auto-fit, minmax(min(380px, 100%), 1fr))" : "minmax(0, 1fr)" }}>
-        <PairPane token={token} />
-        {withToken && <PairPane token={withToken} />}
+        <PairPane key={token} token={token} />
+        {withToken && <PairPane key={withToken} token={withToken} />}
       </div>
     </div>
   );
@@ -499,22 +514,54 @@ export function StepLine({ s }: { s: PairStep }) {
 
 const AGENT_NAME: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
 
+/** A picture of a note: fetched with the sign-in an <img> cannot carry; a tap
+ *  shows it as wide as the chat. */
+function NoteImage({ token, id, onLoad }: { token: string; id: number; onLoad: () => void }) {
+  const picture = useQuery({ queryKey: ["pair-image", token, id], queryFn: () => api.pairImage(token, id),
+                             staleTime: Infinity, retry: 1 });
+  const [url, setUrl] = useState("");
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!picture.data) return;
+    const u = URL.createObjectURL(picture.data);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [picture.data]);
+  if (picture.error) return <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>the picture is gone</span>;
+  if (!url) return <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>loading the picture…</span>;
+  return (
+    <button type="button" onClick={() => setBig(!big)} aria-label={big ? "make the picture smaller" : "make the picture larger"}
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", maxWidth: "100%" }}>
+      <img data-testid="pair-note-image" src={url} alt="sent with the note" onLoad={onLoad}
+        style={{ display: "block", borderRadius: 8, maxWidth: "100%", maxHeight: big ? "none" : 160 }} />
+    </button>
+  );
+}
+
+const IMAGES_A_NOTE = 4;
+
 function PairPane({ token }: { token: string }) {
   const qc = useQueryClient();
+  const { name: nameOf, describe } = useNodeNames();
   const me = useApp((s) => s.identityEmail);
   // the first look (who, what session, the last steps), then live: the stream
   // brings each step, the notes and the hold as they happen
   const feed = useQuery({ queryKey: ["pair", token], queryFn: () => api.pairFeed(token), refetchInterval: 30000, retry: false });
-  const [liveSteps, setLiveSteps] = useState<PairStep[]>([]);
+  // every step seen: the first look, the stream, and the earlier ones asked for
+  const [held, setHeld] = useState<PairStep[]>([]);
+  const hold = (more: PairStep[]) => setHeld((cur) => {
+    const have = new Set(cur.map((x) => x.id));
+    const fresh = more.filter((x) => !have.has(x.id));
+    return fresh.length ? [...cur, ...fresh].sort((a, b) => a.id - b.id) : cur;
+  });
   const [liveNotes, setLiveNotes] = useState<PairNote[] | null>(null);
   const [livePair, setLivePair] = useState<{ paused: boolean; stopped: boolean; desired_version: number; confirmed: boolean } | null>(null);
   const [liveControls, setLiveControls] = useState<PairControl[]>([]);
   const opened = feed.data !== undefined;
   useEffect(() => {
     if (!opened) return;
-    setLiveSteps([]);
     return streamPair(token, feed.data?.cursor ?? 0, {
-      step: (st) => setLiveSteps((cur) => (cur.some((x) => x.id === st.id) ? cur : [...cur, st])),
+      step: (st) => hold([st]),
       notes: setLiveNotes,
       pair: setLivePair,
       control: (c) => setLiveControls((cur) => [...cur, c]),
@@ -523,10 +570,53 @@ function PairPane({ token }: { token: string }) {
     // the stream opens once, from the first look's cursor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, opened]);
+  // `held` keeps what a later look no longer brings; the first look's own place
+  // in the history is where "earlier" starts
+  useEffect(() => { if (feed.data) hold(feed.data.steps); }, [feed.data]);
+  const [past, setPast] = useState<{ first: number; more: boolean } | null>(null);
+  useEffect(() => {
+    if (feed.data) setPast((cur) => cur ?? { first: feed.data.first ?? 0, more: !!feed.data.more });
+  }, [feed.data]);
+  const earlier = useMutation({
+    mutationFn: () => api.pairFeed(token, past!.first),
+    onSuccess: (r) => {
+      // the place read stays where it is: the earlier ones go above it
+      if (box.current) fromEnd.current = box.current.scrollHeight - box.current.scrollTop;
+      hold(r.steps);
+      setPast({ first: r.first ?? 0, more: !!r.more });
+    },
+  });
   const [text, setText] = useState("");
+  const [pics, setPics] = useState<{ data: Blob; url: string }[]>([]);
+  const [picError, setPicError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const pick = async (files: File[]) => {
+    setPicError("");
+    for (const f of files.slice(0, IMAGES_A_NOTE)) {
+      try {
+        const data = await shrinkImage(f);
+        const url = URL.createObjectURL(data);
+        setPics((cur) => (cur.length < IMAGES_A_NOTE ? [...cur, { data, url }] : cur));
+      } catch (e) {
+        setPicError(e instanceof Error ? e.message : String(e));
+      }
+    }
+  };
+  const ready = !!text.trim() || pics.length > 0;
   const send = useMutation({
-    mutationFn: () => api.sendNote(token, text.trim(), feed.data?.pair.you === "teammate" ? feed.data.pair.node_id : undefined),
-    onSuccess: () => { setText(""); void qc.invalidateQueries({ queryKey: ["pair", token] }); },
+    mutationFn: async () => {
+      const ids: number[] = [];
+      for (const p of pics) ids.push((await api.addPairImage(token, p.data)).id);
+      return api.sendNote(token, text.trim(), feed.data?.pair.you === "teammate" ? feed.data.pair.node_id : undefined, ids);
+    },
+    // before it is sent: the stream may bring the note sooner than the answer
+    onMutate: () => { stick.current = true; },
+    onSuccess: () => {
+      setText("");
+      pics.forEach((p) => URL.revokeObjectURL(p.url));
+      setPics([]);
+      void qc.invalidateQueries({ queryKey: ["pair", token] });
+    },
   });
   const sendOnce = useOneAtATime(send);
   const command = useMutation({
@@ -538,8 +628,9 @@ function PairPane({ token }: { token: string }) {
     onSuccess: () => navigate("pair"),
   });
   const box = useRef<HTMLDivElement>(null);
-  const seen = new Set((feed.data?.steps ?? []).map((st) => st.id));
-  const steps = [...(feed.data?.steps ?? []), ...liveSteps.filter((st) => !seen.has(st.id))];
+  const stick = useRef(true);                    // at the end: what comes next is scrolled to
+  const fromEnd = useRef<number | null>(null);   // earlier steps came: keep the place read
+  const steps = held;
   const items: Item[] = [
     ...steps.filter((s) => s.kind !== "tool_result" || s.failed || s.check)
       .map((s) => ({ ts: s.ts, step: s })),
@@ -569,12 +660,15 @@ function PairPane({ token }: { token: string }) {
     mutationFn: ({ id, send: ok }: { id: number; send: boolean }) =>
       api.decideAgentMessage(feed.data!.pair.node_id, id, ok),
   });
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  useLayoutEffect(() => {
+    const b = box.current;
+    if (!b) return;
+    if (fromEnd.current !== null) b.scrollTop = b.scrollHeight - fromEnd.current;
+    else if (stick.current) b.scrollTop = b.scrollHeight;
+    fromEnd.current = null;
   }, [items.length]);
-  useEffect(() => {
-    if (feed.data) remember(token, feed.data.pair.title || `${short(feed.data.pair.node_id)} · ${feed.data.pair.agent}`);
-  }, [feed.data, token]);
+  const paneName = feed.data ? nameOf(feed.data.pair.node_id, feed.data.pair.title) : "";
+  useEffect(() => { if (paneName) remember(token, paneName); }, [paneName, token]);
 
   if (feed.error) {
     const p = problem(feed.error);
@@ -599,6 +693,8 @@ function PairPane({ token }: { token: string }) {
   if (!feed.data) return <div style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>loading…</div>;
   const f = livePair ? { ...feed.data, pair: { ...feed.data.pair, ...livePair } } : feed.data;
   const teammate = f.pair.you === "teammate";
+  const trusted = new Set((f.pair.trusted ?? []).map((w) => w.toLowerCase()));
+  const what = describe(f.pair.node_id);
   return (
     <section data-testid="pair-pane" style={{ ...panel, display: "flex", flexDirection: "column", minWidth: 0 }}>
       <div className="px-4 pt-3 pb-3" style={{ borderBottom: `1px solid ${C.line}` }}>
@@ -653,9 +749,9 @@ function PairPane({ token }: { token: string }) {
                 overflowWrap: "anywhere" }}>
                 {f.pair.title && !asked ? <span data-testid="pair-title">{f.pair.title}</span> : asked}</span>
             ) : <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
-                {short(f.pair.node_id)}</span>}
+                {paneName}</span>}
             {(asked || f.pair.title) && <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.mut,
-              overflowWrap: "anywhere" }}>{short(f.pair.node_id)}</span>}
+              overflowWrap: "anywhere" }}>{[asked && f.pair.title, detailWords(what)].filter(Boolean).join(" · ")}</span>}
           </span>
         </div>
         <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
@@ -666,6 +762,9 @@ function PairPane({ token }: { token: string }) {
           {teammate && f.pair.yours !== false && <CopyLink token={token} />}
           {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} disabled={end.isPending}
             style={{ ...link, color: C.mut }}>{end.isPending ? "ending…" : "end pairing"}</button>}
+          {teammate && f.pair.yours !== false && f.pair.guests.map((g) => (
+            <TrustGuest key={g} token={token} who={g} trusted={trusted.has(g.toLowerCase())} />
+          ))}
           {/* here at someone's invitation: leave this page; the pair stays theirs to end */}
           {f.pair.yours === false && (
             <button data-testid="pair-leave" onClick={() => navigate("sessions")} style={{ ...link, color: C.mut }}>leave</button>
@@ -691,7 +790,16 @@ function PairPane({ token }: { token: string }) {
       </div>
 
       <div className="px-4 pt-3" style={{ fontFamily: SANS, fontSize: 16, fontWeight: 650, color: C.text }}>Messages</div>
-      <div ref={box} data-testid="pair-feed" className="px-4 py-2" style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
+      <div ref={box} data-testid="pair-feed" className="px-4 py-2"
+        onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
+        style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
+        {past?.more && (
+          <div style={{ textAlign: "center", padding: "2px 0 8px" }}>
+            <button data-testid="pair-earlier" onClick={() => earlier.mutate()} disabled={earlier.isPending}
+              style={btn({ fontSize: 13, padding: "4px 12px" })}>
+              <Busy on={earlier.isPending} /> {earlier.error ? "not loaded — try again" : "show earlier"}</button>
+          </div>
+        )}
         {items.length === 0 && <div style={{ color: C.dim, fontFamily: SANS, fontSize: 13 }}>nothing yet — steps appear here as the agent works</div>}
         {items.map((it) => it.control ? (
           <div key={`c${it.control.ts}${it.control.act}`} data-testid="pair-control" className="my-1"
@@ -722,13 +830,19 @@ function PairPane({ token }: { token: string }) {
                      padding: "8px 12px" }}>
             <div style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginBottom: 2 }}>
               {it.note!.from_node
-                ? <>agent → agent · {short(it.note!.from_node)} → {short(it.note!.node_id ?? "")}</>
+                ? <>agent → agent · {nameOf(it.note!.from_node)} → {nameOf(it.note!.node_id ?? "")}</>
                 : <>note from {it.note!.by}{it.note!.outside ? " (outside the team)" : ""}</>} · {clock(it.ts)}
               {it.note!.taint && it.note!.taint.length > 0 && (
                 <span data-testid="pair-note-taint"> · carries {it.note!.taint.join(", ")}</span>
               )}
             </div>
-            <div style={{ color: C.text }}>{it.note!.text}</div>
+            {it.note!.text && <div style={{ color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{it.note!.text}</div>}
+            {!!it.note!.images?.length && (
+              <div className="flex flex-wrap" style={{ gap: 8, marginTop: 6 }}>
+                {it.note!.images.map((id) => <NoteImage key={id} token={token} id={id}
+                  onLoad={() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }} />)}
+              </div>
+            )}
             <div data-testid="pair-note-state" style={{ fontFamily: SANS, fontSize: 12, color: it.note!.delivered_ts ? C.green : C.dim, marginTop: 3 }}>
               {it.note!.held && f.pair.yours !== false && it.note!.node_id === f.pair.node_id ? (
                 <span className="flex gap-2 items-center flex-wrap">
@@ -752,26 +866,55 @@ function PairPane({ token }: { token: string }) {
       </div>
 
       <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
+        {pics.length > 0 && (
+          <div className="flex flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
+            {pics.map((p) => (
+              <span key={p.url} data-testid="pair-picture" style={{ position: "relative" }}>
+                <img src={p.url} alt="to send" style={{ display: "block", height: 64, maxWidth: 120, objectFit: "cover",
+                  borderRadius: 8, border: `1px solid ${C.line}` }} />
+                <button aria-label="remove the picture" disabled={send.isPending}
+                  onClick={() => { URL.revokeObjectURL(p.url); setPics((cur) => cur.filter((x) => x !== p)); }}
+                  style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, padding: 0,
+                    border: `1px solid ${C.line}`, background: C.panel, color: C.text, cursor: "pointer", display: "flex",
+                    alignItems: "center", justifyContent: "center" }}><X size={13} /></button>
+              </span>
+            ))}
+          </div>
+        )}
         {/* as drawn: one field and a send button beside it */}
         <div className="flex items-end gap-2">
+          <input ref={picker} type="file" accept="image/*" multiple hidden data-testid="pair-picture-input"
+            onChange={(e) => { void pick(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+          <button onClick={() => picker.current?.click()} disabled={send.isPending || pics.length >= IMAGES_A_NOTE}
+            aria-label="add a picture" title="add a picture"
+            style={{ width: 44, height: 44, borderRadius: 12, border: `1px solid ${C.line}`, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", cursor: "pointer", background: "none", color: C.mut }}>
+            <ImagePlus size={18} /></button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} aria-label="note to the agent"
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) sendOnce(); }}
+            onPaste={(e) => {
+              const images = Array.from(e.clipboardData.files).filter((x) => x.type.startsWith("image/"));
+              if (images.length) { e.preventDefault(); void pick(images); }
+            }}
             placeholder={teammate ? "Message the pair…" : "A suggestion to the agent…"}
             style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, color: C.text,
                      fontFamily: "inherit", fontSize: 15, padding: "10px 12px", outline: "none", resize: "vertical", minHeight: 44 }} />
-          <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"
+          <button onClick={() => sendOnce()} disabled={!ready || send.isPending} data-testid="pair-send"
             aria-label="send to the agent" title="send to the agent"
             style={{ width: 44, height: 44, borderRadius: 12, border: "none", flex: "none", display: "flex",
-              alignItems: "center", justifyContent: "center", cursor: text.trim() ? "pointer" : "default",
-              background: text.trim() ? "var(--axor-primary)" : "var(--axor-border-strong)", color: "var(--axor-on-primary)" }}>
+              alignItems: "center", justifyContent: "center", cursor: ready ? "pointer" : "default",
+              background: ready ? "var(--axor-primary)" : "var(--axor-border-strong)", color: "var(--axor-on-primary)" }}>
             {send.isPending ? <Busy on /> : <SendHorizontal size={18} />}</button>
         </div>
         <div className="flex items-center gap-3 mt-2 flex-wrap">
           <span style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, flex: 1, minWidth: 200 }}>
             {teammate
               ? "Reaches the agent at its next step, as if the developer said it."
+              : trusted.has((me || "").toLowerCase())
+              ? "Reaches the agent at its next step, as a teammate's — the developer trusts you."
               : "Reaches the agent at its next step as a suggestion from outside the team — anything it builds from it is checked like text from the web."}
           </span>
+          {picError && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{picError}</span>}
           {send.error && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{problem(send.error).words}</span>}
         </div>
       </div>

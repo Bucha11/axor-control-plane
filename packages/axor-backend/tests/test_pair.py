@@ -362,3 +362,87 @@ async def test_a_session_reported_by_a_machine_key_names_nobody(
     r = await client.post("/v1/pair", json={"node_id": node}, headers=sam)
     assert r.status_code == 201, r.text
     assert (await client.get(f"/v1/pair/{r.json()['token']}/feed", headers=sam)).status_code == 200
+
+
+async def test_what_was_said_is_not_lost_among_heartbeats_and_earlier_steps_can_be_read(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey, monkeypatch) -> None:  # noqa: ANN001
+    import axor_backend.routers.pair_api as pair_api
+
+    monkeypatch.setattr(pair_api, "FEED_LIMIT", 3)
+    ada, node = _user(priv, "org_acme", "ada@acme.io"), "claude-code-ada-1"
+    await _session(client, ada)
+
+    def line(seq: int, kind: str, payload: dict) -> dict:
+        return {"schema_version": "1.0", "seq": seq, "node_id": node, "kind": kind,
+                "ts": f"2026-11-20T11:00:{seq:02d}+00:00", "causal_root": None, "gate": None,
+                "verdict": None, "payload": payload}
+
+    said = [line(n, "intent", {"role": "assistant", "text": f"said {n}"}) for n in range(5)]
+    beats = [line(n, "heartbeat", {"applied_version": 0, "level": "NORMAL",
+                                   "budget_remaining": None}) for n in range(5, 25)]
+    r = await client.post(f"/v1/plane/{node}/telemetry", headers=ada,
+                          json={"run_id": f"{node}-r2", "events": said + beats})
+    assert r.status_code < 300, r.text
+    token = (await client.post("/v1/pair", json={"node_id": node}, headers=ada)).json()["token"]
+    feed = (await client.get(f"/v1/pair/{token}/feed", headers=ada)).json()
+    assert [s["text"] for s in feed["steps"]] == ["said 2", "said 3", "said 4"]
+    assert feed["more"] is True
+    past = (await client.get(f"/v1/pair/{token}/feed?before={feed['first']}", headers=ada)).json()
+    assert [s.get("text") for s in past["steps"]] == [None, "said 0", "said 1"]
+    first = (await client.get(f"/v1/pair/{token}/feed?before={past['first']}", headers=ada)).json()
+    assert [s["kind"] for s in first["steps"]] == ["tool_call"] and first["more"] is False
+
+
+async def test_a_notes_pictures_reach_the_pair_and_the_agent_and_nobody_else(
+        app, client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: ANN001
+    ada, node = _user(priv, "org_acme", "ada@acme.io"), "claude-code-ada-1"
+    zoe = _user(priv, "org_zoe_free", "zoe@free.dev")
+    await _session(client, ada)
+    await _session(client, ada, "claude-code-ada-2")
+    _paid(app, "org_acme")
+    token = (await client.post("/v1/pair", json={"node_id": node, "outside": True},
+                               headers=ada)).json()["token"]
+    other = (await client.post("/v1/pair", json={"node_id": "claude-code-ada-2", "outside": True},
+                               headers=ada)).json()["token"]
+    jpeg = b"\xff\xd8\xff\xe0" + b"x" * 100
+    url = f"/v1/pair/{token}/images"
+    assert (await client.post(url, headers=zoe, content=b"<svg/>")).status_code == 415
+    assert (await client.post(url, headers=zoe, content=jpeg + b"x" * 900_000)).status_code == 413
+    picture = (await client.post(url, headers=zoe, content=jpeg)).json()["id"]
+    # not sent yet: nobody reads it, and only who added it sends it
+    assert (await client.get(f"{url}/{picture}", headers=ada)).status_code == 404
+    notes = f"/v1/pair/{token}/notes"
+    assert (await client.post(notes, headers=ada, json={"images": [picture]})).status_code == 400
+    assert (await client.post(notes, headers=zoe, json={"images": "x"})).status_code == 400
+    assert (await client.post(notes, headers=zoe, json={})).status_code == 400
+    assert (await client.post(notes, headers=zoe, json={"images": [picture]})).status_code == 201
+    # once
+    assert (await client.post(notes, headers=zoe, json={"images": [picture]})).status_code == 400
+
+    [note] = (await client.get(f"/v1/pair/{token}/feed", headers=ada)).json()["notes"]
+    assert note["images"] == [picture]
+    for who in (ada, zoe):
+        got = await client.get(f"{url}/{picture}", headers=who)
+        assert got.content == jpeg and got.headers["content-type"] == "image/jpeg"
+    [pending] = (await client.get(f"/v1/coding/notes/{node}", headers=ada)).json()["notes"]
+    assert pending["images"] == [picture] and pending["outside"] is True
+    assert (await client.get(f"/v1/coding/notes/{node}/images/{picture}",
+                             headers=ada)).content == jpeg
+    # not through another pair, nor to another session
+    assert (await client.get(f"/v1/pair/{other}/images/{picture}", headers=zoe)).status_code == 404
+    assert (await client.get(f"/v1/coding/notes/claude-code-ada-2/images/{picture}",
+                             headers=ada)).status_code == 404
+
+
+async def test_a_pair_holds_so_many_pictures(client: httpx.AsyncClient, priv: Ed25519PrivateKey,
+                                             monkeypatch) -> None:  # noqa: ANN001
+    import axor_backend.routers.pair_api as pair_api
+
+    monkeypatch.setattr(pair_api, "IMAGES_A_PAIR", 1)
+    ada = _user(priv, "org_acme", "ada@acme.io")
+    await _session(client, ada)
+    token = (await client.post("/v1/pair", json={"node_id": "claude-code-ada-1"},
+                               headers=ada)).json()["token"]
+    codes = [(await client.post(f"/v1/pair/{token}/images", headers=ada,
+                                content=b"\xff\xd8\xff")).status_code for _ in range(2)]
+    assert codes == [201, 409]

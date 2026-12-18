@@ -75,10 +75,13 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/pair/{token}/stream"): "read",
     ("POST", "/v1/pair/{token}/notes"): "read",
     ("POST", "/v1/pair/{token}/trust"): "read",
+    ("POST", "/v1/pair/{token}/images"): "read",
+    ("GET", "/v1/pair/{token}/images/{image_id}"): "read",
     ("GET", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests/{request_id}"): "read",
     ("GET", "/v1/coding/notes/{node_id}"): "ingest",
+    ("GET", "/v1/coding/notes/{node_id}/images/{image_id}"): "ingest",
     ("POST", "/v1/coding/notes/{node_id}/delivered"): "ingest",
     # agents of a pair, to each other: the sidecar finds peers, sends, reads a thread
     ("GET", "/v1/coding/peers/{node_id}"): "read",
