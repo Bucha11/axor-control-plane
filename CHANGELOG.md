@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A pair's note reaches a session whose turn is over.** A note waited "for the agent's next step", and an idle session takes none until someone types in it. The laptop now asks the plane which of its idle sessions have a note waiting (`POST /v1/remote/hosts/{machine}/notes-waiting`, ids only, never the text) and starts the turn itself (axor-wrap 0.5.72); the agent's prompt hook gives it the notes as at any step.
+
 ## 0.7.100 — 2026-12-18
 
 ### Fixed

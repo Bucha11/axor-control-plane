@@ -254,6 +254,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/pair-codes/{lookup}"): "read",
     ("GET", "/v1/remote/hosts/{machine_id}/pairings"): "read|ingest",
     ("POST", "/v1/remote/hosts/{machine_id}/pairings/{pairing_id}/decision"): "ingest",
+    ("POST", "/v1/remote/hosts/{machine_id}/notes-waiting"): "ingest",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",
     # ── analysis: pure kernel reads, POST or not ─────────────────────────────
     ("GET", "/v1/runs/{run_id}/subgraph"): "read",
