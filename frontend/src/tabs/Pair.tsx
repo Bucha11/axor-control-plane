@@ -285,6 +285,16 @@ function PairHome({ node }: { node?: string }) {
                   {p.guests.length ? ` · joined ${p.guests.map((g) => g.who).join(", ")}` : ""}
                   {p.outside ? " · open to outside the team" : ""}
                 </span>
+                {p.guests.filter((g) => !g.team).map((g) => (
+                  <button key={g.who} data-testid={`pair-trust-${g.who}`}
+                    title={g.trusted ? "their notes reach your agent as a teammate's — click to treat them as outside text again"
+                      : "let their notes reach your agent as a teammate's, not as outside text"}
+                    onClick={() => void api.trustGuest(p.token, g.who, !g.trusted)
+                      .then(() => qc.invalidateQueries({ queryKey: ["pairs"] }))}
+                    style={{ ...link, color: g.trusted ? C.text : C.mut }}>
+                    {g.trusted ? `trusted ${g.who} ✓` : `trust ${g.who}`}
+                  </button>
+                ))}
                 <CopyLink token={p.token} />
                 <button onClick={() => void api.closePair(p.token).then(() => qc.invalidateQueries({ queryKey: ["pairs"] }))}
                   style={{ ...link, color: C.mut }}>end</button>
