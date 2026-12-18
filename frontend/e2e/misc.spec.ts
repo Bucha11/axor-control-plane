@@ -1,4 +1,4 @@
-// The remaining secondary surfaces: pricing (the monetization lines) and health
+// The remaining secondary surfaces: health
 // (probe baseline). Light coverage — these are mostly static, but they must
 // render and stay on-message.
 import { expect, request, test } from "@playwright/test";

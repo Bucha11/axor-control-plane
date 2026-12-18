@@ -2,7 +2,7 @@
 // plan B1). Picked from the repositories the runner reports — nothing typed;
 // the plane makes the webhook's secret and the page shows it once with the
 // payload URL and what to set on GitHub; a new secret is shown once again;
-// the connection is removed. On a phone and on a desktop; the plane is
+// the connection is removed. On a phone; the plane is
 // stubbed on the wire.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";

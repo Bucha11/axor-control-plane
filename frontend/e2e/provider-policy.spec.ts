@@ -1,5 +1,5 @@
 // Policy → Providers: an admin turns China (CN) providers off for the team, on
-// a phone and on a desktop — nothing typed, each provider wears its region —
+// a phone — nothing typed, each provider wears its region —
 // and a coding agent's panel says where its data went and what it cost (the
 // plane's catalog price × the usage its sidecar read). The providers' and the
 // nodes' routes are answered here; the rest of the page is the real plane.

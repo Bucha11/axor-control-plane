@@ -3,7 +3,7 @@
 // runner's key, and never sent nor shown as typed. The runner's key pair is
 // made here (Node's WebCrypto) so what the page sends is opened as the runner
 // would open it (axor-wrap's axor_wrap.issued): the plane gets only that. On a
-// phone and on a desktop; the runners are stubbed on the wire.
+// phone; the runners are stubbed on the wire.
 import { webcrypto } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";

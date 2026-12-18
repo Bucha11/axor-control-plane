@@ -1,5 +1,5 @@
 // Settings → machines: a provider account (Claude Code on DeepSeek, Kimi, …) added
-// from the console, on a phone and on a desktop, without touching the laptop.
+// from the console, on a phone, without touching the laptop.
 // The provider is picked from the list the machine's axor-wrap reported; the key
 // — the only thing typed — is sealed in the browser to the machine's key and
 // never sent nor shown as typed; the machine's model list comes back and the
