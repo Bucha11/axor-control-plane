@@ -1959,13 +1959,14 @@ export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, sen
         Runs{rows.length ? ` · ${rows.length} recent` : ""}
       </div>
       {runs.isPending && <Loading what="runs" />}
+      {/* as tall as the loading line: what is under it stays where it was clicked */}
       {runs.isError && (
-        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "6px 0" }}>
           Couldn't load runs. Retrying…
         </div>
       )}
       {runs.isSuccess && rows.length === 0 && (
-        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, padding: "6px 0" }}>
           No runs yet: connected, no work since.
         </div>
       )}

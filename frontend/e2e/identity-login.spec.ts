@@ -757,18 +757,48 @@ test.describe("e-mail: reset and verification links", () => {
     await expect(page.getByRole("button", { name: "forgot password?" })).toHaveCount(0);
   });
 
-  test("a reset link asks for a new password and sets it", async ({ page }) => {
+  test("a reset link opens a page that asks for a new password and sets it", async ({ page }) => {
     let body: { token?: string; password?: string } = {};
     await page.route("**/identity/v1/password/reset", async (route) => {
       body = route.request().postDataJSON();
       await route.fulfill({ status: 204, body: "" });
     });
     await page.goto("/?axor_reset=reset-token-123456789#/settings");
+    // a page of its own, not a dialog over Settings
+    await expect(page.getByTestId("reset-screen")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(page.url()).not.toContain("axor_reset");
+    expect(page.url()).toContain("#/reset");
     await page.getByRole("textbox", { name: "new password" }).fill("brand new pass");
     await page.getByRole("button", { name: "set password" }).click();
-    await expect(page.getByTestId("auth-note")).toContainText("password changed");
+    await expect(page.getByTestId("reset-done")).toContainText("password changed");
     expect(body).toEqual({ token: "reset-token-123456789", password: "brand new pass" });
-    expect(page.url()).not.toContain("axor_reset");
+    // on to sign in, then back where the link was asked for
+    await page.getByRole("button", { name: "log in →" }).click();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    expect(decodeURIComponent(page.url())).toContain("next=settings");
+  });
+
+  test("the reset page, opened again without its link, asks for a new one", async ({ page }) => {
+    await goHash(page, "reset");
+    await expect(page.getByTestId("reset-screen")).toContainText("open it again, or ask for a new one");
+    await expect(page.getByRole("textbox", { name: "new password" })).toHaveCount(0);
+  });
+
+  test("a reset link's page stays when the screen is drawn again (a phone turned)", async ({ page }) => {
+    let body: { token?: string; password?: string } = {};
+    await page.route("**/identity/v1/password/reset", async (route) => {
+      body = route.request().postDataJSON();
+      await route.fulfill({ status: 204, body: "" });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/?axor_reset=reset-token-123456789#/pair/p1");
+    await expect(page.getByRole("textbox", { name: "new password" })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("textbox", { name: "new password" }).fill("brand new pass");
+    await page.getByRole("button", { name: "set password" }).click();
+    await expect(page.getByTestId("reset-done")).toContainText("password changed");
+    expect(body).toEqual({ token: "reset-token-123456789", password: "brand new pass" });
   });
 
   test("a verification link confirms the address", async ({ page }) => {

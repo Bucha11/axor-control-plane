@@ -38,6 +38,7 @@ import Home, { HOME_TAB, useAgentsConnected } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
+const ResetPassword = lazy(() => import("./components/ResetPassword"));
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
 import { McpMode, McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
@@ -124,29 +125,6 @@ function useSwitchJourney(): (j: Journey) => void {
   const setJourney = useApp((s) => s.setJourney);
   const setAll = useApp((s) => s.setMenuAll);
   return (j) => { setJourney(j); setAll(false); };
-}
-
-/** Coding · Production · Both, as the design kit draws it: always on screen —
- *  under the workspace in the sidebar, under the header on a phone — the one
- *  in use on a pill. Each has its own menu and Home. */
-function JourneySwitch({ compact = false }: { compact?: boolean }) {
-  const journey = useApp((s) => s.journey) ?? "both";
-  const switchTo = useSwitchJourney();
-  return (
-    <div role="group" aria-label="mode" data-testid="journey-switch" className="flex"
-      style={{ padding: 3, gap: 2, background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`,
-        borderRadius: 12, margin: compact ? "0 0 14px" : "0 0 16px" }}>
-      {(["coding", "production", "both"] as const).map((j) => (
-        <button key={j} aria-pressed={journey === j} data-testid={`mode-${j}`} onClick={() => switchTo(j)} style={{
-          flex: j === "production" ? 1.45 : 1, minWidth: 0, padding: compact ? "6px 0" : "8px 0", border: "none",
-          borderRadius: 9, cursor: "pointer", fontFamily: SANS, fontSize: compact ? 12 : 14, fontWeight: journey === j ? 600 : 500, whiteSpace: "nowrap",
-          background: journey === j ? "var(--axor-primary)" : "none",
-          color: journey === j ? "var(--axor-on-primary)" : C.mut }}>
-          {j === "coding" ? "Coding" : j === "production" ? "Production" : "Both"}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 /** The phone's bottom bar for a journey (route heads): Home and Inbox, then
@@ -417,6 +395,8 @@ export default function App() {
   // was what "sign up" on the landing page opened. Not over an invitation, nor
   // Pricing: the landing's "get Coding" opens it, and its card signs in first
   // and comes back to that plan's checkout
+  // a reset e-mail's link: its own page, signed in or out
+  if (key === "reset") return <Suspense fallback={null}><ResetPassword /></Suspense>;
   if (key === "signin" || (signedOut && key !== "invite" && key !== "pricing")) {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
@@ -448,7 +428,6 @@ export default function App() {
       paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
       paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
       {header}
-      {!firstVisit && key !== "pricing" && <div style={{ maxWidth: 1200, margin: "0 auto" }}><JourneySwitch /></div>}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
       {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
@@ -670,7 +649,6 @@ function Sidebar({ active, page }: { active: string; page: string }) {
         <Brand />
       </button>
       <WorkspaceSwitcher />
-      <JourneySwitch compact />
       <nav aria-label="sections" className="flex flex-col" style={{ gap: 2 }}>
         {menu.sections.map((x) => (<Fragment key={x.key}>
           {/* production's day-to-day pages, as the design kit draws its menu: by

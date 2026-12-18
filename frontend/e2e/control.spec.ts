@@ -116,6 +116,23 @@ test.describe("control", () => {
     await expect(page.getByText("counted in its state too")).toHaveCount(0);
   });
 
+  test("the panel does not jump when an agent's runs arrive: budget cap stays where it was clicked", async ({ page, request }) => {
+    const node = uniqueNode("gov-nojump");
+    await seedNode(request, node);
+    let release!: () => void;
+    const late = new Promise<void>((r) => { release = r; });
+    await page.route(`**/v1/plane/${node}/runs**`, async (r) => { await late; await r.continue(); });
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "control");
+    await page.getByTestId(`agent-row-${node}`).click();
+    await expect(page.getByTestId("node-runs").getByTestId("loading")).toBeVisible();
+    const cap = page.getByTestId("panel-budget");
+    const before = (await cap.boundingBox())!.y;
+    release();
+    await expect(page.getByTestId("node-runs")).toContainText("No runs yet");
+    expect((await cap.boundingBox())!.y).toBe(before);
+  });
+
   test("a cap error goes once the value is fixed, and a number too big says so (QA-034)", async ({ page, request }) => {
     const node = uniqueNode("gov-capfix");
     await seedNode(request, node);

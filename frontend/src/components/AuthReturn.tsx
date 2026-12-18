@@ -4,19 +4,14 @@
 // - ?axor_login_error=<why> that sign-in failed → said so, in this app's words
 //                           (the address is anyone's to write: QA-235)
 // - ?axor_verify=<token>    the link from the verification e-mail
-// - ?axor_reset=<token>     the link from a reset e-mail → choose a new password
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useApp } from "../store";
-import { IdentityError, loginErrorWords, oauthExchange, resetPassword, takeAuthReturn, verifyEmail } from "../identity";
+import { IdentityError, loginErrorWords, oauthExchange, takeAuthReturn, verifyEmail } from "../identity";
 import { track } from "../funnel";
 import { renewSession } from "../api";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, btn, SANS } from "../theme";
 
-const INPUT = {
-  background: C.panel2, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: SANS, fontSize: 14, padding: "7px 10px", outline: "none",
-} as const;
 
 function why(e: unknown, fallback: string): string {
   return e instanceof IdentityError ? e.message : fallback;
@@ -26,7 +21,6 @@ export default function AuthReturn() {
   const setSession = useApp((s) => s.setSession);
   const qc = useQueryClient();
   const [note, setNote] = useState<{ text: string; ok: boolean } | null>(null);
-  const [resetToken, setResetToken] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -35,7 +29,6 @@ export default function AuthReturn() {
     if (!back) return;
     // never the text as it came in the address: fixed words (QA-235)
     if (back.error) setNote({ text: loginErrorWords(back.error), ok: false });
-    if (back.reset) setResetToken(back.reset);
     if (back.verify) {
       verifyEmail(back.verify)
         .then((r) => {
@@ -58,20 +51,6 @@ export default function AuthReturn() {
     }
   }, [setSession, qc]);
 
-  async function saveReset() {
-    setBusy(true);
-    try {
-      await resetPassword(resetToken!, password);
-      setResetToken(null);
-      setPassword("");
-      setNote({ text: "password changed — every other session was signed out; log in with the new one", ok: true });
-    } catch (e) {
-      setNote({ text: why(e, "could not change the password"), ok: false });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <>
       {note && (
@@ -85,32 +64,6 @@ export default function AuthReturn() {
           <button onClick={() => setNote(null)} style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>
             dismiss
           </button>
-        </div>
-      )}
-      {resetToken && (
-        <div style={{ position: "fixed", inset: 0, background: "var(--axor-overlay)", zIndex: 55,
-          display: "flex", alignItems: "center", justifyContent: "center" }}>
-          <form role="dialog" aria-label="choose a new password"
-            onSubmit={(e) => { e.preventDefault(); if (password.length >= 8 && !busy) void saveReset(); }}
-            style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 18,
-              display: "flex", flexDirection: "column", gap: 10, width: 340 }}>
-            <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>
-              CHOOSE A NEW PASSWORD
-            </div>
-            <input type="password" autoComplete="new-password" aria-label="new password"
-              placeholder="new password (8+ characters)" value={password}
-              onChange={(e) => setPassword(e.target.value)} style={INPUT} />
-            <div className="flex items-center gap-2">
-              <button type="submit" disabled={password.length < 8 || busy}
-                style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "5px 14px" })}>
-                {busy ? "…" : "set password"}
-              </button>
-              <button type="button" onClick={() => setResetToken(null)}
-                style={btn({ color: C.dim, fontSize: 12, padding: "5px 10px" })}>
-                cancel
-              </button>
-            </div>
-          </form>
         </div>
       )}
     </>
