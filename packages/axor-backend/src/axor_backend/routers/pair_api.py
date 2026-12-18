@@ -208,6 +208,31 @@ async def close_pair(token: str, request: Request, store: StoreDep,
     return {"closed": True}
 
 
+@router.post("/v1/pair/{token}/trust")
+async def trust_guest(token: str, body: dict, request: Request, store: StoreDep,
+                      principal: PrincipalDep) -> dict:
+    """The developer trusts one guest from outside the team, by name: their
+    notes then reach the agent as a teammate's, not as outside text (no
+    taint). Anyone else with the link stays outside."""
+    pair = await store.pair_by_token(token)
+    if pair is None or pair["org_id"] != current_org_id():
+        raise HTTPException(404, "no such pair session in this workspace")
+    if not _person(principal) or str(pair["created_by"]).lower() != str(principal.email).lower():
+        raise HTTPException(403, "only whoever opened the pair session trusts a guest")
+    who, trusted = str(body.get("who", "")).lower(), bool(body.get("trusted"))
+    guests = [{**g, "trusted": trusted} if str(g.get("who", "")).lower() == who
+              and not g.get("team") else g for g in pair["guests"]]
+    if guests == pair["guests"] and not any(
+            str(g.get("who", "")).lower() == who and not g.get("team") for g in guests):
+        raise HTTPException(404, "no such guest from outside the team in this pair session")
+    await store.update_pair(token, guests=guests)
+    from axor_backend import audit
+
+    await audit.record(store, request, "pair_trust" if trusted else "pair_untrust",
+                       pair["node_id"], who=who)
+    return {"who": who, "trusted": trusted}
+
+
 async def _push_person(request: Request, email: str, message: dict) -> None:
     """Topic `agents` to the session's developer's devices (push.Push); a push
     problem never fails the request that caused it."""
@@ -554,8 +579,12 @@ async def send_note(token: str, body: dict, request: Request, store: StoreDep,
         raise HTTPException(413, f"a note is at most {NOTE_MAX} characters")
     by = _who(principal) or ("a teammate" if you == "teammate" else "a guest")
     signed = _signed_note(body, pair["node_id"], text) if you != "guest" else None
+    # a guest the developer trusted by name speaks as a teammate does
+    trusted = you == "guest" and any(
+        g.get("trusted") and str(g.get("who", "")).lower() == str(by).lower()
+        for g in pair["guests"])
     note_id = await store.add_pair_note(token, pair["node_id"], by, text, _now().isoformat(),
-                                        outside=you == "guest", signed=signed)
+                                        outside=you == "guest" and not trusted, signed=signed)
     wake(request, pair["node_id"])
     from axor_backend.funnel import used
 

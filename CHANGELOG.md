@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Trust a guest from outside the team, by name.** A pair opened to people outside the team gave every guest's note to the agent as outside text, so one note tainted the session and the pair could do nothing in it. In Pair sessions, Your open pairs, the developer now marks a guest who joined as trusted (`POST /v1/pair/{token}/trust`): that guest's notes reach the agent as a teammate's, without taint. Anyone else with the link stays outside; trust can be taken back.
+
 ## 0.7.101 — 2026-12-18
 
 ### Fixed

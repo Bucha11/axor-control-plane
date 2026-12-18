@@ -169,6 +169,47 @@ async def test_outside_the_team_needs_a_pair_opened_for_it_and_a_paid_plan(
     assert (await client.get(f"/v1/pair/{token}/feed", headers=zoe)).status_code == 404
 
 
+async def test_a_guest_the_developer_trusts_by_name_speaks_as_a_teammate(
+        app, client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: ANN001
+    ada = _user(priv, "org_acme", "ada@acme.io")
+    sam = _user(priv, "org_acme", "sam@acme.io", role="member")
+    zoe = _user(priv, "org_zoe_free", "zoe@free.dev")
+    eve = _user(priv, "org_eve_free", "eve@free.dev")
+    await _session(client, ada)
+    _paid(app, "org_acme")
+    token = (await client.post("/v1/pair", json={"node_id": "claude-code-ada-1", "outside": True},
+                               headers=ada)).json()["token"]
+    for who in (zoe, eve):
+        assert (await client.get(f"/v1/pair/{token}/feed", headers=who)).status_code == 200
+    # only the developer trusts, and only a guest who joined
+    trust = {"who": "zoe@free.dev", "trusted": True}
+    assert (await client.post(f"/v1/pair/{token}/trust", headers=zoe,
+                              json=trust)).status_code == 404     # not her workspace's
+    assert (await client.post(f"/v1/pair/{token}/trust", headers=sam,
+                              json=trust)).status_code == 403
+    assert (await client.post(f"/v1/pair/{token}/trust", headers=ada,
+                              json={"who": "nobody@x.dev", "trusted": True})).status_code == 404
+    assert (await client.post(f"/v1/pair/{token}/trust", headers=ada,
+                              json=trust)).status_code == 200
+    for who, text in ((zoe, "trusted one"), (eve, "the other")):
+        assert (await client.post(f"/v1/pair/{token}/notes", headers=who,
+                                  json={"text": text})).status_code == 201
+    pending = (await client.get("/v1/coding/notes/claude-code-ada-1",
+                                headers=ada)).json()["notes"]
+    assert [(n["by"], n["outside"]) for n in pending] == [
+        ("zoe@free.dev", False), ("eve@free.dev", True)]
+    pairs = (await client.get("/v1/pair", headers=ada)).json()["pairs"]
+    assert {g["who"]: bool(g.get("trusted")) for g in pairs[0]["guests"]} == {
+        "zoe@free.dev": True, "eve@free.dev": False}
+    # taken back: outside text again
+    await client.post(f"/v1/pair/{token}/trust", headers=ada,
+                      json={"who": "zoe@free.dev", "trusted": False})
+    await client.post(f"/v1/pair/{token}/notes", headers=zoe, json={"text": "after"})
+    pending = (await client.get("/v1/coding/notes/claude-code-ada-1",
+                                headers=ada)).json()["notes"]
+    assert pending[-1]["outside"] is True
+
+
 async def test_at_most_three_outside_guests(app, client: httpx.AsyncClient,  # noqa: ANN001
                                             priv: Ed25519PrivateKey) -> None:
     ada = _user(priv, "org_acme", "ada@acme.io")

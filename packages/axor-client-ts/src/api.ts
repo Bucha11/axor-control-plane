@@ -993,6 +993,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         body: JSON.stringify(ts ? { ts } : {}) })
         .then((r) => j<{ seen: string }>(r)),
     search: (q: string) => af(`/v1/search?q=${encodeURIComponent(q)}`).then((r) => j<SearchResult>(r)),
+    trustGuest: (token: string, who: string, trusted: boolean) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/trust`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ who, trusted }),
+      }).then((r) => j<{ who: string; trusted: boolean }>(r)),
     closePair: (token: string) =>
       af(`/v1/pair/${encodeURIComponent(token)}`, { method: "DELETE" }).then((r) => j<{ closed: boolean }>(r)),
     pairFeed: (token: string) =>
