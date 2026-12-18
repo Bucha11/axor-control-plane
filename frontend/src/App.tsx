@@ -42,7 +42,6 @@ import PolicySync, { PolicyNotice } from "./components/PolicySync";
 import { McpMode, McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
 import { Brand } from "./components/Brand";
-import Bell from "./components/Bell";
 import GlobalSearch from "./components/GlobalSearch";
 import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import Sessions from "./tabs/Sessions";
@@ -308,7 +307,6 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
-        {!firstVisit && <Bell />}
         {/* a phone: the round mark opens the menu, the account in it; a guest
             keeps "sign in" beside it */}
         {(!bottomBar || !signedInAs) && <AccountButton onSignedUp={signedUp} />}
@@ -796,7 +794,6 @@ function TopBar({ section, view, connectPage, onSignedUp }: {
       <GlobalSearch />
       <LearnToggle />
       <ConnectionBadge onConnect={connectPage} />
-      <Bell />
       <AccountButton onSignedUp={onSignedUp} />
     </div>
   );

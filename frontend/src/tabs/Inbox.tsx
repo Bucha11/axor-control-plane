@@ -14,9 +14,9 @@ import { SwarmInbox } from "./Swarm";
 import { useApp } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, SquareTerminal, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, SquareTerminal, Unplug, X, type LucideIcon } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxSuggestion, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxService, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
 import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
@@ -107,6 +107,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const suggested = d?.suggestions ?? [];
   const handoffs = d?.handoffs ?? [];
   const trees = d?.trees ?? [];
+  const service = d?.service ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
@@ -114,7 +115,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const loading = inbox.isPending && !waiting.length;
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
-  const looks = finished.length + suggested.length + incidents.items.length + observed.length;
+  const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length;
   // what waits, by kind: a pill narrows the list to one
   const [kind, setKind] = useState<Kind>("all");
   const counts: Record<Kind, number> = {
@@ -252,6 +253,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
       <div style={{ minWidth: 0 }}>
       {looks > 0 && (
         <SectionHead testId="inbox-to-look" right="nobody is waiting" style={{ marginTop: 22 }}>To look at</SectionHead>
+      )}
+
+      {service.length > 0 && (
+        <div style={group} data-testid="inbox-service">
+          {service.map((x) => <ServiceRow key={`${x.kind}/${x.id}`} x={x} />)}
+        </div>
       )}
 
       {finished.length > 0 && (
@@ -588,6 +595,28 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
 const HANDOFF_WAITS: Record<InboxHandoff["waits"], string> = {
   fixer: "who fixes it?", message: "a message waits for you", fix: "a fix is ready to look at",
 };
+
+/** What went quiet or runs out: a tap opens where it is looked at. */
+function ServiceRow({ x }: { x: InboxService }) {
+  const n = x.count ?? 0;
+  const s = (k: number) => (k === 1 ? "" : "s");
+  const [title, meta, to] = {
+    machine_quiet: [`${x.name} went quiet`,
+      `${n > 0 ? `${n} agent${s(n)} ran there · ` : ""}last seen ${when(x.ts)}`, `sessions/${encodeURIComponent(x.id)}`],
+    node_stale: [`${x.name} stopped reporting`, `last seen ${when(x.ts)}`, `govern/${encodeURIComponent(x.id)}`],
+    mcp_drift: [`${n} MCP server${s(n)} changed ${n === 1 ? "its" : "their"} tools`,
+      `${x.name} · waits for your approval`, "settings?tab=mcp"],
+    license_expiring: [n < 0 ? "The license expired" : n === 0 ? "The license expires today" : `The license expires in ${n} day${s(n)}`,
+      x.name, "settings"],
+  }[x.kind];
+  return (
+    <button data-testid={`inbox-service-${x.kind}`} onClick={() => navigate(to)}
+      style={{ ...card, cursor: "pointer", textAlign: "left", width: "100%" }}>
+      <CardHead icon={Unplug} tone="amber" title={title} meta={meta}
+        right={<ChevronRight size={16} style={{ color: C.dim, flex: "none", marginTop: 4 }} />} />
+    </button>
+  );
+}
 
 /** A production agent's handoff waiting on a person: opens its thread. */
 /** A tree waiting for its owner: after its plan, or on a step's question —

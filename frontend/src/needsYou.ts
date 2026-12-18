@@ -38,7 +38,7 @@ export interface NeedsYou {
    *  number every screen and badge says. Incidents are not in it: the work
    *  went on (`toLook`). */
   total: number;
-  /** to look at, nobody waiting: new incidents and rules to offer */
+  /** to look at, nobody waiting: new incidents, rules to offer, what went quiet */
   toLook: number;
   /** everything else the Inbox lists, nobody waiting: the plane's to-look
    *  items and sessions that finished a task since last opened here — the
@@ -56,7 +56,7 @@ export interface NeedsYou {
 export function toLook(d: Inbox | undefined, coding: boolean): number {
   if (!d) return 0;
   const caught = d.incidents?.caught;
-  return coding && caught ? caught.new + (d.suggestions?.length ?? 0) : d.to_look ?? 0;
+  return coding && caught ? caught.new + (d.suggestions?.length ?? 0) + (d.service?.length ?? 0) : d.to_look ?? 0;
 }
 
 export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
