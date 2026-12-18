@@ -995,7 +995,10 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
     await storeKeys(page);
     await page.goto(`/#/sessions/${M}/s1`);
     plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    // in the ⋯ menu, not a tab beside Chat
+    await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-show-screen").click();
     plane.feed.push(await sealed({ type: "screen", session: "s1", text: SCREEN }));
     const box = page.getByTestId("session-screen");
     await expect(box.locator("pre")).toContainText("fix the failing test");
@@ -1044,6 +1047,21 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       expect(up).toMatchObject({ session: "s1", keys: ["page_up"] });
       expect(down).toMatchObject({ session: "s1", keys: ["page_down"] });
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-paging-390.png` });
+    });
+
+    test("the screen has the keys a dialog takes; Back to chat leaves them", async ({ page }) => {
+      const { plane } = await openTerminal(page);
+      const before = plane.sent.length;
+      await page.getByTestId("screen-keys").getByRole("button", { name: "Tab", exact: true }).click();
+      await expect.poll(async () => {
+        const got = [];
+        for (const b of plane.sent.slice(before)) got.push(await opened(b as never));
+        return got.filter((c) => c.type === "keys").map((c) => c.keys);
+      }).toEqual([["tab"]]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.getByTestId("screen-close").click();
+      await expect(page.getByTestId("session-chat")).toBeVisible();
+      await expect(page.getByTestId("screen-keys")).toHaveCount(0);
     });
   });
 });

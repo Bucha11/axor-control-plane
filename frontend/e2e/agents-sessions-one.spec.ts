@@ -279,7 +279,7 @@ test.describe("Sessions: the session's ⋯", () => {
     expect(p.commands[2].body.state).toMatchObject({ budget_cap_calls: null });
   });
 
-  test("Activity, beside Terminal, says what needs a look and its runs — no trip to Agents", async ({ page }) => {
+  test("Activity, beside Chat, says what needs a look and its runs — no trip to Agents", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await plane(page, { flagged: true });
     await open(page);

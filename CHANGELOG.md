@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.
+
+### Fixed
+
+- **Page up and Page down reach a laptop that is not sealed.** The plane refused both keys in a command sent in the clear.
+
 ## 0.7.102 — 2026-12-18
 
 ### Added

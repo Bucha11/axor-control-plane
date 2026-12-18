@@ -45,7 +45,7 @@ _B64 = re.compile(r"^[A-Za-z0-9_-]*$")
 MAX_SEALED = 1_500_000           # base64 of a sealed frame: a screen, a long chat
 MAX_DEVICES = 20
 KEYS = frozenset({"esc", "enter", "shift_tab", "tab", "up", "down", "left", "right",
-                  "ctrl_c", "backspace", "y", "n", *(str(i) for i in range(1, 10))})
+                  "ctrl_c", "backspace", "page_up", "page_down", "y", "n", *(str(i) for i in range(1, 10))})
 AGENTS = ("claude-code", "codex", "qwen-code")
 # done: a turn ended, nothing asked; asks / permission: the agent asks its person
 STATUSES = ("working", "done", "asks", "permission", "ended", "unknown")

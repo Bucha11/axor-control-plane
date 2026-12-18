@@ -181,6 +181,9 @@ async def test_commands_are_checked_before_they_reach_a_laptop(
     assert await send({"type": "text", "session": "claude-code:s2", "text": "hi"}) == 409
     assert await send({"type": "keys", "session": "claude-code:s1",
                        "keys": ["esc", "shift_tab", "1"]}) == 202
+    # the laptop's screen is paged from the plane
+    assert await send({"type": "keys", "session": "claude-code:s1",
+                       "keys": ["page_up", "page_down"]}) == 202
     assert await send({"type": "spawn", "agent": "codex", "cwd": "/home/ada/api",
                        "prompt": "add a test", "profile": None}) == 202
     assert await send({"type": "spawn", "agent": "bash", "cwd": "/"}) == 400
