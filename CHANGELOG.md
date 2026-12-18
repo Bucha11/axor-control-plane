@@ -7,6 +7,14 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Removed
+
+- **The bell.** It kept copies of the plane's pushes and said what the Inbox says already. What only it had is in the Inbox now, under "To look at": your machine went quiet, a production agent stopped reporting, MCP servers whose changed tools wait for approval, a license about to end. These are read from how things are now, so a card goes by itself once the laptop is back. Pushes are as before. `GET /v1/notices` and `POST /v1/notices/seen` are gone, and the `notices` table with them.
+
+### Fixed
+
+- **Fewer false "deleted or wiped something".** A temporary folder named through a variable (`d=/tmp/x; rm -rf $d`), a file the same line wrote a moment before (`… > own.conf; run own.conf; rm -f own.conf`) and the `-f` of the command after a `git push` are no deletion or force push.
+
 ### Changed
 
 - **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.

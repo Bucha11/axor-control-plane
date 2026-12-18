@@ -58,18 +58,16 @@ test("the tabs by keyboard: arrows, Home and End move along them", async ({ page
   await expect(page).toHaveURL(/#\/policy$/);
 });
 
-test("on a phone the bell is in the header, and Governance counts its new incidents", async ({ page }) => {
+test("on a phone Governance counts its new incidents", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setConnection(page, { mode: "adapter" });
   await signedIn(page, [{ org_id: "org_1", name: "Acme" }]);
-  await page.route("**/v1/notices", (r) => r.fulfill({ json: { notices: [], seen: "", unread: 0 } }));
   // Incidents is one of Governance's pages: its count is on Governance
   await page.route("**/v1/incidents?*", async (r) => {
     const real = await (await r.fetch()).json();
     await r.fulfill({ json: { ...real, needs_a_look: 2 } });
   });
   await goHash(page, "inbox");
-  await expect(page.getByTestId("bell")).toBeVisible();
   await expect(page.getByTestId("bar-badge-policy")).toHaveText("2");
 });
 

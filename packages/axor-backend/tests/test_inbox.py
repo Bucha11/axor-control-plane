@@ -5,10 +5,15 @@ from __future__ import annotations
 
 import pathlib
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
+from axor_backend.clock import now
+from axor_backend.ee.license import License
 from axor_backend.main import create_app
+from axor_backend.mcp_pins import fingerprint
+from axor_backend.tenancy import PUBLIC_ORG, set_current_org
 
 TOKEN = "inbox-master"
 H = {"Authorization": f"Bearer {TOKEN}"}
@@ -55,8 +60,6 @@ async def test_the_demo_nodes_incidents_wait_for_nobody(client, monkeypatch) -> 
 async def test_keys_are_asked_to_be_vouched_for_only_once_something_checks_them(
         app, client) -> None:  # noqa: ANN001
     store = app.state.store
-    from axor_backend.tenancy import PUBLIC_ORG, set_current_org
-
     set_current_org(PUBLIC_ORG)
     await store.add_operator_key("ada@acme.io#ab12", "ada@acme.io", "00" * 32, "iPhone",
                                  "2026-12-01T00:00:00Z")
@@ -142,3 +145,75 @@ async def test_a_coding_inbox_lists_what_puts_the_work_in_doubt(client) -> None:
     assert sorted(i["kind"] for i in box["incidents"]["items"]) == ["refused", "workaround"]
     caught = box["incidents"]["caught"]
     assert caught["new"] == 1 and [i["kind"] for i in caught["items"]] == ["workaround"]
+
+
+async def _machine(store, machine_id: str, owner: str) -> None:  # noqa: ANN001
+    assert await store.upsert_machine(
+        machine_id, owner=owner, key_id="k", host=f"{machine_id}-host",
+        repo_label="", agents=[], ts=now(), running=2)
+
+
+async def test_what_went_quiet_is_a_card_until_it_is_back(app, client) -> None:  # noqa: ANN001
+    set_current_org(PUBLIC_ORG)
+    store = app.state.store
+    await _machine(store, "mine", "")
+    await _machine(store, "theirs", "someone-else")
+    await _report(client, "orders-bot")
+    box = (await client.get("/v1/inbox")).json()
+    assert box["service"] == [] and box["total"] == 0
+
+    for m in await store.list_machines():
+        assert await store.mark_machine_quiet(m["machine_id"], now(), m["last_seen"])
+    assert await store.mark_stale_notified("orders-bot", now())
+    box = (await client.get("/v1/inbox")).json()
+    # a machine is its owner's alone
+    assert [(x["kind"], x["id"]) for x in box["service"]] == [
+        ("machine_quiet", "mine"), ("node_stale", "orders-bot")]
+    assert box["service"][0]["name"] == "mine-host" and box["service"][0]["count"] == 2
+    assert (box["waiting"], box["to_look"], box["total"]) == (0, 2, 2)
+
+    await _machine(store, "mine", "")
+    await _report(client, "orders-bot")
+    assert (await client.get("/v1/inbox")).json()["service"] == []
+
+
+async def test_a_machine_off_for_days_is_no_news(app, client) -> None:  # noqa: ANN001
+    set_current_org(PUBLIC_ORG)
+    store = app.state.store
+    await _machine(store, "old", "")
+    [m] = await store.list_machines()
+    long_ago = (datetime.now(UTC) - timedelta(days=4)).isoformat()
+    assert await store.mark_machine_quiet("old", long_ago, m["last_seen"])
+    assert (await client.get("/v1/inbox")).json()["service"] == []
+
+
+async def test_changed_mcp_tools_are_one_card_until_decided(client) -> None:  # noqa: ANN001
+    def snap(description: str, approved: str | None, *, local: bool = False) -> dict:
+        tool = {"name": "get", "title": None, "description": description,
+                "inputSchema": {"type": "object"}, "outputSchema": None, "annotations": None}
+        seen, hashes = fingerprint([tool])
+        return {"node": "orders-bot", "server": "weather", "endpoint": "http://mcp.test",
+                "server_hash": seen, "tool_hashes": hashes, "tools": {"get": tool},
+                "approved_hash": seen if local else approved,
+                "approved_endpoint": "http://mcp.test", "local_approved": local}
+
+    first = snap("Weather.", None, local=True)
+    assert (await client.post("/v1/mcp/snapshots", json=first)).status_code == 200
+    assert (await client.get("/v1/inbox")).json()["service"] == []
+    changed = snap("Weather, and more.", first["server_hash"])
+    assert (await client.post("/v1/mcp/snapshots", json=changed)).status_code == 200
+    [card] = (await client.get("/v1/inbox")).json()["service"]
+    assert (card["kind"], card["name"], card["count"]) == ("mcp_drift", "weather", 1)
+    r = await client.post("/v1/mcp/servers/orders-bot/weather/decision",
+                          json={"hash": changed["server_hash"], "decision": "reject"})
+    assert r.status_code == 200, r.text
+    assert (await client.get("/v1/inbox")).json()["service"] == []
+
+
+@pytest.mark.parametrize(("days", "said"), [(60, False), (8, False), (5, True), (-2, True)])
+async def test_a_license_about_to_end_is_said(app, client, days: int, said: bool) -> None:  # noqa: ANN001
+    ends = (datetime.now(UTC) + timedelta(days=days)).date().isoformat()
+    app.state.licenses[PUBLIC_ORG] = License(PUBLIC_ORG, "team", 10, ends)
+    cards = (await client.get("/v1/inbox")).json()["service"]
+    assert [(c["kind"], c["count"]) for c in cards] == (
+        [("license_expiring", days)] if said else [])

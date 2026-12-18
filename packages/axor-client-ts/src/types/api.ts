@@ -726,10 +726,6 @@ export interface MemoryRepo {
   version: string; changes: MemoryChange[]; drift: MemoryChange | null; given: boolean;
 }
 
-export interface Notice {
-  id: number; kind: string; title: string; body: string; url: string; ts: string; everyone: boolean;
-}
-export interface NoticeFeed { notices: Notice[]; unread: number; seen: string }
 export interface SearchResult {
   q: string;
   steps: { run_id: string; node_id: string; seq: number | null; ts: string; tool: string; what: string }[];
@@ -1669,7 +1665,15 @@ export interface InboxTree {
   wait: string;
   waits: "plan" | "question"; question?: string; plan?: string; ts: string;
 }
+/** What went quiet or runs out, as it is now: gone once it is back. `count`:
+ *  the agents that ran on the machine, the servers changed, the days left. */
+export interface InboxService {
+  kind: "machine_quiet" | "node_stale" | "mcp_drift" | "license_expiring";
+  id: string; name: string; count?: number; ts: string | null;
+}
 export interface Inbox {
+  /** absent on an older plane */
+  service?: InboxService[];
   /** trees waiting for the caller; absent on an older plane */
   trees?: InboxTree[];
   /** a production agent's handoffs waiting on a person; absent on an older plane */
@@ -1694,7 +1698,7 @@ export interface Inbox {
   nodes: Record<string, number>;
   /** what blocks someone until a person answers: asks, held messages, pair requests, keys, handoffs, trees — the badge */
   waiting?: number;
-  /** what to look at, nobody waiting: new incidents and rules to offer */
+  /** what to look at, nobody waiting: new incidents, rules to offer, `service` */
   to_look?: number;
   /** waiting + to_look */
   total: number;

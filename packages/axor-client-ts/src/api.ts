@@ -11,7 +11,7 @@ import type {
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
-  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, NoticeFeed, PairInfo, PairRequest, SearchResult,
+  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest, SearchResult,
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
@@ -986,12 +986,6 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         body: JSON.stringify({ accept }),
       }).then((r) => j<{ id: number; status: string; token?: string }>(r)),
     pairs: () => af("/v1/pair").then((r) => j<{ pairs: PairInfo[] }>(r)),
-    // the header's bell (routers/notices_api) and search (routers/search_api)
-    notices: () => af("/v1/notices").then((r) => j<NoticeFeed>(r)),
-    noticesSeen: (ts?: string) =>
-      af("/v1/notices/seen", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify(ts ? { ts } : {}) })
-        .then((r) => j<{ seen: string }>(r)),
     search: (q: string) => af(`/v1/search?q=${encodeURIComponent(q)}`).then((r) => j<SearchResult>(r)),
     trustGuest: (token: string, who: string, trusted: boolean) =>
       af(`/v1/pair/${encodeURIComponent(token)}/trust`, {

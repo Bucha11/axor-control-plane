@@ -7,7 +7,9 @@ held agent messages and pair requests for THEIR
 sessions, the incidents that need a look (one per group, not per call), what
 observe mode would have refused (one quiet line per session and day, not
 counted), the agent trees waiting for
-their owner — after the plan, or on a step's question — and, for an owner or
+their owner — after the plan, or on a step's question — what went quiet or
+runs out (`service`: the caller's own machine, a production agent, MCP tools
+waiting for approval, the license), as it is now — and, for an owner or
 admin, the operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
@@ -22,6 +24,7 @@ from axor_backend import incidents
 from axor_backend.examples import is_real_node, without_examples
 from axor_backend.routers.pair_api import PAIR_TTL, _mine, _person
 from axor_backend.routers.runs import SEARCH_SCAN
+from axor_backend.tenancy import current_org_id
 
 router = APIRouter(tags=["inbox"])
 
@@ -30,6 +33,10 @@ MAX_TEXT = 500
 # an ask older than this waits for nobody: its call waited seconds on the
 # laptop, and an hour on the agent has gone on without it
 ASK_KEEP = timedelta(hours=1)
+# a machine or an agent silent longer than this is off, not news
+QUIET_KEEP = timedelta(days=3)
+# the license is said this many days before it ends (the push starts at 30)
+LICENSE_DAYS = 7
 
 
 def _title(profiles: dict[str, dict], node_id: str | None) -> str:
@@ -112,6 +119,53 @@ async def _handoffs(store: Any, principal: Any) -> list[dict]:  # noqa: ANN401
             out.append({"id": h["id"], "node_id": h["from_node"], "title": h["title"],
                         "status": h["status"], "waits": waits, "held": len(held),
                         "ts": h["updated_ts"]})
+    return out[:MAX_ITEMS]
+
+
+async def _service(request: Request, profiles: dict[str, dict],
+                   off_call: set[str]) -> list[dict]:
+    """What went quiet or runs out, read from how things are now: a card goes
+    by itself once the machine or the agent is back, the tools are decided,
+    the license is renewed."""
+    from axor_backend import push_text
+    from axor_backend.licensing import days_until, stored_license
+    from axor_backend.routers.machines_api import _owner
+    from axor_backend.routers.mcp_api import GATE, _status
+
+    store = request.app.state.store
+    since = (datetime.now(UTC) - QUIET_KEEP).isoformat()
+    out: list[dict[str, Any]] = []
+    owner = await _owner(request)
+    mine = [m for m in await store.list_machines() if m["owner"] == owner]
+    for m in mine:
+        if m["quiet_ts"] and m["quiet_ts"] > since:
+            out.append({"kind": "machine_quiet", "id": m["machine_id"],
+                        "name": m["host"] or m["machine_id"], "count": m["running"] or 0,
+                        "ts": m["last_seen"]})
+    for r in await store.list_reported():
+        node = r["node_id"]
+        if r["stale_notified"] and r["stale_notified"] > since and is_real_node(node) \
+                and node not in off_call and push_text.pushes("node_stale", node, profiles):
+            out.append({"kind": "node_stale", "id": node, "name": _title(profiles, node),
+                        "ts": r["updated_ts"]})
+    # one card for all of them: they are decided on one page. A laptop's gate
+    # is its owner's
+    gates = {f"{GATE}{m['machine_id']}" for m in mine}
+    changed = [r for r in await store.list_mcp_servers()
+               if r["approved_hash"]
+               and (not r["node_id"].startswith(GATE) or r["node_id"] in gates)
+               and r["node_id"] not in off_call and await _status(store, r) == "pending"]
+    if changed:
+        out.append({"kind": "mcp_drift", "id": "mcp",
+                    "name": ", ".join(sorted({r["server"] for r in changed}))[:MAX_TEXT],
+                    "count": len({r["server"] for r in changed}),
+                    "ts": max(r["updated_ts"] for r in changed)})
+    if _may_vouch(getattr(request.state, "principal", None)):
+        lic = stored_license(request.app.state, current_org_id())
+        left = days_until(lic.expires_at) if lic is not None else None
+        if left is not None and -30 <= left <= LICENSE_DAYS:
+            out.append({"kind": "license_expiring", "id": "license", "name": lic.expires_at[:10],
+                        "count": left, "ts": None})
     return out[:MAX_ITEMS]
 
 
@@ -201,6 +255,7 @@ async def inbox(request: Request) -> dict:
     handoffs_out = await _handoffs(store, principal)
     # agent trees waiting for their owner's word (routers/machines_api)
     trees_out = await _trees(request)
+    service_out = await _service(request, profiles, off_call)
 
     # what waits, by the agent it is about: Agents marks those "needs you" and
     # counts them as `waiting` counts them — one definition, made here. An
@@ -225,6 +280,7 @@ async def inbox(request: Request) -> dict:
             "suggestions": suggested,
             "handoffs": handoffs_out,
             "trees": trees_out,
+            "service": service_out,
             "nodes": nodes,
             # what blocks someone until a person answers: an agent stopped on an
             # ask, a held message, a pair request, a key to vouch for, a
@@ -232,9 +288,9 @@ async def inbox(request: Request) -> dict:
             "waiting": len(asks_out) + len(held_out) + len(pair_out) + len(keys)
             + len(handoffs_out) + len(trees_out),
             # what a person should see but nobody waits on: new incidents (the
-            # work went on) and rules to offer the team
-            "to_look": len(fresh) + len(suggested),
+            # work went on), rules to offer the team, what went quiet
+            "to_look": len(fresh) + len(suggested) + len(service_out),
             # both, as before (older consoles read it); the observe-mode lines
             # are not counted: nothing waits on them
             "total": len(asks_out) + len(held_out) + len(pair_out) + len(fresh) + len(keys)
-            + len(suggested) + len(handoffs_out) + len(trees_out)}
+            + len(suggested) + len(handoffs_out) + len(trees_out) + len(service_out)}

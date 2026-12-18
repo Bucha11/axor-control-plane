@@ -42,7 +42,8 @@ _DELETES = re.compile(
     r"|\bdelete\s+from\b|kubectl\s+delete|terraform\s+destroy"
     # a plain force push overwrites; --force-with-lease refuses to (it is the
     # safe way to push a rebased branch), so it deletes nothing
-    r"|git\s+push\b.*\s(--force(?![-\w])|-f\b|\+[\w/.-]+)"
+    # (its own words: a `-f` of the next command on the line is not its)
+    r"|git\s+push\b[^;&|\n]*\s(--force(?![-\w])|-f\b|\+[\w/.-]+)"
     r"|git\s+reset\s+--hard|docker\s+(rm|system\s+prune)|\bmkfs\b|\bdd\s+if=|deleteobject"
     r"|flushall|dropdatabase", re.I)
 # the agent's own scheduled check-ins: removing one deletes no data
@@ -90,6 +91,9 @@ def what_it_did(tool: str, args: dict[str, Any], normalized: object = None) -> l
     where = {k: v for k, v in args.items() if k in ("file_path", "path", "notebook_path")}
     said = json.dumps(where) if name in _CHANGES_FILES or op == "file_write" else text
     if name in _RUNS_CODE:
+        if isinstance(args.get("command"), str):
+            args = {**args, "command": _without_own_files(_paths_in(args["command"]))}
+            said = json.dumps(args, ensure_ascii=False)
         said = _RM_REMADE.sub(" ", _runs_of(said, args))
     if _DELETES.search(said) or (_DELETES_NAME.search(name) and name not in _OWN_SCHEDULE):
         out.append("deletes")
@@ -218,6 +222,50 @@ def _heredoc_kept(m: re.Match[str]) -> str:
             opening.split(";")[-1].split("&&")[-1].strip()):
         return opening + m.group(4)
     return m.group(0)
+
+
+# `d=/tmp/x` as a command of its own, its value a plain path
+_PATH_VARIABLE = re.compile(
+    r"(?:^|[;\n])[ \t]*([A-Za-z_]\w*)=([\"']?)([\w./${}@-]+)\2(?=[ \t]*(?:[;\n]|&&|$))")
+# a name given its value some other way: a loop's, a read's, or on a condition
+_BOUND_ELSE = re.compile(r"\b(?:if|case)\b")
+
+
+def _paths_in(command: str) -> str:
+    """The line with a variable that names a path written out where it is used
+    (``d=/tmp/x; rm -rf $d`` → ``rm -rf /tmp/x``). Only one set once, plainly,
+    before its use; anything else stays as written."""
+    plain = _HEREDOC_TEXT.sub(_heredoc_kept, command)
+    if "<<" in plain or _BOUND_ELSE.search(plain):
+        return command
+    at = 0
+    while m := _PATH_VARIABLE.search(plain, at):
+        name, value = m.group(1), m.group(3)
+        at = m.end()
+        if "$" in value or len(re.findall(
+                rf"(?<![\w$]){name}\+?=|\b(?:for|read|export|local|declare)\b[^;\n]*\b{name}\b",
+                plain)) != 1:
+            continue
+        used = re.compile(rf"\$(?:{name}(?!\w)|\{{{name}\}})")
+        plain = plain[:at] + used.sub(lambda _m, v=value: v, plain[at:])
+    return plain
+
+
+def _without_own_files(command: str) -> str:
+    """The line without its ``rm -f`` of files it wrote itself just before
+    (``sed … > own.conf; run own.conf; rm -f own.conf``): its own scratch."""
+    def own(m: re.Match[str]) -> str:
+        before = command[:m.start()]
+        wrote = {w.group(1): w.end() for w in re.finditer(
+            r"(?<![>&\d])>[ \t]*([\w./-]+)(?=\s|[;&|]|$)", before)}
+        names = m.group(1).split()
+        # in the same folder: a `cd` since makes the name another file's
+        if all(n in wrote and not re.search(r"\b(?:cd|pushd|popd)\b", before[wrote[n]:])
+               for n in names):
+            return " "
+        return m.group(0)
+
+    return re.sub(r"\brm[ \t]+-f((?:[ \t]+[\w.][\w./-]*)+)(?=[ \t]*(?:[;&|\n]|$))", own, command)
 
 
 def _runs_of(text: str, args: dict[str, Any]) -> str:
