@@ -107,6 +107,23 @@ async def test_a_host_s_report_never_names_a_slot_s_identity(client: httpx.Async
     assert (await c.get("/v1/swarms/bot")).json()["slots"][0]["turns"] == 3
 
 
+async def test_a_host_that_started_again_gets_its_slots_placed_at_once(
+        client: httpx.AsyncClient) -> None:
+    c = client
+    at = "/v1/swarms/bot/hosts/h1/report"
+    await c.post("/v1/swarms/bot/spec", json=env(SPEC))
+    await c.post(at, json={"pool": "laptops", "free": 4})
+    await _sign_all(c)
+    before = {s["slot"] for s in (await c.get("/v1/swarms/bot")).json()["slots"]}
+    kept = sorted(before)[0]
+    await c.post(at, json={"pool": "laptops", "free": 4, "fresh": True,
+                           "slots": {kept: {"attempt": 1}}})
+    await _sign_all(c)
+    got = {s["slot"]: s["attempt"] for s in (await c.get("/v1/swarms/bot")).json()["slots"]}
+    assert got[kept] == 1 and len(before) > 1
+    assert all(got[slot] == 2 for slot in before - {kept}), got
+
+
 async def test_an_older_spec_is_refused(client: httpx.AsyncClient) -> None:
     c = client
     await c.post("/v1/swarms/bot/spec", json=env({**SPEC, "seq": 2}))

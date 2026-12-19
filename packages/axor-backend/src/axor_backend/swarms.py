@@ -155,6 +155,12 @@ def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float) -> 
             v = said.get(k, 0)
             if isinstance(v, int) and not isinstance(v, bool):
                 s[k] = max(s[k], v)
+    if body.get("fresh") is True:
+        # a host that just started: what ran under the one before it is gone,
+        # and its slots are placed again now, not after its silence
+        for s in doc["slots"].values():
+            if s["host"] == host and s["state"] == "signed" and s["slot"] not in said_slots:
+                _fence(doc, s, s["attempt"])
 
 
 def _order(doc: dict[str, Any], kind: str, body: dict[str, Any], host: str) -> None:
