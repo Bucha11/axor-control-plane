@@ -196,6 +196,33 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("session-unread")).toHaveCount(0);
   });
 
+  test("what is typed and not sent stays in its own chat, over a reload too, until it is sent", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    await waitFor(plane, "sync");
+    const list = { type: "sessions", terminals: ["wezterm"], sessions: [session("s1", "api", "done", ago(2)), session("s2", "web", "working")] };
+    plane.feed.push(await sealed(list));
+    const box = page.getByTestId("session-input");
+    await box.fill("first line\nsecond");
+    await page.getByTestId("sessions-back").click();
+    await page.getByTestId("session-row-s2").click();
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await expect(box).toHaveValue("");                       // another chat, another draft
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(box).toHaveValue("first line\nsecond");
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed(list));
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await expect(box).toHaveValue("first line\nsecond");
+    await page.getByTestId("session-send").click();
+    expect((await waitFor(plane, "text")).text).toBe("first line\nsecond");
+    await expect(box).toHaveValue("");
+    expect(await page.evaluate(() => localStorage.getItem("axor-drafts"))).toBe("{}");
+  });
+
   test("on a phone, a finished one's seen button is a circle", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const plane = await mockPlane(page);

@@ -3,6 +3,7 @@
 // sessions device key and pair keys (they read the laptop's sessions), and —
 // for the app lock's way out — the operator key and the vault tokens. Every
 // sign-out goes through here, so none of them is left behind by one path.
+import { forgetDrafts } from "./draft";
 import { logout } from "./identity";
 import * as opKey from "./opKey";
 import { disablePush, forgetPushLocal, pushLocal } from "./push";
@@ -20,6 +21,7 @@ export async function forgetDeviceCredentials(): Promise<void> {
   forgetPushLocal();
   if (remoteCrypto.supported()) await remoteCrypto.forgetAll();
   resetRemote();
+  forgetDrafts();
 }
 
 /** Sign out: the device's credentials first (removing push needs the
