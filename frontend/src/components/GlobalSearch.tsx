@@ -45,7 +45,7 @@ export default function GlobalSearch() {
     ...(res.data?.skills ?? []).map((s) => ({ key: `k:${s.name}`, group: "Skills", title: s.name,
       sub: s.description, go: go("skills") })),
     ...(res.data?.memory ?? []).map((m) => ({ key: `m:${m.repo}/${m.key}`, group: "Team memory", title: m.text || m.key,
-      sub: m.repo, go: go("memory") })),
+      sub: m.repo, go: go("memory", { repo: m.repo }) })),
     ...(res.data?.steps ?? []).map((s) => ({ key: `t:${s.run_id}/${s.seq}`, group: "Steps", title: s.what || s.tool,
       sub: `${s.node_id} · ${s.tool}`, go: go(`explain/${s.run_id}`, { seq: s.seq ?? "", node: s.node_id }) })),
   ];

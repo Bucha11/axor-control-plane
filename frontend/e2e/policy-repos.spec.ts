@@ -22,7 +22,7 @@ test("an admin allows a repository sessions reported, and takes it back", async 
     }
     await r.fulfill({ json: rules });
   });
-  await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: REPOS, fresh_days: 30, plan_tier: "team" } }));
+  await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: REPOS.slice(0, 1), others: REPOS.slice(1), fresh_days: 30, plan_tier: "team" } }));
   await setConnection(page, { mode: "adapter" });
   await page.addInitScript(() => {
     const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');

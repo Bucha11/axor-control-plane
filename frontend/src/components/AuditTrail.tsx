@@ -48,6 +48,7 @@ const WORDS: Record<string, string> = {
   incident_looked_at: "marked as looked at", incident_kept_as_test: "marked as kept as a test",
   incident_rule_made: "made a rule from", incident_not_a_problem: "marked as not a problem",
   memory_on: "put in the team's memory", memory_off: "took out of the team's memory",
+  memory_deleted: "deleted from the team's memory", memory_forgotten: "deleted the team's memory of",
   memory_note: "added to the team's memory", memory_fresh_days: "set memory freshness to (days)",
   seat_limit: "set the seat limit to", seat_limit_removed: "removed the seat limit",
   agent_family: "kept on the free plan", key_mint: "minted the key", key_revoke: "revoked the key",

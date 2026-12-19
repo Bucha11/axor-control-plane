@@ -456,13 +456,10 @@ test.describe("layout at 390 and 1366 (QA-104, QA-106, QA-107)", () => {
     expect((await request.post(`${BACKEND}/v1/plane/e2e-rot-${tag}/profile`, { data: {
       kind: "coding", agent: "claude-code", developer: `dev-rot-${tag}`,
       repo: `r-rot-${tag}`, repo_label: `rot/${tag}` } })).ok()).toBeTruthy();
+    expect((await request.post(`${BACKEND}/v1/memory/notes`, { data: {
+      repo: `r-rot-${tag}`, text: "Use pnpm." } })).ok()).toBeTruthy();
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, "memory");
-    // with several repositories it is a tab — wait for the list before choosing
-    const tab = page.getByRole("tab", { name: `rot/${tag}` });
-    await expect(tab.or(page.getByTestId("memory-preview")).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    if (await tab.isVisible()) await tab.click();
+    await goHash(page, `memory?repo=r-rot-${tag}`);
     const select = page.getByLabel("freshness window");
     await expect(select).toBeVisible();
     // the words after the select start on the select's line

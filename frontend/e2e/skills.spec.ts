@@ -380,9 +380,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await page.waitForLoadState("networkidle");   // the list decides whether the example button shows
     if (await example.isVisible()) await example.click();
     else { await request.post(`${B}/v1/demo/seed-memory`); await page.reload(); }
-    await expect(view.getByRole("tab", { name: "acme/api" }).or(view.getByTestId("memory-preview")).first()).toBeVisible();
-    const tab = view.getByRole("tab", { name: "acme/api" });
-    if (await tab.isVisible()) await tab.click();
+    await goHash(page, "memory?repo=r-example-acme-api");
     // listed as the example it is (QA-005)
     await expect(view.getByTestId("memory-is-example")).toContainText("example · made-up sessions");
     const on = view.getByTestId("memory-on");
@@ -421,10 +419,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     });
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
-    await goHash(page, "memory");
+    await goHash(page, "memory?repo=r-example-acme-api");
     const view = page.getByTestId("team-memory");
-    const tab = view.getByRole("tab", { name: "acme/api" });
-    if (await tab.isVisible()) await tab.click();
     await expect(view.getByTestId("memory-is-example")).toBeVisible();
     await expect(view.getByTestId("memory-plan")).toContainText("Team memory comes with the Coding plan");
     await expect(view.getByTestId("memory-preview")).toContainText("WHAT AGENTS WOULD GET ON THE CODING PLAN");
@@ -437,9 +433,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
   test("team memory: a double-click on add the note adds one note", async ({ page }) => {
     // QA-101: the second click of a double-click got through before the button
     // turned disabled — two notes, both given to every agent
-    const repo = { repo: "r-e2e-notes", label: "e2e/notes", items: [], preview: "", given_ids: [], sessions_given: 0,
-                   version: "v0", changes: [], drift: null, given: true };
-    await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: [repo], fresh_days: 30, plan_tier: "free" } }));
+    const other = { repo: "r-e2e-notes", label: "e2e/notes", local: false };
+    await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: [], others: [other], fresh_days: 30, plan_tier: "free" } }));
     let posts = 0;
     await page.route("**/v1/memory/notes", async (r) => {
       posts += 1;
@@ -449,9 +444,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await goHash(page, "memory");
     const view = page.getByTestId("team-memory");
+    await view.getByTestId("memory-add").click();
     await view.getByLabel("note for every agent").fill("The payments module is frozen.");
     await view.getByRole("button", { name: "add the note" }).dblclick();
-    await expect(view.getByLabel("note for every agent")).toHaveValue("");
+    await expect(view.getByTestId("memory-note")).toHaveCount(0);
     expect(posts).toBe(1);
   });
 
@@ -481,9 +477,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     for (let n = 0; n < 5; n++) await session(`e2e-${tag}-bad${n}`, `${tag}x${n}`, "uv run pytest -q -x --lf", false);
 
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=${repo}`);
     const view = page.getByTestId("team-memory");
-    { const t = view.getByRole("tab", { name: `drift/${tag}` }); if (await t.isVisible()) await t.click(); }
     const drift = view.getByTestId("memory-drift");
     await expect(drift).toContainText("Agents did worse after the team memory changed");
     await expect(drift).toContainText("added: Always run the tests with -x --lf.");
@@ -503,8 +498,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await mem.getByRole("button", { name: "what it said" }).click();
     await expect(mem).toContainText("Always run the tests with -x --lf.");
     // turned off from the drift card; the incident is set aside so it does not count for other tests
-    await goHash(page, "memory");
-    { const t = view.getByRole("tab", { name: `drift/${tag}` }); if (await t.isVisible()) await t.click(); }
+    await goHash(page, `memory?repo=${repo}`);
     await view.getByTestId("memory-drift").getByRole("button", { name: "turn off" }).click();
     await expect(view.getByTestId("memory-preview")).not.toContainText("Always run the tests with -x --lf.");
     await expect(view.getByTestId("memory-drift")).toHaveCount(0);
@@ -528,16 +522,14 @@ test.describe("coding agents: their menu, and trying a skill", () => {
       line(1, "tool_result", { tool: "Bash", status: "ok", preview: "",
         check: { kind: "tests", passed: true, command: "pnpm test", summary: "ok" } })] } });
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=r-long-${tag}`);
     const view = page.getByTestId("team-memory");
-    const tab = view.getByRole("tab", { name: `long/${tag}` });
-    await expect(view.getByTestId("memory-preview")).toBeVisible();
-    if (await tab.isVisible()) await tab.click();
     await expect(view.getByTestId("memory-preview")).toContainText(`long/${tag}`);
+    await view.getByTestId("memory-add").click();
     const note = view.getByLabel("note for every agent");
     await note.fill("x".repeat(5000));
     expect((await note.inputValue()).length).toBe(400);
-    await expect(view.getByTestId("memory-note")).toContainText("a note is at most 400 characters");
+    await expect(view.getByTestId("memory-note")).toContainText("A note is at most 400 characters");
     await view.getByRole("button", { name: "add the note" }).click();
     await expect(view.getByTestId("memory-preview")).toContainText("xxxxxxxxxx");
     // the 400-character word wraps: the page keeps its width
@@ -567,10 +559,9 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     expect(given.plan_required).toBeUndefined();
     await asFree(page);
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=${repo}`);
     const view = page.getByTestId("team-memory");
     await expect(view.getByRole("heading", { name: "Your memory" })).toBeVisible();
-    await view.getByRole("tab", { name: `free/${tag}` }).click();
     await expect(view.getByTestId("memory-plan")).toHaveCount(0);
     await expect(view.getByTestId("memory-preview")).toContainText("WHAT YOUR AGENTS GET");
     await expect(view.getByTestId("memory-preview")).toContainText("pnpm test");

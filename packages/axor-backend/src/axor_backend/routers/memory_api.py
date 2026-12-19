@@ -3,8 +3,12 @@
 - ``GET  /v1/coding/memory?repo=``   what a sidecar gives its agent at the start
   of a session: the text and the items in it (an ingest key reads it)
 - ``POST /v1/coding/memory/given``   which session was given which items
-- ``GET  /v1/memory``                every repository's memory, for the screen
+- ``GET  /v1/memory``                every repository's memory, for the screen,
+  and the ones nothing is remembered in (``others``: where a note may go)
 - ``PUT  /v1/memory/{id}``           ``{"status": "on"|"off"}`` — operate
+- ``DELETE /v1/memory/{id}``         one item — operate
+- ``POST /v1/memory/forget``         ``{"repos": [...]}`` everything remembered in
+  them — operate. What passes again is learned again.
 - ``POST /v1/memory/notes``          ``{"repo", "text"}`` a person's note, on at
   once — operate (it reaches every agent of the team)
 - ``PUT  /v1/memory/settings``       ``{"fresh_days"}`` — operate
@@ -25,10 +29,17 @@ from axor_backend.deps import NotifierDep, PrincipalDep, StoreDep
 router = APIRouter(tags=["memory"])
 
 NOTE_MAX = 400
+FORGET_MAX = 1000
 
 
 def _now() -> str:
     return datetime.now(UTC).isoformat()
+
+
+def _local(repo: str) -> bool:
+    """A folder without a git remote: its id is of its path on one machine
+    (axor-wrap agents/repo.py), so no other developer's agent shares it."""
+    return repo.startswith("p-")
 
 
 def _who(principal: object) -> str:
@@ -102,12 +113,16 @@ COMPARE_CHANGES = 5
 @router.get("/v1/memory")
 async def team_memory(request: Request, store: StoreDep) -> dict:
     labels = await store.repo_labels()
-    repos = sorted({i["repo"] for i in await store.memory_items_of()} | set(labels))
+    # a session somewhere is no memory of it: hundreds of temporary folders that
+    # taught nothing were listed beside the team's repositories
+    repos = sorted({i["repo"] for i in await store.memory_items_of()})
     out = []
     for repo in repos:
         given = memory.given_on_plan(request.app.state, repo)
         items, text, ids, version = await memory.refresh(store, repo, labels.get(repo, ""),
                                                          given=given)
+        if not items:
+            continue        # its last suggestion was dropped just now
         if not given:
             # what agents WOULD get: the screen shows it, marked as not given
             text, ids = memory.for_agent(items, labels.get(repo, ""))
@@ -115,7 +130,8 @@ async def team_memory(request: Request, store: StoreDep) -> dict:
         for n, change in enumerate(changes):
             change["compare"] = (await memory.compare(store, repo, change)
                                  if n < COMPARE_CHANGES else None)
-        out.append({"repo": repo, "label": labels.get(repo, repo), "items": items,
+        out.append({"repo": repo, "label": labels.get(repo, repo), "local": _local(repo),
+                    "items": items,
                     "preview": text, "given_ids": ids, "version": version, "given": given,
                     "sessions_given": await store.memory_sessions_given(repo),
                     "changes": changes,
@@ -125,7 +141,11 @@ async def team_memory(request: Request, store: StoreDep) -> dict:
                                    if (c.get("compare") or {}).get("verdict") == "worse"
                                    and (any(a["id"] in ids for a in c["added"])
                                         or not c["added"])), None)})
-    return {"repos": out, "fresh_days": await memory.fresh_days(store),
+    held = {r["repo"] for r in out}
+    others = sorted(({"repo": repo, "label": label, "local": _local(repo)}
+                     for repo, label in labels.items() if repo not in held),
+                    key=lambda r: (r["local"], r["label"].lower()))
+    return {"repos": out, "others": others, "fresh_days": await memory.fresh_days(store),
             "plan_tier": memory.PLAN_TIER}
 
 
@@ -208,6 +228,51 @@ async def set_status(item_id: int, body: dict, request: Request, store: StoreDep
     await audit.record(store, request, f"memory_{status}",
                        audit.first_words(item["doc"].get("text", "")), repo=item["repo"])
     return {"id": item_id, "status": status}
+
+
+@router.delete("/v1/memory/{item_id}")
+async def delete_item(item_id: int, request: Request, store: StoreDep,
+                      principal: PrincipalDep) -> dict:
+    await _permitted(store, principal)
+    item = await store.memory_item_by_id(item_id)
+    if item is None:
+        raise HTTPException(404, "no such memory item")
+    _not_the_example(item["repo"])
+    await store.delete_memory_item(item_id)
+    await memory.refresh(store, item["repo"], deleted=[item], by=_who(principal),
+                         given=memory.given_on_plan(request.app.state, item["repo"]))
+    from axor_backend import audit
+
+    await audit.record(store, request, "memory_deleted",
+                       audit.first_words(item["doc"].get("text", "")), repo=item["repo"])
+    return {"id": item_id, "deleted": True}
+
+
+@router.post("/v1/memory/forget")
+async def forget(body: dict, request: Request, store: StoreDep,
+                 principal: PrincipalDep) -> dict:
+    await _permitted(store, principal)
+    repos = body.get("repos")
+    if not isinstance(repos, list) or not 1 <= len(repos) <= FORGET_MAX \
+            or not all(isinstance(r, str) and r for r in repos):
+        raise HTTPException(400, f"repos is a list of 1 to {FORGET_MAX} repository ids")
+    for repo in repos:
+        _not_the_example(repo)
+    labels = await store.repo_labels()
+    items = await store.forget_memory(list(set(repos)))
+    held: dict[str, list[dict]] = {}
+    for i in items:
+        held.setdefault(i["repo"], []).append(i)
+    from axor_backend import audit
+
+    for repo, gone in held.items():
+        await memory.refresh(store, repo, labels.get(repo, ""), deleted=gone, by=_who(principal),
+                             given=memory.given_on_plan(request.app.state, repo))
+    if held:
+        names = ", ".join(sorted(labels.get(r, r) for r in held))
+        await audit.record(store, request, "memory_forgotten", audit.first_words(names, 200),
+                           repos=sorted(held), items=len(items))
+    return {"repos": len(held), "items": len(items)}
 
 
 @router.post("/v1/memory/notes", status_code=201)

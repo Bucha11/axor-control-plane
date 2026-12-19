@@ -65,6 +65,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/coding/memory/given"): "ingest",
     ("GET", "/v1/memory"): "read",
     ("PUT", "/v1/memory/{item_id}"): "operate",
+    ("DELETE", "/v1/memory/{item_id}"): "operate",
+    ("POST", "/v1/memory/forget"): "operate",
     ("POST", "/v1/memory/notes"): "operate",
     ("PUT", "/v1/memory/settings"): "operate",
     ("GET", "/v1/memory/session/{node_id}"): "read",

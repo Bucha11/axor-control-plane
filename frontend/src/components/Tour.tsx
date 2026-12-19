@@ -45,7 +45,7 @@ export const TOURS: Record<TourSide, TourStep[]> = {
       body: "Open a pair on a teammate's session and send the link: you watch each step as it happens — what it ran, what failed, what it said — and can write the agent a note. It gets the note at its next step.",
     },
     {
-      route: "memory", target: sel("memory-preview"), title: "What your agents learned, for the whole team",
+      route: "memory?repo=r-example-acme-api", target: sel("memory-preview"), title: "What your agents learned, for the whole team",
       body: "When a command passes — how to run the tests here, which one fails and which works — it is remembered for the repository and given to every agent at the start of its next session. Only what was recorded counts, never what an agent claimed; a command that came from a web page is kept out.",
     },
     {
