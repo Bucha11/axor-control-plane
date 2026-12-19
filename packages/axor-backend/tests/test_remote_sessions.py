@@ -734,3 +734,37 @@ async def test_a_laptop_learns_a_note_waits_for_its_idle_session_by_id_only(
                               json=asked)).status_code == 404
     assert (await client.post("/v1/remote/hosts/m-laptop/notes-waiting", headers=key,
                               json={"nodes": "x"})).status_code == 400
+
+
+async def test_a_session_seen_on_one_device_is_seen_on_all(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    other, _ = await _developer(client, priv, "bob")
+    await _laptop(client, key)
+    url = "/v1/remote/hosts/m-laptop/seen"
+    new, old = "2026-11-29T10:05:00Z", "2026-11-29T10:00:00Z"
+
+    async def seen() -> dict:
+        (host,) = (await client.get("/v1/remote/hosts", headers=me)).json()["hosts"]
+        return host["seen"]
+
+    assert await seen() == {}
+    start = (await client.get("/v1/remote/feed?after=0", headers=me)).json()["next"]
+    poll = asyncio.create_task(client.get(f"/v1/remote/feed?after={start}&wait=5", headers=me))
+    await asyncio.sleep(0.05)
+    r = await client.post(url, headers=me, json={"session": "claude-code:s1", "finished": new})
+    assert r.status_code == 200, r.text
+    got = (await poll).json()                        # the other device, at once
+    assert [i["frame"] for i in got["items"]] == [
+        {"type": "seen", "session": "claude-code:s1", "finished": new}]
+    # a device behind the others takes nothing back, and says nothing again
+    assert (await client.post(url, headers=me, json={
+        "session": "claude-code:s1", "finished": old})).status_code == 200
+    assert await seen() == {"claude-code:s1": new}
+    assert (await client.get(f"/v1/remote/feed?after={got['next']}", headers=me)
+            ).json()["items"] == []
+    # its owner's alone, a person's, and a time
+    body = {"session": "claude-code:s1", "finished": new}
+    assert (await client.post(url, headers=other, json=body)).status_code == 404
+    assert (await client.post(url, headers=key, json=body)).status_code == 403
+    assert (await client.post(url, headers=me, json={**body, "finished": "zzz"})).status_code == 400

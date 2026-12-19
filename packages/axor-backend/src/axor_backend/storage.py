@@ -747,6 +747,17 @@ machines = Table(
     Column("back_ts", String(40), nullable=True),
 )
 
+# What a person has seen of a laptop session: its `finished` (the laptop's
+# clock) when its chat was last open, on whichever of their devices (0059).
+session_seen = Table(
+    "session_seen", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("owner", String(64), primary_key=True),
+    Column("machine_id", String(64), primary_key=True),
+    Column("session", String(128), primary_key=True),
+    Column("finished", String(40), nullable=False),
+)
+
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
 # the Web Push subscription it handed out, whose it is, and what it wants.
 push_devices = Table(
@@ -2119,6 +2130,32 @@ class Store:
                 machines.c.org_id == current_org_id(),
                 machines.c.machine_id == machine_id))).first()
         return None if row is None else self._machine(row)
+
+    async def see_session(self, owner: str, machine_id: str, session: str,
+                          finished: str) -> bool:
+        """Seen up to ``finished``; False when a device had said as much
+        already — an older word never takes a newer one back."""
+        async with self.engine.begin() as conn:
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(session_seen).values(
+                org_id=current_org_id(), owner=owner, machine_id=machine_id,
+                session=session, finished=finished)
+            done = await conn.execute(stmt.on_conflict_do_update(
+                index_elements=list(session_seen.primary_key.columns),
+                set_={"finished": stmt.excluded.finished},
+                where=session_seen.c.finished < stmt.excluded.finished))
+        return bool(done.rowcount)
+
+    async def seen_sessions(self, owner: str, limit: int = 1000) -> dict[str, dict[str, str]]:
+        """{machine: {session: finished}}, the newest ``limit``."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(session_seen).where(
+                session_seen.c.org_id == current_org_id(), session_seen.c.owner == owner)
+                .order_by(session_seen.c.finished.desc()).limit(limit))).all()
+        out: dict[str, dict[str, str]] = {}
+        for r in rows:
+            out.setdefault(r.machine_id, {})[r.session] = r.finished
+        return out
 
     async def list_machines(self) -> list[dict[str, Any]]:
         async with self.engine.connect() as conn:

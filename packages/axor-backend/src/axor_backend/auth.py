@@ -185,6 +185,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # pairing a device with a laptop: a person on the phone asks (operate, and
     # the handler refuses API keys), the laptop decides on its own key
     ("/v1/remote/hosts/", "/pair", "operate"),
+    # what its owner has seen of a session: their own mark, whatever their role
+    ("/v1/remote/hosts/", "/seen", "read"),
     # ...or the laptop's own page leaves a code to type (a person, like /pair)
     ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),

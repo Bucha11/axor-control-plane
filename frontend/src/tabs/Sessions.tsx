@@ -32,6 +32,7 @@ import {
 import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
+import { useDraft } from "../draft";
 import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
@@ -956,7 +957,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
   ) : machineOnly ? (
     <MachinePane machineId={machineOnly} hosts={hosts ?? []} />
   ) : openKey ? (
-    <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine}
+    <SessionView key={`${openKey.machine}/${openKey.session}`} machineId={openKey.machine} openId={openKey.session}
       host={openHost} session={openSession ?? null} events={events} screen={screen}
       state={detailState} error={detailError} refresh={refresh} retry={() => setReloadTick((t) => t + 1)}
       send={send} narrow={narrow} access={openAccess}
@@ -1598,8 +1599,9 @@ function SessionCost({ id }: { id: string }) {
   );
 }
 
-function SessionView({ machineId, host, session, events, screen, state, error, refresh, retry, send, narrow, access, onBack }: {
-  machineId: string; host: RemoteHost | undefined; session: RemoteSession | null;
+function SessionView({ machineId, openId, host, session, events, screen, state, error, refresh, retry, send, narrow, access, onBack }: {
+  /** the session the address names: `session` is null until the laptop lists it */
+  machineId: string; openId: string; host: RemoteHost | undefined; session: RemoteSession | null;
   events: RemoteEvent[]; screen: string | null; state: "idle" | "loading" | "ready" | "error";
   error: unknown; refresh: Refresh; retry: () => void; send: SendFn; narrow: boolean; access: Access;
   /** a phone's full screen: the way back sits in the header, as drawn */
@@ -1619,7 +1621,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const hasCost = useSessionCosts().has(session?.session_id ?? "");
   const nodes = useNodes();
   const sessionPaused = isPaused(session ? nodeOf(nodes, session, host?.host ?? "") : undefined);
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(`${machineId}/${openId}`);
   // the box grows with what is typed, to 40% of what the keyboard leaves; then it scrolls
   const box = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {

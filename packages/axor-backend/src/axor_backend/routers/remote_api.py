@@ -5,6 +5,7 @@
     phone  (read)     GET  /v1/remote/hosts
                       GET  /v1/remote/feed?after=&wait=
                       GET  /v1/remote/hosts/{machine}/sessions/{session}
+                      POST /v1/remote/hosts/{machine}/seen
     phone  (operate)  POST /v1/remote/hosts/{machine}/send
 
 The contract is docs/remote-sessions-protocol-v0.1.md; the cache is
@@ -39,6 +40,7 @@ MAX_EVENT_TEXT = 4000
 MAX_SCREEN = 200_000
 MAX_SESSIONS = 200
 _ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_WHEN = re.compile(r"^\d{4}-\d\d-\d\dT[0-9:.+Z-]{5,29}$")
 _TERMINAL = re.compile(r"^[a-z0-9_]{1,40}$")
 _DEVICE = re.compile(r"^d-[0-9a-f]{16}$")
 _B64 = re.compile(r"^[A-Za-z0-9_-]*$")
@@ -411,7 +413,27 @@ async def hosts(request: Request) -> dict:
         if m["owner"] == who[1]:
             hub.register(who, m["machine_id"], host=str(m.get("host") or ""),
                          sealed=m.get("sealed"))
-    return {"hosts": hub.hosts(who)}
+    seen = await store.seen_sessions(who[1])
+    return {"hosts": [{**h, "seen": seen.get(h["machine_id"], {})} for h in hub.hosts(who)]}
+
+
+@router.post("/hosts/{machine_id}/seen")
+async def seen(machine_id: str, body: dict, request: Request) -> dict:
+    """Its owner opened a session's chat: what it ``finished`` so far is seen,
+    on every device of theirs — the others hear it on the feed."""
+    p = getattr(request.state, "principal", None)
+    if p is not None and p.kind not in ("user", "master"):
+        raise HTTPException(403, "a person reads a session, not an API key")
+    who = await _own(request, machine_id)
+    session_id, finished = body.get("session"), body.get("finished")
+    if not isinstance(session_id, str) or not _ID.match(session_id):
+        raise HTTPException(400, "session is a session id")
+    if not isinstance(finished, str) or not _WHEN.match(finished):
+        raise HTTPException(400, "finished is the session's own ISO time")
+    if await request.app.state.store.see_session(who[1], machine_id, session_id, finished):
+        _hub(request).tell(who, machine_id,
+                           {"type": "seen", "session": session_id, "finished": finished})
+    return {"ok": True}
 
 
 @router.get("/feed")
