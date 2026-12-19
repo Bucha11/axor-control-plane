@@ -28,8 +28,9 @@ export function useNodes(): NodeInfo[] {
 }
 
 /** The node a session reports as, among `nodes`. */
-export function nodeOf(nodes: NodeInfo[], s: Pick<RemoteSession, "agent" | "session_id">): NodeInfo | undefined {
-  const id = sessionNode(nodes.map((n) => n.node_id), s);
+export function nodeOf(nodes: NodeInfo[], s: Pick<RemoteSession, "agent" | "session_id">,
+                       host: string): NodeInfo | undefined {
+  const id = sessionNode(nodes.map((n) => n.node_id), s, host);
   return id ? nodes.find((n) => n.node_id === id) : undefined;
 }
 
@@ -49,9 +50,9 @@ export function PausedBadge() {
 // live: working, asking, waiting for a permission, or idle (no status said yet)
 const LIVE: RemoteSession["status"][] = ["working", "asks", "permission", "unknown"];
 
-export function SessionPauseButton({ session }: { session: RemoteSession }) {
+export function SessionPauseButton({ session, host }: { session: RemoteSession; host: string }) {
   const qc = useQueryClient();
-  const node = nodeOf(useNodes(), session);
+  const node = nodeOf(useNodes(), session, host);
   const mayOperate = useHasScope()("operate");
   const mine = useMine();
   const canAdmin = useMay()("stop_others");
@@ -103,11 +104,11 @@ const CAP_CHOICES = [20, 100, 500];
  *  terminal on the laptop), the laptop's screen when there is one to show
  *  (`onScreen`), and a calls limit (the agent page's, to the node the session
  *  reports as). What it did is the session's Activity tab. */
-export function SessionMoreMenu({ session, title, machineId, canDrive, onScreen }: {
-  session: RemoteSession; title: string; machineId: string; canDrive: boolean; onScreen?: () => void;
+export function SessionMoreMenu({ session, host, title, machineId, canDrive, onScreen }: {
+  session: RemoteSession; host: string; title: string; machineId: string; canDrive: boolean; onScreen?: () => void;
 }) {
   const qc = useQueryClient();
-  const node = nodeOf(useNodes(), session);
+  const node = nodeOf(useNodes(), session, host);
   const mayOperate = useHasScope()("operate");
   const mine = useMine();
   const canAdmin = useMay()("stop_others");
@@ -259,10 +260,10 @@ export function SessionMoreMenu({ session, title, machineId, canDrive, onScreen 
 
 /** What the session's agent did, from the plane: what needs a look, and its
  *  runs, each opening its calls. Was the agent page's ("What it did →"). */
-export function SessionActivity({ session }: { session: RemoteSession }) {
+export function SessionActivity({ session, host }: { session: RemoteSession; host: string }) {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: 10_000, enabled: !guest });
-  const node = nodeOf(nodes.data ?? [], session);
+  const node = nodeOf(nodes.data ?? [], session, host);
   const incidents = useQuery({ queryKey: ["incidents", "all", false], queryFn: () => api.incidents({}),
                                enabled: !!node, retry: false });
   if (!node && nodes.isPending && !guest) return <Loading what="activity" />;

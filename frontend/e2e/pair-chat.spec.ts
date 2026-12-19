@@ -53,3 +53,22 @@ test("a picture goes with a note; what was said is there under the heartbeats, a
   await page.screenshot({ path: "test-results/pair-chat.png" });
   await request.delete(`${BACKEND}/v1/pair/${token}`);
 });
+
+test("a session that once reported under another machine's name is paired on the one it reports as now", async ({ page }) => {
+  // Windows and its WSL had one name once: the old record is silent since
+  const [old, live] = ["claude-code-KOMPUTER-e3c2e44f", "claude-code-KOMPUTER-WSL-e3c2e44f"];
+  const node = (node_id: string, ago: number) => ({
+    node_id, example: false, example_hidden: false, facts: [], reputation: null, probe: null, desired: null,
+    profile: { kind: "coding", agent: "claude-code", developer: "dev-1" },
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date(Date.now() - ago).toISOString() } });
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [node(old, 7 * 86_400_000), node(live, 1000)] }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{
+    machine_id: "m-1", host: "KOMPUTER (WSL)", online: true, last_seen: new Date().toISOString(), terminals: ["tmux"],
+    sealed: false, devices: [], sessions: [{ id: "claude-code:s1", agent: "claude-code",
+      session_id: "e3c2e44f-1111-2222-3333-444455556666", cwd: "/home/ada/api", title: "api", status: "done", profile: "default",
+      profile_color: null, controllable: true, terminal: "tmux", topic: "fix the login", updated: new Date().toISOString() }] }] } }));
+  await goHash(page, "pair");
+  await expect(page.getByTestId(`pair-session-${live}`)).toContainText("fix the login");
+  await expect(page.getByTestId(`pair-session-${old}`)).toHaveCount(0);
+});

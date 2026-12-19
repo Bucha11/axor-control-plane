@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Pause, Share and pairing act on the session itself, not on an old record of it.** A session that had reported under Windows' name before its WSL had one of its own has two records, and the first was taken: the silent one. The pair opened on it stayed empty. The one under the machine's own name is taken now.
+
 ## 0.7.104 — 2026-12-19
 
 ### Added
