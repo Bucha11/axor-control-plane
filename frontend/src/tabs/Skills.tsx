@@ -12,9 +12,10 @@
 // the laptop's skills, or by hand with `axor-wrap skill try`).
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
 import { api, ApiError, SkillReport } from "../api";
-import { navigate } from "../router";
+import { cameFrom, navigate } from "../router";
+import { swipeBack } from "../swipeBack";
 import { C, MONO, btn, SANS } from "../theme";
 import { ByHand, HowItWorks, MachineCommand } from "../components/MachineCommand";
 import SkillList from "../components/SkillList";
@@ -115,8 +116,16 @@ export default function Skills() {
     mutationFn: api.seedTeamSkill,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-skills"] }),
   });
+  // back to the screen that opened it; from a link or a reload, Home
+  const [from] = useState(() => cameFrom());
+  const back = () => navigate(from && from.segments[0] !== "skills" ? from.raw || "home" : "home");
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto" }}>
+    <div data-testid="skills-page" style={{ maxWidth: 680, margin: "0 auto" }} {...swipeBack(back)}>
+      <button onClick={back} data-testid="skills-back" style={{ display: "inline-flex", alignItems: "center", gap: 4,
+        background: "none", border: "none", padding: 0, minHeight: 40, marginBottom: 8, cursor: "pointer",
+        fontFamily: SANS, fontSize: 16, color: C.text }}>
+        <ChevronLeft size={20} aria-hidden="true" style={{ color: C.mut }} /> Back
+      </button>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>Skills</h1>
       <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 18 }}>
         Turn a skill on and every developer's agent gets it; turn it off and no agent can use it.

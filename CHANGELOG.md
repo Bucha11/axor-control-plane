@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Skills is a page of its own.** It left Governance's tabs: it opens from Team knowledge on Home (there now for a workspace with both kinds of agents too) and has a way back. How many shared skills wait to be turned on is said there.
+
+### Fixed
+
+- **Home and Skills say the same number.** Home counted only what was shared with the team, so "0 shared skills" opened a page listing the laptop's own ten. Both now say "10 on <laptop> · none shared".
+
 ## 0.7.108 — 2026-12-19
 
 ### Changed

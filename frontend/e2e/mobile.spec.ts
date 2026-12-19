@@ -137,13 +137,13 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
     // Governance's pages are its own row of tabs, one way to each — not the account menu
     await bar.getByTestId("bar-policy").click();
-    for (const key of ["skills", "explain", "prevent"]) {
+    for (const key of ["skill-evals", "explain", "prevent"]) {
       const tab = page.getByTestId(`section-tab-${key}`);
       await tab.scrollIntoViewIfNeeded();
       await expect(tab).toBeInViewport();
     }
-    await page.getByTestId("section-tab-skills").click();
-    await expect(page).toHaveURL(/#\/skills$/);
+    await page.getByTestId("section-tab-skill-evals").click();
+    await expect(page).toHaveURL(/#\/skill-evals$/);
     await expect(bar.getByTestId("bar-policy")).toHaveAttribute("aria-current", "page");
     await page.getByTestId("menu-button").click();
     const sheet = page.getByTestId("more-sheet");

@@ -5,7 +5,7 @@
 // context until someone removes it, and that is said where the switch is.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, TeamSkill } from "../api";
+import { api, type Machine, type MachineRepo, TeamSkill } from "../api";
 import { C, MONO, btn, SANS } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
 import { saved, signAfterSave, unsignedWords } from "../policySign";
@@ -34,7 +34,7 @@ export function useSkillsOff() {
   const unsigned = team.data && !team.data.signed ? unsignedWords(admin) : null;
   const off = new Set((q.data?.off ?? []).map((s) => s.skill));
   return { off, attempts: q.data?.attempts ?? {}, list: q.data?.off ?? [], set,
-           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], team, unsigned };
+           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], loaded: !!q.data, team, unsigned };
 }
 
 // the plane's rule for a skill's name (coding_api._NAME): checked here before
@@ -42,13 +42,23 @@ export function useSkillsOff() {
 export const SKILL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** Shared skills waiting for someone's decision: never turned on, or a newer
- * upload than the version on — the menu says how many. The product's example
+ * upload than the version on — Home says how many. The product's example
  * waits for nobody: it is never turned on for a team (QA-216). */
 export function usePendingSkills(): number {
   const q = useQuery({ queryKey: ["coding-skills"], queryFn: api.codingSkills, refetchInterval: 30000, retry: false });
   const off = new Set((q.data?.off ?? []).map((o) => o.skill));
   return (q.data?.team ?? []).filter((t) => !off.has(t.name) && !t.example
     && (!t.live || t.live.version !== t.latest.version)).length;
+}
+
+/** How many skills there are, as Home and the Skills page both say it: the
+ * team's shared ones (not the product's example), and those on the laptop —
+ * its accounts' own folders and the picked repository's, each name once. */
+export function skillsSummary(shared: TeamSkill[], machine?: Machine, repo?: MachineRepo): string {
+  const team = shared.filter((t) => !t.example).length;
+  const laptop = new Set([...(machine?.accounts ?? []).flatMap((a) => a.skills ?? []), ...(repo?.skills ?? [])]).size;
+  return machine ? `${laptop || "none"} on ${machine.host || "your laptop"} · ${team || "none"} shared`
+    : `${team || "none"} shared with the team`;
 }
 
 /** On a skill a team member shared: on for the team, or a newer upload. */

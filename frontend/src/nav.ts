@@ -22,7 +22,8 @@ export interface NavSection {
 export const SECTIONS: NavSection[] = [
   { key: "home", label: "Home", Icon: House, for: ALL,
     hint: "Your work and the work shared with you, in one place.",
-    tabs: [{ key: "home", label: "Home", hint: "", for: ALL }] },
+    // Skills is a page of its own, opened from Home's Team knowledge, with a way back
+    tabs: [{ key: "home", label: "Home", hint: "", for: ALL }], also: ["skills"] },
   { key: "inbox", label: "Inbox", Icon: Inbox, for: ALL,
     hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.",
     tabs: [{ key: "inbox", label: "Inbox", hint: "", for: ALL }], also: ["ask", "handoffs"] },
@@ -37,11 +38,10 @@ export const SECTIONS: NavSection[] = [
     tabs: [{ key: "govern", label: "Agents", hint: "Every agent and session, live", for: PRODUCTION }],
     also: ["control", "trees"] },
   { key: "governance", label: "Governance", Icon: ShieldCheck, for: ALL,
-    hint: "Policies, skills, memory and what Axor caught.",
+    hint: "Policies, memory and what Axor caught.",
     tabs: [
       { key: "policy", label: "Policy", hint: "What agents may read, send and run", for: ALL },
       { key: "evidence", label: "Incidents", hint: "What Axor stopped or caught", for: ALL },
-      { key: "skills", label: "Skills", hint: "The team's skills and what they ask for", for: CODING },
       { key: "skill-evals", label: "Skill evals", hint: "Which skills help, and what they cost", for: CODING },
       { key: "memory", label: "Team memory", hint: "What agents remember for the team", for: CODING, own: true },
       { key: "explain", label: "Replay", hint: "Find a step and where it came from", for: PRODUCTION },

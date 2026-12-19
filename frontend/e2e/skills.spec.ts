@@ -34,12 +34,12 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: skills, its own policy, no Agents, no Replay — everything else one click away", async ({ page }) => {
+  test("the coding menu: its own policy, skill evals, no Agents, no Replay — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "policy");
     await expect(page.getByTestId("side-fleet")).toHaveCount(0);
-    for (const tab of ["skills", "policy", "skill-evals", "evidence"]) {
+    for (const tab of ["policy", "skill-evals", "evidence"]) {
       await expect(page.getByTestId(`section-tab-${tab}`)).toBeVisible();
     }
     // Replay is opened from what it explains (an incident, a session's activity), not the menu
