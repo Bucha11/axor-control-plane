@@ -42,6 +42,8 @@ test("wide: what is only to look at is beside what waits; a phone has them one u
   const looks = (await page.getByTestId("inbox-to-look").boundingBox())!;
   expect(looks.x).toBeGreaterThan(waits.x + waits.width - 1);
   await page.setViewportSize({ width: 390, height: 844 });
+  // the phone's layout is drawn anew: measured before it, a block is gone mid-measure
+  await expect(page.getByTestId("bottom-bar")).toBeVisible();
   await expect(page.getByTestId("inbox-to-look")).toBeVisible();
   await expect(page.getByTestId("inbox-waiting")).toBeVisible();
   const [w2, l2] = [(await page.getByTestId("inbox-waiting").boundingBox())!, (await page.getByTestId("inbox-to-look").boundingBox())!];
@@ -68,5 +70,7 @@ test("what went quiet or runs out is a card to look at, and a tap opens its plac
   await expect(page.getByTestId("inbox-service-license_expiring")).toContainText("The license expires in 1 day");
   await expect(page.getByTestId("bell")).toHaveCount(0);
   await page.getByTestId("inbox-service-mcp_drift").click();
-  await expect(page).toHaveURL(/#\/settings\?tab=mcp/);
+  // by way of settings?tab=mcp, which goes on to Policy: where MCP servers are looked at
+  await expect(page).toHaveURL(/#\/policy/);
+  await expect(page.locator("#policy-mcp")).toBeVisible();
 });

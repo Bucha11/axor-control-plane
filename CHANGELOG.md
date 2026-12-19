@@ -7,8 +7,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Changed
+
+- **Skills is a page of its own.** It left Governance's tabs: it opens from Team knowledge on Home (there now for a workspace with both kinds of agents too) and has a way back. How many shared skills wait to be turned on is said there.
+
 ### Fixed
 
+- **Home and Skills say the same number.** Home counted only what was shared with the team, so "0 shared skills" opened a page listing the laptop's own ten. Both now say "10 on <laptop> · none shared".
 - **A pair sees the agent's answers whole.** An answer was cut at 2,000 characters in the pair's chat, with nothing saying so.
 - A pair's chat adds a picture with the same paperclip as a session's chat.
 
