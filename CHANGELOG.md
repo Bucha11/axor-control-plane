@@ -14,6 +14,8 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **Home and Skills say the same number.** Home counted only what was shared with the team, so "0 shared skills" opened a page listing the laptop's own ten. Both now say "10 on <laptop> · none shared".
+- **A pair sees the agent's answers whole.** An answer was cut at 2,000 characters in the pair's chat, with nothing saying so.
+- A pair's chat adds a picture with the same paperclip as a session's chat.
 
 ## 0.7.108 — 2026-12-19
 
