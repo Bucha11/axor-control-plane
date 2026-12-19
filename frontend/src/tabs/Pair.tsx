@@ -132,8 +132,8 @@ function PairHome({ node }: { node?: string }) {
   const rows = new Map((fleet.data?.nodes ?? []).map((r) => [r.node_id, r] as const));
   const hosts = useRemote((s) => s.hosts) ?? [];
   const ids = (nodes.data ?? []).map((n) => n.node_id);
-  const open_ = new Set(hosts.flatMap((h) => h.sessions).filter((s) => s.status !== "ended")
-    .map((s) => sessionNode(ids, s)).filter((id): id is string => !!id));
+  const open_ = new Set(hosts.flatMap((h) => h.sessions.filter((s) => s.status !== "ended")
+    .map((s) => sessionNode(ids, s, h.host))).filter((id): id is string => !!id));
   // not a subagent: it ends with its task, and its session is the one to watch
   const running = (nodes.data ?? []).filter((n) => n.profile?.kind === "coding"
     && !n.profile.parent && !parseCodingNode(n.node_id)?.parent

@@ -1253,7 +1253,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
             {!blocked && shown.length > 0 && <div style={rowsCard}>
               {shown.map((s, i) => (<div key={s.id} style={i ? { borderTop: rowLine } : undefined}>
                 <SessionRow s={s} offline={!h.online} account={sessionAccount(machine, s)}
-                  paused={isPaused(nodeOf(nodes, s))}
+                  paused={isPaused(nodeOf(nodes, s, h.host))}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
               </div>))}
@@ -1611,7 +1611,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
   const account = session ? sessionAccount(machine, session) : undefined;
   const hasCost = useSessionCosts().has(session?.session_id ?? "");
   const nodes = useNodes();
-  const sessionPaused = isPaused(session ? nodeOf(nodes, session) : undefined);
+  const sessionPaused = isPaused(session ? nodeOf(nodes, session, host?.host ?? "") : undefined);
   const [text, setText] = useState("");
   // the box grows with what is typed, to 40% of what the keyboard leaves; then it scrolls
   const box = useRef<HTMLTextAreaElement>(null);
@@ -1930,8 +1930,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
             </div>
           </div>
           <div className="flex items-center justify-end" style={{ gap: 4, flex: "none", minWidth: 40 }}>
-            <SessionPauseButton session={session} />
-            <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
+            <SessionPauseButton session={session} host={host?.host ?? ""} />
+            <SessionMoreMenu session={session} host={host?.host ?? ""} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
               onScreen={showScreen} />
           </div>
         </div>
@@ -1969,8 +1969,8 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
               <StatusBadge status={session.status} />
             </div>
           </div>
-          <SessionPauseButton session={session} />
-          <SessionMoreMenu session={session} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
+          <SessionPauseButton session={session} host={host?.host ?? ""} />
+          <SessionMoreMenu session={session} host={host?.host ?? ""} title={sessionTitle(session)} machineId={machineId} canDrive={canDrive}
               onScreen={showScreen} />
         </div>
       )}
@@ -2004,7 +2004,7 @@ function SessionView({ machineId, host, session, events, screen, state, error, r
 
       {mode === "activity" ? (<>
         {!infoSide && <SessionInfo machineId={machineId} session={session} agent={agentWords(session)} read={changesRead} />}
-        <SessionActivity session={session} />
+        <SessionActivity session={session} host={host?.host ?? ""} />
       </>
       ) : narrow && changesHere ? (
         <SessionChanges machineId={machineId} session={session} send={send} onRead={setChangesRead}
