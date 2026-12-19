@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Read on one device, read on all.** What a person has seen of their sessions is kept with their account, not in each browser: a chat opened on the laptop takes the dot off the list, and the session off the Inbox's Finished, on the phone at once.
+
+### Added
+
+- **A message typed and not sent yet stays.** Leaving the chat, a reload or the phone closing the app no longer empties the box, in a session's chat and in a pair's. Each chat has its own draft; it is kept on the device (messages to a session are encrypted end to end) and goes when it is sent or on signing out. Attached files are not kept.
+
 ## 0.7.107 — 2026-12-19
 
 ### Added
