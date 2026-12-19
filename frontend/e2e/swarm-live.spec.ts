@@ -109,11 +109,18 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await page.getByTestId("swarm-build-check").fill("pytest -q");
   await page.getByTestId("swarm-build-ws-0").fill("api");
   await page.getByTestId("swarm-build-ws-paths-0").fill("server/**, tests/server/**");
+  await page.getByTestId("swarm-build-add-ws").click();
+  await page.getByTestId("swarm-build-ws-1").fill("ui");
+  await page.getByTestId("swarm-build-ws-paths-1").fill("web/**");
+  await page.getByTestId("swarm-build-ws-after-1").fill("apx");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("ui waits for apx");
+  await page.getByTestId("swarm-build-ws-after-1").fill("api");
   await page.getByTestId("swarm-build-start").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.requests[0].kind).toBe("launch");
-  expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"] });
+  expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"], ui: ["web/**"] });
+  expect(v.requests[0].program.after).toEqual({ ui: ["api"] });
 
   // what Keys posts once it signed: the program; the page shows it and stops it
   const gates = [{ id: "api", world: [{ kind: "tests_pass", args: { path: "api" } }] },

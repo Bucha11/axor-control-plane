@@ -1857,7 +1857,9 @@ export type SwarmAsk =
       params?: Record<string, number> }
   /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
   | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
-      program: { feature: string; repo: string; workstreams: Record<string, string[]> } };
+      program: { feature: string; repo: string; workstreams: Record<string, string[]>;
+        /** Workstream -> the ones merged before it starts. */
+        after?: Record<string, string[]> } };
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 

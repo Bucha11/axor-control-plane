@@ -102,10 +102,12 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
 const input: React.CSSProperties = { background: C.panel, color: C.text, border: `1px solid ${C.line}`,
   borderRadius: 8, padding: "6px 8px", fontFamily: SANS, fontSize: 14 };
 
+type Stream = { id: string; paths: string; after: string };
+const names = (s: string) => s.split(",").map((p) => p.trim()).filter(Boolean);
 type Work = { feature: string; repo: string; checkout: string; check: string;
-  streams: { id: string; paths: string }[] };
+  streams: Stream[] };
 const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
-  streams: [{ id: "", paths: "" }] };
+  streams: [{ id: "", paths: "", after: "" }] };
 
 /** What the plane would refuse in a Start, or null. */
 export function workProblem(w: Work): string | null {
@@ -118,7 +120,9 @@ export function workProblem(w: Work): string | null {
     if (!NAME.test(s.id)) return "a workstream's name is lowercase letters, digits, . _ -";
     if (s.id === "ship") return "ship is the last gate: call the workstream something else";
     if (w.streams.filter((x) => x.id === s.id).length > 1) return `two workstreams are called ${s.id}`;
-    if (!s.paths.split(",").map((p) => p.trim()).filter(Boolean).length) return `workstream ${s.id}: which paths it owns, e.g. src/api/**`;
+    if (!names(s.paths).length) return `workstream ${s.id}: which paths it owns, e.g. src/api/**`;
+    const lost = names(s.after).find((a) => a === s.id || !w.streams.some((x) => x.id === a));
+    if (lost) return `workstream ${s.id} waits for ${lost}: name another workstream`;
   }
   return null;
 }
@@ -170,10 +174,12 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     api.swarmAsk(name, { kind: "launch", spec, checkout: work.checkout.trim(), check: work.check.trim(),
       program: { feature: work.feature.trim(), repo: work.repo.trim(),
         workstreams: Object.fromEntries(work.streams.map((s) => [s.id,
-          s.paths.split(",").map((p) => p.trim()).filter(Boolean)])) } })
+          names(s.paths)])),
+        after: Object.fromEntries(work.streams.filter((s) => names(s.after).length)
+          .map((s) => [s.id, names(s.after)])) } })
       .then((r) => { setLaunched(true); setSent(r.id); }, (e: Error) => setError(errorWords(e.message)));
   };
-  const setStream = (i: number, v: { id: string; paths: string }) =>
+  const setStream = (i: number, v: Stream) =>
     setWork({ ...work, streams: work.streams.map((x, k) => k === i ? v : x) });
 
   if (sent) {
@@ -277,12 +283,14 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
                 onChange={(e) => setStream(i, { ...st, id: e.target.value })} placeholder="api" />
               <input aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={{ ...input, flex: 1 }} value={st.paths}
                 onChange={(e) => setStream(i, { ...st, paths: e.target.value })} placeholder="server/**, tests/server/**" />
+              {(work.streams.length > 1 || st.after) && <input aria-label="starts after" data-testid={`swarm-build-ws-after-${i}`} style={input} value={st.after}
+                onChange={(e) => setStream(i, { ...st, after: e.target.value })} placeholder="after (optional): api" />}
               {work.streams.length > 1 && <button aria-label="remove workstream" style={btnSecondary()}
                 onClick={() => setWork({ ...work, streams: work.streams.filter((_, k) => k !== i) })}><X size={14} /></button>}
             </div>
           ))}
           <div><button style={btnSecondary()} data-testid="swarm-build-add-ws"
-            onClick={() => setWork({ ...work, streams: [...work.streams, { id: "", paths: "" }] })}>
+            onClick={() => setWork({ ...work, streams: [...work.streams, { id: "", paths: "", after: "" }] })}>
             <Plus size={14} /> workstream</button></div>
           <span>Each workstream goes to an agent; another lane reviews its change; the check runs on the
             merged result, sandboxed. Everything lands on program/{name || "<name>"}; main only by your PR.</span>

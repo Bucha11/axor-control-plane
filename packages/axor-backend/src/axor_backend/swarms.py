@@ -430,7 +430,9 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("a launch names its program: feature, repo and workstreams")
     feature, repo = str(task.get("feature") or "")[:500], str(task.get("repo") or "")
     workstreams = task.get("workstreams")
-    why = pg.single_swarm_holds(swarm, feature=feature, repo=repo, workstreams=workstreams)
+    after = task.get("after") or {}
+    why = pg.single_swarm_holds(swarm, feature=feature, repo=repo, workstreams=workstreams,
+                                after=after)
     if why:
         raise ValueError(why)
     checkout, check = body.get("checkout"), body.get("check")
@@ -441,7 +443,8 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     slots = body.get("slots", 4)
     if not isinstance(slots, int) or not 1 <= slots <= 64:
         raise ValueError("slots is 1 to 64 agents at once")
-    return {"program": {"feature": feature, "repo": repo, "workstreams": workstreams},
+    return {"program": {"feature": feature, "repo": repo, "workstreams": workstreams,
+                        "after": after},
             "checkout": checkout.strip(), "check": check.strip(), "slots": slots}
 
 

@@ -300,13 +300,16 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
     c = client
     launch = {"kind": "launch", "spec": SPEC, "checkout": "/home/ada/app", "check": "pytest -q",
               "program": {"feature": "SSO", "repo": "acme/app",
-                          "workstreams": {"api": ["server/**"], "ui": ["web/**"]}}}
+                          "workstreams": {"api": ["server/**"], "ui": ["web/**"]},
+                          "after": {"ui": ["api"]}}}
     r = await c.post("/v1/swarms/bot/requests", json=launch)
     assert r.status_code == 200, r.text
     [q] = (await c.get("/v1/swarms/bot")).json()["requests"]
     assert q["kind"] == "launch" and q["slots"] == 4 and q["check"] == "pytest -q"
     assert q["program"]["workstreams"] == {"api": ["server/**"], "ui": ["web/**"]}
+    assert q["program"]["after"] == {"ui": ["api"]}
     for bad in ({"check": ""}, {"checkout": None},
+                {"program": {**launch["program"], "after": {"ui": ["nope"]}}},
                 {"program": {**launch["program"], "repo": "nope"}},
                 {"program": {**launch["program"], "workstreams": {}}}):
         assert (await c.post("/v1/swarms/bot/requests", json={**launch, **bad})).status_code \
