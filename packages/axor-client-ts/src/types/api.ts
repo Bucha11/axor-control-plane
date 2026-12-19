@@ -1358,6 +1358,8 @@ export interface RemoteHost {
   sealed?: boolean;
   /** the devices paired with it, as the machine last reported them */
   devices?: RemoteDevice[];
+  /** per session: its `finished` when its owner last saw it, on any device */
+  seen?: Record<string, string>;
 }
 
 // ── remote sessions E2E (docs/remote-sessions-e2e-v0.1.md) ──────────────────
@@ -1522,7 +1524,9 @@ export type RemoteFrame =
   | ({ type: "prompt" } & RemotePrompt)
   | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp
-  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
+  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean }
+  /** the plane's own: the person saw the session on one of their devices */
+  | { type: "seen"; session: string; finished: string };
 
 export type RemoteKey =
   | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace" | "page_up" | "page_down"

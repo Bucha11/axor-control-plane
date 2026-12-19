@@ -675,6 +675,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/remote/feed?after=${after}&wait=${Math.min(25, Math.max(0, wait))}`
         + (device ? `&device=${encodeURIComponent(device)}` : ""), { signal })
         .then((r) => j<RemoteFeed>(r)),
+    remoteSeen: (machineId: string, session: string, finished: string) =>
+      af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/seen`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, finished }),
+      }).then((r) => j<{ ok: boolean }>(r)),
     remoteSession: (machineId: string, sessionId: string) =>
       af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/sessions/${encodeURIComponent(sessionId)}`)
         .then((r) => j<RemoteSessionDetail>(r)),

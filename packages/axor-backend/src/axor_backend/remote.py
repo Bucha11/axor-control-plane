@@ -170,19 +170,33 @@ class RemoteHub:
                     for k in list(m.screens):
                         self._drop(space, m, "screen", k)
                     m.sessions = []
-            space.feed_seq += 1
-            item = {"seq": space.feed_seq, "machine_id": machine_id, "frame": frame}
-            if len(space.feed) >= FEED_MAX:
-                self._pop_feed(space)
-            space.feed.append(item)
-            space.feed_sizes.append(_size(item))
-            space.feed_bytes += space.feed_sizes[-1]
-            while space.feed_bytes > FEED_BYTES and len(space.feed) > 1:
-                self._pop_feed(space)
+            self._feed(space, machine_id, frame)
         if frames:
-            space.feed_wake.set()
-            space.feed_wake = asyncio.Event()
+            self._wake_feed(space)
         return len(frames)
+
+    def tell(self, who: Owner, machine_id: str, frame: dict[str, Any]) -> None:
+        """The plane's own word to every device of this person."""
+        space = self._spaces.get(who)
+        if space is not None:
+            self._feed(space, machine_id, frame)
+            self._wake_feed(space)
+
+    def _feed(self, space: _Space, machine_id: str, frame: dict[str, Any]) -> None:
+        space.feed_seq += 1
+        item = {"seq": space.feed_seq, "machine_id": machine_id, "frame": frame}
+        if len(space.feed) >= FEED_MAX:
+            self._pop_feed(space)
+        space.feed.append(item)
+        space.feed_sizes.append(_size(item))
+        space.feed_bytes += space.feed_sizes[-1]
+        while space.feed_bytes > FEED_BYTES and len(space.feed) > 1:
+            self._pop_feed(space)
+
+    @staticmethod
+    def _wake_feed(space: _Space) -> None:
+        space.feed_wake.set()
+        space.feed_wake = asyncio.Event()
 
     @staticmethod
     def _pop_feed(space: _Space) -> None:
