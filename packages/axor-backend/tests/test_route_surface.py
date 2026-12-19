@@ -237,6 +237,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/hosts/{machine_id}/inbox"): "read|ingest",
     ("GET", "/v1/remote/hosts"): "read",
     ("GET", "/v1/remote/feed"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/seen"): "read",
     # the Inbox: what waits for the caller, each part narrowed as its own surface is
     ("GET", "/v1/inbox"): "read",
     # the top bar's search: each person's own

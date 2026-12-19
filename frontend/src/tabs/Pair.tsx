@@ -27,6 +27,7 @@ import { sessionNode } from "../needsYou";
 import { detailWords, parseCodingNode } from "../nodeNames";
 import { useNodeNames } from "../useNodeName";
 import { shrinkImage } from "../shrinkImage";
+import { useDraft } from "../draft";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
@@ -586,7 +587,7 @@ function PairPane({ token }: { token: string }) {
       setPast({ first: r.first ?? 0, more: !!r.more });
     },
   });
-  const [text, setText] = useState("");
+  const [text, setText] = useDraft(`pair/${token}`);
   const [pics, setPics] = useState<{ data: Blob; url: string }[]>([]);
   const [picError, setPicError] = useState("");
   const picker = useRef<HTMLInputElement>(null);

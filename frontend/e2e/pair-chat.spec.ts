@@ -39,6 +39,12 @@ test("a picture goes with a note; what was said is there under the heartbeats, a
   // the place read stays: not thrown to the end
   expect(await feed.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight)).toBeGreaterThan(500);
 
+  // typed and not sent: there after a reload, gone once sent (below)
+  const note = page.getByLabel("note to the agent");
+  await note.fill("look at this");
+  await page.reload();
+  await expect(note).toHaveValue("look at this");
+
   const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
   await page.getByTestId("pair-picture-input").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png });
   await expect(page.getByTestId("pair-picture")).toHaveCount(1);
@@ -49,6 +55,9 @@ test("a picture goes with a note; what was said is there under the heartbeats, a
   await expect.poll(() => feed.evaluate((b) => b.scrollHeight - b.scrollTop - b.clientHeight)).toBeLessThan(60);
   const { notes } = await (await request.get(`${BACKEND}/v1/coding/notes/${NODE}`)).json();
   expect(notes[0].images).toHaveLength(1);
+  expect(notes[0].text).toBe("look at this");
+  await expect(note).toHaveValue("");
+  expect(await page.evaluate(() => localStorage.getItem("axor-drafts"))).toBe("{}");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: "test-results/pair-chat.png" });
   await request.delete(`${BACKEND}/v1/pair/${token}`);

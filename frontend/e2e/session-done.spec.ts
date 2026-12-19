@@ -36,17 +36,22 @@ async function opened(body: { from: string; n: number; nonce: string; ct: string
   return JSON.parse(new TextDecoder().decode(pt));
 }
 
-interface Plane { feed: unknown[]; sent: { type: string; [k: string]: unknown }[] }
+interface Plane { feed: unknown[]; seen: Record<string, string>; sent: { type: string; [k: string]: unknown }[] }
 
 async function mockPlane(page: Page): Promise<Plane> {
-  const plane: Plane = { feed: [], sent: [] };
+  const plane: Plane = { feed: [], seen: {}, sent: [] };
   const host = { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(), terminals: ["wezterm"],
-    sealed: true, devices: [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }], sessions: [] };
+    sealed: true, devices: [{ id: DEV, label: "phone", rights: "control", allow_spawn: false }], sessions: [], seen: plane.seen };
   let seq = 0;
   await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host] } }));
   await page.route("**/v1/remote/hosts/*/send", (r) => {
     plane.sent.push(JSON.parse(r.request().postData()!));
     return r.fulfill({ json: { seq: ++seq } });
+  });
+  await page.route("**/v1/remote/hosts/*/seen", (r) => {
+    const { session, finished } = r.request().postDataJSON() as { session: string; finished: string };
+    plane.seen[session] = finished;
+    return r.fulfill({ json: { ok: true } });
   });
   await page.route("**/v1/remote/feed*", async (r) => {
     if (!plane.feed.length) await new Promise((ok) => setTimeout(ok, 300));
@@ -133,7 +138,7 @@ test.describe("a session that finished its task", () => {
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
       sessions: [{ ...done, finished: ago(0), updated: ago(0) }] }));
     await expect(page.getByTestId("inbox-finished-s1")).toBeVisible();
-    // and after a reload too: what was opened is kept in this browser
+    // and after a reload too: the plane keeps what was opened
     const before = plane.sent.length;
     await page.reload();
     await waitFor(plane, "sync", before);
@@ -162,6 +167,60 @@ test.describe("a session that finished its task", () => {
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
       sessions: [{ ...done, finished: ago(0), updated: ago(0) }, ...others] }));
     await expect(mark).toBeVisible();
+  });
+
+  test("read on one device, read on all: at once, and on one that opens later", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    const both = [session("s1", "api", "done", ago(2)), session("s4", "web", "done", ago(3))];
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("session-unread")).toHaveCount(2);
+    // the other device opened s1's chat: the plane says so on the feed
+    plane.feed.push({ type: "seen", session: "s1", finished: both[0].finished });
+    await expect(page.getByTestId("session-unread")).toHaveCount(1);
+    await expect(page.getByTestId("session-row-s4").getByTestId("session-unread")).toBeVisible();
+    // this one opens s4's: the plane is told, and nothing is kept here
+    await page.getByTestId("session-row-s4").click();
+    await expect.poll(() => plane.seen).toEqual({ s4: both[1].finished });
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes("opened")))).toEqual([]);
+    // the app opened later, on a device that missed it all
+    plane.seen.s1 = both[0].finished;
+    await page.goto("/#/sessions");
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: both }));
+    await expect(page.getByTestId("session-row-s1")).toBeVisible();
+    await expect(page.getByTestId("session-unread")).toHaveCount(0);
+  });
+
+  test("what is typed and not sent stays in its own chat, over a reload too, until it is sent", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    await waitFor(plane, "sync");
+    const list = { type: "sessions", terminals: ["wezterm"], sessions: [session("s1", "api", "done", ago(2)), session("s2", "web", "working")] };
+    plane.feed.push(await sealed(list));
+    const box = page.getByTestId("session-input");
+    await box.fill("first line\nsecond");
+    await page.getByTestId("sessions-back").click();
+    await page.getByTestId("session-row-s2").click();
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await expect(box).toHaveValue("");                       // another chat, another draft
+    await page.goto(`/#/sessions/${M}/s1`);
+    await expect(box).toHaveValue("first line\nsecond");
+    const before = plane.sent.length;
+    await page.reload();
+    await waitFor(plane, "sync", before);
+    plane.feed.push(await sealed(list));
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await expect(box).toHaveValue("first line\nsecond");
+    await page.getByTestId("session-send").click();
+    expect((await waitFor(plane, "text")).text).toBe("first line\nsecond");
+    await expect(box).toHaveValue("");
+    expect(await page.evaluate(() => localStorage.getItem("axor-drafts"))).toBe("{}");
   });
 
   test("on a phone, a finished one's seen button is a circle", async ({ page }) => {
