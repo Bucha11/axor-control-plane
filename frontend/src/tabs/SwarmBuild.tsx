@@ -14,8 +14,9 @@
 // computer signs it as a program of the swarm's own and the computer runs it
 // (program/<name>, reviewed by another lane, main only by your PR).
 import { useEffect, useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ChevronLeft, Plus, X } from "lucide-react";
-import { api, type SwarmSpecBody } from "../api";
+import { api, type ProgramAsk, type ProgramPlan, type SwarmSpecBody } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
@@ -102,12 +103,24 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
 const input: React.CSSProperties = { background: C.panel, color: C.text, border: `1px solid ${C.line}`,
   borderRadius: 8, padding: "6px 8px", fontFamily: SANS, fontSize: 14 };
 
-type Stream = { id: string; paths: string; after: string };
+// checks: a command a line; asks: "question => answer" a line
+type Stream = { id: string; paths: string; after: string; checks: string; asks: string };
+const NO_STREAM: Stream = { id: "", paths: "", after: "", checks: "", asks: "" };
+const lines = (s: string) => s.split("\n").map((l) => l.trim()).filter(Boolean);
+const toAsk = (l: string): ProgramAsk => {
+  const i = l.lastIndexOf("=>");
+  return i < 0 ? { q: l, a: "" } : { q: l.slice(0, i).trim(), a: l.slice(i + 2).trim() };
+};
+/** Workstream -> what it says, the ones that say nothing left out. */
+const byStream = <T,>(w: Work, of: (s: Stream) => T[]): Record<string, T[]> =>
+  Object.fromEntries(w.streams.map((s) => [s.id, of(s)] as const).filter(([, v]) => v.length));
 const names = (s: string) => s.split(",").map((p) => p.trim()).filter(Boolean);
+const RUNNING = new Set(["queued", "running"]);
+const area: React.CSSProperties = { ...input, width: "100%", resize: "vertical" };
 type Work = { feature: string; repo: string; checkout: string; check: string;
   streams: Stream[] };
 const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
-  streams: [{ id: "", paths: "", after: "" }] };
+  streams: [NO_STREAM] };
 
 /** What the plane would refuse in a Start, or null. */
 export function workProblem(w: Work): string | null {
@@ -123,6 +136,8 @@ export function workProblem(w: Work): string | null {
     if (!names(s.paths).length) return `workstream ${s.id}: which paths it owns, e.g. src/api/**`;
     const lost = names(s.after).find((a) => a === s.id || !w.streams.some((x) => x.id === a));
     if (lost) return `workstream ${s.id} waits for ${lost}: name another workstream`;
+    const open = lines(s.asks).map(toAsk).find((x) => !x.q || !x.a);
+    if (open) return `workstream ${s.id}: a question is "question => expected answer"`;
   }
   return null;
 }
@@ -173,10 +188,9 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     setError("");
     api.swarmAsk(name, { kind: "launch", spec, checkout: work.checkout.trim(), check: work.check.trim(),
       program: { feature: work.feature.trim(), repo: work.repo.trim(),
-        workstreams: Object.fromEntries(work.streams.map((s) => [s.id,
-          names(s.paths)])),
-        after: Object.fromEntries(work.streams.filter((s) => names(s.after).length)
-          .map((s) => [s.id, names(s.after)])) } })
+        workstreams: byStream(work, (s) => names(s.paths)), after: byStream(work, (s) => names(s.after)),
+        checks: byStream(work, (s) => lines(s.checks)),
+        asks: byStream(work, (s) => lines(s.asks).map(toAsk)) } })
       .then((r) => { setLaunched(true); setSent(r.id); }, (e: Error) => setError(errorWords(e.message)));
   };
   const setStream = (i: number, v: Stream) =>
@@ -278,7 +292,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
               onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" /></label>
           </div>
           {work.streams.map((st, i) => (
-            <div key={i} style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div key={i} style={{ display: "grid", gap: 6 }}><div style={{ display: "flex", gap: 8, alignItems: "center" }}>
               <input aria-label="workstream" data-testid={`swarm-build-ws-${i}`} style={input} value={st.id}
                 onChange={(e) => setStream(i, { ...st, id: e.target.value })} placeholder="api" />
               <input aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={{ ...input, flex: 1 }} value={st.paths}
@@ -287,11 +301,22 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
                 onChange={(e) => setStream(i, { ...st, after: e.target.value })} placeholder="after (optional): api" />}
               {work.streams.length > 1 && <button aria-label="remove workstream" style={btnSecondary()}
                 onClick={() => setWork({ ...work, streams: work.streams.filter((_, k) => k !== i) })}><X size={14} /></button>}
+              </div>
+              <textarea aria-label="its own checks" data-testid={`swarm-build-ws-checks-${i}`} value={st.checks} rows={Math.max(1, lines(st.checks).length)}
+                onChange={(e) => setStream(i, { ...st, checks: e.target.value })} style={{ ...area, fontFamily: MONO, fontSize: 12.5 }}
+                placeholder="its own checks, hidden from its author (optional): one command a line" />
+              <textarea aria-label="questions to its author" data-testid={`swarm-build-ws-asks-${i}`} value={st.asks} rows={Math.max(1, lines(st.asks).length)}
+                onChange={(e) => setStream(i, { ...st, asks: e.target.value })} style={area}
+                placeholder="asked after the work (optional): question => expected answer" />
             </div>
           ))}
           <div><button style={btnSecondary()} data-testid="swarm-build-add-ws"
-            onClick={() => setWork({ ...work, streams: [...work.streams, { id: "", paths: "", after: "" }] })}>
+            onClick={() => setWork({ ...work, streams: [...work.streams, NO_STREAM] })}>
             <Plus size={14} /> workstream</button></div>
+          <SuggestPlan work={work} blocked={workProblem(work)} onPlan={(p) => setWork((w) => ({ ...w,
+            streams: w.streams.map((s) => ({ ...s,
+              checks: s.checks.trim() ? s.checks : p.checks[s.id]?.join("\n") ?? "",
+              asks: s.asks.trim() ? s.asks : p.asks[s.id]?.map((x) => `${x.q} => ${x.a}`).join("\n") ?? "" })) }))} />
           <span>Each workstream goes to an agent; another lane reviews its change; the check runs on the
             merged result, sandboxed. Everything lands on program/{name || "<name>"}; main only by your PR.</span>
         </div>
@@ -305,6 +330,47 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
       </div>
       {error && <p data-testid="swarm-build-error" style={{ color: C.red, fontSize: 13.5 }}>{error}</p>}
     </Page>
+  );
+}
+
+/** Checkpoints proposed by the agent of the computer that holds the checkout
+ *  (a program_plan job); its owner changes them in the form and signs them. */
+function SuggestPlan({ work, blocked, onPlan }: { work: Work; blocked: string | null; onPlan: (p: ProgramPlan) => void }) {
+  const [jobId, setJobId] = useState<string | null>(null);
+  const repo = work.checkout.trim();
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines });
+  const here = (machines.data?.machines ?? []).filter((m) => m.online && m.repos?.some((r) => r.path === repo));
+  const machine = here.find((m) => m.jobs?.includes("program_plan"));
+  const agent = !machine || machine.agents.includes("claude-code") ? "claude-code" : machine.agents[0];
+  const queue = useMutation({
+    mutationFn: () => api.queueProgramPlan(machine!.machine_id, { repo, feature: work.feature.trim(),
+      workstreams: byStream(work, (s) => names(s.paths)), after: byStream(work, (s) => names(s.after)),
+      check: work.check.trim(), agent }),
+    onSuccess: (job) => setJobId(job.job_id),
+  });
+  const job = useQuery({ queryKey: ["machine-job", jobId], queryFn: () => api.machineJob(jobId!), enabled: !!jobId,
+    refetchInterval: (q) => (!q.state.data || RUNNING.has(q.state.data.state) ? 2000 : false) });
+  const state = job.data?.state;
+  const plan = state === "done" ? job.data?.progress.result as unknown as ProgramPlan | undefined : undefined;
+  useEffect(() => {
+    if (plan) onPlan(plan);
+    // once per finished job
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobId, !!plan]);
+  const busy = queue.isPending || (!!jobId && (!state || RUNNING.has(state)));
+  const failed = queue.isError ? errorWords((queue.error as Error).message)
+    : state && !RUNNING.has(state) && state !== "done" ? job.data?.error || `the plan ${state}` : "";
+  const why = blocked ? "" : !repo || machines.isLoading || machine ? ""
+    : here.length ? `update axor-wrap on ${here[0].host || "that computer"} to suggest checkpoints`
+      : "no computer online that serves this folder: open it with axor-wrap there to suggest checkpoints";
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button style={btnSecondary()} data-testid="swarm-build-suggest" disabled={!!blocked || !machine || busy}
+        onClick={() => queue.mutate()}>{busy ? "Reading the repository…" : "Suggest checks and questions"}</button>
+      <span data-testid="swarm-build-suggest-said" style={{ color: failed ? C.red : C.mut }}>
+        {failed || why || (plan ? "Filled in the empty fields above: change what is wrong, a wrong check stops good work."
+          : "An agent on your computer reads the repository and proposes them.")}</span>
+    </div>
   );
 }
 

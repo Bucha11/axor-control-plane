@@ -1859,7 +1859,18 @@ export type SwarmAsk =
   | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
       program: { feature: string; repo: string; workstreams: Record<string, string[]>;
         /** Workstream -> the ones merged before it starts. */
-        after?: Record<string, string[]> } };
+        after?: Record<string, string[]>;
+        /** Workstream -> commands its gate also runs; what its author is asked after the work. */
+        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } };
+
+/** A question to a part's author after its work, and the answer its owner expects. */
+export interface ProgramAsk { q: string; a: string }
+export interface ProgramPlanSpec {
+  repo: string; feature: string; workstreams: Record<string, string[]>; after?: Record<string, string[]>;
+  check: string; agent: string;
+}
+/** a program_plan job's result: checkpoints the laptop's agent proposed */
+export interface ProgramPlan { checks: Record<string, string[]>; asks: Record<string, ProgramAsk[]>; agent: string }
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 
@@ -1870,7 +1881,9 @@ export interface ProgramView {
   integration_head?: string | null;
   gates?: { id: string; after: string[]; reached: string | null; open: boolean;
             /** What the gate last saw there, against what the agent believed. */
-            seen?: { reached: boolean; verdict: string | null; saw: string | null } | null }[];
+            seen?: { reached: boolean; verdict: string | null; saw: string | null;
+              /** The questions its author answered otherwise than the owner expects. */
+              misread?: string[] } | null }[];
   workstreams?: {
     id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
     legs: { workstream: string; member: string; attempt: number; status: string;

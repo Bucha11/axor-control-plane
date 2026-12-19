@@ -96,6 +96,16 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   const swarm = uniqueNode("solo").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
   await seedNode(request, uniqueNode("swarm-agent"));
   await setConnection(page, { mode: "adapter" });
+  let planned: unknown;
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
+    repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: ["program_plan"],
+    repos: [{ path: "/home/ada/app", label: "app", skills: [] }] }] } }));
+  await page.route("**/v1/machine-jobs", (r) => {
+    planned = r.request().postDataJSON();
+    return r.fulfill({ status: 201, json: { job_id: "j1", state: "queued" } });
+  });
+  await page.route("**/v1/machine-jobs/j1", (r) => r.fulfill({ json: { job_id: "j1", state: "done", progress: {
+    result: { checks: { api: ["make api"], ui: ["true"] }, asks: { api: [{ q: "The limit?", a: "10" }] }, agent: "claude-code" } } } }));
   await goHash(page, "govern/swarm/build");
   await page.getByTestId("swarm-build-name").fill(swarm);
   await page.getByTestId("swarm-build-template").fill("worker");
@@ -115,12 +125,24 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await page.getByTestId("swarm-build-ws-after-1").fill("apx");
   await expect(page.getByTestId("swarm-build-problem")).toContainText("ui waits for apx");
   await page.getByTestId("swarm-build-ws-after-1").fill("api");
+  // the computer's agent proposes checks and questions; they open in the form
+  await expect(page.getByTestId("swarm-build-suggest")).toBeEnabled();
+  await page.getByTestId("swarm-build-ws-checks-1").fill("make ui");      // the owner's own stays
+  await page.getByTestId("swarm-build-suggest").click();
+  await expect(page.getByTestId("swarm-build-ws-checks-0")).toHaveValue("make api");
+  await expect(page.getByTestId("swarm-build-ws-asks-0")).toHaveValue("The limit? => 10");
+  expect(planned).toMatchObject({ machine_id: "m1", kind: "program_plan", spec: { repo: "/home/ada/app", after: { ui: ["api"] } } });
+  await page.getByTestId("swarm-build-ws-asks-1").fill("no answer");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("question => expected answer");
+  await page.getByTestId("swarm-build-ws-asks-1").fill("");
   await page.getByTestId("swarm-build-start").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.requests[0].kind).toBe("launch");
   expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"], ui: ["web/**"] });
   expect(v.requests[0].program.after).toEqual({ ui: ["api"] });
+  expect(v.requests[0].program.checks).toEqual({ api: ["make api"], ui: ["make ui"] });
+  expect(v.requests[0].program.asks).toEqual({ api: [{ q: "The limit?", a: "10" }] });
 
   // what Keys posts once it signed: the program; the page shows it and stops it
   const gates = [{ id: "api", world: [{ kind: "tests_pass", args: { path: "api" } }] },

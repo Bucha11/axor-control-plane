@@ -46,7 +46,8 @@ async def test_pg10_the_program_view_shows_gates_legs_members_and_reviews(
     r = await c.post("/v1/programs/auth/report", json={
         "integration_head": "abc", "reached": {"api": "abc"},
         "gates": {"api": {"reached": True, "saw": "api: exit 0; no test lost",
-                          "verdict": "context_lag", "more": "never shown"}, "x": 1},
+                          "verdict": "context_lag",
+        "misread": ["The limit? Answered: 9. Expected: 10"], "more": "never shown"}, "x": 1},
         "legs": [{"workstream": "api", "member": "bob", "attempt": 2, "status": "live"}],
         "members": {"ada": {"state": "asleep", "capacity": "ada: 2 sessions",
                             "secret": "never shown"},
@@ -58,7 +59,8 @@ async def test_pg10_the_program_view_shows_gates_legs_members_and_reviews(
     assert [(g["id"], g["reached"], g["open"]) for g in v["gates"]] == \
         [("api", "abc", False), ("ship", None, True)]
     assert [g["seen"] for g in v["gates"]] == [
-        {"reached": True, "saw": "api: exit 0; no test lost", "verdict": "context_lag"}, None]
+        {"reached": True, "saw": "api: exit 0; no test lost", "verdict": "context_lag",
+        "misread": ["The limit? Answered: 9. Expected: 10"]}, None]
     assert v["workstreams"][0]["legs"][0]["attempt"] == 2
     ada = next(m for m in v["members"] if m["id"] == "ada")
     assert ada["state"] == "asleep" and "secret" not in ada

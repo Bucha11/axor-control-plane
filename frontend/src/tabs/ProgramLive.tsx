@@ -70,6 +70,9 @@ function Gates({ v }: { v: ProgramView }) {
             {g.seen?.verdict && DRIFT[g.seen.verdict] && (
               <span data-testid={`program-gate-drift-${g.id}`} style={{ display: "block", fontSize: 12.5,
                 color: C.text, marginTop: 2 }}>{DRIFT[g.seen.verdict]}</span>)}
+            {(g.seen?.misread ?? []).map((m, k) => (
+              <span key={k} data-testid={`program-gate-misread-${g.id}-${k}`} style={{ display: "block", fontSize: 12.5,
+                color: C.amber, marginTop: 2, overflowWrap: "anywhere" }}>Asked the agent: {m}</span>))}
             {g.seen?.saw && (
               <span data-testid={`program-gate-saw-${g.id}`} style={{ display: "block", fontSize: 12.5,
                 color: g.seen.reached ? C.mut : C.red, marginTop: 2, overflowWrap: "anywhere" }}>

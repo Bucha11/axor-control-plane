@@ -105,7 +105,9 @@ def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
     if not isinstance(raw, dict):
         return None
     return {"reached": raw.get("reached") is True, "verdict": _text(raw.get("verdict")),
-            "saw": None if raw.get("saw") is None else str(raw["saw"])[:500]}
+            "saw": None if raw.get("saw") is None else str(raw["saw"])[:500],
+            "misread": [str(x)[:1500] for x in raw["misread"][:20]]
+            if isinstance(raw.get("misread"), list) else []}
 
 
 def _member_report(raw: Any) -> dict[str, Any]:  # noqa: ANN401

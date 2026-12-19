@@ -301,15 +301,17 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
     launch = {"kind": "launch", "spec": SPEC, "checkout": "/home/ada/app", "check": "pytest -q",
               "program": {"feature": "SSO", "repo": "acme/app",
                           "workstreams": {"api": ["server/**"], "ui": ["web/**"]},
-                          "after": {"ui": ["api"]}}}
+                          "after": {"ui": ["api"]}, "checks": {"api": ["make api"]},
+                          "asks": {"api": [{"q": "The limit?", "a": "10"}]}}}
     r = await c.post("/v1/swarms/bot/requests", json=launch)
     assert r.status_code == 200, r.text
     [q] = (await c.get("/v1/swarms/bot")).json()["requests"]
     assert q["kind"] == "launch" and q["slots"] == 4 and q["check"] == "pytest -q"
     assert q["program"]["workstreams"] == {"api": ["server/**"], "ui": ["web/**"]}
-    assert q["program"]["after"] == {"ui": ["api"]}
+    assert q["program"] == launch["program"]
     for bad in ({"check": ""}, {"checkout": None},
                 {"program": {**launch["program"], "after": {"ui": ["nope"]}}},
+                {"program": {**launch["program"], "asks": {"api": [{"q": "?"}]}}},
                 {"program": {**launch["program"], "repo": "nope"}},
                 {"program": {**launch["program"], "workstreams": {}}}):
         assert (await c.post("/v1/swarms/bot/requests", json={**launch, **bad})).status_code \
