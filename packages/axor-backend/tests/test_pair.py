@@ -393,6 +393,23 @@ async def test_what_was_said_is_not_lost_among_heartbeats_and_earlier_steps_can_
     assert [s["kind"] for s in first["steps"]] == ["tool_call"] and first["more"] is False
 
 
+async def test_a_long_answer_is_shown_whole(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: ANN001
+    ada, node = _user(priv, "org_acme", "ada@acme.io"), "claude-code-ada-1"
+    await _session(client, ada)
+    said, answer = "s" * 6_000, "a" * 9_000
+    base = {"schema_version": "1.0", "node_id": node, "ts": "2026-11-20T11:00:00+00:00",
+            "causal_root": None, "gate": None, "verdict": None}
+    r = await client.post(f"/v1/plane/{node}/telemetry", headers=ada, json={
+        "run_id": f"{node}-r3", "events": [
+            {**base, "seq": 0, "kind": "intent", "payload": {"role": "assistant", "text": said}},
+            {**base, "seq": 1, "kind": "claim", "payload": {"text": answer, "structured": False}}]})
+    assert r.status_code < 300, r.text
+    token = (await client.post("/v1/pair", json={"node_id": node}, headers=ada)).json()["token"]
+    feed = (await client.get(f"/v1/pair/{token}/feed", headers=ada)).json()
+    assert [s["text"] for s in feed["steps"][-2:]] == [said, answer]
+
+
 async def test_a_notes_pictures_reach_the_pair_and_the_agent_and_nobody_else(
         app, client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: ANN001
     ada, node = _user(priv, "org_acme", "ada@acme.io"), "claude-code-ada-1"

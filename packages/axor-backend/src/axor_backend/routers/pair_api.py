@@ -45,6 +45,7 @@ PAIR_TTL = timedelta(hours=8)
 OUTSIDE_CAP = 3
 NOTE_MAX = 2000
 FEED_LIMIT = 200
+SAID_MAX = 20_000                # an answer is shown whole; this only bounds a runaway one
 IMAGE_MAX = 900_000              # one picture: the app sends a JPEG made smaller
 IMAGES_A_NOTE = 4
 IMAGES_A_PAIR = 40
@@ -414,10 +415,10 @@ def _step(event_id: int, line: dict) -> dict | None:
                 "check": ({k: check.get(k) for k in ("kind", "passed", "summary")}
                           if check else None)}
     if kind == "claim":
-        return {**base, "text": str(p.get("text") or "")[:2000]}
+        return {**base, "text": str(p.get("text") or "")[:SAID_MAX]}
     if kind == "intent" and p.get("role") in ("developer", "assistant"):
         # the developer's request, and what the agent says on the way
-        return {**base, "kind": "said", "role": p["role"], "text": str(p.get("text") or "")[:4000]}
+        return {**base, "kind": "said", "role": p["role"], "text": str(p.get("text") or "")[:SAID_MAX]}
     if kind == "intent" and p.get("role") == "workaround":
         return None   # the sidecar's record for Incidents; the words are the agent's own line
     if kind in ("task", "prompt", "intent"):

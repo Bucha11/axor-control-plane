@@ -8,7 +8,7 @@
 // Two sessions side by side: ?with=<another pair's token>.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bot, Check, Copy, Folder, ImagePlus, SendHorizontal, X } from "lucide-react";
+import { Bot, Check, Copy, Folder, Paperclip, SendHorizontal, X } from "lucide-react";
 import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
@@ -890,7 +890,7 @@ function PairPane({ token }: { token: string }) {
             aria-label="add a picture" title="add a picture"
             style={{ width: 44, height: 44, borderRadius: 12, border: `1px solid ${C.line}`, flex: "none", display: "flex",
               alignItems: "center", justifyContent: "center", cursor: "pointer", background: "none", color: C.mut }}>
-            <ImagePlus size={18} /></button>
+            <Paperclip size={19} /></button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} aria-label="note to the agent"
             onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) sendOnce(); }}
             onPaste={(e) => {

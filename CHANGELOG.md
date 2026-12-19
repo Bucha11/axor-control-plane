@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A pair sees the agent's answers whole.** An answer was cut at 2,000 characters in the pair's chat, with nothing saying so.
+- A pair's chat adds a picture with the same paperclip as a session's chat.
+
 ## 0.7.108 — 2026-12-19
 
 ### Changed
