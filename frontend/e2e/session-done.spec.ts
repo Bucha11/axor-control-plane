@@ -141,6 +141,29 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("inbox-finished")).toHaveCount(0);
   });
 
+  test("the session list marks it until its chat is opened, and again once it finished again", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    await waitFor(plane, "sync");
+    const done = session("s1", "api", "done", ago(2));
+    const others = [session("s2", "web", "working"), session("s3", "docs", "done")];   // s3 never finished a task
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"], sessions: [done, ...others] }));
+    const mark = page.getByTestId("session-row-s1").getByTestId("session-unread");
+    await expect(mark).toBeVisible();
+    await expect(page.getByTestId("session-unread")).toHaveCount(1);
+
+    await page.getByTestId("session-row-s1").click();
+    await expect(page.getByTestId("session-title")).toHaveText("api");
+    await page.getByTestId("sessions-back").click();
+    await expect(page.getByTestId("session-row-s1")).toBeVisible();
+    await expect(page.getByTestId("session-unread")).toHaveCount(0);
+
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [{ ...done, finished: ago(0), updated: ago(0) }, ...others] }));
+    await expect(mark).toBeVisible();
+  });
+
   test("on a phone, a finished one's seen button is a circle", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     const plane = await mockPlane(page);

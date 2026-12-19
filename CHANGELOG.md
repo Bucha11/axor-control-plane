@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **The session list marks what finished and was not opened yet.** A dot on the session, like an unread message, from the moment its agent finishes a task until its chat is opened on this device or it is marked seen in the Inbox; it comes back when the agent finishes again.
+
 ## 0.7.106 — 2026-12-19
 
 ### Changed

@@ -36,7 +36,7 @@ import { syncPushRemoteDevice } from "../push";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
-  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, usePrompt, useRemote,
+  laptopFile, laptopImage, loadRemoteHosts, markOpened, onRemoteFrame, onRemoteReset, refreshRemoteKeys, sendRemote, sendText, untilThePlaneAnswers, useFinishedSessions, usePrompt, useRemote,
 } from "../remoteStore";
 import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
@@ -1084,6 +1084,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
   const onWindows = useWindowsMachines();
   const mine = useMyMachines();
   const nodes = useNodes();
+  const finished = useFinishedSessions();
   const needs = useNeedsYou();
   // the laptop this browser runs on, when it is one: its Axor answers here
   const { where, wrong } = useLaptopHere(!phone);
@@ -1254,6 +1255,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
               {shown.map((s, i) => (<div key={s.id} style={i ? { borderTop: rowLine } : undefined}>
                 <SessionRow s={s} offline={!h.online} account={sessionAccount(machine, s)}
                   paused={isPaused(nodeOf(nodes, s, h.host))}
+                  unread={finished.some((f) => f.machineId === h.machine_id && f.session.id === s.id)}
                   active={openKey?.machine === h.machine_id && openKey.session === s.id}
                   onOpen={() => navigate(`sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}`)} />
               </div>))}
@@ -1515,8 +1517,10 @@ export function StatusBadge({ status }: { status: RemoteStatus }) {
 /** One session in its machine's card, as the design kit draws it: a terminal
  *  tile, what it works on, the agent · folder · when under it, and its state —
  *  on the right at a desk, under the line on a phone. */
-function SessionRow({ s, offline, active, onOpen, account, paused }: {
+function SessionRow({ s, offline, active, onOpen, account, paused, unread }: {
   s: RemoteSession; offline: boolean; active: boolean; onOpen: () => void; account?: Account; paused?: boolean;
+  /** it finished a task and its chat was not opened here since */
+  unread?: boolean;
 }) {
   const cost = useSessionCosts().get(s.session_id);
   const meta: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" };
@@ -1530,12 +1534,15 @@ function SessionRow({ s, offline, active, onOpen, account, paused }: {
         background: active ? "var(--axor-selection)" : "none", border: "none", padding: "12px 14px",
         opacity: offline ? 0.6 : 1, color: C.text,
       }}>
-      <span aria-hidden="true" className="kit-row-icon" style={{ width: 40, height: 40, borderRadius: 10, display: "flex",
+      <span className="kit-row-icon" style={{ position: "relative", width: 40, height: 40, borderRadius: 10, display: "flex",
         alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
-        <SquareTerminal size={20} />
+        <SquareTerminal size={20} aria-hidden="true" />
+        {unread && <span role="img" aria-label="finished, not opened yet" title="finished, not opened yet" data-testid="session-unread"
+          style={{ position: "absolute", top: -6, right: -6, width: 17, height: 17, borderRadius: 999,
+            background: "var(--axor-primary)", border: "2px solid var(--axor-surface)" }} />}
       </span>
       <span className="kit-row-text">
-        <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: 600, lineHeight: 1.35,
+        <span style={{ display: "block", fontFamily: SANS, fontSize: 15, fontWeight: unread ? 700 : 600, lineHeight: 1.35,
           overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
           color: s.status === "ended" ? C.mut : C.text }}>
           {s.topic ? <span data-testid="session-topic">{s.topic}</span> : sessionTitle(s)}
