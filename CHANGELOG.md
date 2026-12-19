@@ -11,6 +11,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Team memory lists only what was learned, and can be tidied.** Every folder a session ever ran in was a button there, hundreds of temporary ones among them. Now a repository is listed once something is remembered in it, the one worked in last first, behind one switcher with a search. An item, a repository or several at once can be deleted (asked first, and in the audit trail); what passes in a session again is learned again. "Add a note" is at the top and takes any repository.
 
+## 0.7.105 — 2026-12-19
+
+### Fixed
+
+- **Pause, Share and pairing act on the session itself, not on an old record of it.** A session that had reported under Windows' name before its WSL had one of its own has two records, and the first was taken: the silent one. The pair opened on it stayed empty. The one under the machine's own name is taken now.
+
 ## 0.7.104 — 2026-12-19
 
 ### Added

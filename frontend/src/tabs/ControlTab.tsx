@@ -590,7 +590,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const needs = useNeedsYou();
   const itemsOf = new Map(Object.entries(needs.byNode));
   for (const w of needs.sessions) {
-    const id = sessionNode(everyone.map((n) => n.node_id), w.session);
+    const id = sessionNode(everyone.map((n) => n.node_id), w.session, w.host);
     if (id) itemsOf.set(id, (itemsOf.get(id) ?? 0) + 1);
   }
   // "connected": a machine of yours online, or a laptop session seen — then

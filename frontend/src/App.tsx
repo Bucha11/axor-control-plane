@@ -237,7 +237,7 @@ export default function App() {
     if (!noAgents || (head !== "govern" && head !== "control") || !runIdParam
         || runIdParam === "run" || runIdParam === "tree") return;
     for (const h of remoteHosts ?? []) {
-      const s = h.sessions.find((x) => sessionNode([runIdParam], x) === runIdParam);
+      const s = h.sessions.find((x) => sessionNode([runIdParam], x, h.host) === runIdParam);
       if (s) {
         window.location.replace(`#/sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}?tab=activity`);
         return;
