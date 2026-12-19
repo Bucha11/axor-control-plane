@@ -15,6 +15,8 @@ import { navigate } from "../router";
 import { useApp } from "../store";
 import { C, SANS, btnPrimary } from "../theme";
 import { Pill, type Tone } from "../components/Look";
+import { useMachinePick } from "../components/MachinePicker";
+import { skillsSummary, usePendingSkills } from "../components/SkillsOff";
 import VisibilityBadge from "../components/VisibilityBadge";
 import type { Visibility } from "../visibility";
 
@@ -60,6 +62,7 @@ export default function HomeConnected({ coding, production = !coding }: { coding
             <GovernanceCard />
             <NeedsInput />
           </div>
+          <TeamKnowledge />
         </div>
       ) : coding ? (
         <div className="home-grid">
@@ -438,16 +441,19 @@ function NeedsInput() {
   );
 }
 
-/** The team's skills and memory: how many, and the way to them. */
+/** The team's skills and memory: how many, and the way to them. Skills says
+ *  the same numbers as its page, and what waits to be turned on. */
 function TeamKnowledge() {
   const skills = useQuery({ queryKey: ["coding-skills"], queryFn: api.codingSkills, retry: false });
   const memory = useQuery({ queryKey: ["memory"], queryFn: api.memory, retry: false });
-  const nSkills = skills.data?.team?.length;
+  const { machine, repo, loading } = useMachinePick("skill_check", "required");
+  const pending = usePendingSkills();
   const nRepos = memory.data?.repos.length;
   return (
     <Block title="Team knowledge" note="What every agent of the team works with." testid="home-team-knowledge">
-      <Row icon={<Puzzle size={18} />} title="Shared skills"
-        sub={nSkills === undefined ? "The team's skills" : `${nSkills} shared skill${nSkills === 1 ? "" : "s"}`}
+      <Row icon={<Puzzle size={18} />} title="Skills" testid="home-skills"
+        sub={skills.data && !loading ? skillsSummary(skills.data.team ?? [], machine, repo) : "The team's and your laptop's"}
+        right={pending > 0 ? <StatusPill tone="amber" label={`${pending} to turn on`} /> : undefined}
         onClick={() => navigate("skills")} />
       <Row icon={<Database size={18} />} title="Team memory"
         sub={nRepos === undefined ? "What agents remember" : `${nRepos} repositor${nRepos === 1 ? "y" : "ies"}`}

@@ -32,7 +32,6 @@ import { useHasTeam } from "./team";
 import Tooltip from "./components/Tooltip";
 import { codingExampleOnly, fleetExampleOnly } from "./components/CodingOnboarding";
 import Tour from "./components/Tour";
-import { usePendingSkills } from "./components/SkillsOff";
 import Home, { HOME_TAB, useAgentsConnected } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Settings, { IdentityLogin } from "./tabs/Settings";
@@ -258,7 +257,7 @@ export default function App() {
   // Once a section was opened, Home keeps the menu: the way back in stays.
   const lookedAround = useApp((s) => s.lookedAround);
   const setLookedAround = useApp((s) => s.setLookedAround);
-  const inSection = navSection !== "" && navSection !== "home";
+  const inSection = navSection !== "" && key !== "home";
   useEffect(() => {
     if (inSection && !lookedAround) setLookedAround(true);
   }, [inSection, lookedAround, setLookedAround]);
@@ -616,7 +615,6 @@ function Count({ n, quiet = false, testid, title }: { n: number; quiet?: boolean
 /** The navigation as a sidebar (224 px): the sections, Settings at the
  * bottom; a section's own pages are tabs over the page (SectionTabs). */
 function Sidebar({ active, page }: { active: string; page: string }) {
-  const pendingSkills = usePendingSkills();
   const menu = useMenu();
   const incidentCount = useIncidentCount();
   const needs = useNeedsYou(60_000);
@@ -629,7 +627,6 @@ function Sidebar({ active, page }: { active: string; page: string }) {
     color: on ? C.text : C.mut, fontFamily: SANS, fontSize: 14, fontWeight: on ? 600 : 500,
     padding: "0 12px", minHeight: 40,
   });
-  const governance = (menu.has("evidence") ? incidentCount : 0) + (menu.has("skills") ? pendingSkills : 0);
   const shortcuts: [string, string, LucideIcon][] = menu.journey === "production"
     ? ([["evidence", "Incidents", AlertTriangle], ["explain", "Replay", History], ["prevent", "Safe to ship", ShieldCheck]] as
       [string, string, LucideIcon][]).filter(([k]) => menu.has(k)) : [];
@@ -664,8 +661,8 @@ function Sidebar({ active, page }: { active: string; page: string }) {
             {x.label}
             {x.key === "inbox" && <Count n={needsYou} quiet={!needs.total} testid="inbox-count"
               title={needs.total ? "waiting on your decision" : "to look at"} />}
-            {x.key === "governance" && <Count n={shortcuts.length ? governance - incidentCount : governance}
-              testid="governance-count" title="new incidents and skills waiting to be turned on" />}
+            {x.key === "governance" && !shortcuts.length && menu.has("evidence") && <Count n={incidentCount}
+              testid="governance-count" title="new incidents" />}
           </button>
         </Fragment>))}
       </nav>
@@ -683,8 +680,7 @@ function Sidebar({ active, page }: { active: string; page: string }) {
 }
 
 /** A section's pages as tabs over the page: underlined, arrows move between
- * them; nothing when the section has one page. Incidents and Skills carry
- * their counts. */
+ * them; nothing when the section has one page. Incidents carries its count. */
 // the tab moved to by keyboard, for a moment: kept through the page drawing the tabs again
 let tabFocus = { key: "", at: 0 };
 
@@ -698,7 +694,6 @@ const SECTION_SUB: Record<string, string> = {
 function SectionTabs({ section, tabs, active, phone = false }: {
   section?: NavSection; tabs: NavSection["tabs"]; active: string; phone?: boolean;
 }) {
-  const pendingSkills = usePendingSkills();
   const incidentCount = useIncidentCount();
   const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
     if (el && tabFocus.key === key && Date.now() - tabFocus.at < 3000 && document.activeElement !== el) el.focus();
@@ -752,8 +747,6 @@ function SectionTabs({ section, tabs, active, phone = false }: {
               fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.text : C.mut }}>
             {t.label}
             {t.key === "evidence" && <Count n={incidentCount} testid="incidents-count" title="new, needing a look" />}
-            {t.key === "skills" && <Count n={pendingSkills} quiet testid="skills-pending"
-              title="shared, waiting to be turned on" />}
           </button>
         );
       })}

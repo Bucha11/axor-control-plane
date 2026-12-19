@@ -16,7 +16,7 @@ import { C, MONO, btn, SANS } from "../theme";
 import { localTime } from "../time";
 import { useOneAtATime } from "../oneAtATime";
 import { AGENT_LABEL, type CodingAgent } from "../agentModels";
-import { CheckLine, SKILL_NAME, useSkillsOff } from "./SkillsOff";
+import { CheckLine, SKILL_NAME, skillsSummary, useSkillsOff } from "./SkillsOff";
 import { DryRun } from "./DryRun";
 import { MachineLine, useMachinePick } from "./MachinePicker";
 import SetupOnLaptop from "./SetupOnLaptop";
@@ -46,7 +46,7 @@ export default function SkillList() {
   const qc = useQueryClient();
   const pick = useMachinePick("skill_check", "required");
   const { machine, repo, mine, guest } = pick;
-  const { list: offList, attempts, shared, set, team, error, unsigned } = useSkillsOff();
+  const { list: offList, attempts, shared, loaded, set, team, error, unsigned } = useSkillsOff();
   const may = useHasScope()("operate");
   const agents = (Object.keys(AGENT_LABEL) as CodingAgent[])
     .filter((a) => !machine?.agents.length || machine.agents.includes(a));
@@ -146,6 +146,11 @@ export default function SkillList() {
 
   return (
     <section data-testid="skill-list" className="mb-8">
+      {loaded && !pick.loading && (
+        <div data-testid="skills-summary" className="mb-4" style={{ fontSize: 14, color: C.text, fontWeight: 600 }}>
+          {skillsSummary(shared, machine, repo)}
+        </div>
+      )}
       {!may && <div className="mb-3"><RoleNote need="operate" testid="skills-viewer"
         what="turn a skill on or off for the team, or run one on a laptop" /></div>}
       {may && pick.loading && (
