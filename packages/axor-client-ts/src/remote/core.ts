@@ -251,52 +251,6 @@ export async function openPairLink(key: CryptoKey, box: string): Promise<PairLin
   return { m: v.m, k: v.k, c: v.c };
 }
 
-// ── an install command's code (docs/remote-sessions-e2e-v0.1.md §3.3) ────────
-// A new machine knows the person's devices from the command that sets it up:
-// the browser makes a code, puts it in the command and leaves on the plane only
-// a box — the devices' public keys, sealed with it. The machine answers each
-// device with its own key and an HMAC of it under the code: checked here, so
-// the plane can put no key of its own in between. axor-wrap:
-// axor_wrap/remote/invite.py; test-vectors/invite-v1.json checks both.
-
-const INVITE = "axor-invite-v1";
-export const INVITE_CODE = /^[A-HJ-NP-Z2-9]{26}$/;
-
-/** 130 random bits: nothing that holds the box can find it. */
-export function newInviteCode(): string {
-  const r = globalThis.crypto.getRandomValues(new Uint8Array(26));
-  return [...r].map((b) => PAIR_CODE_ALPHABET[b & 31]).join("");
-}
-
-export interface InvitedDevice { id: string; pub: string; label: string }
-
-/** The devices, sealed with the code: base64url(nonce ‖ ct). */
-export async function sealInviteBox(code: string, devices: InvitedDevice[], nonce?: Uint8Array): Promise<string> {
-  const ikm = await subtle().importKey("raw", utf8(code), "HKDF", false, ["deriveKey"]);
-  const key = await subtle().deriveKey(
-    { name: "HKDF", hash: "SHA-256", salt: utf8(INVITE), info: utf8("box") }, ikm,
-    { name: "AES-GCM", length: 256 }, false, ["encrypt"]);
-  const iv = nonce ?? globalThis.crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await subtle().encrypt(
-    { name: "AES-GCM", iv: buf(iv), additionalData: utf8(INVITE), tagLength: 128 }, key,
-    utf8(JSON.stringify({ devices: devices.map((d) => ({ id: d.id, pub: d.pub, label: d.label })) }))));
-  const out = new Uint8Array(12 + ct.length);
-  out.set(iv, 0);
-  out.set(ct, 12);
-  return b64u(out);
-}
-
-/** Whether the machine's key comes from who holds the code. */
-export async function welcomeHolds(code: string, machineId: string, deviceId: string, devicePub: string,
-  welcome: { host_pub: string; proof: string }): Promise<boolean> {
-  if (!/^[0-9a-f]{64}$/.test(welcome.proof)) return false;
-  const k = await subtle().importKey("raw", utf8(code), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const mac = new Uint8Array(new ArrayBuffer(32));
-  for (let i = 0; i < 32; i++) mac[i] = parseInt(welcome.proof.slice(2 * i, 2 * i + 2), 16);
-  return subtle().verify("HMAC", k, mac,
-    utf8(`${INVITE}|${machineId}|${deviceId}|${devicePub}|${welcome.host_pub}`));
-}
-
 /** `d-` + 16 random hex. */
 export function newDeviceId(): string {
   return "d-" + hex(globalThis.crypto.getRandomValues(new Uint8Array(8)));

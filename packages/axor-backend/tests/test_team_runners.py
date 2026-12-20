@@ -154,7 +154,8 @@ async def test_a_personal_laptop_stays_its_owners(c: httpx.AsyncClient, who) -> 
 
 
 async def test_a_phone_cannot_pair_with_a_runner(c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
-    """No person owns a runner, so nobody's phone drives its sessions."""
+    """Who chats with a runner is the workspace's permission (test_runner_chat),
+    never a pairing that would outlive it."""
     admin = who("lead@acme.io", "admin")
     await _runner(c, admin)
     r = await c.post("/v1/remote/hosts/m-runner/pair", headers=admin,

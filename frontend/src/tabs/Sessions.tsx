@@ -386,6 +386,8 @@ const NO_SPAWN = "this device may not start new sessions here. Pair it again for
 
 function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
   revoked: Record<string, boolean>): Access {
+  // a team runner knows this browser by itself, in a few seconds
+  if (h?.runner && (!keyed[h.machine_id] || !dev)) return { kind: remoteCrypto.supported() ? "loading" : "unpaired" };
   // a machine this browser holds a key for is sealed here, whatever the plane says
   if (!h || (!h.sealed && !keyed[h.machine_id])) return { kind: "plain" };
   const m = h.machine_id;
@@ -536,8 +538,8 @@ function ForgetKey({ machineId }: { machineId: string }) {
   );
 }
 
-const RUNNER_UNPAIRED = "this runner does not know this device: its install command named others — "
-  + "pick a recipe under How, or open Axor on the device that added it";
+const RUNNER_JOINING = "connecting this device to the runner — a few seconds. If it stays here, "
+  + "update axor-wrap on the runner";
 
 /** Why spawning on the machine is not allowed, or null. */
 function spawnBlocked(a: Access, phone = false): string | null {
@@ -1246,7 +1248,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
             )}
             {a.kind === "loading" && (
               <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15 }}>
-                <Loader2 size={12} className="animate-spin" /> device key…
+                <Loader2 size={12} className="animate-spin" /> {h.runner ? "connecting this device to the runner…" : "device key…"}
               </div>
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
@@ -1430,7 +1432,7 @@ function useMyMachines(): Machine[] {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: !guest });
-  return (machines.data?.machines ?? []).filter((m) => m.yours || m.chat);
+  return (machines.data?.machines ?? []).filter((m) => m.yours || (m.team && m.usable));
 }
 
 /** The team's runners this person may queue a recipe on: online, and running tree runs. */
@@ -2617,19 +2619,19 @@ function LaptopImage({ of, name, testId }: { of: { event: string } | { path: str
 }
 
 /** Who said it, as the design kit draws a chat: a round mark, the name, the time. */
-function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children: React.ReactNode }) {
+function Speaker({ mine, ts, by, children }: { mine: boolean; ts?: string; by?: string; children: React.ReactNode }) {
   const chat = useContext(ChatOf);
   const email = useApp((s) => s.identityEmail);
   const t = ts ? new Date(ts) : null;
   const time = t && !Number.isNaN(t.getTime()) ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return (
     // yours on the right, as a chat reads; the agent's on the left
-    <div className="flex" data-testid={mine ? "speaker-you" : "speaker-agent"}
+    <div className="flex" data-testid={mine ? "speaker-you" : by ? "speaker-teammate" : "speaker-agent"}
       style={{ gap: 10, alignItems: "flex-start", minWidth: 0, flexDirection: mine ? "row-reverse" : "row" }}>
       <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 999, flex: "none", display: "flex",
         alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13, fontWeight: 600,
         background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`, color: C.text }}>
-        {mine ? (email || "Y").charAt(0).toUpperCase() : (
+        {mine || by ? (by || email || "Y").charAt(0).toUpperCase() : (
           <svg viewBox="240 300 774 646" style={{ width: 16, height: 14 }}>
             <path style={{ fill: C.text }} d="M627 300 L240 946 H419 L627 548 Z" />
             <path style={{ fill: "var(--axor-mark)" }} d="M627 300 L1014 946 H835 L627 548 Z" />
@@ -2641,7 +2643,7 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
         <div className="flex items-baseline" style={{ gap: 8, fontFamily: SANS, marginBottom: 2,
           flexDirection: mine ? "row-reverse" : "row" }}>
           <span style={{ fontSize: 14, fontWeight: 650, color: C.text }}>
-            {mine ? "You" : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
+            {mine ? "You" : by ? by : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
           {time && <span style={{ fontSize: 12, color: C.dim }}>{time}</span>}
         </div>
         {children}
@@ -2651,6 +2653,7 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
 }
 
 const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
+  const email = useApp((st) => st.identityEmail);
   const [open, setOpen] = useState(false);
   if (e.role === "user" && e.image) {
     return (
@@ -2661,12 +2664,14 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   }
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
+    // a teammate's, on a team runner: a message, but not yours
+    const other = mine && e.by && e.by !== email?.toLowerCase() ? e.by : undefined;
     const said = mine ? splitAttached(dropImageRefs(e.text)) : { text: e.text, files: [] };
     // only "[Image #N]" and the header: the picture is the next event
     if (mine && !said.text.trim() && !said.files.length) return null;
     return (
       // as drawn: each message under who said it and when
-      <Speaker mine={mine} ts={e.ts}>
+      <Speaker mine={mine && !other} by={other} ts={e.ts}>
         <div data-testid={`event-${e.role}`} style={mine ? {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
           color: e.is_error ? C.red : C.text, minWidth: 0, maxWidth: "100%",
@@ -2949,11 +2954,7 @@ function NewSession({ hosts, send, access, runner }: {
 
   const onRunner = isRunner(chosen?.machine_id);
   const blocked = !chosen ? null
-    : onRunner && !recipe && !machine?.chat ? "this runner runs recipes — pick one under How (whoever added it can chat with it)"
-    // its sessions are always encrypted: until it says so, nothing is sent to it
-    : onRunner && !recipe && access(chosen).kind === "plain"
-      ? "this runner has just connected — it can chat in a few seconds"
-    : onRunner && !recipe && access(chosen).kind === "unpaired" ? RUNNER_UNPAIRED
+    : onRunner && !recipe && access(chosen).kind !== "paired" ? RUNNER_JOINING
     : !recipe ? spawnBlocked(access(chosen), phone)
     : scopes && scopes.length > 0 && !scopes.includes("operate") ? "your access may not run agent trees"
     : !machine?.jobs?.includes("tree_run")
