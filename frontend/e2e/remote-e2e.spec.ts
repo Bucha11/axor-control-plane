@@ -2025,7 +2025,10 @@ test.describe("remote sessions: resume", () => {
           "it still runs in its tmux pane on this machine — type into it from its screen");
         await expect(resume).toBeEnabled();
         // an older laptop sends WezTerm's own stderr: said in words instead
+        // (the last one sent is a resume already: wait for the next)
+        let sentSoFar = plane.sent.length;
         await resume.click();
+        await expect.poll(() => plane.sent.length).toBeGreaterThan(sentSoFar);
         await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
         const again = await opened(plane.sent[plane.sent.length - 1] as never);
         plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: again.id,
@@ -2035,7 +2038,9 @@ test.describe("remote sessions: resume", () => {
           "WezTerm is not running on this computer — open it, then try again");
         await expect(resume).toBeEnabled();
         // tapped again, it opens: the same row comes back live, with no button
+        sentSoFar = plane.sent.length;
         await resume.click();
+        await expect.poll(() => plane.sent.length).toBeGreaterThan(sentSoFar);
         await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
         plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"],
           sessions: SESSIONS.map((s) => (s.id === "ended" ? { ...s, status: "done", controllable: true, terminal: "tmux" } : s)) }));
