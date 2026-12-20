@@ -245,6 +245,21 @@ class RemoteHub:
         return [{k: v for k, v in c.items() if k != "at"} for c in m.inbox
                 if c["seq"] > after and c["at"] >= fresh_after]
 
+    def touch(self, who: Owner, machine_id: str) -> None:
+        """Heard from, in the view of a person who chats with a team runner:
+        it reports as the team, and each of them has a copy of its state."""
+        m = self._get(who, machine_id)
+        if m is not None:
+            m.last_seen = self._clock()
+
+    def forget(self, who: Owner, machine_id: str) -> None:
+        """The machine is this person's no more."""
+        space = self._spaces.get(who)
+        m = space.machines.pop(machine_id, None) if space else None
+        if m is not None:
+            for kind, session in [(k, s) for mid, k, s in space.cache if mid == machine_id]:
+                self._drop(space, m, kind, session)
+
     # ── phone side ───────────────────────────────────────────────────────────
     def online(self, m: _Machine) -> bool:
         return self._clock() - m.last_seen <= ONLINE_SECONDS

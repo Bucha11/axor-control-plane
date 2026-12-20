@@ -536,6 +536,9 @@ function ForgetKey({ machineId }: { machineId: string }) {
   );
 }
 
+const RUNNER_UNPAIRED = "this runner does not know this device: its install command named others — "
+  + "pick a recipe under How, or open Axor on the device that added it";
+
 /** Why spawning on the machine is not allowed, or null. */
 function spawnBlocked(a: Access, phone = false): string | null {
   switch (a.kind) {
@@ -1427,7 +1430,7 @@ function useMyMachines(): Machine[] {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: !guest });
-  return (machines.data?.machines ?? []).filter((m) => m.yours);
+  return (machines.data?.machines ?? []).filter((m) => m.yours || m.chat);
 }
 
 /** The team's runners this person may queue a recipe on: online, and running tree runs. */
@@ -2946,7 +2949,11 @@ function NewSession({ hosts, send, access, runner }: {
 
   const onRunner = isRunner(chosen?.machine_id);
   const blocked = !chosen ? null
-    : onRunner && !recipe ? "a team runner runs recipes — pick one under How"
+    : onRunner && !recipe && !machine?.chat ? "this runner runs recipes — pick one under How (whoever added it can chat with it)"
+    // its sessions are always encrypted: until it says so, nothing is sent to it
+    : onRunner && !recipe && access(chosen).kind === "plain"
+      ? "this runner has just connected — it can chat in a few seconds"
+    : onRunner && !recipe && access(chosen).kind === "unpaired" ? RUNNER_UNPAIRED
     : !recipe ? spawnBlocked(access(chosen), phone)
     : scopes && scopes.length > 0 && !scopes.includes("operate") ? "your access may not run agent trees"
     : !machine?.jobs?.includes("tree_run")

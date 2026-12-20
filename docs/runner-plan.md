@@ -36,7 +36,8 @@ Order: A1 → A2 → A3 → B1 → B2.
   plane maps job → machine → team runner → responders. The first answer wins
   (a compare-and-set); the others see "already answered by <name>". The audit
   carries `decided_by`, `asked_for` (who queued the job) and the node. No
-  typing into runner sessions.
+  typing into a job's session. Whoever added the runner can start a chat of
+  their own on it, as on a laptop (docs/remote-sessions-e2e-v0.1.md §3.3).
 
 ## A3. Runner secrets — done
 

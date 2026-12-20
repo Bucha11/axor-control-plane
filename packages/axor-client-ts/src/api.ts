@@ -636,7 +636,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}`,
          { method: "DELETE" }).then((r) => j<{ hook_id: string; removed: boolean }>(r)),
     // a new runner's key, shown once: it goes into the install command
-    addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
+    // `box`: this person's devices, sealed, for the runner to pair as it connects
+    addRunner: (box?: string) => af("/v1/runners", { method: "POST", ...(box ? {
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ box }) } : {}) }).then((r) => j<{ key_id: string; secret: string }>(r)),
     // `github_token`: what the admin still does at GitHub — the plane only deleted its sealed copy
     removeRunner: (keyId: string) =>
       af(`/v1/runners/${encodeURIComponent(keyId)}`, { method: "DELETE" })

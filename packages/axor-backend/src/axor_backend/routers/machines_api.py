@@ -806,6 +806,8 @@ async def list_machines(request: Request) -> dict:
             else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
         return {**a, "refused": why} if why else a
 
+    from axor_backend.routers.runners_api import chatters
+
     out = []
     for m in machines:
         ok = usable(m)
@@ -819,7 +821,9 @@ async def list_machines(request: Request) -> dict:
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
             "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
             "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
-            "team": is_team(m["owner"]), "usable": ok})
+            "team": is_team(m["owner"]), "usable": ok,
+            # a runner this person chats with, as with a machine of their own
+            "chat": bool(owner) and owner in await chatters(store, m)})
     return {"machines": out}
 
 
