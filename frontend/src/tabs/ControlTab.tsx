@@ -788,6 +788,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
               three things to tell apart; the live ones are under it once open */}
           <ExampleFleet compact />
         </div>
+        {side !== "production" && <div className="mt-4"><ProgramRows /><SwarmLiveRows /></div>}
         {builder}
         {topoData && traced.length > 0 && mapShown && (
           <div className="mt-4">
