@@ -281,7 +281,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
         <div style={{ height: 16 }} />
         <SectionHead>Work</SectionHead>
         <div data-testid="swarm-build-work" style={{ ...rowsCard, padding: 12, display: "grid", gap: 8, fontSize: 13.5, color: C.mut }}>
-          <input data-testid="swarm-build-feature" style={{ ...input, width: "100%" }} value={work.feature}
+          <textarea data-testid="swarm-build-feature" style={area} value={work.feature} rows={Math.min(14, Math.max(2, work.feature.split("\n").length))}
             onChange={(e) => setWork({ ...work, feature: e.target.value })} placeholder="what the swarm builds, e.g. SSO login" />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <label>Repository <input data-testid="swarm-build-repo" style={input} value={work.repo}
