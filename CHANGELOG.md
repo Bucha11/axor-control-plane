@@ -9,6 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
+- **A deploy removes the images of old releases.** Each release left two on the server and nothing took them away, until its disk was nearly full. The running release and the three before it stay, for a rollback (`deploy/prod/prune-images.sh`).
 - **Team memory remembers the check, not the shell line it was in.** Any line with a runner's name in it was offered to the whole team — `ps | grep pytest`, a `pip install` in a scratch folder. Now only the command that ran the tests, lint, typecheck or build is kept, without the `cd` into one machine's folder, the pipes and what followed; runs on one file or one test are not. What was learned the old way goes by itself, except what a person turned on or off.
 - A failing test no longer counts as "the command stopped working", and "passed in 0 sessions" says how many it was.
 
