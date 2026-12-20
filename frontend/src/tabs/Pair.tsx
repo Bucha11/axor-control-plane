@@ -6,9 +6,10 @@
 // plan; people from outside the team — their own account, a free one too —
 // only when the pair was opened for them and the inviting workspace pays.
 // Two sessions side by side: ?with=<another pair's token>.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy } from "lucide-react";
+import { Bot, Check, Copy, Folder, Paperclip, SendHorizontal, X } from "lucide-react";
+import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
 import { C, MONO, btn, SANS } from "../theme";
@@ -20,20 +21,26 @@ import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend, { needsKey } from "../components/MakeKeyAndSend";
 import Busy from "../components/Busy";
 import { swipeBack } from "../swipeBack";
+import VisibilityBadge from "../components/VisibilityBadge";
+import { useRemote } from "../remoteStore";
+import { sessionNode } from "../needsYou";
+import { detailWords, parseCodingNode } from "../nodeNames";
+import { useNodeNames } from "../useNodeName";
+import { shrinkImage } from "../shrinkImage";
+import { useDraft } from "../draft";
 
 const label: React.CSSProperties = {
   fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.1em", marginBottom: 8,
 };
 const panel: React.CSSProperties = { background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 };
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel,
 };
 
 const clock = (ts: string) => {
   const d = new Date(ts);
   return Number.isNaN(d.getTime()) ? ts.slice(11, 19) : d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 };
-const short = (node: string) => (node.length > 28 ? `${node.slice(0, 26)}…` : node);
 const pairUrl = (token: string) =>
   `${typeof window === "undefined" ? "" : window.location.origin + window.location.pathname}#/pair/${token}`;
 
@@ -119,10 +126,19 @@ function PairHome({ node }: { node?: string }) {
     mutationFn: api.seedPair,
     onSuccess: (r) => { void qc.invalidateQueries({ queryKey: ["pairs"] }); navigate(`pair/${r.token}`); },
   });
-  // a pair is on a session that is running: a note to one that ended never lands
+  // a pair is on a session that is open: a note to one that ended never lands.
+  // Open is the laptop's word (its session not ended) — a turn finished, or
+  // one waiting on you, is open too; "a step in the last 30 s" was only the
+  // ones working this very moment
   const rows = new Map((fleet.data?.nodes ?? []).map((r) => [r.node_id, r] as const));
+  const hosts = useRemote((s) => s.hosts) ?? [];
+  const ids = (nodes.data ?? []).map((n) => n.node_id);
+  const open_ = new Set(hosts.flatMap((h) => h.sessions.filter((s) => s.status !== "ended")
+    .map((s) => sessionNode(ids, s, h.host))).filter((id): id is string => !!id));
+  // not a subagent: it ends with its task, and its session is the one to watch
   const running = (nodes.data ?? []).filter((n) => n.profile?.kind === "coding"
-    && (n.example || rows.get(n.node_id)?.active_run) && n.desired?.state.stopped !== true)
+    && !n.profile.parent && !parseCodingNode(n.node_id)?.parent
+    && (n.example || rows.get(n.node_id)?.active_run || open_.has(n.node_id)) && n.desired?.state.stopped !== true)
     .sort((a, b) => String(rows.get(b.node_id)?.last_ts ?? "").localeCompare(String(rows.get(a.node_id)?.last_ts ?? "")));
   const yours = running.filter((n) => mine(n.profile?.developer));
   const theirs = running.filter((n) => !mine(n.profile?.developer));
@@ -131,7 +147,7 @@ function PairHome({ node }: { node?: string }) {
   const toMe = requests.data?.to_me ?? [];
   const openMine = (pairs.data?.pairs ?? []).filter((p) => p.yours);
   const invitedTo = (pairs.data?.pairs ?? []).filter((p) => !p.yours);
-  const titleOf = (id: string) => (nodes.data ?? []).find((n) => n.node_id === id)?.profile?.title || short(id);
+  const { name: nameOf, describe } = useNodeNames();
   const err = (open.error ?? ask.error ?? decide.error) ? problem(open.error ?? ask.error ?? decide.error) : null;
   const join = () => {
     const m = paste.trim().match(/pair\/([A-Za-z0-9_-]+)/) ?? paste.trim().match(/^([A-Za-z0-9_-]{16,})$/);
@@ -165,11 +181,11 @@ function PairHome({ node }: { node?: string }) {
           <div style={panel}>
             {toMe.map((r, i) => (
               <div key={r.id} data-testid={`pair-request-${r.id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
-                  {r.by} <span style={{ color: C.mut }}>asks to watch “{titleOf(r.node_id)}”</span>
+                <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
+                  {r.by} <span style={{ color: C.mut }}>asks to watch “{nameOf(r.node_id)}”</span>
                 </span>
                 <button onClick={() => decide.mutate({ id: r.id, accept: true })} disabled={decide.isPending}
-                  data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 12.5, padding: "4px 12px" })}>
+                  data-testid={`pair-let-in-${r.id}`} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
                   <Busy on={decide.isPending && decide.variables?.id === r.id && decide.variables.accept} /> let them in
                 </button>
                 <button onClick={() => decide.mutate({ id: r.id, accept: false })} disabled={decide.isPending}
@@ -185,48 +201,48 @@ function PairHome({ node }: { node?: string }) {
         <div style={label}>PAIR ON YOUR SESSION</div>
         {nodes.isPending ? (
           <div data-testid="pair-sessions-loading" className="flex items-center gap-2"
-            style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
+            style={{ ...panel, padding: 16, fontSize: 14, color: C.mut }}>
             <Busy on size={13} /> loading your sessions…
           </div>
         ) : yours.length === 0 ? (
-          <div style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut }}>
-            None of your sessions is running now — start your agent, and it appears here.
+          <div style={{ ...panel, padding: 16, fontSize: 14, color: C.mut }}>
+            None of your sessions is open now — start your agent, and it appears here.
             {!anySessions && !started && guest && <>{" "}
               <span data-testid="pair-guest">Pairing needs an account — a free one is enough.{" "}
-                <button onClick={() => navigate("settings")} style={{ ...link, fontSize: 14.5 }}>sign in →</button></span></>}
+                <button onClick={() => navigate("settings")} style={{ ...link, fontSize: 14 }}>sign in →</button></span></>}
             {!anySessions && !started && !guest && <>{" "}
-              <button onClick={() => example.mutate()} data-testid="pair-example" style={{ ...link, fontSize: 14.5 }}>
+              <button onClick={() => example.mutate()} data-testid="pair-example" style={{ ...link, fontSize: 14 }}>
                 {example.isPending ? "loading…" : "see an example pair →"}
               </button></>}
           </div>
         ) : (
           <>
             {teammates.length > 0 && (
-              <div className="flex items-center gap-2 mb-3 flex-wrap" data-testid="pair-invite" style={{ fontSize: 14.5, color: C.mut }}>
+              <div className="flex items-center gap-2 mb-3 flex-wrap" data-testid="pair-invite" style={{ fontSize: 14, color: C.mut }}>
                 <span>invite</span>
                 {teammates.map((t) => {
                   const on = invite.has(t);
                   return (
                     <button key={t} onClick={() => setInvite((cur) => { const n = new Set(cur); if (on) n.delete(t); else n.add(t); return n; })}
-                      aria-pressed={on} style={{ ...btn({ fontSize: 12.5, padding: "3px 10px" }),
+                      aria-pressed={on} style={{ ...btn({ fontSize: 13, padding: "3px 10px" }),
                         color: on ? C.steel : C.mut, borderColor: on ? C.steel : C.line }}>{t}</button>
                   );
                 })}
-                <span style={{ color: C.dim, fontSize: 13.5 }}>— or just send the link</span>
+                <span style={{ color: C.dim, fontSize: 14 }}>— or just send the link</span>
               </div>
             )}
-            <label className="flex items-start gap-2 mb-3" style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.5, cursor: "pointer" }}>
+            <label className="flex items-start gap-2 mb-3" style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, cursor: "pointer" }}>
               <input type="checkbox" checked={outside} onChange={(e) => setOutside(e.target.checked)}
                 data-testid="pair-outside" style={{ marginTop: 3 }} />
               <span>
                 people from outside the team can join with the link too — their own account, a free one
-                too; at most three. <span style={{ color: C.dim }}>Paid plan.</span>
+                too; at most three. They see the whole session, from its start. <span style={{ color: C.dim }}>Paid plan.</span>
               </span>
             </label>
             <div style={panel}>
               {yours.map((n, i) => (
                 <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
-                  style={{ ...row(i), background: node === n.node_id ? "rgba(127,168,204,0.08)" : "none" }}>
+                  style={{ ...row(i), background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
                   {(() => {
                     const r = rows.get(n.node_id);
                     const last = r?.last_ts ? Date.now() - new Date(r.last_ts).getTime() : Infinity;
@@ -234,20 +250,19 @@ function PairHome({ node }: { node?: string }) {
                     return (
                       <>
                         <span style={{ width: 7, height: 7, borderRadius: 4, background: now ? C.green : C.dim }} />
-                        <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 200 }}>
-                          {n.profile?.title || short(n.node_id)}
-                          {n.profile?.title && <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}> · {short(n.node_id)}</span>}
+                        <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 200 }}>
+                          {describe(n.node_id).name}
+                          <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>{detailWords(describe(n.node_id))}</span>
                         </span>
                         <span data-testid={`pair-activity-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
-                            : r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}
+                            : `${open_.has(n.node_id) ? "open · " : ""}${r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}`}
                         </span>
                       </>
                     );
                   })()}
-                  <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{n.profile?.agent}</span>
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
-                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 12.5, padding: "4px 12px" })}>
+                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>
                     <Busy on={open.isPending && open.variables === n.node_id} />
                     {invite.size ? `start pairing · invite ${invite.size}` : "start pairing"}
                   </button>
@@ -265,8 +280,8 @@ function PairHome({ node }: { node?: string }) {
             {openMine.map((p, i) => (
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap"
                 style={{ ...row(i), fontFamily: MONO, fontSize: 13 }}>
-                <button onClick={() => navigate(`pair/${p.token}`)} style={{ ...link, fontSize: 13.5, color: C.text }}>
-                  {p.title || short(p.node_id)}
+                <button onClick={() => navigate(`pair/${p.token}`)} style={{ ...link, fontSize: 14, color: C.text }}>
+                  {nameOf(p.node_id, p.title)}
                 </button>
                 <span style={{ color: C.dim, flex: 1 }}>
                   until {clock(p.expires_ts)}
@@ -274,6 +289,9 @@ function PairHome({ node }: { node?: string }) {
                   {p.guests.length ? ` · joined ${p.guests.map((g) => g.who).join(", ")}` : ""}
                   {p.outside ? " · open to outside the team" : ""}
                 </span>
+                {p.guests.filter((g) => !g.team).map((g) => (
+                  <TrustGuest key={g.who} token={p.token} who={g.who} trusted={!!g.trusted} />
+                ))}
                 <CopyLink token={p.token} />
                 <button onClick={() => void api.closePair(p.token).then(() => qc.invalidateQueries({ queryKey: ["pairs"] }))}
                   style={{ ...link, color: C.mut }}>end</button>
@@ -289,11 +307,11 @@ function PairHome({ node }: { node?: string }) {
           <div style={panel}>
             {invitedTo.map((p, i) => (
               <div key={p.token} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
-                  {p.title || short(p.node_id)} <span style={{ color: C.mut }}>· {p.created_by}'s session</span>
+                <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
+                  {nameOf(p.node_id, p.title)} <span style={{ color: C.mut }}>· {p.created_by}'s session</span>
                 </span>
                 <button onClick={() => navigate(`pair/${p.token}`)} data-testid={`pair-join-${p.node_id}`}
-                  style={btn({ color: C.text, fontSize: 12.5, padding: "4px 12px" })}>join</button>
+                  style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>join</button>
               </div>
             ))}
           </div>
@@ -308,18 +326,18 @@ function PairHome({ node }: { node?: string }) {
               const r = asked.get(n.node_id);
               return (
                 <div key={n.node_id} className="flex items-center gap-3 px-4 py-2 flex-wrap" style={row(i)}>
-                  <span style={{ fontSize: 14.5, color: C.text, flex: 1, minWidth: 220 }}>
-                    {n.profile?.title || short(n.node_id)} <span style={{ color: C.mut }}>· {n.profile?.developer}</span>
+                  <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 220 }}>
+                    {nameOf(n.node_id)} <span style={{ color: C.mut }}>· {n.profile?.developer}</span>
                   </span>
                   {r?.status === "accepted" && r.token ? (
-                    <button onClick={() => navigate(`pair/${r.token}`)} style={btn({ color: C.green, borderColor: C.green, fontSize: 12.5, padding: "4px 12px" })}>
+                    <button onClick={() => navigate(`pair/${r.token}`)} style={btn({ color: C.green, borderColor: C.green, fontSize: 13, padding: "4px 12px" })}>
                       let in — join
                     </button>
                   ) : r?.status === "pending" ? (
-                    <span data-testid={`pair-asked-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>asked — {n.profile?.developer} is told in their agent</span>
+                    <span data-testid={`pair-asked-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>asked — {n.profile?.developer} is told in their agent</span>
                   ) : (
                     <button onClick={() => askOnce(n.node_id)} disabled={ask.isPending}
-                      data-testid={`pair-ask-${n.node_id}`} style={btn({ fontSize: 12.5, padding: "4px 12px" })}>
+                      data-testid={`pair-ask-${n.node_id}`} style={btn({ fontSize: 13, padding: "4px 12px" })}>
                       <Busy on={ask.isPending && ask.variables === n.node_id} />
                       {r?.status === "declined" ? "ask again" : "ask to pair"}
                     </button>
@@ -338,10 +356,28 @@ function PairHome({ node }: { node?: string }) {
             placeholder="the pair link you were sent ⏎" aria-label="pair link"
             style={{ width: 380, maxWidth: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4,
                      color: C.text, fontFamily: SANS, fontSize: 13, padding: "6px 8px", outline: "none" }} />
-          <button onClick={join} disabled={!paste.trim()} style={btn({ fontSize: 12.5, padding: "5px 10px" })}>join</button>
+          <button onClick={join} disabled={!paste.trim()} style={btn({ fontSize: 13, padding: "5px 10px" })}>join</button>
         </div>
       </section>
     </div>
+  );
+}
+
+/** The developer trusts one guest from outside the team, by name, or takes it back. */
+function TrustGuest({ token, who, trusted }: { token: string; who: string; trusted: boolean }) {
+  const qc = useQueryClient();
+  const trust = useMutation({
+    mutationFn: () => api.trustGuest(token, who, !trusted),
+    onSuccess: () => Promise.all([qc.invalidateQueries({ queryKey: ["pairs"] }),
+                                  qc.invalidateQueries({ queryKey: ["pair", token] })]),
+  });
+  return (
+    <button data-testid={`pair-trust-${who}`} onClick={() => trust.mutate()} disabled={trust.isPending}
+      title={trusted ? "their notes reach your agent as a teammate's — click to treat them as outside text again"
+        : "let their notes reach your agent as a teammate's, not as outside text"}
+      style={{ ...link, color: trust.error ? C.red : trusted ? C.text : C.mut }}>
+      <Busy on={trust.isPending} /> {trusted ? `trusted ${who} ✓` : `trust ${who}`}{trust.error ? " — not saved" : ""}
+    </button>
   );
 }
 
@@ -350,7 +386,7 @@ function CopyLink({ token }: { token: string }) {
   return (
     <button onClick={() => { void navigator.clipboard?.writeText(pairUrl(token)); setCopied(true); }}
       data-testid="pair-copy" style={{ ...link, display: "inline-flex", alignItems: "center", gap: 4 }}>
-      {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "copied" : "copy link"}
+      {copied ? <Check size={11} /> : <Copy size={11} />} {copied ? "copied" : "copy invitation link"}
     </button>
   );
 }
@@ -360,15 +396,16 @@ function CopyLink({ token }: { token: string }) {
 function PairPage({ token, withToken }: { token: string; withToken?: string }) {
   const [picking, setPicking] = useState(false);
   const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, retry: false, enabled: picking });
+  const { name: nameOf } = useNodeNames();
   const others = [
     ...(pairs.data?.pairs ?? []).map((p) => ({ token: p.token,
-      label: p.title ? `${p.title} · ${short(p.node_id)}` : short(p.node_id) })),
+      label: nameOf(p.node_id, p.title) })),
     ...remembered(),
   ].filter((o, i, all) => o.token !== token && all.findIndex((x) => x.token === o.token) === i);
   return (
     <div style={{ maxWidth: withToken ? 1400 : 900, margin: "0 auto" }} {...swipeBack(() => navigate("pair"))}>
       <div className="flex items-center gap-3 mb-4 flex-wrap">
-        <button onClick={() => navigate("pair")} style={btn({ fontSize: 12.5, padding: "4px 10px" })}>← pair sessions</button>
+        <button onClick={() => navigate("pair")} style={btn({ fontSize: 13, padding: "4px 10px" })}>← pair sessions</button>
         <span style={{ flex: 1 }} />
         {withToken ? (
           <button onClick={() => navigate(`pair/${token}`)} style={link}>close the second session</button>
@@ -386,13 +423,13 @@ function PairPage({ token, withToken }: { token: string; withToken?: string }) {
             <span style={{ fontSize: 14, color: C.mut }}>No other pair open that you can see — start one on another session, or open its link once.</span>
           ) : others.map((o) => (
             <button key={o.token} onClick={() => navigate(`pair/${token}`, { with: o.token })}
-              style={{ ...link, display: "block", padding: "3px 0", fontSize: 13.5 }}>{o.label} →</button>
+              style={{ ...link, display: "block", padding: "3px 0", fontSize: 14 }}>{o.label} →</button>
           ))}
         </div>
       )}
       <div style={{ display: "grid", gap: 16, gridTemplateColumns: withToken ? "repeat(auto-fit, minmax(min(380px, 100%), 1fr))" : "minmax(0, 1fr)" }}>
-        <PairPane token={token} />
-        {withToken && <PairPane token={withToken} />}
+        <PairPane key={token} token={token} />
+        {withToken && <PairPane key={withToken} token={withToken} />}
       </div>
     </div>
   );
@@ -427,7 +464,7 @@ function lineDiff(oldText: string, newText: string): { sign: " " | "-" | "+"; te
 
 function Diff({ d }: { d: NonNullable<PairStep["diff"]> }) {
   return (
-    <div data-testid="pair-diff" style={{ fontFamily: MONO, fontSize: 12.5, background: C.bg, border: `1px solid ${C.line}`,
+    <div data-testid="pair-diff" style={{ fontFamily: MONO, fontSize: 13, background: C.bg, border: `1px solid ${C.line}`,
       borderRadius: 5, padding: "4px 8px", margin: "3px 0 2px", maxHeight: 220, overflow: "auto", whiteSpace: "pre-wrap" }}>
       {d.patch
         ? d.patch.split("\n").map((t, i) => (
@@ -476,21 +513,56 @@ export function StepLine({ s }: { s: PairStep }) {
   return <span style={{ color: C.red }}>failed: {s.preview}</span>;
 }
 
+const AGENT_NAME: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", "qwen-code": "Qwen Code" };
+
+/** A picture of a note: fetched with the sign-in an <img> cannot carry; a tap
+ *  shows it as wide as the chat. */
+function NoteImage({ token, id, onLoad }: { token: string; id: number; onLoad: () => void }) {
+  const picture = useQuery({ queryKey: ["pair-image", token, id], queryFn: () => api.pairImage(token, id),
+                             staleTime: Infinity, retry: 1 });
+  const [url, setUrl] = useState("");
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    if (!picture.data) return;
+    const u = URL.createObjectURL(picture.data);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [picture.data]);
+  if (picture.error) return <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>the picture is gone</span>;
+  if (!url) return <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>loading the picture…</span>;
+  return (
+    <button type="button" onClick={() => setBig(!big)} aria-label={big ? "make the picture smaller" : "make the picture larger"}
+      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", maxWidth: "100%" }}>
+      <img data-testid="pair-note-image" src={url} alt="sent with the note" onLoad={onLoad}
+        style={{ display: "block", borderRadius: 8, maxWidth: "100%", maxHeight: big ? "none" : 160 }} />
+    </button>
+  );
+}
+
+const IMAGES_A_NOTE = 4;
+
 function PairPane({ token }: { token: string }) {
   const qc = useQueryClient();
+  const { name: nameOf, describe } = useNodeNames();
+  const me = useApp((s) => s.identityEmail);
   // the first look (who, what session, the last steps), then live: the stream
   // brings each step, the notes and the hold as they happen
   const feed = useQuery({ queryKey: ["pair", token], queryFn: () => api.pairFeed(token), refetchInterval: 30000, retry: false });
-  const [liveSteps, setLiveSteps] = useState<PairStep[]>([]);
+  // every step seen: the first look, the stream, and the earlier ones asked for
+  const [held, setHeld] = useState<PairStep[]>([]);
+  const hold = (more: PairStep[]) => setHeld((cur) => {
+    const have = new Set(cur.map((x) => x.id));
+    const fresh = more.filter((x) => !have.has(x.id));
+    return fresh.length ? [...cur, ...fresh].sort((a, b) => a.id - b.id) : cur;
+  });
   const [liveNotes, setLiveNotes] = useState<PairNote[] | null>(null);
   const [livePair, setLivePair] = useState<{ paused: boolean; stopped: boolean; desired_version: number; confirmed: boolean } | null>(null);
   const [liveControls, setLiveControls] = useState<PairControl[]>([]);
   const opened = feed.data !== undefined;
   useEffect(() => {
     if (!opened) return;
-    setLiveSteps([]);
     return streamPair(token, feed.data?.cursor ?? 0, {
-      step: (st) => setLiveSteps((cur) => (cur.some((x) => x.id === st.id) ? cur : [...cur, st])),
+      step: (st) => hold([st]),
       notes: setLiveNotes,
       pair: setLivePair,
       control: (c) => setLiveControls((cur) => [...cur, c]),
@@ -499,10 +571,53 @@ function PairPane({ token }: { token: string }) {
     // the stream opens once, from the first look's cursor
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, opened]);
-  const [text, setText] = useState("");
+  // `held` keeps what a later look no longer brings; the first look's own place
+  // in the history is where "earlier" starts
+  useEffect(() => { if (feed.data) hold(feed.data.steps); }, [feed.data]);
+  const [past, setPast] = useState<{ first: number; more: boolean } | null>(null);
+  useEffect(() => {
+    if (feed.data) setPast((cur) => cur ?? { first: feed.data.first ?? 0, more: !!feed.data.more });
+  }, [feed.data]);
+  const earlier = useMutation({
+    mutationFn: () => api.pairFeed(token, past!.first),
+    onSuccess: (r) => {
+      // the place read stays where it is: the earlier ones go above it
+      if (box.current) fromEnd.current = box.current.scrollHeight - box.current.scrollTop;
+      hold(r.steps);
+      setPast({ first: r.first ?? 0, more: !!r.more });
+    },
+  });
+  const [text, setText] = useDraft(`pair/${token}`);
+  const [pics, setPics] = useState<{ data: Blob; url: string }[]>([]);
+  const [picError, setPicError] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const pick = async (files: File[]) => {
+    setPicError("");
+    for (const f of files.slice(0, IMAGES_A_NOTE)) {
+      try {
+        const data = await shrinkImage(f);
+        const url = URL.createObjectURL(data);
+        setPics((cur) => (cur.length < IMAGES_A_NOTE ? [...cur, { data, url }] : cur));
+      } catch (e) {
+        setPicError(e instanceof Error ? e.message : String(e));
+      }
+    }
+  };
+  const ready = !!text.trim() || pics.length > 0;
   const send = useMutation({
-    mutationFn: () => api.sendNote(token, text.trim(), feed.data?.pair.you === "teammate" ? feed.data.pair.node_id : undefined),
-    onSuccess: () => { setText(""); void qc.invalidateQueries({ queryKey: ["pair", token] }); },
+    mutationFn: async () => {
+      const ids: number[] = [];
+      for (const p of pics) ids.push((await api.addPairImage(token, p.data)).id);
+      return api.sendNote(token, text.trim(), feed.data?.pair.you === "teammate" ? feed.data.pair.node_id : undefined, ids);
+    },
+    // before it is sent: the stream may bring the note sooner than the answer
+    onMutate: () => { stick.current = true; },
+    onSuccess: () => {
+      setText("");
+      pics.forEach((p) => URL.revokeObjectURL(p.url));
+      setPics([]);
+      void qc.invalidateQueries({ queryKey: ["pair", token] });
+    },
   });
   const sendOnce = useOneAtATime(send);
   const command = useMutation({
@@ -514,8 +629,9 @@ function PairPane({ token }: { token: string }) {
     onSuccess: () => navigate("pair"),
   });
   const box = useRef<HTMLDivElement>(null);
-  const seen = new Set((feed.data?.steps ?? []).map((st) => st.id));
-  const steps = [...(feed.data?.steps ?? []), ...liveSteps.filter((st) => !seen.has(st.id))];
+  const stick = useRef(true);                    // at the end: what comes next is scrolled to
+  const fromEnd = useRef<number | null>(null);   // earlier steps came: keep the place read
+  const steps = held;
   const items: Item[] = [
     ...steps.filter((s) => s.kind !== "tool_result" || s.failed || s.check)
       .map((s) => ({ ts: s.ts, step: s })),
@@ -545,12 +661,15 @@ function PairPane({ token }: { token: string }) {
     mutationFn: ({ id, send: ok }: { id: number; send: boolean }) =>
       api.decideAgentMessage(feed.data!.pair.node_id, id, ok),
   });
-  useEffect(() => {
-    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  useLayoutEffect(() => {
+    const b = box.current;
+    if (!b) return;
+    if (fromEnd.current !== null) b.scrollTop = b.scrollHeight - fromEnd.current;
+    else if (stick.current) b.scrollTop = b.scrollHeight;
+    fromEnd.current = null;
   }, [items.length]);
-  useEffect(() => {
-    if (feed.data) remember(token, feed.data.pair.title || `${short(feed.data.pair.node_id)} · ${feed.data.pair.agent}`);
-  }, [feed.data, token]);
+  const paneName = feed.data ? nameOf(feed.data.pair.node_id, feed.data.pair.title) : "";
+  useEffect(() => { if (paneName) remember(token, paneName); }, [paneName, token]);
 
   if (feed.error) {
     const p = problem(feed.error);
@@ -565,26 +684,32 @@ function PairPane({ token }: { token: string }) {
         <div style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 6 }}>
           {what[p.code] ?? (p.status === 404 ? "This pair session has ended, or the link is wrong." : "Can't open this pair session.")}
         </div>
-        <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>{p.words}</div>
+        <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>{p.words}</div>
         {p.code === "account_required" && (
           <button onClick={() => navigate("settings")} style={{ ...btn({ color: C.text }), marginTop: 12 }}>sign in →</button>
         )}
       </div>
     );
   }
-  if (!feed.data) return <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>loading…</div>;
+  if (!feed.data) return <div style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>loading…</div>;
   const f = livePair ? { ...feed.data, pair: { ...feed.data.pair, ...livePair } } : feed.data;
   const teammate = f.pair.you === "teammate";
+  const trusted = new Set((f.pair.trusted ?? []).map((w) => w.toLowerCase()));
+  const what = describe(f.pair.node_id);
   return (
     <section data-testid="pair-pane" style={{ ...panel, display: "flex", flexDirection: "column", minWidth: 0 }}>
-      <div className="px-4 pt-3 pb-2" style={{ borderBottom: `1px solid ${C.line}` }}>
+      <div className="px-4 pt-3 pb-3" style={{ borderBottom: `1px solid ${C.line}` }}>
+        {/* as drawn: "Pair coding" and Live, then who is in it, then what it works on */}
         <div className="flex items-center gap-2 flex-wrap">
-          <span style={{ width: 7, height: 7, borderRadius: 4, background: f.pair.stopped ? C.red : f.pair.paused ? C.amber : C.green }} />
-          <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{f.pair.agent || "agent"}</span>
-          {f.pair.title && <span data-testid="pair-title" style={{ fontSize: 14.5, color: C.text }}>“{f.pair.title}”</span>}
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{short(f.pair.node_id)}</span>
+          <span style={{ fontFamily: SANS, fontSize: 18, fontWeight: 650, color: C.text }}>Pair coding</span>
+          {!f.pair.stopped && !f.pair.paused && f.pair.confirmed !== false && (
+            <Pill tone="green" testId="pair-live" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 3, background: "currentColor" }} />Live
+            </Pill>
+          )}
+          <VisibilityBadge v="collaborative" />
           <span style={{ flex: 1 }} />
-          <span data-testid="pair-state" style={{ fontFamily: MONO, fontSize: 12.5,
+          <span data-testid="pair-state" style={{ fontFamily: SANS, fontSize: 13,
             color: f.pair.stopped ? C.red : f.pair.paused ? C.amber : f.pair.confirmed === false ? C.dim : C.green }}>
             {command.isPending ? (f.pair.paused ? "resuming…" : "pausing…")
               : f.pair.stopped ? "stopped"
@@ -592,17 +717,63 @@ function PairPane({ token }: { token: string }) {
                 ? (f.pair.confirmed === false ? "paused — waiting for the agent to stop" : "paused — the agent is waiting")
                 : (f.pair.confirmed === false ? "resumed — waiting for the agent" : "running")}
           </span>
+        </div>
+        <div className="flex items-stretch" style={{ marginTop: 12, gap: 0 }}>
+          <div className="flex items-center gap-3" style={{ flex: 1, minWidth: 0, paddingRight: 12 }}>
+            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 999, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", background: "var(--axor-surface-subtle)",
+              border: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>
+              {(me || "Y").charAt(0).toUpperCase()}</span>
+            <span style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>You</span>
+          </div>
+          <div className="flex items-center gap-3" style={{ flex: 1, minWidth: 0, paddingLeft: 12,
+            borderLeft: "1px solid var(--axor-divider)" }}>
+            <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", background: "var(--axor-primary)", color: "var(--axor-on-primary)" }}>
+              <Bot size={18} /></span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: "block", fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text }}>Agent</span>
+              <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.mut, overflow: "hidden",
+                textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{AGENT_NAME[f.pair.agent] ?? (f.pair.agent || "agent")}</span>
+            </span>
+          </div>
+        </div>
+        <div data-testid="pair-context" className="flex items-center gap-3" style={{ marginTop: 12, padding: "10px 12px",
+          border: `1px solid ${C.line}`, borderRadius: 12, background: C.bg }}>
+          <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: 10, flex: "none", display: "flex",
+            alignItems: "center", justifyContent: "center", background: "var(--axor-selection)", color: "var(--axor-primary)" }}>
+            <Folder size={18} /></span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>Shared context</span>
+            {(asked || f.pair.title) ? (
+              <span data-testid="pair-task" style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, lineHeight: 1.4,
+                overflowWrap: "anywhere" }}>
+                {f.pair.title && !asked ? <span data-testid="pair-title">{f.pair.title}</span> : asked}</span>
+            ) : <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
+                {paneName}</span>}
+            {(asked || f.pair.title) && <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.mut,
+              overflowWrap: "anywhere" }}>{[asked && f.pair.title, detailWords(what)].filter(Boolean).join(" · ")}</span>}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
           {teammate && f.pair.yours !== false && !f.pair.stopped && (
             <button onClick={() => command.mutate(f)} disabled={command.isPending} data-testid="pair-hold"
-              style={btn({ fontSize: 12, padding: "3px 9px" })}>{f.pair.paused ? "resume the agent" : "pause the agent"}</button>
+              style={btn({ fontSize: 13, padding: "4px 10px" })}>{f.pair.paused ? "resume the agent" : "pause the agent"}</button>
           )}
           {teammate && f.pair.yours !== false && <CopyLink token={token} />}
           {teammate && f.pair.yours !== false && <button onClick={() => end.mutate()} disabled={end.isPending}
             style={{ ...link, color: C.mut }}>{end.isPending ? "ending…" : "end pairing"}</button>}
+          {teammate && f.pair.yours !== false && f.pair.guests.map((g) => (
+            <TrustGuest key={g} token={token} who={g} trusted={trusted.has(g.toLowerCase())} />
+          ))}
+          {/* here at someone's invitation: leave this page; the pair stays theirs to end */}
+          {f.pair.yours === false && (
+            <button data-testid="pair-leave" onClick={() => navigate("sessions")} style={{ ...link, color: C.mut }}>leave</button>
+          )}
         </div>
         {/* a refused pause is said, not swallowed (QA-501) */}
         {command.error && (
-          <div data-testid="pair-hold-error" style={{ fontFamily: MONO, fontSize: 12.5, color: C.red, marginTop: 4, lineHeight: 1.6 }}>
+          <div data-testid="pair-hold-error" style={{ fontFamily: MONO, fontSize: 13, color: C.red, marginTop: 4, lineHeight: 1.6 }}>
             not sent: {problem(command.error).words}
             {needsKey(command.error) && (
               <div><MakeKeyAndSend what={f.pair.paused ? "resume" : "pause"} send={() => command.mutate(f)} /></div>
@@ -617,14 +788,19 @@ function PairPane({ token }: { token: string }) {
           {f.pair.guests.length ? ` · from outside: ${f.pair.guests.join(", ")}` : f.pair.outside ? " · open to outside the team" : " · team only"}
           {` · link open until ${clock(f.pair.expires_ts)}`}
         </div>
-        {(asked || f.pair.title) && (
-          <div data-testid="pair-task" style={{ fontSize: 14.5, color: C.text, marginTop: 6, lineHeight: 1.5 }}>
-            <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>working on </span>“{asked ?? f.pair.title}”
-          </div>
-        )}
       </div>
 
-      <div ref={box} data-testid="pair-feed" className="px-4 py-3" style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
+      <div className="px-4 pt-3" style={{ fontFamily: SANS, fontSize: 16, fontWeight: 650, color: C.text }}>Messages</div>
+      <div ref={box} data-testid="pair-feed" className="px-4 py-2"
+        onScroll={(e) => { const b = e.currentTarget; stick.current = b.scrollHeight - b.scrollTop - b.clientHeight < 60; }}
+        style={{ height: 420, overflowY: "auto", fontSize: 14, lineHeight: 1.55 }}>
+        {past?.more && (
+          <div style={{ textAlign: "center", padding: "2px 0 8px" }}>
+            <button data-testid="pair-earlier" onClick={() => earlier.mutate()} disabled={earlier.isPending}
+              style={btn({ fontSize: 13, padding: "4px 12px" })}>
+              <Busy on={earlier.isPending} /> {earlier.error ? "not loaded — try again" : "show earlier"}</button>
+          </div>
+        )}
         {items.length === 0 && <div style={{ color: C.dim, fontFamily: SANS, fontSize: 13 }}>nothing yet — steps appear here as the agent works</div>}
         {items.map((it) => it.control ? (
           <div key={`c${it.control.ts}${it.control.act}`} data-testid="pair-control" className="my-1"
@@ -651,17 +827,23 @@ function PairPane({ token }: { token: string }) {
           </div>
         ) : (
           <div key={`n${it.note!.id}`} data-testid="pair-note" className="my-2"
-            style={{ borderLeft: `2px solid ${C.amber}`, background: "rgba(242,163,60,0.06)", borderRadius: "0 6px 6px 0",
+            style={{ borderLeft: `2px solid ${C.amber}`, background: "color-mix(in srgb, var(--axor-warning) 6%, transparent)", borderRadius: "0 6px 6px 0",
                      padding: "8px 12px" }}>
             <div style={{ fontFamily: SANS, fontSize: 12, color: C.amber, marginBottom: 2 }}>
               {it.note!.from_node
-                ? <>agent → agent · {short(it.note!.from_node)} → {short(it.note!.node_id ?? "")}</>
+                ? <>agent → agent · {nameOf(it.note!.from_node)} → {nameOf(it.note!.node_id ?? "")}</>
                 : <>note from {it.note!.by}{it.note!.outside ? " (outside the team)" : ""}</>} · {clock(it.ts)}
               {it.note!.taint && it.note!.taint.length > 0 && (
                 <span data-testid="pair-note-taint"> · carries {it.note!.taint.join(", ")}</span>
               )}
             </div>
-            <div style={{ color: C.text }}>{it.note!.text}</div>
+            {it.note!.text && <div style={{ color: C.text, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{it.note!.text}</div>}
+            {!!it.note!.images?.length && (
+              <div className="flex flex-wrap" style={{ gap: 8, marginTop: 6 }}>
+                {it.note!.images.map((id) => <NoteImage key={id} token={token} id={id}
+                  onLoad={() => { if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight; }} />)}
+              </div>
+            )}
             <div data-testid="pair-note-state" style={{ fontFamily: SANS, fontSize: 12, color: it.note!.delivered_ts ? C.green : C.dim, marginTop: 3 }}>
               {it.note!.held && f.pair.yours !== false && it.note!.node_id === f.pair.node_id ? (
                 <span className="flex gap-2 items-center flex-wrap">
@@ -685,21 +867,56 @@ function PairPane({ token }: { token: string }) {
       </div>
 
       <div className="px-4 py-3" style={{ borderTop: `1px solid ${C.line}` }}>
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} aria-label="note to the agent"
-          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && text.trim()) sendOnce(); }}
-          placeholder={teammate ? "a note to the agent — e.g. the test needs the fake limiter from conftest" : "a suggestion to the agent"}
-          style={{ width: "100%", background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
-                   fontFamily: "inherit", fontSize: 14.5, padding: "8px 10px", outline: "none", resize: "vertical" }} />
+        {pics.length > 0 && (
+          <div className="flex flex-wrap" style={{ gap: 8, marginBottom: 8 }}>
+            {pics.map((p) => (
+              <span key={p.url} data-testid="pair-picture" style={{ position: "relative" }}>
+                <img src={p.url} alt="to send" style={{ display: "block", height: 64, maxWidth: 120, objectFit: "cover",
+                  borderRadius: 8, border: `1px solid ${C.line}` }} />
+                <button aria-label="remove the picture" disabled={send.isPending}
+                  onClick={() => { URL.revokeObjectURL(p.url); setPics((cur) => cur.filter((x) => x !== p)); }}
+                  style={{ position: "absolute", top: -6, right: -6, width: 24, height: 24, borderRadius: 12, padding: 0,
+                    border: `1px solid ${C.line}`, background: C.panel, color: C.text, cursor: "pointer", display: "flex",
+                    alignItems: "center", justifyContent: "center" }}><X size={13} /></button>
+              </span>
+            ))}
+          </div>
+        )}
+        {/* as drawn: one field and a send button beside it */}
+        <div className="flex items-end gap-2">
+          <input ref={picker} type="file" accept="image/*" multiple hidden data-testid="pair-picture-input"
+            onChange={(e) => { void pick(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
+          <button onClick={() => picker.current?.click()} disabled={send.isPending || pics.length >= IMAGES_A_NOTE}
+            aria-label="add a picture" title="add a picture"
+            style={{ width: 44, height: 44, borderRadius: 12, border: `1px solid ${C.line}`, flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", cursor: "pointer", background: "none", color: C.mut }}>
+            <Paperclip size={19} /></button>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} aria-label="note to the agent"
+            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) sendOnce(); }}
+            onPaste={(e) => {
+              const images = Array.from(e.clipboardData.files).filter((x) => x.type.startsWith("image/"));
+              if (images.length) { e.preventDefault(); void pick(images); }
+            }}
+            placeholder={teammate ? "Message the pair…" : "A suggestion to the agent…"}
+            style={{ flex: 1, minWidth: 0, background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, color: C.text,
+                     fontFamily: "inherit", fontSize: 15, padding: "10px 12px", outline: "none", resize: "vertical", minHeight: 44 }} />
+          <button onClick={() => sendOnce()} disabled={!ready || send.isPending} data-testid="pair-send"
+            aria-label="send to the agent" title="send to the agent"
+            style={{ width: 44, height: 44, borderRadius: 12, border: "none", flex: "none", display: "flex",
+              alignItems: "center", justifyContent: "center", cursor: ready ? "pointer" : "default",
+              background: ready ? "var(--axor-primary)" : "var(--axor-border-strong)", color: "var(--axor-on-primary)" }}>
+            {send.isPending ? <Busy on /> : <SendHorizontal size={18} />}</button>
+        </div>
         <div className="flex items-center gap-3 mt-2 flex-wrap">
-          <button onClick={() => sendOnce()} disabled={!text.trim() || send.isPending} data-testid="pair-send"
-            style={btn({ color: text.trim() ? C.text : C.dim, fontSize: 12.5, padding: "5px 12px" })}>
-            <Busy on={send.isPending} /> send to the agent</button>
           <span style={{ fontSize: 13, color: C.dim, lineHeight: 1.5, flex: 1, minWidth: 200 }}>
             {teammate
               ? "Reaches the agent at its next step, as if the developer said it."
+              : trusted.has((me || "").toLowerCase())
+              ? "Reaches the agent at its next step, as a teammate's — the developer trusts you."
               : "Reaches the agent at its next step as a suggestion from outside the team — anything it builds from it is checked like text from the web."}
           </span>
-          {send.error && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{problem(send.error).words}</span>}
+          {picError && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{picError}</span>}
+          {send.error && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{problem(send.error).words}</span>}
         </div>
       </div>
     </section>

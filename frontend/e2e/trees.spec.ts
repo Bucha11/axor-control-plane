@@ -155,8 +155,8 @@ test.describe("agent trees", () => {
     await row.getByText(snap.task).click();
     await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
     await expect(page.getByTestId("tree-status")).toContainText("done");
-    // the page is under Agents: Agents is lit, and the way back is one link
-    await expect(page.getByTestId("sidebar").getByRole("button", { name: "Agents", exact: true })).toHaveAttribute("aria-current", "page");
+    // the page is under Fleet → Agents: Fleet is lit, and the way back is one link
+    await expect(page.getByTestId("side-fleet")).toHaveAttribute("aria-current", "page");
     await page.getByTestId("tree-back").click();
     await expect(page).toHaveURL(/#\/govern$/);
   });
@@ -176,14 +176,6 @@ test.describe("agent trees", () => {
     await expect(page.getByTestId("tree-status")).toContainText("done");
   });
 
-  test("Agents has no sub-tab of its own for trees", async ({ page }) => {
-    await setConnection(page, { mode: "adapter" });
-    await goHash(page, "govern");
-    await expect(page.getByTestId("side-memory")).toBeVisible();
-    await expect(page.getByTestId("side-trees")).toHaveCount(0);
-    await expect(page.getByTestId("sidebar")).not.toContainText("agent trees");
-  });
-
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
     test("the sub-tabs have no trees, and a tree run's page fits", async ({ page, request }) => {
@@ -191,9 +183,9 @@ test.describe("agent trees", () => {
       await request.post(`${BACKEND}/v1/trees/${tree}`, { data: snapshot("done") });
       await setConnection(page, { mode: "adapter" });
       await goHash(page, "govern");
-      // on a phone Agents' own views are in More, not a tab row; trees are none of them
-      await page.getByTestId("bar-more").click();
-      await expect(page.getByText("Team memory", { exact: true })).toBeVisible();
+      // on a phone the pages are their section's own tabs; trees are none of them
+      await page.getByTestId("bar-policy").click();
+      await expect(page.getByTestId("section-tab-memory")).toHaveCount(1);
       await expect(page.getByText("Agent trees", { exact: true })).toHaveCount(0);
       await goHash(page, `govern/tree/${tree}`);
       await expect(page.getByTestId("tree-status")).toBeVisible();

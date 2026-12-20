@@ -279,3 +279,20 @@ async def test_a_runners_job_is_read_only_by_whom_it_concerns(c: httpx.AsyncClie
     assert (await c.get(f"/v1/replay/{run}", headers=who("mia@acme.io"))).status_code == 403
     # the runner's own key reads its job's session
     assert (await c.get(f"/v1/plane/{NODE}/runs", headers=key)).status_code == 200
+
+
+async def test_the_header_search_hides_a_runners_job_as_the_lists_do(
+        c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
+    """routers/search_api: the job's session (its title says printenv) and its
+    steps are found by who may use the runners, not by a viewer."""
+    _, job_key, _ = await _runner_job(c, who)
+    await _refused(c, job_key)
+
+    async def found(h: dict) -> tuple[bool, bool]:
+        r = await c.get("/v1/search", headers=h, params={"q": "printenv"})
+        assert r.status_code == 200, r.text
+        return (any(s["node_id"] == NODE for s in r.json()["sessions"]),
+                any(s["node_id"] == NODE for s in r.json()["steps"]))
+
+    assert await found(who("vic@acme.io", "viewer")) == (False, False)
+    assert await found(who("lead@acme.io", "admin")) == (True, True)

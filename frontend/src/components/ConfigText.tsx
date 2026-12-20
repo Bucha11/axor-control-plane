@@ -112,7 +112,7 @@ export default function ConfigText({ text, focus, onApply }: {
   };
   return (
     <div data-testid="config-text" className="flex flex-col" style={{ height: "100%", minHeight: 0 }}>
-      <div className="flex items-center gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
+      <div className="flex items-center gap-3 mb-2" style={{ fontFamily: MONO, fontSize: 13, color: C.dim }}>
         <span style={{ color: C.text }}>axor.config.json</span>
         <span>{checking ? "checking…" : error ? "" : typing ? "" : "edit here or in the form — both stay in step"}</span>
         <span style={{ flex: 1 }} />
@@ -125,7 +125,7 @@ export default function ConfigText({ text, focus, onApply }: {
             void f.text().then((t) => { setTyping(true); setDraft(t); void apply(t); });
           }} />
         <button onClick={() => file.current?.click()}
-          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 12.5, color: C.steel }}>
+          style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: MONO, fontSize: 13, color: C.steel }}>
           open a file…
         </button>
       </div>
@@ -137,7 +137,7 @@ export default function ConfigText({ text, focus, onApply }: {
             const on = lit && i >= lit[0] && i <= lit[1];
             const bad = error?.line === i + 1;
             return (
-              <div key={i} style={{ background: bad ? "rgba(229,72,77,0.18)" : on ? "rgba(127,168,204,0.16)" : "none",
+              <div key={i} style={{ background: bad ? "color-mix(in srgb, var(--axor-danger) 18%, transparent)" : on ? "color-mix(in srgb, var(--axor-info) 16%, transparent)" : "none",
                                     borderLeft: `2px solid ${bad ? C.red : on ? C.steel : "transparent"}`, marginLeft: -PAD, paddingLeft: PAD - 2 }}>
                 {l || " "}
               </div>
@@ -153,7 +153,7 @@ export default function ConfigText({ text, focus, onApply }: {
                    caretColor: C.text }} />
       </div>
       {error && (
-        <div data-testid="config-error" className="mt-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, lineHeight: 1.5 }}>
+        <div data-testid="config-error" className="mt-2" style={{ fontFamily: SANS, fontSize: 13, color: C.red, lineHeight: 1.5 }}>
           {error.line ? `line ${error.line}: ` : ""}{error.msg} — the form keeps what it had until this is fixed
         </div>
       )}

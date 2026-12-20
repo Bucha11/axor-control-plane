@@ -4,7 +4,8 @@
 // no node has nothing to pause from here — no button.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square } from "lucide-react";
+import { CircleStop, Gauge, Loader2, MoreHorizontal, Pause, Play, Square, SquareTerminal, Users } from "lucide-react";
+import { navigate } from "../router";
 import { budgetCapState, budgetCapTarget, nextCommandVersion, nodeBudgetCap, nodePaused, nodeStopped, pauseState } from "@axor/client";
 import { api, ApiError } from "../api";
 import type { NodeInfo, RemoteSession } from "../api";
@@ -17,6 +18,7 @@ import { askConfirm } from "./Ask";
 import { Loading, NeedsALook, RunsPanel } from "../tabs/ControlTab";
 import MakeKeyAndSend, { needsKey } from "./MakeKeyAndSend";
 import { commandViaPairing, sendToLaptop, usePairedSession } from "../pairedControl";
+import ShareSession from "./ShareSession";
 
 /** Every agent node, polled: what each laptop session reports as. */
 export function useNodes(): NodeInfo[] {
@@ -26,8 +28,9 @@ export function useNodes(): NodeInfo[] {
 }
 
 /** The node a session reports as, among `nodes`. */
-export function nodeOf(nodes: NodeInfo[], s: Pick<RemoteSession, "agent" | "session_id">): NodeInfo | undefined {
-  const id = sessionNode(nodes.map((n) => n.node_id), s);
+export function nodeOf(nodes: NodeInfo[], s: Pick<RemoteSession, "agent" | "session_id">,
+                       host: string): NodeInfo | undefined {
+  const id = sessionNode(nodes.map((n) => n.node_id), s, host);
   return id ? nodes.find((n) => n.node_id === id) : undefined;
 }
 
@@ -47,9 +50,9 @@ export function PausedBadge() {
 // live: working, asking, waiting for a permission, or idle (no status said yet)
 const LIVE: RemoteSession["status"][] = ["working", "asks", "permission", "unknown"];
 
-export function SessionPauseButton({ session }: { session: RemoteSession }) {
+export function SessionPauseButton({ session, host }: { session: RemoteSession; host: string }) {
   const qc = useQueryClient();
-  const node = nodeOf(useNodes(), session);
+  const node = nodeOf(useNodes(), session, host);
   const mayOperate = useHasScope()("operate");
   const mine = useMine();
   const canAdmin = useMay()("stop_others");
@@ -81,7 +84,7 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
         {paused ? "Resume" : "Pause"}
       </button>
       {err && (
-        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
+        <span role="alert" data-testid="session-pause-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red,
           flexBasis: "100%" }}>
           {err instanceof ApiError && err.status === 409
             ? "the agent was commanded elsewhere just now — try again"
@@ -98,19 +101,24 @@ export function SessionPauseButton({ session }: { session: RemoteSession }) {
 const CAP_CHOICES = [20, 100, 500];
 
 /** "⋯" beside Pause: interrupt the task, end the session (both typed into its
- *  terminal on the laptop), and a calls limit (the agent page's, to the node
- *  the session reports as). What it did is the session's Activity tab. */
-export function SessionMoreMenu({ session, title, machineId, canDrive }: {
-  session: RemoteSession; title: string; machineId: string; canDrive: boolean;
+ *  terminal on the laptop), the laptop's screen when there is one to show
+ *  (`onScreen`), and a calls limit (the agent page's, to the node the session
+ *  reports as). What it did is the session's Activity tab. */
+export function SessionMoreMenu({ session, host, title, machineId, canDrive, onScreen }: {
+  session: RemoteSession; host: string; title: string; machineId: string; canDrive: boolean; onScreen?: () => void;
 }) {
   const qc = useQueryClient();
-  const node = nodeOf(useNodes(), session);
+  const node = nodeOf(useNodes(), session, host);
   const mayOperate = useHasScope()("operate");
   const mine = useMine();
   const canAdmin = useMay()("stop_others");
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState<{ e: Error; what: string; again: () => void } | null>(null);
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, enabled: open && !!node });
+  // a pair already open on it is where Share goes; else Share asks who, here
+  const pairs = useQuery({ queryKey: ["pairs"], queryFn: api.pairs, enabled: open && !!node, retry: false });
+  const paired_ = (pairs.data?.pairs ?? []).find((p) => p.yours && p.node_id === node?.node_id);
+  const [sharing, setSharing] = useState(false);
   // a laptop this browser is paired with takes the limit from it (pairedControl.ts)
   const paired = usePairedSession(node?.node_id);
   const command = useMutation({
@@ -152,7 +160,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
   const stopped = node ? nodeStopped(node) : false;
   // as the agent page: operate scope, and a teammate's session only for whoever may stop others
   const operable = !!node && !node.example && mayOperate && (mine(node.profile?.developer) || canAdmin) && !stopped;
-  if (!live && !operable) return null;
+  if (!live && !operable && !onScreen) return null;
   const cur = node ? nodeBudgetCap(node) : null;
   const calls = fleet.data?.nodes.find((r) => r.node_id === node?.node_id)?.calls ?? 0;
   // while it runs a cap can only be lowered: no choice above the one it has
@@ -178,6 +186,20 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
           <div role="menu" data-testid="session-more-menu"
             style={{ position: "absolute", top: "100%", right: 0, marginTop: 4, zIndex: 20, minWidth: 220,
                      background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: "4px 0" }}>
+            {/* share this one: who to invite, then its pair (a pair open on it already: there) */}
+            {live && node && !node.example && (
+              <button role="menuitem" data-testid="session-share" style={item}
+                onClick={() => { setOpen(false); if (paired_) navigate(`pair/${paired_.token}`); else setSharing(true); }}>
+                <Users size={11} /> {paired_ ? "Open its pair" : "Share with a teammate"}
+              </button>
+            )}
+            {onScreen && (
+              <button role="menuitem" data-testid="session-show-screen" style={item}
+                title="What its terminal shows now, with the keys to answer it"
+                onClick={() => { setOpen(false); onScreen(); }}>
+                <SquareTerminal size={11} /> Show the laptop's screen
+              </button>
+            )}
             {live && working && (
               <button role="menuitem" data-testid="session-interrupt" disabled={busy} style={item}
                 title="Esc in its terminal: the task stops, the session stays open"
@@ -196,7 +218,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
             )}
             {operable && <>
               <div data-testid="session-cap" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, padding: "6px 10px 2px",
-                ...(live ? { borderTop: `1px solid ${C.line}`, marginTop: 4 } : {}) }}>
+                ...(live || onScreen ? { borderTop: `1px solid ${C.line}`, marginTop: 4 } : {}) }}>
                 calls limit: <span style={{ color: C.text }}>{cur == null ? "none"
                   : fleet.isPending ? `${cur.toLocaleString("en-US")} · …`
                   : `${cur.toLocaleString("en-US")} · ${Math.max(0, cur - calls)} left`}</span>
@@ -223,7 +245,7 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
         )}
       </span>
       {err && (
-        <span role="alert" data-testid="session-more-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red,
+        <span role="alert" data-testid="session-more-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red,
           flexBasis: "100%" }}>
           {err.e instanceof ApiError && err.e.status === 409
             ? "the agent was commanded elsewhere just now — try again"
@@ -231,21 +253,22 @@ export function SessionMoreMenu({ session, title, machineId, canDrive }: {
           {needsKey(err.e) && <MakeKeyAndSend what={err.what} send={err.again} />}
         </span>
       )}
+      {sharing && node && <ShareSession nodeId={node.node_id} title={title} onClose={() => setSharing(false)} />}
     </>
   );
 }
 
 /** What the session's agent did, from the plane: what needs a look, and its
  *  runs, each opening its calls. Was the agent page's ("What it did →"). */
-export function SessionActivity({ session }: { session: RemoteSession }) {
+export function SessionActivity({ session, host }: { session: RemoteSession; host: string }) {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, refetchInterval: 10_000, enabled: !guest });
-  const node = nodeOf(nodes.data ?? [], session);
+  const node = nodeOf(nodes.data ?? [], session, host);
   const incidents = useQuery({ queryKey: ["incidents", "all", false], queryFn: () => api.incidents({}),
                                enabled: !!node, retry: false });
   if (!node && nodes.isPending && !guest) return <Loading what="activity" />;
   if (!node) {
-    return <div data-testid="session-activity-none" style={{ fontFamily: SANS, fontSize: 13.5, color: C.dim }}>
+    return <div data-testid="session-activity-none" style={{ fontFamily: SANS, fontSize: 14, color: C.dim }}>
       Axor has no calls from this session yet: they show here once its agent runs a tool.</div>;
   }
   return (

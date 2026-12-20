@@ -42,7 +42,7 @@ export default function CutResult({ runId, valueRef, excised, nodeId: nodeProp }
   }
   const queued = pending?.target_refs?.includes(valueRef);
   return (
-    <div className="mt-3 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
+    <div className="mt-3 flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
       {excised ? (
         <span style={{ color: C.green }}>cut — this result no longer reaches the model</span>
       ) : queued || cut.isSuccess ? (
@@ -56,7 +56,7 @@ export default function CutResult({ runId, valueRef, excised, nodeId: nodeProp }
               if (reason && reason.trim()) cut.mutate(reason.trim());
             }}
             disabled={cut.isPending}
-            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 12.5, padding: "4px 10px" })}>
+            style={btn({ color: C.amber, borderColor: C.amber, fontSize: 13, padding: "4px 10px" })}>
             remove this text from the agent's memory
           </button>
         </Tooltip>

@@ -5,7 +5,7 @@
 // context until someone removes it, and that is said where the switch is.
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, TeamSkill } from "../api";
+import { api, type Machine, type MachineRepo, TeamSkill } from "../api";
 import { C, MONO, btn, SANS } from "../theme";
 import { useCanAdmin, useHasScope } from "../team";
 import { saved, signAfterSave, unsignedWords } from "../policySign";
@@ -34,7 +34,7 @@ export function useSkillsOff() {
   const unsigned = team.data && !team.data.signed ? unsignedWords(admin) : null;
   const off = new Set((q.data?.off ?? []).map((s) => s.skill));
   return { off, attempts: q.data?.attempts ?? {}, list: q.data?.off ?? [], set,
-           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], team, unsigned };
+           error: (set.error ?? team.error) as Error | null, shared: q.data?.team ?? [], loaded: !!q.data, team, unsigned };
 }
 
 // the plane's rule for a skill's name (coding_api._NAME): checked here before
@@ -42,13 +42,23 @@ export function useSkillsOff() {
 export const SKILL_NAME = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** Shared skills waiting for someone's decision: never turned on, or a newer
- * upload than the version on — the menu says how many. The product's example
+ * upload than the version on — Home says how many. The product's example
  * waits for nobody: it is never turned on for a team (QA-216). */
 export function usePendingSkills(): number {
   const q = useQuery({ queryKey: ["coding-skills"], queryFn: api.codingSkills, refetchInterval: 30000, retry: false });
   const off = new Set((q.data?.off ?? []).map((o) => o.skill));
   return (q.data?.team ?? []).filter((t) => !off.has(t.name) && !t.example
     && (!t.live || t.live.version !== t.latest.version)).length;
+}
+
+/** How many skills there are, as Home and the Skills page both say it: the
+ * team's shared ones (not the product's example), and those on the laptop —
+ * its accounts' own folders and the picked repository's, each name once. */
+export function skillsSummary(shared: TeamSkill[], machine?: Machine, repo?: MachineRepo): string {
+  const team = shared.filter((t) => !t.example).length;
+  const laptop = new Set([...(machine?.accounts ?? []).flatMap((a) => a.skills ?? []), ...(repo?.skills ?? [])]).size;
+  return machine ? `${laptop || "none"} on ${machine.host || "your laptop"} · ${team || "none"} shared`
+    : `${team || "none"} shared with the team`;
 }
 
 /** On a skill a team member shared: on for the team, or a newer upload. */
@@ -63,7 +73,7 @@ export function TeamSwitch({ name }: { name: string }) {
     // the product's example: turning it on would hand it to every developer's
     // agent — the plane refuses it, and the page does not offer it (QA-005)
     return (
-      <span data-testid={`team-example-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+      <span data-testid={`team-example-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
         example · share your own to turn one on for the team
       </span>
     );
@@ -72,14 +82,14 @@ export function TeamSwitch({ name }: { name: string }) {
   const newer = s.live && s.live.version !== s.latest.version;
   if (!mayDecide) {
     return (
-      <span data-testid={`team-state-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: s.live ? C.green : C.dim }}>
+      <span data-testid={`team-state-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: s.live ? C.green : C.dim }}>
         {s.live ? "on for the team" : "not on"}
       </span>
     );
   }
   if (s.live && !newer) {
     return (
-      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
+      <span data-testid={`team-is-on-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.green }}>
         on for the team ·{" "}
         <button onClick={() => team.mutate({ name, on: false })} disabled={team.isPending} style={link}>
           {team.isPending ? "taking off…" : "take off the team"}</button>
@@ -142,7 +152,7 @@ export function CheckLine({ s }: { s: TeamSkill }) {
 }
 
 const link: React.CSSProperties = {
-  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 12.5, color: C.steel,
+  background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel,
 };
 
 /** The switch on one skill. */
@@ -162,7 +172,7 @@ export function SkillSwitch({ name }: { name: string }) {
     );
   }
   return (
-    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+    <span data-testid={`skill-is-off-${name}`} style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
       turned off for the team{attempts[name] ? ` · ${attempts[name]} refused` : ""}
       {mayDecide && <>{" "}·{" "}<button onClick={() => set.mutate({ name, off: false })} disabled={set.isPending} style={link}>
         {set.isPending ? "turning on…" : "turn back on"}</button></>}

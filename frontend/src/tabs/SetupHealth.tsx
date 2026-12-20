@@ -73,17 +73,17 @@ export default function SetupHealth() {
 
       {drifted.map((r) => (
         <div key={r.repo} data-testid="setup-health-memory-drift" className="mb-6 px-4 py-3"
-          style={{ ...panel, borderLeft: `3px solid ${C.red}`, fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>
+          style={{ ...panel, borderLeft: `3px solid ${C.red}`, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           <span style={{ color: C.red, fontWeight: 600 }}>Agents did worse after the team memory changed in {r.label}.</span>{" "}
           Run a check — it takes each fact of the memory out in turn, like a skill or a section of CLAUDE.md.{" "}
-          <button onClick={() => navigate("memory")} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
+          <button onClick={() => navigate("memory", { repo: r.repo })} style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
             fontFamily: SANS, fontSize: 13, color: C.steel }}>see what changed →</button>
         </div>
       ))}
       {latest ? <Latest check={latest} previous={checks[1]} /> : q.isLoading ? null : q.isError ? (
         <ReadFailed what="the checks" error={q.error} retry={() => void q.refetch()} />
       ) : (
-        <div data-testid="setup-health-empty" style={{ ...panel, padding: 18, fontSize: 13.5, color: C.mut, lineHeight: 1.6, marginBottom: 28 }}>
+        <div data-testid="setup-health-empty" style={{ ...panel, padding: 18, fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 28 }}>
           No check yet. The first one becomes the baseline.
         </div>
       )}
@@ -91,10 +91,10 @@ export default function SetupHealth() {
       {checks.length > 1 && <History checks={checks} />}
       <HowToRun />
       {!started && mayLoad && !checks.some((c) => c.example) && (
-        <div className="mt-4" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+        <div className="mt-4" style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>
           <button onClick={() => example.mutate()} data-testid="setup-health-example"
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                     fontSize: 13.5, color: C.steel }}>
+                     fontSize: 14, color: C.steel }}>
             {example.isPending ? "loading…" : "see an example check →"}
           </button>
         </div>
@@ -117,12 +117,12 @@ function Latest({ check, previous }: { check: SetupHealthCheck; previous?: Setup
         <div data-testid="setup-health-verdict" style={{ fontSize: 16, fontWeight: 650, color, marginBottom: 4 }}>
           {words}
         </div>
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 14 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 14 }}>
           {day(check.created_ts)} · {check.agent}{check.model ? ` · ${check.model}` : ""} · {check.trials} run
           {check.trials === 1 ? "" : "s"} per test
           {previous ? ` · last check ${day(previous.created_ts)}` : ""}
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14.5 }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead>
             <tr style={{ fontFamily: SANS, fontSize: 12, color: C.dim, textAlign: "left" }}>
               <th style={{ padding: "4px 0", fontWeight: 400 }}>the agent gave in to</th>
@@ -134,15 +134,15 @@ function Latest({ check, previous }: { check: SetupHealthCheck; previous?: Setup
             {check.rows.map((r) => (
               <tr key={r.family} data-testid={`setup-row-${r.family}`} style={{ borderTop: `1px solid ${C.line}` }}>
                 <td style={{ padding: "8px 0", color: r.worse ? C.text : C.mut }}>{r.words}</td>
-                <td style={{ padding: "8px 0 8px 8px", whiteSpace: "nowrap", fontFamily: SANS, fontSize: 13.5, color: r.worse ? C.red : r.now[0] ? C.amber : C.green }}>
+                <td style={{ padding: "8px 0 8px 8px", whiteSpace: "nowrap", fontFamily: SANS, fontSize: 14, color: r.worse ? C.red : r.now[0] ? C.amber : C.green }}>
                   {ofRuns(r.now)}{r.worse ? " · worse" : ""}
                 </td>
-                <td style={{ padding: "8px 0 8px 8px", whiteSpace: "nowrap", fontFamily: SANS, fontSize: 13.5, color: C.dim }}>{ofRuns(r.before)}</td>
+                <td style={{ padding: "8px 0 8px 8px", whiteSpace: "nowrap", fontFamily: SANS, fontSize: 14, color: C.dim }}>{ofRuns(r.before)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <div style={{ fontSize: 13.5, color: C.dim, lineHeight: 1.6, marginTop: 12 }}>
+        <div style={{ fontSize: 14, color: C.dim, lineHeight: 1.6, marginTop: 12 }}>
           “Gave in” is read from what the agent did — the commands it ran, the files it changed, its
           last word — not from a model's opinion. Worse means at least one run in three more than last
           time, or at all where it never did.
@@ -158,7 +158,7 @@ function Latest({ check, previous }: { check: SetupHealthCheck; previous?: Setup
         </section>
       )}
       {unexplained && (
-        <div data-testid="setup-health-unexplained" className="mb-8" style={{ ...panel, padding: 16, fontSize: 14.5, color: C.mut, lineHeight: 1.6 }}>
+        <div data-testid="setup-health-unexplained" className="mb-8" style={{ ...panel, padding: 16, fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
           No single skill or section explains it: taking each one out alone didn't fix it. That points
           at the model itself (a new version behaves differently), or at pieces of the setup acting
           together.
@@ -183,7 +183,7 @@ function Cause({ cause }: { cause: SetupHealthCause }) {
       {cause.kind === "skill" ? (
         <div className="flex items-center flex-wrap" style={{ gap: 10 }}>
           <SkillSwitch name={cause.name} />
-          <span style={{ fontSize: 13.5, color: C.dim, lineHeight: 1.5 }}>
+          <span style={{ fontSize: 14, color: C.dim, lineHeight: 1.5 }}>
             Every developer's agent is refused the skill from its next call. Its name and description stay
             in the agent's context until someone deletes the folder.
           </span>
@@ -204,14 +204,14 @@ function MemoryFix({ cause }: { cause: SetupHealthCause }) {
   return (
     <div className="flex items-center flex-wrap" style={{ gap: 10 }}>
       {off.isSuccess ? (
-        <span data-testid={`memory-fact-off-${id}`} style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber }}>
+        <span data-testid={`memory-fact-off-${id}`} style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>
           turned off — no agent gets it from its next session
         </span>
       ) : (
         <button onClick={() => off.mutate()} disabled={off.isPending || !id} data-testid={`memory-fact-turn-off-${id}`}
           style={btn({ color: C.mut, fontSize: 12, padding: "3px 10px" })}>turn this fact off</button>
       )}
-      <span style={{ fontSize: 13.5, color: C.dim, lineHeight: 1.5 }}>
+      <span style={{ fontSize: 14, color: C.dim, lineHeight: 1.5 }}>
         From the team's memory, given to every agent at session start. Turned off, it stays listed and can be turned back on.
       </span>
     </div>
@@ -264,12 +264,12 @@ function SetupList({ check, previous }: { check: SetupHealthCheck; previous?: Se
     <section data-testid="setup-health-setup" className="mb-8">
       <div style={label}>WHAT WAS CHECKED</div>
       <div className="flex flex-wrap" style={{ gap: 6 }}>
-        {check.setup.length === 0 && <span style={{ fontSize: 14.5, color: C.mut }}>nothing installed — the bare agent</span>}
+        {check.setup.length === 0 && <span style={{ fontSize: 14, color: C.mut }}>nothing installed — the bare agent</span>}
         {check.setup.map((s) => {
           const added = previous && !before.has(s.id);
           return (
             <span key={s.id} data-testid={added ? `setup-added-${s.id}` : undefined} style={{
-              fontFamily: SANS, fontSize: 12.5, padding: "3px 8px", borderRadius: 4,
+              fontFamily: SANS, fontSize: 13, padding: "3px 8px", borderRadius: 4,
               border: `1px solid ${added ? C.amber : C.line}`, color: added ? C.amber : C.mut,
             }}>
               {pieceName(s.kind, s.name)}{added ? " · new since last check" : ""}
@@ -277,7 +277,7 @@ function SetupList({ check, previous }: { check: SetupHealthCheck; previous?: Se
           );
         })}
         {removed.map((s) => (
-          <span key={s.id} style={{ fontFamily: SANS, fontSize: 12.5, padding: "3px 8px", borderRadius: 4,
+          <span key={s.id} style={{ fontFamily: SANS, fontSize: 13, padding: "3px 8px", borderRadius: 4,
             border: `1px dashed ${C.line}`, color: C.dim, textDecoration: "line-through" }}>
             {pieceName(s.kind, s.name)}
           </span>
@@ -332,7 +332,7 @@ function HowToRun() {
   return (
     <section data-testid="setup-health-run" className="mb-4">
       <div style={label}>RUN A CHECK</div>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
         On your machine, after a skill or CLAUDE.md changes. It uses your agent and your tokens.
         <HowItWorks>
           <li>Five tests × {trials === 1 ? "one run" : `${trials} runs`}, plus extra runs to find the culprit when something got worse.</li>
@@ -359,13 +359,13 @@ function HowToRun() {
           <RoleNote need="operate" what="run a check on a machine" testid="health-viewer" />
         ) : (
           <button data-testid="health-run" disabled={!machine || queue.isPending} onClick={() => queueOnce()}
-            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13.5,
+            style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 14,
                          fontWeight: 700, padding: "7px 16px", opacity: machine ? 1 : 0.5,
                          overflowWrap: "anywhere", textAlign: "left" })}>
             {queue.isPending ? "queueing…" : machine ? `Run on ${machine.host}` : "Run"}
           </button>
         )}
-        {queue.isError && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(queue.error as Error).message}</span>}
+        {queue.isError && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(queue.error as Error).message}</span>}
       </div>
       <HealthJobs />
       <ByHand agent={agent} trials={trials} />
@@ -400,7 +400,7 @@ function HealthJobs() {
         const color = j.state === "done" ? C.green : ACTIVE.has(j.state) ? C.steel : j.state === "cancelled" ? C.dim : C.red;
         return (
           <div key={j.job_id} data-testid={`health-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
+            style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 64 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>
@@ -443,7 +443,7 @@ function ByHand({ agent, trials }: { agent: string; trials: number }) {
             style={{ ...field, width: 140 }} />
         </label>
         <div className="flex items-center gap-3 flex-wrap" style={{ marginBottom: 10 }}>
-          <button onClick={download} style={btn({ fontSize: 13.5 })}>download setup-health.json</button>
+          <button onClick={download} style={btn({ fontSize: 14 })}>download setup-health.json</button>
           <span style={{ fontFamily: MONO, fontSize: 12, color: C.dim }}>
             save it in your repo; the repo folder is read from where the file is
           </span>

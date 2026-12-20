@@ -29,7 +29,7 @@ export default function ToolAnswer({ text, of, style }: { text: string; of?: unk
   const sent = new TextEncoder().encode(text).length;
   const cut = typeof of === "number" && of > sent;
   return (
-    <div data-testid="tool-answer" style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginTop: 8, background: C.panel2,
+    <div data-testid="tool-answer" style={{ fontFamily: MONO, fontSize: 13, color: C.text, marginTop: 8, background: C.panel2,
       borderRadius: 4, padding: "6px 8px", minWidth: 0, ...style }}>
       <div data-testid="tool-answer-text" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere",
         ...(open ? { maxHeight: "60vh", overflowY: "auto" } : {}) }}>

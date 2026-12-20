@@ -53,7 +53,7 @@ function drawn(id: string, members: Map<string, TreeMember> | undefined, selecte
 const LABEL_MAX = 30;
 // a label is drawn over the edges with a halo of the panel's colour, so a line
 // passing under it does not run through its letters (QA-033)
-const HALO = { stroke: C.panel, strokeWidth: 4, paintOrder: "stroke" } as const;
+const HALO = { stroke: C.panel, strokeWidth: 4, paintOrder: "stroke" } as const;  // a label's style: CSS, so the theme reaches it
 
 /** What a node is called under its circle: a tree's agent by its node
  *  ("read 3"), a tree by its task, anything else by its id — cut short. */
@@ -174,8 +174,8 @@ export default function TopologyGraph({
         style={{ width: "100%", display: "block", minWidth: narrow ? Math.min(width, 900) : undefined }}>
         {/* federation enclosure — the keyset boundary (spec v2 Ch.1) */}
         <rect x="40" y="30" width={rowWidth + 30} height={height - 50} rx="14"
-          fill="rgba(127,168,204,0.03)" stroke={C.steel} strokeWidth="1" strokeDasharray="2 4" />
-        <text x="52" y="50" fill={C.steel} fontSize="9" fontFamily={MONO} opacity="0.7">
+          style={{ fill: "color-mix(in srgb, var(--axor-info) 3%, transparent)", stroke: C.steel }} strokeWidth="1" strokeDasharray="2 4" />
+        <text x="52" y="50" style={{ fill: C.steel }} fontSize="9" fontFamily={MONO} opacity="0.7">
           FEDERATION · your keyset
         </text>
 
@@ -186,11 +186,10 @@ export default function TopologyGraph({
           return (
             <g key={`${e.from}-${e.to}-${e.kind}`}>
               {inter ? (
-                <path d={edgePath(e)} stroke={flashed ? C.red : C.violet}
+                <path d={edgePath(e)} style={{ stroke: flashed ? C.red : C.violet }}
                   strokeWidth="2.5" fill="none" opacity="0.4" />
               ) : (
-                <path d={edgePath(e)}
-                  stroke={flashed ? C.red : lateral ? C.dim : C.line}
+                <path d={edgePath(e)} style={{ stroke: flashed ? C.red : lateral ? C.dim : C.line }}
                   strokeWidth="1.5" strokeDasharray={lateral ? "4 3" : "0"} fill="none" />
               )}
               {flashed && (() => {
@@ -198,8 +197,8 @@ export default function TopologyGraph({
                 const b = pos.get(e.to);
                 if (!a || !b) return null;
                 return (
-                  <text x={(a.x + b.x) / 2 + 8} y={(a.y + b.y) / 2} fill={C.red}
-                    fontSize="8" fontFamily={MONO} {...HALO}>
+                  <text x={(a.x + b.x) / 2 + 8} y={(a.y + b.y) / 2} style={{ fill: C.red, ...HALO }}
+                    fontSize="8" fontFamily={MONO}>
                     DENIED{e.last_gate ? ` · ${e.last_gate}` : ""}
                   </text>
                 );
@@ -219,29 +218,24 @@ export default function TopologyGraph({
             <g key={n.node_id} onClick={() => onSelect(n.node_id)} style={{ cursor: "pointer" }}
               data-testid={`topo-node-${n.node_id}`}>
               {isPeer ? (
-                <rect x={p.x - 15} y={p.y - 15} width="30" height="30" rx="4"
-                  fill={C.bg} stroke={ring} strokeWidth="1.5"
+                <rect x={p.x - 15} y={p.y - 15} width="30" height="30" rx="4" style={{ fill: C.bg, stroke: ring }} strokeWidth="1.5"
                   transform={`rotate(45 ${p.x} ${p.y})`} />
               ) : (
-                <circle cx={p.x} cy={p.y} r="17"
-                  fill={selected === n.node_id ? "rgba(127,168,204,0.12)" : C.bg}
-                  stroke={ring} strokeWidth={hot ? "2" : "1.5"}
-                  style={hot ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}} />
+                <circle cx={p.x} cy={p.y} r="17" strokeWidth={hot ? "2" : "1.5"}
+                  style={{ fill: selected === n.node_id ? "color-mix(in srgb, var(--axor-info) 12%, transparent)" : C.bg, stroke: ring, ...(hot ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}) }} />
               )}
-              {isPeer && <Lock x={p.x - 5} y={p.y - 5} width={10} height={10} color={C.violet} />}
-              <text x={p.x} y={p.y + 30} textAnchor="middle" data-testid={`topo-label-${n.node_id}`}
-                fill={selected === n.node_id ? C.text : C.mut} fontSize="9.5" fontFamily={MONO} {...HALO}>
+              {isPeer && <Lock x={p.x - 5} y={p.y - 5} width={10} height={10} style={{ color: C.violet }} />}
+              <text x={p.x} y={p.y + 30} textAnchor="middle" data-testid={`topo-label-${n.node_id}`} style={{ fill: selected === n.node_id ? C.text : C.mut, ...HALO }} fontSize="9.5" fontFamily={MONO}>
                 <title>{n.node_id}</title>
                 {labelOf(n.node_id)}
               </text>
               {!isPeer && level !== "NORMAL" && (
-                <text x={p.x} y={p.y + 41} textAnchor="middle"
-                  fill={LEVEL_COLOR[level] ?? C.mut} fontSize="8" fontFamily={MONO}>
+                <text x={p.x} y={p.y + 41} textAnchor="middle" style={{ fill: LEVEL_COLOR[level] ?? C.mut }} fontSize="8" fontFamily={MONO}>
                   {level}
                 </text>
               )}
               {isPeer && (
-                <text x={p.x} y={p.y + 41} textAnchor="middle" fill={C.steel}
+                <text x={p.x} y={p.y + 41} textAnchor="middle" style={{ fill: C.steel }}
                   fontSize="8" fontFamily={MONO}>
                   peer · opaque
                 </text>
@@ -255,11 +249,9 @@ export default function TopologyGraph({
                   resources, and the panel below names them. */}
               {!isPeer && (n.reputation?.flagged || n.reputation?.watch) ? (
                 <g data-testid={`topo-rep-${n.node_id}`}>
-                  <circle cx={p.x + 14} cy={p.y - 14} r="7.5" fill={C.bg}
-                    stroke={n.reputation.flagged ? C.red : C.amber} strokeWidth="1.5" />
+                  <circle cx={p.x + 14} cy={p.y - 14} r="7.5" style={{ fill: C.bg, stroke: n.reputation.flagged ? C.red : C.amber }} strokeWidth="1.5" />
                   <text x={p.x + 14} y={p.y - 11} textAnchor="middle" fontSize="8"
-                    fontFamily={MONO} fontWeight={700}
-                    fill={n.reputation.flagged ? C.red : C.amber}>
+                    fontFamily={MONO} fontWeight={700} style={{ fill: n.reputation.flagged ? C.red : C.amber }}>
                     {n.reputation.flagged || n.reputation.watch}
                   </text>
                 </g>
@@ -292,11 +284,11 @@ export function PeerCard({ node }: { node: TopologyNode }) {
   return (
     <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       <div className="flex items-center gap-2 mb-2">
-        <Lock size={13} color={C.violet} />
-        <span style={{ fontFamily: SANS, fontSize: 14.5, color: C.text }}>{node.node_id}</span>
+        <Lock size={13} style={{ color: C.violet }} />
+        <span style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>{node.node_id}</span>
         <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel }}>foreign federation</span>
       </div>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7 }}>
         Different keyset — opaque by design. We govern <span style={{ color: C.text }}>our edge to it</span>,
         not its internals: inbound values are re-derived per its declared trust level, and our
         node's sends to it are gated like exports. No pause / inject / attest — structurally,

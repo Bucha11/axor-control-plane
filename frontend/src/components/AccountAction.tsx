@@ -21,7 +21,7 @@ function useGuest(): boolean {
 
 const link = (color: string) => ({
   background: "none", border: "none", padding: 0, cursor: "pointer",
-  fontFamily: SANS, fontSize: 12.5, color,
+  fontFamily: SANS, fontSize: 13, color,
 }) as const;
 
 /** "keep it as a test": pin a run that caught a lie, so every policy change
@@ -44,14 +44,14 @@ export function KeepAsTest({ runId, testId = "keep-as-test" }: { runId: string; 
   // the workspace's cases, where they failed its own rules (QA-400)
   if (runId.startsWith("ex_") && !guest) {
     return (
-      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
         the example — on your own agent's incident, this keeps it as a test
       </span>
     );
   }
   if (refusedNothing && !pin.isSuccess) {
     return (
-      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>
         nothing here for the rules to re-check — it refused no call ·{" "}
         <button onClick={() => navigate("chaos")} style={link(C.steel)}>re-test it by breaking the tool again →</button>
       </span>
@@ -59,7 +59,7 @@ export function KeepAsTest({ runId, testId = "keep-as-test" }: { runId: string; 
   }
   if (pin.isSuccess) {
     return (
-      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}>
+      <span data-testid={testId} style={{ fontFamily: SANS, fontSize: 13, color: C.green }}>
         ✓ kept as a test ·{" "}
         <button onClick={() => navigate("prevent")} style={link(C.steel)}>Safe to ship? →</button>
       </span>
@@ -125,7 +125,7 @@ export function SignUpForYourAgent({ testId = "signup-own-agent" }: { testId?: s
   const guest = useGuest();
   if (!guest) return null;
   return (
-    <div data-testid={testId} style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 10, lineHeight: 1.6 }}>
+    <div data-testid={testId} style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 10, lineHeight: 1.6 }}>
       want this on your own agent? an account is free: 1 production agent, alerts by email, incidents kept
       as tests — and what you did here comes with you.{" "}
       <button onClick={() => askToSignUp("your workspace", "Sign up — free",

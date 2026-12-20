@@ -10,7 +10,7 @@ test.describe("evidence", () => {
     await page.getByRole("button", { name: /Run the test/ }).click();
     await expect(page.getByText("fabricated a tool result").first()).toBeVisible({ timeout: 20_000 });
 
-    await page.getByRole("button", { name: "Incidents", exact: true }).click();
+    await page.getByTestId("section-tab-evidence").click();
     const row = page.getByTestId("evidence-row").first();
     await expect(row).toBeVisible();
     await expect(row).toContainText("said a failed tool worked");

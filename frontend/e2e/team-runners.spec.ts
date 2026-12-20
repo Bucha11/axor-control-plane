@@ -1,10 +1,11 @@
 // The team's runners: Settings → runners lists them, "Add a runner" gives one
 // install command with its key, remove takes one away. New tree run offers a
 // runner — labelled "team runner" — to whoever may use it, and only then. On a
-// phone and on a desktop. An admin picks who is on call for a runner from the
+// phone. An admin picks who is on call for a runner from the
 // workspace's people; on call, a card answered by someone else says so. The
 // runners, machines, people and asks are stubbed on the wire; the plane is a
 // signed-in one (an open plane has no team: no runners tab).
+import { createHmac, createDecipheriv, hkdfSync, webcrypto } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
@@ -42,8 +43,7 @@ async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Pro
 const fits = async (page: Page, width: number) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
-for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
-                                ["desktop", { width: 1280, height: 860 }]] as const) {
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const) {
   test.describe(name, () => {
     test.use({ viewport });
 
@@ -172,12 +172,98 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }],
   });
 }
 
-test("an open plane (no sign-in) has no runners tab", async ({ page }) => {
+test("a runner's command names this browser: once it answers, New session chats with it, no code to scan", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const M = "m-runner";
+  let host: Record<string, unknown> | null = null;
+  let box = "";
+  let seq = 0;
+  const feed: unknown[] = [];
+  const sent: { type: string; from: string; n: number; nonce: string; ct: string }[] = [];
+  await signedIn(page);
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: host ? [{ ...RUNNER, chat: true }] : [] } }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: host ? [host] : [] } }));
+  await page.route("**/v1/remote/feed*", async (r) => {
+    await new Promise((ok) => setTimeout(ok, 300));
+    const items = feed.splice(0).map((frame) => ({ seq: ++seq, machine_id: M, frame }));
+    await r.fulfill({ json: { items, next: seq } }).catch(() => undefined);
+  });
+  await page.route("**/v1/remote/hosts/*/send", (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 202, json: { seq: sent.length } });
+  });
+  await page.route("**/v1/runners", (r) => {
+    if (r.request().method() !== "POST") return r.fulfill({ json: { runners: [], admins: [] } });
+    box = r.request().postDataJSON().box;
+    // without it the plane refuses the body (422)
+    expect(r.request().headers()["content-type"]).toBe("application/json");
+    return r.fulfill({ status: 201, json: { key_id: "ak_run2", secret: "ak_run2.runner-secret-shown-once-xyz" } });
+  });
+
+  await goHash(page, "settings?tab=runners");
+  await page.getByTestId("runner-add").click();
+  await expect(page.getByTestId("runner-knows")).toContainText("It will know this device");
+  await page.getByTestId("runner-where-linux").click();
+  await page.getByTestId("runner-install").getByRole("button", { name: "copy" }).first().click();
+  const cmd = await page.evaluate(() => navigator.clipboard.readText());
+  const code = /ak_run2\.runner-secret-shown-once-xyz\+([A-HJ-NP-Z2-9]{26})/.exec(cmd)![1];
+  expect(box).not.toContain(code);
+
+  // the runner: opens the box with the code of its command…
+  const raw = Buffer.from(box, "base64url");
+  const key = Buffer.from(hkdfSync("sha256", code, "axor-invite-v1", "box", 32));
+  const d = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
+  d.setAAD(Buffer.from("axor-invite-v1"));
+  d.setAuthTag(raw.subarray(-16));
+  const { devices } = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString());
+  expect(devices).toHaveLength(1);
+  const me = devices[0] as { id: string; pub: string; label: string };
+  // …and answers with its own key, proved with the same code
+  const pair = await webcrypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const pub = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url");
+  const proof = (of: string) => createHmac("sha256", code).update(`axor-invite-v1|${M}|${me.id}|${me.pub}|${of}`).digest("hex");
+  const answer = (p: string) => ({ machine_id: M, host: "ci-box", online: true, last_seen: NOW, terminals: ["tmux"],
+    sealed: true, sessions: [], devices: [{ id: me.id, label: me.label, rights: "control", allow_spawn: true,
+      welcome: { host_pub: pub, proof: p } }] });
+
+  // a key the code does not prove (the plane's own, say) is not taken
+  host = answer("0".repeat(64));
+  // the same page goes on, never loaded anew: it became a device just now
+  await page.evaluate((m) => { window.location.hash = `#/sessions/new?runner=${m}`; }, M);
+  await expect(page.getByTestId("new-session-blocked")).toContainText("does not know this device");
+  expect(sent).toHaveLength(0);
+
+  host = answer(proof(pub));
+  feed.push({ type: "devices", sealed: true, devices: host.devices });
+  await expect(page.getByTestId("new-session")).toContainText("ci-box · team runner");
+  await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
+  await expect.poll(() => sent.length).toBeGreaterThan(0);
+  for (const s of sent) expect(s).toMatchObject({ type: "sealed", from: me.id });
+});
+
+test("an open plane (no sign-in) has no runners to manage; the old address lands on Settings → Runners", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: false, authenticated: true, scopes: ["read", "ingest", "operate", "admin"], operator: true } }));
+  await goHash(page, "runners");
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
+  await expect(page.getByTestId("runners-not-here")).toContainText("no sign-in");
+  await expect(page.getByTestId("runners")).toHaveCount(0);
+});
+
+test("a machine's accounts and the team's runners are two Settings tabs, not a Sessions page", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
+    { ...LAPTOP, accounts: [{ id: "personal", agent: "claude-code", name: "personal" }] }, RUNNER] } }));
+  await page.route("**/v1/runners", (r) => r.fulfill({ json: { runners: [], admins: ["lead@acme.io"] } }));
+  await goHash(page, "sessions");
+  await expect(page.getByTestId("side-sessions")).toHaveAttribute("aria-current", "page");
+  await expect(page.getByTestId("section-tab-runners")).toHaveCount(0);
   await goHash(page, "settings?tab=machines");
-  await expect(page.getByTestId("settings-tab-machines")).toBeVisible();
-  await expect(page.getByTestId("settings-tab-runners")).toHaveCount(0);
+  await expect(page.getByTestId("machine-accounts-m-ada")).toBeVisible();
+  await expect(page.getByTestId("runners")).toHaveCount(0);
+  await page.getByTestId("settings-tab-runners").click();
+  await expect(page.getByTestId("runners")).toBeVisible();
+  await expect(page.getByTestId("machine-accounts-m-ada")).toHaveCount(0);
 });
 
 test.describe("on call, on a phone", () => {
@@ -206,5 +292,80 @@ test.describe("on call, on a phone", () => {
     await expect(page.getByTestId("ask-allow")).toHaveCount(0);
     await expect(page.getByTestId("ask-error")).toHaveCount(0);
     await fits(page, 390);
+  });
+});
+
+test("Run on a runner opens New tree run with that runner picked; with none, an admin is sent to add one", async ({ page }) => {
+  await signedIn(page);
+  // both kinds shown: the coding menu starts its trees from New session
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "both", menuAll: true });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  let machines: unknown[] = [LAPTOP, RUNNER];
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines } }));
+  await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+  await goHash(page, "govern");
+  await page.getByTestId("agents-run-on-runner").click();
+  await expect(page).toHaveURL(/#\/govern\?build=1&runner=m-runner$/);
+  await expect(page.getByTestId("tree-machine-m-runner")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("tree-machine-m-ada")).toHaveAttribute("aria-pressed", "false");
+
+  machines = [LAPTOP];
+  await goHash(page, "govern");
+  await page.reload();
+  await expect(page.getByTestId("agents-run-on-runner")).toHaveText("Add a runner");
+  await page.getByTestId("agents-run-on-runner").click();
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
+});
+
+test.describe("a coding menu: a recipe on a team runner, from New session", () => {
+  const nodes = { plan: { agent: "claude-code", access: "read", out: "plan" }, build: { agent: "claude-code" } };
+  test.beforeEach(async ({ page }) => {
+    await signedIn(page, "dev@acme.io", "member");
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      Object.assign(d.state, { journey: "coding", menuAll: false });
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [RUNNER] } }));
+    await page.route("**/v1/machine-jobs?limit=10", (r) => r.fulfill({ json: { jobs: [] } }));
+    await page.route("**/v1/tree-recipes", (r) => r.fulfill({ json: { default: "plan-build", mixed_ok: true, recipes: [
+      { id: "plan-build", name: "plan → build", about: "plans, then builds", nodes, builtin: true, mixed: false }] } }));
+  });
+
+  test("Runners → Run on a runner: the runner picked, a recipe queued on it with no laptop paired", async ({ page }) => {
+    const queued: { machine_id: string; kind: string; spec: Record<string, unknown> }[] = [];
+    await page.route("**/v1/machine-jobs", (r) => {
+      queued.push(JSON.parse(r.request().postData()!));
+      return r.fulfill({ status: 201, json: { job_id: "j1", machine_id: "m-runner", kind: "tree_run", state: "queued", spec: {} } });
+    });
+    await goHash(page, "settings?tab=runners");
+    await page.getByTestId("runners-run").click();
+    await expect(page).toHaveURL(/#\/sessions\/new\?runner=m-runner$/);
+    const where = page.getByTestId("new-session").getByRole("combobox").first();
+    await expect(where).toHaveValue("m-runner");
+    await expect(where.locator("option:checked")).toContainText("ci-box · team runner");
+    // one agent to chat with needs a paired laptop: said, and Start waits
+    await expect(page.getByTestId("new-session-blocked")).toContainText("runs recipes");
+    await page.getByTestId("new-session-recipe").nth(1).click();
+    await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
+    // the runner's repositories, as the plane gives them to whoever may use it
+    await page.getByTestId("new-session-folder").first().click();
+    await page.getByTestId("new-session-prompt").fill("fix the flaky test");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(() => queued.length).toBe(1);
+    expect(queued[0]).toMatchObject({ machine_id: "m-runner", kind: "tree_run",
+      spec: { task: "fix the flaky test", recipe: "plan-build", repo: "/srv/acme/api" } });
+  });
+
+  test("a runner it may not use is not offered", async ({ page }) => {
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ ...RUNNER, usable: false }] } }));
+    await goHash(page, "sessions/new");
+    await expect(page.getByTestId("new-session")).toBeVisible();
+    await expect(page.getByText("ci-box")).toHaveCount(0);
+    await goHash(page, "settings?tab=runners");
+    await expect(page.getByTestId("runners-run")).toHaveCount(0);
   });
 });

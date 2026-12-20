@@ -2,7 +2,7 @@
 // not a browser tab. Standalone display is not something Playwright emulates,
 // so `navigator.standalone` is set the way iOS sets it.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection, openSideMore } from "./helpers";
+import { goHash, setConnection } from "./helpers";
 
 const SESSION = {
   access_token: "acc-token",
@@ -117,7 +117,7 @@ test("on a phone, Settings is reached one way: the header has no gear, learn or 
   await expect(page.getByRole("button", { name: "settings", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "toggle learn mode" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^connection:/ })).toHaveCount(0);
-  await page.getByTestId("bar-more").click();
+  await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
   await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
   // what the dot meant, in words
@@ -137,21 +137,27 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await goHash(page, "inbox");
   const bar = page.getByTestId("bottom-bar");
   await expect(bar.getByTestId("bar-sessions")).toBeVisible();
-  // coding: what you decide and where you work; the rest is in "more"
+  // coding: what you decide and where you work, and its rules; a section's pages are its own tabs
   await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   await expect(bar.getByTestId("bar-govern")).toHaveCount(0);
   await expect(bar.getByTestId("bar-evidence")).toHaveCount(0);
-  await bar.getByTestId("bar-more").click();
+  await bar.getByTestId("bar-policy").click();
+  for (const key of ["evidence", "skill-evals", "memory"])
+    await expect(page.getByTestId(`section-tab-${key}`)).toBeVisible();
+  // the account menu is you and the workspace: no page of a section, no Agents
+  await page.getByTestId("menu-button").click();
   const sheet = page.getByTestId("more-sheet");
-  for (const name of ["Incidents", "Skills", "Team memory"])
-    await expect(sheet.getByRole("button", { name, exact: true })).toBeVisible();
-  // a coding menu has no Agents: its sessions are on Sessions
-  await expect(sheet.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
-  const sw = sheet.getByTestId("journey-switch");
-  await expect(sw.getByRole("button", { name: "Coding" })).toHaveAttribute("aria-pressed", "true");
-  await sw.getByRole("button", { name: "Production" }).click();
+  await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+  for (const name of ["Incidents", "Skills", "Team memory", "Agents", "Fleet"])
+    await expect(sheet.getByRole("button", { name, exact: true })).toHaveCount(0);
+  await sheet.getByRole("button", { name: "close" }).click();
+  // no switch on every screen: which agents the app shows is a setting
+  await expect(page.getByTestId("journey-switch")).toHaveCount(0);
+  await goHash(page, "settings");
+  await expect(page.getByTestId("journey-choice")).toHaveValue("coding");
+  await page.getByTestId("journey-choice").selectOption("production");
   await expect(bar.getByTestId("bar-govern")).toBeVisible();
-  await expect(bar.getByTestId("bar-evidence")).toBeVisible();
+  await expect(bar.getByTestId("bar-policy")).toBeVisible();
   await expect(bar.getByTestId("bar-sessions")).toHaveCount(0);
   await expect(bar.getByTestId("bar-skills")).toHaveCount(0);
   // kept, as the journey always was
@@ -159,7 +165,7 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(page.getByTestId("bottom-bar").getByTestId("bar-govern")).toBeVisible();
 });
 
-test("the sidebar's journey line switches to the other journey", async ({ page }) => {
+test("the sidebar has no Coding / Production switch; Settings' choice changes the menu", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 800 });
   await setConnection(page, { mode: "adapter" });
   await page.addInitScript(() => {
@@ -167,18 +173,23 @@ test("the sidebar's journey line switches to the other journey", async ({ page }
     s.state.journey = "coding";
     localStorage.setItem("axor-app", JSON.stringify(s));
   });
-  await goHash(page, "inbox");
-  const side = page.getByRole("complementary");
-  await openSideMore(page);
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
   const scope = page.getByTestId("menu-scope");
   await expect(scope).toContainText("coding agents");
-  await scope.getByRole("button", { name: "switch to production agents" }).click();
+  await expect(page.getByTestId("journey-switch")).toHaveCount(0);
+  await goHash(page, "settings");
+  const choice = page.getByTestId("journey-choice");
+  await expect(choice).toHaveValue("coding");
+  await choice.selectOption("production");
   await expect(scope).toContainText("production agents");
-  await expect(side.getByRole("button", { name: "Chaos tests", exact: true })).toBeVisible();
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
-  await scope.getByRole("button", { name: "switch to coding agents" }).click();
-  await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-chaos")).toBeVisible();
+  await expect(page.getByTestId("section-tab-skill-evals")).toHaveCount(0);
+  await goHash(page, "settings");
+  await choice.selectOption("coding");
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
 });
 
 test("on a phone nothing scrolls under the status bar, and the bottom bar clears the home indicator", async ({ page }) => {
@@ -228,27 +239,6 @@ test("a plane with accounts offers no access token at sign-in: people sign in wi
   const screen = page.getByTestId("sign-in-screen");
   await expect(screen.getByLabel("password")).toBeVisible();
   await expect(screen.getByText("use an access token instead")).toHaveCount(0);
-});
-
-test("signed out on a phone, the sign-in screen still lets one in as a guest", async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  // the first guest start is refused (the reason an installed app or a signed-out
-  // visitor lands on the sign-in screen); asked for, the second is let in
-  let tries = 0;
-  await page.route("**/v1/auth/status", (r) => r.fulfill({ json: (r.request().headers()["authorization"] ?? "").includes("gs_")
-    ? { auth_enabled: true, authenticated: true, guest: true, guest_sessions: true, scopes: ["read"] }
-    : { auth_enabled: true, authenticated: false, guest_sessions: true, scopes: [] } }));
-  await page.route("**/v1/auth/guest", (r) => (++tries === 1
-    ? r.fulfill({ status: 503, json: { detail: "busy" } })
-    : r.fulfill({ status: 201, json: { token: "gs_e2e_later", org: "guest_e2e", ttl_seconds: 1800,
-                                       expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } })));
-  await setConnection(page, { mode: "demo" });
-  await goHash(page, "inbox");
-  const screen = page.getByTestId("sign-in-screen");
-  await expect(screen).toBeVisible();
-  await screen.getByTestId("continue-as-guest").click();
-  await expect(screen).toHaveCount(0);
-  expect(tries).toBe(2);
 });
 
 test("a guest start Safari dropped on the network is asked once more", async ({ page }) => {

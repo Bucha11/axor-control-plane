@@ -9,7 +9,7 @@
 // (`changes`, `commit`, `pr`, `git_identity`, `branch`, `pull` in axor-wrap's
 // host); the plane sees none of it.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Copy, Loader2, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, FileText, Loader2, RefreshCw } from "lucide-react";
 import type {
   RemoteActFrame, RemoteChangedFile, RemoteChangesFrame, RemoteInnerCommand, RemoteRepoChanges, RemoteSession,
 } from "../api";
@@ -20,7 +20,7 @@ import { Counts, lineColor } from "./TreeChanges";
 
 const ANSWER_MS = 30_000;
 const ACT_MS = 240_000;     // a push and gh can take a while
-const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12.5, color: C.dim, overflowWrap: "anywhere" };
+const small: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.dim, overflowWrap: "anywhere" };
 
 type Send = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean) => Promise<SentCommand | false>;
 
@@ -80,19 +80,19 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
   const [open, setOpen] = useState(false);
   const lines = f.diff ? f.diff.replace(/\n$/, "").split("\n") : [];
   return (
-    <li data-testid="changes-file" data-path={f.path} style={{ borderTop: "1px solid #20242D",
-      padding: "11px 14px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1, background: open ? "#1C2029" : "none" }}>
+    <li data-testid="changes-file" data-path={f.path} style={{ borderTop: "1px solid var(--axor-divider)",
+      padding: "11px 14px", minWidth: 0, opacity: viewed && !open ? 0.6 : 1, background: open ? "var(--axor-surface-subtle)" : "none" }}>
       <div className="flex items-center gap-2" style={{ minWidth: 0 }}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} data-testid="changes-file-toggle"
-          style={{ display: "flex", alignItems: "center", gap: 4, flex: 1, minWidth: 0, background: "none",
-            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: MONO, fontSize: 13.5,
+          style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, background: "none",
+            border: "none", padding: 0, cursor: "pointer", textAlign: "left", fontFamily: SANS, fontSize: 14,
             color: C.text }}>
-          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          <FileText size={16} aria-hidden="true" style={{ color: C.mut, flex: "none" }} />
           <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>
             {f.old_path ? `${f.old_path} → ` : ""}{f.path}
           </span>
         </button>
-        <span style={{ fontSize: 12.5 }}>
+        <span style={{ fontSize: 13 }}>
           {f.binary ? <span style={{ fontFamily: SANS, color: C.dim }}>binary</span> : <Counts added={f.added} removed={f.removed} />}
         </span>
         <label className="flex items-center" style={{ gap: 3, fontFamily: SANS, fontSize: 12, color: C.mut,
@@ -101,27 +101,33 @@ function FileDiff({ f, viewed, onViewed }: { f: RemoteChangedFile; viewed: boole
             onChange={(e) => { onViewed(e.target.checked); if (e.target.checked) setOpen(false); }} />
           Viewed
         </label>
+        {open ? <ChevronDown size={16} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />
+          : <ChevronRight size={16} aria-hidden="true" style={{ color: C.dim, flex: "none" }} />}
       </div>
-      <div style={{ ...small, marginLeft: 16 }}>{f.status === "untracked" ? "new, not tracked yet" : f.status}</div>
+      <div style={{ ...small, marginLeft: 24 }}>{f.status === "untracked" ? "new, not tracked yet" : f.status}</div>
       {open && (f.cut ? (
         <div data-testid="changes-file-cut" style={{ ...small, marginTop: 6 }}>
           not shown: the diff is past what one answer carries — see it on the laptop
         </div>
       ) : lines.length > 0 && (
-        <pre data-testid="changes-diff" style={{ background: C.bg, border: "1px solid #232733", borderRadius: 12,
-          padding: "6px 0", fontFamily: MONO, fontSize: 12.5, lineHeight: 1.6, margin: "10px 0 0", whiteSpace: "pre-wrap",
+        <pre data-testid="changes-diff" style={{ background: C.bg, border: "1px solid var(--axor-border)", borderRadius: 12,
+          padding: "6px 0", fontFamily: MONO, fontSize: 13, lineHeight: 1.6, margin: "10px 0 0", whiteSpace: "pre-wrap",
           overflowWrap: "anywhere", wordBreak: "break-word", maxWidth: "100%" }}>
           {lines.map((l, i) => <div key={i} style={{ color: lineColor(l), padding: "0 12px",
-            background: l.startsWith("+") && !l.startsWith("+++") ? "rgba(76,195,138,0.10)"
-              : l.startsWith("-") && !l.startsWith("---") ? "rgba(242,112,106,0.10)" : "none" }}>{l || " "}</div>)}
+            background: l.startsWith("+") && !l.startsWith("+++") ? "color-mix(in srgb, var(--axor-success) 10%, transparent)"
+              : l.startsWith("-") && !l.startsWith("---") ? "color-mix(in srgb, var(--axor-danger) 10%, transparent)" : "none" }}>{l || " "}</div>)}
         </pre>
       ))}
     </li>
   );
 }
 
-export default function SessionChanges({ machineId, session, canCommit, send }: {
+export interface ChangesRead { files: number; branch: string; repo: string }
+
+export default function SessionChanges({ machineId, session, canCommit, send, onRead }: {
   machineId: string; session: RemoteSession; canCommit: boolean; send: Send;
+  /** what the laptop said: how many files differ (the tab), its repository and branch (Session info) */
+  onRead?: (r: ChangesRead) => void;
 }) {
   const ask = useAsk(machineId, send);
   const [data, setData] = useState<RemoteChangesFrame | null>(null);
@@ -156,18 +162,27 @@ export default function SessionChanges({ machineId, session, canCommit, send }: 
   // its own folder's first; a laptop that lists none answered for that one only
   const repos = data ? data.repos ?? (data.repo ? [data] : []) : [];
   const many = repos.length > 1;
+  const count = data ? repos.reduce((n, r) => n + (r.files?.length ?? 0), 0) : null;
+  // one repository: its name and branch; several: their names, no one branch
+  const nameOf = (r: (typeof repos)[number]) => r.name || (r.top ? r.top.split(/[\\/]/).filter(Boolean).pop() ?? "" : "");
+  const branch = repos.length === 1 ? repos[0].branch ?? "" : "";
+  const repoName = repos.map(nameOf).filter(Boolean).join(", ");
+  useEffect(() => {
+    if (count != null) onRead?.({ files: count, branch, repo: repoName });
+  }, [count, branch, repoName, onRead]);
 
   return (
     <div data-testid="session-changes" className="axor-scroll"
       style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1, minHeight: 0,
         overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain" }}>
       <div className="flex items-center gap-2 flex-wrap">
-        <span style={{ fontFamily: SANS, fontSize: 12, color: C.steel, letterSpacing: "0.06em" }}>CHANGES</span>
+        <span data-testid="changes-title" style={{ fontFamily: SANS, fontSize: 17, fontWeight: 650, color: C.text }}>
+          Changes{count ? ` (${count})` : ""}</span>
         {many && <span data-testid="changes-repo-count" style={{ ...small, color: C.mut }}>{repos.length} repositories</span>}
         {!many && repos[0] && <RepoHeader r={repos[0]} />}
         <span style={{ flex: 1 }} />
         <button data-testid="changes-refresh" onClick={() => void refresh()} disabled={busy} title="read the changes again"
-          style={btn({ padding: "3px 8px", fontSize: 12.5 })}>
+          style={btn({ padding: "3px 8px", fontSize: 13 })}>
           {busy ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} refresh
         </button>
       </div>
@@ -273,7 +288,7 @@ function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }
   const nextStep: "branch" | "commit" | "pr" | null = files.length > 0 ? (onBranch ? "commit" : "branch")
     : idle ? null : committed || onBranch ? "pr" : null;
   const stepStyle = (step: "branch" | "commit" | "pr", off: boolean) => (nextStep === step
-    ? btnPrimary({ minHeight: 40, padding: "8px 16px", fontSize: 14.5, opacity: off ? 0.4 : 1, maxWidth: "100%" })
+    ? btnPrimary({ minHeight: 40, padding: "8px 16px", fontSize: 14, opacity: off ? 0.4 : 1, maxWidth: "100%" })
     : btnSecondary({ minHeight: 40, padding: "8px 14px", fontSize: 14, opacity: off ? 0.4 : 1, maxWidth: "100%" }));
   const newBranch = branchFor(session.topic, session.id);
   const code = act && !act.ok ? act.code : undefined;
@@ -284,7 +299,7 @@ function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }
         ...(many ? { borderTop: `1px solid ${C.line}`, paddingTop: 8 } : {}) }}>
       {many && (
         <div className="flex items-center gap-2 flex-wrap">
-          <span data-testid="changes-repo-name" style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, overflowWrap: "anywhere" }}>
+          <span data-testid="changes-repo-name" style={{ fontFamily: MONO, fontSize: 14, color: C.text, overflowWrap: "anywhere" }}>
             {data.name || data.top}
           </span>
           <RepoHeader r={data} />
@@ -329,7 +344,7 @@ function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }
               fontFamily: SANS, fontSize: 15, padding: "10px 12px", resize: "vertical", width: "100%",
               boxSizing: "border-box" }} />
           {nextStep && (
-            <div data-testid="changes-next" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+            <div data-testid="changes-next" style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>
               {nextStep === "branch" ? "Next: you're on the default branch — start a branch, then commit"
                 : nextStep === "commit" ? "Next: commit, then open a pull request"
                 : "Next: open a pull request"}
@@ -380,7 +395,7 @@ function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }
                   value={who[k]} onChange={(e) => setWho({ ...who, [k]: e.target.value })}
                   type={k === "email" ? "email" : "text"} placeholder={k === "name" ? "name" : "email"} maxLength={k === "name" ? 100 : 254}
                   style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10, color: C.text,
-                    fontFamily: SANS, fontSize: 13.5, padding: "6px 8px", width: "100%", boxSizing: "border-box" }} />
+                    fontFamily: SANS, fontSize: 14, padding: "6px 8px", width: "100%", boxSizing: "border-box" }} />
               ))}
               <button data-testid="changes-identity-set" disabled={!!acting || !who.name.trim() || !who.email.trim()}
                 onClick={() => void setIdentity()}
@@ -401,7 +416,7 @@ function RepoChanges({ r, many, session, canCommit, ask, refresh, viewed, mark }
           {act && !act.ok && act.copy && (
             <button data-testid="changes-copy" title="copy the command to run on the laptop"
               onClick={() => { void navigator.clipboard?.writeText(act.copy!).then(() => setCopied(true), () => undefined); }}
-              style={btn({ padding: "4px 10px", fontSize: 12.5, alignSelf: "flex-start" })}>
+              style={btn({ padding: "4px 10px", fontSize: 13, alignSelf: "flex-start" })}>
               <Copy size={12} /> {copied ? "copied" : act.copy}
             </button>
           )}

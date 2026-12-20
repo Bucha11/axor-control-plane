@@ -128,6 +128,7 @@ Upgrade manually on the server:
 cd /opt/axor && git pull --ff-only && cd deploy/prod
 ./backup.sh
 docker compose pull && docker compose up -d && docker image prune -f
+./prune-images.sh   # old releases' images; the newest 4 stay (KEEP=N for another number)
 ```
 
 Or from GitHub with **Actions → Deploy → Run workflow**. You can optionally

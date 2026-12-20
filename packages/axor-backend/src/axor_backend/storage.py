@@ -23,6 +23,7 @@ from sqlalchemy import (
     Column,
     Float,
     Integer,
+    LargeBinary,
     MetaData,
     PrimaryKeyConstraint,
     String,
@@ -590,6 +591,19 @@ pair_requests = Table(
 
 # A note from a pair session to the agent: queued here, fetched by the
 # developer's sidecar, and given to the agent at its next step.
+# a picture sent with a pair's note (a JPEG; `note_id` once the note is sent)
+pair_images = Table(
+    "pair_images", metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("org_id", String(64), nullable=False, index=True),
+    Column("token", String(64), nullable=False, index=True),
+    Column("node_id", String(128), nullable=False),
+    Column("by", String(255), nullable=False, server_default=""),
+    Column("note_id", Integer, nullable=True, index=True),
+    Column("data", LargeBinary, nullable=False),
+    Column("ts", String(40), nullable=False),
+)
+
 pair_notes = Table(
     "pair_notes", metadata,
     Column("id", Integer, primary_key=True, autoincrement=True),
@@ -741,6 +755,17 @@ machines = Table(
     Column("running", Integer, nullable=True),
     Column("quiet_ts", String(40), nullable=True),
     Column("back_ts", String(40), nullable=True),
+)
+
+# What a person has seen of a laptop session: its `finished` (the laptop's
+# clock) when its chat was last open, on whichever of their devices (0059).
+session_seen = Table(
+    "session_seen", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("owner", String(64), primary_key=True),
+    Column("machine_id", String(64), primary_key=True),
+    Column("session", String(128), primary_key=True),
+    Column("finished", String(40), nullable=False),
 )
 
 # A person's browser (or app) that takes push notifications (docs/push-v0.1.md):
@@ -1366,6 +1391,14 @@ class Store:
             await conn.execute(delete(memory_items).where(
                 memory_items.c.org_id == current_org_id(), memory_items.c.id == item_id))
 
+    async def forget_memory(self, repos: list[str]) -> list[dict[str, Any]]:
+        """Delete everything remembered in these repositories; what it was."""
+        where = (memory_items.c.org_id == current_org_id(), memory_items.c.repo.in_(repos))
+        async with self.engine.begin() as conn:
+            rows = (await conn.execute(select(memory_items).where(*where))).all()
+            await conn.execute(delete(memory_items).where(*where))
+        return [self._memory_row(r) for r in rows]
+
     async def add_memory_change(self, repo: str, version: str, ids: list[int], added: list,
                                 removed: list, previous: str, ts: str) -> None:
         async with self.engine.begin() as conn:
@@ -1566,7 +1599,10 @@ class Store:
                             ts: str, outside: bool = False, *, from_node: str | None = None,
                             taint: list[str] | None = None, held: bool = False,
                             signed: dict | None = None, allow: dict | None = None,
-                            handoff_id: str | None = None) -> int:
+                            handoff_id: str | None = None,
+                            images: Sequence[int] = ()) -> int:
+        """``images``: pictures ``by`` uploaded to this pair, not sent yet
+        (LookupError, and no note, when one is not)."""
         async with self.engine.begin() as conn:
             res = await conn.execute(insert(pair_notes).values(
                 org_id=current_org_id(), node_id=node_id, token=token, by=by,
@@ -1574,7 +1610,54 @@ class Store:
                 taint=json.dumps(list(taint or [])), held=held,
                 signed=json.dumps(signed) if signed else None,
                 allow=json.dumps(allow) if allow else None, handoff_id=handoff_id))
+            note_id = int(res.inserted_primary_key[0])
+            if images:
+                done = await conn.execute(update(pair_images).where(
+                    pair_images.c.org_id == current_org_id(), pair_images.c.token == token,
+                    pair_images.c.by == by, pair_images.c.note_id.is_(None),
+                    pair_images.c.id.in_(images)).values(note_id=note_id))
+                if done.rowcount != len(images):
+                    raise LookupError("no such picture")
+        return note_id
+
+    async def add_pair_image(self, token: str, node_id: str, by: str, data: bytes, ts: str,
+                             *, keep_since: str, most: int) -> int | None:
+        """One picture for a note to come; those before ``keep_since`` go.
+        None when the pair holds ``most`` already."""
+        org = current_org_id()
+        async with self.engine.begin() as conn:
+            await conn.execute(delete(pair_images).where(
+                pair_images.c.org_id == org, pair_images.c.ts < keep_since))
+            held = (await conn.execute(select(func.count()).select_from(pair_images).where(
+                pair_images.c.org_id == org, pair_images.c.token == token))).scalar_one()
+            if held >= most:
+                return None
+            res = await conn.execute(insert(pair_images).values(
+                org_id=org, token=token, node_id=node_id, by=by, data=data, ts=ts))
         return int(res.inserted_primary_key[0])
+
+    async def pair_image(self, image_id: int, *, token: str | None = None,
+                         node_id: str | None = None) -> bytes | None:
+        """A sent picture's bytes: of this pair, or to this session."""
+        q = select(pair_images.c.data).where(
+            pair_images.c.org_id == current_org_id(), pair_images.c.id == image_id,
+            pair_images.c.note_id.is_not(None))
+        if token is not None:
+            q = q.where(pair_images.c.token == token)
+        if node_id is not None:
+            q = q.where(pair_images.c.node_id == node_id)
+        async with self.engine.connect() as conn:
+            return (await conn.execute(q)).scalar_one_or_none()
+
+    @staticmethod
+    async def _images_of(conn: Any, note_ids: list[int]) -> dict[int, list[int]]:  # noqa: ANN401
+        out: dict[int, list[int]] = {}
+        if note_ids:
+            for r in (await conn.execute(select(pair_images.c.id, pair_images.c.note_id).where(
+                    pair_images.c.org_id == current_org_id(),
+                    pair_images.c.note_id.in_(note_ids)).order_by(pair_images.c.id))).all():
+                out.setdefault(r.note_id, []).append(r.id)
+        return out
 
     @staticmethod
     def _note_row(r: Any) -> dict[str, Any]:  # noqa: ANN401 - a Row
@@ -1729,7 +1812,8 @@ class Store:
             rows = (await conn.execute(select(pair_notes).where(
                 pair_notes.c.org_id == current_org_id(), pair_notes.c.token == token,
             ).order_by(pair_notes.c.id))).all()
-        return [self._note_row(r) for r in rows]
+            images = await self._images_of(conn, [r.id for r in rows])
+        return [{**self._note_row(r), "images": images.get(r.id, [])} for r in rows]
 
     async def notes_of_node(self, node_id: str, limit: int = 20) -> list[dict[str, Any]]:
         """The latest notes to one session, from anyone, with where they landed."""
@@ -1748,8 +1832,10 @@ class Store:
                 # an agent message waiting for the developer's OK, or dismissed
                 pair_notes.c.held.is_(False), pair_notes.c.dismissed_ts.is_(None),
             ).order_by(pair_notes.c.id))).all()
+            images = await self._images_of(conn, [r.id for r in rows])
         return [{"id": r.id, "by": r.by, "text": r.text, "ts": r.ts,
                  "outside": bool(r.outside),
+                 **({"images": images[r.id]} if r.id in images else {}),
                  **({"signed": json.loads(r.signed)} if r.signed else {}),
                  **({"allow": json.loads(r.allow)} if r.allow else {}),
                  **({"from_node": r.from_node, "taint": json.loads(r.taint or "[]"),
@@ -1768,12 +1854,18 @@ class Store:
         return res.rowcount or 0
 
     async def node_events_after(self, node_id: str, after_id: int,
-                                limit: int) -> list[tuple[int, str, dict[str, Any]]]:
+                                limit: int, *, kinds: Sequence[str] = (), before: int = 0,
+                                ) -> list[tuple[int, str, dict[str, Any]]]:
         """``(event id, run id, line)`` of every run of one node after a cursor,
         oldest first — a live session's steps. With no cursor, the last
-        ``limit`` of them."""
+        ``limit`` of them (the last before ``before``). ``kinds``: only these —
+        most of an open session's lines are its heartbeats."""
         q = select(events.c.id, events.c.run_id, events.c.line).where(
             events.c.org_id == current_org_id(), events.c.node_id == node_id)
+        if kinds:
+            q = q.where(events.c.kind.in_(kinds))
+        if before:
+            q = q.where(events.c.id < before)
         async with self.engine.connect() as conn:
             if after_id:
                 rows = (await conn.execute(q.where(events.c.id > after_id)
@@ -2087,6 +2179,32 @@ class Store:
                 machines.c.org_id == current_org_id(),
                 machines.c.machine_id == machine_id))).first()
         return None if row is None else self._machine(row)
+
+    async def see_session(self, owner: str, machine_id: str, session: str,
+                          finished: str) -> bool:
+        """Seen up to ``finished``; False when a device had said as much
+        already — an older word never takes a newer one back."""
+        async with self.engine.begin() as conn:
+            upsert = pg_insert if conn.dialect.name == "postgresql" else sqlite_insert
+            stmt = upsert(session_seen).values(
+                org_id=current_org_id(), owner=owner, machine_id=machine_id,
+                session=session, finished=finished)
+            done = await conn.execute(stmt.on_conflict_do_update(
+                index_elements=list(session_seen.primary_key.columns),
+                set_={"finished": stmt.excluded.finished},
+                where=session_seen.c.finished < stmt.excluded.finished))
+        return bool(done.rowcount)
+
+    async def seen_sessions(self, owner: str, limit: int = 1000) -> dict[str, dict[str, str]]:
+        """{machine: {session: finished}}, the newest ``limit``."""
+        async with self.engine.connect() as conn:
+            rows = (await conn.execute(select(session_seen).where(
+                session_seen.c.org_id == current_org_id(), session_seen.c.owner == owner)
+                .order_by(session_seen.c.finished.desc()).limit(limit))).all()
+        out: dict[str, dict[str, str]] = {}
+        for r in rows:
+            out.setdefault(r.machine_id, {})[r.session] = r.finished
+        return out
 
     async def list_machines(self) -> list[dict[str, Any]]:
         async with self.engine.connect() as conn:
@@ -2744,7 +2862,8 @@ class Store:
         """The newest ``scan`` lines a coding agent's sidecar wrote when the
         agent handed its person a call just refused (an ``intent`` line,
         ``role: "workaround"``) or found its session on a provider the team
-        turned off (``role: "provider"``), newest first — for Incidents."""
+        turned off (``role: "provider"``) or in a repository the team does not
+        allow (``role: "repo"``), newest first — for Incidents."""
         async with self.engine.connect() as conn:
             rows = (await conn.execute(
                 select(events.c.run_id, events.c.line)
@@ -2755,7 +2874,7 @@ class Store:
         out = []
         for r in rows:
             line = r.line if isinstance(r.line, dict) else json.loads(r.line)
-            if (line.get("payload") or {}).get("role") in ("workaround", "provider"):
+            if (line.get("payload") or {}).get("role") in ("workaround", "provider", "repo"):
                 out.append((r.run_id, line))
         return out
 

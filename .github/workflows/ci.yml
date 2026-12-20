@@ -68,6 +68,13 @@ jobs:
   # ── Frontend: typecheck + build + Playwright E2E (boots the whole stack) ─────
   frontend-e2e:
     runs-on: ubuntu-latest
+    # four machines, a quarter of the spec files each, every one with its own
+    # backend and proxy: the suite runs one test at a time (shared plane
+    # state), so one machine took 25 minutes
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v4
@@ -106,15 +113,17 @@ jobs:
           pnpm run verify:remote-e2e
       - name: Playwright E2E
         working-directory: frontend
-        run: pnpm e2e
+        run: pnpm e2e --shard=${{ matrix.shard }}/4
         env:
           CI: "1"
-      - name: Upload report on failure
+      # what a failed test saw: its trace and screenshot (playwright.config.ts
+      # keeps them on failure, in test-results; CI's reporters write no HTML report)
+      - name: Upload failed tests' traces
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: playwright-report
-          path: frontend/playwright-report
+          name: playwright-test-results-${{ matrix.shard }}
+          path: frontend/test-results
           retention-days: 7
 
   # ── Quickstart: the stranger's build, with nothing in the environment ───────

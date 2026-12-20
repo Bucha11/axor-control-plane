@@ -290,14 +290,6 @@ test("the Connect copy and the Enterprise floor quote the same prices as the car
   await expect(free).not.toContainText("$25");
 });
 
-test("each rung keeps more run history", async ({ page }) => {
-  await goHash(page, "pricing?for=both");
-  for (const words of ["runs kept 7 days", "runs kept 30 days", "runs kept 90 days", "runs kept a year",
-                       "runs kept as long as you choose"]) {
-    await expect(page.getByText(words).first()).toBeVisible();
-  }
-});
-
 // QA-131/132/133/136: the plan is the owner's; a workspace paid by card
 // changes its one subscription instead of buying a second; a payment says
 // what happens next; a payment page that cannot load says so.

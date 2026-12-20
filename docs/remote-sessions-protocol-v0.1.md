@@ -40,6 +40,7 @@
 | GET | `/v1/remote/feed?after=<seq>&wait=<s≤25>` | клиент | read |
 | GET | `/v1/remote/hosts/{machine}/sessions/{session}` | клиент | read |
 | POST | `/v1/remote/hosts/{machine}/send` | клиент (человек) | operate |
+| POST | `/v1/remote/hosts/{machine}/seen` | клиент (человек) | read |
 
 ### host → плейн: `POST …/up`
 ```json
@@ -132,7 +133,14 @@ Long-poll до `wait` секунд. Ответ:
             "last_seen": "…", "sessions": [<session>, …],
             "terminals": ["tmux", "ghostty"]}]}
 ```
-`online` = кадр `up` или inbox-запрос не старше 60 с.
+`online` = кадр `up` или inbox-запрос не старше 60 с. У каждой машины ещё
+`"seen": {"<session>": "<finished>"}`: что владелец уже прочитал, с любого устройства.
+
+### клиент: `POST …/seen`
+Тело `{"session": "<id>", "finished": "<finished сессии>"}`: чат открыт, всё до
+этого времени прочитано. Хранит плейн (таблица `session_seen`), более старое
+время новое не отменяет. Остальные устройства получают в feed кадр
+`{"type": "seen", "session", "finished"}`.
 
 ### клиент: `GET /v1/remote/feed`
 Long-poll. Ответ:

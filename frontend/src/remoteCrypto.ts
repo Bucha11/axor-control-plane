@@ -10,6 +10,7 @@
 // All byte-level work is in remoteCryptoCore.ts, the module the vector check
 // (scripts/verify-remote-e2e.mjs) runs against test-vectors/remote-e2e-v1.json.
 import * as core from "./remoteCryptoCore";
+import type { RemoteDevice } from "./api";
 
 export { pairProof, sas, rawPub } from "./remoteCryptoCore";
 
@@ -121,6 +122,43 @@ export async function derivePairKey(hostPubB64: string, machineId: string): Prom
   machines.set(machineId, rec);
   await forgetSeen(machineId);
   return rec;
+}
+
+// ── machines that know this device from their install command (§3.3) ──────────
+const INVITES = "invites";
+const INVITE_KEEP_MS = 7 * 24 * 3600 * 1000;
+interface Invite { code: string; ts: number }
+
+async function invites(): Promise<Invite[]> {
+  try {
+    return ((await tx<Invite[] | undefined>("readonly", (s) => s.get(INVITES))) ?? [])
+      .filter((i) => Date.now() - i.ts < INVITE_KEEP_MS);
+  } catch { return []; }
+}
+
+/** Keep a command's code until its machine answers; false: it is kept already. */
+export async function keepInvite(code: string): Promise<boolean> {
+  if (!core.INVITE_CODE.test(code)) return false;
+  const kept = await invites();
+  if (kept.some((i) => i.code === code)) return false;
+  await tx("readwrite", (s) => s.put([...kept, { code, ts: Date.now() }], INVITES));
+  return true;
+}
+
+/** The pair key with a machine that welcomes this device, when one of the codes
+ *  kept here proves its key; null otherwise. A code lets in one machine. */
+export async function acceptWelcome(machineId: string, devices: RemoteDevice[]): Promise<MachineKey | null> {
+  const dev = await loadDevice();
+  const welcome = dev && devices.find((d) => d.id === dev.id)?.welcome;
+  if (!dev || !welcome) return null;
+  const kept = await invites();
+  for (const i of kept) {
+    if (!await core.welcomeHolds(i.code, machineId, dev.id, dev.pub, welcome)) continue;
+    const rec = await derivePairKey(welcome.host_pub, machineId);
+    await tx("readwrite", (s) => s.put(kept.filter((x) => x.code !== i.code), INVITES));
+    return rec;
+  }
+  return null;
 }
 
 /** Note that the machine lists this device (so a later absence is a revocation). */

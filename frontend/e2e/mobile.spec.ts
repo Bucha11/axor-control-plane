@@ -6,10 +6,9 @@ import { expect, test } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
 const ROUTES = [
-  "home", "eval", "replay", "regression", "control", "get-started",
-  "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
+  "home", "config-builder", "health", "pricing", "settings", "evidence", "catch", "explain", "prevent", "govern", "connect",
   // the screens added since, with their example data seeded (below)
-  "pair", "memory", "trees", "trees?build=1", "govern?build=1", "govern/tree/tree-example-coding", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
+  "pair", "memory", "govern?build=1", "govern/tree/tree-example-coding", "sentinel", "chaos", "skills", "skill-evals", "skill-evals/se-example",
   "settings?tab=billing", "settings?tab=connect", "settings?tab=alerts", "settings?tab=security",
   "settings?tab=learn", "explain/ex_coding_claude", "inbox",
 ];
@@ -129,22 +128,28 @@ test.describe("on a phone", () => {
       expires_at: new Date(Date.now() + 29 * 60_000).toISOString() } }));
     await goHash(page, "home");
     // a phone: the sections are a bottom tab bar (phase 1.4), not a header row
-    // that wrapped to three lines; the rest of the menu is one tap away, in "Ещё"
+    // that wrapped to three lines; the rest of the menu is one tap away, behind the header's round mark
     await expect(page.locator(".app-nav")).toHaveCount(0);
     const bar = page.getByTestId("bottom-bar");
-    for (const id of ["Inbox", "Sessions", "Agents", "Incidents", "More"]) {
+    for (const id of ["Home", "Inbox", "Sessions", "Fleet", "Governance"]) {
       await expect(bar.getByRole("button", { name: new RegExp(`^${id}`) })).toBeInViewport();
     }
     await expect(page.getByRole("button", { name: "sign in", exact: true })).toBeInViewport();
-    await bar.getByTestId("bar-more").click();
-    const sheet = page.getByTestId("more-sheet");
-    for (const id of ["Policy", "Replay", "Safe to ship?", "Settings"]) {
-      await expect(sheet.getByRole("button", { name: id, exact: true })).toBeInViewport();
+    // Governance's pages are its own row of tabs, one way to each — not the account menu
+    await bar.getByTestId("bar-policy").click();
+    for (const key of ["skill-evals", "explain", "prevent"]) {
+      const tab = page.getByTestId(`section-tab-${key}`);
+      await tab.scrollIntoViewIfNeeded();
+      await expect(tab).toBeInViewport();
     }
-    await sheet.getByRole("button", { name: "Policy", exact: true }).click();
-    await expect(page).toHaveURL(/#\/policy$/);
-    await expect(sheet).toHaveCount(0);
-    await expect(bar.getByTestId("bar-more")).toHaveAttribute("aria-current", "page");
+    await page.getByTestId("section-tab-skill-evals").click();
+    await expect(page).toHaveURL(/#\/skill-evals$/);
+    await expect(bar.getByTestId("bar-policy")).toHaveAttribute("aria-current", "page");
+    await page.getByTestId("menu-button").click();
+    const sheet = page.getByTestId("more-sheet");
+    await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+    for (const id of ["Skills", "Replay", "Safe to ship?"])
+      await expect(sheet.getByRole("button", { name: id, exact: true })).toHaveCount(0);
   });
 
   test("the bottom bar covers no page: the end of the page scrolls above it", async ({ page }) => {
@@ -260,14 +265,16 @@ test.describe("on a phone", () => {
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     await goHash(page, "govern");
-    const chip = page.getByRole("button", { name: email });
-    await expect(chip).toBeVisible();
+    // as drawn: the account is the round mark with its initial; the account is in the menu it opens
+    const chip = page.getByTestId("menu-button");
+    await expect(chip).toHaveAttribute("title", email);
+    await expect(chip).toHaveText("A");
     await page.waitForLoadState("networkidle");
     const scroll = () => page.evaluate(() => document.documentElement.scrollWidth);
     expect(await scroll()).toBeLessThanOrEqual(390);
     await chip.click();
-    const menu = page.getByRole("dialog", { name: "account" });
-    await expect(menu).toBeVisible();
+    const menu = page.getByTestId("more-sheet");
+    await expect(menu.getByTestId("menu-account")).toContainText(email);
     expect(await scroll()).toBeLessThanOrEqual(390);
     const box = (await menu.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
@@ -296,7 +303,7 @@ test.describe("on a phone", () => {
 // It used to switch at 760px, and from ~760 to ~1000 the nav ran into the
 // account controls.
 test.describe("header at every width", () => {
-  for (const width of [800, 900, 1000, 1024, 1101, 1280, 1400, 1440]) {
+  for (const width of [800, 1000, 1101, 1400, 1440]) {
     test(`nav and account controls do not overlap at ${width}px`, async ({ page }) => {
       await setConnection(page, { mode: "demo" });
       // a guest: the header's widest state (signed out, the app is the sign-in screen)

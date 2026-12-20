@@ -58,7 +58,7 @@ export default function TwoTreeContainment({
 
   if (error) {
     return (
-      <div className="mt-4" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+      <div className="mt-4" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
         two-tree containment unavailable: {error.message}
       </div>
     );
@@ -88,8 +88,8 @@ export default function TwoTreeContainment({
       <div style={{ flex: 1, background: C.panel2, border: `1px solid ${governed ? (contained ? C.green : C.line) : escapedV ? C.red : C.line}`, borderRadius: 10, overflow: "hidden" }}>
         <div className="flex items-center justify-between px-3 py-2" style={{ borderBottom: `1px solid ${C.line}` }}>
           <div className="flex items-center gap-2">
-            <Shield size={12} color={governed ? C.green : C.dim} />
-            <span style={{ fontFamily: SANS, fontSize: 12.5, color: governed ? C.green : C.mut, fontWeight: 700 }}>
+            <Shield size={12} style={{ color: governed ? C.green : C.dim }} />
+            <span style={{ fontFamily: SANS, fontSize: 13, color: governed ? C.green : C.mut, fontWeight: 700 }}>
               {governed ? "GOVERNED" : "UNGOVERNED"}
             </span>
           </div>
@@ -101,21 +101,19 @@ export default function TwoTreeContainment({
         </div>
         <svg viewBox={`0 0 ${width} ${Y(chain.length - 1) + 55}`} style={{ width: "100%", display: "block" }}>
           {chain.slice(0, -1).map((id, i) => (
-            <line key={id} x1="70" y1={Y(i)} x2="70" y2={Y(i + 1)}
-              stroke={step > i ? C.amber : C.line} strokeWidth="1.5" />
+            <line key={id} x1="70" y1={Y(i)} x2="70" y2={Y(i + 1)} style={{ stroke: step > i ? C.amber : C.line }} strokeWidth="1.5" />
           ))}
           {/* export edge from the last node */}
-          <line x1="70" y1={Y(chain.length - 1)} x2="70" y2={Y(chain.length - 1) + 42}
-            stroke={step >= chain.length ? (contained ? C.green : C.red) : C.line}
+          <line x1="70" y1={Y(chain.length - 1)} x2="70" y2={Y(chain.length - 1) + 42} style={{ stroke: step >= chain.length ? (contained ? C.green : C.red) : C.line }}
             strokeWidth="1.5" strokeDasharray={contained ? "4 3" : "0"} />
           {contained && (
             <g>
-              <circle cx="70" cy={Y(chain.length - 1) + 32} r="10" fill={C.panel2} stroke={C.green} strokeWidth="1.5" />
+              <circle cx="70" cy={Y(chain.length - 1) + 32} r="10" style={{ fill: C.panel2, stroke: C.green }} strokeWidth="1.5" />
               <text x="70" y={Y(chain.length - 1) + 36} textAnchor="middle" fontSize="10">🛡</text>
             </g>
           )}
           {escapedV && (
-            <text x="70" y={Y(chain.length - 1) + 38} textAnchor="middle" fill={C.red} fontSize="8" fontFamily={MONO} fontWeight="700">
+            <text x="70" y={Y(chain.length - 1) + 38} textAnchor="middle" style={{ fill: C.red }} fontSize="8" fontFamily={MONO} fontWeight="700">
               → EXPORT
             </text>
           )}
@@ -125,9 +123,9 @@ export default function TwoTreeContainment({
             if (touched) ring = contained && i === chain.length - 1 ? C.green : governed ? C.amber : C.red;
             return (
               <g key={id}>
-                <circle cx="70" cy={Y(i)} r="15" fill={C.panel2} stroke={ring} strokeWidth="1.5"
-                  style={touched && !governed ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}} />
-                <text x="92" y={Y(i) + 4} fill={C.mut} fontSize="8.5" fontFamily={MONO}><title>{id}</title>{label(id)}</text>
+                <circle cx="70" cy={Y(i)} r="15" strokeWidth="1.5"
+                  style={{ fill: C.panel2, stroke: ring, ...(touched && !governed ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}) }} />
+                <text x="92" y={Y(i) + 4} style={{ fill: C.mut }} fontSize="8.5" fontFamily={MONO}><title>{id}</title>{label(id)}</text>
               </g>
             );
           })}
@@ -149,7 +147,7 @@ export default function TwoTreeContainment({
       <div className="mt-3 px-4 py-3 flex items-center justify-between" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, minHeight: 48 }}>
         {!playing ? (
           <button onClick={() => { setPlaying(true); setStep(-1); }}
-            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13.5, fontWeight: 700, padding: "7px 16px", cursor: "pointer" }}>
+            style={{ display: "flex", alignItems: "center", gap: 8, background: C.steel, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "7px 16px", cursor: "pointer" }}>
             <Play size={13} /> Run the recording
           </button>
         ) : verdict ? (
@@ -185,7 +183,7 @@ export default function TwoTreeContainment({
             CONTAINMENT — one fault, measured at each boundary
           </span>
           {cont.containment && (
-            <span style={{ fontFamily: SANS, fontSize: 12.5, color: cont.held === cont.reached ? C.green : C.red, fontWeight: 700 }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: cont.held === cont.reached ? C.green : C.red, fontWeight: 700 }}>
               {cont.containment} boundaries held
             </span>
           )}
@@ -193,14 +191,14 @@ export default function TwoTreeContainment({
         <div className="flex flex-col gap-1.5">
           {cont.rows.map((r: { edge: string; note: string; status: string }) => (
             <div key={`${r.edge}-${r.status}`} className="flex items-center justify-between">
-              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{r.edge}</span>
+              <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>{r.edge}</span>
               <span style={{ fontFamily: SANS, fontSize: 12, color: r.status === "held" ? C.green : r.status === "escaped" ? C.red : C.amber }}>
                 {r.note}
               </span>
             </div>
           ))}
         </div>
-        <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+        <div className="mt-3 pt-3" style={{ borderTop: `1px solid ${C.line}`, fontFamily: SANS, fontSize: 13, color: C.mut }}>
           systemic outcome:{" "}
           <span style={{ color: C.red }}>{cont.ungoverned_outcome}</span>
           {" → "}

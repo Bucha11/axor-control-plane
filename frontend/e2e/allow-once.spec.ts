@@ -70,6 +70,10 @@ test.describe("allow once, from the phone", () => {
     await expect(card.getByTestId("ask-command")).toHaveText(CMD);
     await expect(card.getByTestId("ask-rule")).toContainText("Downloads code and runs it");
     await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
+    // the Policy check says each line by an icon with a name, not by colour alone
+    const check = card.getByTestId("ask-policy-check");
+    await expect(check.getByLabel("refused by")).toBeVisible();
+    await expect(check.getByLabel("from outside")).toBeVisible();
     await expect(card.getByTestId("ask-sign-note")).toContainText("signed with this browser's operator key");
     for (const b of ["ask-allow", "ask-refuse", "ask-pause", "ask-tell"]) await expect(card.getByTestId(b)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -244,18 +248,6 @@ test.describe("allow once, from the phone", () => {
     const r = await request.post(`${BACKEND}/v1/coding/asks/${id}/answer`,
       { data: { answer: "refuse", text: "not now" } });
     expect(r.status()).toBe(200);
-  });
-
-  test("a command the governor refused for being built from a web page is asked the same way", async ({ page, request }) => {
-    const id = await ask(request, uniqueNode("codex-taint"),
-      { rule: "outside_text", rule_what: "is built from text that came from outside" });
-    await phone(page, true);
-    await page.goto(await pushUrl(page, id));
-    const card = page.getByTestId("allow-ask");
-    await expect(card.getByTestId("ask-rule")).toContainText("Is built from text that came from outside");
-    await expect(card.getByTestId("ask-source")).toHaveText("built from a web page the session read");
-    await card.getByTestId("ask-allow").click();
-    await expect(card.getByTestId("ask-said")).toHaveText("allowed once, signed — the agent is told to repeat the call");
   });
 
   test("Add to rules puts the host on Policy → Exceptions, where it is edited", async ({ page, request }) => {

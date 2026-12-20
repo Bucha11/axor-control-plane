@@ -105,6 +105,8 @@ _READ_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/keys/mine", "ingest"),
     # Listing keys is credential enumeration: ids, scopes, labels, dates.
     ("/v1/keys", "admin"),
+    # ...but the sealed keys of the devices a runner pairs, on its own key
+    ("/v1/runners/invite", "ingest"),
     # The team's runners and their keys' ids: an owner's or admin's (checked by
     # role in the handler, permissions.require_admin)
     ("/v1/runners", "operate"),
@@ -185,6 +187,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # pairing a device with a laptop: a person on the phone asks (operate, and
     # the handler refuses API keys), the laptop decides on its own key
     ("/v1/remote/hosts/", "/pair", "operate"),
+    # what its owner has seen of a session: their own mark, whatever their role
+    ("/v1/remote/hosts/", "/seen", "read"),
     # ...or the laptop's own page leaves a code to type (a person, like /pair)
     ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
@@ -196,6 +200,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/swarms/", "/gates", "ingest"),     # a gate runner posts its signed result
     # the program gateway reports its legs and members (routers/programs_api)
     ("/v1/programs/", "/report", "ingest"),
+    ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
 # Method+path prefix -> required scope for WRITES. First match wins.

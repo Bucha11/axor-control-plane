@@ -150,7 +150,7 @@ test("an approval its proxy has not taken yet does not count as awaiting approva
   await expect(page.getByTestId("mcp-waiting")).toHaveText("1 awaiting approval");
 });
 
-test("Settings has its own MCP tools page: what to do with a changed tool, and the servers",
+test("MCP tools live on Policy (an old Settings link lands there): what to do with a changed tool, and the servers",
   async ({ page, request }) => {
     const server = uniqueNode("gated");
     const node = `mcp-gate.${uniqueNode("m")}`;
@@ -159,7 +159,8 @@ test("Settings has its own MCP tools page: what to do with a changed tool, and t
 
     await setConnection(page, { mode: "none" });
     await goHash(page, "settings?tab=mcp");
-    await expect(page.getByTestId("settings-tab-mcp")).toHaveText("MCP tools");
+    await expect(page).toHaveURL(/#\/policy$/);
+    await expect(page.getByTestId("settings-tab-mcp")).toHaveCount(0);
     const lock = page.getByTestId("mcp-mode-lock").locator("input");
     const notify = page.getByTestId("mcp-mode-notify").locator("input");
     await expect(lock).toBeChecked();

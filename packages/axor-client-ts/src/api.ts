@@ -11,7 +11,7 @@ import type {
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
   RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
-  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryRepo, PairInfo, PairRequest,
+  Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryPlace, MemoryRepo, PairInfo, PairRequest, SearchResult,
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
@@ -590,7 +590,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     // `version`: the one the screen read — a save from an older one is refused
     // with what changed since (409 "stale", QA-212)
     setCodingRules: (allow: string[], mode: "enforce" | "observe",
-                     more: { exceptions?: CodingException[]; trusted_sources?: string[]; own?: OwnRule[] } = {},
+                     more: { exceptions?: CodingException[]; trusted_sources?: string[]; own?: OwnRule[]; repos?: string[] } = {},
                      version?: number) =>
       af("/v1/coding/rules", {
         method: "PUT", headers: { "content-type": "application/json" },
@@ -657,7 +657,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/runners/machines/${encodeURIComponent(machineId)}/github/${encodeURIComponent(hookId)}`,
          { method: "DELETE" }).then((r) => j<{ hook_id: string; removed: boolean }>(r)),
     // a new runner's key, shown once: it goes into the install command
-    addRunner: () => af("/v1/runners", { method: "POST" }).then((r) => j<{ key_id: string; secret: string }>(r)),
+    // `box`: this person's devices, sealed, for the runner to pair as it connects
+    addRunner: (box?: string) => af("/v1/runners", { method: "POST", ...(box ? {
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ box }) } : {}) }).then((r) => j<{ key_id: string; secret: string }>(r)),
     // `github_token`: what the admin still does at GitHub — the plane only deleted its sealed copy
     removeRunner: (keyId: string) =>
       af(`/v1/runners/${encodeURIComponent(keyId)}`, { method: "DELETE" })
@@ -696,6 +698,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/remote/feed?after=${after}&wait=${Math.min(25, Math.max(0, wait))}`
         + (device ? `&device=${encodeURIComponent(device)}` : ""), { signal })
         .then((r) => j<RemoteFeed>(r)),
+    remoteSeen: (machineId: string, session: string, finished: string) =>
+      af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/seen`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ session, finished }),
+      }).then((r) => j<{ ok: boolean }>(r)),
     remoteSession: (machineId: string, sessionId: string) =>
       af(`/v1/remote/hosts/${encodeURIComponent(machineId)}/sessions/${encodeURIComponent(sessionId)}`)
         .then((r) => j<RemoteSessionDetail>(r)),
@@ -783,7 +789,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af(`/v1/skill-evals/${encodeURIComponent(id)}`).then((r) => j<SkillEval>(r)),
     seedSkillEval: () =>
       af("/v1/demo/seed-skill-eval", { method: "POST" }).then((r) => j<{ eval_id: string }>(r)),
-    memory: () => af("/v1/memory").then((r) => j<{ repos: MemoryRepo[]; fresh_days: number; plan_tier: string }>(r)),
+    // others: repositories sessions reported and nothing is remembered in
+    memory: () => af("/v1/memory").then((r) => j<{ repos: MemoryRepo[]; others?: MemoryPlace[]; fresh_days: number; plan_tier: string }>(r)),
     setMemorySettings: (freshDays: number) =>
       af("/v1/memory/settings", {
         method: "PUT",
@@ -801,6 +808,14 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status }),
       }).then((r) => j<{ id: number; status: string }>(r)),
+    deleteMemory: (id: number) =>
+      af(`/v1/memory/${id}`, { method: "DELETE" }).then((r) => j<{ id: number; deleted: boolean }>(r)),
+    forgetMemory: (repos: string[]) =>
+      af("/v1/memory/forget", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ repos }),
+      }).then((r) => j<{ repos: number; items: number }>(r)),
     addMemoryNote: (repo: string, text: string) =>
       af("/v1/memory/notes", {
         method: "POST",
@@ -1012,18 +1027,34 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         body: JSON.stringify({ accept }),
       }).then((r) => j<{ id: number; status: string; token?: string }>(r)),
     pairs: () => af("/v1/pair").then((r) => j<{ pairs: PairInfo[] }>(r)),
+    search: (q: string) => af(`/v1/search?q=${encodeURIComponent(q)}`).then((r) => j<SearchResult>(r)),
+    trustGuest: (token: string, who: string, trusted: boolean) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/trust`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ who, trusted }),
+      }).then((r) => j<{ who: string; trusted: boolean }>(r)),
     closePair: (token: string) =>
       af(`/v1/pair/${encodeURIComponent(token)}`, { method: "DELETE" }).then((r) => j<{ closed: boolean }>(r)),
-    pairFeed: (token: string) =>
-      af(`/v1/pair/${encodeURIComponent(token)}/feed`).then((r) => j<PairFeed>(r)),
-    sendNote: async (token: string, text: string, nodeId?: string) => {
+    pairFeed: (token: string, before?: number) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/feed${before ? `?before=${before}` : ""}`).then((r) => j<PairFeed>(r)),
+    /** a JPEG for the next note; sendNote names it by this id */
+    addPairImage: (token: string, picture: Blob) =>
+      af(`/v1/pair/${encodeURIComponent(token)}/images`, {
+        method: "POST", headers: { "content-type": "image/jpeg" }, body: picture,
+      }).then((r) => j<{ id: number }>(r)),
+    pairImage: async (token: string, id: number) => {
+      const r = await af(`/v1/pair/${encodeURIComponent(token)}/images/${id}`);
+      if (!r.ok) throw new Error(`${r.status}`);
+      return r.blob();
+    },
+    sendNote: async (token: string, text: string, nodeId?: string, images: number[] = []) => {
       const signed = nodeId
         ? await signedStatement(signer, { kind: "note", node_id: nodeId, text, ts: new Date().toISOString() })
         : undefined;
       const r = await af(`/v1/pair/${encodeURIComponent(token)}/notes`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text, ...(signed ? { signed } : {}) }),
+        body: JSON.stringify({ text, ...(signed ? { signed } : {}), ...(images.length ? { images } : {}) }),
       });
       return j<{ id: number }>(r);
     },

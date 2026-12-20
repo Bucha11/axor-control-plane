@@ -69,7 +69,7 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
 
   return (
     <div className="mt-3 p-4" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12 }}>
-      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 8 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 8 }}>
         provenance · run <span style={{ color: C.steel }}>{runId}</span> · focus{" "}
         <span style={{ color: C.steel }}>{short(current)}</span>
         {current !== focus && (
@@ -97,7 +97,7 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
       {khop.isPending ? (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>loading…</div>
       ) : khop.isError ? (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(khop.error as Error).message}</div>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(khop.error as Error).message}</div>
       ) : khop.data && khop.data.nodes.length <= 1 && khop.data.edges.length === 0 ? (
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
           no derivation in this run touches this value.
@@ -116,9 +116,9 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
                 const my = (a.y + b.y) / 2;
                 return (
                   <g key={i}>
-                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={C.line} strokeWidth={1.5} />
+                    <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} style={{ stroke: C.line }} strokeWidth={1.5} />
                     <title>{`${e.src} → ${e.dst}`}</title>
-                    <circle cx={mx} cy={my} r={2.5} fill={C.steel} />
+                    <circle cx={mx} cy={my} r={2.5} style={{ fill: C.steel }} />
                   </g>
                 );
               })}
@@ -127,8 +127,8 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
                 const isFocus = n === g.focus;
                 return (
                   <g key={n} style={{ cursor: "pointer" }} onClick={() => setCurrent(n)}>
-                    <circle cx={p.x} cy={p.y} r={isFocus ? 8 : 6} fill={isFocus ? C.steel : C.panel} stroke={isFocus ? C.steel : C.mut} strokeWidth={1.5} />
-                    <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize={9.5} fontFamily={MONO} fill={isFocus ? C.text : C.mut}>
+                    <circle cx={p.x} cy={p.y} r={isFocus ? 8 : 6} style={{ fill: isFocus ? C.steel : C.panel, stroke: isFocus ? C.steel : C.mut }} strokeWidth={1.5} />
+                    <text x={p.x} y={p.y - 12} textAnchor="middle" fontSize={9.5} fontFamily={MONO} style={{ fill: isFocus ? C.text : C.mut }}>
                       {short(n)}
                     </text>
                     <title>{n} — click to re-focus</title>
@@ -146,7 +146,7 @@ export default function TaintGraph({ runId, focus }: { runId: string; focus: str
 
       {atts.data && atts.data.length > 0 && (
         <div style={{ marginTop: 12, borderTop: `1px solid ${C.line}`, paddingTop: 10 }}>
-          <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.text, marginBottom: 6 }}>
+          <div style={{ fontFamily: MONO, fontSize: 13, color: C.text, marginBottom: 6 }}>
             attestations covering this branch
           </div>
           {atts.data.map((a) => (

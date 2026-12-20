@@ -58,7 +58,7 @@ function Diff({ parts, block }: { parts: Part[]; block?: boolean }) {
                   padding: "8px 10px" }}>
       {parts.map((p, i) => (
         <span key={i} style={p.kind === "same" ? { color: C.mut }
-          : p.kind === "add" ? { color: C.text, background: "rgba(229,72,77,.18)" }
+          : p.kind === "add" ? { color: C.text, background: "color-mix(in srgb, var(--axor-danger) 18%, transparent)" }
             : { color: C.dim, textDecoration: "line-through" }}>{p.text}</span>
       ))}
     </div>
@@ -75,7 +75,7 @@ function ToolChange({ change, approved, seen }: {
     : Object.keys(change.change === "added" ? after : before).filter((f) => (change.change === "added" ? after : before)[f] != null);
   return (
     <div data-testid={`mcp-change-${change.tool}`} style={{ borderTop: `1px solid ${C.line}`, padding: "10px 0" }}>
-      <div style={{ fontFamily: SANS, fontSize: 13.5, marginBottom: 6 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, marginBottom: 6 }}>
         <span style={{ color: C.text }}>{change.tool}</span>{" "}
         <span style={{ color: change.change === "removed" ? C.dim : C.amber }}>· {head}</span>
         {change.change === "changed" && <span style={{ color: C.dim }}> · {fields.join(", ")}</span>}
@@ -134,7 +134,7 @@ function Review({ row, onDone }: { row: McpServerRow; onDone: (said: string) => 
   const d = drift.data;
   return (
     <div data-testid="mcp-review" style={{ padding: "4px 14px 14px" }}>
-      {drift.isLoading && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>loading the change…</div>}
+      {drift.isLoading && <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>loading the change…</div>}
       {d && (
         <>
           {d.endpoint_changed && (
@@ -201,7 +201,7 @@ export function McpMode() {
         An MCP server can change a tool after you started using it, and write an instruction for the model
         into its description. Axor remembers each server's tools as first seen; when one changes, you get an alert.
       </div>
-      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, marginBottom: 6 }}>When a tool changes</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 6 }}>When a tool changes</div>
       {MODES.map((m) => (
         <label key={m.mode} data-testid={`mcp-mode-${m.mode}`}
           style={{ display: "flex", gap: 10, alignItems: "flex-start", padding: "8px 0",
@@ -210,7 +210,7 @@ export function McpMode() {
             onChange={() => set.mutate(m.mode)} style={{ marginTop: 3 }} />
           <span>
             <span style={{ fontSize: 14, color: C.text }}>{m.words}</span>
-            <span style={{ display: "block", fontSize: 12.5, color: C.dim }}>{m.detail}</span>
+            <span style={{ display: "block", fontSize: 13, color: C.dim }}>{m.detail}</span>
           </span>
         </label>
       ))}
@@ -245,7 +245,7 @@ export function McpServers({ empty = false }: { empty?: boolean } = {}) {
       <h2 style={{ fontSize: 18, fontWeight: 650, margin: "0 0 4px" }}>
         MCP servers
         {waiting > 0 && (
-          <span data-testid="mcp-waiting" style={{ marginLeft: 10, fontFamily: SANS, fontSize: 12.5, color: C.bg,
+          <span data-testid="mcp-waiting" style={{ marginLeft: 10, fontFamily: SANS, fontSize: 13, color: C.bg,
                                                    background: C.amber, borderRadius: 10, padding: "2px 8px",
                                                    verticalAlign: 3 }}>
             {waiting} awaiting approval
@@ -274,10 +274,10 @@ export function McpServers({ empty = false }: { empty?: boolean } = {}) {
                     {s.status !== "approved" && s.changes > 0 && ` · ${s.changes} change${s.changes === 1 ? "" : "s"}`}
                   </div>
                 </div>
-                <span data-testid="mcp-status" style={{ fontFamily: SANS, fontSize: 12.5, color: st.color }}>{st.words}</span>
+                <span data-testid="mcp-status" style={{ fontFamily: SANS, fontSize: 13, color: st.color }}>{st.words}</span>
                 {s.status !== "approved" && (
                   <button data-testid="mcp-open" onClick={() => setOpen(open === key ? null : key)}
-                    style={btn({ fontSize: 12.5, padding: "4px 10px" })}>
+                    style={btn({ fontSize: 13, padding: "4px 10px" })}>
                     {open === key ? "close" : "review"}
                   </button>
                 )}

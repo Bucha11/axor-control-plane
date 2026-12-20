@@ -16,14 +16,16 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { api } from "./api";
 import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemotePrompt, RemoteSession, RemoteStatus } from "./api";
+import { defaultDeviceLabel } from "./deviceLabel";
 import * as remoteCrypto from "./remoteCrypto";
+import { newInviteCode, sealInviteBox } from "./remoteCryptoCore";
 
 /** A pair key made this long ago whose device the machine still does not list
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
 const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "folder_sessions", "prompt",
-  "prompt_gone"]);
+  "prompt_gone", "invite"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -49,19 +51,13 @@ interface RemoteState {
   pending: Record<string, PendingText[]>;
   /** what each session's pane asks its person now, per "<machine>/<session>" (components/PromptCard.tsx) */
   prompts: Record<string, RemotePrompt>;
-  /** per "<machine>/<session>": its `finished` when its chat was last open here */
+  /** per "<machine>/<session>": its `finished` when its chat was last open, on any device */
   opened: Record<string, string>;
 }
 
-// what was seen of finished sessions (below): declared before the store, which
-// reads it as the module loads — declared after, the read threw and was
-// swallowed, and every finished session was new again on each app start
-const OPENED_KEY = "axor-sessions-opened";
-const OPENED_MAX = 300;
-
 export const useRemote = create<RemoteState>(() => ({
   hosts: null, hostsError: null, dev: null, devReady: false, keyed: {}, revoked: {}, downgraded: {}, feedDown: false,
-  syncEpoch: 0, pending: {}, prompts: {}, opened: loadOpened(),
+  syncEpoch: 0, pending: {}, prompts: {}, opened: {},
 }));
 
 // ── frames for whoever shows an open session ────────────────────────────────
@@ -102,6 +98,7 @@ export function loadRemoteHosts(): void {
     .then(async (r) => {
       const keyed = await Promise.all(r.hosts.map((h) => holdsKey(h.machine_id)));
       r.hosts.forEach((h, i) => { if (keyed[i] && !h.sealed) noteDowngrade(h.machine_id); });
+      for (const h of r.hosts) syncSeen(h);   // before the list: nothing seen shows as new
       // the plane cannot read a sealed machine's sessions: keep the ones it
       // sent this device (decrypted from the feed). For a machine this
       // browser holds a key for, the plane's list is never taken.
@@ -156,7 +153,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     return { seq, id };
   }
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
-    || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
+    || cmd.type === "folder_sessions" || cmd.type === "invite" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
     || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image" || cmd.type === "file"
     || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "sign_show" || cmd.type === "sign" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
@@ -244,6 +241,34 @@ function awaitResult(id: string, ms: number): Promise<ResultFrame> {
     }, ms);
     resultWaiters.set(id, (frame) => { clearTimeout(t); resolve(frame); });
   });
+}
+
+const INVITE_WAIT_MS = 8_000;
+
+/** The code for a new machine's install command and the box the plane keeps for
+ *  it: this device, and those paired with the person's laptops that are on —
+ *  which tell them the code. null: this browser cannot keep keys. */
+export async function inviteDevices(): Promise<{ code: string; box: string; devices: number } | null> {
+  if (!remoteCrypto.supported()) return null;
+  const me = await remoteCrypto.ensureDevice();
+  // made just now, perhaps: the feed and the machine's answer are for this id
+  useRemote.setState({ dev: me.id, devReady: true });
+  const code = newInviteCode();
+  await remoteCrypto.keepInvite(code);
+  const found = new Map([[me.id, { id: me.id, pub: me.pub, label: defaultDeviceLabel().slice(0, 60) }]]);
+  const { hosts } = useRemote.getState();
+  await Promise.all((hosts ?? []).filter((h) => h.online
+    && h.devices?.some((d) => d.id === me.id && d.rights === "control" && d.allow_spawn)).map(async (h) => {
+    try {
+      if (!await holdsKey(h.machine_id)) return;
+      const sent = await sendRemote(h.machine_id, { type: "invite", code });
+      if (!sent || !sent.id) return;
+      const r = await awaitResult(sent.id, INVITE_WAIT_MS);
+      for (const d of r.ok ? r.devices ?? [] : []) if (!found.has(d.id)) found.set(d.id, d);
+    } catch { /* that laptop is not answering: its other devices pair by its code later */ }
+  }));
+  const devices = [...found.values()];
+  return { code, box: await sealInviteBox(code, devices), devices: devices.length };
 }
 
 function base64(bytes: Uint8Array): string {
@@ -444,7 +469,7 @@ export async function forgetRemoteKey(machineId: string): Promise<void> {
 /** Sign-out: no device, no keys (remoteCrypto.forgetAll), nothing shown. */
 export function resetRemote(): void {
   pendingIds.clear();
-  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {}, prompts: {} });
+  useRemote.setState({ hosts: null, dev: null, keyed: {}, revoked: {}, downgraded: {}, pending: {}, prompts: {}, opened: {} });
 }
 
 /** A topic as it reads: markup a client wraps around a paste
@@ -540,6 +565,13 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
       if (!known || (typeof frame.sealed !== "boolean" && !known.sealed)) loadRemoteHosts();
       break;
     }
+    case "invite":
+      // from a laptop this device is paired with; its machine may have answered already
+      if (viaSeal) void remoteCrypto.keepInvite(frame.code).then((fresh) => { if (fresh) loadRemoteHosts(); }, () => {});
+      break;
+    case "seen":
+      takeSeen(machineId, { [frame.session]: frame.finished });
+      break;
     case "sealed":
       break;    // opened in the feed loop
   }
@@ -615,7 +647,9 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
       const d = await remoteCrypto.loadDevice();
       for (const h of hosts) {
         const m = h.machine_id;
-        const rec = d ? await remoteCrypto.loadMachine(m) : null;
+        let rec = d ? await remoteCrypto.loadMachine(m) : null;
+        // set up with a command that names this device: no code to scan
+        if (d && !rec && h.devices) rec = await remoteCrypto.acceptWelcome(m, h.devices).catch(() => null);
         if (!h.sealed && !rec) continue;
         let gone = false;
         if (rec && h.devices) {
@@ -681,7 +715,7 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
               if (signal.aborted) return;
               const sealedHere = keyedHere
                 || !!useRemote.getState().hosts?.find((h) => h.machine_id === it.machine_id)?.sealed;
-              if (!sealedHere || it.frame.type === "devices") opened.push([it.machine_id, it.frame, false]);
+              if (!sealedHere || it.frame.type === "devices" || it.frame.type === "seen") opened.push([it.machine_id, it.frame, false]);
               continue;
             }
             if (!device || it.frame.to !== device) continue;
@@ -768,35 +802,42 @@ export function useWaitingSessions(): WaitingSession[] {
 
 // ── what finished since the person last looked ──────────────────────────────
 
-// Kept in this browser: the session's own `finished` (the laptop's clock, so a
-// phone whose clock is off does not matter) as it was when its chat was open.
-// (OPENED_KEY is declared at the top: the store reads it as the module loads.)
-
-function loadOpened(): Record<string, string> {
-  try {
-    const v = JSON.parse(localStorage.getItem(OPENED_KEY) ?? "{}") as unknown;
-    if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, string>;
-  } catch { /* no storage, or not ours */ }
-  return {};
-}
+// The plane keeps it for the person, not this browser: read on one device,
+// read on all of them. The session's own `finished` (the laptop's clock, so a
+// phone whose clock is off does not matter) as it was when its chat was open;
+// the newest of two is the true one.
 
 /** The session's chat is open here: what it finished so far is seen. */
 export function markOpened(machineId: string, session: string, finished: string | undefined): void {
-  const key = `${machineId}/${session}`;
-  const at = finished ?? "";
-  if (useRemote.getState().opened[key] === at) return;
-  useRemote.setState((st) => {
-    const { [key]: _, ...rest } = st.opened;
-    const keys = Object.keys(rest);
-    for (const k of keys.slice(0, Math.max(0, keys.length + 1 - OPENED_MAX))) delete rest[k];
-    const opened = { ...rest, [key]: at };
-    try { localStorage.setItem(OPENED_KEY, JSON.stringify(opened)); } catch { /* no storage */ }
-    return { opened };
-  });
+  if (!finished || !takeSeen(machineId, { [session]: finished })) return;
+  // not taken (offline): said again with the next host list (loadRemoteHosts)
+  api.remoteSeen(machineId, session, finished).catch(() => undefined);
 }
 
-/** Sessions that finished a task since their chat was last opened here (or
- *  never opened here): to look at, nobody waits. Newest first. */
+/** Whether any of it was news here. */
+function takeSeen(machineId: string, seen: Record<string, string>): boolean {
+  const now = useRemote.getState().opened;
+  const news = Object.entries(seen).filter(([s, at]) => at > (now[chatKey(machineId, s)] ?? ""))
+    .map(([s, at]) => [chatKey(machineId, s), at]);
+  if (news.length) useRemote.setState({ opened: { ...now, ...Object.fromEntries(news) } });
+  return news.length > 0;
+}
+
+/** The plane's list, and to the plane what it has not heard from here. */
+function syncSeen(h: RemoteHost): void {
+  const seen = h.seen ?? {};
+  takeSeen(h.machine_id, seen);
+  const mine = `${h.machine_id}/`;
+  for (const [k, at] of Object.entries(useRemote.getState().opened)) {
+    const session = k.slice(mine.length);
+    if (k.startsWith(mine) && at > (seen[session] ?? "")) {
+      api.remoteSeen(h.machine_id, session, at).catch(() => undefined);
+    }
+  }
+}
+
+/** Sessions that finished a task since their chat was last opened on any of the
+ *  person's devices (or never): to look at, nobody waits. Newest first. */
 export function finishedSessions(hosts: RemoteHost[] | null, revoked: Record<string, boolean>,
   opened: Record<string, string>): WaitingSession[] {
   const out: WaitingSession[] = [];

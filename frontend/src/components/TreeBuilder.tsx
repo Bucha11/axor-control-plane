@@ -18,7 +18,7 @@ import {
   api, type Machine, type MachineJob, type RecipeDraft, type TreeNodeSpec, type TreeRecipe, type TreeRunSpec,
 } from "../api";
 import { accountsOf } from "../accounts";
-import { navigate } from "../router";
+import { currentRoute, navigate } from "../router";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useOneAtATime } from "../oneAtATime";
@@ -172,7 +172,7 @@ export function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraf
       <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 6 }}>
         <button data-testid="tree-describe-draft" disabled={!machine || !runs || !text.trim() || busy}
           onClick={() => queue.mutate()}
-          style={btn({ fontSize: 12.5, padding: "5px 12px", opacity: !machine || !runs || !text.trim() ? 0.5 : 1 })}>
+          style={btn({ fontSize: 13, padding: "5px 12px", opacity: !machine || !runs || !text.trim() ? 0.5 : 1 })}>
           {busy ? "drafting…" : "draft the nodes"}
         </button>
         {!machine ? <span style={small}>needs a laptop under where</span>
@@ -180,7 +180,7 @@ export function DescribeRecipe({ machine, onDraft }: { machine?: Machine; onDraf
           : busy ? <span style={small}>on {machine.host || "the laptop"}, about half a minute</span>
           : draft ? <span data-testid="tree-describe-done" style={{ ...small, color: C.green }}>drafted below{draft.about ? ` — ${draft.about}` : ""}: check it, then run or save it</span>
           : null}
-        {said && <span data-testid="tree-describe-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{said}</span>}
+        {said && <span data-testid="tree-describe-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{said}</span>}
       </div>
     </div>
   );
@@ -262,6 +262,10 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
   const [saveName, setSaveName] = useState("");
   const [copied, setCopied] = useState(false);
   const pick = useMachinePick("tree_run");
+  // Run on a runner (Agents) opens this with the runner picked — also when it is open already
+  const wantRunner = currentRoute().query.runner ?? "";
+  const pickMachine = pick.pick;
+  useEffect(() => { if (wantRunner) pickMachine(wantRunner); }, [wantRunner, pickMachine]);
   const machine = pick.machine;
   const scopes = useScopes();
   const mayRun = !scopes || scopes.length === 0 || scopes.includes("operate");
@@ -343,7 +347,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           <X size={14} />
         </button>
       </div>
-      <div style={{ fontSize: 14.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
         One task, a few agents working on it in turn, on your laptop.
       </div>
 
@@ -364,9 +368,9 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
             <button key={r.id} role="radio" aria-checked={on} aria-label={r.name} data-testid={`tree-recipe-${r.id}`}
               onClick={() => choose(r.id)} style={{
                 textAlign: "left", cursor: "pointer", borderRadius: 12, padding: "10px 12px", minWidth: 0,
-                background: on ? "rgba(124,156,255,0.10)" : C.bg, border: `1px solid ${on ? C.accent : C.line}`,
+                background: on ? "color-mix(in srgb, var(--axor-accent) 10%, transparent)" : C.bg, border: `1px solid ${on ? C.accent : C.line}`,
                 display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
+              <span style={{ fontFamily: SANS, fontSize: 14, fontWeight: 600, color: C.text, overflowWrap: "anywhere" }}>
                 {r.id === AUTO ? "Auto" : r.name}
               </span>
               {r.about && (
@@ -419,7 +423,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
           )}
           {/* a new folder is its own choice, never what an unpicked form falls back to */}
           <button data-testid="tree-new-folder" aria-pressed={where === NEW} onClick={() => setFolder(NEW)}
-            style={btn({ fontSize: 12.5, padding: "4px 10px", borderStyle: "dashed",
+            style={btn({ fontSize: 13, padding: "4px 10px", borderStyle: "dashed",
                          color: where === NEW ? C.text : C.mut, borderColor: where === NEW ? C.steel : C.line })}>
             {repos.length ? "or a new folder…" : "new folder…"}
           </button>
@@ -456,7 +460,7 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
       )}
 
       {wrong.length > 0 && (
-        <div data-testid="tree-problems" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 10,
+        <div data-testid="tree-problems" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 10,
           display: "flex", flexDirection: "column", gap: 2 }}>
           {wrong.map((w) => <span key={w}>· {w}</span>)}
         </div>
@@ -475,10 +479,10 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
         )}
         <button data-testid="tree-customize-open" aria-expanded={customize} onClick={openCustomize}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                   fontSize: 12.5, color: C.steel }}>
+                   fontSize: 13, color: C.steel }}>
           {customize ? "▾" : "▸"} customize
         </button>
-        {queue.isError && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(queue.error as Error).message}</span>}
+        {queue.isError && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(queue.error as Error).message}</span>}
       </div>
       <LaunchRules testId="tree-rules" tree={{ worktrees: !!machine?.capabilities?.includes("tree_worktrees") }} />
 
@@ -492,23 +496,23 @@ export default function TreeBuilder({ onClose }: { onClose: () => void }) {
               onChange={(e) => setSaveName(e.target.value)} style={{ ...input, width: 220 }} />
             <button data-testid="tree-save" disabled={!saveName.trim() || problems("t", rows).length > 0 || save.isPending}
               onClick={() => save.mutate()}
-              style={btn({ fontSize: 12.5, padding: "5px 12px", opacity: !saveName.trim() ? 0.5 : 1 })}>
+              style={btn({ fontSize: 13, padding: "5px 12px", opacity: !saveName.trim() ? 0.5 : 1 })}>
               <Busy on={save.isPending} /> save as a team recipe
             </button>
-            {save.isError && <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(save.error as Error).message}</span>}
+            {save.isError && <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(save.error as Error).message}</span>}
             {save.isSuccess && !saveName && <span data-testid="tree-saved" style={{ ...small, color: C.green }}>saved — your team sees it in the list</span>}
           </div>
           <div className="flex items-center gap-3 flex-wrap" style={{ marginTop: 10 }}>
             <button data-testid="tree-copy-yaml" onClick={() => {
               void navigator.clipboard?.writeText(yaml); setCopied(true); setTimeout(() => setCopied(false), 1500);
-            }} style={btn({ fontSize: 12.5, padding: "6px 12px" })}>
+            }} style={btn({ fontSize: 13, padding: "6px 12px" })}>
               {copied ? <Check size={11} /> : <Copy size={11} />} copy as axor.tree.yaml
             </button>
           </div>
           <details style={{ marginTop: 8 }}>
             <summary style={{ ...small, cursor: "pointer" }}>see the file</summary>
             <pre data-testid="tree-yaml" style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 10,
-              padding: "8px 10px", fontFamily: MONO, fontSize: 12.5, color: C.text, margin: "6px 0 0",
+              padding: "8px 10px", fontFamily: MONO, fontSize: 13, color: C.text, margin: "6px 0 0",
               whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{yaml}</pre>
             <div style={{ ...small, marginTop: 4 }}>in the repository: <span style={{ color: C.mut }}>axor-wrap tree run</span></div>
           </details>
@@ -754,7 +758,7 @@ export function TreeWait({ jobId, node, question, plan, stopping, bare = false }
     <div data-testid={`tree-job-waiting-${jobId}`} style={bare ? { width: "100%" } : { width: "100%",
       border: `1px solid ${C.amber}`, borderRadius: 10, padding: "8px 10px", marginTop: 4 }}>
       {!bare && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginBottom: 6 }}>
           {asks ? `${node} asks you — the run waits for your answer` : "the plan is ready — the run waits for you"}
         </div>
       )}
@@ -795,7 +799,7 @@ export function TreeWait({ jobId, node, question, plan, stopping, bare = false }
           <Busy on={stop.isPending} />{stopping || stop.isSuccess ? "stopping…" : "Stop"}
         </button>
         {(go.isError || stop.isError) && (
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>
+          <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>
             {((go.error ?? stop.error) as Error).message}
           </span>
         )}
@@ -847,7 +851,7 @@ function TreeJobs() {
         const run = j.progress.tree_run;
         return (
           <div key={j.job_id} data-testid={`tree-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
+            style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 64 }}>{j.state}</span>
             <span style={{ color: C.text, overflowWrap: "anywhere" }}>{task}</span>
@@ -863,7 +867,7 @@ function TreeJobs() {
             {run && (
               <button data-testid={`tree-job-open-${j.job_id}`} onClick={() => navigate(`govern/tree/${encodeURIComponent(run)}`)}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                         fontSize: 12.5, color: C.steel }}>
+                         fontSize: 13, color: C.steel }}>
                 {j.state === "running" ? "follow it — pause or stop it there →" : "the tree →"}
               </button>
             )}

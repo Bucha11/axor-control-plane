@@ -21,7 +21,7 @@ const card: React.CSSProperties = {
   background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, padding: "14px 16px",
 };
 const codeBox: React.CSSProperties = {
-  fontFamily: MONO, fontSize: 13, background: C.bg, border: "1px solid #232733", borderRadius: 10,
+  fontFamily: MONO, fontSize: 13, background: C.bg, border: "1px solid var(--axor-border)", borderRadius: 10,
   padding: "10px 12px", marginTop: 6, whiteSpace: "pre-wrap", overflowWrap: "anywhere",
 };
 const ago = (ts: string | null | undefined): string => {
@@ -64,14 +64,14 @@ function List() {
   return (
     <div data-testid="handoffs" style={{ maxWidth: 760, margin: "0 auto" }}>
       <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>Handoffs</h1>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
         problems production agents handed to the coding agents — one thread each, every message read by a person first
       </div>
       {list.isPending && <Loader2 size={13} className="animate-spin" style={{ marginTop: 16 }} />}
-      {list.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13.5, marginTop: 12 }}>
+      {list.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 14, marginTop: 12 }}>
         {errorWords((list.error as Error).message)}</div>}
       {!list.isPending && !rows.length && (
-        <div style={{ fontFamily: MONO, fontSize: 13.5, color: C.mut, marginTop: 18 }}>
+        <div style={{ fontFamily: MONO, fontSize: 14, color: C.mut, marginTop: 18 }}>
           nothing handed over yet. A production agent hands a problem over with axor-wrap's
           <code> Handoffs.report(…)</code>, or hand a run over from its page.
         </div>
@@ -81,8 +81,8 @@ function List() {
           <button key={h.id} data-testid={`handoff-row-${h.id}`} onClick={() => navigate(`handoffs/${h.id}`)}
             style={{ ...card, textAlign: "left", cursor: "pointer", color: C.text,
               borderLeft: `3px solid ${STATUS_COLOR[h.status] ?? C.steel}` }}>
-            <div style={{ fontSize: 14.5, lineHeight: 1.45, overflowWrap: "anywhere" }}>{h.title || h.id}</div>
-            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 3 }}>
+            <div style={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>{h.title || h.id}</div>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 3 }}>
               {name(h.from_node)} · <span style={{ color: STATUS_COLOR[h.status] ?? C.mut }}>{STATUS_WORDS[h.status]}</span>
               {h.seen > 1 && <span style={{ color: C.amber }}> · {h.seen}×</span>}
               {h.result?.recurred && <span style={{ color: C.red }}> · came back after the fix</span>}
@@ -112,14 +112,14 @@ function Fields() {
   return (
     <div data-testid="handoff-fields" style={{ marginTop: 28 }}>
       <div style={label}>FIELDS THAT NEVER LEAVE PRODUCTION</div>
-      <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.5 }}>
+      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5 }}>
         emails, phones, cards, IBANs, IPs, tokens and keys are taken out wherever they are, and the value of
         any of these fields: {q.data.defaults.join(", ")}. Add your own — a customer reference, a free-text note.
         Check your logs first: <code>python -m axor_wrap.pii logs/*.jsonl</code> shows what would be left.
       </div>
       <div className="flex gap-2" style={{ marginTop: 8 }}>
         <input value={value} onChange={(e) => setText(e.target.value)} placeholder="customer_ref, order_note"
-          style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
+          style={{ flex: 1, fontFamily: SANS, fontSize: 14, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
         <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}><Busy on={save.isPending} /> save</button>
       </div>
       {save.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 6 }}>
@@ -145,7 +145,7 @@ function One({ id }: { id: string }) {
   const h = q.data;
   if (q.isPending) return <Loader2 size={13} className="animate-spin" />;
   if (q.isError || !h) {
-    return <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13.5 }}>
+    return <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 14 }}>
       {q.isError ? errorWords((q.error as Error).message) : "no such handoff"}</div>;
   }
   const redacted = Object.entries(h.redacted).map(([k, n]) => `${n} ${k}`).join(", ");
@@ -155,7 +155,7 @@ function One({ id }: { id: string }) {
         <button onClick={() => navigate("handoffs")} aria-label="back to the handoffs"
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} color={C.mut} /> Handoffs
+          <ChevronLeft size={20} style={{ color: C.mut }} /> Handoffs
         </button>
         <span style={{ marginLeft: "auto" }}><Pill tone="gray">from production</Pill></span>
       </div>
@@ -167,9 +167,9 @@ function One({ id }: { id: string }) {
           : <> · {ago(h.ts)}</>}
       </div>
       {h.result.recurred && (
-        <div data-testid="handoff-recurred" style={{ ...card, marginTop: 12, borderColor: "rgba(242,112,106,.45)", fontSize: 14 }}>
+        <div data-testid="handoff-recurred" style={{ ...card, marginTop: 12, borderColor: "color-mix(in srgb, var(--axor-danger) 45%, transparent)", fontSize: 14 }}>
           the same failure came back {short(h.result.recurred.ts)}, after the fix was {h.result.recurred.was} — reopened
-          {h.result.recurred.error && <div style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>{h.result.recurred.error}</div>}
+          {h.result.recurred.error && <div style={{ fontFamily: MONO, fontSize: 13, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>{h.result.recurred.error}</div>}
         </div>
       )}
       <Timeline status={h.status} />
@@ -186,8 +186,8 @@ function One({ id }: { id: string }) {
         )}
         {h.bundle.steps.length > 0 && (
           <details style={{ marginTop: 8 }}>
-            <summary style={{ cursor: "pointer", color: C.mut, fontSize: 13.5 }}>last {h.bundle.steps.length} steps</summary>
-            <pre style={{ whiteSpace: "pre-wrap", margin: "6px 0 0", fontFamily: MONO, fontSize: 12.5 }}>
+            <summary style={{ cursor: "pointer", color: C.mut, fontSize: 14 }}>last {h.bundle.steps.length} steps</summary>
+            <pre style={{ whiteSpace: "pre-wrap", margin: "6px 0 0", fontFamily: MONO, fontSize: 13 }}>
               {h.bundle.steps.map((s) => (typeof s === "string" ? s : JSON.stringify(s))).join("\n")}
             </pre>
           </details>
@@ -218,7 +218,7 @@ function One({ id }: { id: string }) {
           </div>
           {h.fixer.kind === "runner" && (
             <a href={`#/sessions/${encodeURIComponent(h.fixer.machine_id)}`} aria-label="open the job" style={{ display: "flex" }}>
-              <ChevronRight size={18} color={C.dim} />
+              <ChevronRight size={18} style={{ color: C.dim }} />
             </a>
           )}
         </div>
@@ -297,7 +297,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
     && (value === undefined || Object.values(act.variables.body).includes(value));
   if (h.status === "open" || h.status === "reopened") {
     return (
-      <div style={{ ...card, marginTop: 14, borderColor: "rgba(245,180,74,.45)", background: "#1C1A16" }} data-testid="handoff-decide">
+      <div style={{ ...card, marginTop: 14, borderColor: "color-mix(in srgb, var(--axor-warning) 45%, transparent)", background: "var(--axor-warning-bg)" }} data-testid="handoff-decide">
         <div style={{ fontFamily: SANS, fontSize: 16, fontWeight: 600 }}>Who fixes it?</div>
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 12 }}>
           <button data-testid="handoff-take-runner" disabled={busy} style={btnPrimary({ flex: "1 1 100%" })}
@@ -305,7 +305,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
             <Busy on={doing("take", "runner")} /> Fix on the team's runner
           </button>
           <select value={session} onChange={(e) => setSession(e.target.value)}
-            style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}>
+            style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}>
             <option value="">or a developer's session…</option>
             {sessions.map((n) => <option key={n.node_id} value={n.node_id}>{n.profile?.title || n.node_id}</option>)}
           </select>
@@ -315,7 +315,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
             </button>
           )}
           <button disabled={busy} onClick={() => act.mutate({ what: "decline", body: {} })}
-            style={{ background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14.5, color: C.mut }}>
+            style={{ background: "none", border: "none", padding: "6px 4px", cursor: "pointer", fontFamily: SANS, fontSize: 14, color: C.mut }}>
             {doing("decline") ? "declining…" : "Decline"}
           </button>
         </div>
@@ -325,7 +325,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   if (h.status === "fix_proposed" || h.status === "merged") {
     return (
       <div style={{ ...card, marginTop: 14 }} data-testid="handoff-ship">
-        <div style={{ fontSize: 14.5 }}>
+        <div style={{ fontSize: 14 }}>
           {h.status === "fix_proposed" ? "A fix is ready. Merged it? Deployed it?" : "Merged. Say when it is deployed — the production agent is then asked to check."}
         </div>
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
@@ -372,7 +372,7 @@ function Thread({ h, onDone }: { h: HandoffDetail; onDone: () => void }) {
       {h.status !== "declined" && h.status !== "verified" && (
         <div className="flex gap-2" style={{ marginTop: 6 }}>
           <input value={text} onChange={(e) => setText(e.target.value)} placeholder="a word to both sides…"
-            style={{ flex: 1, fontFamily: SANS, fontSize: 13.5, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
+            style={{ flex: 1, fontFamily: SANS, fontSize: 14, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
           <button disabled={!text.trim() || say.isPending} style={btn()} onClick={() => say.mutate()}><Busy on={say.isPending} /> send</button>
         </div>
       )}
@@ -389,7 +389,7 @@ function Message({ m, h, name, onDecide, busy, sending }: {
   const waiting = m.held && !m.dismissed_ts;
   return (
     <div data-testid={`handoff-msg-${m.id}`} style={{ ...card,
-      borderColor: waiting ? "rgba(245,180,74,.45)" : C.line, background: waiting ? "#1C1A16" : C.panel }}>
+      borderColor: waiting ? "color-mix(in srgb, var(--axor-warning) 45%, transparent)" : C.line, background: waiting ? "var(--axor-warning-bg)" : C.panel }}>
       <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         {who} → {to} · {new Date(m.ts).toLocaleTimeString()}
         {m.taint.length > 0 && <span style={{ color: C.amber }}> · untrusted ({m.taint.filter((t) => t !== "unknown_external").join(", ") || "outside"})</span>}
@@ -418,12 +418,12 @@ function Evidence({ id }: { id: string }) {
         {open ? "hide" : "show"} the chain on the audit trail
       </button>
       {open && ev.isPending && (
-        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8 }}>
+        <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 8 }}>
           <Busy on /> reading the audit trail…
         </div>
       )}
       {open && ev.data && (
-        <div style={{ ...card, marginTop: 8, fontFamily: SANS, fontSize: 12.5 }} data-testid="handoff-evidence">
+        <div style={{ ...card, marginTop: 8, fontFamily: SANS, fontSize: 13 }} data-testid="handoff-evidence">
           <div style={{ color: ev.data.chain_ok ? C.green : C.red, marginBottom: 6 }}>
             {ev.data.chain_ok ? "audit trail intact — no entry changed or removed" : "the audit trail is broken: verify it on Settings → audit"}
           </div>

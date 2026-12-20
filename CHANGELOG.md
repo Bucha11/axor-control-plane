@@ -5,6 +5,181 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.111 — 2026-12-20
+
+### Added
+
+- **Chat with an agent on a team runner, with nothing to pair.** Whoever adds a runner starts a session on it from New session and writes to it, as on a laptop. The install command already names their devices: this one, and those paired with their laptops that are on. The runner's sessions are end-to-end encrypted like a laptop's. Needs axor-wrap 0.5.80 and, on a server, `tmux`.
+
+### Fixed
+
+- **One runner's key cannot report for another runner.** Both are the team's, and the plane checked only that.
+
+## 0.7.110 — 2026-12-20
+
+### Fixed
+
+- **A deploy removes the images of old releases.** Each release left two on the server and nothing took them away, until its disk was nearly full. The running release and the three before it stay, for a rollback (`deploy/prod/prune-images.sh`).
+- **Team memory remembers the check, not the shell line it was in.** Any line with a runner's name in it was offered to the whole team — `ps | grep pytest`, a `pip install` in a scratch folder. Now only the command that ran the tests, lint, typecheck or build is kept, without the `cd` into one machine's folder, the pipes and what followed; runs on one file or one test are not. What was learned the old way goes by itself, except what a person turned on or off.
+- A failing test no longer counts as "the command stopped working", and "passed in 0 sessions" says how many it was.
+
+## 0.7.109 — 2026-12-20
+
+### Changed
+
+- **Skills is a page of its own.** It left Governance's tabs: it opens from Team knowledge on Home (there now for a workspace with both kinds of agents too) and has a way back. How many shared skills wait to be turned on is said there.
+
+### Fixed
+
+- **Home and Skills say the same number.** Home counted only what was shared with the team, so "0 shared skills" opened a page listing the laptop's own ten. Both now say "10 on <laptop> · none shared".
+- **A pair sees the agent's answers whole.** An answer was cut at 2,000 characters in the pair's chat, with nothing saying so.
+- A pair's chat adds a picture with the same paperclip as a session's chat.
+
+## 0.7.108 — 2026-12-19
+
+### Changed
+
+- **Read on one device, read on all.** What a person has seen of their sessions is kept with their account, not in each browser: a chat opened on the laptop takes the dot off the list, and the session off the Inbox's Finished, on the phone at once.
+
+### Added
+
+- **A message typed and not sent yet stays.** Leaving the chat, a reload or the phone closing the app no longer empties the box, in a session's chat and in a pair's. Each chat has its own draft; it is kept on the device (messages to a session are encrypted end to end) and goes when it is sent or on signing out. Attached files are not kept.
+
+## 0.7.107 — 2026-12-19
+
+### Added
+
+- **The session list marks what finished and was not opened yet.** A dot on the session, like an unread message, from the moment its agent finishes a task until its chat is opened on this device or it is marked seen in the Inbox; it comes back when the agent finishes again.
+
+## 0.7.106 — 2026-12-19
+
+### Changed
+
+- **Team memory lists only what was learned, and can be tidied.** Every folder a session ever ran in was a button there, hundreds of temporary ones among them. Now a repository is listed once something is remembered in it, the one worked in last first, behind one switcher with a search. An item, a repository or several at once can be deleted (asked first, and in the audit trail); what passes in a session again is learned again. "Add a note" is at the top and takes any repository.
+
+## 0.7.105 — 2026-12-19
+
+### Fixed
+
+- **Pause, Share and pairing act on the session itself, not on an old record of it.** A session that had reported under Windows' name before its WSL had one of its own has two records, and the first was taken: the silent one. The pair opened on it stayed empty. The one under the machine's own name is taken now.
+
+## 0.7.104 — 2026-12-19
+
+### Added
+
+- **Pictures in a pair session.** Up to four a note, picked or pasted, shown in the chat and given to the agent as files. The app makes each a JPEG under 900 KB; the plane keeps them for a week, 40 a pair. `POST /v1/pair/{token}/images`, `GET /v1/pair/{token}/images/{id}`, `GET /v1/coding/notes/{node}/images/{id}`. The agent gets them with axor-wrap 0.5.74.
+- **Trust a guest from the chat itself**, beside "end pairing"; it was only on the list of pairs. The guest sees it under the field.
+
+### Fixed
+
+- **A pair session has its history.** The chat took the session's last 200 events, and an open session's are nearly all heartbeats. Only what it shows is counted now, and "show earlier" goes back to the start. New steps no longer pull down someone who reads up.
+- **Sessions are named in Pair sessions**, by what they work on, with the agent and the machine under it. Subagents are not offered.
+
+## 0.7.103 — 2026-12-19
+
+### Removed
+
+- **The bell.** It kept copies of the plane's pushes and said what the Inbox says already. What only it had is in the Inbox now, under "To look at": your machine went quiet, a production agent stopped reporting, MCP servers whose changed tools wait for approval, a license about to end. These are read from how things are now, so a card goes by itself once the laptop is back. Pushes are as before. `GET /v1/notices` and `POST /v1/notices/seen` are gone, and the `notices` table with them.
+
+### Fixed
+
+- **Fewer false "deleted or wiped something".** A temporary folder named through a variable (`d=/tmp/x; rm -rf $d`), a file the same line wrote a moment before (`… > own.conf; run own.conf; rm -f own.conf`) and the `-f` of the command after a `git push` are no deletion or force push.
+
+### Changed
+
+- **The laptop's screen moved from a Terminal tab into a session's ⋯.** "Show the laptop's screen" is there only when there is a screen to show. It has the keys a dialog takes again (Esc, Enter, Tab, ⇧Tab, arrows, 1–3, Ctrl‑C). When a session asks and no card says what, the chat offers to open it; so does a question with several answers and no Submit.
+
+### Fixed
+
+- **Page up and Page down reach a laptop that is not sealed.** The plane refused both keys in a command sent in the clear.
+
+## 0.7.102 — 2026-12-18
+
+### Added
+
+- **Trust a guest from outside the team, by name.** A pair opened to people outside the team gave every guest's note to the agent as outside text, so one note tainted the session and the pair could do nothing in it. In Pair sessions, Your open pairs, the developer now marks a guest who joined as trusted (`POST /v1/pair/{token}/trust`): that guest's notes reach the agent as a teammate's, without taint. Anyone else with the link stays outside; trust can be taken back.
+
+## 0.7.101 — 2026-12-18
+
+### Fixed
+
+- **A pair's note reaches a session whose turn is over.** A note waited "for the agent's next step", and an idle session takes none until someone types in it. The laptop now asks the plane which of its idle sessions have a note waiting (`POST /v1/remote/hosts/{machine}/notes-waiting`, ids only, never the text) and starts the turn itself (axor-wrap 0.5.72); the agent's prompt hook gives it the notes as at any step.
+
+## 0.7.100 — 2026-12-18
+
+### Fixed
+
+- **A reset link opens a page of its own.** The new password was a dialog over whatever screen read the link, and it closed by itself when that screen was drawn again (a phone's layout for a desk's, the sign-in screen for the app's). The link now opens #/reset, a page like sign-in's, signed in or out; after the new password, log in goes on to sign in and back where the link was asked for.
+
+## 0.7.99 — 2026-12-18
+
+### Changed
+
+- **Share on a session pairs that session right there.** It asks who to invite, starts pairing on it and opens its pair with the invitation link; a pair already open on the session is where Share goes.
+
+### Fixed
+
+- **Fleet's production side lists production agents only.** A coding session's subagents, a tree's steps and a laptop's recipe drafts are gone from it, and its counts (running, live, runs in the last 24h) no longer include the coding side.
+
+## 0.7.98 — 2026-12-17
+
+### Fixed
+
+- **A tab with no session of its own starts a guest again.** The copy kept on disk wrote the guest list as `""`; a new Safari tab (or one whose session storage was cleared) read it and "continue as a guest" failed with `guestTokens.filter is not a function`. A list stays a list on disk.
+
+## 0.7.97 — 2026-12-17
+
+### Changed
+
+- **Settings keeps only the workspace's own.** MCP (what to do with a changed tool, and the servers) is on Governance → Policy; your machines' accounts and the team's runners are in Sessions.
+- **One way to each page.** The phone's account menu is you and the workspace: who you are, the workspace, Settings, the connection and show everything. Governance's and Sessions' pages stay on their own tabs.
+- **Governance: Incidents right after Policy**, with its count, and the row of pages scrolls to the open one.
+- **Share with a teammate from a session's ⋯.** It opens Pair with that session picked.
+- **Pair offers every session open on the laptop**, not only one that made a tool call in the last 30 seconds.
+- **Home shows a run only while it is queued or running.** Finished ones stay on their own pages (Skill evals, Trees).
+- **A run on your own machine is My work**, private; a run on a team runner stays in Shared work, named by host.
+
+### Fixed
+
+- **Session chat: your messages stay on the right** once the transcript has them; they jumped to the left.
+- **The app's icon by a new address**, so a phone that keeps an installed app's icon fetches the kit's.
+- **Inbox: a finished session's seen button stays a circle on a phone.**
+- **CI keeps a failed e2e test's trace and screenshot.**
+
+## 0.7.96 — 2026-12-17
+
+### Changed
+
+- **Coding, Production and Both, each with its own screens.** The mode switch is always there (under the workspace in the sidebar, under the header on a phone). Coding's Home: my work, shared work, team runners, pair coding. Production's: agents online, what needs attention, incidents, pending handoffs, the fleet. Both: the two side by side. Each mode shows only what it has: production lists no pair sessions, no runners and no coding seats; Settings → Who may shows the lines of the mode in view (Show everything brings back the rest).
+- **More screens on the design kit:** the phone's bottom bar and menu, Sessions, a session's header and tabs, Governance (section head, pills on a phone, the coding policy with its rules and allowed repositories), Fleet, Pair coding and Settings.
+- **The first visit opens on the kit's welcome**, compact on a phone so the ways in stay on the first screen.
+- **Team runners on Home for every member** who may use them, not only admins.
+
+### Fixed
+
+- **The bell's panel fits a phone's screen**; it went 360px off the left edge.
+- **The example pair is not listed** as the person's own shared work.
+- **Allowed repositories** are said to be held from axor-wrap 0.5.66 (not 0.5.62).
+
+## 0.7.95 — 2026-12-17
+
+### Changed
+
+- **The plane on the AXOR design kit**, on a desk and on a phone: the kit's
+  tokens and type scale, a top bar with search and a bell, section tabs, and a
+  bottom bar on a phone. Home, Inbox, Sessions, Pair, Fleet, Governance,
+  Settings and the phone's onboarding are redrawn.
+
+### Added
+
+- **Notices** behind the bell, **search** across sessions, runs, skills and
+  memory, and the **workspace switcher**.
+- **A team's allowed repositories**, with a `repo` incident when a session
+  works outside them; axor-wrap enforces the list from the release that ships
+  it, older machines ignore it and the screen says so.
+- **Team runners** in New session, and "Run on a runner"; Runners sits under
+  Sessions.
+
 ## 0.7.94 — 2026-12-16
 
 ### Added
@@ -17,10 +192,6 @@ tag; `deploy/offline` carries the same release to a machine with no network.
   - **The route builder** (New swarm): a template, the lead's draft (each gate accepted by hand, no questions to the agents) or from scratch; a gate checks the world from a menu and may ask the agents typed questions they never see. "Check the route" flags a gate that holds before the start, a gate with no world check, a question the task shows, a budget above the Policy's ceiling. A phone starts from a template only.
   - **The report** (spent per leg, spent on dropped work, what the checks cost) and **the comparison** (one agent / a swarm / a swarm with a route), which gives no conclusion under 20 tasks a way and says so when the route costs more.
   - **The Inbox** shows a swarm's decisions once an example run was opened: a lead's route change says when the lead read outside content.
-
-
-
-
 
 ## 0.7.93 — 2026-12-16
 

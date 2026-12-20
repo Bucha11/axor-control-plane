@@ -71,7 +71,7 @@ async def policy(request: Request, store: StoreDep) -> dict:
             # the ones revoked (dropping a key only narrows)
             **({"operators": ops} if (ops := await operators.for_machines(store))["endorsed"]
                or ops["revoked"] else {}),
-            **({"rules": {k: rules[k] for k in _SENT}} if rules["set"] else {}),
+            **({"rules": _sent(rules)} if rules["set"] else {}),
             # an admin's brake: every coding agent of the team held at once
             **({"brake": brake} if (brake := await _brake(store)) else {}),
             # providers / regions turned off: nothing starts there, and a
@@ -110,6 +110,24 @@ _CATALOG = [
 _FIXED = {"agent_config"}
 # what the sidecars are sent of the rules, and what an operator signs
 _SENT = ("allow", "mode", "exceptions", "trusted_sources", "own")
+# the repositories a coding agent may work in (empty: any) — sent only once a
+# team names some, so a policy without them reads (and is signed) as before
+MAX_REPOS = 100
+_REPO_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def _sent(rules: dict) -> dict:
+    """The rules as the sidecars get them, and as an operator signs them."""
+    return {**{k: rules[k] for k in _SENT}, **({"repos": rules["repos"]} if rules["repos"] else {})}
+
+
+def _repos(value: object) -> list[str]:
+    """Repository ids as sessions report them (plane: an opaque id)."""
+    if not isinstance(value, list) or len(value) > MAX_REPOS \
+            or not all(isinstance(r, str) and _REPO_ID.fullmatch(r) for r in value):
+        raise HTTPException(400, f"repos is a list of at most {MAX_REPOS} repository ids "
+                                 "(letters, digits, -_.), as sessions report them")
+    return sorted(set(value))
 
 
 def _catalog() -> list[dict]:
@@ -126,13 +144,14 @@ async def _rules(store: object) -> dict:
     value = await store.get_setting(RULES)  # type: ignore[attr-defined]
     if not isinstance(value, dict):
         return {"set": False, "allow": [], "mode": "enforce", "exceptions": [],
-                "trusted_sources": [], "own": [], "by": "", "ts": "", "version": 0,
+                "trusted_sources": [], "own": [], "repos": [], "by": "", "ts": "", "version": 0,
                 "changed_in": {}}
     return {"set": True, "allow": sorted(value.get("allow") or []),
             "mode": value.get("mode") if value.get("mode") in MODES else "enforce",
             "exceptions": list(value.get("exceptions") or []),
             "trusted_sources": list(value.get("trusted_sources") or []),
             "own": list(value.get("own") or []),
+            "repos": list(value.get("repos") or []),
             "by": value.get("by", ""), "ts": value.get("ts", ""),
             "version": int(value.get("version") or 0),
             "changed_in": dict(value.get("changed_in") or {})}
@@ -145,7 +164,8 @@ async def _rules(store: object) -> dict:
 # with what changed since, and the screen says to reload. A caller that sends
 # no version (a script, an older CLI) saves as before.
 _PARTS = {"allow": "the rules", "mode": "the mode", "exceptions": "the exceptions",
-          "trusted_sources": "the trusted sources", "own": "your rules"}
+          "trusted_sources": "the trusted sources", "own": "your rules",
+          "repos": "the allowed repositories"}
 
 
 def _stale(body: dict, held: dict) -> None:
@@ -169,8 +189,9 @@ def _stale(body: dict, held: dict) -> None:
 async def _save_rules(store: Any, held: dict, principal: object, now_ts: str,  # noqa: ANN401
                       **parts: object) -> None:
     version = held["version"] + 1
-    # a save that leaves the team's own rules out keeps them
+    # a save that leaves the team's own rules (or its repositories) out keeps them
     parts.setdefault("own", held["own"])
+    parts.setdefault("repos", held["repos"])
     changed_in = dict(held["changed_in"])
     for p, value in parts.items():
         if value != held[p]:
@@ -465,9 +486,16 @@ async def set_rules(body: dict, request: Request, store: StoreDep,
                if "trusted_sources" in body else held["trusted_sources"])
     own = _own(body["own"], held["own"], _by(principal), now_ts) if "own" in body \
         else held["own"]
+    repos = _repos(body["repos"]) if "repos" in body else held["repos"]
     await _save_rules(store, held, principal, now_ts, allow=sorted(set(allow)), mode=mode,
-                      exceptions=exceptions, trusted_sources=sources, own=own)
+                      exceptions=exceptions, trusted_sources=sources, own=own, repos=repos)
     await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources, own)
+    if repos != held["repos"]:
+        from axor_backend import audit
+
+        await audit.record(store, request, "repos_allowed", ",".join(repos) or "any",
+                           added=sorted(set(repos) - set(held["repos"])),
+                           removed=sorted(set(held["repos"]) - set(repos)))
     return await _rules(store)
 
 
@@ -970,7 +998,7 @@ async def policy_document(store: Any, seq: int) -> dict:  # noqa: ANN401
     rules = await _rules(store)
     return {
         "kind": "coding_policy", "org": current_org_id(), "seq": seq,
-        "rules": {k: rules[k] for k in _SENT} if rules["set"] else None,
+        "rules": _sent(rules) if rules["set"] else None,
         "skills_team": [{"name": t["name"], "version": t["live"]["version"],
                          "sha256": bundle_digest(t["live"].get("files") or [])}
                         for t in await store.team_skills() if t["live"]],

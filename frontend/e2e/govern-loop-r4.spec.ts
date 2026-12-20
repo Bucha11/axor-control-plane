@@ -321,6 +321,8 @@ test("Free says what holds for governed nodes: one operated, more connect, demo 
 
 test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => {
   test("on the \"both\" journey the brake names coding agents", async ({ page, request }) => {
+    // the brake sits over the agents list: some agents there, not left to other specs
+    expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     expect((await request.post(`${BACKEND}/v1/demo/seed-coding`)).ok()).toBeTruthy();
     await page.route("**/v1/license/entitlements", async (r) => {
       const body = await (await r.fetch()).json();
@@ -339,6 +341,8 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
   });
 
   test("a viewer reads the owner's agents are held, not \"of yours\"", async ({ page, request }) => {
+    // the brake sits over the agents list: some agents there, not left to other specs
+    expect((await request.post(`${BACKEND}/v1/demo/seed-fleet`)).ok()).toBeTruthy();
     expect((await request.post(`${BACKEND}/v1/demo/seed-coding`)).ok()).toBeTruthy();
     await page.addInitScript(() => {
       window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
@@ -357,6 +361,13 @@ test.describe("the brake says what it holds, and whose (QA-361, QA-363)", () => 
     await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: {
       on: true, by: "owner@acme.io", reason: "a skill gone bad", ts: new Date().toISOString() } }));
     await setConnection(page, { mode: "demo" });
+    // after setConnection (it writes the stored state anew): the brake is hidden
+    // on the "production" journey, which other specs may leave the workspace on
+    await page.addInitScript(() => {
+      const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      data.state.journey = "both";
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
     await goHash(page, "govern");
     const on = page.getByTestId("brake-on");
     await expect(on).toContainText("every one of the owner's coding agents is held — owner@acme.io");

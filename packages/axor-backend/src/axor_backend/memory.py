@@ -11,6 +11,10 @@ Only what the sidecars RECORDED counts — never what an agent said it learned:
   edited in between);
 - ``note``: something a person on the team wrote, taken as their own words.
 
+What is remembered is the check's own command, never the shell line it was in
+(howto.py): a line that only names a runner (``ps | grep pytest``), or runs it
+on one file, one test or one machine's path, teaches nothing.
+
 What is kept out, whatever passed: a command whose arguments carry text from
 outside (the sidecar's ledger says which: web, mcp, a note from outside the
 team), anything the rules would never let run unattended (sending out,
@@ -54,6 +58,8 @@ import hashlib
 import re
 from datetime import UTC, datetime, timedelta
 from typing import Any
+
+from axor_backend.howto import check_in
 
 KINDS = ("runs", "fix", "note")
 GIVEN = "on"
@@ -242,13 +248,24 @@ async def observe(store: Any, node_id: str, run_id: str, lines: list[dict]) -> i
     for ln in checks:
         p = ln["payload"]
         check = p["check"]
-        command = str(check["command"]).strip()
+        line = str(check["command"])
         ck = str(check.get("kind") or "check")
         passed = bool(check.get("passed"))
+        summary = str(check.get("summary") or "")
+        found = check_in(line, ck)
+        if found is None:
+            continue
+        if passed and not (found.passed_if or summary):
+            continue    # "pytest | tail": nothing says it passed
+        if not passed and (not found.alone or _FOUND_FAILURES.search(summary)):
+            continue    # another command may have failed, or the code did: not the how-to
+        command = found.command
         ts = str(ln.get("ts") or "")
         evidence = {"run_id": run_id, "node_id": node_id, "seq": ln.get("seq"),
                     "developer": developer, "ts": ts,
-                    "summary": str(check.get("summary") or "")[:200]}
+                    "summary": summary[:200]}
+        if p.get("carries"):
+            command = line.strip()      # kept out as it was written, apart from the clean one
         reason = kept_out(command, p.get("carries"))
         base = {"check_kind": ck, "command": command, "text": _text("runs", ck, command)}
         await _bump(store, repo, f"runs:{ck}:{command}", "runs", base, passed=passed,
@@ -267,9 +284,11 @@ async def observe(store: Any, node_id: str, run_id: str, lines: list[dict]) -> i
                        and not e["payload"]["check"].get("passed")), None)
         if failed is None:
             continue
-        bad = str(failed["payload"]["check"].get("command") or "").strip()
-        if not bad or bad == command or kept_out(bad, failed["payload"].get("carries")):
+        wrong = check_in(str(failed["payload"]["check"].get("command") or ""), ck)
+        if wrong is None or not wrong.alone or wrong.command == command \
+                or kept_out(wrong.command, failed["payload"].get("carries")):
             continue
+        bad = wrong.command
         if not failed_for_the_command(failed["payload"]["check"], earlier,
                                       failed.get("seq") or 0, seq or 0, node_id):
             continue
@@ -338,6 +357,21 @@ def _ts(value: str) -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=UTC)
 
 
+def _not_a_howto(item: dict) -> bool:
+    """Learned when whole shell lines were: nothing in it runs the check, or
+    it is wrapped in what one session did around it. What a person decided on
+    is theirs to delete."""
+    doc = item["doc"]
+    if item["kind"] not in ("runs", "fix") or doc.get("decided_by"):
+        return False
+    for command in filter(None, (doc.get("command"), doc.get("failed"))):
+        found = check_in(command, str(doc.get("check_kind") or ""))
+        if found is None or (item["status"] != "kept_out" and found.command != command
+                             and not kept_out(command, None)):
+            return True
+    return False
+
+
 def plan_rotation(items: list[dict], now: datetime, fresh_days: int) -> tuple[
         dict[int, tuple[str, dict]], list[int]]:
     """What rotation changes: ``{id: (status, doc)}``, and the suggestions to
@@ -347,6 +381,8 @@ def plan_rotation(items: list[dict], now: datetime, fresh_days: int) -> tuple[
             and (_ts(i["doc"].get("last_ok_ts")) or now) < now - timedelta(days=SUGGESTED_DAYS)]
     want: dict[int, tuple[str, dict]] = {}
     # a filter added later applies to what was learned before it
+    drop += [i["id"] for i in items if i["id"] not in drop and _not_a_howto(i)]
+    items = [i for i in items if i["id"] not in drop]
     for i in items:
         if i["kind"] in ("runs", "fix") and i["status"] in ("suggested", "on", "replaced",
                                                            "dormant", "stale", "off"):
@@ -450,10 +486,12 @@ _WHY_GONE = {"replaced": "replaced", "dormant": "not confirmed lately",
 
 
 async def refresh(store: Any, repo: str,  # noqa: ANN401
-                  label: str = "", *, given: bool = True) -> tuple[list[dict], str, list[int], str]:
+                  label: str = "", *, given: bool = True, deleted: list[dict] | None = None,
+                  by: str = "") -> tuple[list[dict], str, list[int], str]:
     """Rotate, render, and log a change of what agents get. Returns (items,
     text, ids, version). ``given`` False (the plan gives agents nothing):
-    agents get "" — and that is what is logged."""
+    agents get "" — and that is what is logged. ``deleted``: the items ``by``
+    just deleted, so the log still says what they were."""
     items = await rotate(store, repo)
     if not label:
         label = (await store.repo_labels()).get(repo, "")
@@ -466,7 +504,12 @@ async def refresh(store: Any, repo: str,  # noqa: ANN401
         added = [{"id": i, "text": by_id[i]["doc"]["text"], "kind": by_id[i]["kind"],
                   "why": _why_on(by_id[i])} for i in ids if i not in before and i in by_id]
         removed = []
+        gone = {i["id"]: i for i in deleted or []}
         for i in sorted(before - set(ids)):
+            if i in gone:
+                removed.append({"id": i, "text": gone[i]["doc"]["text"],
+                                "why": f"deleted by {by}" if by else "deleted"})
+                continue
             item = by_id.get(i)
             why = _WHY_GONE.get(item["status"], item["status"]) if item else "dropped"
             if item and item["status"] == "off" and item["doc"].get("decided_by"):

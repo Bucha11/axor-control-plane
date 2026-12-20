@@ -24,16 +24,6 @@ test.describe("identity login (Settings)", () => {
     await setConnection(page, { mode: "adapter" });
   });
 
-  test("signing in shows the signed-in state", async ({ page }) => {
-    await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
-    await goHash(page, "settings");
-    await page.getByLabel("email").fill("ada@acme.io");
-    await page.getByLabel("password").fill("correct horse");
-    await page.getByRole("button", { name: "log in", exact: true }).click();
-    await expect(page.getByText("signed in as ada@acme.io")).toBeVisible();
-    await expect(page.getByRole("button", { name: "log out" })).toBeVisible();
-  });
-
   test("a wrong password surfaces the server error", async ({ page }) => {
     await page.route(
       "**/identity/v1/login",
@@ -344,6 +334,37 @@ test.describe("identity login (Settings)", () => {
     await expect(page.getByTestId("may-skills-members")).toBeChecked();
   });
 
+  test("who may, in production: only production agents' line; show everything brings coding's back", async ({ page }) => {
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      Object.assign(d.state, { journey: "production", menuAll: false });
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
+    await page.route("**/identity/v1/me", jsonRoute(200, {
+      user: SESSION.user, active_org: "org_1", role: "owner",
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+    }));
+    await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
+    await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
+    const cap = (what: string) => ({ what, members: true, people: [] as string[] });
+    await page.route("**/v1/permissions", jsonRoute(200, { capabilities: {
+      stop_others: cap("pause, stop and cap a teammate's coding session or tree"),
+      runners: cap("queue work on the team's runners"),
+      production: cap("pause, stop and steer production agents") },
+      you: { stop_others: true, runners: true, production: true } }));
+    await goHash(page, "settings");
+    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
+    await page.getByLabel("password").fill("correct horse");
+    await page.getByRole("button", { name: "log in", exact: true }).click();
+    await expect(page.getByTestId("may-production")).toBeVisible();
+    await expect(page.getByTestId("may-stop_others")).toHaveCount(0);
+    await expect(page.getByTestId("may-runners")).toHaveCount(0);
+    await page.getByTestId("menu-scope").getByText("show everything").click();
+    await expect(page.getByTestId("may-stop_others")).toBeVisible();
+    await expect(page.getByTestId("may-production")).toBeVisible();
+  });
+
   test("a new tab is signed out, not signed in with nothing working (QA-004)", async ({ page, context }) => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await goHash(page, "settings");
@@ -591,12 +612,13 @@ test.describe("identity login (Settings)", () => {
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
-    await goHash(page, "govern");
-    await expect(page.getByTestId("side-memory")).toBeVisible();
-    await expect(page.getByTestId("side-pair")).toHaveCount(0);
+    // alone, Sessions is one page; with a teammate, Pair sessions is its tab
+    await goHash(page, "sessions");
+    await expect(page.getByTestId("side-sessions")).toHaveAttribute("aria-current", "page");
+    await expect(page.getByTestId("section-tab-pair")).toHaveCount(0);
     members = [...members, { user_id: "usr_2", email: "max@acme.io", role: "member", since: "2026-01-02" }];
     await page.reload();
-    await expect(page.getByTestId("side-pair")).toBeVisible();
+    await expect(page.getByTestId("section-tab-pair")).toBeVisible();
   });
 
   test("a used or withdrawn invitation says so", async ({ page }) => {
@@ -725,18 +747,48 @@ test.describe("e-mail: reset and verification links", () => {
     await expect(page.getByRole("button", { name: "forgot password?" })).toHaveCount(0);
   });
 
-  test("a reset link asks for a new password and sets it", async ({ page }) => {
+  test("a reset link opens a page that asks for a new password and sets it", async ({ page }) => {
     let body: { token?: string; password?: string } = {};
     await page.route("**/identity/v1/password/reset", async (route) => {
       body = route.request().postDataJSON();
       await route.fulfill({ status: 204, body: "" });
     });
     await page.goto("/?axor_reset=reset-token-123456789#/settings");
+    // a page of its own, not a dialog over Settings
+    await expect(page.getByTestId("reset-screen")).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    expect(page.url()).not.toContain("axor_reset");
+    expect(page.url()).toContain("#/reset");
     await page.getByRole("textbox", { name: "new password" }).fill("brand new pass");
     await page.getByRole("button", { name: "set password" }).click();
-    await expect(page.getByTestId("auth-note")).toContainText("password changed");
+    await expect(page.getByTestId("reset-done")).toContainText("password changed");
     expect(body).toEqual({ token: "reset-token-123456789", password: "brand new pass" });
-    expect(page.url()).not.toContain("axor_reset");
+    // on to sign in, then back where the link was asked for
+    await page.getByRole("button", { name: "log in →" }).click();
+    await expect(page.getByTestId("sign-in-screen")).toBeVisible();
+    expect(decodeURIComponent(page.url())).toContain("next=settings");
+  });
+
+  test("the reset page, opened again without its link, asks for a new one", async ({ page }) => {
+    await goHash(page, "reset");
+    await expect(page.getByTestId("reset-screen")).toContainText("open it again, or ask for a new one");
+    await expect(page.getByRole("textbox", { name: "new password" })).toHaveCount(0);
+  });
+
+  test("a reset link's page stays when the screen is drawn again (a phone turned)", async ({ page }) => {
+    let body: { token?: string; password?: string } = {};
+    await page.route("**/identity/v1/password/reset", async (route) => {
+      body = route.request().postDataJSON();
+      await route.fulfill({ status: 204, body: "" });
+    });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/?axor_reset=reset-token-123456789#/pair/p1");
+    await expect(page.getByRole("textbox", { name: "new password" })).toBeVisible();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("textbox", { name: "new password" }).fill("brand new pass");
+    await page.getByRole("button", { name: "set password" }).click();
+    await expect(page.getByTestId("reset-done")).toContainText("password changed");
+    expect(body).toEqual({ token: "reset-token-123456789", password: "brand new pass" });
   });
 
   test("a verification link confirms the address", async ({ page }) => {

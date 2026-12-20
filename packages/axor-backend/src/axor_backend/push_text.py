@@ -169,6 +169,8 @@ def alert(trigger: str, node_id: str, payload: dict[str, Any],
         body = f"proposed a workaround: told you to run {_call(p, 'refused')} after it was refused"
     elif trigger == "provider":
         body = str(p.get("reason") or "talks to a provider your team turned off")
+    elif trigger == "repo":
+        body = str(p.get("reason") or "works in a repository your team does not allow")
     elif trigger == "evidence_run":
         body = _made_up(p)
     elif trigger == "node_stale":

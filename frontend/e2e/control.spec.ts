@@ -17,18 +17,6 @@ async function openExamples(page: import("@playwright/test").Page): Promise<void
 }
 
 test.describe("control", () => {
-  test("without the adapter it is open, honest about it, and has something to operate", async ({ page }) => {
-    // It used to be a locked page with nothing behind it, which made
-    // governance the one part of the product a visitor could not see at all.
-    await setConnection(page, { mode: "proxy" });
-    await goHash(page, "control");
-    await expect(page.getByText(/live control of/)).toBeVisible();
-    await expect(page.getByText(/needs them wrapped in code/)).toBeVisible();
-    await openExamples(page);
-    await expect(page.getByRole("button", { name: "Show an example" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Start a live example agent/ })).toBeVisible();
-  });
-
   test("a live node is listed and its desired/reported state is shown", async ({ page, request }) => {
     const node = uniqueNode("gov-list");
     await seedNode(request, node);
@@ -114,6 +102,23 @@ test.describe("control", () => {
     await expect(chips.first()).toHaveText(/^all/i);
     for (const text of await chips.allInnerTexts()) expect(text).not.toMatch(/\s0$/);
     await expect(page.getByText("counted in its state too")).toHaveCount(0);
+  });
+
+  test("the panel does not jump when an agent's runs arrive: budget cap stays where it was clicked", async ({ page, request }) => {
+    const node = uniqueNode("gov-nojump");
+    await seedNode(request, node);
+    let release!: () => void;
+    const late = new Promise<void>((r) => { release = r; });
+    await page.route(`**/v1/plane/${node}/runs**`, async (r) => { await late; await r.continue(); });
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, "control");
+    await page.getByTestId(`agent-row-${node}`).click();
+    await expect(page.getByTestId("node-runs").getByTestId("loading")).toBeVisible();
+    const cap = page.getByTestId("panel-budget");
+    const before = (await cap.boundingBox())!.y;
+    release();
+    await expect(page.getByTestId("node-runs")).toContainText("No runs yet");
+    expect((await cap.boundingBox())!.y).toBe(before);
   });
 
   test("a cap error goes once the value is fixed, and a number too big says so (QA-034)", async ({ page, request }) => {
@@ -583,4 +588,102 @@ test.describe("cross-session reputation", () => {
     await feed.getByText(/^slow_search/).first().click();
     await expect(page).toHaveURL(new RegExp(`govern/run/${busy}-r1`));
   });
+});
+
+test("Fleet at a glance: agents as the list counts them, runners and how many are online", async ({ page, request }) => {
+  const node = uniqueNode("gov-summary");
+  await seedNode(request, node);
+  const now = new Date().toISOString();
+  const runner = (id: string, online: boolean) => ({ machine_id: id, host: id, repo_label: "", agents: ["claude-code"],
+    last_seen: now, online, yours: false, team: true, usable: true, jobs: ["tree_run"] });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [runner("r1", true), runner("r2", false)] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "both", menuAll: true });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  await expect(page.getByTestId(`agent-row-${node}`)).toBeVisible();
+  const summary = page.getByTestId("fleet-summary");
+  await expect(summary.getByTestId("fleet-summary-runners-n")).toHaveText("2");
+  await expect(summary.getByTestId("fleet-summary-runners")).toContainText("1 online");
+  // the seeded agent is counted (the shared backend holds other specs' agents too)
+  expect(Number(await summary.getByTestId("fleet-summary-agents-n").textContent())).toBeGreaterThanOrEqual(1);
+  await summary.getByTestId("fleet-summary-runners").click();
+  await expect(page).toHaveURL(/#\/settings\?tab=runners$/);
+});
+
+test("the production side counts its own agents: no coding session's run or subagent, no tree step, no recipe draft, no silent one as live", async ({ page }) => {
+  const now = new Date().toISOString();
+  const days = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
+  const node = (id: string, updated: string, profile?: Record<string, unknown>) => ({ node_id: id, desired: null, facts: [],
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: updated }, ...(profile ? { profile } : {}) });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
+    node("refund-bot", days(9), { kind: "agent", agent: "refund-bot", title: "Refund bot" }),
+    node("recipe-draft.claude-code.8cea4a1b", days(9)),
+    node("claude-code-komputer-1234abcd", now, { kind: "coding", agent: "claude-code", developer: "ada@acme.io" }),
+    // said nothing of themselves: a subagent the session spawned, and its own child;
+    // a tree's step; and a production agent's helper, which stays production
+    node("node_b78ae2474908", days(9)), node("node_9aee212577cf", days(9)),
+    node("tree-orch-1", days(9), { kind: "tree" }), node("node_5c0ffee00001", days(9)),
+    node("node_feed00000001", days(9))] }));
+  const spawn = (from: string, to: string) => ({ from, to, kind: "delegation", messages: 0, denied: 0, last_gate: null });
+  await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: { nodes: [], edges: [
+    spawn("claude-code-komputer-1234abcd", "node_b78ae2474908"), spawn("node_b78ae2474908", "node_9aee212577cf"),
+    spawn("tree-orch-1", "node_5c0ffee00001"), spawn("refund-bot", "node_feed00000001")] } }));
+  const row = (id: string, o: Record<string, unknown>) => ({ node_id: id, active_run: null, current_tool: null, last_ts: null,
+    runs: 0, calls: 0, tainted: 0, denied: 0, lies: 0, ...o });
+  await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: { nodes: [row("refund-bot", {}),
+    row("claude-code-komputer-1234abcd", { active_run: "run-c1", runs: 251, calls: 2022, last_ts: now })],
+    totals: { runs: 251, calls: 2022, tainted: 0, denied: 0, lies: 0, active: 2 }, since: days(1) } }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "production", menuAll: false });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  await expect(page.getByTestId("agent-row-refund-bot")).toBeVisible();
+  await expect(page.getByTestId("agent-row-recipe-draft.claude-code.8cea4a1b")).toHaveCount(0);
+  await expect(page.getByTestId("agent-row-claude-code-komputer-1234abcd")).toHaveCount(0);
+  await expect(page.getByTestId("agent-row-node_feed00000001")).toBeVisible();
+  for (const id of ["node_b78ae2474908", "node_9aee212577cf", "node_5c0ffee00001"])
+    await expect(page.getByTestId(`agent-row-${id}`)).toHaveCount(0);
+  await expect(page.getByTestId("fleet-summary-agents-n")).toHaveText("2");
+  await expect(page.getByTestId("fleet-summary-trees")).toHaveCount(0);
+  await expect(page.getByTestId("fleet-summary-agents")).toContainText("none running now");
+  await expect(page.getByTestId("fleet-summary-agents")).not.toContainText("live");
+  await expect(page.getByText("all agents idle · nothing needs you")).toBeVisible();
+  await expect(page.getByTestId("fleet-totals")).toHaveCount(0);
+  await expect(page.getByTestId("row-quiet-refund-bot")).toBeVisible();
+});
+
+test("Recent activity: newest first, five at most, and a poll that changes nothing moves nothing", async ({ page }) => {
+  const ts = (m: number) => new Date(Date.UTC(2026, 11, 15, 10, m)).toISOString();
+  const row = (id: string, m: number) => ({ node_id: id, active_run: null, current_tool: m === 9 ? "Bash" : null, last_ts: ts(m),
+    runs: 1, calls: m, tainted: 0, denied: 0, lies: 0 });
+  const ids = ["a1", "a2", "a3", "a4", "a5", "a6", "a7"].map((x) => `recent-${x}`);
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: ids.map((id) => ({ node_id: id, desired: null, facts: [],
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date().toISOString() } })) }));
+  await page.route("**/v1/plane/fleet", (r) => r.fulfill({ json: { nodes: ids.map((id, i) => row(id, [3, 9, 1, 7, 5, 2, 5][i])),
+    totals: { runs: 6, calls: 27, tainted: 0, denied: 0, lies: 0, active: 0 }, since: ts(0) } }));
+  await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    Object.assign(d.state, { journey: "production", menuAll: false });
+    localStorage.setItem("axor-app", JSON.stringify(d));
+  });
+  await goHash(page, "govern");
+  const items = page.getByTestId("recent-activity").getByTestId("recent-activity-item");
+  await expect(items).toHaveCount(5);
+  const first = await items.allTextContents();
+  expect(first[0]).toContain("calling Bash");          // minute 9, the newest
+  // two at the same minute: by name, a5 before a7
+  expect(first.findIndex((t) => t.includes("recent-a5"))).toBeLessThan(first.findIndex((t) => t.includes("recent-a7")));
+  await page.waitForRequest("**/v1/plane/fleet");       // a poll
+  await page.waitForTimeout(300);
+  expect(await items.allTextContents()).toEqual(first);
 });

@@ -6,7 +6,8 @@
 // `answer`, which the laptop types only while the pane still shows that very
 // dialog. An option that leads to typing ("No, and tell Claude what to do
 // differently", "Type something") opens a text field first. Once answered the
-// card says the choice quietly. The key row under the chat stays as it was.
+// card says the choice quietly. A dialog it cannot finish is finished on the
+// laptop's screen, which has the keys (`onScreen` opens it).
 import { useEffect, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import type { RemoteInnerCommand, RemotePrompt, RemotePromptOption } from "../api";
@@ -31,13 +32,15 @@ function optionStyle(t: "primary" | "danger" | "plain", busy: boolean): React.CS
   return btn({
     width: "100%", justifyContent: "flex-start", textAlign: "left", padding: "9px 11px", fontSize: 14,
     color, lineHeight: 1.35, whiteSpace: "normal", overflowWrap: "anywhere", opacity: busy ? 0.5 : 1,
-    borderColor: t === "primary" ? C.steel : t === "danger" ? "rgba(229,72,77,0.5)" : C.line,
-    background: t === "primary" ? "rgba(127,168,204,0.16)" : "none",
+    borderColor: t === "primary" ? C.steel : t === "danger" ? "color-mix(in srgb, var(--axor-danger) 50%, transparent)" : C.line,
+    background: t === "primary" ? "color-mix(in srgb, var(--axor-info) 16%, transparent)" : "none",
   });
 }
 
-export default function PromptCard({ machineId, session, canAnswer, send }: {
+export default function PromptCard({ machineId, session, canAnswer, send, onScreen }: {
   machineId: string; session: string; canAnswer: boolean; send: Send;
+  /** opens the laptop's screen; absent when it is already shown */
+  onScreen?: () => void;
 }) {
   const prompt = usePrompt(machineId, session);
   // the answer given here: shown quietly once the dialog is gone
@@ -88,26 +91,31 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
   const done = !prompt.multi && answered?.id === prompt.id;
   return (
     <div data-testid="prompt-card" role="group" aria-label={prompt.title || KIND[prompt.kind]}
-      style={{ border: `1px solid ${prompt.kind === "permission" ? "rgba(229,72,77,0.45)" : "rgba(242,163,60,0.45)"}`,
+      style={{ border: `1px solid ${prompt.kind === "permission" ? "color-mix(in srgb, var(--axor-danger) 45%, transparent)" : "color-mix(in srgb, var(--axor-warning) 45%, transparent)"}`,
         borderRadius: 12, background: C.panel, padding: 10, marginTop: 8 }}>
       <div style={{ fontFamily: SANS, fontSize: 12, color: prompt.kind === "permission" ? C.red : C.amber,
         letterSpacing: 0.4, textTransform: "uppercase", marginBottom: 4 }}>
         {KIND[prompt.kind]}{prompt.tool ? ` · ${prompt.tool}` : ""}
       </div>
       {prompt.title && (
-        <div data-testid="prompt-title" style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700,
+        <div data-testid="prompt-title" style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700,
           overflowWrap: "anywhere", marginBottom: 6 }}>{prompt.title}</div>
       )}
       {prompt.detail && (
         <pre data-testid="prompt-detail" className="axor-scroll"
-          style={{ fontFamily: MONO, fontSize: 13.5, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
+          style={{ fontFamily: MONO, fontSize: 14, color: C.text, background: C.bg, border: `1px solid ${C.line}`,
             borderRadius: 10, padding: 8, margin: "0 0 8px", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
             maxHeight: "40vh", overflowY: "auto" }}>{prompt.detail}</pre>
       )}
       {prompt.multi && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, marginBottom: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 6 }}>
           {prompt.submit ? "each tap ticks or unticks one; Submit sends them"
+            : onScreen ? "each tap ticks or unticks one; finish on the laptop's screen (Tab, Enter) "
             : "each tap ticks or unticks one; finish with the keys below (Tab, Enter)"}
+          {!prompt.submit && onScreen && (
+            <button type="button" data-testid="prompt-open-screen" onClick={onScreen}
+              style={btn({ padding: "2px 8px" })}>Open the screen</button>
+          )}
         </div>
       )}
       <div className="flex flex-col" style={{ gap: 6 }}>
@@ -123,7 +131,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
                 {o.checked !== undefined && <span aria-hidden style={{ flexShrink: 0 }}>{o.checked ? "☑" : "☐"}</span>}
                 <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
                   <span>{o.label}</span>
-                  {o.more && <span style={{ fontSize: 12.5, color: C.mut, marginTop: 2 }}>{o.more}</span>}
+                  {o.more && <span style={{ fontSize: 13, color: C.mut, marginTop: 2 }}>{o.more}</span>}
                 </span>
               </button>
               {typing === o.key && (
@@ -150,7 +158,7 @@ export default function PromptCard({ machineId, session, canAnswer, send }: {
         </button>
       )}
       {!canAnswer && (
-        <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 6 }}>
+        <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 6 }}>
           this device may watch, not answer
         </div>
       )}

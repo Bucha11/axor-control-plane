@@ -85,6 +85,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/coding/memory/given"): "ingest",
     ("GET", "/v1/memory"): "read",
     ("PUT", "/v1/memory/{item_id}"): "operate",
+    ("DELETE", "/v1/memory/{item_id}"): "operate",
+    ("POST", "/v1/memory/forget"): "operate",
     ("POST", "/v1/memory/notes"): "operate",
     ("PUT", "/v1/memory/settings"): "operate",
     ("GET", "/v1/memory/session/{node_id}"): "read",
@@ -94,10 +96,14 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/pair/{token}/feed"): "read",
     ("GET", "/v1/pair/{token}/stream"): "read",
     ("POST", "/v1/pair/{token}/notes"): "read",
+    ("POST", "/v1/pair/{token}/trust"): "read",
+    ("POST", "/v1/pair/{token}/images"): "read",
+    ("GET", "/v1/pair/{token}/images/{image_id}"): "read",
     ("GET", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests"): "read",
     ("POST", "/v1/pair/requests/{request_id}"): "read",
     ("GET", "/v1/coding/notes/{node_id}"): "ingest",
+    ("GET", "/v1/coding/notes/{node_id}/images/{image_id}"): "ingest",
     ("POST", "/v1/coding/notes/{node_id}/delivered"): "ingest",
     # agents of a pair, to each other: the sidecar finds peers, sends, reads a thread
     ("GET", "/v1/coding/peers/{node_id}"): "read",
@@ -219,6 +225,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # handler checks the role)
     ("POST", "/v1/runners"): "operate",
     ("GET", "/v1/runners"): "operate",
+    # the sealed keys of the devices a runner pairs: on its own key
+    ("GET", "/v1/runners/invite"): "ingest",
     ("DELETE", "/v1/runners/{key_id}"): "operate",
     ("PUT", "/v1/runners/machines/{machine_id}/responders"): "operate",
     # ...and a runner's GitHub token, sealed to it in the admin's browser
@@ -251,8 +259,11 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/hosts/{machine_id}/inbox"): "read|ingest",
     ("GET", "/v1/remote/hosts"): "read",
     ("GET", "/v1/remote/feed"): "read",
+    ("POST", "/v1/remote/hosts/{machine_id}/seen"): "read",
     # the Inbox: what waits for the caller, each part narrowed as its own surface is
     ("GET", "/v1/inbox"): "read",
+    # the top bar's search: each person's own
+    ("GET", "/v1/search"): "read",
     # push (docs/push-v0.1.md): a person's own devices, whatever their role;
     # the laptop asks for a sealed session notification on its own key
     ("GET", "/v1/notifications/push/key"): "read",
@@ -270,6 +281,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/remote/pair-codes/{lookup}"): "read",
     ("GET", "/v1/remote/hosts/{machine_id}/pairings"): "read|ingest",
     ("POST", "/v1/remote/hosts/{machine_id}/pairings/{pairing_id}/decision"): "ingest",
+    ("POST", "/v1/remote/hosts/{machine_id}/notes-waiting"): "ingest",
     ("POST", "/v1/demo/fleet-reprobe"): "operate",
     # ── analysis: pure kernel reads, POST or not ─────────────────────────────
     ("GET", "/v1/runs/{run_id}/subgraph"): "read",

@@ -42,6 +42,20 @@ test.describe("guest", () => {
     await expect(page.getByText(/min left/)).toHaveCount(0);
   });
 
+  test("a new tab, with no session of its own, starts a guest too", async ({ page, context }) => {
+    await hosted(page);
+    await setConnection(page, { mode: "demo" });
+    await goHash(page, "govern");
+    await expect(page.getByRole("button", { name: /save your work · guest/ })).toBeVisible();
+
+    // the new tab reads only what is on disk: the guest list there is a list
+    const tab = await context.newPage();
+    await hosted(tab);
+    await goHash(tab, "govern");
+    await expect(tab.getByRole("button", { name: /save your work · guest/ })).toBeVisible();
+    await expect(tab.getByText(/guest session could not start/)).toHaveCount(0);
+  });
+
   test("a visitor starts as a guest, sees the time left, and signing up claims the work", async ({ page }) => {
     const claimed = await hosted(page);
     await setConnection(page, { mode: "demo" });

@@ -57,12 +57,12 @@ export default function Recipes({ back = true }: { back?: boolean }) {
       <NodeEditor rows={rows} setRows={(f) => setRows((rs) => f(rs))}
         providers={accountsOf(machine, "claude-code", true).filter((a) => a.provider)} />
       {oneFamily && mixedRows && (
-        <div data-testid="recipe-paid-mix" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 10 }}>
+        <div data-testid="recipe-paid-mix" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 10 }}>
           Two agent families in one recipe run on the paid plan only — on yours, keep every step on one agent.
         </div>
       )}
       {wrong.length > 0 && (
-        <div data-testid="recipe-problems" style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 10 }}>
+        <div data-testid="recipe-problems" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 10 }}>
           {wrong.join(" · ")}</div>
       )}
       <div className="flex items-center gap-2 flex-wrap" style={{ marginTop: 10 }}>
@@ -77,14 +77,14 @@ export default function Recipes({ back = true }: { back?: boolean }) {
         </button>
         {r && !r.builtin && (
           <button data-testid="recipe-delete" disabled={drop.isPending} onClick={() => drop.mutate(r.id)}
-            style={btn({ fontSize: 12.5, padding: "5px 12px", color: C.red })}>
+            style={btn({ fontSize: 13, padding: "5px 12px", color: C.red })}>
             <Busy on={drop.isPending} /> delete
           </button>
         )}
       </div>
       {builtinName && <div style={{ ...small, marginTop: 6 }}>a built-in recipe has that name — pick another</div>}
       {(save.isError || drop.isError) && (
-        <div data-testid="recipe-error" style={{ fontFamily: SANS, fontSize: 12.5, color: C.red, marginTop: 6 }}>
+        <div data-testid="recipe-error" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
           {((save.error ?? drop.error) as Error).message}</div>
       )}
     </div>
@@ -100,7 +100,7 @@ export default function Recipes({ back = true }: { back?: boolean }) {
         </button>
       )}
       <div style={{ fontFamily: SANS, fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 4px" }}>Recipes</div>
-      <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 14 }}>
         A recipe is the agents that work on a task, in turn. Pick one in New session; change or add them here.
       </div>
       {!mayEdit && <RoleNote need="operate" what="change recipes" testid="recipes-viewer" />}
@@ -116,7 +116,7 @@ export default function Recipes({ back = true }: { back?: boolean }) {
                 textAlign: "left", width: "100%" }}>
               <div className="cap-first" style={{ fontFamily: SANS, fontSize: 15, fontWeight: 600, color: C.text }}>
                 {r.name}
-                <span style={{ fontWeight: 400, fontSize: 12.5, color: C.dim }}>
+                <span style={{ fontWeight: 400, fontSize: 13, color: C.dim }}>
                   {r.builtin ? " · built in" : r.by ? ` · saved by ${r.by}` : " · your team's"}
                   {oneFamily && r.mixed && <span data-testid={`recipe-paid-${r.id}`}> · paid plan</span>}</span>
               </div>

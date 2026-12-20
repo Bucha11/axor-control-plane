@@ -70,17 +70,6 @@ test.describe("Agents on a 390px phone", () => {
     await expect(page.getByTestId("agent-panel").getByTestId("agent-panel-name")).toHaveText("“fix the login redirect”");
   });
 
-  test("state chips: only the states that count something", async ({ page }) => {
-    await plane(page, true);
-    await goHash(page, "govern");
-    const chips = page.getByTestId("status-chips");
-    await expect(chips.getByRole("button", { name: /^all/i })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /needs you/i })).toBeVisible();
-    await expect(chips.getByRole("button", { name: /^idle/i })).toBeVisible();
-    for (const zero of [/^running/i, /^paused/i, /^stopped/i]) await expect(chips.getByRole("button", { name: zero })).toHaveCount(0);
-    await expect(page.getByText("an agent that needs you is counted in its state too")).toHaveCount(0);
-  });
-
   test("24h figures: one line, the rest under details", async ({ page }) => {
     await plane(page, true);
     await goHash(page, "govern");

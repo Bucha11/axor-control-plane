@@ -34,7 +34,8 @@ test("a page whose code never arrives says there is no network instead of stayin
   test.setTimeout(60_000);
   await page.route("**/src/main.tsx", (r) => r.abort());
   await page.goto("/");
-  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(15, 17, 21)");
+  // the theme's page (light by default), not a white one
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(245, 243, 239)");
   await expect(page.getByText("no network")).toBeVisible({ timeout: 20_000 });
   await expect(page.getByText("the network does not answer")).toBeVisible();
 });

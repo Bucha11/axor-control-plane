@@ -114,5 +114,7 @@ jobs:
           docker compose pull
           docker compose up -d --remove-orphans
           docker image prune -f
+          # the stack is up already: a failed cleanup does not fail the deploy
+          ./prune-images.sh </dev/null || echo "::warning::old images were not removed"
           docker compose ps
           EOF

@@ -201,6 +201,39 @@ test.describe("Sessions: the session's ⋯", () => {
     await expect(page.getByTestId("session-end")).toBeInViewport({ ratio: 1 });
   });
 
+  test("Share with a teammate pairs this session, here — then its pair page; a pair open on it already is where it goes", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await plane(page);
+    let pairs: unknown[] = [];
+    const opened: Record<string, unknown>[] = [];
+    await page.route("**/v1/pair", async (r) => {
+      if (r.request().method() === "POST") {
+        opened.push(r.request().postDataJSON());
+        pairs = [{ token: "tok-share-1", node_id: NODE, created_by: "ada@acme.io", created_ts: "2026-12-15T10:00:00Z",
+          expires_ts: "2026-12-15T18:00:00Z", outside: false, guests: [], invited: [], title: "api", yours: true }];
+        return r.fulfill({ json: { token: "tok-share-1", node_id: NODE, outside: false, expires_ts: "2026-12-15T18:00:00Z" } });
+      }
+      return r.fulfill({ json: { pairs } });
+    });
+    await open(page);
+    await page.getByTestId("session-more").click();
+    await expect(page.getByTestId("session-share")).toHaveText(/Share with a teammate/);
+    await page.getByTestId("session-share").click();
+    // no detour through the Pair page's list: the choice is made here
+    await expect(page.getByTestId("share-session")).toBeInViewport({ ratio: 1 });
+    await expect(page).not.toHaveURL(/#\/pair/);
+    await page.getByTestId("share-start").click();
+    await expect(page).toHaveURL(/#\/pair\/tok-share-1$/);
+    expect(opened).toEqual([{ node_id: NODE, outside: false, invite: [] }]);
+    // back on the session: its pair is open, and ⋯ goes there
+    await open(page);
+    await page.getByTestId("session-more").click();
+    await expect(page.getByTestId("session-share")).toHaveText(/Open its pair/);
+    await page.getByTestId("session-share").click();
+    await expect(page).toHaveURL(/#\/pair\/tok-share-1$/);
+    expect(opened).toHaveLength(1);
+  });
+
   test("Interrupt types Esc into its terminal; End asks, then Esc and /exit — no kill switch here", async ({ page }) => {
     const p = await plane(page);
     await open(page);
@@ -246,7 +279,7 @@ test.describe("Sessions: the session's ⋯", () => {
     expect(p.commands[2].body.state).toMatchObject({ budget_cap_calls: null });
   });
 
-  test("Activity, beside Terminal, says what needs a look and its runs — no trip to Agents", async ({ page }) => {
+  test("Activity, beside Chat, says what needs a look and its runs — no trip to Agents", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await plane(page, { flagged: true });
     await open(page);

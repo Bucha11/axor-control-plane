@@ -8,6 +8,7 @@
 // The plane's /v1/remote/* routes are answered by page.route; frames are sealed
 // here with the vectors' pair key (test-vectors/remote-e2e-v1.json), as the
 // laptop seals them, and the browser's commands are opened the same way.
+import { createDecipheriv, createHmac, hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -322,26 +323,6 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     await expect(page.getByTestId("host-unpaired")).toHaveCount(0);        // nothing offered to pair
   });
 
-  test("a Windows laptop that offers sessions is a host like any other; pairing it is said with no command", async ({ page }) => {
-    const host = (id: string, name: string) => ({ machine_id: id, host: name, online: true,
-      last_seen: new Date().toISOString(), terminals: [], sealed: true, devices: [], sessions: [] });
-    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [host("h-win", "WIN-DESK"), host("h-lin", "devbox")] } }));
-    await page.route("**/v1/remote/feed*", (r) => r.fulfill({ json: { items: [], next: 0 } }));
-    const machine = (id: string, name: string, platform: string) => ({ machine_id: id, host: name, repo_label: "",
-      agents: ["claude-code"], yours: true, online: true, last_seen: new Date().toISOString(), jobs: ["tree_run"],
-      repos: [], platform, capabilities: ["remote_sessions"] });
-    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [
-      machine("h-win", "WIN-DESK", "windows"), machine("h-lin", "devbox", "linux")] } }));
-    await page.goto("/#/sessions");
-    const win = page.getByTestId("sessions-host-h-win");
-    await expect(win.getByTestId("host-unpaired")).toContainText("open this page on the laptop itself");
-    await expect(win.getByTestId("host-unpaired")).not.toContainText("axor-wrap");
-    await expect(page.getByTestId("sessions-no-remote-h-win")).toHaveCount(0);
-    const lin = page.getByTestId("sessions-host-h-lin").getByTestId("host-unpaired");
-    await expect(lin).toContainText("open this page on the laptop itself");
-    await expect(lin).not.toContainText("axor-wrap");
-  });
-
   test("on a paired Windows laptop: any terminal starts a session to type into, and its console window to open one in", async ({ page }) => {
     const plane = await mockPlane(page, { machine_id: M, host: "WIN-DESK", online: true, last_seen: new Date().toISOString(),
       terminals: ["console"], sealed: true, devices: [{ ...listed[0], allow_spawn: true }], sessions: [] });
@@ -369,14 +350,6 @@ test.describe("remote sessions: a paired device lowers rights from the console",
 
   test.describe("on a phone", () => {
     test.use({ viewport: { width: 390, height: 844 } });
-    test("a phone not paired yet is sent to the laptop's Pair a phone and offered the scanner, not a command", async ({ page }) => {
-      await mockPlane(page, { machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
-        terminals: ["tmux"], sealed: true, devices: listed, sessions: [] });
-      await page.goto("/#/sessions");
-      await expect(page.getByTestId("host-unpaired")).toContainText("on the laptop open Sessions → Pair a phone, then scan its code from here");
-      await expect(page.getByTestId("host-unpaired-scan")).toBeVisible();
-      await expect(page.getByTestId("host-unpaired")).not.toContainText("axor-wrap host pair");
-    });
     test("the devices and their confirmation fit a 390px screen", async ({ page }) => {
       await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true },
         { ...tablet, label: "a tablet with a rather long name for its owner" }]));
@@ -1023,7 +996,10 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
     await storeKeys(page);
     await page.goto(`/#/sessions/${M}/s1`);
     plane.feed.push(await sealed({ type: "sessions", sessions: [session("s1", "working")], terminals: ["tmux"] }));
-    await page.getByRole("button", { name: "Terminal", exact: true }).click();
+    // in the ⋯ menu, not a tab beside Chat
+    await expect(page.getByRole("button", { name: "Terminal", exact: true })).toHaveCount(0);
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-show-screen").click();
     plane.feed.push(await sealed({ type: "screen", session: "s1", text: SCREEN }));
     const box = page.getByTestId("session-screen");
     await expect(box.locator("pre")).toContainText("fix the failing test");
@@ -1072,6 +1048,21 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       expect(up).toMatchObject({ session: "s1", keys: ["page_up"] });
       expect(down).toMatchObject({ session: "s1", keys: ["page_down"] });
       if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-paging-390.png` });
+    });
+
+    test("the screen has the keys a dialog takes; Back to chat leaves them", async ({ page }) => {
+      const { plane } = await openTerminal(page);
+      const before = plane.sent.length;
+      await page.getByTestId("screen-keys").getByRole("button", { name: "Tab", exact: true }).click();
+      await expect.poll(async () => {
+        const got = [];
+        for (const b of plane.sent.slice(before)) got.push(await opened(b as never));
+        return got.filter((c) => c.type === "keys").map((c) => c.keys);
+      }).toEqual([["tab"]]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await page.getByTestId("screen-close").click();
+      await expect(page.getByTestId("session-chat")).toBeVisible();
+      await expect(page.getByTestId("screen-keys")).toHaveCount(0);
     });
   });
 });
@@ -1408,6 +1399,11 @@ test.describe("remote sessions: a chat kept on the phone", () => {
       { id: "u1", role: "user", text: "also run the tests", tool: "", is_error: false, ts: new Date().toISOString() }] }));
     await expect(page.getByTestId("event-user")).toHaveText(["also run the tests"]);
     await expect(page.getByTestId("event-pending")).toHaveCount(0);
+    // yours stays where it was sent: on the right, as a chat reads
+    const mine = (await page.getByTestId("event-user").boundingBox())!;
+    const chat = (await page.getByTestId("speaker-you").boundingBox())!;
+    expect(mine.x + mine.width).toBeGreaterThan(chat.x + chat.width - 50);
+    expect(mine.x).toBeGreaterThan(chat.x + 100);
     await expect(page.getByText("also run the tests")).toHaveCount(1);
 
     // the same words again: the earlier event is not taken for them
@@ -1773,12 +1769,18 @@ test.describe("remote sessions: a chat kept on the phone", () => {
     await expect(page.getByTestId("event-assistant")).toHaveText(["one", "two"]);
     await expect(page.getByTestId("history-not-updated")).toContainText("not updated");
     await expect(page.getByTestId("history-updating")).toHaveCount(0);
+    // at the chat's end, where the next message comes, not at its top
+    const below = async (id: string) => (await page.getByTestId(id).boundingBox())!.y
+      > (await page.getByTestId("event-assistant").last().boundingBox())!.y;
+    await expect(page.getByTestId("session-chat").getByTestId("history-not-updated")).toBeVisible();
+    expect(await below("history-not-updated")).toBe(true);
 
     // retry: "updating…" while the laptop is asked, gone with its answer
     plane.failSends = false;
     const before = plane.sent.length;
     await page.getByTestId("history-not-updated").getByRole("button", { name: "retry" }).click();
-    await expect(page.getByTestId("history-updating")).toBeVisible();
+    await expect(page.getByTestId("session-chat").getByTestId("history-updating")).toBeVisible();
+    expect(await below("history-updating")).toBe(true);
     await expect(page.getByTestId("history-not-updated")).toHaveCount(0);
     const asked = await history(plane, before);
     expect(asked).toMatchObject({ type: "history", session: "s1", after: "100:aaaa" });
@@ -1963,124 +1965,137 @@ test.describe("remote sessions: a chat kept on the phone", () => {
 // Resume: an ended session, or one in a terminal Axor cannot type into, goes on
 // in a new pane on the laptop (the agent's own resume, the same session id), so
 // the screen with its chat turns live. Never offered while its agent runs.
-for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
-  test.describe(`remote sessions: resume ${where}`, () => {
+test.describe("remote sessions: resume", () => {
+  const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
+    last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
+    devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
+  const SESSIONS = [
+    { ...session("running", "done") },
+    { ...session("ended", "ended"), controllable: false, terminal: "" },
+    { ...session("readonly", "done"), controllable: false, terminal: "" },
+    { ...session("busy", "working"), controllable: false, terminal: "" },
+    // its WezTerm did not answer, yet its agent still runs there
+    { ...session("quiet", "done"), controllable: false, terminal: "", runs_there: true }];
+  const open = (page: Page, id: string) => page.evaluate(({ m, id }) => { location.hash = `#/sessions/${m}/${id}`; },
+    { m: M, id });
+
+  for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
+    test.describe(where, () => {
+      test.use({ viewport });
+
+      test("offered on an ended and a read-only session, not on a running one; it goes sealed and the screen turns live", async ({ page }) => {
+        const plane = await mockPlane(page, hostOf());
+        await storeKeys(page);
+        await page.goto("/#/sessions");
+        plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: SESSIONS }));
+        await expect(page.getByTestId("session-row-ended")).toBeVisible();
+
+        await open(page, "running");
+        await expect(page.getByTestId("session-input")).toBeEnabled();
+        await expect(page.getByTestId("session-resume")).toHaveCount(0);
+        await open(page, "busy");
+        await expect(page.getByTestId("session-readonly")).toHaveText(
+          "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here");
+        await expect(page.getByTestId("session-resume")).toHaveCount(0);
+        await open(page, "quiet");
+        await expect(page.getByTestId("session-readonly")).toHaveText(
+          "read only for now: it is open on the laptop, but its terminal did not answer — type there, or wait a moment");
+        await expect(page.getByTestId("session-resume")).toHaveCount(0);
+        await open(page, "readonly");
+        await expect(page.getByTestId("session-resume")).toBeEnabled();
+        await expect(page.getByTestId("session-readonly")).toContainText("then resume it in a new one");
+
+        await open(page, "ended");
+        await expect(page.getByTestId("session-readonly")).toHaveText(
+          "this session has ended — resume it to go on with the same chat");
+        const resume = page.getByTestId("session-resume");
+        await expect(resume).toBeEnabled();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/resume-${viewport.width}.png` });
+        const before = plane.sent.length;
+        await resume.click();
+        await expect.poll(() => plane.sent.length).toBeGreaterThan(before);
+        const cmd = await opened(plane.sent[plane.sent.length - 1] as never);
+        expect(cmd).toMatchObject({ type: "resume", session: "ended" });
+        await expect(resume).toBeDisabled();
+        await expect(resume).toHaveText("Resuming…");
+        // the laptop refuses: said where it runs, and the button is back
+        plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, id: cmd.id,
+          error: "it still runs in its tmux pane on this machine — type into it from its screen" }));
+        await expect(page.getByTestId("session-resume-refused")).toHaveText(
+          "it still runs in its tmux pane on this machine — type into it from its screen");
+        await expect(resume).toBeEnabled();
+        // an older laptop sends WezTerm's own stderr: said in words instead
+        // (the last one sent is a resume already: wait for the next)
+        let sentSoFar = plane.sent.length;
+        await resume.click();
+        await expect.poll(() => plane.sent.length).toBeGreaterThan(sentSoFar);
+        await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
+        const again = await opened(plane.sent[plane.sent.length - 1] as never);
+        plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: again.id,
+          error: 'C:\\Program Files\\WezTerm\\wezterm.EXE cli --no-auto-start: 23:06:13.959 ERROR wezterm > '
+            + 'failed to connect to Socket("C:\\Users\\a\\sock"): connecting to C:\\Users\\a\\sock; terminating' }));
+        await expect(page.getByTestId("session-resume-refused")).toHaveText(
+          "WezTerm is not running on this computer — open it, then try again");
+        await expect(resume).toBeEnabled();
+        // tapped again, it opens: the same row comes back live, with no button
+        sentSoFar = plane.sent.length;
+        await resume.click();
+        await expect.poll(() => plane.sent.length).toBeGreaterThan(sentSoFar);
+        await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
+        plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"],
+          sessions: SESSIONS.map((s) => (s.id === "ended" ? { ...s, status: "done", controllable: true, terminal: "tmux" } : s)) }));
+        await expect(page.getByTestId("session-resume")).toHaveCount(0);
+        await expect(page.getByTestId("session-readonly")).toHaveCount(0);
+        await expect(page.getByTestId("session-input")).toBeEnabled();
+      });
+
+      test("sessions ended over ten minutes ago wait in a collapsed group at the bottom, newest first; one opens with Resume", async ({ page }) => {
+        const plane = await mockPlane(page, hostOf());
+        await storeKeys(page);
+        await page.goto("/#/sessions");
+        const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+        const gone = (id: string, min: number, topic: string) => ({ ...session(id, "ended"), controllable: false,
+          terminal: "", updated: ago(min), topic, cwd: `/home/me/projects/${id}` });
+        plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
+          { ...session("running", "done") },
+          { ...gone("just-ended", 2, "a moment ago") },
+          gone("morning", 300, "rate limiter for the login endpoint"),
+          gone("lunch", 120, "fix the flaky upload test")] }));
+        // the live list as before: an ended one stays there ten minutes
+        await expect(page.getByTestId("session-row-running")).toBeVisible();
+        await expect(page.getByTestId("session-row-just-ended")).toBeVisible();
+        await expect(page.getByTestId("session-row-lunch")).toHaveCount(0);
+        const toggle = page.getByTestId("sessions-ended-toggle");
+        await expect(toggle).toHaveText("Ended — last 24 h (2)");
+        await expect(toggle).toHaveAttribute("aria-expanded", "false");
+        await expect(page.locator("[data-testid^=ended-row-]")).toHaveCount(0);
+        await toggle.click();
+        const rows = page.locator("[data-testid^=ended-row-]");
+        await expect(rows).toHaveCount(2);
+        expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-testid"))))
+          .toEqual(["ended-row-lunch", "ended-row-morning"]);
+        const lunch = page.getByTestId("ended-row-lunch");
+        await expect(lunch).toContainText("fix the flaky upload test");
+        await expect(lunch.getByTestId("ended-folder")).toHaveText("/home/me/projects/lunch");
+        await expect(lunch.getByTestId("ended-agent")).toHaveText("Claude Code");
+        await expect(lunch.getByTestId("ended-when")).toContainText("ended");
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/ended-group-${viewport.width}.png`, fullPage: true });
+        await lunch.click();
+        await expect(page.getByTestId("session-readonly")).toHaveText(
+          "this session has ended — resume it to go on with the same chat");
+        await expect(page.getByTestId("session-resume")).toBeEnabled();
+        await page.getByTestId("session-resume").click();
+        await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)))
+          .toMatchObject({ type: "resume", session: "lunch" });
+      });
+    });
+  }
+
+  test.describe("on a phone", () => {
+    const viewport = { width: 390, height: 844 };
     test.use({ viewport });
-    const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
-      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
-      devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
-    const SESSIONS = [
-      { ...session("running", "done") },
-      { ...session("ended", "ended"), controllable: false, terminal: "" },
-      { ...session("readonly", "done"), controllable: false, terminal: "" },
-      { ...session("busy", "working"), controllable: false, terminal: "" },
-      // its WezTerm did not answer, yet its agent still runs there
-      { ...session("quiet", "done"), controllable: false, terminal: "", runs_there: true }];
-    const open = (page: Page, id: string) => page.evaluate(({ m, id }) => { location.hash = `#/sessions/${m}/${id}`; },
-      { m: M, id });
-
-    test("offered on an ended and a read-only session, not on a running one; it goes sealed and the screen turns live", async ({ page }) => {
-      const plane = await mockPlane(page, hostOf());
-      await storeKeys(page);
-      await page.goto("/#/sessions");
-      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: SESSIONS }));
-      await expect(page.getByTestId("session-row-ended")).toBeVisible();
-
-      await open(page, "running");
-      await expect(page.getByTestId("session-input")).toBeEnabled();
-      await expect(page.getByTestId("session-resume")).toHaveCount(0);
-      await open(page, "busy");
-      await expect(page.getByTestId("session-readonly")).toHaveText(
-        "read only: it runs in a terminal Axor cannot type into — once it is closed there, resume it here");
-      await expect(page.getByTestId("session-resume")).toHaveCount(0);
-      await open(page, "quiet");
-      await expect(page.getByTestId("session-readonly")).toHaveText(
-        "read only for now: it is open on the laptop, but its terminal did not answer — type there, or wait a moment");
-      await expect(page.getByTestId("session-resume")).toHaveCount(0);
-      await open(page, "readonly");
-      await expect(page.getByTestId("session-resume")).toBeEnabled();
-      await expect(page.getByTestId("session-readonly")).toContainText("then resume it in a new one");
-
-      await open(page, "ended");
-      await expect(page.getByTestId("session-readonly")).toHaveText(
-        "this session has ended — resume it to go on with the same chat");
-      const resume = page.getByTestId("session-resume");
-      await expect(resume).toBeEnabled();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/resume-${viewport.width}.png` });
-      const before = plane.sent.length;
-      await resume.click();
-      await expect.poll(() => plane.sent.length).toBeGreaterThan(before);
-      const cmd = await opened(plane.sent[plane.sent.length - 1] as never);
-      expect(cmd).toMatchObject({ type: "resume", session: "ended" });
-      await expect(resume).toBeDisabled();
-      await expect(resume).toHaveText("Resuming…");
-      // the laptop refuses: said where it runs, and the button is back
-      plane.feed.push(await sealed({ type: "result", ref: 1, ok: false, id: cmd.id,
-        error: "it still runs in its tmux pane on this machine — type into it from its screen" }));
-      await expect(page.getByTestId("session-resume-refused")).toHaveText(
-        "it still runs in its tmux pane on this machine — type into it from its screen");
-      await expect(resume).toBeEnabled();
-      // an older laptop sends WezTerm's own stderr: said in words instead
-      await resume.click();
-      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
-      const again = await opened(plane.sent[plane.sent.length - 1] as never);
-      plane.feed.push(await sealed({ type: "result", ref: 2, ok: false, id: again.id,
-        error: 'C:\\Program Files\\WezTerm\\wezterm.EXE cli --no-auto-start: 23:06:13.959 ERROR wezterm > '
-          + 'failed to connect to Socket("C:\\Users\\a\\sock"): connecting to C:\\Users\\a\\sock; terminating' }));
-      await expect(page.getByTestId("session-resume-refused")).toHaveText(
-        "WezTerm is not running on this computer — open it, then try again");
-      await expect(resume).toBeEnabled();
-      // tapped again, it opens: the same row comes back live, with no button
-      await resume.click();
-      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)).type).toBe("resume");
-      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"],
-        sessions: SESSIONS.map((s) => (s.id === "ended" ? { ...s, status: "done", controllable: true, terminal: "tmux" } : s)) }));
-      await expect(page.getByTestId("session-resume")).toHaveCount(0);
-      await expect(page.getByTestId("session-readonly")).toHaveCount(0);
-      await expect(page.getByTestId("session-input")).toBeEnabled();
-    });
-
-    test("sessions ended over ten minutes ago wait in a collapsed group at the bottom, newest first; one opens with Resume", async ({ page }) => {
-      const plane = await mockPlane(page, hostOf());
-      await storeKeys(page);
-      await page.goto("/#/sessions");
-      const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-      const gone = (id: string, min: number, topic: string) => ({ ...session(id, "ended"), controllable: false,
-        terminal: "", updated: ago(min), topic, cwd: `/home/me/projects/${id}` });
-      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
-        { ...session("running", "done") },
-        { ...gone("just-ended", 2, "a moment ago") },
-        gone("morning", 300, "rate limiter for the login endpoint"),
-        gone("lunch", 120, "fix the flaky upload test")] }));
-      // the live list as before: an ended one stays there ten minutes
-      await expect(page.getByTestId("session-row-running")).toBeVisible();
-      await expect(page.getByTestId("session-row-just-ended")).toBeVisible();
-      await expect(page.getByTestId("session-row-lunch")).toHaveCount(0);
-      const toggle = page.getByTestId("sessions-ended-toggle");
-      await expect(toggle).toHaveText("Ended — last 24 h (2)");
-      await expect(toggle).toHaveAttribute("aria-expanded", "false");
-      await expect(page.locator("[data-testid^=ended-row-]")).toHaveCount(0);
-      await toggle.click();
-      const rows = page.locator("[data-testid^=ended-row-]");
-      await expect(rows).toHaveCount(2);
-      expect(await rows.evaluateAll((els) => els.map((e) => e.getAttribute("data-testid"))))
-        .toEqual(["ended-row-lunch", "ended-row-morning"]);
-      const lunch = page.getByTestId("ended-row-lunch");
-      await expect(lunch).toContainText("fix the flaky upload test");
-      await expect(lunch.getByTestId("ended-folder")).toHaveText("/home/me/projects/lunch");
-      await expect(lunch.getByTestId("ended-agent")).toHaveText("Claude Code");
-      await expect(lunch.getByTestId("ended-when")).toContainText("ended");
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/ended-group-${viewport.width}.png`, fullPage: true });
-      await lunch.click();
-      await expect(page.getByTestId("session-readonly")).toHaveText(
-        "this session has ended — resume it to go on with the same chat");
-      await expect(page.getByTestId("session-resume")).toBeEnabled();
-      await page.getByTestId("session-resume").click();
-      await expect.poll(async () => (await opened(plane.sent[plane.sent.length - 1] as never)))
-        .toMatchObject({ type: "resume", session: "lunch" });
-    });
 
     test("a WSL session out of reach says to restart WSL, and once it ended after that, Resume", async ({ page }) => {
       const plane = await mockPlane(page, hostOf());
@@ -2132,98 +2147,106 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
       await expect(page.getByTestId("session-resume-blocked")).toContainText("may not start new sessions here");
     });
   });
-}
+});
 
 // New session → a folder → its earlier sessions, from the agent's own history on
 // the laptop (`folder_sessions`, sealed): one tap goes on with one in a new pane
 // there (`resume` by its agent's id) and lands in its live chat.
-for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
-  test.describe(`remote sessions: continue in this folder ${where}`, () => {
-    test.use({ viewport });
-    const FOLDER = "/home/me/projects/axor-api";
-    const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
-      last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
-      devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
-    const machinesWith = async (page: Page) => page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{
-      machine_id: M, host: "laptop", repo_label: "", agents: ["claude-code", "codex"], yours: true, online: true,
-      last_seen: new Date().toISOString(), jobs: [], platform: "linux", capabilities: ["remote_sessions"],
-      accounts: ACCOUNTS, repos: [{ path: FOLDER, label: "axor-api", skills: [] }] }] } }));
-    const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
-    const past = (n: number, more: Record<string, unknown> = {}) => ({ session_id: `id-${n}`,
-      title: `earlier session number ${n}`, updated: ago(60 * (n + 1)), turns: n + 2, turns_more: false,
-      model: "claude-opus-4-1", running: false, session: null, ...more });
-    async function commands(plane: Plane, type: string) {
-      const out = [];
-      for (const b of plane.sent) { const c = await opened(b as never); if (c.type === type) out.push(c); }
-      return out;
-    }
-    /** the `folder_sessions` asked after `before` of them, once the asking settles
-     *  (React's strict mode asks twice in development; the last is the one answered) */
-    async function lastAsk(page: Page, plane: Plane, before: number) {
-      await expect.poll(async () => (await commands(plane, "folder_sessions")).length).toBeGreaterThan(before);
-      await page.waitForTimeout(400);
-      return (await commands(plane, "folder_sessions")).at(-1)!;
-    }
-    async function pickFolder(page: Page, plane: Plane) {
-      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [] }));
-      await page.getByTestId("new-session-folder").filter({ hasText: "axor-api" }).click();
-      return lastAsk(page, plane, 0);
-    }
+test.describe("remote sessions: continue in this folder", () => {
+  const FOLDER = "/home/me/projects/axor-api";
+  const hostOf = (more: Record<string, unknown> = {}) => ({ machine_id: M, host: "laptop", online: true,
+    last_seen: new Date().toISOString(), terminals: ["tmux"], sealed: true,
+    devices: [{ ...listed[0], allow_spawn: true }], sessions: [], ...more });
+  const machinesWith = async (page: Page) => page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{
+    machine_id: M, host: "laptop", repo_label: "", agents: ["claude-code", "codex"], yours: true, online: true,
+    last_seen: new Date().toISOString(), jobs: [], platform: "linux", capabilities: ["remote_sessions"],
+    accounts: ACCOUNTS, repos: [{ path: FOLDER, label: "axor-api", skills: [] }] }] } }));
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+  const past = (n: number, more: Record<string, unknown> = {}) => ({ session_id: `id-${n}`,
+    title: `earlier session number ${n}`, updated: ago(60 * (n + 1)), turns: n + 2, turns_more: false,
+    model: "claude-opus-4-1", running: false, session: null, ...more });
+  async function commands(plane: Plane, type: string) {
+    const out = [];
+    for (const b of plane.sent) { const c = await opened(b as never); if (c.type === type) out.push(c); }
+    return out;
+  }
+  /** the `folder_sessions` asked after `before` of them, once the asking settles
+   *  (React's strict mode asks twice in development; the last is the one answered) */
+  async function lastAsk(page: Page, plane: Plane, before: number) {
+    await expect.poll(async () => (await commands(plane, "folder_sessions")).length).toBeGreaterThan(before);
+    await page.waitForTimeout(400);
+    return (await commands(plane, "folder_sessions")).at(-1)!;
+  }
+  async function pickFolder(page: Page, plane: Plane) {
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [] }));
+    await page.getByTestId("new-session-folder").filter({ hasText: "axor-api" }).click();
+    return lastAsk(page, plane, 0);
+  }
 
-    test("the folder's sessions newest first; one Axor never saw resumes with one tap and lands in its chat", async ({ page }) => {
-      const plane = await mockPlane(page, hostOf());
-      await machinesWith(page);
-      await storeKeys(page);
-      await page.goto("/#/sessions/new");
-      // nothing listed before a folder is picked
-      await expect(page.getByTestId("folder-sessions")).toHaveCount(0);
-      const ask = await pickFolder(page, plane);
-      expect(ask).toMatchObject({ type: "folder_sessions", agent: "claude-code", folder: FOLDER,
-        account: "claude-code:.claude" });
-      await expect(page.getByTestId("folder-sessions-loading")).toBeVisible();
-      plane.feed.push(await sealed({ type: "folder_sessions", id: ask.id, agent: "claude-code", folder: FOLDER,
-        ok: true, error: null, sessions: [
-          past(0, { title: "runs in its pane", running: true, session: "claude-code:id-0" }),
-          past(1, { title: "runs where Axor cannot see", running: true }),
-          past(2, { title: "fix the flaky upload test", turns: 14, updated: ago(120) }),
-          ...Array.from({ length: 9 }, (_, i) => past(i + 3))] }));
-      const items = page.getByTestId("folder-session");
-      await expect(items).toHaveCount(10);
-      await expect(items.nth(0)).toContainText("running — open it");
-      await expect(items.nth(1)).toContainText("running in a terminal on the laptop");
-      await expect(items.nth(1)).toBeDisabled();
-      await expect(items.nth(2)).toContainText("fix the flaky upload test");
-      await expect(items.nth(2).getByTestId("folder-session-meta")).toHaveText("2 h ago · 14 turns · claude-opus-4-1");
-      await page.getByTestId("folder-sessions-more").click();
-      await expect(items).toHaveCount(12);
-      // New session's own start stays
-      await expect(page.getByTestId("new-session-submit")).toBeEnabled();
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/folder-sessions-${viewport.width}.png`, fullPage: true });
+  for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["on a desktop", { width: 1280, height: 800 }]] as const) {
+    test.describe(where, () => {
+      test.use({ viewport });
 
-      // one tap, no confirm: resumed by its agent's id, in this folder, with this account
-      await items.nth(2).click();
-      await expect.poll(async () => (await commands(plane, "resume")).length).toBe(1);
-      const [resume] = await commands(plane, "resume");
-      expect(resume).toMatchObject({ type: "resume", agent: "claude-code", session_id: "id-2", folder: FOLDER,
-        account: "claude-code:.claude" });
-      expect(resume.session).toBeUndefined();
-      await expect(items.nth(2)).toContainText("opening a terminal on the laptop");
-      for (const b of plane.sent) expect(b.type).toBe("sealed");
-      // the laptop lists it, live in its new pane: the phone lands in its chat
-      plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resume.id }));
-      plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
-        { ...session("claude-code:id-2", "done"), cwd: FOLDER, topic: "fix the flaky upload test" }] }));
-      await expect(page).toHaveURL(/#\/sessions\/[^/]+\/claude-code%3Aid-2$/);
-      await expect.poll(async () => (await commands(plane, "history")).length).toBeGreaterThan(0);
-      const [history] = await commands(plane, "history");
-      expect(history.session).toBe("claude-code:id-2");
-      plane.feed.push(await sealed({ type: "chat", session: "claude-code:id-2", id: history.id, reset: true, cursor: "9:x",
-        events: [{ id: "u1", role: "user", text: "fix the flaky upload test", tool: "", is_error: false, ts: ago(120) }] }));
-      await expect(page.getByTestId("new-session")).toHaveCount(0);
-      await expect(page.getByText("fix the flaky upload test").first()).toBeVisible();
-      await expect(page.getByTestId("session-input")).toBeEnabled();
+      test("the folder's sessions newest first; one Axor never saw resumes with one tap and lands in its chat", async ({ page }) => {
+        const plane = await mockPlane(page, hostOf());
+        await machinesWith(page);
+        await storeKeys(page);
+        await page.goto("/#/sessions/new");
+        // nothing listed before a folder is picked
+        await expect(page.getByTestId("folder-sessions")).toHaveCount(0);
+        const ask = await pickFolder(page, plane);
+        expect(ask).toMatchObject({ type: "folder_sessions", agent: "claude-code", folder: FOLDER,
+          account: "claude-code:.claude" });
+        await expect(page.getByTestId("folder-sessions-loading")).toBeVisible();
+        plane.feed.push(await sealed({ type: "folder_sessions", id: ask.id, agent: "claude-code", folder: FOLDER,
+          ok: true, error: null, sessions: [
+            past(0, { title: "runs in its pane", running: true, session: "claude-code:id-0" }),
+            past(1, { title: "runs where Axor cannot see", running: true }),
+            past(2, { title: "fix the flaky upload test", turns: 14, updated: ago(120) }),
+            ...Array.from({ length: 9 }, (_, i) => past(i + 3))] }));
+        const items = page.getByTestId("folder-session");
+        await expect(items).toHaveCount(10);
+        await expect(items.nth(0)).toContainText("running — open it");
+        await expect(items.nth(1)).toContainText("running in a terminal on the laptop");
+        await expect(items.nth(1)).toBeDisabled();
+        await expect(items.nth(2)).toContainText("fix the flaky upload test");
+        await expect(items.nth(2).getByTestId("folder-session-meta")).toHaveText("2 h ago · 14 turns · claude-opus-4-1");
+        await page.getByTestId("folder-sessions-more").click();
+        await expect(items).toHaveCount(12);
+        // New session's own start stays
+        await expect(page.getByTestId("new-session-submit")).toBeEnabled();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/folder-sessions-${viewport.width}.png`, fullPage: true });
+
+        // one tap, no confirm: resumed by its agent's id, in this folder, with this account
+        await items.nth(2).click();
+        await expect.poll(async () => (await commands(plane, "resume")).length).toBe(1);
+        const [resume] = await commands(plane, "resume");
+        expect(resume).toMatchObject({ type: "resume", agent: "claude-code", session_id: "id-2", folder: FOLDER,
+          account: "claude-code:.claude" });
+        expect(resume.session).toBeUndefined();
+        await expect(items.nth(2)).toContainText("opening a terminal on the laptop");
+        for (const b of plane.sent) expect(b.type).toBe("sealed");
+        // the laptop lists it, live in its new pane: the phone lands in its chat
+        plane.feed.push(await sealed({ type: "result", ref: 2, ok: true, error: null, id: resume.id }));
+        plane.feed.push(await sealed({ type: "sessions", terminals: ["tmux"], sessions: [
+          { ...session("claude-code:id-2", "done"), cwd: FOLDER, topic: "fix the flaky upload test" }] }));
+        await expect(page).toHaveURL(/#\/sessions\/[^/]+\/claude-code%3Aid-2$/);
+        await expect.poll(async () => (await commands(plane, "history")).length).toBeGreaterThan(0);
+        const [history] = await commands(plane, "history");
+        expect(history.session).toBe("claude-code:id-2");
+        plane.feed.push(await sealed({ type: "chat", session: "claude-code:id-2", id: history.id, reset: true, cursor: "9:x",
+          events: [{ id: "u1", role: "user", text: "fix the flaky upload test", tool: "", is_error: false, ts: ago(120) }] }));
+        await expect(page.getByTestId("new-session")).toHaveCount(0);
+        await expect(page.getByText("fix the flaky upload test").first()).toBeVisible();
+        await expect(page.getByTestId("session-input")).toBeEnabled();
+      });
     });
+  }
+
+  test.describe("on a phone", () => {
+    const viewport = { width: 390, height: 844 };
+    test.use({ viewport });
 
     test("a running one Axor lists opens its screen; a refusal is said on the item", async ({ page }) => {
       const plane = await mockPlane(page, hostOf());
@@ -2293,4 +2316,101 @@ for (const [where, viewport] of [["on a phone", { width: 390, height: 844 }], ["
       expect(plane.sent.filter((c) => c.type === "folder_sessions")).toHaveLength(0);
     });
   });
-}
+});
+
+// a team runner's install command names the person's devices (§3.3): the code
+// in it goes between them only sealed, through the laptop they share
+test.describe("an install command's code, through the laptop this browser is paired with", () => {
+  const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23";
+  const trusted = [{ id: DEV, label: "phone", rights: "control", allow_spawn: true }];
+  const laptop = () => ({ machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+    terminals: ["tmux"], sealed: true, devices: trusted, sessions: [] });
+
+  /** This browser is the vectors' device whole: its own key pair too. */
+  async function storeDevice(page: Page) {
+    await storeKeys(page);
+    await page.evaluate(async ({ id, pub, jwk }) => {
+      const privateKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+      await new Promise<void>((done, fail) => {
+        const req = indexedDB.open("axor-remote", 1);
+        req.onsuccess = () => {
+          const t = req.result.transaction("keys", "readwrite");
+          t.objectStore("keys").put({ id, pub, pair: { privateKey } }, "device");
+          t.oncomplete = () => { req.result.close(); done(); };
+          t.onerror = () => fail(t.error);
+        };
+      });
+    }, { id: DEV, pub: v.device_pub, jwk: v.device_private_jwk });
+  }
+
+  test("the laptop passes it on: the new machine's sessions open here, with nothing to scan", async ({ page }) => {
+    const plane = await mockPlane(page, laptop());
+    const R = "m-runner";
+    const proof = createHmac("sha256", CODE)
+      .update(`axor-invite-v1|${R}|${DEV}|${v.device_pub}|${v.host_pub}`).digest("hex");
+    const runner = { ...laptop(), machine_id: R, host: "ci-box",
+      devices: [{ ...trusted[0], welcome: { host_pub: v.host_pub, proof } }] };
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host, runner] } }));
+    await storeDevice(page);
+    await page.goto("/#/sessions");
+    const host = page.getByTestId(`sessions-host-${R}`);
+    await expect(host).toBeVisible();
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
+    // a code in the clear is the plane's word: not taken
+    plane.feed.push({ type: "invite", code: CODE });
+    await expect.poll(() => plane.feed.length).toBe(0);
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
+    plane.feed.push(await sealed({ type: "invite", code: CODE }));
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
+    await expect(page.getByTestId("host-rights")).toHaveCount(2);
+  });
+
+  test("Add a runner asks the laptop for its other devices, and names them all in the box", async ({ page }) => {
+    const plane = await mockPlane(page, laptop());
+    let box = "";
+    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+      auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: { user: { user_id: "u1", email: "lead@acme.io" },
+      active_org: "org_1", role: "admin", memberships: [{ org_id: "org_1", role: "admin", name: "Acme", tier: "business" }] } }));
+    await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: { tier: "business", free: false, developers: null,
+      agent_families: null, agent_family: null, locked: {}, locked_trees: {}, reasons: {} } }));
+    await page.route("**/v1/runners", (r) => {
+      if (r.request().method() !== "POST") return r.fulfill({ json: { runners: [], admins: [] } });
+      box = r.request().postDataJSON().box;
+      return r.fulfill({ status: 201, json: { key_id: "ak_2", secret: "ak_2.secret-shown-once" } });
+    });
+    await storeDevice(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        connection: { mode: "adapter", tools: [], testBench: false }, lastRunId: null, signingKeyId: "" } }));
+      window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "lead@acme.io",
+        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+    });
+    await page.goto("/#/settings?tab=runners");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);      // the laptop's key is read
+    await page.getByTestId("runner-add").click();
+    type Sealed = { from: string; n: number; nonce: string; ct: string };
+    let invite: { type: string; id: string; code: string } | undefined;
+    await expect.poll(async () => {
+      for (const b of plane.sent) {
+        const c = await opened(b as unknown as Sealed);
+        if (c.type === "invite") invite = c;
+      }
+      return !!invite;
+    }).toBe(true);
+    const tablet = { id: "d-00000000000000aa", pub: v.host_pub, label: "tablet" };
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: invite!.id,
+      devices: [{ id: DEV, pub: v.device_pub, label: "phone" }, tablet] }));
+    await expect(page.getByTestId("runner-knows")).toContainText("this device and 1 more of yours");
+
+    const raw = Buffer.from(box, "base64url");
+    const d = createDecipheriv("aes-256-gcm",
+      Buffer.from(hkdfSync("sha256", invite!.code, "axor-invite-v1", "box", 32)), raw.subarray(0, 12));
+    d.setAAD(Buffer.from("axor-invite-v1"));
+    d.setAuthTag(raw.subarray(-16));
+    const named = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString()).devices;
+    expect(named.map((x: { id: string }) => x.id)).toEqual([DEV, tablet.id]);
+  });
+});

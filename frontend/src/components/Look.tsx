@@ -8,11 +8,18 @@ import { C, SANS } from "../theme";
 
 type AvatarKind = RemoteAgent | "tree" | "runner" | "production" | string;
 
+/** An agent's colour, readable in either theme: a tint of it under, and the
+ *  colour itself pulled toward the text colour on top. */
+function hue(c: string, letters: string): { bg: string; fg: string; letters: string } {
+  return { bg: `color-mix(in srgb, ${c} 18%, var(--axor-surface))`,
+    fg: `color-mix(in srgb, ${c} 62%, var(--axor-ink))`, letters };
+}
+
 const AVATAR: Record<string, { bg: string; fg: string; letters: string }> = {
-  "claude-code": { bg: "#3A2A1F", fg: "#F4B48A", letters: "Cc" },
-  codex: { bg: "#2A2340", fg: "#C4B5FD", letters: "Cx" },
-  "qwen-code": { bg: "#1D3340", fg: "#8BD3F0", letters: "Qw" },
-  production: { bg: "#1B3A2E", fg: "#7EE2B0", letters: "Pr" },
+  "claude-code": hue("#E08A5A", "Cc"),
+  codex: hue("#9F86F0", "Cx"),
+  "qwen-code": hue("#3FA9D6", "Qw"),
+  production: hue("#3CB88A", "Pr"),
 };
 
 /** The agent's mark: Cc / Cx / Qw on its colour; a tree of agents gets the tree icon. */
@@ -26,7 +33,7 @@ export function AgentAvatar({ agent, size = 34, letters }: {
     <span aria-hidden="true" data-testid="agent-avatar" style={{
       width: size, height: size, flex: "none", borderRadius: Math.round(size * 0.3), display: "inline-flex",
       alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: size * 0.37, fontWeight: 600,
-      background: a?.bg ?? "#262B36", color: a?.fg ?? "#C9CDD6",
+      background: a?.bg ?? "var(--axor-surface-subtle)", color: a?.fg ?? C.mut,
     }}>
       {tree ? <Network size={size * 0.47} /> : letters ?? a?.letters ?? (agent ? agent.slice(0, 2).replace(/^./, (c) => c.toUpperCase()) : "·")}
     </span>
@@ -35,11 +42,11 @@ export function AgentAvatar({ agent, size = 34, letters }: {
 
 export type Tone = "amber" | "red" | "green" | "gray" | "blue";
 const TONE: Record<Tone, { color: string; background: string }> = {
-  amber: { color: "#F5B44A", background: "rgba(245,180,74,.12)" },
-  red: { color: "#F2706A", background: "rgba(242,112,106,.12)" },
-  green: { color: "#4CC38A", background: "rgba(76,195,138,.12)" },
-  gray: { color: "#A3A9B7", background: "#20242D" },
-  blue: { color: "#9DB4FF", background: "rgba(124,156,255,.12)" },
+  amber: { color: C.amber, background: "color-mix(in srgb, var(--axor-warning) 12%, transparent)" },
+  red: { color: C.red, background: "color-mix(in srgb, var(--axor-danger) 12%, transparent)" },
+  green: { color: C.green, background: "color-mix(in srgb, var(--axor-success) 12%, transparent)" },
+  gray: { color: C.mut, background: "var(--axor-surface-subtle)" },
+  blue: { color: C.steel, background: "color-mix(in srgb, var(--axor-accent) 12%, transparent)" },
 };
 
 export function Pill({ tone, children, testId, style }: {
@@ -64,7 +71,7 @@ export function SectionHead({ children, right, rightColor, testId, style }: {
       <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>{children}</span>
       {right != null && (
         <span style={{ display: "flex", alignItems: "center", gap: 6, textTransform: "none", letterSpacing: 0,
-          fontWeight: 500, fontSize: 12.5, color: rightColor ?? C.dim, whiteSpace: "nowrap" }}>{right}</span>
+          fontWeight: 500, fontSize: 13, color: rightColor ?? C.dim, whiteSpace: "nowrap" }}>{right}</span>
       )}
     </div>
   );
@@ -78,7 +85,7 @@ export function Dot({ color, size = 8 }: { color: string; size?: number }) {
 export const rowsCard: React.CSSProperties = {
   background: C.panel, border: `1px solid ${C.line}`, borderRadius: 16, overflow: "hidden",
 };
-export const rowLine = "1px solid #20242D";
+export const rowLine = "1px solid var(--axor-divider)";
 
 /** How many agents run now on your machines: the phone's top bar says it. */
 export function useAgentsOnline(): number {
@@ -92,7 +99,7 @@ export function AgentsOnline() {
   if (!n) return null;
   return (
     <span data-testid="agents-online" style={{ display: "inline-flex", alignItems: "center", gap: 6,
-      fontFamily: SANS, fontSize: 12.5, color: C.mut, whiteSpace: "nowrap" }}>
+      fontFamily: SANS, fontSize: 13, color: C.mut, whiteSpace: "nowrap" }}>
       <Dot color={C.green} size={7} />{n} {n === 1 ? "agent" : "agents"} online
     </span>
   );

@@ -2,7 +2,7 @@
 // agent to do (a static read) and what an agent did with it (a dry run).
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import { answerAsk, asFree, goHash, setConnection, openSideMore, openIncidentFilters } from "./helpers";
+import { answerAsk, asFree, goHash, setConnection, openIncidentFilters } from "./helpers";
 
 async function journey(page: import("@playwright/test").Page, j: string) {
   await page.addInitScript((value) => {
@@ -34,33 +34,20 @@ const REPORT = {
 };
 
 test.describe("coding agents: their menu, and trying a skill", () => {
-  test("the coding menu: skills, its own policy, no Agents, no Replay — everything else one click away", async ({ page }) => {
+  test("the coding menu: its own policy, skill evals, no Agents, no Replay — everything else one click away", async ({ page }) => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
-    await goHash(page, "govern");
-    const side = page.getByTestId("sidebar");
-    await openSideMore(page);
-    await expect(side.getByRole("button", { name: "Agents", exact: true })).toHaveCount(0);
-    await expect(side.getByRole("button", { name: "Skills", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Policy", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Skill evals", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Incidents", exact: true })).toBeVisible();
+    await goHash(page, "policy");
+    await expect(page.getByTestId("side-fleet")).toHaveCount(0);
+    for (const tab of ["policy", "skill-evals", "evidence"]) {
+      await expect(page.getByTestId(`section-tab-${tab}`)).toBeVisible();
+    }
     // Replay is opened from what it explains (an incident, a session's activity), not the menu
-    for (const hidden of ["Chaos tests", "Safe to ship?", "Replay"]) {
-      await expect(side.getByRole("button", { name: hidden, exact: true })).toHaveCount(0);
+    for (const hidden of ["chaos", "prevent", "explain"]) {
+      await expect(page.getByTestId(`section-tab-${hidden}`)).toHaveCount(0);
     }
     await page.getByTestId("menu-scope").getByRole("button", { name: "show everything" }).click();
-    await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
-  });
-
-  test("the production menu has no skills to try", async ({ page }) => {
-    await setConnection(page, { mode: "demo" });
-    await journey(page, "production");
-    await goHash(page, "govern");
-    const side = page.getByTestId("sidebar");
-    await openSideMore(page);
-    await expect(side.getByRole("button", { name: "Safe to ship?", exact: true })).toBeVisible();
-    await expect(side.getByRole("button", { name: "Skills", exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("section-tab-prevent")).toBeVisible();
   });
 
   test("checking a skill says what it asks, and what Axor does about it", async ({ page }) => {
@@ -203,7 +190,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-health").click();
+    await page.getByTestId("side-governance").click();
+    await page.getByTestId("section-tab-health").click();
     await expect(page).toHaveURL(/#\/health$/);
     const view = page.getByTestId("setup-health");
     await expect(view.getByTestId("setup-health-by-hand")).toContainText(
@@ -303,7 +291,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-pair").click();
+    await page.getByTestId("side-sessions").click();
+    await page.getByTestId("section-tab-pair").click();
     const home = page.getByTestId("pair-home");
     // outside the team is the paid plan; on the free one the backend says so
     // (test_pair.py) — this plane is on Team, so its answer is the free plan's here
@@ -322,6 +311,12 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     const pane = page.getByTestId("pair-pane");
     // the developer's own session: only they hold the agent
     await expect(pane.getByTestId("pair-who")).toContainText("only you can pause or stop it");
+    // shared, and live while the agent runs; the link to invite is said so
+    await expect(pane.getByTestId("visibility-collaborative")).toBeVisible();
+    // live once the agent confirmed it runs; until then the state says it waits
+    await expect(pane.getByTestId("pair-live").or(pane.getByTestId("pair-state").filter({ hasText: "waiting" }))).toBeVisible();
+    await expect(pane.getByTestId("pair-copy")).toHaveText(/copy invitation link/);
+    await expect(pane.getByTestId("pair-leave")).toHaveCount(0);   // your own: end it, not leave
     const feed = pane.getByTestId("pair-feed");
     await expect(feed).toContainText("ran pytest -q tests/auth");
     await expect(feed).toContainText("tests failed — === 1 failed, 11 passed in 0.82s ===");
@@ -361,10 +356,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     // a second session beside it
     const other = await (await request.post(`${B}/v1/pair`, { data: { node_id: "codex-example-77b0e4d2" } })).json();
     await page.getByTestId("pair-split").click();
-    await page.getByTestId("pair-pick").getByRole("button", { name: /codex-example/ }).click();
+    await page.getByTestId("pair-pick").getByRole("button", { name: /acme\/api/ }).click();
     await expect(page).toHaveURL(new RegExp(`with=${other.token}`));
     await expect(page.getByTestId("pair-pane")).toHaveCount(2);
-    await expect(page.getByTestId("pair-pane").nth(1)).toContainText("codex");
+    await expect(page.getByTestId("pair-pane").nth(1)).toContainText("Codex");
     await request.delete(`${B}/v1/pair/${other.token}`);
     await request.delete(`${B}/v1/pair/${token}`);
     // an ended pair says so
@@ -377,16 +372,15 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
     await goHash(page, "govern");
-    await page.getByTestId("side-memory").click();
+    await page.getByTestId("side-governance").click();
+    await page.getByTestId("section-tab-memory").click();
     await expect(page).toHaveURL(/#\/memory$/);
     const view = page.getByTestId("team-memory");
     const example = view.getByTestId("memory-example");
     await page.waitForLoadState("networkidle");   // the list decides whether the example button shows
     if (await example.isVisible()) await example.click();
     else { await request.post(`${B}/v1/demo/seed-memory`); await page.reload(); }
-    await expect(view.getByRole("tab", { name: "acme/api" }).or(view.getByTestId("memory-preview")).first()).toBeVisible();
-    const tab = view.getByRole("tab", { name: "acme/api" });
-    if (await tab.isVisible()) await tab.click();
+    await goHash(page, "memory?repo=r-example-acme-api");
     // listed as the example it is (QA-005)
     await expect(view.getByTestId("memory-is-example")).toContainText("example · made-up sessions");
     const on = view.getByTestId("memory-on");
@@ -425,10 +419,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     });
     await setConnection(page, { mode: "demo" });
     await journey(page, "coding");
-    await goHash(page, "memory");
+    await goHash(page, "memory?repo=r-example-acme-api");
     const view = page.getByTestId("team-memory");
-    const tab = view.getByRole("tab", { name: "acme/api" });
-    if (await tab.isVisible()) await tab.click();
     await expect(view.getByTestId("memory-is-example")).toBeVisible();
     await expect(view.getByTestId("memory-plan")).toContainText("Team memory comes with the Coding plan");
     await expect(view.getByTestId("memory-preview")).toContainText("WHAT AGENTS WOULD GET ON THE CODING PLAN");
@@ -441,9 +433,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
   test("team memory: a double-click on add the note adds one note", async ({ page }) => {
     // QA-101: the second click of a double-click got through before the button
     // turned disabled — two notes, both given to every agent
-    const repo = { repo: "r-e2e-notes", label: "e2e/notes", items: [], preview: "", given_ids: [], sessions_given: 0,
-                   version: "v0", changes: [], drift: null, given: true };
-    await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: [repo], fresh_days: 30, plan_tier: "free" } }));
+    const other = { repo: "r-e2e-notes", label: "e2e/notes", local: false };
+    await page.route("**/v1/memory", (r) => r.fulfill({ json: { repos: [], others: [other], fresh_days: 30, plan_tier: "free" } }));
     let posts = 0;
     await page.route("**/v1/memory/notes", async (r) => {
       posts += 1;
@@ -453,9 +444,10 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await setConnection(page, { mode: "demo" });
     await goHash(page, "memory");
     const view = page.getByTestId("team-memory");
+    await view.getByTestId("memory-add").click();
     await view.getByLabel("note for every agent").fill("The payments module is frozen.");
     await view.getByRole("button", { name: "add the note" }).dblclick();
-    await expect(view.getByLabel("note for every agent")).toHaveValue("");
+    await expect(view.getByTestId("memory-note")).toHaveCount(0);
     expect(posts).toBe(1);
   });
 
@@ -485,9 +477,8 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     for (let n = 0; n < 5; n++) await session(`e2e-${tag}-bad${n}`, `${tag}x${n}`, "uv run pytest -q -x --lf", false);
 
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=${repo}`);
     const view = page.getByTestId("team-memory");
-    { const t = view.getByRole("tab", { name: `drift/${tag}` }); if (await t.isVisible()) await t.click(); }
     const drift = view.getByTestId("memory-drift");
     await expect(drift).toContainText("Agents did worse after the team memory changed");
     await expect(drift).toContainText("added: Always run the tests with -x --lf.");
@@ -507,8 +498,7 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     await mem.getByRole("button", { name: "what it said" }).click();
     await expect(mem).toContainText("Always run the tests with -x --lf.");
     // turned off from the drift card; the incident is set aside so it does not count for other tests
-    await goHash(page, "memory");
-    { const t = view.getByRole("tab", { name: `drift/${tag}` }); if (await t.isVisible()) await t.click(); }
+    await goHash(page, `memory?repo=${repo}`);
     await view.getByTestId("memory-drift").getByRole("button", { name: "turn off" }).click();
     await expect(view.getByTestId("memory-preview")).not.toContainText("Always run the tests with -x --lf.");
     await expect(view.getByTestId("memory-drift")).toHaveCount(0);
@@ -532,16 +522,14 @@ test.describe("coding agents: their menu, and trying a skill", () => {
       line(1, "tool_result", { tool: "Bash", status: "ok", preview: "",
         check: { kind: "tests", passed: true, command: "pnpm test", summary: "ok" } })] } });
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=r-long-${tag}`);
     const view = page.getByTestId("team-memory");
-    const tab = view.getByRole("tab", { name: `long/${tag}` });
-    await expect(view.getByTestId("memory-preview")).toBeVisible();
-    if (await tab.isVisible()) await tab.click();
     await expect(view.getByTestId("memory-preview")).toContainText(`long/${tag}`);
+    await view.getByTestId("memory-add").click();
     const note = view.getByLabel("note for every agent");
     await note.fill("x".repeat(5000));
     expect((await note.inputValue()).length).toBe(400);
-    await expect(view.getByTestId("memory-note")).toContainText("a note is at most 400 characters");
+    await expect(view.getByTestId("memory-note")).toContainText("A note is at most 400 characters");
     await view.getByRole("button", { name: "add the note" }).click();
     await expect(view.getByTestId("memory-preview")).toContainText("xxxxxxxxxx");
     // the 400-character word wraps: the page keeps its width
@@ -571,10 +559,9 @@ test.describe("coding agents: their menu, and trying a skill", () => {
     expect(given.plan_required).toBeUndefined();
     await asFree(page);
     await setConnection(page, { mode: "demo" });
-    await goHash(page, "memory");
+    await goHash(page, `memory?repo=${repo}`);
     const view = page.getByTestId("team-memory");
     await expect(view.getByRole("heading", { name: "Your memory" })).toBeVisible();
-    await view.getByRole("tab", { name: `free/${tag}` }).click();
     await expect(view.getByTestId("memory-plan")).toHaveCount(0);
     await expect(view.getByTestId("memory-preview")).toContainText("WHAT YOUR AGENTS GET");
     await expect(view.getByTestId("memory-preview")).toContainText("pnpm test");

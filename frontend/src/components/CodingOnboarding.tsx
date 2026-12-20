@@ -132,12 +132,12 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
   return (
     <div data-testid="coding-onboarding">
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 4px" }}>Govern your coding agents</h1>
-      <div style={{ fontSize: 13.5, color: C.mut, marginBottom: 10, lineHeight: 1.6 }}>
+      <div style={{ fontSize: 14, color: C.mut, marginBottom: 10, lineHeight: 1.6 }}>
         Every tool call your agents make is checked before it runs. What Claude Code read from
         the web stays marked when Codex carries it. Each session shows up here — pause, stop or
         cap it from Agents.
       </div>
-      <div data-testid="coding-free" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.7,
+      <div data-testid="coding-free" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.7,
         border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", marginBottom: 18 }}>
         {paidPlan ? (
           <>
@@ -162,7 +162,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         )}
         <button onClick={() => navigate(then ? "pricing?for=both" : "pricing?for=coding")} data-testid="coding-pricing"
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                   fontFamily: SANS, fontSize: 12.5, color: C.steel }}>pricing →</button>
+                   fontFamily: SANS, fontSize: 13, color: C.steel }}>pricing →</button>
       </div>
 
       {step(1, "WHICH AGENTS", true)}
@@ -188,7 +188,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
       {step(2, "SET UP YOUR LAPTOP — ONCE, IN A TERMINAL THERE")}
       {needsKey && authOn && !signedIn ? (
         <div data-testid="coding-signin" style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: 14 }}>
-          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
             Your agents report into your workspace, so this step needs an account — free,
             a minute. Then the key for your agents is one click, right here.
           </div>
@@ -203,7 +203,7 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
           picks it up by itself.
           <div className="mt-2">
             <button onClick={() => navigate("sessions/team")} data-testid="viewer-agents"
-              style={btn({ color: C.text, borderColor: C.steel, fontSize: 12.5, padding: "4px 12px" })}>
+              style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "4px 12px" })}>
               watch the team's sessions →
             </button>
           </div>
@@ -287,28 +287,28 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         )}
       </div>
 
-      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+      <div className="mt-4 flex items-center gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
         <span>several agents on one task — planner → readers → implementer — a tree.</span>
         <button data-testid="coding-build-tree" onClick={() => navigate("sessions/new")}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                   fontSize: 12.5, color: C.steel }}>build a tree →</button>
+                   fontSize: 13, color: C.steel }}>build a tree →</button>
       </div>
 
       <div className="flex gap-3 mt-5 items-center">
         {then ? (
           <button data-testid="coding-done" onClick={goAgents}
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "7px 16px" })}>
             next: your production agent →
           </button>
         ) : sessions.length ? (
           <button data-testid="coding-done" onClick={goAgents}
-            style={btn({ color: C.text, borderColor: C.green, fontSize: 13.5, padding: "7px 16px" })}>
+            style={btn({ color: C.text, borderColor: C.green, fontSize: 14, padding: "7px 16px" })}>
             see them in Agents →
           </button>
         ) : (
           <button data-testid="coding-skip" onClick={goAgents}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
-                     fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
+                     fontFamily: SANS, fontSize: 13, color: C.dim }}>
             skip — I'll start a session later →
           </button>
         )}

@@ -193,13 +193,6 @@ export async function askedForExamples(page: import("@playwright/test").Page): P
   });
 }
 
-/** The sidebar's More, opened when it is folded: sections outside the
- *  journey's first ones are under it. No sidebar (a phone): nothing. */
-export async function openSideMore(page: import("@playwright/test").Page): Promise<void> {
-  const more = page.getByTestId("side-more");
-  if (await more.count() && (await more.getAttribute("aria-expanded")) === "false") await more.click();
-}
-
 /** Incidents: the kinds and the session picker sit behind "Filters". */
 export async function openIncidentFilters(page: Page): Promise<void> {
   const filters = page.getByTestId("incident-filters");

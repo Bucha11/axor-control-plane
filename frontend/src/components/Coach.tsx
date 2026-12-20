@@ -25,12 +25,12 @@ export default function Coach({
       role="note"
       className="flex items-start gap-3 p-3 mb-4"
       style={{
-        background: "rgba(127,168,204,0.06)",
+        background: "color-mix(in srgb, var(--axor-info) 6%, transparent)",
         border: `1px solid ${C.steel}`,
         borderRadius: 12,
       }}
     >
-      <GraduationCap size={15} color={C.steel} style={{ marginTop: 1, flexShrink: 0 }} />
+      <GraduationCap size={15} style={{ color: C.steel, marginTop: 1, flexShrink: 0 }} />
       <div style={{ flex: 1 }}>
         <div style={{ fontFamily: SANS, fontSize: 13, color: C.steel, marginBottom: 3 }}>
           {title}

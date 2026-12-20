@@ -83,16 +83,4 @@ test.describe("control graph lens", () => {
     await expect(page.getByTestId("topo-node-tree-orch")).toBeVisible();
     await expect(page.getByTestId("topo-node-partner-agent")).toBeVisible();
   });
-
-  test("list stays the default lens (quiet-until-wrong)", async ({ page }) => {
-    const ctx = await request.newContext();
-    const nid = uniqueNode("lens-default");
-    await seedNode(ctx, nid);
-    await ctx.dispose();
-
-    await goHash(page, "control");
-    // the list lens: the node's row (it is in the fleet sidebar too)
-    await expect(page.getByTestId(`agent-row-${nid}`)).toBeVisible();
-    await expect(page.getByText("FEDERATION · your keyset")).not.toBeVisible();
-  });
 });

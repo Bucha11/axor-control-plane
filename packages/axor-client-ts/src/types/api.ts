@@ -25,7 +25,7 @@ export interface RunSummary {
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
 export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround"
-  | "provider";
+  | "provider" | "repo";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -275,6 +275,8 @@ export interface CodingRules {
   set: boolean; allow: string[]; mode: "enforce" | "observe"; by: string; ts: string;
   exceptions: CodingException[]; trusted_sources: string[];
   own: OwnRule[];
+  // the repositories the agents may work in, as sessions report them (none: any)
+  repos: string[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];
@@ -708,7 +710,7 @@ export interface MemoryItem {
     developers: string[]; evidence: { run_id: string; node_id: string; seq: number; developer: string; ts: string; summary: string }[];
     fails: number; last_ok_ts: string; last_fail_ts?: string; given: number; auto: boolean; reason: string;
     decided_by?: string; decided_ts?: string; vouched_ts?: string; replaced_by?: string;
-    evidence_pruned?: number; fail_devs?: Record<string, number>;
+    sessions?: string[]; evidence_pruned?: number; fail_devs?: Record<string, number>;
   };
 }
 export interface MemoryCompareSide { sessions: number; bad: number; first_check_failed: number; made_up: number }
@@ -719,16 +721,31 @@ export interface MemoryChange {
   compare: { before: MemoryCompareSide; after: MemoryCompareSide; p: number | null;
              verdict: "worse" | "better" | "same" | "too_few" } | null;
 }
-export interface MemoryRepo {
-  repo: string; label: string; items: MemoryItem[]; preview: string; given_ids: number[]; sessions_given: number;
+export interface MemoryPlace {
+  repo: string; label: string;
+  /** a folder without a git remote: one machine's, no other developer shares it */
+  local?: boolean;
+}
+export interface MemoryRepo extends MemoryPlace {
+  items: MemoryItem[]; preview: string; given_ids: number[]; sessions_given: number;
   version: string; changes: MemoryChange[]; drift: MemoryChange | null; given: boolean;
+}
+
+export interface SearchResult {
+  q: string;
+  steps: { run_id: string; node_id: string; seq: number | null; ts: string; tool: string; what: string }[];
+  sessions: { node_id: string; title: string; repo: string; pair: string | null }[];
+  skills: { name: string; description: string }[];
+  memory: { repo: string; key: string; text: string }[];
 }
 
 /** A pair session: someone's coding-agent session others watch live. */
 export interface PairInfo {
   token: string; node_id: string; created_by: string; created_ts: string; expires_ts: string;
-  outside: boolean; guests: { who: string; org?: string; ts: string; team?: boolean }[];
+  outside: boolean; guests: { who: string; org?: string; ts: string; team?: boolean; trusted?: boolean }[];
   invited: string[]; title?: string; agent?: string; developer?: string;
+  // the product's own example (a demo seed), not anyone's shared work
+  example?: boolean;
   // opened by me (the session's developer), or one I was let into
   yours?: boolean;
 }
@@ -756,6 +773,8 @@ export interface PairNote {
   // taint ledger found in the text, and whether it waits for the developer's OK
   from_node?: string | null; node_id?: string; taint?: string[];
   held?: boolean; dismissed_ts?: string | null;
+  /** pictures sent with it, by id (api.pairImage) */
+  images?: number[];
 }
 export type AgentMsgMode = "manual" | "auto";
 export interface OperatorKey {
@@ -772,10 +791,14 @@ export interface PairFeed {
   pair: { node_id: string; agent: string; title?: string; created_by: string; created_ts: string; expires_ts: string;
           outside: boolean; guests: string[]; you: "teammate" | "guest"; paused: boolean;
           joined?: string[]; invited?: string[]; yours?: boolean;
+          /** guests from outside whose notes reach the agent as a teammate's */
+          trusted?: string[];
           stopped: boolean; desired_version: number; level: string;
           // whether the agent has applied the last hold / let-go yet
           confirmed?: boolean };
   steps: PairStep[]; cursor: number; notes: PairNote[];
+  /** the id the steps start at, and whether there are earlier ones */
+  first?: number; more?: boolean;
   controls?: PairControl[];
 }
 /** A hold, a let-go or a stop of the session, from the audit trail. */
@@ -1060,11 +1083,13 @@ export interface Machine {
   last_seen: string; online: boolean; yours: boolean;
   /** a team runner (Settings → runners): the team's, not a person's */
   team?: boolean;
+  /** a team runner you chat with, as with a machine of yours: you added it */
+  chat?: boolean;
   /** whether you may queue work on it: yours, or a team runner the workspace lets you use */
   usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
   jobs?: string[] | null;
-  /** the repositories its `axor-wrap daemon` knows, and their skills (yours only) */
+  /** the repositories its `axor-wrap daemon` knows, and their skills (yours, or a team runner you may use) */
   repos?: MachineRepo[];
   /** its system: "windows", "linux", "darwin"; null: it never said */
   platform?: string | null;
@@ -1335,6 +1360,8 @@ export interface RemoteHost {
   sealed?: boolean;
   /** the devices paired with it, as the machine last reported them */
   devices?: RemoteDevice[];
+  /** per session: its `finished` when its owner last saw it, on any device */
+  seen?: Record<string, string>;
 }
 
 // ── remote sessions E2E (docs/remote-sessions-e2e-v0.1.md) ──────────────────
@@ -1342,6 +1369,9 @@ export type RemoteRights = "view" | "control";
 
 export interface RemoteDevice {
   id: string; label: string; rights: RemoteRights; allow_spawn: boolean; kind?: string;
+  /** a machine whose install command paired the device: its key, proved with the
+   *  command's code (core.ts's welcomeHolds), until the device first writes */
+  welcome?: { host_pub: string; proof: string };
 }
 
 /** host → device, in the feed (only those `to` this device) */
@@ -1352,6 +1382,9 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
+  /** start rights: a new machine's install command has this code; answered with the
+   *  devices paired here that may do as much, which get the code too — axor-wrap 0.5.80 */
+  | { type: "invite"; code: string }
   /** the folder's earlier sessions of the agent, from its own history on the laptop
    *  (start rights): answered with a `folder_sessions` frame */
   | { type: "folder_sessions"; agent: RemoteAgent; folder: string; account?: string | null }
@@ -1501,14 +1534,20 @@ export type RemoteFrame =
       /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
       lines?: string[]; digest?: string;
       /** a `sign` answer: signed (false: declined) */
-      signed?: boolean }
+      signed?: boolean;
+      /** an `invite` command's answer: the devices paired there */
+      devices?: { id: string; pub: string; label: string }[] }
+  /** another of the person's devices is setting up a machine: its command's code */
+  | { type: "invite"; code: string }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
   | ({ type: "prompt" } & RemotePrompt)
   | { type: "prompt_gone"; session: string; id: string }
   | RemoteSealedUp
-  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean };
+  | { type: "devices"; devices: RemoteDevice[]; sealed?: boolean }
+  /** the plane's own: the person saw the session on one of their devices */
+  | { type: "seen"; session: string; finished: string };
 
 export type RemoteKey =
   | "esc" | "enter" | "shift_tab" | "tab" | "up" | "down" | "left" | "right" | "ctrl_c" | "backspace" | "page_up" | "page_down"
@@ -1662,7 +1701,15 @@ export interface InboxTree {
   wait: string;
   waits: "plan" | "question"; question?: string; plan?: string; ts: string;
 }
+/** What went quiet or runs out, as it is now: gone once it is back. `count`:
+ *  the agents that ran on the machine, the servers changed, the days left. */
+export interface InboxService {
+  kind: "machine_quiet" | "node_stale" | "mcp_drift" | "license_expiring";
+  id: string; name: string; count?: number; ts: string | null;
+}
 export interface Inbox {
+  /** absent on an older plane */
+  service?: InboxService[];
   /** trees waiting for the caller; absent on an older plane */
   trees?: InboxTree[];
   /** a production agent's handoffs waiting on a person; absent on an older plane */
@@ -1687,7 +1734,7 @@ export interface Inbox {
   nodes: Record<string, number>;
   /** what blocks someone until a person answers: asks, held messages, pair requests, keys, handoffs, trees — the badge */
   waiting?: number;
-  /** what to look at, nobody waiting: new incidents and rules to offer */
+  /** what to look at, nobody waiting: new incidents, rules to offer, `service` */
   to_look?: number;
   /** waiting + to_look */
   total: number;

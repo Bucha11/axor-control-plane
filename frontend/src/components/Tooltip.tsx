@@ -52,12 +52,12 @@ export default function Tooltip({
             borderRadius: 10,
             color: C.text,
             fontFamily: SANS,
-            fontSize: 12.5,
+            fontSize: 13,
             lineHeight: 1.5,
             padding: "7px 9px",
             textAlign: "left",
             whiteSpace: "normal",
-            boxShadow: "0 8px 24px rgba(0,0,0,0.45)",
+            boxShadow: "0 8px 24px var(--axor-shadow)",
             pointerEvents: "none",
           }}
         >

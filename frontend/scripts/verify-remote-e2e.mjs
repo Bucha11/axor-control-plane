@@ -202,5 +202,19 @@ await attempt("service worker open", async () => {
   ]) check(`sw click url ${JSON.stringify(raw)}`, sw.sameOriginUrl(raw, O), want);
 });
 
+// an install command's code (§3.3): the same file axor-wrap is checked against
+await attempt("an install command's code", async () => {
+  const i = JSON.parse(readFileSync(resolve(here, "../../test-vectors/invite-v1.json"), "utf8"));
+  check("invite: the box", await core.sealInviteBox(i.code, i.devices, core.unb64u(i.nonce)), i.box);
+  const [d] = i.devices;
+  const holds = (code, machine, host_pub, proof) =>
+    core.welcomeHolds(code, machine, d.id, d.pub, { host_pub, proof });
+  check("invite: a welcome", await holds(i.code, i.machine_id, i.host_pub, i.proof), true);
+  check("invite: another key is no welcome", await holds(i.code, i.machine_id, d.pub, i.proof), false);
+  check("invite: another machine is no welcome", await holds(i.code, "h-other", i.host_pub, i.proof), false);
+  check("invite: another code is no welcome", await holds(core.newInviteCode(), i.machine_id, i.host_pub, i.proof), false);
+  check("invite: a code is a code", core.INVITE_CODE.test(core.newInviteCode()), true);
+});
+
 console.log(`\n${pass}/${pass + fail} checks PASS` + (fail ? ` — ${fail} FAILED` : ""));
 process.exit(fail ? 1 : 0);

@@ -11,7 +11,7 @@ import { C, MONO, btn, SANS } from "../theme";
 
 const INPUT = {
   background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: MONO, fontSize: 13.5, padding: "8px 10px", outline: "none", width: "100%",
+  fontFamily: MONO, fontSize: 14, padding: "8px 10px", outline: "none", width: "100%",
 } as const;
 
 export default function Invite({ token }: { token: string }) {
@@ -96,7 +96,7 @@ export default function Invite({ token }: { token: string }) {
       ) : identityEmail ? (
         <div className="flex flex-col" style={{ gap: 10 }}>
           <button onClick={() => void join("accept")} disabled={busy} data-testid="invite-join"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "8px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "8px 14px" })}>
             {busy ? "…" : `join as ${identityEmail}`}
           </button>
         </div>
@@ -107,7 +107,7 @@ export default function Invite({ token }: { token: string }) {
           <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="password"
             aria-label="password" style={INPUT} autoComplete={mode === "signup" ? "new-password" : "current-password"} />
           <button type="submit" disabled={busy || !email || password.length < 8} data-testid="invite-join"
-            style={btn({ color: C.text, borderColor: C.steel, fontSize: 13.5, padding: "8px 14px" })}>
+            style={btn({ color: C.text, borderColor: C.steel, fontSize: 14, padding: "8px 14px" })}>
             {busy ? "…" : mode === "signup" ? "create my account and join" : "log in and join"}
           </button>
           <button type="button" onClick={() => setMode(mode === "signup" ? "login" : "signup")}

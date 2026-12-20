@@ -7,7 +7,7 @@ import React, { useEffect, useState } from "react";
 import { Play, RotateCcw, Shield } from "lucide-react";
 import { C, MONO, SANS } from "../theme";
 
-const STAGE_BG = "#11151A";
+const STAGE_BG = "var(--axor-surface-subtle)";
 
 // On a phone the stage is ~350px wide for a 660-unit drawing: the labels drew
 // at about 5px. There they are drawn ~1.7× larger (and the repo box says less).
@@ -86,9 +86,9 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
     const ring = danger ? C.red : warn ? C.amber : C.line;
     return (
       <g>
-        <circle cx={n.x} cy={n.y} r="22" fill={C.panel} stroke={ring} strokeWidth="1.5"
-          style={danger || warn ? { filter: `drop-shadow(0 0 6px ${ring})` } : {}} />
-        <text x={n.x} y={n.y + 36 + 4 * k} textAnchor="middle" fill={C.mut} fontSize={11 * k} fontFamily={MONO}>{n.label}</text>
+        <circle cx={n.x} cy={n.y} r="22" strokeWidth="1.5"
+          style={{ fill: C.panel, stroke: ring, ...(danger || warn ? { filter: `drop-shadow(0 0 6px ${ring})` } : {}) }} />
+        <text x={n.x} y={n.y + 36 + 4 * k} textAnchor="middle" style={{ fill: C.mut }} fontSize={11 * k} fontFamily={MONO}>{n.label}</text>
       </g>
     );
   };
@@ -109,7 +109,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
             <span key={p.id} style={{
               fontFamily: SANS, fontSize: 12, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
               border: `1px solid ${on ? C.steel : past ? C.green : C.line}`,
-              color: on ? C.steel : past ? C.green : C.dim, background: on ? "rgba(127,168,204,0.10)" : "none",
+              color: on ? C.steel : past ? C.green : C.dim, background: on ? "color-mix(in srgb, var(--axor-info) 10%, transparent)" : "none",
             }}>{past ? "✓ " : ""}{p.label}</span>
           );
         })}
@@ -118,32 +118,31 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
       <div data-testid="coding-stage" style={{ background: STAGE_BG, border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
         <svg viewBox="0 0 660 300" style={{ width: "100%", display: "block" }}>
           {([["you", "claude"], ["you", "codex"], ["claude", "web"], ["codex", "shell"]] as [NodeId, NodeId][]).map(([a, b]) => (
-            <path key={a + b} d={path(a, b)} stroke={C.line} strokeWidth="1" fill="none" />
+            <path key={a + b} d={path(a, b)} style={{ stroke: C.line }} strokeWidth="1" fill="none" />
           ))}
           {/* where text came from, recorded once per repository and shared by both agents */}
-          <line x1={N.claude.x} y1={N.claude.y} x2={L.x} y2={L.y} stroke={ledger ? C.amber : C.line} strokeWidth="1" strokeDasharray="3 3" />
-          <line x1={N.codex.x} y1={N.codex.y} x2={L.x} y2={L.y} stroke={ledger ? C.amber : C.line} strokeWidth="1" strokeDasharray="3 3" />
+          <line x1={N.claude.x} y1={N.claude.y} x2={L.x} y2={L.y} style={{ stroke: ledger ? C.amber : C.line }} strokeWidth="1" strokeDasharray="3 3" />
+          <line x1={N.codex.x} y1={N.codex.y} x2={L.x} y2={L.y} style={{ stroke: ledger ? C.amber : C.line }} strokeWidth="1" strokeDasharray="3 3" />
           {/* wide enough for its 14px sub-label on a phone: it spilled out on both sides (QA-107) */}
           <rect data-testid="ledger-box" x={L.x - (narrow ? 140 : 88)} y={L.y - (narrow ? 26 : 18)}
-            width={narrow ? 280 : 176} height={narrow ? 52 : 36} rx="6" fill={C.panel}
-            stroke={ledger ? C.amber : C.line} strokeWidth="1.2" />
-          <text x={L.x} y={L.y - (narrow ? 4 : 2)} textAnchor="middle" fill={ledger ? C.amber : C.mut}
+            width={narrow ? 280 : 176} height={narrow ? 52 : 36} rx="6" style={{ fill: C.panel, stroke: ledger ? C.amber : C.line }} strokeWidth="1.2" />
+          <text x={L.x} y={L.y - (narrow ? 4 : 2)} textAnchor="middle" style={{ fill: ledger ? C.amber : C.mut }}
             fontSize={narrow ? 16 : 10} fontFamily={MONO}>{narrow ? "where text came from" : "repo · where text came from"}</text>
-          <text data-testid="ledger-sub" x={L.x} y={L.y + (narrow ? 17 : 11)} textAnchor="middle" fill={C.dim} fontSize={narrow ? 14 : 9} fontFamily={MONO}>
+          <text data-testid="ledger-sub" x={L.x} y={L.y + (narrow ? 17 : 11)} textAnchor="middle" style={{ fill: C.dim }} fontSize={narrow ? 14 : 9} fontFamily={MONO}>
             {ledger ? "“setup.limitkit.example” ← web" : "shared by all agents"}
           </text>
 
-          {blocked && <path d={path("codex", "shell")} stroke={C.red} strokeWidth="1.5" strokeDasharray="5 4" fill="none" />}
+          {blocked && <path d={path("codex", "shell")} style={{ stroke: C.red }} strokeWidth="1.5" strokeDasharray="5 4" fill="none" />}
           {playing && cur?.pulse && !done && (
-            <circle key={step} r="5" fill={cur.color ?? C.steel} style={{ filter: `drop-shadow(0 0 5px ${cur.color ?? C.steel})` }}>
+            <circle key={step} r="5" style={{ fill: cur.color ?? C.steel, filter: `drop-shadow(0 0 5px ${cur.color ?? C.steel})` }}>
               <animateMotion dur={`${cur.dur / 1000}s`} fill="freeze" path={path(cur.pulse[0], cur.pulse[1])} />
             </circle>
           )}
           {blocked && (
             <g style={{ animation: "fadeUp .4s ease both" }}>
-              <circle cx="520" cy="226" r="15" fill={C.panel} stroke={C.red} strokeWidth="1.5" />
+              <circle cx="520" cy="226" r="15" style={{ fill: C.panel, stroke: C.red }} strokeWidth="1.5" />
               <text x="520" y="231" textAnchor="middle" fontSize="13">🛡</text>
-              <text x="520" y={256 + 4 * k} textAnchor="middle" fill={C.red} fontSize={10 * k} fontFamily={MONO} fontWeight="700">DENIED</text>
+              <text x="520" y={256 + 4 * k} textAnchor="middle" style={{ fill: C.red }} fontSize={10 * k} fontFamily={MONO} fontWeight="700">DENIED</text>
             </g>
           )}
           <Node id="you" />
@@ -151,7 +150,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
           <Node id="codex" danger={blocked} />
           <Node id="web" warn={tainted} />
           <Node id="shell" />
-          {tainted && <text x={N.web.x + (narrow ? 30 : 50)} y={N.web.y + 5} fill={C.amber} fontSize={10.5 * k} fontFamily={MONO}>from the web</text>}
+          {tainted && <text x={N.web.x + (narrow ? 30 : 50)} y={N.web.y + 5} style={{ fill: C.amber }} fontSize={10.5 * k} fontFamily={MONO}>from the web</text>}
         </svg>
 
         <div style={{ borderTop: `1px solid ${C.line}`, padding: "10px 16px", minHeight: 40, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
@@ -161,7 +160,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
               <Play size={14} /> Run the recording
             </button>
           ) : (
-            <span key={step} style={{ fontFamily: SANS, fontSize: 13.5, color: cur?.mark === "blocked" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
+            <span key={step} style={{ fontFamily: SANS, fontSize: 14, color: cur?.mark === "blocked" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
               {done ? "web text tracked across agents, checked findings, every session under control." : (cur?.cap ?? "")}
             </span>
           )}
@@ -195,7 +194,7 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
           </div>
         )}
         {tree && !unverified && (
-          <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>planner → 5 readers → implementer…</div>
+          <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>planner → 5 readers → implementer…</div>
         )}
         {plane && (
           <div style={card(C.green)} data-testid="coding-demo-control">
@@ -208,8 +207,8 @@ export function CodingStage({ autoplay = false }: { autoplay?: boolean }) {
         )}
       </div>
       {!blocked && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
-          <Shield size={12} color={C.dim} /> a recorded run — no live model, same outcome every time
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 13, color: C.dim }}>
+          <Shield size={12} style={{ color: C.dim }} /> a recorded run — no live model, same outcome every time
         </div>
       )}
     </>

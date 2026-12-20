@@ -132,6 +132,34 @@ const fits = (page: Page) => page.evaluate(() => document.documentElement.scroll
 test.describe("a session's changes on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
+  test("Session info, on Activity: the repository and branch the laptop said, nothing unknown", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await openChanges(page, plane, FILES, { name: "web", top: "/home/me/web" });
+    await expect(page.getByTestId("changes-file")).toHaveCount(2);
+    await page.getByTestId("session-activity-tab").click();
+    const info = page.getByTestId("session-info");
+    await expect(info.getByTestId("session-info-repository")).toContainText("web");
+    await expect(info.getByTestId("session-info-branch")).toContainText("fix-login");
+    await expect(info.getByTestId("session-info-machine")).toBeVisible();
+    await expect(info.getByTestId("session-info-agent")).not.toBeEmpty();
+    await expect(info).not.toContainText("undefined");
+  });
+
+  test("Session info without Changes read: no repository or branch line", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await page.goto(`/#/sessions`);
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [S1], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    await page.getByTestId("session-activity-tab").click();
+    const info = page.getByTestId("session-info");
+    await expect(info.getByTestId("session-info-folder")).toBeVisible();
+    await expect(info.getByTestId("session-info-repository")).toHaveCount(0);
+    await expect(info.getByTestId("session-info-branch")).toHaveCount(0);
+  });
+
   test("lists the files, opens a diff that wraps, and a file marked Viewed stays so for its content", async ({ page }) => {
     const plane = await mockPlane(page, "control");
     await storeKeys(page);
@@ -140,12 +168,14 @@ test.describe("a session's changes on a phone", () => {
     await expect(page.getByTestId("changes-file")).toHaveCount(2);
     await expect(page.getByTestId("changes-branch")).toHaveText("fix-login vs main");
     await expect(page.getByTestId("changes-summary")).toContainText("2 files · +3 −1 · 0 of 2 viewed");
+    // the tab says how many, now that the laptop answered
+    await expect(page.getByTestId("session-changes-count")).toHaveText("2");
     const login = page.getByTestId("changes-file").first();
     await login.getByTestId("changes-file-toggle").click();
     const diff = login.getByTestId("changes-diff");
     await expect(diff).toContainText("+redirect(next)");
-    await expect(diff.getByText("+redirect(next)")).toHaveCSS("color", "rgb(76, 195, 138)");
-    await expect(diff.getByText('-redirect("/")')).toHaveCSS("color", "rgb(242, 112, 106)");
+    await expect(diff.getByText("+redirect(next)")).toHaveCSS("color", "rgb(39, 101, 72)");
+    await expect(diff.getByText('-redirect("/")')).toHaveCSS("color", "rgb(163, 50, 54)");
     expect(await fits(page)).toBeLessThanOrEqual(390);         // long lines and paths wrap
     if (process.env.AXOR_SHOTS) await page.screenshot({ path: `${process.env.AXOR_SHOTS}/changes-390.png` });
 
@@ -431,26 +461,52 @@ test.describe("a session's changes on a phone", () => {
 
 test.describe("a session's changes on a desktop", () => {
   test.use({ viewport: { width: 1440, height: 900 } });
-  for (const repos of [1, 2]) {
-    test(`beside the chat, many files scroll (${repos} repositories)`, async ({ page }) => {
-      const plane = await mockPlane(page, "control");
-      await storeKeys(page);
-      const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
-      const one = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: many,
-        truncated: false, note: "", ahead: 0, behind: 0 };
-      await openChanges(page, plane, many, repos === 2 ? { ...one, repos: [one, { ...one, top: "/home/me/web", name: "web" }] } : {});
-      await expect(page.getByTestId("changes-file")).toHaveCount(40 * repos);
-      const panel = page.getByTestId("session-changes");
-      const sizes = await panel.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight,
-        lists: [...el.querySelectorAll("ul.changes-files")].map((ul) => [ul.clientHeight, ul.scrollHeight]) }));
-      for (const [h, inner] of sizes.lists) expect(h).toBe(inner);
-      expect(sizes.scroll).toBeGreaterThan(sizes.client);
-      const box = (await panel.boundingBox())!;
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      await page.mouse.wheel(0, 3000);
-      await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    });
-  }
+  test("a wide screen keeps Changes in short and Session info beside the chat, not beside the terminal", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    await page.goto(`/#/sessions`);
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [S1], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-s1").click();
+    const side = page.getByTestId("session-side");
+    await expect(side.getByTestId("session-info-folder")).toBeVisible();
+    await expect(side.getByTestId("session-side-changes")).toContainText("Changes");
+    // Activity does not say it twice
+    await page.getByTestId("session-activity-tab").click();
+    await expect(page.getByTestId("session-info")).toHaveCount(1);
+    await page.getByRole("button", { name: "Chat" }).click();
+    // the short card opens the full panel; once read, it counts the files
+    const from = plane.sent.length;
+    await side.getByTestId("session-side-open-changes").click();
+    await answerChanges(plane, from, {});
+    await expect(page.getByTestId("changes-file")).toHaveCount(2);
+    await expect(page.getByTestId("session-side")).toHaveCount(0);
+    await page.getByTestId("session-changes-tab").click();
+    await expect(page.getByTestId("session-side-changes")).toContainText("Changes (2)");
+    await expect(page.getByTestId("session-info-branch")).toContainText("fix-login");
+    await page.getByTestId("session-more").click();
+    await page.getByTestId("session-show-screen").click();
+    await expect(page.getByTestId("session-side")).toHaveCount(0);
+  });
+
+  test("beside the chat, many files scroll (2 repositories)", async ({ page }) => {
+    const plane = await mockPlane(page, "control");
+    await storeKeys(page);
+    const many = Array.from({ length: 40 }, (_, i) => ({ ...FILES[1], path: `f${i}.md` }));
+    const one = { repo: true, top: "/home/me/api", name: "api", branch: "fix-login", base: "main", files: many,
+      truncated: false, note: "", ahead: 0, behind: 0 };
+    await openChanges(page, plane, many, { ...one, repos: [one, { ...one, top: "/home/me/web", name: "web" }] });
+    await expect(page.getByTestId("changes-file")).toHaveCount(80);
+    const panel = page.getByTestId("session-changes");
+    const sizes = await panel.evaluate((el) => ({ scroll: el.scrollHeight, client: el.clientHeight,
+      lists: [...el.querySelectorAll("ul.changes-files")].map((ul) => [ul.clientHeight, ul.scrollHeight]) }));
+    for (const [h, inner] of sizes.lists) expect(h).toBe(inner);
+    expect(sizes.scroll).toBeGreaterThan(sizes.client);
+    const box = (await panel.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 3000);
+    await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  });
 
   test("open beside the chat, not in its place", async ({ page }) => {
     const plane = await mockPlane(page, "control");

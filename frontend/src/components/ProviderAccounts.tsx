@@ -25,9 +25,9 @@ const SLOTS: { slot: ProviderSlot; label: string }[] = [
 const REGION: Record<string, string> = { global: "", cn: "China", local: "this machine" };
 
 const input = { background: C.bg, border: `1px solid ${C.line}`, borderRadius: 5, color: C.text,
-  fontFamily: SANS, fontSize: 13.5, padding: "5px 8px", outline: "none", maxWidth: "100%" } as const;
+  fontFamily: SANS, fontSize: 14, padding: "5px 8px", outline: "none", maxWidth: "100%" } as const;
 const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-  fontSize: 12.5, color: C.steel } as const;
+  fontSize: 13, color: C.steel } as const;
 
 function hex(n: number): string {
   return [...globalThis.crypto.getRandomValues(new Uint8Array(n))].map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -39,7 +39,7 @@ export default function ProviderAccounts({ machine }: { machine: Machine }) {
   const [adding, setAdding] = useState(false);
   if (!presets.length && !mine.length) {
     return (
-      <div data-testid="provider-accounts-none" style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim, marginBottom: 10 }}>
+      <div data-testid="provider-accounts-none" style={{ fontFamily: MONO, fontSize: 13, color: C.dim, marginBottom: 10 }}>
         update axor-wrap on {machine.host || "this machine"} to run Claude Code on other providers (DeepSeek, Kimi, …)
       </div>
     );
@@ -91,7 +91,7 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
   });
   if (!machine.seal_key) {
     return (
-      <div data-testid="provider-no-key" style={{ fontFamily: MONO, fontSize: 12.5, color: C.mut }}>
+      <div data-testid="provider-no-key" style={{ fontFamily: MONO, fontSize: 13, color: C.mut }}>
         {machine.host || "this machine"} has not reported a key to seal to yet — update axor-wrap there and let it connect
       </div>
     );
@@ -104,7 +104,7 @@ function AddProvider({ machine, presets, onDone }: { machine: Machine; presets: 
         {presets.map((p) => (
           <button key={p.id} type="button" role="radio" aria-checked={p.id === pick} data-testid="provider-choice"
             onClick={() => { setPick(p.id); setEndpoint(""); }}
-            style={{ ...btn({ fontSize: 12.5, padding: "4px 10px" }), borderColor: p.id === pick ? C.steel : C.line,
+            style={{ ...btn({ fontSize: 13, padding: "4px 10px" }), borderColor: p.id === pick ? C.steel : C.line,
               color: p.id === pick ? C.text : C.mut }}>
             {p.name}{REGION[p.region] && !p.name.includes("China") ? ` · ${REGION[p.region]}` : ""}
           </button>

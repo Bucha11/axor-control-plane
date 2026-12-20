@@ -1,7 +1,7 @@
 // The product's example never changes the workspace's real data, and never
 // counts as the workspace's own work (QA-194, QA-215, QA-216).
 import { expect, test, type Page } from "@playwright/test";
-import { BACKEND, goHash, openSideMore, setConnection } from "./helpers";
+import { BACKEND, goHash, setConnection } from "./helpers";
 
 async function journey(page: Page, j: string) {
   await page.addInitScript((value) => {
@@ -18,18 +18,24 @@ const teamSkill = (name: string, example: boolean) => ({
   latest: { version: "v1", by: "", ts: "2026-11-27T10:00:00Z", check: null, files: ["SKILL.md"] },
 });
 
-test("QA-216: the example skill does not count as waiting in the menu; the team's own does", async ({ page }) => {
+test("QA-216: the example skill does not count as waiting; the team's own does", async ({ page }) => {
   let team = [teamSkill("changelog-entries", true)];
   await page.route("**/v1/coding/skills", (route) => route.fulfill({ json: { off: [], attempts: {}, team } }));
   await setConnection(page, { mode: "adapter" });
   await journey(page, "coding");
-  await goHash(page, "skills");
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
-  await page.waitForLoadState("networkidle");
-  await expect(page.getByTestId("skills-pending")).toHaveCount(0);
+  await page.route("**/v1/workspace", (route) => route.fulfill({ json: { journey: "coding", work_started: true } }));
+  await page.addInitScript(() => sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+    apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "ada@acme.io",
+    vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } })));
+  await page.route("**/identity/v1/me", (route) => route.fulfill({ json: {
+    user: { user_id: "u1", email: "ada@acme.io" }, active_org: "org_1", role: "owner",
+    memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+  await goHash(page, "home");
+  await expect(page.getByTestId("home-skills")).toContainText("none shared with the team");
+  await expect(page.getByTestId("home-skills")).not.toContainText("to turn on");
   team = [...team, teamSkill("release-notes", false)];
   await page.reload();
-  await expect(page.getByTestId("skills-pending")).toHaveText("1");
+  await expect(page.getByTestId("home-skills")).toContainText("1 to turn on");
 });
 
 test("QA-215: Settings → start tour on a coding workspace runs the coding tour and leaves the workspace as it was", async ({ page }) => {
@@ -45,18 +51,19 @@ test("QA-215: Settings → start tour on a coding workspace runs the coding tour
   await page.getByRole("button", { name: "start tour", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "guided tour" });
   await expect(dialog.getByText("Your coding agents, on one plane")).toBeVisible({ timeout: 15_000 });
-  // the tour opens on Sessions (a coding menu has no Agents): Skills is under More
-  await openSideMore(page);
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
+  // the tour opens on Sessions (a coding menu has no Fleet); the coding menu stays
+  await expect(page.getByTestId("side-fleet")).toHaveCount(0);
+  await expect(page.getByTestId("side-sessions")).toBeVisible();
   await dialog.getByRole("button", { name: "skip tour" }).click();
   await expect(dialog).toHaveCount(0);
   const state = await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app") ?? "{}").state);
   expect(state.journey).toBe("coding");
   expect(state.connection.mode).toBe("adapter");
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
   await page.reload();
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Skills/ })).toBeVisible();
-  await expect(page.getByTestId("sidebar").getByRole("button", { name: /^Safe to ship/ })).toHaveCount(0);
+  await expect(page.getByTestId("section-tab-skill-evals")).toBeVisible();
+  await expect(page.getByTestId("section-tab-prevent")).toHaveCount(0);
 });
 
 test("QA-466: the tour's end asks the plane to take its examples away", async ({ page }) => {

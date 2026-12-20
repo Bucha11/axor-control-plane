@@ -119,7 +119,7 @@ function GuestWay({ onIn }: { onIn: () => void }) {
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
         look around with example agents; sign up later to keep what you did
       </div>
-      {note && <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.amber, marginTop: 8 }}>{note}</div>}
+      {note && <div style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 8 }}>{note}</div>}
     </div>
   );
 }

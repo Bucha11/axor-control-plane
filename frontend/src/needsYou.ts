@@ -11,6 +11,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api, ApiError } from "./api";
 import { useApp } from "./store";
 import type { Inbox, RemoteSession } from "./api";
+import { hostSlug } from "./nodeNames";
 import { useFinishedSessions, useWaitingSessions, type WaitingSession } from "./remoteStore";
 
 export const INBOX_POLL_MS = 15_000;
@@ -38,7 +39,7 @@ export interface NeedsYou {
    *  number every screen and badge says. Incidents are not in it: the work
    *  went on (`toLook`). */
   total: number;
-  /** to look at, nobody waiting: new incidents and rules to offer */
+  /** to look at, nobody waiting: new incidents, rules to offer, what went quiet */
   toLook: number;
   /** everything else the Inbox lists, nobody waiting: the plane's to-look
    *  items and sessions that finished a task since last opened here — the
@@ -56,7 +57,7 @@ export interface NeedsYou {
 export function toLook(d: Inbox | undefined, coding: boolean): number {
   if (!d) return 0;
   const caught = d.incidents?.caught;
-  return coding && caught ? caught.new + (d.suggestions?.length ?? 0) : d.to_look ?? 0;
+  return coding && caught ? caught.new + (d.suggestions?.length ?? 0) + (d.service?.length ?? 0) : d.to_look ?? 0;
 }
 
 export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
@@ -77,14 +78,15 @@ export function useNeedsYou(pollMs: number | false = INBOX_POLL_MS): NeedsYou {
 
 /** The agent node a laptop session reports as (axor-wrap's sidecar names it
  *  `<agent>-<host>-<first 8 of the session id>`), among `nodeIds`; null when
- *  it reports none. */
-export function sessionNode(nodeIds: Iterable<string>, s: Pick<RemoteSession, "agent" | "session_id">): string | null {
+ *  it reports none. One session can have reported under two names (Windows'
+ *  and its WSL's, once the same): the one of `host` — another only when it is
+ *  the only one (a machine renamed since). */
+export function sessionNode(nodeIds: Iterable<string>, s: Pick<RemoteSession, "agent" | "session_id">,
+                            host: string): string | null {
   const tail = (s.session_id ?? "").slice(0, 8);
   if (tail.length < 8) return null;
-  for (const id of nodeIds) {
-    if (id.startsWith(`${s.agent}-`) && id.endsWith(`-${tail}`)) return id;
-  }
-  return null;
+  const found = [...nodeIds].filter((id) => id.startsWith(`${s.agent}-`) && id.endsWith(`-${tail}`));
+  return found.find((id) => id === `${s.agent}-${hostSlug(host)}-${tail}`) ?? (found.length === 1 ? found[0] : null);
 }
 
 /** "1 needs you" / "3 need you". */

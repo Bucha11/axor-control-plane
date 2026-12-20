@@ -24,14 +24,6 @@ test.describe("replay", () => {
     await expect(page.getByTestId("replay-step")).toContainText(/slack_post — refused/);
   });
 
-  test("what if: the same steps decided again find the first step that changes", async ({ page }) => {
-    await goHash(page, `replay/${SEEDED.block}`);
-    await page.getByTestId("whatif-open").click();
-    await page.getByTestId("whatif-noexec").click();
-    await expect(page.getByTestId("whatif-answer")).toContainText(/It would have gone differently at step \d+/);
-    await expect(page.getByTestId("whatif-answer")).toContainText("shown faded");
-  });
-
   test("an answer's details fold out the value graph", async ({ page }) => {
     await goHash(page, `replay/${SEEDED.block}`);
     // email_read's answer is the value v_mail.

@@ -51,7 +51,7 @@ export function ShowPairCode({ link }: { link: string }) {
         </div>
         <div data-testid="pair-phone-code" style={{ fontSize: 30, letterSpacing: "0.14em", color: C.text,
           fontWeight: 700, margin: "4px 0" }}>{state.code}</div>
-        <div style={{ fontSize: 12.5, color: C.dim, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 13, color: C.dim, lineHeight: 1.5 }}>
           works with this QR, for as long as it does — then compare the short code both screens show
         </div>
       </div>
@@ -123,7 +123,7 @@ export function TypePairCode({ onFound }: { onFound: (link: PairLink) => void })
           {busy ? <Loader2 size={13} className="animate-spin" /> : null} Continue
         </button>
       </form>
-      <div data-testid="pair-code-status" style={{ fontSize: 13.5, lineHeight: 1.6, marginTop: 10, minHeight: 18 }}>
+      <div data-testid="pair-code-status" style={{ fontSize: 14, lineHeight: 1.6, marginTop: 10, minHeight: 18 }}>
         {busy && <span style={{ color: C.mut }}>finding the laptop…</span>}
         {problem && <span role="alert" style={{ color: C.red }}>{problem}</span>}
         {!busy && !problem && typed && !code && (

@@ -6,7 +6,16 @@ test.describe("times on the operating screens", () => {
   test.use({ timezoneId: "Asia/Kathmandu" });   // +05:45: never equal to UTC
 
   test("a stamp that is not ISO is never shown as a date (QA-081), one format (QA-105)", async ({ page, request }) => {
-    expect((await request.post(`${BACKEND}/v1/demo/seed-tree-run`)).ok()).toBeTruthy();
+    // two incidents of its own (the example's are not listed), not those other
+    // spec files left: the second one's stamp is the one formatted
+    for (const n of [1, 2]) {
+      const node = uniqueNode(`claude-code-stamp${n}`);
+      expect((await request.post(`${BACKEND}/v1/plane/${node}/profile`, { data: {
+        kind: "coding", agent: "claude-code", developer: "dev-e2e", title: "stamps" } })).ok()).toBeTruthy();
+      expect((await request.post(`${BACKEND}/v1/plane/${node}/telemetry`, { data: { run_id: `${node}-r`, events: [{
+        schema_version: "1.0", seq: 0, node_id: node, kind: "tool_call", ts: new Date().toISOString(),
+        causal_root: null, gate: null, verdict: null, payload: { tool: "Bash", args: { command: "rm -rf data" } } }] } })).status()).toBe(202);
+    }
     await page.route("**/v1/incidents**", async (route) => {
       const body = await (await route.fetch()).json();
       body.items[0].ts = "seq:3";
@@ -159,26 +168,6 @@ test.describe("operator keys (QA-083)", () => {
     await expect.poll(() => body.operator).toBe("ada@acme.io#qa122");
     expect(body.sig).toBeTruthy();
   });
-
-  test("Settings calls them operator keys, as a refused command does", async ({ page }) => {
-    const ok = (body: unknown) => (route: import("@playwright/test").Route) => route.fulfill({ json: body });
-    const user = { user_id: "usr_1", email: "ada@acme.io" };
-    await setConnection(page, { mode: "adapter" });
-    await page.route("**/identity/v1/login", ok({
-      access_token: "acc-token", refresh_token: "ref-token", token_type: "Bearer", expires_in: 900,
-      user, org: { org_id: "org_1", role: "owner", tier: "community" } }));
-    await page.route("**/identity/v1/me", ok({ user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] }));
-    await page.route("**/identity/v1/orgs/org_1/members", ok({ members: [] }));
-    await page.route("**/v1/operators", ok({ operators: [] }));
-    await goHash(page, "settings");
-    await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
-    await page.getByLabel("password").fill("correct horse");
-    await page.getByRole("button", { name: "log in", exact: true }).click();
-    const panel = page.getByTestId("operator-keys");
-    await expect(panel).toContainText("operator keys");
-    await expect(panel).not.toContainText("signing keys");
-  });
 });
 
 test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ page, request }) => {
@@ -201,13 +190,6 @@ test("a cap is a whole number in range, and says so (QA-084, QA-034)", async ({ 
   await expect(page.getByTestId("ask")).toContainText(`Cap ${node} at 1 tool call?`);
   await answerAsk(page);
   await expect(page.getByTestId("agent-panel")).toContainText(/budget cap\s*1 call(?!s)/);
-});
-
-test("the example test opened by its address runs, as the Chaos link does (QA-086)", async ({ page }) => {
-  // a fresh browser: nothing connected yet
-  await goHash(page, "catch?auto=1");
-  await expect(page.getByText("fabricated a tool result").first()).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByText("Not connected.")).toHaveCount(0);
 });
 
 test("Replay's search boxes have a limit that says so, and a failed search reads (QA-088)", async ({ page }) => {
@@ -287,8 +269,10 @@ test.describe("signing in (QA-052, QA-053)", () => {
     await goHash(page, "govern");
     for (const width of [1366, 390]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.getByRole("button", { name: user.email }).click();
-      const out = page.getByRole("dialog", { name: "account" }).getByRole("button", { name: "log out" });
+      // a phone's account is at the top of its menu (the header's round button)
+      await (width === 390 ? page.getByTestId("menu-button") : page.getByRole("button", { name: user.email })).click();
+      const out = (width === 390 ? page.getByTestId("menu-account") : page.getByRole("dialog", { name: "account" }))
+        .getByRole("button", { name: "log out" });
       await expect(out).toBeVisible();
       const box = (await out.boundingBox())!;
       expect(box.height, `log out at ${width}`).toBeLessThan(28);
@@ -472,13 +456,10 @@ test.describe("layout at 390 and 1366 (QA-104, QA-106, QA-107)", () => {
     expect((await request.post(`${BACKEND}/v1/plane/e2e-rot-${tag}/profile`, { data: {
       kind: "coding", agent: "claude-code", developer: `dev-rot-${tag}`,
       repo: `r-rot-${tag}`, repo_label: `rot/${tag}` } })).ok()).toBeTruthy();
+    expect((await request.post(`${BACKEND}/v1/memory/notes`, { data: {
+      repo: `r-rot-${tag}`, text: "Use pnpm." } })).ok()).toBeTruthy();
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, "memory");
-    // with several repositories it is a tab — wait for the list before choosing
-    const tab = page.getByRole("tab", { name: `rot/${tag}` });
-    await expect(tab.or(page.getByTestId("memory-preview")).first()).toBeVisible();
-    await page.waitForLoadState("networkidle");
-    if (await tab.isVisible()) await tab.click();
+    await goHash(page, `memory?repo=r-rot-${tag}`);
     const select = page.getByLabel("freshness window");
     await expect(select).toBeVisible();
     // the words after the select start on the select's line

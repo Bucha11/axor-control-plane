@@ -70,7 +70,7 @@ test("one list to look at: the call, why, and a tap opens that call — no Recen
 test("a coding menu has no Replay; one opened from outside leads back to the Inbox", async ({ page }) => {
   await plane(page);
   await goHash(page, "inbox");
-  await page.getByTestId("bar-more").click();
+  await page.getByTestId("menu-button").click();
   await expect(page.getByTestId("more-sheet")).toBeVisible();
   await expect(page.getByTestId("more-sheet").getByText("Replay", { exact: true })).toHaveCount(0);
   await goHash(page, "explain/r-9?seq=4");

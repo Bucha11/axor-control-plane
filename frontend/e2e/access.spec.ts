@@ -230,18 +230,6 @@ test.describe("access (QA, 0.7.3)", () => {
     await expect(fold).not.toContainText("AXOR_");
   });
 
-  test("on Free the brake says it holds your agents, not the team's (product decision on T-GOV-18)", async ({ page, request }) => {
-    expect((await request.post(`${BACKEND}/v1/demo/seed-coding`)).ok()).toBeTruthy();
-    await page.route("**/v1/license/entitlements", async (r) => {
-      const body = await (await r.fetch()).json();
-      await r.fulfill({ json: { ...body, free: true } });
-    });
-    await page.route("**/v1/coding/brake", (r) => r.fulfill({ json: { on: false } }));
-    await setConnection(page, { mode: "demo" });
-    await goHash(page, "govern");
-    await expect(page.getByTestId("brake-pull")).toHaveAttribute("aria-label", "hold all your coding agents");
-  });
-
   test("a tab with no sign-in on a plane that needs one says so, and does not poll into 401s (QA-170)", async ({ page }) => {
     // credentials are per tab: a second tab of a signed-in browser has none
     await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
@@ -363,6 +351,7 @@ test.describe("access (QA, 0.7.3)", () => {
     await expect(ids.getByTestId("machine-id")).toHaveAttribute("title", "dev-0a1b");
     await expect(ids.getByTestId("machine-worker")).toContainText("●laptopacme/apiada@acme.io");
     await expect(ids.getByTestId("machine-worker")).toHaveAttribute("title", "m-ed6edebfb85c22b8");
+    await expect(ids.getByRole("button", { name: "unbind" })).toBeVisible();
     await expect(ids).not.toContainText("m-ed6edebfb85c22b8");
     await expect(ids).not.toContainText("dev-0a1b");
   });

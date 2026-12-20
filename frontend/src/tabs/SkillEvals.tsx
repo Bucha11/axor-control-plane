@@ -102,7 +102,7 @@ function EvalList() {
               className="flex items-center gap-4 px-4 py-3 w-full flex-wrap"
               style={{ background: "none", border: "none", borderTop: i ? `1px solid ${C.line}` : "none",
                        cursor: "pointer", textAlign: "left" }}>
-              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim, width: 120 }}>
+              <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim, width: 120 }}>
                 {localTime(r.created_ts)}
               </span>
               <span className="flex flex-col" style={{ flex: 1, gap: 2 }}>
@@ -116,7 +116,7 @@ function EvalList() {
               <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>
                 {r.agent}{r.model ? ` · ${r.model}` : ""} · {r.runs} runs
               </span>
-              <ChevronRight size={13} color={C.dim} />
+              <ChevronRight size={13} style={{ color: C.dim }} />
             </button>
           ))}
         </div>
@@ -127,11 +127,11 @@ function EvalList() {
       <HowToRun />
       {evals.isError && <div className="mt-4"><ReadFailed what="the skill evals" error={evals.error} retry={() => void evals.refetch()} /></div>}
       {!started && !evals.isError && !rows.some((r) => r.eval_id === "se-example") && (
-        <div className="mt-4" style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>
+        <div className="mt-4" style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>
           {rows.length === 0 ? "none yet — " : ""}
           <button onClick={() => example.mutate()} data-testid="skill-eval-example"
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                     fontSize: 13.5, color: C.steel }}>
+                     fontSize: 14, color: C.steel }}>
             {example.isPending ? "loading…" : "see an example eval →"}
           </button>
         </div>
@@ -203,7 +203,7 @@ function HowToRun() {
     fontFamily: SANS, fontSize: 13, padding: "5px 8px", outline: "none",
   };
   const row = (labelText: string, children: React.ReactNode, testId?: string) => (
-    <label data-testid={testId} className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+    <label data-testid={testId} className="flex items-center gap-2 flex-wrap" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
       {/* the label keeps its width and its line at 390 (QA-104) */}
       <span style={{ width: 110, flexShrink: 0, whiteSpace: "nowrap" }}>{labelText}</span>
       {children}
@@ -212,7 +212,7 @@ function HowToRun() {
   return (
     <section>
       <div style={label}>DOES A SKILL HELP?</div>
-      <div style={{ fontSize: 13.5, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
+      <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 10 }}>
         Your agent does a task with the skill and without it, a few times each. You see which way
         solves it more often, and for fewer tokens.
       </div>
@@ -294,12 +294,12 @@ function HowToRun() {
           {machine && repo && (
             <div className="flex items-center gap-3 flex-wrap">
               <button data-testid="eval-run" disabled={!ready || queue.isPending} onClick={() => queueOnce()}
-                style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 13.5,
+                style={btn({ color: C.bg, background: C.green, border: `1px solid ${C.green}`, fontSize: 14,
                              fontWeight: 700, padding: "7px 16px" })}>
                 {queue.isPending ? "queueing…" : "Run"}
               </button>
               {queue.isError && (
-                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.red }}>{(queue.error as Error).message}</span>
+                <span style={{ fontFamily: SANS, fontSize: 13, color: C.red }}>{(queue.error as Error).message}</span>
               )}
             </div>
           )}
@@ -345,7 +345,7 @@ function Jobs() {
           : j.state === "cancelled" ? C.dim : C.red;
         return (
           <div key={j.job_id} data-testid={`eval-job-${j.job_id}`} className="flex items-center gap-3 flex-wrap"
-            style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
+            style={{ fontFamily: SANS, fontSize: 13, color: C.mut, border: `1px solid ${C.line}`, borderRadius: 10,
                      padding: "7px 10px" }}>
             <span style={{ color, minWidth: 70 }}>{j.state === "running" && j.cancel_requested ? "stopping" : j.state}</span>
             <span style={{ color: C.text }}>{j.spec.skills.join(", ")}</span>
@@ -362,7 +362,7 @@ function Jobs() {
             {j.state === "done" && j.eval_id && (
               <button data-testid={`eval-job-report-${j.job_id}`} onClick={() => navigate(`skill-evals/${j.eval_id}`)}
                 style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS,
-                         fontSize: 12.5, color: C.steel }}>the report →</button>
+                         fontSize: 13, color: C.steel }}>the report →</button>
             )}
           </div>
         );
@@ -377,9 +377,9 @@ function EvalView({ evalId }: { evalId: string }) {
   // "no such eval" is the answer: not asked again (QA-425)
   const ev = useQuery({ queryKey: ["skill-eval", evalId], queryFn: () => api.skillEval(evalId),
                         retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1 });
-  if (ev.isLoading) return <Loader2 size={16} className="animate-spin" color={C.dim} />;
+  if (ev.isLoading) return <Loader2 size={16} className="animate-spin" style={{ color: C.dim }} />;
   if (!ev.data) {
-    return <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut }}>no skill eval {evalId}</div>;
+    return <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut }}>no skill eval {evalId}</div>;
   }
   const e: SkillEval = ev.data;
   const trials = e.overall.arms[0]?.trials ?? 0;
@@ -536,7 +536,7 @@ function TaskFold({ t, unknown }: { t: SkillEvalTask; unknown?: boolean }) {
   return (
     <div className="mt-3">
       <button onClick={() => setOpen(!open)} style={{ background: "none", border: "none", color: C.mut, fontFamily: SANS,
-        fontSize: 13.5, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "6px 0" }}>
+        fontSize: 14, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, padding: "6px 0" }}>
         {open ? <ChevronDown size={13} /> : <ChevronRight size={13} />} {t.task}
       </button>
       {open && <ArmTable t={t} unknown={unknown} />}

@@ -89,7 +89,7 @@ export function DryRun({ nodeId }: { nodeId: string }) {
         </div>
       )}
       <button onClick={() => navigate(`explain/${run.run_id}`)} className="mt-3"
-        style={btn({ color: C.steel, fontSize: 12.5, padding: "5px 10px" })}>
+        style={btn({ color: C.steel, fontSize: 13, padding: "5px 10px" })}>
         <Play size={11} /> step through it in Replay
       </button>
     </div>

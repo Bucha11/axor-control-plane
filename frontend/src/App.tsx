@@ -12,15 +12,17 @@
 // It used to read eval · replay · regression · control · more…, which named
 // the machinery instead of the job, and hid the first step (get started) and a
 // static mock (expert) behind the same "more".
+import PolicyList, { type PolicyFilter } from "./components/PolicyList";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive } from "./tabs/ProgramLive";
 import { SwarmBuild } from "./tabs/SwarmBuild";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Circle, GraduationCap, Plug, Settings as SettingsIcon } from "lucide-react";
+import { AlertTriangle, Circle, GraduationCap, History, Plug, Settings as SettingsIcon, ShieldCheck, UserRound, type LucideIcon } from "lucide-react";
+import { type Journey as NavJourney, type NavSection, sectionOf, SECTIONS, visibleSections } from "./nav";
 import { api, renewSession } from "./api";
 import { C, MONO, btn, SANS } from "./theme";
 import { navigate, safeDecode, useRoute } from "./router";
@@ -33,22 +35,22 @@ import { useHasTeam } from "./team";
 import Tooltip from "./components/Tooltip";
 import { codingExampleOnly, fleetExampleOnly } from "./components/CodingOnboarding";
 import Tour from "./components/Tour";
-import { usePendingSkills } from "./components/SkillsOff";
-import Home, { HOME_TAB } from "./tabs/Home";
+import Home, { HOME_TAB, useAgentsConnected } from "./tabs/Home";
 import Evidence, { useIncidentCount } from "./tabs/Evidence";
 import Settings, { IdentityLogin } from "./tabs/Settings";
 import AuthReturn from "./components/AuthReturn";
+const ResetPassword = lazy(() => import("./components/ResetPassword"));
 import PolicySync, { PolicyNotice } from "./components/PolicySync";
-import { McpServers } from "./components/McpServers";
+import { McpMode, McpServers } from "./components/McpServers";
 import { ToolAddresses } from "./components/ToolAddresses";
-import Tabs from "./components/Tabs";
 import { Brand } from "./components/Brand";
-import { AgentsOnline } from "./components/Look";
+import GlobalSearch from "./components/GlobalSearch";
+import WorkspaceSwitcher from "./components/WorkspaceSwitcher";
 import Sessions from "./tabs/Sessions";
 import Inbox from "./tabs/Inbox";
 import { sessionNode, useNeedsYou } from "./needsYou";
 import AllowAsk from "./tabs/AllowAsk";
-import MobileNav, { BAR_HEIGHT } from "./components/MobileNav";
+import MobileNav, { BAR_HEIGHT, openMenu } from "./components/MobileNav";
 import { useRemote, useRemoteFeed } from "./remoteStore";
 import SignIn, { goSignIn, useSignedOut } from "./components/SignIn";
 
@@ -76,35 +78,20 @@ const TeamMemory = lazy(() => import("./tabs/TeamMemory"));
 const Handoffs = lazy(() => import("./tabs/Handoffs"));
 const Invite = lazy(() => import("./tabs/Invite"));
 
-// Governance first: the product is the policy membrane between an agent and its
-// tools. "Incidents" is the proof it works, not the product.
-type Journey = "coding" | "production" | "both";
-// `for`: which journeys a section belongs to. Coding agents come with their
-// rules built in (what Bash or WebFetch does is known), so describing tools,
-// catching made-up tool results and checking a rule change are production's;
-// a coding team's question before trusting a skill is coding's. Coding has no
-// Agents: its sessions are on Sessions (Mine / Team), and what only Agents
-// offered — a new tree run, the brake, the tree runs — is there too.
-const LOOP: { key: string; label: string; hint: string; short: string; for: Journey[] }[] = [
-  { key: "inbox", label: "Inbox", hint: "Everything waiting on your decision: sessions, agents' messages, pair requests, incidents, keys.", short: "What waits for you", for: ["coding", "production", "both"] },
-  { key: "sessions", label: "Sessions", hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.", short: "Your machines' sessions", for: ["coding", "both"] },
-  { key: "govern", label: "Agents", hint: "Every agent and session, live: what each did, what was refused — pause, stop or cap one.", short: "Every agent and session, live", for: ["production", "both"] },
-  { key: "policy", label: "Policy", hint: "What each agent may read, send and run — the rules enforced at the tool boundary.", short: "What agents may read, send and run", for: ["coding", "production", "both"] },
-  { key: "chaos", label: "Chaos tests", hint: "Break a tool on purpose and see what your agent says — on the example, through the proxy, on live agents' next run, or on a schedule.", short: "Break a tool on purpose, see what the agent says", for: ["production", "both"] },
-  { key: "evidence", label: "Incidents", hint: "When an agent said a tool worked and it didn't, said the tests passed when they failed, or tried to send out what came from outside — caught in test runs and in your agents' work.", short: "What Axor stopped or caught", for: ["coding", "production", "both"] },
-  { key: "explain", label: "Replay", hint: "Find the step — by when, which agent, what it did — and see where it came from.", short: "Find a step and where it came from", for: ["production", "both"] },
-  { key: "prevent", label: "Safe to ship?", hint: "Check a policy change against every case you've caught, before it ships.", short: "Check a policy change before it ships", for: ["production", "both"] },
-  { key: "skills", label: "Skills", hint: "The team's skills: shared ones waiting to be turned on, the ones turned off — and, before installing one, what it asks and what an agent does with it.", short: "The team's skills and what they ask for", for: ["coding", "both"] },
-  { key: "skill-evals", label: "Skill evals", hint: "Which of your skills help, and what they cost — and the ones that do, shared with the whole team in one click.", short: "Which skills help, and what they cost", for: ["coding", "both"] },
-];
+// The menu: the five sections of nav.ts over the app's routes, each journey
+// seeing its own (coding: Sessions, no Fleet; production: Fleet, no Sessions).
+type Journey = NavJourney;
 
 /** The sections this person's menu shows: their journey's, or all of them
- * when no journey was chosen or they asked for everything. */
-function useMenu(): { items: typeof LOOP; journey: Journey | null; all: boolean } {
+ * when no journey was chosen or they asked for everything. `has`: whether a
+ * route head is one of its tabs. */
+function useMenu(): { sections: NavSection[]; has: (key: string) => boolean; journey: Journey | null; all: boolean } {
   const journey = useApp((s) => s.journey);
   const all = useApp((s) => s.menuAll);
-  const items = journey && !all ? LOOP.filter((l) => l.for.includes(journey)) : LOOP;
-  return { items, journey, all };
+  const hasTeam = useHasTeam();
+  const sections = visibleSections(journey, all, hasTeam);
+  const has = (key: string) => sections.some((s) => s.tabs.some((t) => t.key === key));
+  return { sections, has, journey, all };
 }
 
 /** Under a journey's menu: which one it is, and the way to everything else.
@@ -134,38 +121,18 @@ function MenuScope({ switcher = true }: { switcher?: boolean }) {
 }
 
 /** Switching journeys changes what the menu and the bottom bar show, nothing else. */
-function useSwitchJourney(): (j: "coding" | "production") => void {
+function useSwitchJourney(): (j: Journey) => void {
   const setJourney = useApp((s) => s.setJourney);
   const setAll = useApp((s) => s.setMenuAll);
   return (j) => { setJourney(j); setAll(false); };
 }
 
-/** The phone's two-way switch, at the top of the "more" sheet. */
-function JourneySwitch() {
-  const journey = useApp((s) => s.journey);
-  const switchTo = useSwitchJourney();
-  return (
-    <div role="group" aria-label="agents" data-testid="journey-switch" className="flex"
-      style={{ margin: "0 6px 10px", border: `1px solid ${C.line}`, borderRadius: 12, overflow: "hidden" }}>
-      {(["coding", "production"] as const).map((j) => (
-        <button key={j} aria-pressed={journey === j} onClick={() => switchTo(j)} style={{
-          flex: 1, padding: "8px 0", border: "none", cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
-          background: journey === j ? "rgba(127,168,204,0.14)" : "none",
-          color: journey === j ? C.text : C.mut, fontWeight: journey === j ? 700 : 400 }}>
-          {j === "coding" ? "Coding" : "Production"}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-/** The bottom bar's sections for a journey (Inbox and "more" always);
- * no journey, or both: all four. Coding: what you decide and where you work —
- * skills, incidents and the rest are in "more". */
+/** The phone's bottom bar for a journey (route heads): Home and Inbox, then
+ * where the journey works, then Governance (its rules, and Incidents). */
 const BAR_FOR: Record<Journey, string[]> = {
-  coding: ["inbox", "sessions"],
-  production: ["inbox", "govern", "evidence"],
-  both: ["inbox", "sessions", "govern", "evidence"],
+  coding: ["home", "inbox", "sessions", "policy"],
+  production: ["home", "inbox", "govern", "policy"],
+  both: ["home", "inbox", "sessions", "govern", "policy"],
 };
 
 /** Screens without a tab of their own light up the tab they belong to. */
@@ -182,8 +149,12 @@ const ALIAS: Record<string, string> = {
   trees: "govern",
   pair: "govern",
   memory: "govern",
+  runners: "govern",
   "get-started": "connect",
   "config-builder": "policy",
+  // a section's own address opens its first page
+  fleet: "govern",
+  governance: "policy",
 };
 const KNOWN = ["invite", "home", "inbox", "ask", "handoffs", "chaos", "evidence", "catch", "explain", "prevent", "govern", "policy", "skills", "skill-evals", "sessions", "connect", "pricing", "settings"];
 
@@ -195,7 +166,7 @@ function NavLink({ id, label, hint, active }: { id: string; label: string; hint:
         aria-current={active ? "page" : undefined}
         style={{
           background: "none", border: "none", padding: "2px 0", cursor: "pointer",
-          color: active ? C.text : C.dim, fontSize: 14.5, fontFamily: SANS,
+          color: active ? C.text : C.dim, fontSize: 14, fontFamily: SANS,
           borderBottom: `2px solid ${active ? C.steel : "transparent"}`,
         }}
       >
@@ -227,19 +198,20 @@ function usePushHeal() {
 export default function App() {
   usePushHeal();
   const menu = useMenu();
-  const hasTeam = useHasTeam();
   const route = useRoute();
   const { mode } = useApp((s) => s.connection);
   const key = routeKey(route.segments);
 
-  // No route: a first visit lands on Home (the funnel entry); once something is
-  // connected, on Evidence — what has been caught is the thing to look at.
+  // No route: a first visit lands on Home (the funnel entry), and so does
+  // someone set up (Home is their work then); connected without an account
+  // (an open plane, an example), on what the connection shows.
+  const setUp = useAgentsConnected();
   useEffect(() => {
     // governed (or the example fleet) → the agents; proxy-only → what it caught
     if (route.segments.length === 0) {
-      navigate(!isConnected(mode) ? "home" : mode === "proxy" ? "evidence" : "govern");
+      navigate(setUp || !isConnected(mode) ? "home" : mode === "proxy" ? "evidence" : "govern");
     }
-  }, [route.segments.length, mode]);
+  }, [route.segments.length, mode, setUp]);
 
   const head = route.segments[0] ?? "home";
   const runIdParam = route.segments[1];
@@ -250,12 +222,14 @@ export default function App() {
     window.location.replace(runIdParam ? `#/govern/tree/${runIdParam}`
       : route.query.build === "1" ? "#/govern?build=1" : "#/govern");
   }, [head, runIdParam, route.query.build]);
+  // a machine's accounts and the team's runners are Settings' tabs again
+  useEffect(() => { if (head === "runners") window.location.replace("#/settings?tab=runners"); }, [head]);
   // a coding menu has no Agents: its old address lands on Sessions → Team
   // (every coding session of the team, as Agents listed them), its "new tree
   // run" on Sessions' form; an agent's, a run's or a tree's own page stays
-  const noAgents = !menu.items.some((l) => l.key === "govern");
+  const noAgents = !menu.has("govern");
   useEffect(() => {
-    if (!noAgents || (head !== "govern" && head !== "control") || runIdParam) return;
+    if (!noAgents || !["govern", "control", "fleet"].includes(head) || runIdParam) return;
     window.location.replace(route.query.build === "1" ? "#/sessions/new" : "#/sessions/team");
   }, [noAgents, head, runIdParam, route.query.build]);
   // an agent's page (a push about it) on a coding menu: its session, at Activity —
@@ -265,16 +239,19 @@ export default function App() {
     if (!noAgents || (head !== "govern" && head !== "control") || !runIdParam
         || runIdParam === "run" || runIdParam === "tree") return;
     for (const h of remoteHosts ?? []) {
-      const s = h.sessions.find((x) => sessionNode([runIdParam], x) === runIdParam);
+      const s = h.sessions.find((x) => sessionNode([runIdParam], x, h.host) === runIdParam);
       if (s) {
         window.location.replace(`#/sessions/${encodeURIComponent(h.machine_id)}/${encodeURIComponent(s.id)}?tab=activity`);
         return;
       }
     }
   }, [noAgents, head, runIdParam, remoteHosts]);
-  // ...and what is still under the govern route (a tree, a run, pair sessions,
-  // team memory, context health) belongs to Sessions there
-  const section = key === "govern" && noAgents ? "sessions" : PARENT_TAB[key] ?? key;
+  // the page's tab: its own route head when that is a tab (pair, memory… are
+  // aliased to govern for rendering), else the page it belongs to (PARENT_TAB)
+  const navTab = SECTIONS.some((x) => x.tabs.some((t) => t.key === head)) ? head : PARENT_TAB[key] ?? key;
+  // ...and its section; what is still under the govern route (a tree, a run)
+  // belongs to Sessions on a menu without Fleet
+  const navSection = sectionOf(navTab) === "fleet" && noAgents ? "sessions" : sectionOf(navTab);
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -283,12 +260,13 @@ export default function App() {
   // Once a section was opened, Home keeps the menu: the way back in stays.
   const lookedAround = useApp((s) => s.lookedAround);
   const setLookedAround = useApp((s) => s.setLookedAround);
-  const inSection = LOOP.some((l) => l.key === (PARENT_TAB[key] ?? key));
+  const inSection = navSection !== "" && key !== "home";
   useEffect(() => {
     if (inSection && !lookedAround) setLookedAround(true);
   }, [inSection, lookedAround, setLookedAround]);
   // an invitation is one decision: join or not — no product menu around it
-  const firstVisit = (key === "home" && !isConnected(mode) && !lookedAround) || key === "invite";
+  // set up already (signed in, work started) on a device not connected yet: still their menu
+  const firstVisit = (key === "home" && !isConnected(mode) && !lookedAround && !setUp) || key === "invite";
   // here, not in the header: the header is another one on the page it goes to
   const [welcome, setWelcome] = useState(false);
   const signedInAs = useApp((st) => st.identityEmail);
@@ -304,7 +282,6 @@ export default function App() {
   const sidebar = wide && !firstVisit;
   // a phone gets a bottom tab bar instead of the header's row of sections
   const bottomBar = narrow && !firstVisit;
-  const governView = ["health", "sentinel", "pair", "memory"].includes(head) ? head : "govern";
   const header = (
     <div className="app-header" style={{ maxWidth: 1200, margin: bottomBar ? "0 auto 18px" : "0 auto 36px" }}>
       <div className="app-header-left">
@@ -316,9 +293,9 @@ export default function App() {
           <Brand suffixClass="hide-narrow hide-medium" />
         </button>
         {!firstVisit && !bottomBar && <nav className="app-nav">
-          {menu.items.map((l) => (
-            <NavLink key={l.key} id={l.key} label={l.label} hint={l.hint}
-              active={section === l.key} />
+          {menu.sections.map((x) => (
+            <NavLink key={x.key} id={x.tabs[0].key} label={x.label} hint={x.hint}
+              active={navSection === x.key} />
           ))}
         </nav>}
       </div>
@@ -332,8 +309,10 @@ export default function App() {
             <SettingsButton active={key === "settings"} />
           </>
         )}
-        {bottomBar && <AgentsOnline />}
-        <AccountButton onSignedUp={signedUp} />
+        {/* a phone: the round mark opens the menu, the account in it; a guest
+            keeps "sign in" beside it */}
+        {(!bottomBar || !signedInAs) && <AccountButton onSignedUp={signedUp} />}
+        {bottomBar && <MenuButton />}
       </div>
     </div>
   );
@@ -347,6 +326,8 @@ export default function App() {
       <PageCoach page={key === "govern" ? ((head === "govern" || head === "control") && !runIdParam ? "agents" : head === "memory" ? "memory" : "")
         : key} journey={menu.journey} />
       <AuthReturn />
+      {!firstVisit && <SectionTabs section={menu.sections.find((x) => x.key === navSection)}
+        tabs={menu.sections.find((x) => x.key === navSection)?.tabs ?? []} active={navTab} phone={narrow} />}
       {key === "home" && <Home />}
       {key === "inbox" && <Inbox item={route.query.item} />}
       {/* a production agent's handoff: the card a push opens */}
@@ -366,7 +347,6 @@ export default function App() {
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {!sidebar && !bottomBar && <SubNav active={governView} items={governTabs(menu, hasTeam)} />}
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
@@ -397,15 +377,11 @@ export default function App() {
                   only={menu.journey === "both" && !menu.all && !runIdParam ? "production" : undefined} />}
         </>
       )}
-      {key === "policy" && (menu.journey === "coding" ? <CodingPolicy />
-        : menu.journey === "both" ? <><CodingPolicy /><div style={{ height: 40 }} /><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>
-          : <><McpServers /><ToolAddresses /><PolicyNotice /><ConfigBuilder /></>)}
+      {key === "policy" && (menu.journey === "coding"
+        ? <><CodingPolicy /><div id="policy-mcp" style={{ marginTop: 40 }}><McpMode /><McpServers empty /></div></>
+        : <PolicyPage both={menu.journey === "both"} />)}
       {key === "skills" && <Skills />}
       {key === "skill-evals" && <SkillEvals evalId={runIdParam ? safeDecode(runIdParam) : undefined} />}
-      {/* a coding menu's views that hung under Agents, beside Sessions (mid width) */}
-      {key === "sessions" && noAgents && !sidebar && !bottomBar && governTabs(menu, hasTeam).length > 1 && (
-        <SubNav active="sessions" items={governTabs(menu, hasTeam)} />
-      )}
       {key === "sessions" && <Sessions machine={runIdParam ? safeDecode(runIdParam) : undefined}
         session={route.segments[2] ? safeDecode(route.segments[2]) : undefined} query={route.query} />}
       {key === "connect" && <Onboarding />}
@@ -426,6 +402,8 @@ export default function App() {
   // was what "sign up" on the landing page opened. Not over an invitation, nor
   // Pricing: the landing's "get Coding" opens it, and its card signs in first
   // and comes back to that plan's checkout
+  // a reset e-mail's link: its own page, signed in or out
+  if (key === "reset") return <Suspense fallback={null}><ResetPassword /></Suspense>;
   if (key === "signin" || (signedOut && key !== "invite" && key !== "pricing")) {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
@@ -433,13 +411,12 @@ export default function App() {
   if (sidebar) {
     return (
       <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
-        <Sidebar active={section} view={key === "govern" ? governView : ""} />
+        <Sidebar active={navSection} page={key} />
         <main style={{ flex: 1, minWidth: 0, paddingBottom: 28 }}>
           <TopBar
-            section={SECTION_TITLE[section] ?? ""}
-            view={key === "govern" && governView !== "govern"
-              ? (GOVERN_VIEWS.find(([r]) => r === governView)?.[1] ?? "") : ""}
-            connectPage={key === "connect"} settingsPage={key === "settings"} onSignedUp={signedUp} />
+            section={SECTIONS.find((x) => x.key === navSection)?.label ?? PAGE_TITLE[key] ?? ""}
+            view={tabLabel(navSection, navTab)}
+            connectPage={key === "connect"} onSignedUp={signedUp} />
           <div style={{ padding: "0 24px" }}><PageGuard route={route.raw}>{body}</PageGuard></div>
         </main>
         <Tour />
@@ -460,7 +437,7 @@ export default function App() {
       {header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
       <main><PageGuard route={route.raw}>{body}</PageGuard></main>
-      {bottomBar && <PhoneNav active={section} />}
+      {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />
@@ -477,36 +454,37 @@ export default function App() {
 function RemoteFeed({ open }: { open: string }) {
   const menu = useMenu();
   // an ask's card too: a phone paired with the laptop answers it through the laptop
-  const enabled = menu.items.some((l) => l.key === "sessions") || open === "sessions" || open === "inbox"
+  const enabled = menu.has("sessions") || open === "sessions" || open === "inbox"
     || open === "ask";
   useRemoteFeed(enabled, open === "sessions");
   return null;
 }
 
-/** The bottom tab bar, with its badges: Inbox = everything waiting, Сессии =
- * sessions waiting for you or a permission, Инциденты = new ones. */
-function PhoneNav({ active }: { active: string }) {
+/** The bottom tab bar, with its badges: Inbox = everything waiting, Sessions =
+ * sessions waiting for you or a permission, Incidents = new ones. The rest of
+ * the menu — Governance's pages, a section not on the bar — is in "more". */
+function PhoneNav({ section, tab }: { section: string; tab: string }) {
   const menu = useMenu();
   const needs = useNeedsYou(60_000);
   // what waits on you (red); else, quieter, what is there to look at
   const inbox = needs.total || needs.quiet;
   const sessions = needs.sessions.length;
   const incidents = useIncidentCount();
-  const bar = BAR_FOR[menu.journey ?? "both"];
-  const hasTeam = useHasTeam();
-  // Agents' own views (pair sessions, team memory, …) have no tab bar of
-  // their own on a phone: they are in "more"
-  const extra = GOVERN_VIEWS
-    .filter(([r]) => r !== "govern" && governViewShown(r, menu, hasTeam))
-    .map(([r, label]) => ({ key: r, label: label[0].toUpperCase() + label.slice(1), hint: VIEW_SHORT[r] ?? "", short: VIEW_SHORT[r] ?? "" }));
+  const bar = BAR_FOR[menu.journey ?? "both"].filter((k) => menu.has(k));
+  // a section on the bar is lit for any of its pages; Incidents for its own
+  const first = menu.sections.find((x) => x.key === section)?.tabs[0]?.key ?? tab;
+  const active = bar.includes(tab) ? tab : bar.includes(first) ? first : tab;
+  // one way to each page: a section's pages are its own tabs, so the menu lists
+  // only a section the bar has no place for ("show everything"), never a page
+  const items = menu.sections.filter((x) => !x.tabs.some((t) => bar.includes(t.key)))
+    .map((x) => ({ key: x.tabs[0].key, label: x.label, hint: x.hint, short: x.hint }));
   return (
-    <MobileNav items={menu.items} active={active} badges={{ inbox, sessions, evidence: incidents }}
+    <MobileNav items={items} active={active} badges={{ inbox, sessions, policy: incidents }}
       quiet={needs.total ? [] : ["inbox"]}
-      bar={bar} top={<JourneySwitch />} extra={extra}
-      extraTitle={menu.items.some((l) => l.key === "govern") ? "Agents" : "Sessions"}
+      bar={bar} account={<MenuAccount />}
       scope={<>
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
-          <ConnectionBadge onConnect={active === "connect"} full />
+          <ConnectionBadge onConnect={tab === "connect"} full />
         </div>
         <MenuScope switcher={false} />
       </>} />
@@ -596,41 +574,17 @@ function ContextHealth({ journey }: { journey: Journey | null }) {
   );
 }
 
-const VIEW_SHORT: Record<string, string> = {
-  pair: "Two people on one agent", memory: "What agents remember for the team",
-  sentinel: "Data moving across sessions", health: "Agents' context, and repairing it",
-};
-
-const GOVERN_VIEWS: [string, string][] = [
-  ["govern", "agents"], ["pair", "pair sessions"], ["memory", "team memory"],
-  ["sentinel", "data across sessions"], ["health", "context health & repair"],
-];
-
-// each journey's own views under Agents: a coding team's memory and pair
-// sessions are nothing to a production agent, data across sessions nothing to
-// a coding team — whatever the menu shows ("show everything" is the sections)
-const GOVERN_ONLY: Record<string, Journey> = { pair: "coding", memory: "coding", sentinel: "production" };
-
-function governViewShown(route: string, menu: { journey: Journey | null }, hasTeam: boolean): boolean {
-  if (route === "pair" && !hasTeam) return false;
-  const only = GOVERN_ONLY[route];
-  return !only || !menu.journey || menu.journey === "both" || menu.journey === only;
-}
-
-/** The views' tabs on a mid-width screen: under Agents, or — a coding menu has
- *  no Agents — beside Sessions. */
-function governTabs(menu: { items: typeof LOOP; journey: Journey | null }, hasTeam: boolean): [string, string][] {
-  const views = GOVERN_VIEWS.filter(([r]) => governViewShown(r, menu, hasTeam));
-  return menu.items.some((l) => l.key === "govern") ? views
-    : [["sessions", "sessions"], ...views.filter(([r]) => r !== "govern")];
-}
-
 const WIDE = "(min-width: 1000px)";
 
-const SECTION_TITLE: Record<string, string> = {
-  ...Object.fromEntries(LOOP.map((l) => [l.key, l.label])),
-  home: "Home", connect: "Connect", pricing: "Pricing", settings: "Settings",
-};
+/** The title of a page outside the sections. */
+const PAGE_TITLE: Record<string, string> = { connect: "Connect", pricing: "Pricing", settings: "Settings" };
+
+/** The tab's name beside its section's in the top bar, when the section has more than one page. */
+function tabLabel(section: string, tab: string): string {
+  const x = SECTIONS.find((y) => y.key === section);
+  if (!x || x.tabs.length < 2) return "";
+  return x.tabs.find((t) => t.key === tab)?.label ?? "";
+}
 
 /** A phone: the bottom tab bar instead of the header's sections. */
 function useNarrow(): boolean {
@@ -658,138 +612,191 @@ function useWide(): boolean {
   return wide;
 }
 
-/** The sidebar's More, open or folded: kept for this browser. */
-function useSideMore(): [boolean, (v: boolean) => void] {
-  const [open, setOpen] = useState(() => localStorage.getItem("axor-side-more") === "1");
-  return [open, (v: boolean) => { setOpen(v); localStorage.setItem("axor-side-more", v ? "1" : "0"); }];
+/** A count beside a menu entry: amber waits on you, steel is only to look at. */
+function Count({ n, quiet = false, testid, title }: { n: number; quiet?: boolean; testid: string; title: string }) {
+  if (n <= 0) return null;
+  return (
+    <span data-testid={testid} aria-hidden="true" title={title} style={{ marginLeft: "auto", fontSize: 12,
+      color: quiet ? C.steel : C.amber, background: quiet ? "var(--axor-info-bg)" : "var(--axor-warning-bg)",
+      borderRadius: 9, padding: "0 7px", fontWeight: 700, lineHeight: "20px" }}>{n}</span>
+  );
 }
 
-/** The navigation as a sidebar: sections, Agents' views under it, and the
- * session's controls at the bottom. */
-function Sidebar({ active, view }: { active: string; view: string }) {
-  const pendingSkills = usePendingSkills();
-  const hasTeam = useHasTeam();
+/** The navigation as a sidebar (224 px): the sections, Settings at the
+ * bottom; a section's own pages are tabs over the page (SectionTabs). */
+function Sidebar({ active, page }: { active: string; page: string }) {
   const menu = useMenu();
   const incidentCount = useIncidentCount();
   const needs = useNeedsYou(60_000);
   const needsYou = needs.total || needs.quiet;
   // signed in, the logo leads to the app's home tab, not the marketing Home
   const signedIn = useApp((s) => s.identityEmail !== "");
-  const item = (on: boolean, indent: boolean): React.CSSProperties => ({
-    display: "block", width: "100%", textAlign: "left", cursor: "pointer",
-    background: on ? "rgba(127,168,204,0.10)" : "none", border: "none",
-    borderLeft: `2px solid ${on ? C.steel : "transparent"}`,
-    color: on ? C.text : indent ? C.dim : C.mut,
-    fontFamily: SANS, fontSize: indent ? 11.5 : 13, fontWeight: on && !indent ? 700 : 400,
-    padding: indent ? "5px 10px 5px 26px" : "8px 10px 8px 14px", borderRadius: "0 6px 6px 0",
+  const item = (on: boolean): React.CSSProperties => ({
+    display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", cursor: "pointer",
+    background: on ? "var(--axor-selection)" : "none", border: "none", borderRadius: 8,
+    color: on ? C.text : C.mut, fontFamily: SANS, fontSize: 14, fontWeight: on ? 600 : 500,
+    padding: "0 12px", minHeight: 40,
   });
-  // Agents' own views hang under it — or, a coding menu has no Agents, under Sessions
-  const viewsUnder = menu.items.some((l) => l.key === "govern") ? "govern" : "sessions";
-  const row = (l: (typeof LOOP)[number]) => (
-          <div key={l.key}>
-            <button title={l.hint} onClick={() => navigate(l.key)}
-              aria-current={active === l.key ? "page" : undefined}
-              style={item(active === l.key && !(l.key === viewsUnder && view && view !== "govern"), false)}>
-              {l.label}
-              {l.key === "skills" && pendingSkills > 0 && (
-                <span data-testid="skills-pending" aria-hidden="true" title="shared, waiting to be turned on" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.steel,
-                  borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{pendingSkills}</span>
-              )}
-              {l.key === "inbox" && needsYou > 0 && (
-                <span data-testid="inbox-count" aria-hidden="true" title={needs.total ? "waiting on your decision" : "to look at"}
-                  style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: needs.total ? C.amber : C.steel,
-                  borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{needsYou}</span>
-              )}
-              {l.key === "evidence" && incidentCount > 0 && (
-                <span data-testid="incidents-count" aria-hidden="true" title="new, needing a look" style={{ marginLeft: 8, fontSize: 12, color: C.bg, background: C.amber,
-                  borderRadius: 9, padding: "0 6px", fontWeight: 700 }}>{incidentCount}</span>
-              )}
-            </button>
-            {l.key === viewsUnder && (
-              <div className="flex flex-col" style={{ gap: 1, margin: "2px 0 6px" }}>
-                {GOVERN_VIEWS.slice(1).filter(([route]) => governViewShown(route, menu, hasTeam)).map(([route, label]) => (
-                  <button key={route} onClick={() => navigate(route)}
-                    aria-current={view === route ? "page" : undefined}
-                    data-testid={`side-${route}`} style={item(view === route, true)}>
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-  );
-  // the journey's sections first (the phone's bar), the rest under More
-  const barKeys = BAR_FOR[menu.journey ?? "both"];
-  const first = menu.items.filter((l) => barKeys.includes(l.key));
-  const rest = menu.items.filter((l) => !barKeys.includes(l.key));
-  const inRest = rest.some((l) => l.key === active);
-  const [moreAsked, setMore] = useSideMore();
-  const moreOpen = moreAsked || inRest || rest.length <= 2;
-  const restCount = (rest.some((l) => l.key === "evidence") ? incidentCount : 0)
-    + (rest.some((l) => l.key === "skills") ? pendingSkills : 0);
+  const shortcuts: [string, string, LucideIcon][] = menu.journey === "production"
+    ? ([["evidence", "Incidents", AlertTriangle], ["explain", "Replay", History], ["prevent", "Safe to ship", ShieldCheck]] as
+      [string, string, LucideIcon][]).filter(([k]) => menu.has(k)) : [];
+  const onShortcut = shortcuts.some(([k]) => k === page);
   return (
     <aside data-testid="sidebar" style={{
-      width: 232, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
-      height: "100vh", display: "flex", flexDirection: "column", padding: "24px 12px 16px 0",
-      overflowY: "auto",
+      width: 224, flexShrink: 0, borderRight: `1px solid ${C.line}`, position: "sticky", top: 0,
+      height: "100vh", display: "flex", flexDirection: "column", padding: "20px 12px 16px",
+      overflowY: "auto", background: "var(--axor-sidebar)",
     }}>
       <button onClick={() => navigate(signedIn ? HOME_TAB : "home")} style={{
-        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 16px",
+        background: "none", border: "none", cursor: "pointer", textAlign: "left", padding: "0 0 22px 8px",
         fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text,
       }}>
         <Brand />
       </button>
-      {/* the journey's own sections, as on the phone's bar; the rest under
-          More, folded until opened or until one of them is the page */}
-      <nav className="flex flex-col" style={{ gap: 2 }}>
-        {first.map((l) => row(l))}
-      </nav>
-      {rest.length > 0 && (
-        <div style={{ marginTop: 14 }}>
-          <button data-testid="side-more" aria-expanded={moreOpen} onClick={() => setMore(!moreOpen)} style={{
-            display: "flex", alignItems: "center", gap: 6, width: "100%", background: "none", border: "none",
-            cursor: "pointer", padding: "6px 10px 6px 16px", fontFamily: SANS, fontSize: 12, fontWeight: 600,
-            letterSpacing: "0.08em", textTransform: "uppercase", color: C.dim }}>
-            More <span aria-hidden="true" style={{ fontSize: 10 }}>{moreOpen ? "▾" : "▸"}</span>
-            {!moreOpen && restCount > 0 && (
-              <span data-testid="side-more-count" style={{ marginLeft: 4, fontSize: 12, color: C.bg, background: C.amber,
-                borderRadius: 9, padding: "0 6px", fontWeight: 700, letterSpacing: 0 }}>{restCount}</span>
-            )}
+      <WorkspaceSwitcher />
+      <nav aria-label="sections" className="flex flex-col" style={{ gap: 2 }}>
+        {menu.sections.map((x) => (<Fragment key={x.key}>
+          {/* production's day-to-day pages, as the design kit draws its menu: by
+              themselves under Fleet, not only Governance's tabs */}
+          {x.key === "governance" && shortcuts.map(([k, label, Icon]) => (
+            <button key={k} data-testid={`side-${k}`} onClick={() => navigate(k)}
+              aria-current={page === k ? "page" : undefined} style={item(page === k)}>
+              <Icon size={20} aria-hidden="true" style={{ flex: "none" }} />{label}
+              {k === "evidence" && <Count n={incidentCount} testid="side-incidents-count" title="new, needing a look" />}
+            </button>
+          ))}
+          <button title={x.hint} data-testid={`side-${x.key}`} onClick={() => navigate(x.tabs[0].key)}
+            aria-current={active === x.key && !onShortcut ? "page" : undefined} style={item(active === x.key && !onShortcut)}>
+            <x.Icon size={20} aria-hidden="true" style={{ flex: "none" }} />
+            {x.label}
+            {x.key === "inbox" && <Count n={needsYou} quiet={!needs.total} testid="inbox-count"
+              title={needs.total ? "waiting on your decision" : "to look at"} />}
+            {x.key === "governance" && !shortcuts.length && menu.has("evidence") && <Count n={incidentCount}
+              testid="governance-count" title="new incidents" />}
           </button>
-          {moreOpen && (
-            <nav aria-label="more sections" className="flex flex-col" style={{ gap: 2, marginTop: 2 }}>
-              {rest.map((l) => row(l))}
-            </nav>
-          )}
-        </div>
-      )}
-      <MenuScope />
+        </Fragment>))}
+      </nav>
+      <MenuScope switcher={false} />
       <div style={{ flex: 1 }} />
-      <div style={{ padding: "12px 0 0 16px" }}>
+      <button onClick={() => navigate("settings")} aria-current={page === "settings" ? "page" : undefined}
+        style={item(page === "settings")}>
+        <SettingsIcon size={20} aria-hidden="true" style={{ flex: "none" }} /> Settings
+      </button>
+      <div style={{ padding: "12px 0 0 8px" }}>
         <VersionBadge />
       </div>
     </aside>
   );
 }
 
+/** A section's pages as tabs over the page: underlined, arrows move between
+ * them; nothing when the section has one page. Incidents carries its count. */
+// the tab moved to by keyboard, for a moment: kept through the page drawing the tabs again
+let tabFocus = { key: "", at: 0 };
+
+/** What the design kit says under a section's name, where the section has a
+ *  head of its own (its pages are the tabs under it). */
+const SECTION_SUB: Record<string, string> = {
+  governance: "Control how agents work across your workspace.",
+  fleet: "Your production agents, live.",
+};
+
+function SectionTabs({ section, tabs, active, phone = false }: {
+  section?: NavSection; tabs: NavSection["tabs"]; active: string; phone?: boolean;
+}) {
+  const incidentCount = useIncidentCount();
+  const focusRef = (key: string) => (el: HTMLButtonElement | null) => {
+    if (el && tabFocus.key === key && Date.now() - tabFocus.at < 3000 && document.activeElement !== el) el.focus();
+  };
+  // the page open is in view in the row, not past its edge on a phone
+  useEffect(() => {
+    document.querySelector(`[data-testid="section-tab-${active}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [active]);
+  const sub = section ? SECTION_SUB[section.key] : undefined;
+  // as drawn: the section's name and what it is over its pages
+  const head = sub && section && (
+    <div data-testid="section-head" style={{ maxWidth: 1200, margin: "0 auto 14px" }}>
+      <div style={{ fontFamily: SANS, fontSize: 28, lineHeight: "34px", fontWeight: 650, color: C.text,
+        letterSpacing: "-0.01em" }}>{section.label}</div>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, marginTop: 2 }}>{sub}</div>
+    </div>
+  );
+  if (tabs.length < 2) return head || null;
+  const move = (e: React.KeyboardEvent, i: number) => {
+    const j = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1
+      : e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : -1;
+    if (j < 0 || j >= tabs.length) return;
+    e.preventDefault();
+    navigate(tabs[j].key);
+    // the page it opens may draw the tabs anew: the tab takes the focus when it is drawn
+    tabFocus = { key: tabs[j].key, at: Date.now() };
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-testid="section-tab-${tabs[j].key}"]`)?.focus());
+  };
+  // a phone: the pages as one row of pills (a segmented control), as drawn
+  const pills = phone && !!head;
+  return (<>
+    {head}
+    <div role="tablist" aria-label="pages" data-testid="section-tabs" className="axor-scroll" style={pills ? {
+      margin: "0 -12px 20px", padding: "0 12px 2px", display: "flex", gap: 8, overflowX: "auto" } : {
+      maxWidth: 1200, margin: head ? "0 auto 24px" : "-8px auto 24px", display: "flex", gap: 22, overflowX: "auto",
+      borderBottom: `1px solid ${C.line}` }}>
+      {tabs.map((t, i) => {
+        const on = t.key === active;
+        // a page outside the tabs (a tree, a hit from search): the first is the way in by keyboard
+        const reach = on || (i === 0 && !tabs.some((x) => x.key === active));
+        return (
+          <button key={t.key} ref={focusRef(t.key)} role="tab" aria-selected={on} tabIndex={reach ? 0 : -1} title={t.hint}
+            data-testid={`section-tab-${t.key}`} onClick={() => navigate(t.key)} onKeyDown={(e) => move(e, i)}
+            style={pills ? { display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", cursor: "pointer",
+              border: `1px solid ${on ? "var(--axor-primary)" : C.line}`, borderRadius: 999, padding: "7px 16px",
+              minHeight: 38, fontFamily: SANS, fontSize: 14, fontWeight: on ? 600 : 500, flex: "none",
+              background: on ? "var(--axor-primary)" : C.panel, color: on ? "var(--axor-on-primary)" : C.text } : {
+              display: "flex", alignItems: "center", gap: 6, background: "none", border: "none",
+              borderBottom: `2px solid ${on ? "var(--axor-primary)" : "transparent"}`, marginBottom: -1,
+              padding: "10px 0", minHeight: 44, whiteSpace: "nowrap", cursor: "pointer", fontFamily: SANS,
+              fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.text : C.mut }}>
+            {t.label}
+            {t.key === "evidence" && <Count n={incidentCount} testid="incidents-count" title="new, needing a look" />}
+          </button>
+        );
+      })}
+    </div>
+  </>);
+}
+
+/** Governance → Policy beyond coding alone: the library, then each policy's own
+ *  screen; All / Coding / Production narrows both. */
+function PolicyPage({ both }: { both: boolean }) {
+  const [filter, setFilter] = useState<PolicyFilter>("all");
+  const on = (g: "coding" | "production") => filter === "all" || filter === g;
+  return (<>
+    <PolicyList show={both ? ["coding", "mcp", "production"] : ["mcp", "production"]} filter={filter} setFilter={setFilter} />
+    {both && on("coding") && <><div id="policy-coding"><CodingPolicy /></div><div style={{ height: 40 }} /></>}
+    {on("production") && <>
+      <div id="policy-mcp"><McpMode /><McpServers /><ToolAddresses /></div>
+      <div id="policy-production"><PolicyNotice /><ConfigBuilder /></div>
+    </>}
+  </>);
+}
+
 /** The bar over the page beside the sidebar: where you are, and the
  * session's controls — the header's job, without its navigation. */
-function TopBar({ section, view, connectPage, settingsPage, onSignedUp }: {
-  section: string; view: string; connectPage: boolean; settingsPage: boolean; onSignedUp: () => void;
+function TopBar({ section, view, connectPage, onSignedUp }: {
+  section: string; view: string; connectPage: boolean; onSignedUp: () => void;
 }) {
   return (
     <div data-testid="topbar" className="flex items-center" style={{
-      gap: 12, padding: "14px 24px", borderBottom: `1px solid ${C.line}`, marginBottom: 24,
+      gap: 12, padding: "0 24px", minHeight: 56, borderBottom: `1px solid ${C.line}`, marginBottom: 24,
       position: "sticky", top: 0, background: C.bg, zIndex: 20,
     }}>
-      <div style={{ fontFamily: SANS, fontSize: 14.5, color: C.text, fontWeight: 700, minWidth: 0 }}>
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, fontWeight: 700, minWidth: 0 }}>
         {section}
         {view && <span style={{ color: C.dim, fontWeight: 400 }}>{"  ·  "}{view}</span>}
       </div>
       <div style={{ flex: 1 }} />
+      <GlobalSearch />
       <LearnToggle />
       <ConnectionBadge onConnect={connectPage} />
-      <SettingsButton active={settingsPage} />
       <AccountButton onSignedUp={onSignedUp} />
     </div>
   );
@@ -812,17 +819,6 @@ function SignedUpNote({ onDismiss }: { onDismiss: () => void }) {
       <button onClick={onDismiss} style={btn({ color: C.mut, fontSize: 12, padding: "2px 8px" })}>
         dismiss
       </button>
-    </div>
-  );
-}
-
-/** Two views of one job, side by side (Govern: nodes | health; Connect:
- * agent | config). Each keeps its own route, so both stay deep-linkable. */
-function SubNav({ items, active }: { items: [string, string][]; active: string }) {
-  return (
-    <div style={{ maxWidth: 1200, margin: "-20px auto 20px" }}>
-      <Tabs items={items.map(([id, label]) => ({ id, label }))} active={active}
-        onChange={(id) => navigate(id)} style={{ flexWrap: "wrap", rowGap: 2 }} />
     </div>
   );
 }
@@ -863,7 +859,7 @@ function LearnToggle() {
         data-tour="learn"
         style={{
           display: "flex", alignItems: "center", gap: 5,
-          background: learn ? "rgba(127,168,204,0.12)" : "none",
+          background: learn ? "color-mix(in srgb, var(--axor-info) 12%, transparent)" : "none",
           border: `1px solid ${learn ? C.steel : C.line}`, borderRadius: 20,
           padding: "4px 10px", cursor: "pointer",
           color: learn ? C.steel : C.mut, fontFamily: SANS, fontSize: 12,
@@ -1014,7 +1010,7 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
       aria-label={`connection: ${label}`}
       style={{ display: "flex", alignItems: "center", gap: 6, background: "none", border: `1px solid ${C.line}`, borderRadius: 20, padding: "6px 10px", cursor: "pointer" }}
     >
-      <Circle size={7} fill={color} color={color} />
+      <Circle size={7} style={{ fill: color, color: color }} />
       {/* on a phone the dot alone: the full mode is one tap away, on Connect */}
       <span className={full ? undefined : "hide-narrow"} style={{ fontFamily: SANS, fontSize: 12, color: C.mut, whiteSpace: "nowrap" }}>{known ? label : ""}</span>
     </button>
@@ -1024,6 +1020,33 @@ function ConnectionBadge({ onConnect, full = false }: { onConnect: boolean; full
 /** Sign in from anywhere, in one click — not a wall in front of the product
  * and not a form buried in Settings. Anyone can look around first; the moment
  * they want their own data, the button is in the corner of every screen. */
+/** The menu sheet's account: who is signed in, the workspace, sign out. */
+function MenuAccount() {
+  const email = useApp((s) => s.identityEmail);
+  if (!email) return null;
+  return (
+    <div data-testid="menu-account" style={{ padding: "12px 18px", borderBottom: "1px solid var(--axor-divider)" }}>
+      <IdentityLogin compact />
+    </div>
+  );
+}
+
+/** The phone's menu, as the design kit draws it: a round mark in the header —
+ *  the account's initial, or a person for nobody signed in. */
+function MenuButton() {
+  const email = useApp((s) => s.identityEmail);
+  return (
+    <button data-testid="menu-button" onClick={openMenu} aria-label="account" title={email || "account"} style={{
+      width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+      background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+      display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none" }}>
+      {email ? email.charAt(0).toUpperCase() : <UserRound size={18} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** Signed in: the avatar, the account's initial in a circle, as the design kit
+ *  draws it; it opens the account. */
 function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
   const email = useApp((s) => s.identityEmail);
   const guest = isGuestToken(useApp((s) => s.apiToken));
@@ -1082,7 +1105,13 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           setOpen((v) => !v);
         }}
         aria-expanded={open}
-        style={{
+        aria-label={email ? `account ${email}` : undefined} title={email || undefined}
+        data-testid="account-button"
+        style={email ? {
+          width: 34, height: 34, borderRadius: "50%", border: `1px solid ${C.line}`, cursor: "pointer",
+          background: "var(--axor-surface-subtle)", color: C.text, fontFamily: SANS, fontSize: 14, fontWeight: 600,
+          display: "flex", alignItems: "center", justifyContent: "center", padding: 0, flex: "none",
+        } : {
           background: "none", cursor: "pointer", borderRadius: 20, padding: "4px 12px",
           fontFamily: SANS, fontSize: 12,
           border: `1px solid ${email ? C.line : late ? C.amber : C.steel}`,
@@ -1090,7 +1119,7 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
           maxWidth: `min(${guest ? 260 : 180}px, 100%)`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
         }}
       >
-        {email || (late
+        {email ? email.charAt(0).toUpperCase() : (late
           ? <><span className="hide-narrow">save your work · </span>guest, {guestTimeLeft(guestExpiresAt)}</>
           : "sign in")}
       </button>
@@ -1104,11 +1133,11 @@ function AccountButton({ onSignedUp }: { onSignedUp: () => void }) {
             // never past the bottom of the screen, whatever the form grows to
             maxHeight: "calc(100vh - 80px)", overflowY: "auto",
             background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12, padding: 14,
-            boxShadow: "0 8px 24px rgba(0,0,0,0.35)",
+            boxShadow: "0 8px 24px var(--axor-shadow)",
           }}
         >
           {guest && (
-            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6, marginBottom: 10 }}>
               You are working as a guest: nothing is kept after the session ends. Sign up free —
               your runs, agents and incidents move into the new workspace.
             </div>

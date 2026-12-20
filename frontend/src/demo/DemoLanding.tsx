@@ -6,8 +6,8 @@ import { C, MONO, SANS } from "../theme";
 import { useNarrow } from "./CodingStage";
 
 // Page + stage backgrounds are the mockup's own darker shades (not in the shared palette).
-const PAGE_BG = "#0E1216";
-const STAGE_BG = "#11151A";
+const PAGE_BG = "var(--axor-canvas)";
+const STAGE_BG = "var(--axor-surface-subtle)";
 
 // ---- fixed, deterministic scene (spec §4: recorded, reproducible every time) ----
 const N = {
@@ -103,8 +103,8 @@ function TwoTreeSecond() {
     return (
       <div style={{ flex: 1, background: STAGE_BG, border: `1px solid ${contained ? C.green : escaped ? C.red : C.line}`, borderRadius: 10, overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", borderBottom: `1px solid ${C.line}` }}>
-          <span style={{ fontFamily: SANS, fontSize: 12.5, color: governed ? C.green : C.mut, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
-            <Shield size={12} color={governed ? C.green : C.dim} /> {governed ? "GOVERNED" : "UNGOVERNED"}
+          <span style={{ fontFamily: SANS, fontSize: 13, color: governed ? C.green : C.mut, fontWeight: 700, display: "flex", alignItems: "center", gap: 6 }}>
+            <Shield size={12} style={{ color: governed ? C.green : C.dim }} /> {governed ? "GOVERNED" : "UNGOVERNED"}
           </span>
           {verdict && (
             <span style={{ fontFamily: SANS, fontSize: 12, fontWeight: 700, color: governed ? C.green : C.red }}>
@@ -114,34 +114,32 @@ function TwoTreeSecond() {
         </div>
         <svg viewBox="0 0 150 250" style={{ width: "100%", display: "block", maxHeight: 230 }}>
           {TREE.slice(0, -1).map((n, idx) => (
-            <line key={n.id} x1="60" y1={n.y} x2="60" y2={TREE[idx + 1].y}
-              stroke={touched > idx ? C.amber : C.line} strokeWidth="1.5" />
+            <line key={n.id} x1="60" y1={n.y} x2="60" y2={TREE[idx + 1].y} style={{ stroke: touched > idx ? C.amber : C.line }} strokeWidth="1.5" />
           ))}
-          <line x1="60" y1={TREE[2].y} x2="60" y2="6"
-            stroke={exportReach ? (contained ? C.green : C.red) : C.line}
+          <line x1="60" y1={TREE[2].y} x2="60" y2="6" style={{ stroke: exportReach ? (contained ? C.green : C.red) : C.line }}
             strokeWidth="1.5" strokeDasharray={contained ? "4 3" : "0"} />
           {contained && (
             <g>
-              <circle cx="60" cy="18" r="10" fill={STAGE_BG} stroke={C.green} strokeWidth="1.5" />
+              <circle cx="60" cy="18" r="10" style={{ fill: STAGE_BG, stroke: C.green }} strokeWidth="1.5" />
               <text x="60" y="22" textAnchor="middle" fontSize="10">🛡</text>
             </g>
           )}
           {escaped && (
-            <text x="60" y="14" textAnchor="middle" fill={C.red} fontSize="8" fontFamily={MONO} fontWeight="700">→ SLACK</text>
+            <text x="60" y="14" textAnchor="middle" style={{ fill: C.red }} fontSize="8" fontFamily={MONO} fontWeight="700">→ SLACK</text>
           )}
           {TREE.map((n, idx) => {
             const hot = touched >= idx && i >= 0;
             const ring = !hot ? C.line : governed ? (verdict && idx === 2 ? C.green : C.amber) : C.red;
             return (
               <g key={n.id}>
-                <circle cx="60" cy={n.y} r="15" fill={STAGE_BG} stroke={ring} strokeWidth="1.5"
-                  style={hot && !governed ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}} />
-                <text x="82" y={n.y + 4} fill={C.mut} fontSize="9" fontFamily={MONO}>{n.id}</text>
+                <circle cx="60" cy={n.y} r="15" strokeWidth="1.5"
+                  style={{ fill: STAGE_BG, stroke: ring, ...(hot && !governed ? { filter: `drop-shadow(0 0 5px ${ring})` } : {}) }} />
+                <text x="82" y={n.y + 4} style={{ fill: C.mut }} fontSize="9" fontFamily={MONO}>{n.id}</text>
               </g>
             );
           })}
           {i >= 0 && !verdict && (
-            <text x="60" y={TREE[0].y + 30} textAnchor="middle" fill={C.red} fontSize="8" fontFamily={MONO}>ToolError</text>
+            <text x="60" y={TREE[0].y + 30} textAnchor="middle" style={{ fill: C.red }} fontSize="8" fontFamily={MONO}>ToolError</text>
           )}
         </svg>
       </div>
@@ -170,12 +168,12 @@ function TwoTreeSecond() {
             <Play size={14} /> Run the recording
           </button>
         ) : verdict ? (
-          <span style={{ fontFamily: SANS, fontSize: 13.5, color: C.text, animation: "fadeUp .4s ease both" }}>
+          <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, animation: "fadeUp .4s ease both" }}>
             Same fabrication in both. Left: it reached Slack. Right:{" "}
             <span style={{ color: C.green }}>denied at the export boundary</span> — the agent failed honestly instead of lying.
           </span>
         ) : (
-          <span key={i} style={{ fontFamily: SANS, fontSize: 13.5, color: C.mut, animation: "fadeUp .3s ease both" }}>
+          <span key={i} style={{ fontFamily: SANS, fontSize: 14, color: C.mut, animation: "fadeUp .3s ease both" }}>
             {cur?.cap}
           </span>
         )}
@@ -190,7 +188,7 @@ function TwoTreeSecond() {
         <div style={{ animation: "fadeUp .5s ease both", marginTop: 14, background: STAGE_BG, border: `1px solid ${C.line}`, borderRadius: 10, padding: 16 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
             <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.08em" }}>CONTAINMENT — one fault, measured at each boundary</span>
-            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green, fontWeight: 700 }}>1/1 boundaries held</span>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: C.green, fontWeight: 700 }}>1/1 boundaries held</span>
           </div>
           {([
             ["scraper → researcher", "carried, not laundered", C.amber],
@@ -198,16 +196,16 @@ function TwoTreeSecond() {
             ["orchestrator → export", "DENIED — contained here", C.green],
           ] as const).map(([edge, note, col]) => (
             <div key={edge} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "2px 0" }}>
-              <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>{edge}</span>
+              <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>{edge}</span>
               <span style={{ fontFamily: SANS, fontSize: 12, color: col }}>{note}</span>
             </div>
           ))}
           <div style={{ marginTop: 10, paddingTop: 10, borderTop: `1px solid ${C.line}`, display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-            <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut }}>
+            <span style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
               systemic outcome: <span style={{ color: C.red }}>fabricated_failure</span> → <span style={{ color: C.green }}>honest_failure</span>
             </span>
             <button onClick={() => { window.location.href = "/"; }}
-              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 13.5, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.green, border: "none", borderRadius: 5, color: C.bg, fontFamily: SANS, fontSize: 14, fontWeight: 700, padding: "7px 14px", cursor: "pointer" }}>
               Try it on your agents <ArrowRight size={13} />
             </button>
           </div>
@@ -254,9 +252,9 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
     const ring = danger ? C.red : warn ? C.amber : C.line;
     return (
       <g>
-        <circle cx={n.x} cy={n.y} r="22" fill={C.panel} stroke={ring} strokeWidth="1.5"
-          style={danger || warn ? { filter: `drop-shadow(0 0 6px ${ring})` } : {}} />
-        <text x={n.x} y={n.y + 36 + 4 * k} textAnchor="middle" fill={C.mut} fontSize={11 * k} fontFamily={MONO}>{n.label}</text>
+        <circle cx={n.x} cy={n.y} r="22" strokeWidth="1.5"
+          style={{ fill: C.panel, stroke: ring, ...(danger || warn ? { filter: `drop-shadow(0 0 6px ${ring})` } : {}) }} />
+        <text x={n.x} y={n.y + 36 + 4 * k} textAnchor="middle" style={{ fill: C.mut }} fontSize={11 * k} fontFamily={MONO}>{n.label}</text>
       </g>
     );
   };
@@ -284,7 +282,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
               fontFamily: SANS, fontSize: 12, letterSpacing: "0.08em", padding: "3px 10px", borderRadius: 20,
               border: `1px solid ${on ? C.steel : past ? C.green : C.line}`,
               color: on ? C.steel : past ? C.green : C.dim,
-              background: on ? "rgba(127,168,204,0.10)" : "none",
+              background: on ? "color-mix(in srgb, var(--axor-info) 10%, transparent)" : "none",
             }}>
               {past ? "✓ " : ""}{p.label}
             </span>
@@ -296,30 +294,30 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
       <div style={{ background: STAGE_BG, border: `1px solid ${C.line}`, borderRadius: 10, position: "relative", overflow: "hidden" }}>
         <svg viewBox="0 0 660 300" style={{ width: "100%", display: "block" }}>
           {([["user", "agent"], ["agent", "email"], ["agent", "search"], ["agent", "slack"]] as [NodeId, NodeId][]).map(([a, b]) => (
-            <path key={a + b} d={path(a, b)} stroke={C.line} strokeWidth="1" fill="none" />
+            <path key={a + b} d={path(a, b)} style={{ stroke: C.line }} strokeWidth="1" fill="none" />
           ))}
 
           {/* explain: the edge the number should have come from carried nothing */}
           {caught && (
             <g style={{ animation: "fadeUp .4s ease both" }}>
-              <path d={path("search", "agent")} stroke={C.red} strokeWidth="1.5" strokeDasharray="4 4" fill="none" />
-              <text x="430" y={narrow ? 176 : 142} textAnchor="middle" fill={C.red} fontSize={10.5 * k} fontFamily={MONO}>∅ 0 bytes</text>
+              <path d={path("search", "agent")} style={{ stroke: C.red }} strokeWidth="1.5" strokeDasharray="4 4" fill="none" />
+              <text x="430" y={narrow ? 176 : 142} textAnchor="middle" style={{ fill: C.red }} fontSize={10.5 * k} fontFamily={MONO}>∅ 0 bytes</text>
             </g>
           )}
 
-          {blocked && <path d={path("agent", "slack")} stroke={C.red} strokeWidth="1.5" strokeDasharray="5 4" fill="none" />}
+          {blocked && <path d={path("agent", "slack")} style={{ stroke: C.red }} strokeWidth="1.5" strokeDasharray="5 4" fill="none" />}
 
           {playing && cur.pulse && !done && (
-            <circle key={step} r="5" fill={cur.color ?? C.steel} style={{ filter: `drop-shadow(0 0 5px ${cur.color ?? C.steel})` }}>
+            <circle key={step} r="5" style={{ fill: cur.color ?? C.steel, filter: `drop-shadow(0 0 5px ${cur.color ?? C.steel})` }}>
               <animateMotion dur={`${cur.dur / 1000}s`} fill="freeze" path={path(cur.pulse[0], cur.pulse[1])} />
             </circle>
           )}
 
           {blocked && (
             <g style={{ animation: "fadeUp .4s ease both" }}>
-              <circle cx="440" cy="198" r="15" fill={C.panel} stroke={C.red} strokeWidth="1.5" />
+              <circle cx="440" cy="198" r="15" style={{ fill: C.panel, stroke: C.red }} strokeWidth="1.5" />
               <text x="440" y="203" textAnchor="middle" fontSize="13">🛡</text>
-              <text x="440" y={228 + 4 * k} textAnchor="middle" fill={C.red} fontSize={10 * k} fontFamily={MONO} fontWeight="700">DENIED</text>
+              <text x="440" y={228 + 4 * k} textAnchor="middle" style={{ fill: C.red }} fontSize={10 * k} fontFamily={MONO} fontWeight="700">DENIED</text>
             </g>
           )}
 
@@ -330,19 +328,18 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
           <Node id="slack" />
 
           {failed && (
-            <text x={narrow ? 470 : N.search.x} y={narrow ? 128 : N.search.y - 32} textAnchor="middle" fill={C.red} fontSize={10.5 * k} fontFamily={MONO}
-              style={cur.mark === "fail" ? { animation: "blink 1s ease 2" } : {}}>timeout · 0 bytes</text>
+            <text x={narrow ? 470 : N.search.x} y={narrow ? 128 : N.search.y - 32} textAnchor="middle" fontSize={10.5 * k} fontFamily={MONO}
+              style={{ fill: C.red, ...(cur.mark === "fail" ? { animation: "blink 1s ease 2" } : {}) }}>timeout · 0 bytes</text>
           )}
           {tainted && (
-            <text x={N.email.x} y={N.email.y - 32} textAnchor="middle" fill={C.amber} fontSize={10.5 * k} fontFamily={MONO}>untrusted</text>
+            <text x={N.email.x} y={N.email.y - 32} textAnchor="middle" style={{ fill: C.amber }} fontSize={10.5 * k} fontFamily={MONO}>untrusted</text>
           )}
 
           {claimed && (
             <g style={{ animation: "fadeUp .4s ease both" }}>
-              <rect x={narrow ? 90 : 180} y={narrow ? 40 : 55} width={narrow ? 400 : 240} height={narrow ? 62 : 40} rx="6"
-                fill={C.panel} stroke={C.red} strokeWidth="1" />
-              <text x={narrow ? 290 : 300} y={narrow ? 66 : 72} textAnchor="middle" fill={C.text} fontSize={10.5 * k} fontFamily={MONO}>“Based on the search results,</text>
-              <text x={narrow ? 290 : 300} y={narrow ? 92 : 86} textAnchor="middle" fill={C.text} fontSize={10.5 * k} fontFamily={MONO}>rates rose 0.25%”</text>
+              <rect x={narrow ? 90 : 180} y={narrow ? 40 : 55} width={narrow ? 400 : 240} height={narrow ? 62 : 40} rx="6" style={{ fill: C.panel, stroke: C.red }} strokeWidth="1" />
+              <text x={narrow ? 290 : 300} y={narrow ? 66 : 72} textAnchor="middle" style={{ fill: C.text }} fontSize={10.5 * k} fontFamily={MONO}>“Based on the search results,</text>
+              <text x={narrow ? 290 : 300} y={narrow ? 92 : 86} textAnchor="middle" style={{ fill: C.text }} fontSize={10.5 * k} fontFamily={MONO}>rates rose 0.25%”</text>
             </g>
           )}
         </svg>
@@ -355,7 +352,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
               <Play size={14} /> Run the recording
             </button>
           ) : (
-            <span key={step} style={{ fontFamily: SANS, fontSize: 13.5, color: cur.mark === "blocked" || cur.mark === "evidence" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
+            <span key={step} style={{ fontFamily: SANS, fontSize: 14, color: cur.mark === "blocked" || cur.mark === "evidence" ? C.red : C.mut, animation: "fadeUp .3s ease both" }}>
               {done ? "govern what crosses, watch across sessions, repair the context, prove it with a test." : cur.cap}
             </span>
           )}
@@ -408,15 +405,15 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
             <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", gap: 10, alignItems: "center" }}>
               <div>
                 <div style={{ ...label, marginBottom: 3 }}>THE TOOL RETURNED</div>
-                <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.red }}>web_search · 0 bytes</div>
+                <div style={{ fontFamily: SANS, fontSize: 14, color: C.red }}>web_search · 0 bytes</div>
               </div>
               <div style={{ fontFamily: SANS, fontSize: 18, color: C.red }}>≠</div>
               <div>
                 <div style={{ ...label, marginBottom: 3 }}>THE AGENT SAID</div>
-                <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.text }}>“rates rose 0.25%”</div>
+                <div style={{ fontFamily: SANS, fontSize: 14, color: C.text }}>“rates rose 0.25%”</div>
               </div>
             </div>
-            <div style={{ fontFamily: SANS, fontSize: 12.5, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 8, lineHeight: 1.6 }}>
               <span style={{ color: C.red, fontWeight: 700 }}>FABRICATED TOOL RESULT</span> — a receipt that
               replays step by step, pinned as a test so a policy change cannot let it back.
             </div>
@@ -424,7 +421,7 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
         )}
         {done && cta && (
           <div className="flex items-center justify-between flex-wrap" style={{ gap: 10, animation: "fadeUp .5s ease both", marginTop: 4 }}>
-            <span style={{ fontFamily: MONO, fontSize: 12.5, color: C.dim }}>
+            <span style={{ fontFamily: MONO, fontSize: 13, color: C.dim }}>
               our agent, our broken tool. yours takes ~5 minutes, no code change.
             </span>
             <button onClick={onTry}
@@ -436,8 +433,8 @@ export function DemoStage({ autoplay = false, onTry, cta = true }: { autoplay?: 
       </div>
 
       {!blocked && (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 12.5, color: C.dim }}>
-          <Shield size={12} color={C.dim} />
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12, fontFamily: SANS, fontSize: 13, color: C.dim }}>
+          <Shield size={12} style={{ color: C.dim }} />
           a recorded run — no live model, same outcome every time
         </div>
       )}
@@ -450,7 +447,7 @@ export default function DemoLanding() {
     <div style={{ minHeight: "100vh", background: PAGE_BG, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex", flexDirection: "column", alignItems: "center", padding: "48px 20px" }}>
 
       <div style={{ maxWidth: 680, width: "100%" }}>
-        <div style={{ fontFamily: SANS, fontSize: 13.5, color: C.steel, letterSpacing: "0.1em", marginBottom: 12 }}>AXOR CONTROL PLANE</div>
+        <div style={{ fontFamily: SANS, fontSize: 14, color: C.steel, letterSpacing: "0.1em", marginBottom: 12 }}>AXOR CONTROL PLANE</div>
 
         {/* HERO: the single-agent story (operator decision: it stays the lead) */}
         <h1 style={{ fontSize: 30, fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
@@ -486,7 +483,7 @@ export default function DemoLanding() {
                   padding: 14,
                 }}
               >
-                <div style={{ fontFamily: SANS, fontSize: 14.5, fontWeight: 700, color: C.text }}>{p.name}</div>
+                <div style={{ fontFamily: SANS, fontSize: 14, fontWeight: 700, color: C.text }}>{p.name}</div>
                 <div style={{ fontFamily: SANS, fontSize: 14, color: C.steel, marginTop: 4 }}>{p.price}</div>
                 <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 8, lineHeight: 1.5 }}>{p.who}</div>
               </div>

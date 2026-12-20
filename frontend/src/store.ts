@@ -76,6 +76,9 @@ interface AppState {
   // "show everything" from a journey's menu
   menuAll: boolean;
   setMenuAll: (v: boolean) => void;
+  // light, dark, or as the device is set (src/tokens.css)
+  theme: ThemeMode;
+  setTheme: (t: ThemeMode) => void;
   // the example fleet, hidden from Agents by "hide the example" (QA-082);
   // loading it again shows it again
   fleetExampleHidden: boolean;
@@ -232,8 +235,9 @@ const splitStorage: Storage = {
     for (const key of SECRET_KEYS) {
       secretState[key] = parsed.state[key];
       // keep the shape stable for readers that run before rehydration, and
-      // overwrite any token an older build left on disk
-      durableState[key] = "";
+      // overwrite any token an older build left on disk; a list stays a list,
+      // or a tab with no session of its own reads "" where it calls .filter
+      durableState[key] = Array.isArray(parsed.state[key]) ? [] : "";
     }
     safeSet(window.sessionStorage, name,
             JSON.stringify({ ...parsed, state: secretState }));
@@ -251,6 +255,9 @@ const splitStorage: Storage = {
     }
   },
 };
+
+/** The theme a person chose (src/tokens.css): "system" follows the device. */
+export type ThemeMode = "light" | "dark" | "system";
 
 export const useApp = create<AppState>()(
   persist(
@@ -278,6 +285,8 @@ export const useApp = create<AppState>()(
       setJourney: (j) => set({ journey: j }),
       menuAll: false,
       setMenuAll: (v) => set({ menuAll: v }),
+      theme: "light",
+      setTheme: (t) => set({ theme: t }),
       fleetExampleHidden: false,
       examplesAsked: false,
       setExamplesAsked: (v) => set({ examplesAsked: v }),

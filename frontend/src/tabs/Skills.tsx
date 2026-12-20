@@ -12,9 +12,10 @@
 // the laptop's skills, or by hand with `axor-wrap skill try`).
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Circle, Loader2, Upload } from "lucide-react";
 import { api, ApiError, SkillReport } from "../api";
-import { navigate } from "../router";
+import { cameFrom, navigate } from "../router";
+import { swipeBack } from "../swipeBack";
 import { C, MONO, btn, SANS } from "../theme";
 import { ByHand, HowItWorks, MachineCommand } from "../components/MachineCommand";
 import SkillList from "../components/SkillList";
@@ -115,8 +116,16 @@ export default function Skills() {
     mutationFn: api.seedTeamSkill,
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["coding-skills"] }),
   });
+  // back to the screen that opened it; from a link or a reload, Home
+  const [from] = useState(() => cameFrom());
+  const back = () => navigate(from && from.segments[0] !== "skills" ? from.raw || "home" : "home");
   return (
-    <div style={{ maxWidth: 680, margin: "0 auto" }}>
+    <div data-testid="skills-page" style={{ maxWidth: 680, margin: "0 auto" }} {...swipeBack(back)}>
+      <button onClick={back} data-testid="skills-back" style={{ display: "inline-flex", alignItems: "center", gap: 4,
+        background: "none", border: "none", padding: 0, minHeight: 40, marginBottom: 8, cursor: "pointer",
+        fontFamily: SANS, fontSize: 16, color: C.text }}>
+        <ChevronLeft size={20} aria-hidden="true" style={{ color: C.mut }} /> Back
+      </button>
       <h1 style={{ fontSize: 22, fontWeight: 650, margin: "0 0 6px" }}>Skills</h1>
       <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 18 }}>
         Turn a skill on and every developer's agent gets it; turn it off and no agent can use it.
@@ -235,7 +244,7 @@ function CheckReport({ report }: { report: SkillReport }) {
           : <><span style={{ color: C.green }}>{name}:</span> nothing here downloads and runs code, reads secrets or sends anything out</>}
       </div>
       {/* the answer to "should I install it?", before the details */}
-      <div data-testid="skill-verdict" style={{ fontSize: 13.5, lineHeight: 1.6, marginBottom: 6,
+      <div data-testid="skill-verdict" style={{ fontSize: 14, lineHeight: 1.6, marginBottom: 6,
         color: dangerYours > 0 ? C.red : yours > 0 ? C.amber : C.green }}>
         {dangerYours > 0
           ? `Don't install it as it is: ${dangerYours} dangerous ${dangerYours === 1 ? "line runs" : "lines run"} if the agent follows it.`
@@ -246,7 +255,7 @@ function CheckReport({ report }: { report: SkillReport }) {
               : "Nothing here asks for anything dangerous."}
         {report.name && danger > 0 && (
           off.isSuccess
-            ? <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.green }}> · turned off — no agent here can use it</span>
+            ? <span style={{ fontFamily: SANS, fontSize: 13, color: C.green }}> · turned off — no agent here can use it</span>
             : <> <button data-testid="skill-turn-off" onClick={() => off.mutate()} disabled={off.isPending}
                 style={btn({ color: C.text, borderColor: C.line, fontSize: 12, padding: "2px 10px", marginLeft: 6 })}>
                 {off.isPending ? "…" : `turn ${report.name} off`}
@@ -261,8 +270,8 @@ function CheckReport({ report }: { report: SkillReport }) {
           <div key={`${f.kind}-${f.where}-${i}`} data-testid="skill-finding" className="px-4 py-3"
             style={{ borderTop: i ? `1px solid ${C.line}` : "none" }}>
             <div className="flex items-center gap-2 flex-wrap">
-              <Circle size={8} fill={SEV[f.severity].color} color={SEV[f.severity].color} />
-              <span style={{ fontSize: 13.5, color: f.severity === "info" ? C.mut : C.text }}>{f.what}</span>
+              <Circle size={8} style={{ fill: SEV[f.severity].color, color: SEV[f.severity].color }} />
+              <span style={{ fontSize: 14, color: f.severity === "info" ? C.mut : C.text }}>{f.what}</span>
               <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim }}>{f.where}</span>
             </div>
             <div style={{ fontFamily: MONO, fontSize: 13, color: C.mut, margin: "4px 0 2px 16px",
@@ -279,9 +288,9 @@ function CheckReport({ report }: { report: SkillReport }) {
           </div>
         )}
       </div>
-      <div className="mt-2 flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 12.5 }}>
+      <div className="mt-2 flex gap-3 flex-wrap" style={{ fontFamily: SANS, fontSize: 13 }}>
         {report.summary.info > 0 && (
-          <button onClick={() => setMore(!more)} style={{ ...link, fontSize: 12.5 }}>
+          <button onClick={() => setMore(!more)} style={{ ...link, fontSize: 13 }}>
             {more ? "hide" : "show"} the {report.summary.info} other command{report.summary.info === 1 ? "" : "s"} it runs
           </button>
         )}
@@ -332,9 +341,9 @@ function DryRuns({ open, setOpen }: { open: string | null; setOpen: (node: strin
               <button onClick={() => setOpen(isOpen ? null : n.node_id)} data-testid={`dry-run-${t.skill}`}
                 className="flex items-center gap-3 px-4 py-3 w-full flex-wrap"
                 style={{ background: "none", border: "none", cursor: "pointer", textAlign: "left" }}>
-                {isOpen ? <ChevronDown size={13} color={C.dim} /> : <ChevronRight size={13} color={C.dim} />}
-                <span style={{ fontSize: 13.5, color: C.text }}>{t.skill}</span>
-                <span style={{ fontFamily: SANS, fontSize: 12.5, color: C.dim }}>{t.agent}</span>
+                {isOpen ? <ChevronDown size={13} style={{ color: C.dim }} /> : <ChevronRight size={13} style={{ color: C.dim }} />}
+                <span style={{ fontSize: 14, color: C.text }}>{t.skill}</span>
+                <span style={{ fontFamily: SANS, fontSize: 13, color: C.dim }}>{t.agent}</span>
                 {n.node_id === EXAMPLE_TRY && (
                   <span style={{ fontFamily: SANS, fontSize: 12, color: C.amber }}>example · not a run of yours</span>
                 )}
