@@ -710,7 +710,7 @@ export interface MemoryItem {
     developers: string[]; evidence: { run_id: string; node_id: string; seq: number; developer: string; ts: string; summary: string }[];
     fails: number; last_ok_ts: string; last_fail_ts?: string; given: number; auto: boolean; reason: string;
     decided_by?: string; decided_ts?: string; vouched_ts?: string; replaced_by?: string;
-    evidence_pruned?: number; fail_devs?: Record<string, number>;
+    sessions?: string[]; evidence_pruned?: number; fail_devs?: Record<string, number>;
   };
 }
 export interface MemoryCompareSide { sessions: number; bad: number; first_check_failed: number; made_up: number }

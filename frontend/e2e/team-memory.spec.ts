@@ -72,4 +72,25 @@ test.describe("team memory on a phone", () => {
     const left = (await (await request.get(`${B}/v1/memory`)).json()).repos as { repo: string }[];
     expect(left.filter((r) => r.repo.includes(tag))).toEqual([]);
   });
+
+  test("a shell line that only names a runner is not remembered; a check is, without what was around it", async ({ page, request }) => {
+    const tag = Math.random().toString(36).slice(2, 8);
+    const repo = `r-cmd-${tag}`, node = `tm-cmd-${tag}`;
+    expect((await request.post(`${B}/v1/plane/${node}/profile`, { data: { kind: "coding", agent: "claude-code",
+      developer: `dev-${tag}`, repo, repo_label: `${tag}/cmd` } })).ok()).toBeTruthy();
+    const lines = ['ps -eo pid,etime,args | grep -E "pytest|axor" | grep -v grep | head;',
+      "cd packages/api && uv run pytest -q 2>&1 | tail -3; git status"];
+    expect((await request.post(`${B}/v1/plane/${node}/telemetry`, { data: { run_id: `run-${tag}`,
+      events: lines.map((command, seq) => ({ schema_version: "1.0", seq, node_id: node, kind: "tool_result",
+        ts: new Date().toISOString(), causal_root: null, gate: null, verdict: null, payload: { tool: "Bash", status: "ok",
+          preview: "", check: { kind: "tests", passed: true, command, summary: "3 passed" } } })) } })).ok()).toBeTruthy();
+    await setConnection(page, { mode: "adapter" });
+    await goHash(page, `memory?repo=${repo}`);
+    const items = page.getByTestId(/^memory-item-/);
+    await expect(items).toHaveCount(1);
+    await expect(items).toContainText("cd packages/api && uv run pytest -q");
+    await expect(items).not.toContainText("tail");
+    await expect(items).toContainText("passed in 1 session ·");
+    if (SHOTS) await items.screenshot({ path: `${SHOTS}/team-memory-cmd-390.png` });
+  });
 });
