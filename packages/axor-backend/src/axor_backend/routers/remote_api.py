@@ -29,7 +29,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from axor_backend import push_text
 from axor_backend.remote import BODY_BYTES, PAIRING_TTL, PairCodes, Pairings, RemoteHub
-from axor_backend.routers.machines_api import _ACCOUNT, _owner, new_folder_name
+from axor_backend.routers.machines_api import _ACCOUNT, _owner, is_team, new_folder_name
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/remote", tags=["remote"])
@@ -122,7 +122,12 @@ async def _own(request: Request, machine_id: str) -> tuple[str, str]:
         raise HTTPException(400, "machine id must be a plain id")
     who = await _who(request)
     machine = await request.app.state.store.get_machine(machine_id)
-    if machine is None or machine["owner"] != who[1]:
+    if machine is not None and is_team(machine["owner"]) and await _chats(request, machine, who[1]):
+        return who
+    p = getattr(request.state, "principal", None)
+    if machine is None or machine["owner"] != who[1] or (
+            # every runner's key is the team's: one never speaks for another
+            is_team(who[1]) and p is not None and p.key_id != machine["key_id"]):
         # said on a phone that scans a laptop's code: most often the laptop
         # was connected with a key from another workspace
         raise HTTPException(404, "no such machine for this account in this workspace — "
@@ -267,11 +272,19 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
             if not isinstance(d, dict) or not isinstance(d.get("id"), str) \
                     or not _DEVICE.match(d["id"]):
                 raise HTTPException(400, "a device has an `id` like d-<16 hex>")
+            # the machine's key for a device its install command paired: checked
+            # by the device, with a code the plane never had (§3.3)
+            w = d.get("welcome")
+            welcome = {"welcome": {"host_pub": w["host_pub"], "proof": w["proof"]}} \
+                if isinstance(w, dict) and isinstance(w.get("host_pub"), str) \
+                and len(w["host_pub"]) == 87 and _B64.match(w["host_pub"]) \
+                and isinstance(w.get("proof"), str) and re.fullmatch(r"[0-9a-f]{64}", w["proof"]) \
+                else {}
             clean.append({"id": d["id"], "label": _str(d.get("label"), 60),
                           "rights": d.get("rights") if d.get("rights") in ("view", "control")
                           else "view",
                           "allow_spawn": bool(d.get("allow_spawn")),
-                          "kind": _str(d.get("kind"), 20) or "browser"})
+                          "kind": _str(d.get("kind"), 20) or "browser", **welcome})
         return {"type": "devices", "devices": clean, "sealed": bool(raw.get("sealed"))}
     if kind == "audit":
         # an act a paired device asked of the laptop (a commit, a pull request):
@@ -303,6 +316,29 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
                              "sealed, devices, audit, control")
 
 
+async def _chats(request: Request, machine: dict[str, Any], user_id: str) -> bool:
+    """Whether this signed-in person chats with the team runner."""
+    from axor_backend.routers.runners_api import chatters
+
+    p = getattr(request.state, "principal", None)
+    return p is not None and p.kind == "user" and bool(user_id) \
+        and user_id in await chatters(request.app.state.store, machine)
+
+
+async def _viewers(request: Request, machine: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """Who else sees what this machine reports: those who chat with a runner."""
+    from axor_backend.routers.runners_api import chatters
+
+    return [(current_org_id(), u) for u in await chatters(request.app.state.store, machine)]
+
+
+def forget_machines(request: Request, user_ids: list[str], machine_ids: list[str]) -> None:
+    """These people chat with these runners no more."""
+    for user in user_ids:
+        for machine_id in machine_ids:
+            _hub(request).forget((current_org_id(), user), machine_id)
+
+
 @router.post("/hosts/{machine_id}/up")
 async def up(machine_id: str, request: Request) -> dict:
     body = await _body(request)
@@ -331,6 +367,8 @@ async def up(machine_id: str, request: Request) -> dict:
         await store.set_machine_sealed(machine_id, now)
     hub = _hub(request)
     accepted = hub.up(who, machine_id, checked, host=str(machine.get("host") or ""))
+    for viewer in await _viewers(request, machine or None):
+        hub.up(viewer, machine_id, checked, host=str(machine.get("host") or ""))
     if acts:
         from axor_backend import audit
 
@@ -397,8 +435,14 @@ async def _control(request: Request, store: Any, machine_id: str, email: str,  #
 async def inbox(machine_id: str, request: Request) -> dict:
     who = await _own(request, machine_id)
     q = request.query_params
-    return await _hub(request).inbox(who, machine_id, _after(q.get("after")),
-                                     _wait(q.get("wait")))
+    hub = _hub(request)
+    viewers = await _viewers(request, await request.app.state.store.get_machine(machine_id))
+    for viewer in viewers:
+        hub.touch(viewer, machine_id)
+    got = await hub.inbox(who, machine_id, _after(q.get("after")), _wait(q.get("wait")))
+    for viewer in viewers:
+        hub.touch(viewer, machine_id)
+    return got
 
 
 # ── phone ────────────────────────────────────────────────────────────────────
@@ -410,7 +454,7 @@ async def hosts(request: Request) -> dict:
     # A machine that heartbeats but has not started `host` yet is still shown
     # (offline, no sessions), so the phone can say what to run.
     for m in await store.list_machines():
-        if m["owner"] == who[1]:
+        if m["owner"] == who[1] or (is_team(m["owner"]) and await _chats(request, m, who[1])):
             hub.register(who, m["machine_id"], host=str(m.get("host") or ""),
                          sealed=m.get("sealed"))
     seen = await store.seen_sessions(who[1])
@@ -537,6 +581,9 @@ async def send(machine_id: str, request: Request) -> dict:
     body = await _body(request)
     who = await _own(request, machine_id)
     hub = _hub(request)
+    machine = await request.app.state.store.get_machine(machine_id) or {}
+    # where it waits for its machine: a runner polls as the team
+    to = (who[0], machine["owner"])
     if body.get("type") == "sealed":
         command = _sealed(body, "from")
         known = {d["id"] for d in hub.devices_of(who, machine_id)}
@@ -548,14 +595,14 @@ async def send(machine_id: str, request: Request) -> dict:
         if command["from"] not in known:
             raise HTTPException(403, "this device is not paired with that machine "
                                      "(or the laptop revoked it)")
-        seq = hub.send(who, machine_id, command)
+        seq = hub.send(to, machine_id, command)
         from axor_backend import audit
 
         await audit.record(request.app.state.store, request, "remote_input", machine_id,
                            kind="sealed", device=command["from"])
         return {"seq": seq}
     command = _command(body)
-    sealed = (await request.app.state.store.get_machine(machine_id) or {}).get("sealed")
+    sealed = machine.get("sealed")
     if sealed:
         raise HTTPException(409, "this machine takes only encrypted commands from "
                                  "paired devices")
@@ -604,7 +651,7 @@ async def send(machine_id: str, request: Request) -> dict:
             raise HTTPException(409, "this session is read-only from here: it runs in a "
                                      "terminal Axor cannot type into — close it there, "
                                      "then resume it in a new one")
-    seq = hub.send(who, machine_id, command)
+    seq = hub.send(to, machine_id, command)
     if command["type"] != "screen":
         from axor_backend import audit
 
@@ -760,8 +807,11 @@ async def notify(machine_id: str, body: dict, request: Request) -> dict:
         raise HTTPException(403, "that device is not paired with this machine")
     machine = await request.app.state.store.get_machine(machine_id)
     push = request.app.state.push
-    sent = await push.to_remote_device(who[1], device, {
+    notice = {
         **push_text.session_notice(kind, str((machine or {}).get("host") or ""), machine_id, tag),
         "tag": tag or kind,
-        "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}})
+        "sealed": {"machine_id": machine_id, **{k: sealed[k] for k in ("to", "n", "nonce", "ct")}}}
+    sent = 0
+    for _, person in [who, *await _viewers(request, machine)]:
+        sent += await push.to_remote_device(person, device, notice)
     return {"devices": sent}

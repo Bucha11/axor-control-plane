@@ -8,6 +8,7 @@
 // The plane's /v1/remote/* routes are answered by page.route; frames are sealed
 // here with the vectors' pair key (test-vectors/remote-e2e-v1.json), as the
 // laptop seals them, and the browser's commands are opened the same way.
+import { createDecipheriv, createHmac, hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2314,5 +2315,102 @@ test.describe("remote sessions: continue in this folder", () => {
         "earlier sessions are listed for a machine paired end to end only");
       expect(plane.sent.filter((c) => c.type === "folder_sessions")).toHaveLength(0);
     });
+  });
+});
+
+// a team runner's install command names the person's devices (§3.3): the code
+// in it goes between them only sealed, through the laptop they share
+test.describe("an install command's code, through the laptop this browser is paired with", () => {
+  const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23";
+  const trusted = [{ id: DEV, label: "phone", rights: "control", allow_spawn: true }];
+  const laptop = () => ({ machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
+    terminals: ["tmux"], sealed: true, devices: trusted, sessions: [] });
+
+  /** This browser is the vectors' device whole: its own key pair too. */
+  async function storeDevice(page: Page) {
+    await storeKeys(page);
+    await page.evaluate(async ({ id, pub, jwk }) => {
+      const privateKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
+      await new Promise<void>((done, fail) => {
+        const req = indexedDB.open("axor-remote", 1);
+        req.onsuccess = () => {
+          const t = req.result.transaction("keys", "readwrite");
+          t.objectStore("keys").put({ id, pub, pair: { privateKey } }, "device");
+          t.oncomplete = () => { req.result.close(); done(); };
+          t.onerror = () => fail(t.error);
+        };
+      });
+    }, { id: DEV, pub: v.device_pub, jwk: v.device_private_jwk });
+  }
+
+  test("the laptop passes it on: the new machine's sessions open here, with nothing to scan", async ({ page }) => {
+    const plane = await mockPlane(page, laptop());
+    const R = "m-runner";
+    const proof = createHmac("sha256", CODE)
+      .update(`axor-invite-v1|${R}|${DEV}|${v.device_pub}|${v.host_pub}`).digest("hex");
+    const runner = { ...laptop(), machine_id: R, host: "ci-box",
+      devices: [{ ...trusted[0], welcome: { host_pub: v.host_pub, proof } }] };
+    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host, runner] } }));
+    await storeDevice(page);
+    await page.goto("/#/sessions");
+    const host = page.getByTestId(`sessions-host-${R}`);
+    await expect(host).toBeVisible();
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
+    // a code in the clear is the plane's word: not taken
+    plane.feed.push({ type: "invite", code: CODE });
+    await expect.poll(() => plane.feed.length).toBe(0);
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
+    plane.feed.push(await sealed({ type: "invite", code: CODE }));
+    await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
+    await expect(page.getByTestId("host-rights")).toHaveCount(2);
+  });
+
+  test("Add a runner asks the laptop for its other devices, and names them all in the box", async ({ page }) => {
+    const plane = await mockPlane(page, laptop());
+    let box = "";
+    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
+      auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
+    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: { user: { user_id: "u1", email: "lead@acme.io" },
+      active_org: "org_1", role: "admin", memberships: [{ org_id: "org_1", role: "admin", name: "Acme", tier: "business" }] } }));
+    await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: { tier: "business", free: false, developers: null,
+      agent_families: null, agent_family: null, locked: {}, locked_trees: {}, reasons: {} } }));
+    await page.route("**/v1/runners", (r) => {
+      if (r.request().method() !== "POST") return r.fulfill({ json: { runners: [], admins: [] } });
+      box = r.request().postDataJSON().box;
+      return r.fulfill({ status: 201, json: { key_id: "ak_2", secret: "ak_2.secret-shown-once" } });
+    });
+    await storeDevice(page);
+    await page.addInitScript(() => {
+      window.localStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        connection: { mode: "adapter", tools: [], testBench: false }, lastRunId: null, signingKeyId: "" } }));
+      window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
+        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "lead@acme.io",
+        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
+    });
+    await page.goto("/#/settings?tab=runners");
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);      // the laptop's key is read
+    await page.getByTestId("runner-add").click();
+    type Sealed = { from: string; n: number; nonce: string; ct: string };
+    let invite: { type: string; id: string; code: string } | undefined;
+    await expect.poll(async () => {
+      for (const b of plane.sent) {
+        const c = await opened(b as unknown as Sealed);
+        if (c.type === "invite") invite = c;
+      }
+      return !!invite;
+    }).toBe(true);
+    const tablet = { id: "d-00000000000000aa", pub: v.host_pub, label: "tablet" };
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: invite!.id,
+      devices: [{ id: DEV, pub: v.device_pub, label: "phone" }, tablet] }));
+    await expect(page.getByTestId("runner-knows")).toContainText("this device and 1 more of yours");
+
+    const raw = Buffer.from(box, "base64url");
+    const d = createDecipheriv("aes-256-gcm",
+      Buffer.from(hkdfSync("sha256", invite!.code, "axor-invite-v1", "box", 32)), raw.subarray(0, 12));
+    d.setAAD(Buffer.from("axor-invite-v1"));
+    d.setAuthTag(raw.subarray(-16));
+    const named = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString()).devices;
+    expect(named.map((x: { id: string }) => x.id)).toEqual([DEV, tablet.id]);
   });
 });

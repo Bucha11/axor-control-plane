@@ -105,6 +105,8 @@ _READ_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/keys/mine", "ingest"),
     # Listing keys is credential enumeration: ids, scopes, labels, dates.
     ("/v1/keys", "admin"),
+    # ...but the sealed keys of the devices a runner pairs, on its own key
+    ("/v1/runners/invite", "ingest"),
     # The team's runners and their keys' ids: an owner's or admin's (checked by
     # role in the handler, permissions.require_admin)
     ("/v1/runners", "operate"),

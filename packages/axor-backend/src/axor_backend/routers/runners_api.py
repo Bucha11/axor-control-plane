@@ -99,6 +99,12 @@ NODES = "runner-nodes"
 ADMINS = "workspace-admins"
 MAX_NODES = 500
 MAX_RESPONDERS = 50
+# who chats with a runner, by its key: {key id: {"by": user id, "box": text}}.
+# The box is the person's devices' public keys sealed with a code that is only
+# in the install command (docs/remote-sessions-e2e-v0.1.md §3.3)
+INVITES = "runner-invites"
+MAX_INVITE_BOX = 16_000
+_BOX = re.compile(r"^[A-Za-z0-9_-]{40,}$")
 _JOB = re.compile(r"^job-[0-9a-f]{1,32}$")
 # a runner job's session is the runner's, never a person's: its profile's
 # developer is this and the machine (`runner_developer`) — a ":" no developer
@@ -197,10 +203,17 @@ def _plan_required(detail: str) -> HTTPException:
 
 
 @router.post("", status_code=201)
-async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
+async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep,
+                     body: dict | None = None) -> dict:
+    """A runner's key, shown once. With ``box`` (the adder's devices, sealed)
+    the runner pairs them as it connects, and its adder chats with it."""
     from axor_backend.ee.license import FREE_RUNNERS
 
     permissions.require_admin(principal)
+    box = (body or {}).get("box")
+    if box is not None and (not isinstance(box, str) or len(box) > MAX_INVITE_BOX
+                            or not _BOX.match(box)):
+        raise HTTPException(400, f"box is base64url, at most {MAX_INVITE_BOX} characters")
     if not _paid(request) and len(
             await store.list_api_keys(created_by=team_owner())) >= FREE_RUNNERS:
         raise _plan_required(
@@ -211,8 +224,32 @@ async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep)
                                created_by=team_owner())
     await key_audit(store, "mint", request, key_id=key_id, scopes=RUNNER_SCOPES,
                     node_id=None, label=LABEL, runner=True)
+    if box is not None and principal is not None and principal.user_id:
+        entry = {"by": principal.user_id, "box": box}
+
+        def keep(v: Any) -> dict:  # noqa: ANN401
+            return {**(v if isinstance(v, dict) else {}), key_id: entry}
+        await store.mutate_setting(INVITES, keep)
     await audit.record(store, request, "runner_added", key_id)
     return {"key_id": key_id, "secret": secret}
+
+
+@router.get("/invite")
+async def runner_invite(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
+    """The box for the runner asking, on its own key."""
+    entry = (await _dict(store, INVITES)).get(getattr(principal, "key_id", None) or "")
+    if not isinstance(entry, dict):
+        raise HTTPException(404, "this key names no devices")
+    return {"box": entry["box"]}
+
+
+async def chatters(store: Any, machine: dict[str, Any] | None) -> list[str]:  # noqa: ANN401
+    """The user ids of those who chat with a runner: whoever added it. The
+    runner itself decides by their devices' keys; this only routes."""
+    if machine is None or not is_team(machine["owner"]):
+        return []
+    entry = (await _dict(store, INVITES)).get(machine["key_id"])
+    return [entry["by"]] if isinstance(entry, dict) else []
 
 
 @router.get("")
@@ -484,6 +521,14 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     ended as cancelled at once (it cannot report any more), the open asks of
     its jobs' agents closed. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
+    invited = (await _dict(store, INVITES)).get(key_id)
+    if isinstance(invited, dict):
+        from axor_backend.routers.remote_api import forget_machines
+
+        def uninvited(v: Any) -> dict:  # noqa: ANN401
+            return {k: e for k, e in (v if isinstance(v, dict) else {}).items() if k != key_id}
+        await store.mutate_setting(INVITES, uninvited)
+        forget_machines(request, [invited["by"]], dropped)
     # its secrets go with it (its provider accounts' keys too), and the key
     # they were sealed to
     from axor_backend.routers import provider_accounts_api as prov

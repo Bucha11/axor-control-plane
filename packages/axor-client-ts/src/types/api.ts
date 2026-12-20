@@ -1083,6 +1083,8 @@ export interface Machine {
   last_seen: string; online: boolean; yours: boolean;
   /** a team runner (Settings → runners): the team's, not a person's */
   team?: boolean;
+  /** a team runner you chat with, as with a machine of yours: you added it */
+  chat?: boolean;
   /** whether you may queue work on it: yours, or a team runner the workspace lets you use */
   usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
@@ -1367,6 +1369,9 @@ export type RemoteRights = "view" | "control";
 
 export interface RemoteDevice {
   id: string; label: string; rights: RemoteRights; allow_spawn: boolean; kind?: string;
+  /** a machine whose install command paired the device: its key, proved with the
+   *  command's code (core.ts's welcomeHolds), until the device first writes */
+  welcome?: { host_pub: string; proof: string };
 }
 
 /** host → device, in the feed (only those `to` this device) */
@@ -1377,6 +1382,9 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
+  /** start rights: a new machine's install command has this code; answered with the
+   *  devices paired here that may do as much, which get the code too — axor-wrap 0.5.80 */
+  | { type: "invite"; code: string }
   /** the folder's earlier sessions of the agent, from its own history on the laptop
    *  (start rights): answered with a `folder_sessions` frame */
   | { type: "folder_sessions"; agent: RemoteAgent; folder: string; account?: string | null }
@@ -1517,7 +1525,11 @@ export type RemoteFrame =
       /** an `image` command's answer: its piece from `offset`, base64 */
       image?: { type: string; size: number; data: string };
       /** a `file` command's answer: its piece from `offset`, base64 */
-      file?: { name: string; type: string; size: number; data: string } }
+      file?: { name: string; type: string; size: number; data: string };
+      /** an `invite` command's answer: the devices paired there */
+      devices?: { id: string; pub: string; label: string }[] }
+  /** another of the person's devices is setting up a machine: its command's code */
+  | { type: "invite"; code: string }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame

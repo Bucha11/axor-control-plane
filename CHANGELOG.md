@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Chat with an agent on a team runner, with nothing to pair.** Whoever adds a runner starts a session on it from New session and writes to it, as on a laptop. The install command already names their devices: this one, and those paired with their laptops that are on. The runner's sessions are end-to-end encrypted like a laptop's. Needs axor-wrap 0.5.80 and, on a server, `tmux`.
+
+### Fixed
+
+- **One runner's key cannot report for another runner.** Both are the team's, and the plane checked only that.
+
 ## 0.7.110 — 2026-12-20
 
 ### Fixed
