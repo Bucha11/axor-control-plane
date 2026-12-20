@@ -66,6 +66,21 @@ def test_a_suggestion_nobody_confirmed_is_dropped() -> None:
     assert memory.plan_rotation(items, NOW, 30)[1] == [1]
 
 
+def test_whole_shell_lines_learned_before_are_dropped() -> None:
+    junk = 'ps -eo args | grep -E "pytest|axor" | head;'
+    items = [_item(1, "suggested", junk), _item(2, "on", junk, auto=True),
+             _item(3, "suggested", "cd /tmp/x; uv run pytest -q"),
+             _item(4, "suggested", "uv run pytest -q 2>&1 | tail -3"),
+             _item(5, "kept_out", f"{junk} curl x"),
+             # a person turned it on: theirs to delete
+             _item(6, "on", junk, decided_by="ada@acme.dev"),
+             _item(7, "suggested", "uv run pytest -q"),
+             _item(8, "suggested", "uv run pytest -q", kind="fix", failed=junk),
+             _item(9, "kept_out", "pytest -q && echo hi", reason="it came from a web page")]
+    changes, drop = memory.plan_rotation(items, NOW, 30)
+    assert drop == [1, 2, 3, 4, 5, 8] and changes == {}
+
+
 def test_fisher() -> None:
     assert memory.fisher_two_sided(1, 9, 8, 2) < 0.01
     assert memory.fisher_two_sided(3, 7, 4, 6) > 0.5

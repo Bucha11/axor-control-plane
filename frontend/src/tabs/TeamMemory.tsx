@@ -89,7 +89,8 @@ export default function TeamMemory() {
                 padding: 0, cursor: "pointer", color: C.steel, fontSize: 14 }}>plans →</button></>
           : "What your agents learned in each repo, given to every agent next session."}
         <HowItWorks>
-          <li>Only commands that actually passed — never what an agent claims it learned.</li>
+          <li>How to run the tests, lint, typecheck or build — the command itself, once it actually passed. Never what an agent claims it learned.</li>
+          <li>Not remembered: the rest of the shell line, and runs on one file, one test or one machine's folder.</li>
           <li>Never handed on: commands from a web page, ones that send, delete or touch secrets, and ones that fake a green check (<code style={{ fontFamily: MONO, fontSize: 14 }}>jest -u</code>, <code style={{ fontFamily: MONO, fontSize: 14 }}>|| true</code>).</li>
         </HowItWorks>
       </div>
@@ -422,7 +423,8 @@ function Item({ item, first, onSet, onDelete, busy, overLimit }: {
   const d = item.doc;
   const noteAge = item.kind === "note" ? daysSince(d.vouched_ts || d.last_ok_ts) : 0;
   const ev = d.evidence[0];
-  const sessions = new Set(d.evidence.map((e) => e.run_id)).size;
+  // the evidence goes with the runs the plane no longer keeps; the count stays
+  const sessions = Math.max(d.sessions?.length ?? 0, new Set(d.evidence.map((e) => e.run_id)).size, 1);
   const how = item.kind === "note"
     ? `written by ${d.by || "someone on the team"}`
     : `passed in ${sessions} session${sessions === 1 ? "" : "s"} · ${d.developers.length} developer${d.developers.length === 1 ? "" : "s"} · last ${day(d.last_ok_ts)}`;
@@ -434,7 +436,7 @@ function Item({ item, first, onSet, onDelete, busy, overLimit }: {
   return (
     <div data-testid={`memory-item-${item.id}`} className="px-4 py-3" style={{ borderTop: first ? "none" : `1px solid ${C.line}` }}>
       <div className="flex items-start gap-3 flex-wrap">
-        <span style={{ flex: 1, minWidth: 150, fontSize: 14, color: item.status === "kept_out" ? C.mut : C.text, lineHeight: 1.5 }}>
+        <span style={{ flex: 1, minWidth: 220, fontSize: 14, color: item.status === "kept_out" ? C.mut : C.text, lineHeight: 1.5 }}>
           <MemoryText text={d.text} />
         </span>
         {onSet && ["suggested", "off", "stale", "dormant", "replaced"].includes(item.status) && (

@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Team memory remembers the check, not the shell line it was in.** Any line with a runner's name in it was offered to the whole team — `ps | grep pytest`, a `pip install` in a scratch folder. Now only the command that ran the tests, lint, typecheck or build is kept, without the `cd` into one machine's folder, the pipes and what followed; runs on one file or one test are not. What was learned the old way goes by itself, except what a person turned on or off.
+- A failing test no longer counts as "the command stopped working", and "passed in 0 sessions" says how many it was.
+
 ## 0.7.109 — 2026-12-20
 
 ### Changed
