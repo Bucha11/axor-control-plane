@@ -350,7 +350,7 @@ test.describe("identity login (Settings)", () => {
     const cap = (what: string) => ({ what, members: true, people: [] as string[] });
     await page.route("**/v1/permissions", jsonRoute(200, { capabilities: {
       stop_others: cap("pause, stop and cap a teammate's coding session or tree"),
-      runners: cap("queue work on the team's runners"),
+      runners: cap("queue work on the team's runners, and chat with agents there"),
       production: cap("pause, stop and steer production agents") },
       you: { stop_others: true, runners: true, production: true } }));
     await goHash(page, "settings");

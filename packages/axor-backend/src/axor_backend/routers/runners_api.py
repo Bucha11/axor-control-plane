@@ -71,6 +71,7 @@ import base64
 import binascii
 import re
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -99,12 +100,13 @@ NODES = "runner-nodes"
 ADMINS = "workspace-admins"
 MAX_NODES = 500
 MAX_RESPONDERS = 50
-# who chats with a runner, by its key: {key id: {"by": user id, "box": text}}.
-# The box is the person's devices' public keys sealed with a code that is only
-# in the install command (docs/remote-sessions-e2e-v0.1.md §3.3)
-INVITES = "runner-invites"
-MAX_INVITE_BOX = 16_000
-_BOX = re.compile(r"^[A-Za-z0-9_-]{40,}$")
+# the devices of the people who chat with the runners: {device id: {"user",
+# "email", "role", "pub", "label", "ts"}}. Who may is the workspace's `runners`
+# permission, asked each time (docs/remote-sessions-e2e-v0.1.md §3.3)
+CHAT_DEVICES = "runner-chat-devices"
+MAX_DEVICES_EACH = 10
+_DEVICE = re.compile(r"^d-[0-9a-f]{16}$")
+_PUB = re.compile(r"^[A-Za-z0-9_-]{87}$")
 _JOB = re.compile(r"^job-[0-9a-f]{1,32}$")
 # a runner job's session is the runner's, never a person's: its profile's
 # developer is this and the machine (`runner_developer`) — a ":" no developer
@@ -203,17 +205,10 @@ def _plan_required(detail: str) -> HTTPException:
 
 
 @router.post("", status_code=201)
-async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep,
-                     body: dict | None = None) -> dict:
-    """A runner's key, shown once. With ``box`` (the adder's devices, sealed)
-    the runner pairs them as it connects, and its adder chats with it."""
+async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
     from axor_backend.ee.license import FREE_RUNNERS
 
     permissions.require_admin(principal)
-    box = (body or {}).get("box")
-    if box is not None and (not isinstance(box, str) or len(box) > MAX_INVITE_BOX
-                            or not _BOX.match(box)):
-        raise HTTPException(400, f"box is base64url, at most {MAX_INVITE_BOX} characters")
     if not _paid(request) and len(
             await store.list_api_keys(created_by=team_owner())) >= FREE_RUNNERS:
         raise _plan_required(
@@ -224,32 +219,71 @@ async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep,
                                created_by=team_owner())
     await key_audit(store, "mint", request, key_id=key_id, scopes=RUNNER_SCOPES,
                     node_id=None, label=LABEL, runner=True)
-    if box is not None and principal is not None and principal.user_id:
-        entry = {"by": principal.user_id, "box": box}
-
-        def keep(v: Any) -> dict:  # noqa: ANN401
-            return {**(v if isinstance(v, dict) else {}), key_id: entry}
-        await store.mutate_setting(INVITES, keep)
     await audit.record(store, request, "runner_added", key_id)
     return {"key_id": key_id, "secret": secret}
 
 
-@router.get("/invite")
-async def runner_invite(request: Request, store: StoreDep, principal: PrincipalDep) -> dict:
-    """The box for the runner asking, on its own key."""
-    entry = (await _dict(store, INVITES)).get(getattr(principal, "key_id", None) or "")
-    if not isinstance(entry, dict):
-        raise HTTPException(404, "this key names no devices")
-    return {"box": entry["box"]}
+@router.put("/device")
+async def chat_device(body: dict, request: Request, store: StoreDep,
+                      principal: PrincipalDep) -> dict:
+    """This browser chats with the runners: its public key, for each of them
+    to seal its sessions to. Whoever may use the runners, a person."""
+    from axor_backend.routers.machines_api import may_use_runners
+    from axor_backend.routers.remote_api import tell_runners
+
+    if principal is None or principal.kind != "user" or not principal.user_id \
+            or not principal.email:
+        raise HTTPException(403, "a signed-in person's device chats with a runner")
+    if not await may_use_runners(request):
+        raise HTTPException(403, "you may not use the team's runners — an admin lets you "
+                                 "(workspace → who may)")
+    device, pub, label = body.get("id"), body.get("pub"), body.get("label")
+    if not isinstance(device, str) or not _DEVICE.match(device):
+        raise HTTPException(400, "id is a device id like d-<16 hex>")
+    if not isinstance(pub, str) or not _PUB.match(pub):
+        raise HTTPException(400, "pub is the device's public key, base64url")
+    entry = {"user": principal.user_id, "email": principal.email.lower(),
+             "role": principal.role, "pub": pub,
+             "label": (label if isinstance(label, str) else "")[:60] or "a browser", "ts": now()}
+
+    def keep(v: Any) -> dict:  # noqa: ANN401
+        held = dict(v) if isinstance(v, dict) else {}
+        if device in held and held[device]["user"] != entry["user"]:
+            return held                 # someone else's id: never taken over
+        held[device] = entry
+        mine = sorted((d for d in held if held[d]["user"] == entry["user"]),
+                      key=lambda d: held[d]["ts"])
+        for old in mine[:-MAX_DEVICES_EACH]:
+            del held[old]
+        return held
+    if (await store.mutate_setting(CHAT_DEVICES, keep))[device]["user"] != entry["user"]:
+        raise HTTPException(409, "this device id is someone else's")
+    await audit.record(store, request, "runner_device", device)
+    await tell_runners(request)
+    return {"ok": True}
+
+
+async def chat_devices(store: Any) -> dict[str, dict[str, Any]]:  # noqa: ANN401
+    """The devices whose people may use the runners, as the permission stands."""
+    grants = await permissions.held(store)
+    return {k: d for k, d in (await _dict(store, CHAT_DEVICES)).items()
+            if permissions.allows(grants, SimpleNamespace(
+                kind="user", email=d["email"], role=d["role"]), "runners")}
+
+
+async def forget_chat_devices(store: Any, user_id: str) -> None:  # noqa: ANN401
+    """Someone left the workspace, or only watches now."""
+    def without(v: Any) -> dict:  # noqa: ANN401
+        return {k: d for k, d in (v if isinstance(v, dict) else {}).items()
+                if d["user"] != user_id}
+    await store.mutate_setting(CHAT_DEVICES, without)
 
 
 async def chatters(store: Any, machine: dict[str, Any] | None) -> list[str]:  # noqa: ANN401
-    """The user ids of those who chat with a runner: whoever added it. The
-    runner itself decides by their devices' keys; this only routes."""
+    """The user ids of those who chat with a runner."""
     if machine is None or not is_team(machine["owner"]):
         return []
-    entry = (await _dict(store, INVITES)).get(machine["key_id"])
-    return [entry["by"]] if isinstance(entry, dict) else []
+    return sorted({d["user"] for d in (await chat_devices(store)).values()})
 
 
 @router.get("")
@@ -521,14 +555,10 @@ async def runner_gone(store: Any, request: Request, key_id: str) -> list[str]:  
     ended as cancelled at once (it cannot report any more), the open asks of
     its jobs' agents closed. The machine ids dropped."""
     dropped = await store.drop_machines_of_key(key_id, now())
-    invited = (await _dict(store, INVITES)).get(key_id)
-    if isinstance(invited, dict):
-        from axor_backend.routers.remote_api import forget_machines
+    from axor_backend.routers.remote_api import forget_machines
 
-        def uninvited(v: Any) -> dict:  # noqa: ANN401
-            return {k: e for k, e in (v if isinstance(v, dict) else {}).items() if k != key_id}
-        await store.mutate_setting(INVITES, uninvited)
-        forget_machines(request, [invited["by"]], dropped)
+    forget_machines(request, sorted({d["user"] for d in
+                                     (await _dict(store, CHAT_DEVICES)).values()}), dropped)
     # its secrets go with it (its provider accounts' keys too), and the key
     # they were sealed to
     from axor_backend.routers import provider_accounts_api as prov

@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Whoever may use the team's runners chats with their agents.** One permission (workspace → who may) covers both jobs and chats: a teammate opens New session, picks the runner and writes, from any device, with nothing to pair; take the permission away and the chat goes with it. Before, only the person who added the runner could. Everyone with the permission sees the runner's sessions, and a message says who wrote it. Needs axor-wrap 0.5.81 on the runner.
+
 ## 0.7.111 — 2026-12-20
 
 ### Added

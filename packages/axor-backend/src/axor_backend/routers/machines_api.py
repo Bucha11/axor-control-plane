@@ -627,8 +627,16 @@ async def heartbeat(body: dict, request: Request) -> dict:
 
     rev = await note_heartbeat(store, request, machine_id, body, team=is_team(owner))
     await store.expire_machine_jobs(_iso(now))
-    return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
-            "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
+    answer = {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
+              "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
+    if is_team(owner):
+        from axor_backend.routers.runners_api import chat_devices
+
+        # whose devices chat with it: whoever may use the runners, right now
+        answer["chat_devices"] = [
+            {"id": k, "pub": d["pub"], "label": d["label"], "person": d["email"]}
+            for k, d in (await chat_devices(store)).items()]
+    return answer
 
 
 async def _own_machine(request: Request, machine_id: str) -> tuple[dict[str, Any], str]:
@@ -806,8 +814,6 @@ async def list_machines(request: Request) -> dict:
             else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
         return {**a, "refused": why} if why else a
 
-    from axor_backend.routers.runners_api import chatters
-
     out = []
     for m in machines:
         ok = usable(m)
@@ -821,9 +827,7 @@ async def list_machines(request: Request) -> dict:
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
             "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
             "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
-            "team": is_team(m["owner"]), "usable": ok,
-            # a runner this person chats with, as with a machine of their own
-            "chat": bool(owner) and owner in await chatters(store, m)})
+            "team": is_team(m["owner"]), "usable": ok})
     return {"machines": out}
 
 
