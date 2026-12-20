@@ -243,7 +243,7 @@ test.describe("pair a phone from the laptop's console", () => {
 
     // paired as a scanned pairing ends: everything, and nothing left to do
     await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
-    await expect(page.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    await expect(page.getByTestId("host-no-sessions")).toBeVisible();
     expect(selfPairs).toHaveLength(1);
     const [{ device_id: deviceId, device_pub: devicePub }] = selfPairs;
     expect(deviceId).toMatch(/^d-[0-9a-f]{16}$/);

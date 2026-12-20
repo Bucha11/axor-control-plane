@@ -37,6 +37,7 @@ import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
+import PairedDevices from "../components/PairedDevices";
 import { sealForRunner } from "../runnerSeal";
 import Busy from "../components/Busy";
 
@@ -1700,11 +1701,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
-      {active === "machines" && (
+      {active === "machines" && (<>
+        <Section title="PAIRED DEVICES · which watch and steer each machine">
+          <PairedDevices />
+        </Section>
         <Section title="ACCOUNTS · which one a new session starts with">
           <MachineAccounts />
         </Section>
-      )}
+      </>)}
 
       {active === "runners" && <RunnersTab />}
 

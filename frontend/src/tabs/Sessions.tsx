@@ -27,13 +27,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, type TreeNodeSpec, type TreeRecipe, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
-  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteKey, RemoteRights, RemoteSession, RemoteStatus,
+  RemoteFolderSession, RemoteFrame, RemoteKey, RemoteSession, RemoteStatus,
 } from "../api";
 import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { useDraft } from "../draft";
 import { syncPushRemoteDevice } from "../push";
+import { accessOf, type Access } from "../components/PairedDevices";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
@@ -360,14 +361,6 @@ const BACKOFF = [1000, 2000, 5000];
 /** Sends one command; to a sealed machine it goes sealed. `quiet`: no toast. */
 type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
-/** What this browser may do on a machine. */
-type Access =
-  | { kind: "plain" }                 // the machine does not encrypt (protocol v0.1)
-  | { kind: "loading" }               // the stored pair key is still being read
-  | { kind: "unpaired" }
-  | { kind: "revoked" }
-  | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
-
 // a computer that is not the laptop: the laptop's own browser pairs itself
 // there with one click (Unpaired), or pairs a phone
 const NOT_PAIRED = "this browser is not paired with the machine — open this page on the laptop itself";
@@ -383,88 +376,6 @@ const DOWNGRADED = "the plane says the machine does not encrypt; this device hol
 // again is what gives a device full rights
 const VIEW_ONLY = "view only — this device may watch, not type. Pair it again for full rights";
 const NO_SPAWN = "this device may not start new sessions here. Pair it again for full rights";
-
-function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
-  revoked: Record<string, boolean>): Access {
-  // a team runner knows this browser by itself, in a few seconds
-  if (h?.runner && (!keyed[h.machine_id] || !dev)) return { kind: remoteCrypto.supported() ? "loading" : "unpaired" };
-  // a machine this browser holds a key for is sealed here, whatever the plane says
-  if (!h || (!h.sealed && !keyed[h.machine_id])) return { kind: "plain" };
-  const m = h.machine_id;
-  if (revoked[m]) return { kind: "revoked" };
-  if (!remoteCrypto.supported()) return { kind: "unpaired" };
-  if (keyed[m] === undefined) return { kind: "loading" };
-  if (!keyed[m] || !dev) return { kind: "unpaired" };
-  const me = h.devices?.find((d) => d.id === dev);
-  // until the machine reports this device, it has what pairing gives: everything
-  return { kind: "paired", deviceId: dev, rights: me?.rights ?? "control", allowSpawn: me ? !!me.allow_spawn : true };
-}
-
-/** The devices paired with a machine, each a step down away: watch only, or
- *  gone. Sent sealed; the laptop takes a `rights` command only when it lowers. */
-function HostDevices({ machineId, devices, me, send }: {
-  machineId: string; devices: RemoteDevice[]; me: string; send: SendFn;
-}) {
-  const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
-  const [sent, setSent] = useState<Record<string, "view" | "none">>({});
-  const [sending, setSending] = useState(false);
-  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
-  const lower = async (d: RemoteDevice, to: "view" | "none") => {
-    setSending(true);
-    const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
-    setSending(false);
-    setAsking(null);
-    if (ok) setSent((m) => ({ ...m, [d.id]: to }));
-  };
-  return (
-    <div data-testid="host-devices" style={{ paddingLeft: 15, marginBottom: 6 }}>
-      <button onClick={() => setOpen(!open)} data-testid="host-devices-toggle"
-        style={{ ...small, background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-        {open ? "▾" : "▸"} paired devices ({devices.length})
-      </button>
-      {open && devices.map((d) => {
-        const name = d.label || d.id;
-        const ask = asking?.id === d.id ? asking.to : null;
-        return (
-          <div key={d.id} data-testid={`host-device-${d.id}`} className="flex items-center gap-2 flex-wrap"
-            style={{ ...small, marginTop: 4 }}>
-            <span style={{ color: C.text, overflowWrap: "anywhere" }}>{name}{d.id === me ? " (this device)" : ""}</span>
-            <span>{d.rights === "control" ? (d.allow_spawn ? "control + start" : "control") : "view"}</span>
-            {sent[d.id] ? (
-              <span style={{ color: C.green }}>
-                {sent[d.id] === "view" ? "set to view only" : "removed"} — the laptop applies it
-              </span>
-            ) : ask ? (
-              <span data-testid={`host-device-confirm-${d.id}`} className="flex items-center gap-2 flex-wrap">
-                <span style={{ color: C.amber }}>
-                  {ask === "view"
-                    ? `${name} will only watch: no typing, no new sessions.`
-                    : `${name} will no longer see or steer this machine.`}
-                </span>
-                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)} disabled={sending}
-                  style={btn({ padding: "1px 8px", fontSize: 12, color: C.red, borderColor: C.red })}>
-                  {sending && <Loader2 size={11} className="animate-spin" />}
-                  {ask === "view" ? "view only" : "remove"}
-                </button>
-                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 12 })}>cancel</button>
-              </span>
-            ) : (
-              <>
-                {d.rights === "control" && (
-                  <button data-testid={`host-device-view-${d.id}`} onClick={() => setAsking({ id: d.id, to: "view" })}
-                    style={btn({ padding: "1px 8px", fontSize: 12 })}>view only</button>
-                )}
-                <button data-testid={`host-device-remove-${d.id}`} onClick={() => setAsking({ id: d.id, to: "none" })}
-                  style={btn({ padding: "1px 8px", fontSize: 12 })}>remove this device</button>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 /** Why this browser sees nothing of a sealed machine — and, on that laptop
  *  itself, the one click that pairs it: the laptop's Axor learns this
@@ -1213,21 +1124,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
                   <span style={{ color: C.dim }}>· <span data-testid="host-back">back</span></span>
                 )}</>}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machineName(h.machine_id, h.host, mine)}</span>
-              {h.sealed && (
-                <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
-                  style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· encrypted</span>
-              )}
             </SectionHead>
-            {a.kind === "paired" && (
-              <div data-testid="host-rights" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, paddingLeft: 15,
-                marginBottom: 6, lineHeight: 1.5 }}>
-                this device's rights: {a.rights === "control" ? "control" : "view"}
-                {a.rights === "control" && a.allowSpawn ? " + start" : ""}
-              </div>
-            )}
-            {a.kind === "paired" && (h.devices?.length ?? 0) > 0 && (
-              <HostDevices machineId={h.machine_id} devices={h.devices!} me={a.deviceId} send={send} />
-            )}
             {a.kind === "unpaired" && (
               <Unpaired machineId={h.machine_id} testId="host-unpaired"
                 style={{ fontFamily: MONO, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />

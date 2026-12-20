@@ -116,9 +116,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await page.goto("/#/sessions");
 
     const host = page.getByTestId(`sessions-host-${M}`);
-    await expect(host.getByTestId("host-sealed")).toBeVisible();
     await expect(page.getByTestId("host-downgraded")).toBeVisible();
-    await expect(page.getByTestId("host-rights")).toBeVisible();     // paired, not "plain"
 
     // the sync this device asks for goes sealed, with its own id inside
     await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
@@ -136,7 +134,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await page.waitForTimeout(1000);
     await expect(page.getByTestId("session-row-forged-feed")).toHaveCount(0);
     await expect(page.getByTestId("session-row-real")).toBeVisible();
-    await expect(host.getByTestId("host-sealed")).toBeVisible();
+    await expect(page.getByTestId("host-downgraded")).toBeVisible();
 
     // a result is the answer to a command sent from here only by the id sealed
     // inside it: an unknown id, or a clear result, is dropped
@@ -234,15 +232,23 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     return out;
   }
 
-  test("view only and remove this device ask first, then go sealed as a rights command", async ({ page }) => {
-    const plane = await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
+  test("the Sessions list says a machine's name and whether it is on; its devices are in Settings", async ({ page }) => {
+    await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
     await storeKeys(page);
     await page.goto("/#/sessions");
     const host = page.getByTestId(`sessions-host-${M}`);
+    await expect(host.getByTestId("host-no-sessions")).toBeVisible();     // paired: its sessions are read
+    await expect(host).toHaveText(/^laptop\s*online\s*no sessions$/i);
+  });
+
+  test("view only and remove this device ask first, then go sealed as a rights command", async ({ page }) => {
+    const plane = await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
+    await storeKeys(page);
+    await page.goto("/#/settings?tab=machines");
+    const host = page.getByTestId(`machine-devices-${M}`);
     // paired is full rights: nothing tells this device to go to the laptop
-    await expect(host.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
-    await host.getByTestId("host-devices-toggle").click();
     await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("phone (this device)");
+    await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("types and starts sessions");
 
     await host.getByTestId("host-device-view-d-tablet").click();
     await expect(host.getByTestId("host-device-confirm-d-tablet")).toContainText(
@@ -286,8 +292,8 @@ test.describe("remote sessions: a paired device lowers rights from the console",
   test("a device the machine has not listed yet has what pairing gives: everything", async ({ page }) => {
     await mockPlane(page, { ...hostWith([]), devices: undefined });
     await storeKeys(page);
-    await page.goto("/#/sessions");
-    await expect(page.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    await page.goto("/#/settings?tab=machines");
+    await expect(page.getByTestId("host-rights")).toHaveText("this device types and starts sessions");
     await expect(page.getByTestId("host-devices")).toHaveCount(0);
   });
 
@@ -353,8 +359,11 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true },
         { ...tablet, label: "a tablet with a rather long name for its owner" }]));
       await storeKeys(page);
-      await page.goto("/#/sessions");
-      await page.getByTestId("host-devices-toggle").click();
+      await page.goto("/#/settings?tab=machines");
+      if (process.env.AXOR_SHOTS) {
+        await expect(page.getByTestId("host-device-d-tablet")).toBeVisible();
+        await page.screenshot({ path: `${process.env.AXOR_SHOTS}/machine-devices-390.png` });
+      }
       await page.getByTestId("host-device-remove-d-tablet").click();
       await expect(page.getByTestId("host-device-confirm-d-tablet")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
