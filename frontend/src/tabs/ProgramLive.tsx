@@ -17,6 +17,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { useBack } from "../backLink";
 
 const LIVE_MS = 5000;
 
@@ -149,6 +150,7 @@ function runState(v: ProgramView): [Tone, string] {
 }
 
 export function ProgramLive({ program }: { program: string }) {
+  const back = useBack();
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
   const qc = useQueryClient();
@@ -161,7 +163,7 @@ export function ProgramLive({ program }: { program: string }) {
   };
   return (
     <div data-testid="program-live" style={{ maxWidth: 920, fontFamily: SANS }}>
-      <button style={btnSecondary()} onClick={() => navigate("govern")}><ChevronLeft size={14} /> Agents</button>
+      <button style={btnSecondary()} onClick={() => navigate(back.to)}><ChevronLeft size={14} /> {back.label}</button>
       {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
       {v && !v.program && <p style={{ color: C.mut }}>{v.refused ?? "No program yet."}</p>}
       {v?.program && <>

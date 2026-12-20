@@ -21,6 +21,7 @@ import { errorWords } from "../refusal";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { useBack } from "../backLink";
 
 const LIVE_MS = 5000;
 
@@ -96,7 +97,7 @@ function Lanes({ v }: { v: SwarmView }) {
 }
 
 function Slots({ slots }: { slots: SwarmSlot[] }) {
-  if (!slots.length) return <p style={{ color: C.mut, fontSize: 13.5 }}>No slot yet: no host has room in the spec's pools.</p>;
+  if (!slots.length) return <p style={{ color: C.mut, fontSize: 13.5 }}>No agent yet: they start when a machine in the spec's pools takes them.</p>;
   return (
     <div className="rows-card" style={rowsCard} data-testid="swarm-live-slots">
       {slots.map((s, i) => {
@@ -144,13 +145,14 @@ function Gates({ gates }: { gates: SwarmGate[] }) {
 }
 
 export function SwarmLive({ swarm }: { swarm: string }) {
+  const back = useBack();
   const q = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm),
     refetchInterval: LIVE_MS, retry: false });
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", fontFamily: SANS, color: C.text }} data-testid="swarm-live">
-      <button onClick={() => navigate("govern")} style={{ background: "none", border: "none", color: C.mut,
+      <button onClick={() => navigate(back.to)} style={{ background: "none", border: "none", color: C.mut,
         cursor: "pointer", fontFamily: SANS, fontSize: 13.5, padding: 0, display: "inline-flex",
-        alignItems: "center", gap: 2, marginBottom: 10 }}><ChevronLeft size={16} /> Agents</button>
+        alignItems: "center", gap: 2, marginBottom: 10 }}><ChevronLeft size={16} /> {back.label}</button>
       <h2 style={{ margin: "0 0 4px", fontSize: 22 }}>{swarm}</h2>
       {q.error ? <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>
         : !q.data ? <p style={{ color: C.mut }}>Loading…</p>
@@ -286,7 +288,11 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         <div style={{ height: 16 }} />
         <SectionHead>Refused by your signer</SectionHead>
         <ul data-testid="swarm-live-refusals" style={{ fontSize: 13, color: C.mut, paddingLeft: 18 }}>
-          {v.refusals.slice().reverse().map((r) => <li key={r.n}>{r.kind.replace("_", " ")}: {r.why}</li>)}
+          {/* the same refusal again and again is one line with its count, the latest first */}
+          {[...v.refusals.slice().reverse().reduce((m, r) => {
+            const line = `${r.kind.replace("_", " ")}: ${r.why}`;
+            return m.set(line, (m.get(line) ?? 0) + 1);
+          }, new Map<string, number>())].map(([line, n]) => <li key={line}>{line}{n > 1 ? ` (${n} times)` : ""}</li>)}
         </ul>
       </>}
     </>

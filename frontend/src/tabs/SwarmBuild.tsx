@@ -22,6 +22,7 @@ import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { SectionHead, rowsCard } from "../components/Look";
 import { SignOnLaptop } from "../components/SignOnLaptop";
+import { useBack } from "../backLink";
 
 const NAME = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MAX_LANES = 256;          // core kernel/swarm.py
@@ -202,10 +203,11 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
         <div data-testid="swarm-build-sent" style={{ ...rowsCard, padding: 16 }}>
           <p style={{ margin: "0 0 8px", fontWeight: 600 }}>Waiting for your signature in axor Keys</p>
           <p style={{ margin: "0 0 8px", color: C.mut, fontSize: 13.5 }}>
-            {launched ? "On the computer that will run it, run this. Keys shows the work, the swarm and where it runs, then signs it; that computer starts the swarm."
-              : "On your computer, run this. Keys shows the change against the version in force, then signs it."}</p>
-          <code style={{ fontFamily: MONO, fontSize: 13 }}>axor-wrap keys sign {name} {sent}</code>
+            {launched ? "Keys on the computer that will run it shows the work, the swarm and where it runs, then signs it; that computer starts the swarm."
+              : "Keys on your computer shows the change against the version in force, then signs it."}</p>
           <SignOnLaptop key={sent} swarm={name} request={sent} />
+          <p style={{ margin: "10px 0 4px", color: C.mut, fontSize: 13.5 }}>Or, on that computer, run:</p>
+          <code style={{ fontFamily: MONO, fontSize: 13 }}>axor-wrap keys sign {name} {sent}</code>
           <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
             {launched && <button style={btnPrimary()} data-testid="swarm-build-open-program"
               onClick={() => navigate(`govern/program/${encodeURIComponent(name)}`)}>Open the work</button>}
@@ -375,12 +377,13 @@ function SuggestPlan({ work, blocked, onPlan }: { work: Work; blocked: string | 
 }
 
 function Page({ swarm, children }: { swarm?: string; children: React.ReactNode }) {
+  const back = useBack();
   return (
     <div data-testid="swarm-build" style={{ maxWidth: 900, margin: "0 auto", fontFamily: SANS, color: C.text }}>
-      <button onClick={() => navigate(swarm ? `govern/swarm/live/${encodeURIComponent(swarm)}` : "govern")}
+      <button onClick={() => navigate(swarm ? `govern/swarm/live/${encodeURIComponent(swarm)}` : back.to)}
         style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", fontFamily: SANS, fontSize: 13.5,
           padding: 0, display: "inline-flex", alignItems: "center", gap: 2, marginBottom: 10 }}>
-        <ChevronLeft size={16} /> {swarm ?? "Agents"}</button>
+        <ChevronLeft size={16} /> {swarm ?? back.label}</button>
       <h2 style={{ margin: "0 0 14px", fontSize: 22 }}>{swarm ? `New version of ${swarm}` : "New swarm"}</h2>
       {children}
     </div>

@@ -251,7 +251,10 @@ export default function App() {
   const navTab = SECTIONS.some((x) => x.tabs.some((t) => t.key === head)) ? head : PARENT_TAB[key] ?? key;
   // ...and its section; what is still under the govern route (a tree, a run)
   // belongs to Sessions on a menu without Fleet
-  const navSection = sectionOf(navTab) === "fleet" && noAgents ? "sessions" : sectionOf(navTab);
+  // a swarm and a program are a laptop's coding agents: Sessions', not Fleet's
+  const codingPage = head === "govern" && menu.has("sessions") && (runIdParam === "program"
+    || (runIdParam === "swarm" && ["build", "live"].includes(route.segments[2] ?? "")));
+  const navSection = sectionOf(navTab) === "fleet" && (noAgents || codingPage) ? "sessions" : sectionOf(navTab);
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
