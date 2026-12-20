@@ -408,35 +408,24 @@ export default function App() {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
   }
-  if (sidebar) {
-    return (
-      <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
-        <Sidebar active={navSection} page={key} />
-        <main style={{ flex: 1, minWidth: 0, paddingBottom: 28 }}>
-          <TopBar
-            section={SECTIONS.find((x) => x.key === navSection)?.label ?? PAGE_TITLE[key] ?? ""}
-            view={tabLabel(navSection, navTab)}
-            connectPage={key === "connect"} onSignedUp={signedUp} />
-          <div style={{ padding: "0 24px" }}><PageGuard route={route.raw}>{body}</PageGuard></div>
-        </main>
-        <Tour />
-        <WorkspaceJourney />
-        <RoleSync />
-      <PolicySync />
-        <ExamplesGone />
-        <RemoteFeed open={key} />
-      </div>
-    );
-  }
+  // one tree for both layouts: two would mount the page again, its filled form
+  // empty, whenever the window's width passes the line (a phone turned)
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif",
-      // installed on a home screen the page runs under the status bar (and the
-      // bottom bar sits over the end of the page): pad by both
-      paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
-      paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
-      {header}
+      ...(sidebar ? { display: "flex" } : {
+        // installed on a home screen the page runs under the status bar (and the
+        // bottom bar sits over the end of the page): pad by both
+        paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
+        paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }) }}>
+      {sidebar ? <Sidebar active={navSection} page={key} /> : header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
-      <main><PageGuard route={route.raw}>{body}</PageGuard></main>
+      <main style={sidebar ? { flex: 1, minWidth: 0, paddingBottom: 28 } : undefined}>
+        {sidebar && <TopBar
+          section={SECTIONS.find((x) => x.key === navSection)?.label ?? PAGE_TITLE[key] ?? ""}
+          view={tabLabel(navSection, navTab)}
+          connectPage={key === "connect"} onSignedUp={signedUp} />}
+        <div style={sidebar ? { padding: "0 24px" } : undefined}><PageGuard route={route.raw}>{body}</PageGuard></div>
+      </main>
       {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
       <Tour />
       <WorkspaceJourney />
