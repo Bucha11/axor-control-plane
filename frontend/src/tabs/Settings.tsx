@@ -40,6 +40,7 @@ import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
 import PairedDevices from "../components/PairedDevices";
 import { sealForRunner } from "../runnerSeal";
 import Busy from "../components/Busy";
+import HandoffFields from "../components/HandoffFields";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -1867,6 +1868,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           </Section>
           <Section title="LINKS SHARED OUTSIDE THE WORKSPACE">
             <SharedLinks />
+          </Section>
+          <Section title="PERSONAL DATA · what never leaves production in a handoff">
+            <HandoffFields />
           </Section>
           {canOperate ? <FederationVault /> : (
             <div data-testid="vault-viewer" className="mb-4" style={{ fontFamily: MONO, fontSize: 13, color: C.dim }}>

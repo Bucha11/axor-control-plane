@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Handoffs have no list page of their own any more.** They wait in the Inbox (and on Home) as before; the old list, with the personal-data fields under it, was a page with no tab that back led to. The fields that never leave production are set in Settings → Security.
+
 ## 0.7.118 — 2026-12-21
 
 ### Fixed
