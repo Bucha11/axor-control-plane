@@ -60,6 +60,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/programs"): "read",
     ("GET", "/v1/programs/{program}"): "read|ingest",
     ("POST", "/v1/programs/{program}"): "operate",
+    ("POST", "/v1/programs/{program}/finish"): "ingest",
     ("POST", "/v1/programs/{program}/report"): "ingest",
     ("POST", "/v1/programs/{program}/stop"): "operate",
     ("GET", "/v1/trees/{tree_run}"): "read",
