@@ -833,7 +833,15 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
   const node = list.find((n) => n.node_id === sel) ?? null;
   // only production agents are drawn on the map: with none, there is no map
-  const graphable = list.some((n) => !isCodingNode(n));
+  // the map: who delegates to or talks with whom, and the agents listed — every
+  // node the plane ever traced was drawn too, a row of dots with no lines.
+  // With no line at all there is no map: the list says it all.
+  const shownIds = new Set(list.map((n) => n.node_id));
+  const mapEdges = topoData?.edges ?? [];
+  const onMap = new Set([...shownIds, ...mapEdges.flatMap((e) => [e.from, e.to])]);
+  const mapData = topoData && { ...topoData, edges: mapEdges,
+    nodes: topoData.nodes.filter((n) => onMap.has(n.node_id)) };
+  const graphable = list.some((n) => !isCodingNode(n)) && mapEdges.length > 0;
   const view = graphable ? lens : "list";
   const unknownSel = sel != null && !node && !goneSel && !everyone.some((n) => n.node_id === sel)
     && topo.isSuccess && !(topoData?.nodes ?? []).some((n) => n.node_id === sel);
@@ -1144,9 +1152,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       </>}
 
       {builder}
-      {view === "graph" && topoData && (
+      {view === "graph" && mapData && (
         <TopologyGraph
-          payload={topoData}
+          payload={mapData}
           selected={sel}
           members={memberOf}
           names={new Map(list.filter((n) => n.profile?.title).map((n) => [n.node_id, n.profile!.title!]))}
