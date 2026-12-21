@@ -9,6 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **A phone's account menu is the account, its settings and the connection.** "show everything" and the sections beyond the chosen agents (Fleet for a coding workspace) are the desktop's; a phone shows its journey's sections alone, even after a desktop asked for everything.
 - **The Sessions list says a machine's name and whether it is on, nothing else.** Its paired devices, what each may do, "view only" and "remove" moved to Settings → Machines.
 
 ### Fixed

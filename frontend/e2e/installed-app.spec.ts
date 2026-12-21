@@ -165,6 +165,25 @@ test("a phone switches between coding and production agents, and the bottom bar 
   await expect(page.getByTestId("bottom-bar").getByTestId("bar-govern")).toBeVisible();
 });
 
+test("a phone's account menu has no \"show everything\" and no section beyond its journey's, even if a desktop asked for everything", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const s = JSON.parse(localStorage.getItem("axor-app")!);
+    s.state.journey = "coding";
+    s.state.menuAll = true;
+    localStorage.setItem("axor-app", JSON.stringify(s));
+  });
+  await goHash(page, "policy");
+  await expect(page.getByTestId("section-tab-chaos")).toHaveCount(0);
+  await page.getByTestId("menu-button").click();
+  const sheet = page.getByTestId("more-sheet");
+  await expect(sheet.getByRole("button", { name: "Settings" })).toBeVisible();
+  await expect(sheet.getByTestId("menu-scope")).toHaveCount(0);
+  await expect(sheet.getByText("MORE SECTIONS")).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: /^Fleet/ })).toHaveCount(0);
+});
+
 test("the sidebar has no Coding / Production switch; Settings' choice changes the menu", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 800 });
   await setConnection(page, { mode: "adapter" });
