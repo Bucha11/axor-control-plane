@@ -150,13 +150,27 @@ async def from_run(store: Any, run_id: str) -> tuple[str, dict[str, Any]] | None
     if run is None:
         return None
     events = await store.run_events(run_id)
-    keep = ("type", "kind", "tool", "status", "decision", "error", "reason", "args", "result")
-    steps = [{k: _cut(e[k], 600) for k in keep if e.get(k) not in (None, "", [], {})}
-             for e in events if isinstance(e, dict)][-MAX_STEPS:]
-    error = next((str(e.get("error") or e.get("reason") or "") for e in reversed(steps)
-                  if e.get("error") or e.get("status") in ("error", "failed", "denied")), "")
+    steps = [_step(e) for e in events if isinstance(e, dict)][-MAX_STEPS:]
+    error = next((f"{e.get('tool') or e.get('kind')} refused: {e.get('reason') or 'denied'}"
+                  if e.get("decision") == "deny" else str(e.get("error") or e.get("reason") or "")
+                  for e in reversed(steps)
+                  if e.get("error") or e.get("decision") == "deny"
+                  or e.get("status") in ("error", "failed", "denied")), "")
     return str(run.get("node_id") or ""), {"summary": str(run.get("scenario") or ""),
                                           "error": error, "steps": [s for s in steps if s]}
+
+
+def _step(e: dict[str, Any]) -> dict[str, Any]:
+    """One traced event as a handoff step: what was called, with what, and
+    what the boundary said. A traced event carries these in its payload and
+    its verdict; read off the top level, every step was its kind alone."""
+    p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+    step = {"kind": e.get("kind") or e.get("type"), "tool": p.get("tool") or e.get("tool"),
+            "args": p.get("args") or e.get("args"), "status": p.get("status") or e.get("status"),
+            "decision": e.get("verdict") or e.get("decision"), "gate": e.get("gate"),
+            "reason": p.get("reason") or e.get("reason"), "error": p.get("error") or e.get("error"),
+            "result": e.get("result"), "text": p.get("text")}
+    return {k: _cut(v, 600) for k, v in step.items() if v not in (None, "", [], {})}
 
 
 def task_text(h: dict[str, Any]) -> str:

@@ -279,6 +279,23 @@ test.describe("the example fleet beside your own agents (QA-344, QA-370)", () =>
     await goHash(page, "govern");
     await page.getByTestId("totals-details").click();
     await expect(page.getByTestId("agents-show-other")).toHaveText("1 coding agent not shown");
+    // the coding agents' own page, not "show everything" switched on for good
+    await page.getByTestId("agents-show-other").click();
+    await expect(page).toHaveURL(/#\/sessions\/team/);
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("axor-app") ?? "{}").state?.menuAll)).toBe(false);
+    // "show everything" is the desktop's: on a phone the production side stays its own
+    await page.addInitScript(() => {     // after the one above, on every load
+      const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      data.state.menuAll = true;
+      localStorage.setItem("axor-app", JSON.stringify(data));
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await goHash(page, "govern");
+    await page.reload();
+    await expect(page.getByText("Your production agents, live.")).toBeVisible();
+    await expect(page.getByTestId("totals-details")).toBeVisible();
+    if (!(await page.getByTestId("agents-show-other").isVisible())) await page.getByTestId("totals-details").click();
+    await expect(page.getByTestId("agents-show-other")).toHaveText("1 coding agent not shown");
     await page.unrouteAll({ behavior: "ignoreErrors" });
   });
 });

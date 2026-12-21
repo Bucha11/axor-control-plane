@@ -10,7 +10,7 @@ import { refusalWords } from "../refusal";
 import { useCanAdmin, useHasScope, useHasTeam, useMay, useMine } from "../team";
 import RoleNote from "../components/RoleNote";
 import { isValidElement, useEffect, useRef, useState } from "react";
-import { ONE_COLUMN, useMedia } from "../useNarrow";
+import { ONE_COLUMN, useMedia, useNarrow } from "../useNarrow";
 import ReadFailed from "../components/ReadFailed";
 import Busy from "../components/Busy";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -478,7 +478,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // the menu's side: coding agents (sessions and their tree runs) or
   // production agents — everything when no side was chosen or all was asked for
   const journey = useApp((st) => st.journey);
-  const menuAll = useApp((st) => st.menuAll);
+  // "show everything" is the desktop's, as in the menu (App.tsx): on a phone,
+  // turned on once, it put every coding session among the production agents
+  // with no switch there to turn it off
+  const menuAll = useApp((st) => st.menuAll) && !useNarrow();
   const setMenuAll = useApp((st) => st.setMenuAll);
   const side = only ?? (menuAll || !journey || journey === "both" ? null : journey);
   const topo = useQuery({
@@ -1011,7 +1014,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
   return (
     <div className={node ? "fleet-grid fleet-grid-open" : "fleet-grid"}>
-    <div style={{ minWidth: 0 }}>
+    <div className="fleet-main" style={{ minWidth: 0 }}>
       {readFailed}
       {/* the coding journey's Agents page has its own note (App PageCoach, QA-463) */}
       {journey !== "coding" && <Coach id="control" title="Control — operate governed agents live">
@@ -1143,7 +1146,10 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
                   hide the example ×</button></>}
               </span>}
               {otherSide > 0 && (
-                <> · <button data-testid="agents-show-other" onClick={() => setMenuAll(true)}
+                // the other side's own page: the coding agents are on Sessions → Team.
+                // It turned "show everything" on for good, mixing both sides here
+                <> · <button data-testid="agents-show-other"
+                  onClick={() => (side === "coding" ? setMenuAll(true) : navigate("sessions/team"))}
                   style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
                   {otherSide} {side === "coding" ? "production" : "coding"} agent{otherSide === 1 ? "" : "s"} not shown
                 </button></>

@@ -124,6 +124,7 @@ async def create(body: dict, request: Request, store: StoreDep, principal: Princ
             raise HTTPException(404, "no such run")
         from_node, raw = found
         run_id = str(body["run_id"])[:128]
+        found_run = True
     else:
         from_node = str(body.get("from_node") or _bound(principal) or "")
         if not from_node:
@@ -133,11 +134,15 @@ async def create(body: dict, request: Request, store: StoreDep, principal: Princ
         raw = body.get("bundle") if isinstance(body.get("bundle"), dict) else {}
         run_id = str(body.get("run_id") or "")[:128]
         by = f"agent:{from_node}"
+        found_run = False
     await _production_node(store, from_node)
     bundle, redacted = handoffs.clean(raw, fields)
     if not (bundle["summary"] or bundle["error"] or bundle["steps"]):
         raise HTTPException(400, "a handoff says what went wrong: a summary, an error or steps")
-    title = " ".join(str(body.get("title") or bundle["summary"] or bundle["error"]).split())
+    # a run's summary is its scenario's name ("live"): what went wrong names it better
+    first = ((bundle["error"] or bundle["summary"]) if found_run
+             else (bundle["summary"] or bundle["error"]))
+    title = " ".join(str(body.get("title") or first).split())
     from axor_backend import pii
 
     title = pii.redact_text(title[:handoffs.TITLE_MAX], fields=fields)

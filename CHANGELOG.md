@@ -5,6 +5,24 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.125 — 2026-12-22
+
+### Fixed
+
+- **On a phone an agent's page is that agent's alone.** Opened from Home, its panel stood above the whole Fleet — the counts, the activity, every agent — a scroll away; "← all agents" goes back to them.
+
+## 0.7.124 — 2026-12-22
+
+### Fixed
+
+- **Fleet keeps to the production agents.** "N coding agents not shown" turned "show everything" on for good: every coding session was listed, counted and in Recent activity among the production agents, and a phone had no switch to turn it off. The link opens Sessions → Team, where the coding agents are; on a phone "show everything" no longer applies to Fleet, as it does not to the menu.
+
+## 0.7.123 — 2026-12-22
+
+### Fixed
+
+- **A run handed to the coding agents says what each step did.** A step read only its kind ("tool_call", "tool_result") — its tool, arguments, the boundary's verdict and reason are in the traced event's payload and were not read. The handoff is titled by what went wrong ("Bash refused: …"), not by the scenario's name ("live").
+
 ## 0.7.122 — 2026-12-22
 
 ### Fixed
