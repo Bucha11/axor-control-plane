@@ -6,6 +6,7 @@
 // on the team's runners. A teammate's session is never listed here.
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Code, Database, Layers, Lock, Network, Play, Plus, Puzzle, ShieldCheck, SquareTerminal, Users, Workflow } from "lucide-react";
+import { isCodingNode, isUnclaimedNode } from "@axor/client";
 import { api, type MachineJob, type RemoteSession } from "../api";
 import { useRemote } from "../remoteStore";
 import { useNeedsYou } from "../needsYou";
@@ -107,7 +108,10 @@ export default function HomeConnected({ coding, production = !coding }: { coding
 function useOwnAgents() {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
-  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && n.profile?.kind !== "coding");
+  // what Fleet lists as production agents: no coding session (one whose profile never
+  // came is told by its id), no tree run's agent, no laptop helper
+  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && !isCodingNode(n)
+    && !isUnclaimedNode(n) && !n.node_id.startsWith("skill-try.") && !n.node_id.startsWith("recipe-draft."));
   const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
   const online = (n: (typeof own)[number]) => !!row(n.node_id)?.active_run
     || (!!n.reported?.updated_ts && Date.now() - Date.parse(n.reported.updated_ts) < 10 * 60_000);
