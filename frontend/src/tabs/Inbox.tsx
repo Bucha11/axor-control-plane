@@ -669,13 +669,10 @@ function HandoffRow({ x }: { x: InboxHandoff }) {
       <CardHead icon={ArrowLeftRight} tone="amber" title={x.title || x.id}
         meta={<><span>{name(x.node_id)}</span>{sep}<span style={{ color: C.amber }}>{HANDOFF_WAITS[x.waits]}</span>
           {x.held > 1 && <span>({x.held})</span>}{sep}<span style={{ color: C.dim }}>{when(x.ts)}</span></>} />
-      {/* as drawn: what to do, and the whole story a tap away */}
+      {/* what to do: one button — a second, "Details", opened the same page */}
       <div className="flex" style={{ gap: 8, marginTop: 12, paddingLeft: 46 }}>
         <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnPrimary({ minHeight: 38, padding: "7px 14px", fontSize: 14 })}>
           {HANDOFF_ACT[x.waits]}
-        </button>
-        <button onClick={(e) => { e.stopPropagation(); open(); }} style={btnSecondary({ minHeight: 38, padding: "7px 14px", fontSize: 14 })}>
-          Details
         </button>
       </div>
     </div>

@@ -107,7 +107,7 @@ function ModelEffort({ model, pick }: { model?: string; pick: (command: string) 
   const sel: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, background: "none",
     border: `1px solid ${C.line}`, borderRadius: 14, padding: "4px 8px", minHeight: 30, maxWidth: "48%" };
   return (
-    <div className="flex" style={{ gap: 6, marginTop: 6, paddingLeft: 4 }} data-testid="session-model-effort">
+    <div className="flex" style={{ gap: 6, marginBottom: 6, paddingLeft: 4 }} data-testid="session-model-effort">
       <select aria-label="model" data-testid="session-model" value=""
         onChange={(e) => { if (e.target.value) pick(`/model ${e.target.value}`); }} style={sel}>
         <option value="">{model ? `model: ${CLAUDE_MODELS.find(([v]) => model.includes(v.replace("claude-", "")))?.[1] ?? model}` : "model"}</option>
@@ -2115,6 +2115,13 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             blocked={host && !host.online ? "the machine is offline — resume it once the laptop is back"
               : spawnBlocked(access, phone)} />
         )}
+        {/* above the box: under it, a thumb aiming at the box hit them */}
+        {session?.agent === "claude-code" && canDrive && sessionId && (
+          <ModelEffort model={session.model} pick={(command) => {
+            stick.current = true;
+            void sendText(machineId, sessionId, command, []);
+          }} />
+        )}
         {files.length > 0 && (
           <div style={{ marginBottom: 8 }}>
             <AttachmentChips files={files} remove={unpick} testId="session-attachment" />
@@ -2151,12 +2158,6 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
-        {session?.agent === "claude-code" && canDrive && sessionId && (
-          <ModelEffort model={session.model} pick={(command) => {
-            stick.current = true;
-            void sendText(machineId, sessionId, command, []);
-          }} />
-        )}
       </div>
       </>)}
     </div>
