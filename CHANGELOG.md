@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Fixed
+
+- **Fleet's map draws only who delegates to or talks with whom.** Every node the plane ever traced was drawn too, a row of tiny dots with no lines; agents that delegate to no one have no map at all, and the graph switch is not offered.
+
 ### Added
 
 - **The Inbox names a repository that switches its agents' hooks off.** Such a file (`disableAllHooks` in `.claude/settings.json`, `[features] hooks = false` in `.codex/config.toml`, …) turns Axor off too for a session started from an IDE or a desktop app. The card says which repository, on which machine, in which file, and goes once the setting does; it is not counted. Machines report it from axor-wrap 0.5.86, which also keeps the hooks on in every session Axor itself starts.
