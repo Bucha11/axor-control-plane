@@ -210,6 +210,10 @@ test.describe("a session that finished its task", () => {
     await page.getByTestId("session-effort").selectOption("high");
     expect((await waitFor(plane, "text", before)).text).toBe("/effort high");
     await expect(page.getByTestId("session-effort")).toHaveValue("");     // ready to pick again
+    // above the message box, not under it where a thumb aiming at the box hit them
+    const pickers = await page.getByTestId("session-model-effort").boundingBox();
+    const box = await page.getByTestId("session-input").boundingBox();
+    expect(pickers!.y + pickers!.height).toBeLessThanOrEqual(box!.y);
   });
 
   test("what is typed and not sent stays in its own chat, over a reload too, until it is sent", async ({ page }) => {
