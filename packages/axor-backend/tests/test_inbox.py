@@ -177,6 +177,32 @@ async def test_what_went_quiet_is_a_card_until_it_is_back(app, client) -> None: 
     assert (await client.get("/v1/inbox")).json()["service"] == []
 
 
+async def test_a_repository_that_switches_hooks_off_is_named_to_its_owner(app, client) -> None:  # noqa: ANN001
+    async def beat(files: object) -> dict:
+        r = await client.post("/v1/machines/heartbeat", json={
+            "machine_id": "laptop", "host": "ada-laptop", "agents": ["claude-code"], "repos": [
+                {"path": "/w/api", "label": "acme/api", "skills": [], "hooks_off": files},
+                {"path": "/w/web", "label": "acme/web", "skills": []}]})
+        assert r.status_code == 200, r.text
+        return (await client.get("/v1/inbox")).json()
+
+    # only the files known to do it: nothing else a machine says is repeated
+    box = await beat([".qwen/.env", ".claude/settings.json", "/etc/passwd", 7])
+    [card] = box["hooks_off"]
+    assert card == {"machine_id": "laptop", "host": "ada-laptop", "path": "/w/api",
+                    "name": "acme/api", "files": [".claude/settings.json", ".qwen/.env"]}
+    # said, not counted: it stays for as long as the setting does
+    assert (box["to_look"], box["total"], box["service"]) == (0, 0, [])
+    set_current_org(PUBLIC_ORG)
+    await app.state.store.upsert_machine(
+        "theirs", owner="someone-else", key_id="k", host="bob", repo_label="", agents=[], ts=now(),
+        repos=[{"path": "/w/x", "label": "x", "skills": [], "hooks_off": [".qwen/.env"]}])
+    assert len((await client.get("/v1/inbox")).json()["hooks_off"]) == 1
+    # the setting taken out: the card goes with the next heartbeat
+    for files in ([], "junk"):
+        assert (await beat(files))["hooks_off"] == []
+
+
 async def test_a_machine_off_for_days_is_no_news(app, client) -> None:  # noqa: ANN001
     set_current_org(PUBLIC_ORG)
     store = app.state.store

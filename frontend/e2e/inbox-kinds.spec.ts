@@ -74,3 +74,22 @@ test("what went quiet or runs out is a card to look at, and a tap opens its plac
   await expect(page).toHaveURL(/#\/policy/);
   await expect(page.locator("#policy-mcp")).toBeVisible();
 });
+
+test("a repository that switches its agents' hooks off is said, with the file and what to do", async ({ page }) => {
+  await setConnection(page, { mode: "adapter" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], operator_keys: [], nodes: {}, incidents: { new: 0, items: [] },
+    hooks_off: [{ machine_id: "m1", host: "ada-laptop", path: "/w/api", name: "acme/api",
+      files: [".claude/settings.json", ".codex/config.toml"] }],
+    waiting: 0, to_look: 0, total: 0 } }));
+  await goHash(page, "inbox");
+  await expect(page.getByTestId("inbox-to-look")).toBeVisible();
+  const row = page.getByTestId("inbox-hooks-off-row");
+  await expect(row).toContainText("acme/api can run agents without Axor");
+  await expect(row).toContainText("on ada-laptop");
+  await expect(row).toContainText(".claude/settings.json, .codex/config.toml switch agents’ hooks off");
+  // said, not counted
+  await expect(page.getByTestId("bell")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

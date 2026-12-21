@@ -115,6 +115,10 @@ KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": 
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
+# a repository's own files that can switch an agent's hooks off, Axor's with
+# them (axor_wrap.agents.hooks_on): the only ones a heartbeat may name
+HOOK_SWITCHES = (".claude/settings.json", ".claude/settings.local.json", ".codex/config.toml",
+                 ".qwen/settings.json", ".qwen/.env")
 MAX_PATH = 400
 # a heartbeat's accounts: "<agent>:<folder name>"; what the owner sets for them
 MAX_ACCOUNTS = 20
@@ -410,9 +414,12 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
                 or any(ord(c) < 32 for c in path) or path in {x["path"] for x in out}:
             continue
         skills = r.get("skills") if isinstance(r.get("skills"), list) else []
+        off = r.get("hooks_off") if isinstance(r.get("hooks_off"), list) else []
+        off = [f for f in HOOK_SWITCHES if f in off]
         out.append({"path": path, "label": str(r.get("label") or "")[:200],
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
-                                      if isinstance(s, str) and _SKILL.match(s)})})
+                                      if isinstance(s, str) and _SKILL.match(s)}),
+                    **({"hooks_off": off} if off else {})})
     return out
 
 

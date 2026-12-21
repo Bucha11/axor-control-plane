@@ -1692,7 +1692,11 @@ export interface InboxService {
   kind: "machine_quiet" | "node_stale" | "mcp_drift" | "license_expiring";
   id: string; name: string; count?: number; ts: string | null;
 }
+/** A repository of yours whose own files switch its agents' hooks off, Axor's too. */
+export interface InboxHooksOff { machine_id: string; host: string; path: string; name: string; files: string[] }
 export interface Inbox {
+  /** absent on an older plane */
+  hooks_off?: InboxHooksOff[];
   /** absent on an older plane */
   service?: InboxService[];
   /** trees waiting for the caller; absent on an older plane */
