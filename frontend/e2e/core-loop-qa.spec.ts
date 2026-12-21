@@ -58,6 +58,15 @@ test("after the first demo node the other examples are still one click away (QA-
   await expect(more.getByRole("button", { name: /load an example tree/ })).toBeVisible();
 });
 
+test("once the workspace's own agents report, the examples are not offered", async ({ page, request }) => {
+  await seedNode(request, `governed-${hex6()}`);
+  await page.route("**/v1/workspace", (r) => r.fulfill({ json: { journey: "both", work_started: "2026-12-21T10:00:00Z" } }));
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "govern");
+  await expect(page.getByText(/governed-[0-9a-f]{6}/).first()).toBeVisible();
+  await expect(page.getByTestId("more-examples")).toHaveCount(0);
+});
+
 test("a lie caught by a chaos test is not offered as keepable (QA-193)", async ({ page, request }) => {
   const node = `chaos-lie-${hex6()}`;
   const run = `run_${hex6()}`;
