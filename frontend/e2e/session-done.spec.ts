@@ -196,6 +196,22 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("session-unread")).toHaveCount(0);
   });
 
+  test("the model and the effort are picked from the chat: Claude Code's own commands are sent", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [{ ...session("s1", "api", "done", ago(2)), model: "claude-opus-5-5" }] }));
+    await expect(page.getByTestId("session-model")).toContainText("model: Opus 5.5");
+    await page.getByTestId("session-model").selectOption("sonnet");
+    expect((await waitFor(plane, "text")).text).toBe("/model sonnet");
+    const before = plane.sent.length;
+    await page.getByTestId("session-effort").selectOption("high");
+    expect((await waitFor(plane, "text", before)).text).toBe("/effort high");
+    await expect(page.getByTestId("session-effort")).toHaveValue("");     // ready to pick again
+  });
+
   test("what is typed and not sent stays in its own chat, over a reload too, until it is sent", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);
