@@ -222,6 +222,11 @@ async def auth_middleware(request: Request, call_next: Callable) -> Response:
             },
             status_code=403,
         )
+    if principal.node_id is not None and path.startswith(("/v1/swarms", "/v1/programs")):
+        # one agent's own key: it is no swarm's host, signer or gateway
+        return JSONResponse({"error": "forbidden", "detail": f"key {principal.key_id} is bound to "
+                             f"node {principal.node_id!r}: it does not speak for a swarm"},
+                            status_code=403)
     request.state.principal = principal
     # Scope every store query in this request to the principal's org (the public
     # tenant for master/keyless/open deployments) — see tenancy.py.

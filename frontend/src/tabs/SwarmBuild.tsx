@@ -90,6 +90,7 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
     if (!NAME.test(name)) return `lane "${name}" is not a name`;
     const reps = typeof l.replicas === "number" ? { default: l.replicas } : l.replicas;
     if (!Object.keys(reps).length) return `lane ${name} has no variant`;
+    if ((l.focus ?? "").length > 2000) return `lane ${name}: its focus is at most 2000 characters`;
     for (const [v, n] of Object.entries(reps)) {
       if (!NAME.test(v)) return `lane ${name}: variant "${v}" is not a name`;
       if (!Number.isInteger(n) || n < 0 || n > MAX_REPLICAS) return `lane ${name}: ${v} is 0 to ${MAX_REPLICAS} agents`;
