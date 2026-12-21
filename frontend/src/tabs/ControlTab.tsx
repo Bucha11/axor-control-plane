@@ -418,6 +418,9 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
   const wsQ = useQuery({ queryKey: ["workspace", apiTokenNow], queryFn: api.workspace, retry: false });
   const workStarted = Boolean(wsQ.data?.work_started);
   const fleetLoaded = nodes.some((n) => n.node_id === "tree-orch");
+  // the examples are for a workspace with no agent of its own yet: once one
+  // reports they only crowd the fleet (a demo agent started here is no agent of its own)
+  if (workStarted) return null;
   return (
     <div data-testid="more-examples" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 10 }}>
       <button onClick={() => setOpen((v) => !v)}
@@ -427,9 +430,7 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
       </button>
       {open && (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
-          {/* once the workspace's own agents report the example fleet is
-              hidden: loading it then would do nothing visible */}
-          {!fleetLoaded && !workStarted && <ExampleFleet />}
+          {!fleetLoaded && <ExampleFleet />}
           <SpawnGoverned />
         </div>
       )}

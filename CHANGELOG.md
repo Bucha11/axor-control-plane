@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Fleet stops offering the examples once your own agents report.** "Try more examples" sat under a real fleet; a demo agent started there still counts as none of your own.
+
 ## 0.7.115 — 2026-12-21
 
 ### Fixed
