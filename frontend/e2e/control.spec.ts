@@ -627,7 +627,9 @@ test("the production side counts its own agents: no coding session's run or suba
     // a tree's step; and a production agent's helper, which stays production
     node("node_b78ae2474908", days(9)), node("node_9aee212577cf", days(9)),
     node("tree-orch-1", days(9), { kind: "tree" }), node("node_5c0ffee00001", days(9)),
-    node("node_feed00000001", days(9))] }));
+    node("node_feed00000001", days(9)),
+    // ...and one no spawn of which was traced: no one's agent, on neither side
+    node("node_0a1b2c3d4e5f", days(9))] }));
   const spawn = (from: string, to: string) => ({ from, to, kind: "delegation", messages: 0, denied: 0, last_gate: null });
   await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: { nodes: [], edges: [
     spawn("claude-code-komputer-1234abcd", "node_b78ae2474908"), spawn("node_b78ae2474908", "node_9aee212577cf"),
@@ -649,7 +651,7 @@ test("the production side counts its own agents: no coding session's run or suba
   await expect(page.getByTestId("agent-row-recipe-draft.claude-code.8cea4a1b")).toHaveCount(0);
   await expect(page.getByTestId("agent-row-claude-code-komputer-1234abcd")).toHaveCount(0);
   await expect(page.getByTestId("agent-row-node_feed00000001")).toBeVisible();
-  for (const id of ["node_b78ae2474908", "node_9aee212577cf", "node_5c0ffee00001"])
+  for (const id of ["node_b78ae2474908", "node_9aee212577cf", "node_5c0ffee00001", "node_0a1b2c3d4e5f"])
     await expect(page.getByTestId(`agent-row-${id}`)).toHaveCount(0);
   await expect(page.getByTestId("fleet-summary-agents-n")).toHaveText("2");
   await expect(page.getByTestId("fleet-summary-trees")).toHaveCount(0);

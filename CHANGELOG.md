@@ -11,6 +11,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **The Sessions list says a machine's name and whether it is on, nothing else.** Its paired devices, what each may do, "view only" and "remove" moved to Settings → Machines.
 
+### Fixed
+
+- **Production lists production agents, in Fleet and on Home.** A tree run's agents report under axor-core's own node ids (`node_…`) and are tied to the run only when it ends; on 2026-12-08 their profiles failed too (axor-wrap's provider slip, fixed that day), and dozens were listed as production agents. A node like that, with no profile and no traced parent, is on neither side now ("show everything" still lists it). Home's Production also listed coding sessions whose profile never came (`claude-code-…`): it takes them by their id, as Fleet does.
+
 ## 0.7.112 — 2026-12-20
 
 ### Changed

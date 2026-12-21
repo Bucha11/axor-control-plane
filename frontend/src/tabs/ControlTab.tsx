@@ -40,7 +40,7 @@ import TreeBuilder from "../components/TreeBuilder";
 import { useMachinePick, workerState } from "../components/MachinePicker";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
-  injectionState, isCodingNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
+  injectionState, isCodingNode, isUnclaimedNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
   stopState,
 } from "@axor/client";
 import { commandViaPairing } from "../pairedControl";
@@ -505,10 +505,14 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
     }
     return isCodingNode(n);
   };
-  const list = side ? everyone.filter((n) => (side === "coding") === coding(n)) : everyone;
+  // ...and one no spawn of which was traced is on neither side (45 such were
+  // listed as production agents: a tree run's agents whose profile failed)
+  const unclaimed = (n: NodeInfo) => isUnclaimedNode(n) && !spawnedBy.has(n.node_id);
+  const list = side ? everyone.filter((n) => !unclaimed(n) && (side === "coding") === coding(n)) : everyone;
   // the product's example is no one's production or coding agent: not
   // counted as "not shown" (QA-370)
-  const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
+  const otherSide = everyone.filter((n) => !n.example && !unclaimed(n)).length
+    - list.filter((n) => !n.example).length;
   // what each agent did that needs a look (the Incidents feed, newest first)
   const { incidentsQ, lookOf } = useLooks();
   // the topology draws every node that traced here — a skill's dry run too,
