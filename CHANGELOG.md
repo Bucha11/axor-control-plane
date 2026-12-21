@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Fixed
+
+- **Copying text no longer swipes the screen away.** A swipe right goes back, and it went back too while text was being selected to copy: a selection's handle dragged right, or a long press that moved. Now neither is a swipe.
+
 ### Changed
 
 - **Home for both coding and production agents has the ways to shared work.** Team runners and Pair coding are on it, as on coding's Home, in place of a Governance block that only repeated the menu's.
