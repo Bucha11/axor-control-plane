@@ -9,6 +9,8 @@ members = ["packages/*"]
 exclude = ["packages/axor-client-ts"]
 
 [tool.uv.sources]
+# TEMPORARY, never merged: until axor-core 0.13.13 is on PyPI
+axor-core = { git = "https://github.com/Bucha11/axor-core", branch = "main" }
 axor-proxy = { workspace = true }
 axor-backend = { workspace = true }
 axor-identity = { workspace = true }
