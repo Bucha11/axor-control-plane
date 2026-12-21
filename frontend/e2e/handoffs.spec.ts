@@ -35,6 +35,11 @@ test.describe("production hands a problem to the coding agents", () => {
       await expect(card).toContainText("who fixes it?");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       await card.click();
+      // opened from the Inbox: back leads there, not to a list with no tab of its own
+      await expect(page.getByTestId("handoff-back")).toHaveText("Inbox");
+      await page.getByTestId("handoff-back").click();
+      await expect(page).toHaveURL(/#\/inbox$/);
+      await card.click();
 
       const bundle = page.getByTestId("handoff-bundle");
       await expect(bundle).toContainText("KeyError");

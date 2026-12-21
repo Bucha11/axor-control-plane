@@ -10,7 +10,7 @@ import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { AgentAvatar, Pill, SectionHead } from "../components/Look";
 import { api } from "../api";
 import type { Handoff, HandoffDetail, HandoffMessage, HandoffStatus, NodeInfo } from "../api";
-import { navigate } from "../router";
+import { cameFrom, navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
 import { useNodeNames } from "../useNodeName";
@@ -128,8 +128,18 @@ function Fields() {
   );
 }
 
+const BACK_WORDS: Record<string, string> = { inbox: "Inbox", home: "Home", handoffs: "Handoffs",
+  govern: "Fleet", sessions: "Sessions" };
+
 function One({ id }: { id: string }) {
   const qc = useQueryClient();
+  // back to the screen that opened it (the Inbox's card, Home); from a link or a
+  // push, the Inbox — the list of every handoff was a page with no tab of its own
+  const [from] = useState(() => cameFrom());
+  const backTo = from && from.segments[0] !== "handoffs" ? from.raw || "inbox"
+    : from?.segments.length === 1 ? "handoffs" : "inbox";
+  const backWord = BACK_WORDS[backTo.split(/[/?]/)[0]] ?? "Back";
+  const back = () => navigate(backTo);
   const { name } = useNodeNames();
   const q = useQuery({ queryKey: ["handoff", id], queryFn: () => api.handoff(id), refetchInterval: 10_000 });
   const refresh = () => {
@@ -150,12 +160,12 @@ function One({ id }: { id: string }) {
   }
   const redacted = Object.entries(h.redacted).map(([k, n]) => `${n} ${k}`).join(", ");
   return (
-    <div data-testid="handoff" style={{ maxWidth: 760, margin: "0 auto" }} {...swipeBack(() => navigate("handoffs"))}>
+    <div data-testid="handoff" style={{ maxWidth: 760, margin: "0 auto" }} {...swipeBack(back)}>
       <div className="flex items-center" style={{ marginBottom: 14 }}>
-        <button onClick={() => navigate("handoffs")} aria-label="back to the handoffs"
+        <button onClick={back} aria-label={`back to ${backWord}`} data-testid="handoff-back"
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} style={{ color: C.mut }} /> Handoffs
+          <ChevronLeft size={20} style={{ color: C.mut }} /> {backWord}
         </button>
         <span style={{ marginLeft: "auto" }}><Pill tone="gray">from production</Pill></span>
       </div>
