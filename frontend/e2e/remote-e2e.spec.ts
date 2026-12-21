@@ -2374,8 +2374,11 @@ test.describe("a team runner", () => {
     expect(joined[0].pub).toHaveLength(87);
     await expect(page.getByTestId("new-session-blocked")).toContainText("connecting this device to the runner");
     expect(plane.sent).toHaveLength(0);                    // nothing goes to it in the clear meanwhile
-    plane.feed.push({ type: "devices", sealed: true, devices: [
-      { id: joined[0].id, label: "x", rights: "control", allow_spawn: true }] });
+    const devices = [{ id: joined[0].id, label: "x", rights: "control", allow_spawn: true }];
+    // the runner lists it, on the feed and in the plane's list: the app reads the list
+    // again 3 s after joining, and a list still without it put the device back to "connecting"
+    plane.host = { ...plane.host, devices };
+    plane.feed.push({ type: "devices", sealed: true, devices });
     await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
     await page.getByTestId("new-session-folder").first().click();
     await page.getByTestId("new-session-prompt").fill("look at the tests");
