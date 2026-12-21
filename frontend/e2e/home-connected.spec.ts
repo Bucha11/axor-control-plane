@@ -102,6 +102,12 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     // a tap opens that agent's own page, not the whole fleet
     await prod.getByTestId("home-agent").click();
     await expect(page).toHaveURL(/#\/govern\/refund-bot$/);
+    // on a phone that page is the agent's alone: no fleet list scrolled to under it
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByTestId("agent-panel")).toBeVisible();
+    await expect(page.getByTestId("agents-header")).toBeHidden();
+    await page.getByTestId("agent-panel-close").click();
+    await expect(page.getByTestId("agents-header")).toBeVisible();
   });
 
   test("pair sessions and my runner jobs are shared work; a teammate's job is not on Home", async ({ page }) => {

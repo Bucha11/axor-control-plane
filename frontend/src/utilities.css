@@ -117,6 +117,9 @@ button, input, select, textarea { font-family: inherit; }
    (it used to open under the whole fleet, off the screen). */
 @media (max-width: 1100px) {
   .fleet-grid-open > .fleet-sticky { order: -1; scroll-margin-top: 8px; }
+  /* ...and alone: an agent opened from Home showed, scrolled down, the whole
+     fleet under it — its page, not Fleet's; "← all agents" goes back */
+  .fleet-grid-open > .fleet-main { display: none; }
 }
 @media (max-width: 767px) {
   /* a long id or path is cut short; its title (and a tap) has it in full */

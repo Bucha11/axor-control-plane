@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **On a phone an agent's page is that agent's alone.** Opened from Home, its panel stood above the whole Fleet — the counts, the activity, every agent — a scroll away; "← all agents" goes back to them.
+
 ## 0.7.124 — 2026-12-22
 
 ### Fixed
