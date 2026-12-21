@@ -388,8 +388,9 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     authority. Returns its id; raises ValueError when it would not hold."""
 
 
-    if not isinstance(body, dict) or body.get("kind") not in ("spec", "command", "launch"):
-        raise ValueError("a signing request is {kind: spec | command | launch, ...}")
+    if not isinstance(body, dict) or body.get("kind") not in (
+            "spec", "command", "launch", "finish"):
+        raise ValueError("a signing request is {kind: spec | command | launch | finish, ...}")
     if body["kind"] in ("spec", "launch"):
         spec = body.get("spec")
         if not isinstance(spec, dict):
@@ -407,6 +408,8 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
             agents = sum(n for lane in got.lanes.values() for n in lane.replicas.values())
             item = {"kind": "launch", "spec": spec,
                     **_launch(swarm, {"slots": min(64, max(1, agents)), **body})}
+    elif body["kind"] == "finish":           # its program's checks again, then the PR to main
+        item = {"kind": "finish"}
     else:
         eff = effective(doc, capped=False)
         if isinstance(eff, Refusal):

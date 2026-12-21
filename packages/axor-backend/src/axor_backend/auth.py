@@ -200,6 +200,7 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/swarms/", "/gates", "ingest"),     # a gate runner posts its signed result
     # the program gateway reports its legs and members (routers/programs_api)
     ("/v1/programs/", "/report", "ingest"),
+    ("/v1/programs/", "/finish", "ingest"),
     ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 

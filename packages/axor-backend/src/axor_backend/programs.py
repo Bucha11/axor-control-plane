@@ -23,7 +23,8 @@ REVIEWS_MAX = 2000
 
 
 def new_doc() -> dict[str, Any]:
-    return {"program": None, "report": None, "seen": None, "stopped_at": None}
+    return {"program": None, "report": None, "seen": None, "stopped_at": None,
+            "finish": None}
 
 
 def stop(doc: dict[str, Any], now: float) -> str | None:
@@ -51,7 +52,7 @@ def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # 
         return "a program version replaces an earlier one (seq must rise)"
     doc["program"] = env
     doc["stopped_at"] = None           # a new version is a new Start: it runs
-    doc["report"] = doc["seen"] = None      # what the one before came to is not its own
+    doc["report"] = doc["seen"] = doc["finish"] = None    # the one before's are not its own
     return None
 
 
@@ -78,6 +79,50 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
     }
     doc["seen"] = now
+    return None
+
+
+def take_finish(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
+    """What the owner's computer says of the way to main: every check runs
+    again (``checking``), then the PR is open (``opened``, its url) or not
+    (``refused``, why)."""
+    if doc["program"] is None:
+        return "no program yet"
+    if not isinstance(body, dict) or body.get("state") not in ("checking", "opened", "refused"):
+        return "a finish is {seq, state: checking | opened | refused, head, url, why}"
+    if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
+        return "a finish of another version of the program"
+    url = str(body.get("url") or "")[:300]
+    doc["finish"] = {"state": body["state"], "at": now, "head": str(body.get("head") or "")[:64],
+                     "url": url if url.startswith("https://") else "",
+                     "why": str(body.get("why") or "")[:2000]}
+    return None
+
+
+def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | None:
+    """What of a new :func:`view` its owner is told on their phone:
+    (what happened, one line), once, when it happens."""
+    if not after.get("program"):
+        return None
+
+    def done(v: dict[str, Any]) -> bool:
+        reached = {g["id"] for g in v.get("gates", []) if g["reached"]}
+        streams = v.get("workstreams", [])
+        return bool(streams) and all(set(w["gates"]) <= reached for w in streams)
+
+    def stuck(v: dict[str, Any]) -> set[str]:
+        return {w["id"] for w in v.get("workstreams", []) for leg in w["legs"]
+                if any(str(x).startswith("stopped after") for x in leg["refused"])}
+
+    was, now = (v.get("finish") or {} for v in (before, after))
+    if now and now != was and now["state"] == "opened":
+        return "pr", "its pull request is open"
+    if now and now != was and now["state"] == "refused":
+        return "refused", "the pull request was not opened: see why"
+    if done(after) and not done(before):
+        return "done", "all the work is in: check it and open the pull request"
+    if stuck(after) - stuck(before):
+        return "stuck", f"{', '.join(sorted(stuck(after)))} ran out of attempts and waits for you"
     return None
 
 
@@ -160,4 +205,5 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
                     for (a, b), n in sorted(graph.items())],
         "reported_ago": None if doc["seen"] is None else round(now - doc["seen"]),
         "stopped_at": doc.get("stopped_at"),
+        "finish": doc.get("finish"),
     }

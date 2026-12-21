@@ -15,8 +15,9 @@ import { ChevronLeft } from "lucide-react";
 import { api, type ProgramView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
-import { C, MONO, SANS, btnSecondary } from "../theme";
+import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 
 const LIVE_MS = 5000;
@@ -141,10 +142,43 @@ function Members({ v }: { v: ProgramView }) {
 }
 
 /** Running, stopped or quiet: from the last report and the Stop. */
+/** All its work is in the program's branch: what is left is the pull request. */
+function allIn(v: ProgramView): boolean {
+  const reached = new Set(v.gates?.filter((g) => g.reached).map((g) => g.id));
+  return !!v.workstreams?.length && v.workstreams.every((w) => w.gates.every((g) => reached.has(g)));
+}
+
+function Finish({ program, v }: { program: string; v: ProgramView }) {
+  const [asked, setAsked] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const f = v.finish;
+  const ask = () => {
+    setError("");
+    api.swarmAsk(program, { kind: "finish" }).then((r) => setAsked(r.id), (e: Error) => setError(errorWords(e.message)));
+  };
+  return (
+    <div data-testid="program-finish" style={{ ...rowsCard, padding: 14, marginTop: 14, fontSize: 14 }}>
+      {f?.state === "opened" ? <>Every check passed again and the pull request is open: <a href={f.url} target="_blank" rel="noreferrer"
+          style={{ color: C.steel }}>{f.url}</a></>
+        : <>
+          {f?.state === "checking" && <p style={{ margin: "0 0 8px" }}>Your computer runs every check again at{" "}
+            <span style={{ fontFamily: MONO }}>{short(f.head)}</span>, then opens the pull request.</p>}
+          {f?.state === "refused" && <p style={{ margin: "0 0 8px", color: C.red, whiteSpace: "pre-wrap" }}>The pull request was not opened: {f.why}</p>}
+          {!f && !asked && <p style={{ margin: "0 0 8px" }}>All the work is in. Your computer runs every check once more, then opens the pull request to main.</p>}
+          {asked && !f ? <>
+            <p style={{ margin: "0 0 8px" }}>Waiting for your signature in axor Keys</p>
+            <SignOnLaptop key={asked} swarm={program} request={asked} />
+            <p style={{ margin: "10px 0 0", color: C.mut, fontSize: 13 }}>Or, on that computer: <code style={{ fontFamily: MONO }}>axor-wrap keys sign {program} {asked}</code></p>
+          </> : <button data-testid="program-finish-ask" style={btnPrimary()} onClick={ask}>{f ? "Try again" : "Check and open the pull request"}</button>}
+        </>}
+      {error && <p style={{ color: C.red, margin: "8px 0 0" }}>{error}</p>}
+    </div>
+  );
+}
+
 function runState(v: ProgramView): [Tone, string] {
   const stopped = v.stopped_at != null;
-  const reached = new Set(v.gates?.filter((g) => g.reached).map((g) => g.id));
-  if (v.workstreams?.length && v.workstreams.every((w) => w.gates.every((g) => reached.has(g)))) return ["green", "done"];
+  if (allIn(v)) return ["green", "done"];
   if (v.reported_ago == null) return stopped ? ["gray", "stopped"] : ["amber", "waiting for your computer"];
   if (stopped && v.reported_ago > 90) return ["gray", "stopped"];
   if (stopped) return ["amber", "stopping"];
@@ -179,6 +213,7 @@ export function ProgramLive({ program }: { program: string }) {
           {v.program.repo} · <span style={{ fontFamily: MONO }}>{v.program.branch}</span> at{" "}
           <span style={{ fontFamily: MONO }}>{short(v.integration_head)}</span> · version {v.program.seq}
           {v.reported_ago != null ? ` · reported ${v.reported_ago}s ago` : " · no report yet"}</p>
+        {allIn(v) && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead>Route</SectionHead><Gates v={v} />
         <SectionHead>Workstreams</SectionHead><Workstreams v={v} />
         <SectionHead>Members</SectionHead><Members v={v} />

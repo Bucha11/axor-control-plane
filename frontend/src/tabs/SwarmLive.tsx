@@ -169,6 +169,7 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
       {requests.map((r) => (
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
           {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${r.program.feature}`
+            : r.kind === "finish" ? "check the work and open its pull request"
             : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
           {" · "}<code style={{ fontFamily: MONO }}>axor-wrap keys sign {swarm} {r.id}</code>
           <SignOnLaptop swarm={swarm} request={r.id} />

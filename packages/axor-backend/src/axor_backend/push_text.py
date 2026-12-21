@@ -241,6 +241,13 @@ def held_message(from_node: str, to_node: str, profiles: dict[str, dict[str, Any
                 f"/#/inbox?item=held:{_id(note_id)}", f"held:{note_id}")
 
 
+def program(kind: str, program_id: str, feature: str, said: str) -> dict[str, Any]:
+    """A program is done, stuck, or its pull request opened or did not."""
+    name = next((ln.strip() for ln in feature.splitlines() if ln.strip()), program_id)
+    return _msg("program", name, said, f"/#/govern/program/{_id(program_id)}",
+                f"program:{program_id}:{kind}")
+
+
 def machine_quiet(host: str, machine_id: str, running: int) -> dict[str, Any]:
     """A machine that ran agents stopped sending heartbeats (asleep, off, no
     network). ``running``: its sessions and jobs at the last heartbeat."""

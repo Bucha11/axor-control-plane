@@ -1909,7 +1909,9 @@ export type SwarmAsk =
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
         /** Workstream -> commands its gate also runs; what its author is asked after the work. */
-        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } };
+        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
+  /** The program of the same name to main: every check again, then its pull request. */
+  | { kind: "finish" };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
@@ -1946,4 +1948,6 @@ export interface ProgramView {
   reported_ago?: number | null;
   /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
   stopped_at?: number | null;
+  /** The way to main, as the owner's computer says it. */
+  finish?: { state: "checking" | "opened" | "refused"; at: number; head: string; url: string; why: string } | null;
 }

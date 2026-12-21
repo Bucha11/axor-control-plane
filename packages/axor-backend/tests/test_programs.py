@@ -104,3 +104,48 @@ async def test_a_new_version_starts_with_no_result_of_the_one_before(client: htt
     assert (await c.post("/v1/programs/auth/report", json=done)).status_code >= 400
     v = (await c.get("/v1/programs/auth")).json()
     assert v["gates"][0]["reached"] is None and v["reported_ago"] is None
+
+
+async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncClient, monkeypatch):
+    c = client
+    sent = []
+
+    async def to_owner(_self, owner, message):
+        sent.append((owner, message["body"], message["url"]))
+        return 1
+
+    async def owner(_request):
+        return "u-ada"
+
+    from axor_backend.push import Push
+    from axor_backend.routers import machines_api
+
+    monkeypatch.setattr(Push, "to_owner", to_owner)
+    monkeypatch.setattr(machines_api, "_owner", owner)
+    seq = PROGRAM["seq"]
+    assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
+
+    async def report(**more):
+        assert (await c.post("/v1/programs/auth/report", json={"seq": seq, **more})).status_code == 204
+
+    async def finish(status=204, **more):
+        assert (await c.post("/v1/programs/auth/finish", json={"seq": seq, **more})).status_code == status
+
+    await report(legs=[{"workstream": "api", "refused": ["stopped after 5 attempts: press Start"]}])
+    await report(legs=[{"workstream": "api", "refused": ["stopped after 5 attempts: press Start"]}])
+    await report(reached={"api": "abc"})
+    await report(reached={"api": "abc"})
+    await finish(state="checking", head="abc")
+    await finish(state="refused", head="abc", why="api: exit 1")
+    await finish(state="opened", head="abc", url="https://github.com/acme/app/pull/7")
+    assert [s[1].split(":")[0] for s in sent] == [
+        "api ran out of attempts and waits for you", "all the work is in",
+        "the pull request was not opened", "its pull request is open"]
+    assert sent[0][0] == "u-ada" and sent[0][2] == "/#/govern/program/auth"
+    got = (await c.get("/v1/programs/auth")).json()["finish"]
+    assert got["state"] == "opened" and got["url"].endswith("/pull/7")
+    await finish(409, state="opened", seq=seq + 1)
+    await finish(409, state="nope")
+    await finish(state="opened", url="javascript:alert(1)")
+    assert (await c.get("/v1/programs/auth")).json()["finish"]["url"] == ""
+    assert (await c.post("/v1/swarms/auth/requests", json={"kind": "finish"})).status_code == 200
