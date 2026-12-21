@@ -13,6 +13,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
+- **A link on the laptop's screen can be copied from a phone.** The terminal breaks a long link (a sign-in's, say) over several lines and the screen is redrawn every few seconds, so a finger's selection took everything around it. The links on the screen are now listed above it, joined again, each with Copy.
 - **Production lists production agents, in Fleet and on Home.** A tree run's agents report under axor-core's own node ids (`node_…`) and are tied to the run only when it ends; on 2026-12-08 their profiles failed too (axor-wrap's provider slip, fixed that day), and dozens were listed as production agents. A node like that, with no profile and no traced parent, is on neither side now ("show everything" still lists it). Home's Production also listed coding sessions whose profile never came (`claude-code-…`): it takes them by their id, as Fleet does.
 
 ## 0.7.112 — 2026-12-20
