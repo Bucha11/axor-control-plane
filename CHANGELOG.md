@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Home for both coding and production agents has the ways to shared work.** Team runners and Pair coding are on it, as on coding's Home, in place of a Governance block that only repeated the menu's.
+
 ## 0.7.113 — 2026-12-21
 
 ### Changed
