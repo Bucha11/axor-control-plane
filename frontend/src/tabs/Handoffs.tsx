@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { AgentAvatar, Pill, SectionHead } from "../components/Look";
 import { api } from "../api";
-import type { Handoff, HandoffDetail, HandoffMessage, HandoffStatus } from "../api";
+import type { Handoff, HandoffDetail, HandoffMessage, HandoffStatus, NodeInfo } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
@@ -284,11 +284,22 @@ function Timeline({ status }: { status: HandoffStatus }) {
   );
 }
 
+// a session that reported within this long may still be at work
+const SESSION_FRESH_MS = 24 * 3600_000;
+
 type Act = ReturnType<typeof useMutation<Handoff, Error, { what: "take" | "decline" | "messages" | "status" | "verify"; body: Record<string, unknown> }>>;
 
 function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
-  const sessions = (nodes.data ?? []).filter((n) => n.profile?.kind === "coding" && !n.profile.parent);
+  // a session as Sessions names it (its topic, or its laptop's name for it)
+  const { name } = useNodeNames();
+  // the sessions that could take it now: active in the last day, the latest first
+  // (every coding session that ever reported was listed, in no order)
+  const since = Date.now() - SESSION_FRESH_MS;
+  const seen = (n: NodeInfo) => Date.parse(n.reported?.updated_ts ?? "") || 0;
+  const sessions = (nodes.data ?? [])
+    .filter((n) => n.profile?.kind === "coding" && !n.profile.parent && seen(n) >= since)
+    .sort((a, b) => seen(b) - seen(a));
   const [session, setSession] = useState("");
   const [pr, setPr] = useState("");
   const busy = act.isPending;
@@ -307,7 +318,8 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
           <select value={session} onChange={(e) => setSession(e.target.value)}
             style={{ flex: 1, minWidth: 0, fontFamily: SANS, fontSize: 14, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px" }}>
             <option value="">or a developer's session…</option>
-            {sessions.map((n) => <option key={n.node_id} value={n.node_id}>{n.profile?.title || n.node_id}</option>)}
+            {sessions.map((n) => <option key={n.node_id} value={n.node_id}>
+              {[name(n.node_id), n.profile?.repo_label].filter(Boolean).join(" · ")}</option>)}
           </select>
           {session && (
             <button disabled={busy} style={btnSecondary()} onClick={() => act.mutate({ what: "take", body: { fixer: "session", node_id: session } })}>
