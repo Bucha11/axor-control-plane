@@ -116,7 +116,7 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
   return null;
 }
 
-const input: React.CSSProperties = { background: C.panel, color: C.text, border: `1px solid ${C.line}`,
+const input: React.CSSProperties = { maxWidth: "100%", boxSizing: "border-box", background: C.panel, color: C.text, border: `1px solid ${C.line}`,
   borderRadius: 8, padding: "6px 8px", fontFamily: SANS, fontSize: 14 };
 
 // checks: a command a line; asks: "question => answer" a line
@@ -320,7 +320,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
       {!swarm && <>
         <div style={{ height: 16 }} />
         <SectionHead>Work</SectionHead>
-        <div data-testid="swarm-build-work" style={{ ...rowsCard, padding: 12, display: "grid", gap: 8, fontSize: 13.5, color: C.mut }}>
+        <div data-testid="swarm-build-work" style={{ ...rowsCard, padding: 12, display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, fontSize: 13.5, color: C.mut }}>
           <textarea data-testid="swarm-build-feature" style={area} value={work.feature} rows={Math.min(14, Math.max(2, work.feature.split("\n").length))}
             onChange={(e) => setWork({ ...work, feature: e.target.value })} placeholder="what the swarm builds, e.g. SSO login" />
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -332,10 +332,10 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
               onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" /></label>
           </div>
           {work.streams.map((st, i) => (
-            <div key={i} style={{ display: "grid", gap: 6 }}><div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <div key={i} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}><div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <input aria-label="workstream" data-testid={`swarm-build-ws-${i}`} style={input} value={st.id}
                 onChange={(e) => setStream(i, { ...st, id: e.target.value })} placeholder="api" />
-              <input aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={{ ...input, flex: 1 }} value={st.paths}
+              <input aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={{ ...input, flex: "1 1 180px", minWidth: 0 }} value={st.paths}
                 onChange={(e) => setStream(i, { ...st, paths: e.target.value })} placeholder="server/**, tests/server/**" />
               {(work.streams.length > 1 || st.after) && <input aria-label="starts after" data-testid={`swarm-build-ws-after-${i}`} style={input} value={st.after}
                 onChange={(e) => setStream(i, { ...st, after: e.target.value })} placeholder="after (optional): api" />}

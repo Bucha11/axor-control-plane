@@ -429,7 +429,7 @@ export default function App() {
           connectPage={key === "connect"} onSignedUp={signedUp} />}
         <div style={sidebar ? { padding: "0 24px" } : undefined}><PageGuard route={route.raw}>{body}</PageGuard></div>
       </main>
-      {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
+      {bottomBar && <PhoneNav section={navSection} tab={codingPage ? "sessions" : navTab} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />

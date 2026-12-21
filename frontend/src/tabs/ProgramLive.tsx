@@ -69,7 +69,7 @@ function Gates({ v }: { v: ProgramView }) {
           alignItems: "center", borderTop: i ? rowLine : "none", padding: "10px 14px", fontSize: 13.5 }}>
           <span style={{ flex: 1, minWidth: 0 }}><b>{g.id}</b>
             {g.after.length > 0 && <span style={{ color: C.mut }}> after {g.after.join(", ")}</span>}
-            {g.seen?.verdict && DRIFT[g.seen.verdict] && (
+            {g.seen?.verdict && !(g.reached && g.seen.verdict === "off_course") && DRIFT[g.seen.verdict] && (
               <span data-testid={`program-gate-drift-${g.id}`} style={{ display: "block", fontSize: 12.5,
                 color: C.text, marginTop: 2 }}>{DRIFT[g.seen.verdict]}</span>)}
             {(g.seen?.misread ?? []).map((m, k) => (
@@ -206,7 +206,7 @@ export function ProgramLive({ program }: { program: string }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "14px 0 2px" }}>
           <h2 style={{ margin: 0, flex: 1 }}>{v.program.feature}</h2>
           {(() => { const [tone, word] = runState(v); return <Pill tone={tone}><span data-testid="program-state">{word}</span></Pill>; })()}
-          {v.stopped_at == null && <button data-testid="program-stop" style={btnSecondary()} onClick={stop}>Stop</button>}
+          {v.stopped_at == null && !allIn(v) && <button data-testid="program-stop" style={btnSecondary()} onClick={stop}>Stop</button>}
         </div>
         {stopError && <p style={{ color: C.red, fontSize: 13.5 }}>{stopError}</p>}
         <p style={{ color: C.mut, fontSize: 13.5, margin: 0 }}>
