@@ -1011,7 +1011,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
   return (
     <div className={node ? "fleet-grid fleet-grid-open" : "fleet-grid"}>
-    <div style={{ minWidth: 0 }}>
+    <div className="fleet-main" style={{ minWidth: 0 }}>
       {readFailed}
       {/* the coding journey's Agents page has its own note (App PageCoach, QA-463) */}
       {journey !== "coding" && <Coach id="control" title="Control — operate governed agents live">
