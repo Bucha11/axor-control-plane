@@ -99,6 +99,9 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     const prod = page.getByTestId("home-my-agents");
     await expect(prod.getByTestId("home-agent")).toHaveCount(1);
     await expect(prod.getByTestId("home-agent")).toContainText("Refund bot");
+    // a tap opens that agent's own page, not the whole fleet
+    await prod.getByTestId("home-agent").click();
+    await expect(page).toHaveURL(/#\/govern\/refund-bot$/);
   });
 
   test("pair sessions and my runner jobs are shared work; a teammate's job is not on Home", async ({ page }) => {
