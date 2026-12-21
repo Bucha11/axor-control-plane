@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Giving a handoff to a session lists the sessions at work now.** The list held every coding session that ever reported, in no order; it now holds those active in the last day, the latest first, named as Sessions names them, with their repository.
+
 ## 0.7.116 — 2026-12-21
 
 ### Fixed
