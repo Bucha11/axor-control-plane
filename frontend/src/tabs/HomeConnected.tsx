@@ -59,10 +59,12 @@ export default function HomeConnected({ coding, production = !coding }: { coding
             <SharedWork coding />
             <HandoffsCard />
           </div>
+          {/* the ways to shared work, as on coding's Home; Governance is on the menu */}
           <div className="home-pair">
-            <GovernanceCard />
-            <NeedsInput />
+            <TeamRunners />
+            <PairCoding />
           </div>
+          <NeedsInput />
           <TeamKnowledge />
         </div>
       ) : coding ? (
@@ -166,22 +168,6 @@ function HandoffsCard() {
             label={x.status === "fix_proposed" ? "Review" : x.status === "open" || x.status === "reopened" ? "Pending" : "Fixing"} />}
           onClick={() => navigate(`handoffs/${encodeURIComponent(x.id)}`)} />
       ))}
-    </Block>
-  );
-}
-
-/** The team's coding policy and the production tool policy, in force or not, and the way there. */
-function GovernanceCard() {
-  const rules = useQuery({ queryKey: ["coding-rules"], queryFn: api.codingRules, retry: false });
-  const set = rules.data?.set;
-  return (
-    <Block title="Governance" note="Policies, access and guardrails." testid="home-governance">
-      <Row icon={<ShieldCheck size={18} />} title="Coding policy"
-        sub={rules.data ? (set ? `the team's policy · by ${rules.data.by || "an admin"}` : "each repository decides") : "the team's rules"}
-        right={rules.data ? <StatusPill tone={set ? "green" : "gray"} label={set ? "Active" : "Not set"} /> : undefined}
-        onClick={() => navigate("policy")} />
-      <Row icon={<Network size={18} />} title="Production policy" sub="What each agent's tools may do"
-        onClick={() => navigate("policy")} />
     </Block>
   );
 }
