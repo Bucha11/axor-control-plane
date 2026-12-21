@@ -293,6 +293,17 @@ test.describe("a session that finished its task", () => {
     await page.getByTestId("session-input").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 60, clientY: 800 }] });
     await page.getByTestId("session-input").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 300, clientY: 800 }] });
     await expect(page.getByTestId("session-title")).toHaveText("web");
+    // text being selected to copy: no back — a selection's handle dragged, or a long press
+    await page.evaluate(() => window.getSelection()?.selectAllChildren(
+      document.querySelector('[data-testid="session-title"]')!));
+    await swipe(120, 320);
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await view.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 120, clientY: 400 }] });
+    await page.waitForTimeout(450);
+    await view.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 320, clientY: 405 }] });
+    await view.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 320, clientY: 405 }] });
+    await expect(page.getByTestId("session-title")).toHaveText("web");
     await swipe(120, 320);                           // from the middle of the chat, not only the edge
     await expect(page).toHaveURL(/#\/inbox$/);
     // opened from Sessions: back (and a swipe) lead to Sessions
