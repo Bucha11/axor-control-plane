@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Back from a handoff leads where it was opened.** From the Inbox's card it led to the list of every handoff, a page with no tab of its own.
+
 ## 0.7.117 — 2026-12-21
 
 ### Fixed
