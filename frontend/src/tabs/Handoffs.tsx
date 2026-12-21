@@ -4,7 +4,7 @@
 // who fixes it, the messages either way — each held until a person lets it
 // through — the fix, its merge and deploy, the production agent's check, and
 // the handoff's chain on the audit trail.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { AgentAvatar, Pill, SectionHead } from "../components/Look";
@@ -53,82 +53,15 @@ function short(ts: string | null | undefined): string {
   return ts ? new Date(ts).toLocaleString() : "";
 }
 
+/** One handoff. The list of them is the Inbox's (its Handoffs filter); the
+ *  fields kept in production are set in Settings → Security. */
 export default function Handoffs({ id }: { id?: string }) {
-  return id ? <One id={id} /> : <List />;
+  useEffect(() => { if (!id) navigate("inbox"); }, [id]);
+  return id ? <One id={id} /> : null;
 }
 
-function List() {
-  const list = useQuery({ queryKey: ["handoffs"], queryFn: api.handoffs, refetchInterval: 15_000 });
-  const { name } = useNodeNames();
-  const rows = list.data?.handoffs ?? [];
-  return (
-    <div data-testid="handoffs" style={{ maxWidth: 760, margin: "0 auto" }}>
-      <h1 style={{ fontSize: 20, fontWeight: 650, margin: 0 }}>Handoffs</h1>
-      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5 }}>
-        problems production agents handed to the coding agents — one thread each, every message read by a person first
-      </div>
-      {list.isPending && <Loader2 size={13} className="animate-spin" style={{ marginTop: 16 }} />}
-      {list.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 14, marginTop: 12 }}>
-        {errorWords((list.error as Error).message)}</div>}
-      {!list.isPending && !rows.length && (
-        <div style={{ fontFamily: MONO, fontSize: 14, color: C.mut, marginTop: 18 }}>
-          nothing handed over yet. A production agent hands a problem over with axor-wrap's
-          <code> Handoffs.report(…)</code>, or hand a run over from its page.
-        </div>
-      )}
-      <div className="flex flex-col" style={{ gap: 6, marginTop: 16 }}>
-        {rows.map((h) => (
-          <button key={h.id} data-testid={`handoff-row-${h.id}`} onClick={() => navigate(`handoffs/${h.id}`)}
-            style={{ ...card, textAlign: "left", cursor: "pointer", color: C.text,
-              borderLeft: `3px solid ${STATUS_COLOR[h.status] ?? C.steel}` }}>
-            <div style={{ fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>{h.title || h.id}</div>
-            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 3 }}>
-              {name(h.from_node)} · <span style={{ color: STATUS_COLOR[h.status] ?? C.mut }}>{STATUS_WORDS[h.status]}</span>
-              {h.seen > 1 && <span style={{ color: C.amber }}> · {h.seen}×</span>}
-              {h.result?.recurred && <span style={{ color: C.red }}> · came back after the fix</span>}
-              <span style={{ color: C.dim }}> · {short(h.updated_ts)}</span>
-            </div>
-          </button>
-        ))}
-      </div>
-      <Fields />
-    </div>
-  );
-}
 
-// the field names whose values never leave production (backend pii.py): the
-// defaults always, and the team's own
-function Fields() {
-  const qc = useQueryClient();
-  const q = useQuery({ queryKey: ["handoff-fields"], queryFn: api.handoffFields });
-  const [text, setText] = useState<string | null>(null);
-  const save = useMutation({
-    mutationFn: (fields: string[]) => api.setHandoffFields(fields),
-    onSuccess: () => { setText(null); void qc.invalidateQueries({ queryKey: ["handoff-fields"] }); },
-  });
-  if (!q.data) return null;
-  const value = text ?? q.data.fields.join(", ");
-  const fields = value.split(/[,\s]+/).map((f) => f.trim()).filter(Boolean);
-  return (
-    <div data-testid="handoff-fields" style={{ marginTop: 28 }}>
-      <div style={label}>FIELDS THAT NEVER LEAVE PRODUCTION</div>
-      <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.5 }}>
-        emails, phones, cards, IBANs, IPs, tokens and keys are taken out wherever they are, and the value of
-        any of these fields: {q.data.defaults.join(", ")}. Add your own — a customer reference, a free-text note.
-        Check your logs first: <code>python -m axor_wrap.pii logs/*.jsonl</code> shows what would be left.
-      </div>
-      <div className="flex gap-2" style={{ marginTop: 8 }}>
-        <input value={value} onChange={(e) => setText(e.target.value)} placeholder="customer_ref, order_note"
-          style={{ flex: 1, fontFamily: SANS, fontSize: 14, background: C.bg, color: C.text, border: `1px solid ${C.line}`, borderRadius: 10, padding: "5px 8px" }} />
-        <button disabled={text === null || save.isPending} style={btn()} onClick={() => save.mutate(fields)}><Busy on={save.isPending} /> save</button>
-      </div>
-      {save.isError && <div role="alert" style={{ color: C.red, fontFamily: SANS, fontSize: 13, marginTop: 6 }}>
-        {errorWords((save.error as Error).message)}</div>}
-    </div>
-  );
-}
-
-const BACK_WORDS: Record<string, string> = { inbox: "Inbox", home: "Home", handoffs: "Handoffs",
+const BACK_WORDS: Record<string, string> = { inbox: "Inbox", home: "Home",
   govern: "Fleet", sessions: "Sessions" };
 
 function One({ id }: { id: string }) {
@@ -136,8 +69,7 @@ function One({ id }: { id: string }) {
   // back to the screen that opened it (the Inbox's card, Home); from a link or a
   // push, the Inbox — the list of every handoff was a page with no tab of its own
   const [from] = useState(() => cameFrom());
-  const backTo = from && from.segments[0] !== "handoffs" ? from.raw || "inbox"
-    : from?.segments.length === 1 ? "handoffs" : "inbox";
+  const backTo = from && from.segments[0] !== "handoffs" ? from.raw || "inbox" : "inbox";
   const backWord = BACK_WORDS[backTo.split(/[/?]/)[0]] ?? "Back";
   const back = () => navigate(backTo);
   const { name } = useNodeNames();

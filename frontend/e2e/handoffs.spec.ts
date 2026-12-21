@@ -75,7 +75,7 @@ test.describe("production hands a problem to the coding agents", () => {
         .then((r) => expect(r.status()).toBe(409)); // nothing proposed yet
     });
 
-  test("the same failure counts on one handoff; the team's fields are set on the page",
+  test("the same failure counts on one handoff; the team's fields are set in Settings",
     async ({ page, request }) => {
       const prod = uniqueNode("billing-bot");
       await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
@@ -88,8 +88,12 @@ test.describe("production hands a problem to the coding agents", () => {
       expect(b.seen).toBe(2);
 
       await setConnection(page, { mode: "adapter" });
+      await goHash(page, `handoffs/${a.id}`);
+      await expect(page.getByTestId("handoff")).toContainText("seen 2×");
+      // no list page of its own: the Inbox holds them
       await goHash(page, "handoffs");
-      await expect(page.getByTestId(`handoff-row-${a.id}`)).toContainText("2×");
+      await expect(page).toHaveURL(/#\/inbox$/);
+      await goHash(page, "settings?tab=security");
       const fields = page.getByTestId("handoff-fields");
       await expect(fields).toContainText("first_name");
       await fields.locator("input").fill("customer_ref, vat_note");
