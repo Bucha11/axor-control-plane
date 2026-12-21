@@ -374,6 +374,7 @@ async def test_a_swarm_s_checkpoints_are_a_job_in_a_repository_the_laptop_report
     r = await plan()
     assert r.status_code == 201 and r.json()["spec"] == {**spec, "agent": "claude-code"}, r.text
     for change, said in (({"repo": "/etc"}, "repositories"), ({"check": ""}, "check"),
-                         ({"after": {"ui": ["x"]}}, "no workstream"), ({"workstreams": {}}, "paths")):
+                         ({"after": {"ui": ["x"]}}, "no workstream"),
+                         ({"workstreams": {}}, "paths")):
         r = await plan(**change)
         assert r.status_code == 400 and said in r.text, (change, r.text)

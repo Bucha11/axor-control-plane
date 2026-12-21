@@ -79,7 +79,8 @@ async def test_pg10_a_program_only_moves_forward_and_names_itself(
     assert (await c.post("/v1/programs/nope/report", json={})).status_code == 404
 
 
-async def test_stop_is_kept_for_the_machine_that_runs_the_program(client: httpx.AsyncClient):
+async def test_stop_is_kept_for_the_machine_that_runs_the_program(
+        client: httpx.AsyncClient) -> None:
     c = client
     assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
     assert (await c.get("/v1/programs/auth")).json()["stopped_at"] is None
@@ -91,7 +92,8 @@ async def test_stop_is_kept_for_the_machine_that_runs_the_program(client: httpx.
     assert (await c.get("/v1/programs/auth")).json()["stopped_at"] is None
 
 
-async def test_a_new_version_starts_with_no_result_of_the_one_before(client: httpx.AsyncClient):
+async def test_a_new_version_starts_with_no_result_of_the_one_before(
+        client: httpx.AsyncClient) -> None:
     """...and a late report of the old process, or a malformed one, changes nothing."""
     c = client
     assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
@@ -106,15 +108,16 @@ async def test_a_new_version_starts_with_no_result_of_the_one_before(client: htt
     assert v["gates"][0]["reached"] is None and v["reported_ago"] is None
 
 
-async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncClient, monkeypatch):
+async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncClient,
+        monkeypatch: pytest.MonkeyPatch) -> None:
     c = client
     sent = []
 
-    async def to_owner(_self, owner, message):
+    async def to_owner(_self: object, owner: str, message: dict) -> int:
         sent.append((owner, message["body"], message["url"]))
         return 1
 
-    async def owner(_request):
+    async def owner(_request: object) -> str:
         return "u-ada"
 
     from axor_backend.push import Push
@@ -125,11 +128,13 @@ async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncCl
     seq = PROGRAM["seq"]
     assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
 
-    async def report(**more):
-        assert (await c.post("/v1/programs/auth/report", json={"seq": seq, **more})).status_code == 204
+    async def report(**more: object) -> None:
+        r = await c.post("/v1/programs/auth/report", json={"seq": seq, **more})
+        assert r.status_code == 204
 
-    async def finish(status=204, **more):
-        assert (await c.post("/v1/programs/auth/finish", json={"seq": seq, **more})).status_code == status
+    async def finish(status: int = 204, **more: object) -> None:
+        r = await c.post("/v1/programs/auth/finish", json={"seq": seq, **more})
+        assert r.status_code == status
 
     await report(legs=[{"workstream": "api", "refused": ["stopped after 5 attempts: press Start"]}])
     await report(legs=[{"workstream": "api", "refused": ["stopped after 5 attempts: press Start"]}])

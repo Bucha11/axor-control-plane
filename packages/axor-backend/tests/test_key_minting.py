@@ -245,13 +245,16 @@ class TestAuthStatusIsNotASilentOracle:
         assert caplog.records == []
 
 
-async def test_one_agent_s_key_does_not_speak_for_a_swarm(client):
+async def test_one_agent_s_key_does_not_speak_for_a_swarm(client: httpx.AsyncClient) -> None:
     """A leaked key of a production agent answers no swarm's orders."""
     minted = (await _mint(client, H, scopes=["ingest"], node_id="billing-agent")).json()
     kh = {"Authorization": f"Bearer {minted['secret']}"}
-    for method, path in (("GET", "/v1/swarms/bot/documents"), ("POST", "/v1/swarms/bot/hosts/h1/report"),
-                         ("POST", "/v1/swarms/bot/orders/1/answer"), ("POST", "/v1/programs/bot/report")):
+    for method, path in (("GET", "/v1/swarms/bot/documents"),
+                         ("POST", "/v1/swarms/bot/hosts/h1/report"),
+                         ("POST", "/v1/swarms/bot/orders/1/answer"),
+                         ("POST", "/v1/programs/bot/report")):
         assert (await client.request(method, path, headers=kh, json={})).status_code == 403, path
     plain = (await _mint(client, H, scopes=["ingest"])).json()          # a computer's own key
-    r = await client.get("/v1/swarms/bot/documents", headers={"Authorization": f"Bearer {plain['secret']}"})
+    r = await client.get("/v1/swarms/bot/documents",
+                         headers={"Authorization": f"Bearer {plain['secret']}"})
     assert r.status_code == 404
