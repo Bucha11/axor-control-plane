@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A Claude Code session's model and effort are picked from its chat.** Two small pickers under the message box send Claude Code's own `/model` and `/effort`, as typed on the laptop: they apply at once and are kept as its default for new sessions. The chat shows the command and what Claude Code said back (axor-wrap 0.5.85).
+
 ## 0.7.119 — 2026-12-22
 
 ### Fixed

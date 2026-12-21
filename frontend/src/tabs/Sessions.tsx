@@ -94,6 +94,32 @@ export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse h
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
+// Claude Code's own commands, typed as the person would: each applies at once
+// (and, as typed on the laptop, is kept as the default for its new sessions)
+const CLAUDE_MODELS: [string, string][] = [
+  ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"], ["claude-fable-5-2", "Fable 5.2"]];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+/** A session's model and effort, picked from the chat: `/model …` and `/effort …`. */
+function ModelEffort({ model, pick }: { model?: string; pick: (command: string) => void }) {
+  const sel: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, background: "none",
+    border: `1px solid ${C.line}`, borderRadius: 14, padding: "4px 8px", minHeight: 30, maxWidth: "48%" };
+  return (
+    <div className="flex" style={{ gap: 6, marginTop: 6, paddingLeft: 4 }} data-testid="session-model-effort">
+      <select aria-label="model" data-testid="session-model" value=""
+        onChange={(e) => { if (e.target.value) pick(`/model ${e.target.value}`); }} style={sel}>
+        <option value="">{model ? `model: ${CLAUDE_MODELS.find(([v]) => model.includes(v.replace("claude-", "")))?.[1] ?? model}` : "model"}</option>
+        {CLAUDE_MODELS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+      <select aria-label="effort" data-testid="session-effort" value=""
+        onChange={(e) => { if (e.target.value) pick(`/effort ${e.target.value}`); }} style={sel}>
+        <option value="">effort</option>
+        {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model">): string {
   if (s.provider) return s.model ? `${s.provider} · ${s.model}` : s.provider;
   return AGENT_LABEL[s.agent] ?? s.agent;
@@ -2122,6 +2148,12 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
+        {session?.agent === "claude-code" && canDrive && sessionId && (
+          <ModelEffort model={session.model} pick={(command) => {
+            stick.current = true;
+            void sendText(machineId, sessionId, command, []);
+          }} />
+        )}
       </div>
       </>)}
     </div>
