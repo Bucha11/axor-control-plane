@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Fleet keeps to the production agents.** "N coding agents not shown" turned "show everything" on for good: every coding session was listed, counted and in Recent activity among the production agents, and a phone had no switch to turn it off. The link opens Sessions → Team, where the coding agents are; on a phone "show everything" no longer applies to Fleet, as it does not to the menu.
+
 ## 0.7.123 — 2026-12-22
 
 ### Fixed
