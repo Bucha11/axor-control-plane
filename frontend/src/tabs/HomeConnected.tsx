@@ -374,7 +374,7 @@ function MyAgents({ compact = false }: { compact?: boolean }) {
             sub={`${n.profile?.agent || "Agent"}${r ? ` · ${r.calls} call${r.calls === 1 ? "" : "s"} today` : ""}`}
             right={held ? <StatusPill tone="amber" label={held} />
               : r?.active_run ? <StatusPill tone="green" label="Running" /> : <StatusPill tone="gray" label="Idle" />}
-            onClick={() => navigate("govern")} />
+            onClick={() => navigate(`govern/${encodeURIComponent(n.node_id)}`)} />
         );
       })}
     </Block>
