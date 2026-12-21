@@ -143,6 +143,8 @@ function Members({ v }: { v: ProgramView }) {
 /** Running, stopped or quiet: from the last report and the Stop. */
 function runState(v: ProgramView): [Tone, string] {
   const stopped = v.stopped_at != null;
+  const reached = new Set(v.gates?.filter((g) => g.reached).map((g) => g.id));
+  if (v.workstreams?.length && v.workstreams.every((w) => w.gates.every((g) => reached.has(g)))) return ["green", "done"];
   if (v.reported_ago == null) return stopped ? ["gray", "stopped"] : ["amber", "waiting for your computer"];
   if (stopped && v.reported_ago > 90) return ["gray", "stopped"];
   if (stopped) return ["amber", "stopping"];

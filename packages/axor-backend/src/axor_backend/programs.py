@@ -51,6 +51,7 @@ def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # 
         return "a program version replaces an earlier one (seq must rise)"
     doc["program"] = env
     doc["stopped_at"] = None           # a new version is a new Start: it runs
+    doc["report"] = doc["seen"] = None      # what the one before came to is not its own
     return None
 
 
@@ -63,6 +64,8 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         return "no program yet"
     if not isinstance(body, dict) or len(repr(body)) > REPORT_MAX:
         return "a report is a map, at most 256 kB"
+    if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
+        return "a report of another version of the program"
     legs = body.get("legs") if isinstance(body.get("legs"), list) else []
     reviews = body.get("reviews") if isinstance(body.get("reviews"), list) else []
     doc["report"] = {
@@ -93,8 +96,9 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
     return {"workstream": _text(raw.get("workstream")), "member": _text(raw.get("member")),
             "attempt": _num(raw.get("attempt")), "status": _text(raw.get("status")),
             "lease_until": _num(raw.get("lease_until")),
-            "history": [[_text(x) for x in h[:3]] for h in raw.get("history") or []
-                        if isinstance(h, list)][:20],
+            "history": [[_text(x) for x in h[:3]] for h in raw["history"]
+                        if isinstance(h, list)][:20]
+            if isinstance(raw.get("history"), list) else [],
             "refused": [_text(x) for x in raw.get("refused") or []][:20]
             if isinstance(raw.get("refused"), list) else []}
 

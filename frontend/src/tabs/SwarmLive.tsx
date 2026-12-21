@@ -30,6 +30,7 @@ const SLOT_WORD: Record<SwarmSlot["state"], [Tone, string]> = {
   ordered: ["amber", "waits for the signer"],
   fenced: ["gray", "fenced"],
   refused: ["red", "refused by the signer"],
+  silent: ["red", "no word from its computer"],
 };
 
 function laneHold(l: SwarmLane): [Tone, string] | null {
@@ -154,9 +155,8 @@ export function SwarmLive({ swarm }: { swarm: string }) {
         cursor: "pointer", fontFamily: SANS, fontSize: 13.5, padding: 0, display: "inline-flex",
         alignItems: "center", gap: 2, marginBottom: 10 }}><ChevronLeft size={16} /> {back.label}</button>
       <h2 style={{ margin: "0 0 4px", fontSize: 22 }}>{swarm}</h2>
-      {q.error ? <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>
-        : !q.data ? <p style={{ color: C.mut }}>Loading…</p>
-        : <SwarmBody swarm={swarm} v={q.data} />}
+      {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
+      {q.data ? <SwarmBody swarm={swarm} v={q.data} /> : !q.error && <p style={{ color: C.mut }}>Loading…</p>}
     </div>
   );
 }

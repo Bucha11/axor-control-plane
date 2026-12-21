@@ -44,7 +44,7 @@ async def test_pg10_the_program_view_shows_gates_legs_members_and_reviews(
     c = client
     assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
     r = await c.post("/v1/programs/auth/report", json={
-        "integration_head": "abc", "reached": {"api": "abc"},
+        "seq": PROGRAM["seq"], "integration_head": "abc", "reached": {"api": "abc"},
         "gates": {"api": {"reached": True, "saw": "api: exit 0; no test lost",
                           "verdict": "context_lag",
         "misread": ["The limit? Answered: 9. Expected: 10"], "more": "never shown"}, "x": 1},
@@ -89,3 +89,18 @@ async def test_stop_is_kept_for_the_machine_that_runs_the_program(client: httpx.
     nxt = {**PROGRAM, "seq": 2}
     assert (await c.post("/v1/programs/auth", json=env(nxt))).status_code == 204
     assert (await c.get("/v1/programs/auth")).json()["stopped_at"] is None
+
+
+async def test_a_new_version_starts_with_no_result_of_the_one_before(client: httpx.AsyncClient):
+    """...and a late report of the old process, or a malformed one, changes nothing."""
+    c = client
+    assert (await c.post("/v1/programs/auth", json=env(PROGRAM))).status_code == 204
+    done = {"seq": PROGRAM["seq"], "reached": {"api": "abc"}, "integration_head": "abc",
+            "legs": [{"workstream": "api", "history": 5}]}
+    assert (await c.post("/v1/programs/auth/report", json=done)).status_code == 204
+    assert (await c.get("/v1/programs/auth")).json()["gates"][0]["reached"] == "abc"
+    nxt = {**PROGRAM, "seq": PROGRAM["seq"] + 1}
+    assert (await c.post("/v1/programs/auth", json=env(nxt))).status_code == 204
+    assert (await c.post("/v1/programs/auth/report", json=done)).status_code >= 400
+    v = (await c.get("/v1/programs/auth")).json()
+    assert v["gates"][0]["reached"] is None and v["reported_ago"] is None

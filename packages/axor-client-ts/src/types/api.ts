@@ -1831,7 +1831,8 @@ export interface SwarmSlot {
   attempt: number;
   host: string;
   /** ordered (waits for the signer) · signed · fenced · refused */
-  state: "ordered" | "signed" | "fenced" | "refused";
+  /** silent: signed, and its lease passed or its computer went quiet */
+  state: "ordered" | "signed" | "fenced" | "refused" | "silent";
   turns: number;
   tokens: number;
   labels: Record<string, string>;

@@ -298,7 +298,9 @@ async def test_o2_the_org_ceiling_caps_what_the_plane_proposes(client: httpx.Asy
 
 async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.AsyncClient) -> None:
     c = client
-    launch = {"kind": "launch", "spec": SPEC, "checkout": "/home/ada/app", "check": "pytest -q",
+    spec = {**SPEC, "lanes": {"build": {"replicas": 3}, "review": {"replicas": 2}},
+            "variants": {"default": {"runtime": "claude-code", "provider": "anthropic"}}}
+    launch = {"kind": "launch", "spec": spec, "checkout": "/home/ada/app", "check": "pytest -q",
               "program": {"feature": "SSO", "repo": "acme/app",
                           "workstreams": {"api": ["server/**"], "ui": ["web/**"]},
                           "after": {"ui": ["api"]}, "checks": {"api": ["make api"]},
@@ -306,13 +308,28 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
     r = await c.post("/v1/swarms/bot/requests", json=launch)
     assert r.status_code == 200, r.text
     [q] = (await c.get("/v1/swarms/bot")).json()["requests"]
-    assert q["kind"] == "launch" and q["slots"] == 4 and q["check"] == "pytest -q"
+    assert q["kind"] == "launch" and q["slots"] == 5 and q["check"] == "pytest -q"
     assert q["program"]["workstreams"] == {"api": ["server/**"], "ui": ["web/**"]}
     assert q["program"] == launch["program"]
-    for bad in ({"check": ""}, {"checkout": None},
+    for bad in ({"check": ""}, {"checkout": None}, {"spec": SPEC},      # no agent named to run
                 {"program": {**launch["program"], "after": {"ui": ["nope"]}}},
                 {"program": {**launch["program"], "asks": {"api": [{"q": "?"}]}}},
                 {"program": {**launch["program"], "repo": "nope"}},
                 {"program": {**launch["program"], "workstreams": {}}}):
         assert (await c.post("/v1/swarms/bot/requests", json={**launch, **bad})).status_code \
             == 400, bad
+
+
+def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
+    from axor_backend import swarms as sw
+
+    doc = sw.new_doc()
+    doc["spec"] = env(SPEC)
+    doc["hosts"]["h1"] = {"pool": "laptops", "free": 0, "gate": False, "seen": 1000.0}
+    doc["slots"]["a/0"] = {"slot": "a/0", "lane": "answers", "variant": "default", "attempt": 1,
+                           "host": "h1", "state": "signed", "turns": 0, "tokens": 0, "labels": {},
+                           "lease_until": 1900.0}
+    assert sw.view(doc, 1010.0)["slots"][0]["state"] == "signed"
+    assert sw.view(doc, 1500.0)["slots"][0]["state"] == "silent"
+    doc["hosts"]["h1"]["seen"] = 2000.0
+    assert sw.view(doc, 2000.0)["slots"][0]["state"] == "silent"

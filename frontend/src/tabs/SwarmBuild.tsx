@@ -37,8 +37,20 @@ const RUNTIME_PROVIDERS: Record<string, string[]> = {
 type Lane = { name: string; variants: { name: string; n: number }[]; focus: string; rest: Record<string, unknown> };
 type Draft = { lanes: Lane[]; template: string; version: string; pools: string; rest: Partial<SwarmSpecBody> };
 
+type Variant = NonNullable<SwarmSpecBody["variants"]>[string];
+const CLAUDE: Variant = { runtime: "claude-code", provider: "anthropic" };
+const LOCAL = ["claude-code", "codex"];      // the CLIs a computer's Start runs (axor-wrap RUNTIMES)
 const EMPTY: Draft = { lanes: [{ name: "answers", variants: [{ name: "default", n: 2 }], focus: "", rest: {} }],
-  template: "", version: "", pools: "", rest: {} };
+  template: "worker", version: "1", pools: "laptop", rest: { variants: { default: CLAUDE } } };
+
+/** The variants the lanes name, each with what runs it; undeclared ones run
+ *  Claude Code. None when the spec declares none (its hosts run one command). */
+function variantsOf(d: Draft): Record<string, Variant> | undefined {
+  const held = d.rest.variants;
+  if (!held || !Object.keys(held).length) return undefined;
+  const used = [...new Set(d.lanes.flatMap((l) => l.variants.map((v) => v.name)))];
+  return Object.fromEntries(used.map((n) => [n, held[n] ?? CLAUDE]));
+}
 
 function fromSpec(s: SwarmSpecBody): Draft {
   const { lanes, template, pools, ...rest } = s;
@@ -54,8 +66,10 @@ function fromSpec(s: SwarmSpecBody): Draft {
 }
 
 function toSpec(d: Draft): SwarmSpecBody {
+  const variants = variantsOf(d);
   return {
     ...d.rest,
+    ...(variants ? { variants } : {}),
     lanes: Object.fromEntries(d.lanes.map((l) => [l.name, {
       ...l.rest,
       replicas: Object.fromEntries(l.variants.map((v) => [v.name, v.n])),
@@ -172,7 +186,9 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   if (json !== null) {
     try { spec = JSON.parse(json) as SwarmSpecBody; } catch { problem = "the JSON does not parse"; }
   } else spec = toSpec(draft);
-  if (spec && !problem) problem = specProblem(name, spec);
+  if (spec && !problem) {
+    try { problem = specProblem(name, spec); } catch { problem = "the JSON is not a swarm's spec yet"; }
+  }
 
   const setLane = (i: number, l: Lane) => setDraft({ ...draft, lanes: draft.lanes.map((x, k) => k === i ? l : x) });
 
@@ -181,7 +197,9 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     setError("");
     api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent(r.id), (e: Error) => setError(errorWords(e.message)));
   };
-  const wProblem = problem ?? workProblem(work);
+  const wProblem = problem ?? workProblem(work)
+    ?? (Object.values(spec?.variants ?? {}).some((v) => LOCAL.includes(v.runtime)) ? null
+      : "say which agent the lanes run: Claude Code or Codex");
   const touched = JSON.stringify(work) !== JSON.stringify(NO_WORK);
   const said = problem ?? (touched ? wProblem : null);
   const start = () => {
@@ -229,7 +247,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
         <button style={btnSecondary()} data-testid="swarm-build-json"
           onClick={() => {
             if (json === null) setJson(JSON.stringify(toSpec(draft), null, 2));
-            else if (spec) { setDraft(fromSpec(spec)); setJson(null); }
+            else if (spec) { try { setDraft(fromSpec(spec)); setJson(null); } catch { /* the line below says what is wrong */ } }
           }}>{json === null ? "JSON" : "Form"}</button>
       </div>
       {json !== null ? (
@@ -250,7 +268,11 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
               {l.variants.map((v, k) => (
                 <div key={k} style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 6 }}>
                   <input aria-label="variant" style={input} value={v.name}
-                    onChange={(e) => setLane(i, { ...l, variants: l.variants.map((x, m) => m === k ? { ...x, name: e.target.value } : x) })} />
+                    onChange={(e) => {
+                      const held = variantsOf(draft), name = e.target.value;      // what runs it keeps its choice
+                      setDraft({ ...draft, rest: held ? { ...draft.rest, variants: { [name]: held[v.name], ...held } } : draft.rest,
+                        lanes: draft.lanes.map((y, j) => j === i ? { ...l, variants: l.variants.map((x, m) => m === k ? { ...x, name } : x) } : y) });
+                    }} />
                   <input aria-label="agents" type="number" min={0} style={{ ...input, width: 80 }} value={v.n}
                     onChange={(e) => setLane(i, { ...l, variants: l.variants.map((x, m) => m === k ? { ...x, n: Number(e.target.value) } : x) })} />
                   <span style={{ color: C.mut, fontSize: 13 }}>agents</span>
@@ -278,6 +300,21 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
           <label>Pools <input data-testid="swarm-build-pools" style={input} value={draft.pools}
             onChange={(e) => setDraft({ ...draft, pools: e.target.value })} placeholder="laptops" /></label>
         </div>
+        {Object.entries(variantsOf(draft) ?? {}).map(([v, d]) => {
+          const set = (next: Variant) => setDraft({ ...draft, rest: { ...draft.rest, variants: { ...variantsOf(draft), [v]: next } } });
+          return (
+            <div key={v} data-testid={`swarm-build-runs-${v}`} style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center",
+              fontSize: 13.5, color: C.mut, marginTop: 8 }}>
+              <span>{v || "variant"} runs</span>
+              <select aria-label={`${v} runs`} style={input} value={d.runtime}
+                onChange={(e) => set({ runtime: e.target.value, provider: RUNTIME_PROVIDERS[e.target.value][0] })}>
+                <option value="claude-code">Claude Code</option><option value="codex">Codex</option><option value="qwen-code">Qwen Code</option>
+              </select>
+              <input aria-label={`${v} model`} style={input} value={d.model ?? ""} placeholder="model (optional)"
+                onChange={(e) => { const { model: _m, ...rest } = d; set(e.target.value ? { ...rest, model: e.target.value } : rest); }} />
+            </div>
+          );
+        })}
       </>}
       {!swarm && <>
         <div style={{ height: 16 }} />

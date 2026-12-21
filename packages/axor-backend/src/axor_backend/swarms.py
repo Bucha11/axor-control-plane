@@ -37,6 +37,7 @@ LEASE_ASK_S = 870             # what a renewal asks for: within lease_max with c
 LEASE_RENEW_S = 600           # renewed once less than this is left: a signer away ~10 min
 LEASE_RETRY_S = 60.0          # a refused renewal is asked again no sooner
 HOST_FORGET_S = 86_400.0
+LOCAL_RUNTIMES = ("claude-code", "codex")     # the CLIs a laptop's swarm runs (axor-wrap)
 STALE_S = 300.0               # a host or a heartbeat silent this long is gone
 REFUSAL_BACKOFF_S = 600.0
 TRACE_MAX = 500
@@ -400,7 +401,12 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
             raise ValueError(got.reason)
         item: dict[str, Any] = {"kind": "spec", "spec": spec}
         if body["kind"] == "launch":
-            item = {"kind": "launch", "spec": spec, **_launch(swarm, body)}
+            if not any(v.get("runtime") in LOCAL_RUNTIMES for v in got.variants.values()):
+                raise ValueError("say which agent the lanes run: give a variant the runtime "
+                                 + " or ".join(LOCAL_RUNTIMES))
+            agents = sum(n for lane in got.lanes.values() for n in lane.replicas.values())
+            item = {"kind": "launch", "spec": spec,
+                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body})}
     else:
         eff = effective(doc, capped=False)
         if isinstance(eff, Refusal):
@@ -439,7 +445,7 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("a launch names the checkout on the machine (a path)")
     if not isinstance(check, str) or not check.strip() or len(check) > 1000:
         raise ValueError("a launch names the gate's check command, e.g. pytest -q")
-    slots = body.get("slots", 4)
+    slots = body["slots"]
     if not isinstance(slots, int) or not 1 <= slots <= 64:
         raise ValueError("slots is 1 to 64 agents at once")
     return {"program": work,
@@ -486,8 +492,11 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "spec_seq": None if isinstance(eff, Refusal) else eff.spec.seq,
         "merge_halted": False if isinstance(eff, Refusal) else eff.merge_halted,
         "lanes": lanes,
-        "slots": [{k: s[k] for k in ("slot", "lane", "variant", "attempt", "host", "state",
-                                     "turns", "tokens", "labels")}
+        "slots": [{**{k: s[k] for k in ("slot", "lane", "variant", "attempt", "host", "state",
+                                        "turns", "tokens", "labels")},
+                   **({"state": "silent"} if s["state"] == "signed" and (
+                       s["lease_until"] < now or
+                       now - doc["hosts"].get(s["host"], {}).get("seen", 0) > STALE_S) else {})}
                   for _, s in sorted(doc["slots"].items())],
         "hosts": [{"host": h, **v, "stale": now - v["seen"] > STALE_S}
                   for h, v in sorted(doc["hosts"].items())],

@@ -59,7 +59,6 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   await page.getByTestId("swarm-new").click();
   await expect(page).toHaveURL(/#\/govern\/swarm\/build$/);
   await page.getByTestId("swarm-build-name").fill(swarm);
-  await expect(page.getByTestId("swarm-build-problem")).toContainText("template");
   await page.getByTestId("swarm-build-template").fill("worker");
   await page.getByTestId("swarm-build-version").fill("7");
   await page.getByTestId("swarm-build-pools").fill("laptops");
@@ -135,10 +134,13 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await page.getByTestId("swarm-build-ws-asks-1").fill("no answer");
   await expect(page.getByTestId("swarm-build-problem")).toContainText("question => expected answer");
   await page.getByTestId("swarm-build-ws-asks-1").fill("");
+  await page.getByLabel("default runs").selectOption("codex");
   await page.getByTestId("swarm-build-start").click();
   await expect(page.getByTestId("swarm-build-sent")).toContainText(`axor-wrap keys sign ${swarm}`);
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.requests[0].kind).toBe("launch");
+  expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
+  expect(v.requests[0].slots).toBe(2);
   expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"], ui: ["web/**"] });
   expect(v.requests[0].program.after).toEqual({ ui: ["api"] });
   expect(v.requests[0].program.checks).toEqual({ api: ["make api"], ui: ["make ui"] });
@@ -159,7 +161,7 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
 
   // the computer reports: what the gate saw, against what the agent believed
   expect((await request.post(`${BACKEND}/v1/programs/${swarm}/report`, { data: {
-    gates: { api: { reached: false, verdict: "belief_gap", saw: "tests lost: tests/test_a.py::test_b: removed" } },
+    seq: 1, gates: { api: { reached: false, verdict: "belief_gap", saw: "tests lost: tests/test_a.py::test_b: removed" } },
   } })).status()).toBe(204);
   await expect(page.getByTestId("program-gate-saw-api")).toContainText("test_b: removed");
   await expect(page.getByTestId("program-gate-drift-api")).toContainText("the check says no");
