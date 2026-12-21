@@ -122,7 +122,7 @@ async def _own(request: Request, machine_id: str) -> tuple[str, str]:
         raise HTTPException(400, "machine id must be a plain id")
     who = await _who(request)
     machine = await request.app.state.store.get_machine(machine_id)
-    if machine is not None and is_team(machine["owner"]) and await _chats(request, machine, who[1]):
+    if machine is not None and is_team(machine["owner"]) and await _chats(request):
         return who
     p = getattr(request.state, "principal", None)
     if machine is None or machine["owner"] != who[1] or (
@@ -272,19 +272,11 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
             if not isinstance(d, dict) or not isinstance(d.get("id"), str) \
                     or not _DEVICE.match(d["id"]):
                 raise HTTPException(400, "a device has an `id` like d-<16 hex>")
-            # the machine's key for a device its install command paired: checked
-            # by the device, with a code the plane never had (§3.3)
-            w = d.get("welcome")
-            welcome = {"welcome": {"host_pub": w["host_pub"], "proof": w["proof"]}} \
-                if isinstance(w, dict) and isinstance(w.get("host_pub"), str) \
-                and len(w["host_pub"]) == 87 and _B64.match(w["host_pub"]) \
-                and isinstance(w.get("proof"), str) and re.fullmatch(r"[0-9a-f]{64}", w["proof"]) \
-                else {}
             clean.append({"id": d["id"], "label": _str(d.get("label"), 60),
                           "rights": d.get("rights") if d.get("rights") in ("view", "control")
                           else "view",
                           "allow_spawn": bool(d.get("allow_spawn")),
-                          "kind": _str(d.get("kind"), 20) or "browser", **welcome})
+                          "kind": _str(d.get("kind"), 20) or "browser"})
         return {"type": "devices", "devices": clean, "sealed": bool(raw.get("sealed"))}
     if kind == "audit":
         # an act a paired device asked of the laptop (a commit, a pull request):
@@ -316,13 +308,34 @@ def _frame(raw: Any) -> dict[str, Any]:  # noqa: ANN401
                              "sealed, devices, audit, control")
 
 
-async def _chats(request: Request, machine: dict[str, Any], user_id: str) -> bool:
-    """Whether this signed-in person chats with the team runner."""
-    from axor_backend.routers.runners_api import chatters
+async def _own_laptop(request: Request, machine_id: str) -> tuple[str, str]:
+    """A machine devices are paired with: a person's. A team runner's people
+    are the workspace's permission, never a pairing that would outlive it."""
+    who = await _own(request, machine_id)
+    machine = await request.app.state.store.get_machine(machine_id)
+    if machine is not None and is_team(machine["owner"]):
+        raise HTTPException(404, "nothing is paired with a team runner — whoever may use the "
+                                 "runners chats with it")
+    return who
+
+
+async def _chats(request: Request) -> bool:
+    """Whether this caller chats with the team's runners: a signed-in person
+    the workspace lets use them."""
+    from axor_backend.routers.machines_api import may_use_runners
 
     p = getattr(request.state, "principal", None)
-    return p is not None and p.kind == "user" and bool(user_id) \
-        and user_id in await chatters(request.app.state.store, machine)
+    return p is not None and p.kind == "user" and bool(p.user_id) and bool(p.email) \
+        and await may_use_runners(request)
+
+
+async def tell_runners(request: Request) -> None:
+    """Someone's device was added: each runner asks again at once, not at its
+    next heartbeat."""
+    for m in await request.app.state.store.list_machines():
+        if is_team(m["owner"]):
+            _hub(request).send((current_org_id(), m["owner"]), m["machine_id"],
+                               {"type": "people"})
 
 
 async def _viewers(request: Request, machine: dict[str, Any] | None) -> list[tuple[str, str]]:
@@ -453,12 +466,26 @@ async def hosts(request: Request) -> dict:
     hub = _hub(request)
     # A machine that heartbeats but has not started `host` yet is still shown
     # (offline, no sessions), so the phone can say what to run.
+    chats = await _chats(request)
+    runners = set()
     for m in await store.list_machines():
-        if m["owner"] == who[1] or (is_team(m["owner"]) and await _chats(request, m, who[1])):
+        team = is_team(m["owner"]) and m["owner"] != who[1]
+        if team and not chats:
+            hub.forget(who, m["machine_id"])     # they may no longer use the runners
+        elif team or m["owner"] == who[1]:
             hub.register(who, m["machine_id"], host=str(m.get("host") or ""),
                          sealed=m.get("sealed"))
+            if team:
+                runners.add(m["machine_id"])
+                hub.copy_state((who[0], m["owner"]), who, m["machine_id"])
     seen = await store.seen_sessions(who[1])
-    return {"hosts": [{**h, "seen": seen.get(h["machine_id"], {})} for h in hub.hosts(who)]}
+    from axor_backend.routers.runners_api import SEAL_KEYS
+
+    keys = (await store.get_setting(SEAL_KEYS) or {}) if runners else {}
+    return {"hosts": [{**h, "seen": seen.get(h["machine_id"], {}),
+                       # a team runner: nothing to pair, its key is the one an admin sees
+                       **({"runner": True, "host_pub": keys.get(h["machine_id"])}
+                          if h["machine_id"] in runners else {})} for h in hub.hosts(who)]}
 
 
 @router.post("/hosts/{machine_id}/seen")
@@ -667,7 +694,7 @@ async def pair(machine_id: str, body: dict, request: Request) -> dict:
     p = getattr(request.state, "principal", None)
     if p is not None and p.kind not in ("user", "master"):
         raise HTTPException(403, "a person pairs a device, not an API key")
-    who = await _own(request, machine_id)
+    who = await _own_laptop(request, machine_id)
     device_id, device_pub = body.get("device_id"), body.get("device_pub")
     label, proof = body.get("label") or "", body.get("proof")
     if not isinstance(device_id, str) or not _DEVICE.match(device_id):
@@ -696,7 +723,7 @@ async def put_pair_code(machine_id: str, body: dict, request: Request) -> dict:
     p = getattr(request.state, "principal", None)
     if p is not None and p.kind not in ("user", "master"):
         raise HTTPException(403, "a person shows a pairing code, not an API key")
-    who = await _own(request, machine_id)
+    who = await _own_laptop(request, machine_id)
     lookup, box = body.get("lookup"), body.get("box")
     if not isinstance(lookup, str) or not _LOOKUP.match(lookup):
         raise HTTPException(400, "lookup is 32 hex")

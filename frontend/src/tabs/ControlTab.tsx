@@ -42,7 +42,7 @@ import TreeBuilder from "../components/TreeBuilder";
 import { useMachinePick, workerState } from "../components/MachinePicker";
 import {
   BUDGET_CAP_RULE as CAP_RULE, budgetCapOf as capOf, budgetCapState, budgetCapTarget, currentBudgetCap,
-  injectionState, isCodingNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
+  injectionState, isCodingNode, isUnclaimedNode, nextCommandVersion, nodePaused, nodeStopped, pauseState, replanState, resumeState,
   stopState,
 } from "@axor/client";
 import { commandViaPairing } from "../pairedControl";
@@ -420,6 +420,9 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
   const wsQ = useQuery({ queryKey: ["workspace", apiTokenNow], queryFn: api.workspace, retry: false });
   const workStarted = Boolean(wsQ.data?.work_started);
   const fleetLoaded = nodes.some((n) => n.node_id === "tree-orch");
+  // the examples are for a workspace with no agent of its own yet: once one
+  // reports they only crowd the fleet (a demo agent started here is no agent of its own)
+  if (workStarted) return null;
   return (
     <div data-testid="more-examples" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 10 }}>
       <button onClick={() => setOpen((v) => !v)}
@@ -429,9 +432,7 @@ function MoreExamples({ nodes }: { nodes: NodeInfo[] }) {
       </button>
       {open && (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 12, padding: "10px 12px", marginTop: 8 }}>
-          {/* once the workspace's own agents report the example fleet is
-              hidden: loading it then would do nothing visible */}
-          {!fleetLoaded && !workStarted && <ExampleFleet />}
+          {!fleetLoaded && <ExampleFleet />}
           <SpawnGoverned />
         </div>
       )}
@@ -507,10 +508,14 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
     }
     return isCodingNode(n);
   };
-  const list = side ? everyone.filter((n) => (side === "coding") === coding(n)) : everyone;
+  // ...and one no spawn of which was traced is on neither side (45 such were
+  // listed as production agents: a tree run's agents whose profile failed)
+  const unclaimed = (n: NodeInfo) => isUnclaimedNode(n) && !spawnedBy.has(n.node_id);
+  const list = side ? everyone.filter((n) => !unclaimed(n) && (side === "coding") === coding(n)) : everyone;
   // the product's example is no one's production or coding agent: not
   // counted as "not shown" (QA-370)
-  const otherSide = everyone.filter((n) => !n.example).length - list.filter((n) => !n.example).length;
+  const otherSide = everyone.filter((n) => !n.example && !unclaimed(n)).length
+    - list.filter((n) => !n.example).length;
   // what each agent did that needs a look (the Incidents feed, newest first)
   const { incidentsQ, lookOf } = useLooks();
   // the topology draws every node that traced here — a skill's dry run too,
@@ -831,7 +836,15 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
   const node = list.find((n) => n.node_id === sel) ?? null;
   // only production agents are drawn on the map: with none, there is no map
-  const graphable = list.some((n) => !isCodingNode(n));
+  // the map: who delegates to or talks with whom, and the agents listed — every
+  // node the plane ever traced was drawn too, a row of dots with no lines.
+  // With no line at all there is no map: the list says it all.
+  const shownIds = new Set(list.map((n) => n.node_id));
+  const mapEdges = topoData?.edges ?? [];
+  const onMap = new Set([...shownIds, ...mapEdges.flatMap((e) => [e.from, e.to])]);
+  const mapData = topoData && { ...topoData, edges: mapEdges,
+    nodes: topoData.nodes.filter((n) => onMap.has(n.node_id)) };
+  const graphable = list.some((n) => !isCodingNode(n)) && mapEdges.length > 0;
   const view = graphable ? lens : "list";
   const unknownSel = sel != null && !node && !goneSel && !everyone.some((n) => n.node_id === sel)
     && topo.isSuccess && !(topoData?.nodes ?? []).some((n) => n.node_id === sel);
@@ -1142,9 +1155,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
       </>}
 
       {builder}
-      {view === "graph" && topoData && (
+      {view === "graph" && mapData && (
         <TopologyGraph
-          payload={topoData}
+          payload={mapData}
           selected={sel}
           members={memberOf}
           names={new Map(list.filter((n) => n.profile?.title).map((n) => [n.node_id, n.profile!.title!]))}

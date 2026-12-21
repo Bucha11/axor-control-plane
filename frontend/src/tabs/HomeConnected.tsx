@@ -6,6 +6,7 @@
 // on the team's runners. A teammate's session is never listed here.
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowLeftRight, ArrowRight, Check, ChevronRight, Code, Database, Layers, Lock, Network, Play, Plus, Puzzle, ShieldCheck, SquareTerminal, Users, Workflow } from "lucide-react";
+import { isCodingNode, isUnclaimedNode } from "@axor/client";
 import { api, type MachineJob, type RemoteSession } from "../api";
 import { useRemote } from "../remoteStore";
 import { useNeedsYou } from "../needsYou";
@@ -58,10 +59,12 @@ export default function HomeConnected({ coding, production = !coding }: { coding
             <SharedWork coding />
             <HandoffsCard />
           </div>
+          {/* the ways to shared work, as on coding's Home; Governance is on the menu */}
           <div className="home-pair">
-            <GovernanceCard />
-            <NeedsInput />
+            <TeamRunners />
+            <PairCoding />
           </div>
+          <NeedsInput />
           <TeamKnowledge />
         </div>
       ) : coding ? (
@@ -107,7 +110,10 @@ export default function HomeConnected({ coding, production = !coding }: { coding
 function useOwnAgents() {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
   const fleet = useQuery({ queryKey: ["fleet"], queryFn: api.fleet, staleTime: 30_000, retry: false });
-  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && n.profile?.kind !== "coding");
+  // what Fleet lists as production agents: no coding session (one whose profile never
+  // came is told by its id), no tree run's agent, no laptop helper
+  const own = (nodes.data ?? []).filter((n) => !n.example && !n.example_hidden && !isCodingNode(n)
+    && !isUnclaimedNode(n) && !n.node_id.startsWith("skill-try.") && !n.node_id.startsWith("recipe-draft."));
   const row = (id: string) => fleet.data?.nodes.find((r) => r.node_id === id);
   const online = (n: (typeof own)[number]) => !!row(n.node_id)?.active_run
     || (!!n.reported?.updated_ts && Date.now() - Date.parse(n.reported.updated_ts) < 10 * 60_000);
@@ -162,22 +168,6 @@ function HandoffsCard() {
             label={x.status === "fix_proposed" ? "Review" : x.status === "open" || x.status === "reopened" ? "Pending" : "Fixing"} />}
           onClick={() => navigate(`handoffs/${encodeURIComponent(x.id)}`)} />
       ))}
-    </Block>
-  );
-}
-
-/** The team's coding policy and the production tool policy, in force or not, and the way there. */
-function GovernanceCard() {
-  const rules = useQuery({ queryKey: ["coding-rules"], queryFn: api.codingRules, retry: false });
-  const set = rules.data?.set;
-  return (
-    <Block title="Governance" note="Policies, access and guardrails." testid="home-governance">
-      <Row icon={<ShieldCheck size={18} />} title="Coding policy"
-        sub={rules.data ? (set ? `the team's policy · by ${rules.data.by || "an admin"}` : "each repository decides") : "the team's rules"}
-        right={rules.data ? <StatusPill tone={set ? "green" : "gray"} label={set ? "Active" : "Not set"} /> : undefined}
-        onClick={() => navigate("policy")} />
-      <Row icon={<Network size={18} />} title="Production policy" sub="What each agent's tools may do"
-        onClick={() => navigate("policy")} />
     </Block>
   );
 }
@@ -384,7 +374,7 @@ function MyAgents({ compact = false }: { compact?: boolean }) {
             sub={`${n.profile?.agent || "Agent"}${r ? ` · ${r.calls} call${r.calls === 1 ? "" : "s"} today` : ""}`}
             right={held ? <StatusPill tone="amber" label={held} />
               : r?.active_run ? <StatusPill tone="green" label="Running" /> : <StatusPill tone="gray" label="Idle" />}
-            onClick={() => navigate("govern")} />
+            onClick={() => navigate(`govern/${encodeURIComponent(n.node_id)}`)} />
         );
       })}
     </Block>

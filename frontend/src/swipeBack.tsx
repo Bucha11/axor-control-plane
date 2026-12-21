@@ -3,14 +3,18 @@ import { EASE_OUT } from "./theme";
 
 const SWIPE_PX = 80;
 const SLOP_PX = 10;
+// a finger held this long before it moves selects text (a long press): no swipe
+const HOLD_MS = 350;
 
 /** A swipe right anywhere on a screen that has a way back: back, as a phone's own apps do (a
  *  PWA on the home screen has no back gesture of its own). The page follows
  *  the finger and slides away, or springs back when the swipe falls short.
  *  Not from a field being typed in, nor from a code block scrolled sideways
  *  (it scrolls back first). Its start is kept outside React: a screen
- *  may re-render mid-swipe (a chat does). */
-let swipeStart: { x: number; y: number; dx: number; along: boolean | null } | null = null;
+ *  may re-render mid-swipe (a chat does). Never while text is being
+ *  selected to copy: a long press, or a selection's handle dragged. */
+let swipeStart: { x: number; y: number; dx: number; along: boolean | null; at: number } | null = null;
+const selecting = () => !!window.getSelection?.()?.toString();
 export function swipeBack(back: () => void): React.HTMLAttributes<HTMLDivElement> {
   const settle = (el: HTMLElement, to: string, ms: number) => {
     el.style.transition = `transform ${ms}ms ${EASE_OUT}, opacity ${ms}ms ${EASE_OUT}`;
@@ -24,7 +28,7 @@ export function swipeBack(back: () => void): React.HTMLAttributes<HTMLDivElement
       e.stopPropagation();
       const t = e.touches[0];
       swipeStart = e.touches.length === 1 && !scrolledOrTyped(e.target as Element, e.currentTarget)
-        ? { x: t.clientX, y: t.clientY, dx: 0, along: null } : null;
+        && !selecting() ? { x: t.clientX, y: t.clientY, dx: 0, along: null, at: Date.now() } : null;
     },
     onTouchMove: (e) => {
       e.stopPropagation();
@@ -32,7 +36,14 @@ export function swipeBack(back: () => void): React.HTMLAttributes<HTMLDivElement
       if (!at || !t) return;
       const dx = t.clientX - at.x, dy = t.clientY - at.y;
       // which way it goes is settled once, past a few pixels: a scroll stays a scroll
-      if (at.along === null && Math.hypot(dx, dy) > SLOP_PX) at.along = Math.abs(dx) > Math.abs(dy) * 1.5;
+      if (at.along === null && Math.hypot(dx, dy) > SLOP_PX) {
+        at.along = Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - at.at < HOLD_MS;
+      }
+      if (at.along && selecting()) {
+        // the text under the finger got selected: the page goes back where it was
+        at.along = false;
+        e.currentTarget.style.transform = "";
+      }
       if (!at.along) return;
       at.dx = Math.max(0, dx);
       const el = e.currentTarget;

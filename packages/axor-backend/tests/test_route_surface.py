@@ -226,8 +226,8 @@ EXPECTED: dict[tuple[str, str], str] = {
     # handler checks the role)
     ("POST", "/v1/runners"): "operate",
     ("GET", "/v1/runners"): "operate",
-    # the sealed keys of the devices a runner pairs: on its own key
-    ("GET", "/v1/runners/invite"): "ingest",
+    # this browser's public key, for the runners: whoever may use them (handler)
+    ("PUT", "/v1/runners/device"): "operate",
     ("DELETE", "/v1/runners/{key_id}"): "operate",
     ("PUT", "/v1/runners/machines/{machine_id}/responders"): "operate",
     # ...and a runner's GitHub token, sealed to it in the admin's browser

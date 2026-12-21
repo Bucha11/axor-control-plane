@@ -18,6 +18,10 @@ test.describe("production hands a problem to the coding agents", () => {
       await request.post(`${BACKEND}/v1/plane/${coding}/profile`,
         { data: { kind: "coding", agent: "claude-code", developer: "dev-handoff-e2e", title: "refund fix" } });
       await seedNode(request, coding);
+      // a session that never reported (or long ago) is no one to give it to
+      const gone = uniqueNode("claude-code-gone");
+      await request.post(`${BACKEND}/v1/plane/${gone}/profile`,
+        { data: { kind: "coding", agent: "claude-code", developer: "dev-handoff-e2e", title: "old work" } });
       const made = await request.post(`${BACKEND}/v1/handoffs`, { data: {
         from_node: prod, title: `Refund fails ${prod}`,
         bundle: { summary: "refund endpoint 500s", error: "KeyError: 'iban' for ann@example.com",
@@ -31,6 +35,11 @@ test.describe("production hands a problem to the coding agents", () => {
       await expect(card).toContainText("who fixes it?");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
       await card.click();
+      // opened from the Inbox: back leads there, not to a list with no tab of its own
+      await expect(page.getByTestId("handoff-back")).toHaveText("Inbox");
+      await page.getByTestId("handoff-back").click();
+      await expect(page).toHaveURL(/#\/inbox$/);
+      await card.click();
 
       const bundle = page.getByTestId("handoff-bundle");
       await expect(bundle).toContainText("KeyError");
@@ -38,6 +47,8 @@ test.describe("production hands a problem to the coding agents", () => {
       // what was taken out before it left production, said as one pill each
       await expect(bundle).toContainText("email removed");
       await expect(bundle).toContainText("field removed");
+      await expect(page.locator(`select option[value="${coding}"]`)).toBeAttached();
+      await expect(page.locator(`select option[value="${gone}"]`)).toHaveCount(0);
       await page.locator("select").selectOption(coding);
       await page.getByRole("button", { name: "give it to that session" }).click();
       await expect(page.getByTestId("handoff-decide")).toHaveCount(0);
@@ -64,7 +75,7 @@ test.describe("production hands a problem to the coding agents", () => {
         .then((r) => expect(r.status()).toBe(409)); // nothing proposed yet
     });
 
-  test("the same failure counts on one handoff; the team's fields are set on the page",
+  test("the same failure counts on one handoff; the team's fields are set in Settings",
     async ({ page, request }) => {
       const prod = uniqueNode("billing-bot");
       await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
@@ -77,8 +88,12 @@ test.describe("production hands a problem to the coding agents", () => {
       expect(b.seen).toBe(2);
 
       await setConnection(page, { mode: "adapter" });
+      await goHash(page, `handoffs/${a.id}`);
+      await expect(page.getByTestId("handoff")).toContainText("seen 2×");
+      // no list page of its own: the Inbox holds them
       await goHash(page, "handoffs");
-      await expect(page.getByTestId(`handoff-row-${a.id}`)).toContainText("2×");
+      await expect(page).toHaveURL(/#\/inbox$/);
+      await goHash(page, "settings?tab=security");
       const fields = page.getByTestId("handoff-fields");
       await expect(fields).toContainText("first_name");
       await fields.locator("input").fill("customer_ref, vat_note");

@@ -116,6 +116,10 @@ KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": 
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
+# a repository's own files that can switch an agent's hooks off, Axor's with
+# them (axor_wrap.agents.hooks_on): the only ones a heartbeat may name
+HOOK_SWITCHES = (".claude/settings.json", ".claude/settings.local.json", ".codex/config.toml",
+                 ".qwen/settings.json", ".qwen/.env")
 MAX_PATH = 400
 # a heartbeat's accounts: "<agent>:<folder name>"; what the owner sets for them
 MAX_ACCOUNTS = 20
@@ -411,9 +415,12 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
                 or any(ord(c) < 32 for c in path) or path in {x["path"] for x in out}:
             continue
         skills = r.get("skills") if isinstance(r.get("skills"), list) else []
+        off = r.get("hooks_off") if isinstance(r.get("hooks_off"), list) else []
+        off = [f for f in HOOK_SWITCHES if f in off]
         out.append({"path": path, "label": str(r.get("label") or "")[:200],
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
-                                      if isinstance(s, str) and _SKILL.match(s)})})
+                                      if isinstance(s, str) and _SKILL.match(s)}),
+                    **({"hooks_off": off} if off else {})})
     return out
 
 
@@ -644,8 +651,16 @@ async def heartbeat(body: dict, request: Request) -> dict:
 
     rev = await note_heartbeat(store, request, machine_id, body, team=is_team(owner))
     await store.expire_machine_jobs(_iso(now))
-    return {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
-            "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
+    answer = {"machine_id": machine_id, "online_seconds": ONLINE_SECONDS,
+              "lease_seconds": LEASE_SECONDS, "provider_rev": rev}
+    if is_team(owner):
+        from axor_backend.routers.runners_api import chat_devices
+
+        # whose devices chat with it: whoever may use the runners, right now
+        answer["chat_devices"] = [
+            {"id": k, "pub": d["pub"], "label": d["label"], "person": d["email"]}
+            for k, d in (await chat_devices(store)).items()]
+    return answer
 
 
 async def _own_machine(request: Request, machine_id: str) -> tuple[dict[str, Any], str]:
@@ -823,8 +838,6 @@ async def list_machines(request: Request) -> dict:
             else refusal_words(off, *OWN_SIGN_IN[a["agent"]])
         return {**a, "refused": why} if why else a
 
-    from axor_backend.routers.runners_api import chatters
-
     out = []
     for m in machines:
         ok = usable(m)
@@ -838,9 +851,7 @@ async def list_machines(request: Request) -> dict:
             "providers": tables.get(m["machine_id"]) or [] if ok else [],
             "seal_key": seal_keys.get(m["machine_id"]) if ok else None,
             "online": m["last_seen"] >= cutoff, "yours": m["owner"] == owner,
-            "team": is_team(m["owner"]), "usable": ok,
-            # a runner this person chats with, as with a machine of their own
-            "chat": bool(owner) and owner in await chatters(store, m)})
+            "team": is_team(m["owner"]), "usable": ok})
     return {"machines": out}
 
 

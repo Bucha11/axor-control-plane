@@ -27,13 +27,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import {
   api, type Machine, type TreeNodeSpec, type TreeRecipe, type TreeSummary, RemoteAgent, RemoteEvent, RemoteHost, RemoteInnerCommand, RemotePairingStatus,
-  RemoteDevice, RemoteFolderSession, RemoteFrame, RemoteKey, RemoteRights, RemoteSession, RemoteStatus,
+  RemoteFolderSession, RemoteFrame, RemoteKey, RemoteSession, RemoteStatus,
 } from "../api";
 import { MODELS } from "../agentModels";
 import * as remoteCrypto from "../remoteCrypto";
 import { defaultDeviceLabel } from "../deviceLabel";
 import { useDraft } from "../draft";
 import { syncPushRemoteDevice } from "../push";
+import { accessOf, type Access } from "../components/PairedDevices";
 import {
   answers, asksPerson, type SentCommand, type PendingFile, type PendingText, PENDING_WINDOW_MS, UPLOAD_FILES, UPLOAD_MAX,
   dropPending, forgetRemoteKey,
@@ -63,6 +64,7 @@ import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
 import ChatMarkdown, { CopyButton } from "../components/ChatMarkdown";
+import ScreenLinks from "../components/ScreenLinks";
 import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
@@ -94,6 +96,32 @@ export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse h
 
 /** What a session really talks to: "DeepSeek · deepseek-flash" for Claude Code on
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
+// Claude Code's own commands, typed as the person would: each applies at once
+// (and, as typed on the laptop, is kept as the default for its new sessions)
+const CLAUDE_MODELS: [string, string][] = [
+  ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"], ["claude-fable-5-2", "Fable 5.2"]];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+
+/** A session's model and effort, picked from the chat: `/model …` and `/effort …`. */
+function ModelEffort({ model, pick }: { model?: string; pick: (command: string) => void }) {
+  const sel: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, background: "none",
+    border: `1px solid ${C.line}`, borderRadius: 14, padding: "4px 8px", minHeight: 30, maxWidth: "48%" };
+  return (
+    <div className="flex" style={{ gap: 6, marginTop: 6, paddingLeft: 4 }} data-testid="session-model-effort">
+      <select aria-label="model" data-testid="session-model" value=""
+        onChange={(e) => { if (e.target.value) pick(`/model ${e.target.value}`); }} style={sel}>
+        <option value="">{model ? `model: ${CLAUDE_MODELS.find(([v]) => model.includes(v.replace("claude-", "")))?.[1] ?? model}` : "model"}</option>
+        {CLAUDE_MODELS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+      </select>
+      <select aria-label="effort" data-testid="session-effort" value=""
+        onChange={(e) => { if (e.target.value) pick(`/effort ${e.target.value}`); }} style={sel}>
+        <option value="">effort</option>
+        {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+    </div>
+  );
+}
+
 export function agentWords(s: Pick<RemoteSession, "agent" | "provider" | "model">): string {
   if (s.provider) return s.model ? `${s.provider} · ${s.model}` : s.provider;
   return AGENT_LABEL[s.agent] ?? s.agent;
@@ -362,14 +390,6 @@ const BACKOFF = [1000, 2000, 5000];
 /** Sends one command; to a sealed machine it goes sealed. `quiet`: no toast. */
 type SendFn = (machineId: string, cmd: RemoteInnerCommand, quiet?: boolean, patient?: boolean) => Promise<SentCommand | false>;
 
-/** What this browser may do on a machine. */
-type Access =
-  | { kind: "plain" }                 // the machine does not encrypt (protocol v0.1)
-  | { kind: "loading" }               // the stored pair key is still being read
-  | { kind: "unpaired" }
-  | { kind: "revoked" }
-  | { kind: "paired"; deviceId: string; rights: RemoteRights; allowSpawn: boolean };
-
 // a computer that is not the laptop: the laptop's own browser pairs itself
 // there with one click (Unpaired), or pairs a phone
 const NOT_PAIRED = "this browser is not paired with the machine — open this page on the laptop itself";
@@ -385,86 +405,6 @@ const DOWNGRADED = "the plane says the machine does not encrypt; this device hol
 // again is what gives a device full rights
 const VIEW_ONLY = "view only — this device may watch, not type. Pair it again for full rights";
 const NO_SPAWN = "this device may not start new sessions here. Pair it again for full rights";
-
-function accessOf(h: RemoteHost | undefined, dev: string | null, keyed: Record<string, boolean>,
-  revoked: Record<string, boolean>): Access {
-  // a machine this browser holds a key for is sealed here, whatever the plane says
-  if (!h || (!h.sealed && !keyed[h.machine_id])) return { kind: "plain" };
-  const m = h.machine_id;
-  if (revoked[m]) return { kind: "revoked" };
-  if (!remoteCrypto.supported()) return { kind: "unpaired" };
-  if (keyed[m] === undefined) return { kind: "loading" };
-  if (!keyed[m] || !dev) return { kind: "unpaired" };
-  const me = h.devices?.find((d) => d.id === dev);
-  // until the machine reports this device, it has what pairing gives: everything
-  return { kind: "paired", deviceId: dev, rights: me?.rights ?? "control", allowSpawn: me ? !!me.allow_spawn : true };
-}
-
-/** The devices paired with a machine, each a step down away: watch only, or
- *  gone. Sent sealed; the laptop takes a `rights` command only when it lowers. */
-function HostDevices({ machineId, devices, me, send }: {
-  machineId: string; devices: RemoteDevice[]; me: string; send: SendFn;
-}) {
-  const [open, setOpen] = useState(false);
-  const [asking, setAsking] = useState<{ id: string; to: "view" | "none" } | null>(null);
-  const [sent, setSent] = useState<Record<string, "view" | "none">>({});
-  const [sending, setSending] = useState(false);
-  const small: React.CSSProperties = { fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 };
-  const lower = async (d: RemoteDevice, to: "view" | "none") => {
-    setSending(true);
-    const ok = await send(machineId, { type: "rights", device: d.id, rights: to, allow_spawn: false });
-    setSending(false);
-    setAsking(null);
-    if (ok) setSent((m) => ({ ...m, [d.id]: to }));
-  };
-  return (
-    <div data-testid="host-devices" style={{ paddingLeft: 15, marginBottom: 6 }}>
-      <button onClick={() => setOpen(!open)} data-testid="host-devices-toggle"
-        style={{ ...small, background: "none", border: "none", padding: 0, cursor: "pointer" }}>
-        {open ? "▾" : "▸"} paired devices ({devices.length})
-      </button>
-      {open && devices.map((d) => {
-        const name = d.label || d.id;
-        const ask = asking?.id === d.id ? asking.to : null;
-        return (
-          <div key={d.id} data-testid={`host-device-${d.id}`} className="flex items-center gap-2 flex-wrap"
-            style={{ ...small, marginTop: 4 }}>
-            <span style={{ color: C.text, overflowWrap: "anywhere" }}>{name}{d.id === me ? " (this device)" : ""}</span>
-            <span>{d.rights === "control" ? (d.allow_spawn ? "control + start" : "control") : "view"}</span>
-            {sent[d.id] ? (
-              <span style={{ color: C.green }}>
-                {sent[d.id] === "view" ? "set to view only" : "removed"} — the laptop applies it
-              </span>
-            ) : ask ? (
-              <span data-testid={`host-device-confirm-${d.id}`} className="flex items-center gap-2 flex-wrap">
-                <span style={{ color: C.amber }}>
-                  {ask === "view"
-                    ? `${name} will only watch: no typing, no new sessions.`
-                    : `${name} will no longer see or steer this machine.`}
-                </span>
-                <button data-testid={`host-device-yes-${d.id}`} onClick={() => void lower(d, ask)} disabled={sending}
-                  style={btn({ padding: "1px 8px", fontSize: 12, color: C.red, borderColor: C.red })}>
-                  {sending && <Loader2 size={11} className="animate-spin" />}
-                  {ask === "view" ? "view only" : "remove"}
-                </button>
-                <button onClick={() => setAsking(null)} style={btn({ padding: "1px 8px", fontSize: 12 })}>cancel</button>
-              </span>
-            ) : (
-              <>
-                {d.rights === "control" && (
-                  <button data-testid={`host-device-view-${d.id}`} onClick={() => setAsking({ id: d.id, to: "view" })}
-                    style={btn({ padding: "1px 8px", fontSize: 12 })}>view only</button>
-                )}
-                <button data-testid={`host-device-remove-${d.id}`} onClick={() => setAsking({ id: d.id, to: "none" })}
-                  style={btn({ padding: "1px 8px", fontSize: 12 })}>remove this device</button>
-              </>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 /** Why this browser sees nothing of a sealed machine — and, on that laptop
  *  itself, the one click that pairs it: the laptop's Axor learns this
@@ -538,8 +478,8 @@ function ForgetKey({ machineId }: { machineId: string }) {
   );
 }
 
-const RUNNER_UNPAIRED = "this runner does not know this device: its install command named others — "
-  + "pick a recipe under How, or open Axor on the device that added it";
+const RUNNER_JOINING = "connecting this device to the runner — a few seconds. If it stays here, "
+  + "update axor-wrap on the runner";
 
 /** Why spawning on the machine is not allowed, or null. */
 function spawnBlocked(a: Access, phone = false): string | null {
@@ -1213,21 +1153,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
                   <span style={{ color: C.dim }}>· <span data-testid="host-back">back</span></span>
                 )}</>}>
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{machineName(h.machine_id, h.host, mine)}</span>
-              {h.sealed && (
-                <span title="end-to-end encrypted: the plane cannot see the content" data-testid="host-sealed"
-                  style={{ textTransform: "none", letterSpacing: 0, fontWeight: 400 }}>· encrypted</span>
-              )}
             </SectionHead>
-            {a.kind === "paired" && (
-              <div data-testid="host-rights" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, paddingLeft: 15,
-                marginBottom: 6, lineHeight: 1.5 }}>
-                this device's rights: {a.rights === "control" ? "control" : "view"}
-                {a.rights === "control" && a.allowSpawn ? " + start" : ""}
-              </div>
-            )}
-            {a.kind === "paired" && (h.devices?.length ?? 0) > 0 && (
-              <HostDevices machineId={h.machine_id} devices={h.devices!} me={a.deviceId} send={send} />
-            )}
             {a.kind === "unpaired" && (
               <Unpaired machineId={h.machine_id} testId="host-unpaired"
                 style={{ fontFamily: MONO, fontSize: 13, color: C.amber, paddingLeft: 15, lineHeight: 1.6 }} />
@@ -1248,7 +1174,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
             )}
             {a.kind === "loading" && (
               <div className="flex items-center gap-2" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, paddingLeft: 15 }}>
-                <Loader2 size={12} className="animate-spin" /> device key…
+                <Loader2 size={12} className="animate-spin" /> {h.runner ? "connecting this device to the runner…" : "device key…"}
               </div>
             )}
             {!blocked && a.kind !== "loading" && shown.length === 0 && (
@@ -1433,7 +1359,7 @@ function useMyMachines(): Machine[] {
   const guest = isGuestToken(useApp((s) => s.apiToken));
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000,
                               enabled: !guest });
-  return (machines.data?.machines ?? []).filter((m) => m.yours || m.chat);
+  return (machines.data?.machines ?? []).filter((m) => m.yours || (m.team && m.usable));
 }
 
 /** The team's runners this person may queue a recipe on: online, and running tree runs. */
@@ -2032,6 +1958,7 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             Back to chat</button>
         </div>
       )}
+      {mode === "terminal" && screen != null && <ScreenLinks screen={screen} />}
       {/* body */}
       <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
@@ -2224,6 +2151,12 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             <ArrowUp size={20} strokeWidth={2.4} />
           </button>
         </div>
+        {session?.agent === "claude-code" && canDrive && sessionId && (
+          <ModelEffort model={session.model} pick={(command) => {
+            stick.current = true;
+            void sendText(machineId, sessionId, command, []);
+          }} />
+        )}
       </div>
       </>)}
     </div>
@@ -2620,19 +2553,19 @@ function LaptopImage({ of, name, testId }: { of: { event: string } | { path: str
 }
 
 /** Who said it, as the design kit draws a chat: a round mark, the name, the time. */
-function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children: React.ReactNode }) {
+function Speaker({ mine, ts, by, children }: { mine: boolean; ts?: string; by?: string; children: React.ReactNode }) {
   const chat = useContext(ChatOf);
   const email = useApp((s) => s.identityEmail);
   const t = ts ? new Date(ts) : null;
   const time = t && !Number.isNaN(t.getTime()) ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
   return (
     // yours on the right, as a chat reads; the agent's on the left
-    <div className="flex" data-testid={mine ? "speaker-you" : "speaker-agent"}
+    <div className="flex" data-testid={mine ? "speaker-you" : by ? "speaker-teammate" : "speaker-agent"}
       style={{ gap: 10, alignItems: "flex-start", minWidth: 0, flexDirection: mine ? "row-reverse" : "row" }}>
       <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: 999, flex: "none", display: "flex",
         alignItems: "center", justifyContent: "center", fontFamily: SANS, fontSize: 13, fontWeight: 600,
         background: "var(--axor-surface-subtle)", border: `1px solid ${C.line}`, color: C.text }}>
-        {mine ? (email || "Y").charAt(0).toUpperCase() : (
+        {mine || by ? (by || email || "Y").charAt(0).toUpperCase() : (
           <svg viewBox="240 300 774 646" style={{ width: 16, height: 14 }}>
             <path style={{ fill: C.text }} d="M627 300 L240 946 H419 L627 548 Z" />
             <path style={{ fill: "var(--axor-mark)" }} d="M627 300 L1014 946 H835 L627 548 Z" />
@@ -2644,7 +2577,7 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
         <div className="flex items-baseline" style={{ gap: 8, fontFamily: SANS, marginBottom: 2,
           flexDirection: mine ? "row-reverse" : "row" }}>
           <span style={{ fontSize: 14, fontWeight: 650, color: C.text }}>
-            {mine ? "You" : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
+            {mine ? "You" : by ? by : chat?.agent ? `Agent (${chat.agent})` : "Agent"}</span>
           {time && <span style={{ fontSize: 12, color: C.dim }}>{time}</span>}
         </div>
         {children}
@@ -2654,6 +2587,7 @@ function Speaker({ mine, ts, children }: { mine: boolean; ts?: string; children:
 }
 
 const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
+  const email = useApp((st) => st.identityEmail);
   const [open, setOpen] = useState(false);
   if (e.role === "user" && e.image) {
     return (
@@ -2664,12 +2598,14 @@ const EventRow = memo(function EventRow({ e }: { e: RemoteEvent }) {
   }
   if (e.role === "user" || e.role === "assistant") {
     const mine = e.role === "user";
+    // a teammate's, on a team runner: a message, but not yours
+    const other = mine && e.by && e.by !== email?.toLowerCase() ? e.by : undefined;
     const said = mine ? splitAttached(dropImageRefs(e.text)) : { text: e.text, files: [] };
     // only "[Image #N]" and the header: the picture is the next event
     if (mine && !said.text.trim() && !said.files.length) return null;
     return (
       // as drawn: each message under who said it and when
-      <Speaker mine={mine} ts={e.ts}>
+      <Speaker mine={mine && !other} by={other} ts={e.ts}>
         <div data-testid={`event-${e.role}`} style={mine ? {
           whiteSpace: "pre-wrap", wordBreak: "break-word", lineHeight: 1.5, fontSize: 15,
           color: e.is_error ? C.red : C.text, minWidth: 0, maxWidth: "100%",
@@ -2952,11 +2888,7 @@ function NewSession({ hosts, send, access, runner }: {
 
   const onRunner = isRunner(chosen?.machine_id);
   const blocked = !chosen ? null
-    : onRunner && !recipe && !machine?.chat ? "this runner runs recipes — pick one under How (whoever added it can chat with it)"
-    // its sessions are always encrypted: until it says so, nothing is sent to it
-    : onRunner && !recipe && access(chosen).kind === "plain"
-      ? "this runner has just connected — it can chat in a few seconds"
-    : onRunner && !recipe && access(chosen).kind === "unpaired" ? RUNNER_UNPAIRED
+    : onRunner && !recipe && access(chosen).kind !== "paired" ? RUNNER_JOINING
     : !recipe ? spawnBlocked(access(chosen), phone)
     : scopes && scopes.length > 0 && !scopes.includes("operate") ? "your access may not run agent trees"
     : !machine?.jobs?.includes("tree_run")

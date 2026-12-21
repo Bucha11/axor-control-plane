@@ -8,7 +8,6 @@
 // The plane's /v1/remote/* routes are answered by page.route; frames are sealed
 // here with the vectors' pair key (test-vectors/remote-e2e-v1.json), as the
 // laptop seals them, and the browser's commands are opened the same way.
-import { createDecipheriv, createHmac, hkdfSync } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -117,9 +116,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await page.goto("/#/sessions");
 
     const host = page.getByTestId(`sessions-host-${M}`);
-    await expect(host.getByTestId("host-sealed")).toBeVisible();
     await expect(page.getByTestId("host-downgraded")).toBeVisible();
-    await expect(page.getByTestId("host-rights")).toBeVisible();     // paired, not "plain"
 
     // the sync this device asks for goes sealed, with its own id inside
     await expect.poll(() => plane.sent.length).toBeGreaterThan(0);
@@ -137,7 +134,7 @@ test.describe("remote sessions: what the plane says in the clear about a keyed m
     await page.waitForTimeout(1000);
     await expect(page.getByTestId("session-row-forged-feed")).toHaveCount(0);
     await expect(page.getByTestId("session-row-real")).toBeVisible();
-    await expect(host.getByTestId("host-sealed")).toBeVisible();
+    await expect(page.getByTestId("host-downgraded")).toBeVisible();
 
     // a result is the answer to a command sent from here only by the id sealed
     // inside it: an unknown id, or a clear result, is dropped
@@ -235,15 +232,23 @@ test.describe("remote sessions: a paired device lowers rights from the console",
     return out;
   }
 
-  test("view only and remove this device ask first, then go sealed as a rights command", async ({ page }) => {
-    const plane = await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
+  test("the Sessions list says a machine's name and whether it is on; its devices are in Settings", async ({ page }) => {
+    await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
     await storeKeys(page);
     await page.goto("/#/sessions");
     const host = page.getByTestId(`sessions-host-${M}`);
+    await expect(host.getByTestId("host-no-sessions")).toBeVisible();     // paired: its sessions are read
+    await expect(host).toHaveText(/^laptop\s*online\s*no sessions$/i);
+  });
+
+  test("view only and remove this device ask first, then go sealed as a rights command", async ({ page }) => {
+    const plane = await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true }, tablet]));
+    await storeKeys(page);
+    await page.goto("/#/settings?tab=machines");
+    const host = page.getByTestId(`machine-devices-${M}`);
     // paired is full rights: nothing tells this device to go to the laptop
-    await expect(host.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
-    await host.getByTestId("host-devices-toggle").click();
     await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("phone (this device)");
+    await expect(host.getByTestId(`host-device-${DEV}`)).toContainText("types and starts sessions");
 
     await host.getByTestId("host-device-view-d-tablet").click();
     await expect(host.getByTestId("host-device-confirm-d-tablet")).toContainText(
@@ -287,8 +292,8 @@ test.describe("remote sessions: a paired device lowers rights from the console",
   test("a device the machine has not listed yet has what pairing gives: everything", async ({ page }) => {
     await mockPlane(page, { ...hostWith([]), devices: undefined });
     await storeKeys(page);
-    await page.goto("/#/sessions");
-    await expect(page.getByTestId("host-rights")).toHaveText("this device's rights: control + start");
+    await page.goto("/#/settings?tab=machines");
+    await expect(page.getByTestId("host-rights")).toHaveText("this device types and starts sessions");
     await expect(page.getByTestId("host-devices")).toHaveCount(0);
   });
 
@@ -354,8 +359,11 @@ test.describe("remote sessions: a paired device lowers rights from the console",
       await mockPlane(page, hostWith([{ ...listed[0], allow_spawn: true },
         { ...tablet, label: "a tablet with a rather long name for its owner" }]));
       await storeKeys(page);
-      await page.goto("/#/sessions");
-      await page.getByTestId("host-devices-toggle").click();
+      await page.goto("/#/settings?tab=machines");
+      if (process.env.AXOR_SHOTS) {
+        await expect(page.getByTestId("host-device-d-tablet")).toBeVisible();
+        await page.screenshot({ path: `${process.env.AXOR_SHOTS}/machine-devices-390.png` });
+      }
       await page.getByTestId("host-device-remove-d-tablet").click();
       await expect(page.getByTestId("host-device-confirm-d-tablet")).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -1028,6 +1036,29 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       const box = await openTerminal(page);
       await expect(box.locator("pre")).toHaveCSS("white-space", "pre");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    });
+
+    test("a link the terminal broke over lines is shown whole, one tap to copy", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const { plane } = await openTerminal(page);
+      const url = "https://oidc.us-east-1.amazonaws.com/authorize?response_type=code&client_id=AbC123"
+        + "&redirect_uri=http%3A%2F%2F127.0.0.1%3A36879%2Foauth%2Fcallback&state=14eecc7b-3bd1-4170"
+        + "&code_challenge=X9eRhZ-PIdivGxCymixKxPOtBjWqjAw";
+      // as Claude Code draws it: 60 columns, the rest under an indent
+      const first = "    gio: " + url;
+      const lines = [first.slice(0, 60)];
+      for (let rest = first.slice(60); rest; rest = rest.slice(54)) lines.push("      " + rest.slice(0, 54));
+      lines[lines.length - 1] += ": Operation not supported";
+      const text = ["! aws sso login --profile ss-prod", ...lines, "    … +2 lines (1m 6s)", "", "> "].join("\n");
+      plane.feed.push(await sealed({ type: "screen", session: "s1", text }));
+      const link = page.getByTestId("screen-link");
+      await expect(link).toHaveCount(1);
+      await expect(link.locator("a")).toHaveAttribute("href", url);
+      await link.getByTestId("screen-link-copy").click();
+      await expect(link.getByTestId("screen-link-copy")).toContainText("Copied");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-link-390.png` });
     });
 
     test("Claude Code's full screen keeps no scrollback: the arrows page the agent itself", async ({ page }) => {
@@ -2318,99 +2349,65 @@ test.describe("remote sessions: continue in this folder", () => {
   });
 });
 
-// a team runner's install command names the person's devices (§3.3): the code
-// in it goes between them only sealed, through the laptop they share
-test.describe("an install command's code, through the laptop this browser is paired with", () => {
-  const CODE = "ABCDEFGHJKLMNPQRSTUVWXYZ23";
-  const trusted = [{ id: DEV, label: "phone", rights: "control", allow_spawn: true }];
-  const laptop = () => ({ machine_id: M, host: "laptop", online: true, last_seen: new Date().toISOString(),
-    terminals: ["tmux"], sealed: true, devices: trusted, sessions: [] });
+// a team runner (docs/remote-sessions-e2e-v0.1.md §3.3): whoever may use the
+// team's runners chats with it, nothing is paired
+test.describe("a team runner", () => {
+  const RUNNER = { machine_id: M, host: "ci-box", online: true, terminals: ["tmux"], sealed: true, sessions: [],
+    runner: true, host_pub: v.host_pub };
 
-  /** This browser is the vectors' device whole: its own key pair too. */
-  async function storeDevice(page: Page) {
-    await storeKeys(page);
-    await page.evaluate(async ({ id, pub, jwk }) => {
-      const privateKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
-      await new Promise<void>((done, fail) => {
-        const req = indexedDB.open("axor-remote", 1);
-        req.onsuccess = () => {
-          const t = req.result.transaction("keys", "readwrite");
-          t.objectStore("keys").put({ id, pub, pair: { privateKey } }, "device");
-          t.oncomplete = () => { req.result.close(); done(); };
-          t.onerror = () => fail(t.error);
-        };
-      });
-    }, { id: DEV, pub: v.device_pub, jwk: v.device_private_jwk });
-  }
-
-  test("the laptop passes it on: the new machine's sessions open here, with nothing to scan", async ({ page }) => {
-    const plane = await mockPlane(page, laptop());
-    const R = "m-runner";
-    const proof = createHmac("sha256", CODE)
-      .update(`axor-invite-v1|${R}|${DEV}|${v.device_pub}|${v.host_pub}`).digest("hex");
-    const runner = { ...laptop(), machine_id: R, host: "ci-box",
-      devices: [{ ...trusted[0], welcome: { host_pub: v.host_pub, proof } }] };
-    await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [plane.host, runner] } }));
-    await storeDevice(page);
-    await page.goto("/#/sessions");
-    const host = page.getByTestId(`sessions-host-${R}`);
-    await expect(host).toBeVisible();
-    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
-    // a code in the clear is the plane's word: not taken
-    plane.feed.push({ type: "invite", code: CODE });
-    await expect.poll(() => plane.feed.length).toBe(0);
-    await page.waitForTimeout(800);
-    await expect(page.getByTestId("host-unpaired")).toHaveCount(1);
-    plane.feed.push(await sealed({ type: "invite", code: CODE }));
-    await expect(page.getByTestId("host-unpaired")).toHaveCount(0);
-    await expect(page.getByTestId("host-rights")).toHaveCount(2);
+  test("a browser it has not seen joins by itself, and starts a session", async ({ page }) => {
+    const plane = await mockPlane(page, { ...RUNNER, last_seen: new Date().toISOString(), devices: [] });
+    const now = new Date().toISOString();
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: M, host: "ci-box",
+      repo_label: "acme/api", agents: ["claude-code"], last_seen: now, online: true, yours: false, team: true, usable: true,
+      jobs: ["tree_run"], platform: "linux", capabilities: ["remote_sessions"],
+      repos: [{ path: "/srv/api", label: "acme/api", skills: [] }] }] } }));
+    const joined: { id: string; pub: string; label: string }[] = [];
+    await page.route("**/v1/runners/device", (r) => {
+      expect(r.request().headers()["content-type"]).toBe("application/json");
+      joined.push(r.request().postDataJSON());
+      return r.fulfill({ json: { ok: true } });
+    });
+    await page.goto("/#/sessions/new");
+    await expect.poll(() => joined.length).toBe(1);
+    expect(joined[0].id).toMatch(/^d-[0-9a-f]{16}$/);
+    expect(joined[0].pub).toHaveLength(87);
+    await expect(page.getByTestId("new-session-blocked")).toContainText("connecting this device to the runner");
+    expect(plane.sent).toHaveLength(0);                    // nothing goes to it in the clear meanwhile
+    const devices = [{ id: joined[0].id, label: "x", rights: "control", allow_spawn: true }];
+    // the runner lists it, on the feed and in the plane's list: the app reads the list
+    // again 3 s after joining, and a list still without it put the device back to "connecting"
+    plane.host = { ...plane.host, devices };
+    plane.feed.push({ type: "devices", sealed: true, devices });
+    await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
+    await page.getByTestId("new-session-folder").first().click();
+    await page.getByTestId("new-session-prompt").fill("look at the tests");
+    await page.getByTestId("new-session-submit").click();
+    await expect.poll(() => plane.sent.length).toBeGreaterThan(1);
+    for (const b of plane.sent) expect(b).toMatchObject({ type: "sealed", from: joined[0].id });
   });
 
-  test("Add a runner asks the laptop for its other devices, and names them all in the box", async ({ page }) => {
-    const plane = await mockPlane(page, laptop());
-    let box = "";
-    await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
-      auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
-    await page.route("**/identity/v1/me", (r) => r.fulfill({ json: { user: { user_id: "u1", email: "lead@acme.io" },
-      active_org: "org_1", role: "admin", memberships: [{ org_id: "org_1", role: "admin", name: "Acme", tier: "business" }] } }));
-    await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: { tier: "business", free: false, developers: null,
-      agent_families: null, agent_family: null, locked: {}, locked_trees: {}, reasons: {} } }));
-    await page.route("**/v1/runners", (r) => {
-      if (r.request().method() !== "POST") return r.fulfill({ json: { runners: [], admins: [] } });
-      box = r.request().postDataJSON().box;
-      return r.fulfill({ status: 201, json: { key_id: "ak_2", secret: "ak_2.secret-shown-once" } });
-    });
-    await storeDevice(page);
-    await page.addInitScript(() => {
-      window.localStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
-        connection: { mode: "adapter", tools: [], testBench: false }, lastRunId: null, signingKeyId: "" } }));
-      window.sessionStorage.setItem("axor-app", JSON.stringify({ version: 0, state: {
-        apiToken: "acc-1", refreshToken: "ref-1", identityEmail: "lead@acme.io",
-        vaultSigningToken: "", vaultCredsToken: "", guestTokens: [] } }));
-    });
-    await page.goto("/#/settings?tab=runners");
-    await expect.poll(() => plane.sent.length).toBeGreaterThan(0);      // the laptop's key is read
-    await page.getByTestId("runner-add").click();
-    type Sealed = { from: string; n: number; nonce: string; ct: string };
-    let invite: { type: string; id: string; code: string } | undefined;
+  test("a teammate's message is signed with their name, not You", async ({ page }) => {
+    const plane = await mockPlane(page, { ...RUNNER, last_seen: new Date().toISOString(), devices: listed });
+    await storeKeys(page);
+    await page.goto("/#/sessions");
+    plane.feed.push(await sealed({ type: "sessions", sessions: [session("shared", "done")], terminals: ["tmux"] }));
+    await page.getByTestId("session-row-shared").click();
+    let asked: { id: string } | undefined;
     await expect.poll(async () => {
       for (const b of plane.sent) {
-        const c = await opened(b as unknown as Sealed);
-        if (c.type === "invite") invite = c;
+        const c = await opened(b as never);
+        if (c.type === "history") asked = c;
       }
-      return !!invite;
+      return !!asked;
     }).toBe(true);
-    const tablet = { id: "d-00000000000000aa", pub: v.host_pub, label: "tablet" };
-    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: invite!.id,
-      devices: [{ id: DEV, pub: v.device_pub, label: "phone" }, tablet] }));
-    await expect(page.getByTestId("runner-knows")).toContainText("this device and 1 more of yours");
-
-    const raw = Buffer.from(box, "base64url");
-    const d = createDecipheriv("aes-256-gcm",
-      Buffer.from(hkdfSync("sha256", invite!.code, "axor-invite-v1", "box", 32)), raw.subarray(0, 12));
-    d.setAAD(Buffer.from("axor-invite-v1"));
-    d.setAuthTag(raw.subarray(-16));
-    const named = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString()).devices;
-    expect(named.map((x: { id: string }) => x.id)).toEqual([DEV, tablet.id]);
+    const at = { tool: "", is_error: false, ts: new Date().toISOString() };
+    plane.feed.push(await sealed({ type: "chat", session: "shared", id: asked!.id, reset: true, cursor: "c", events: [
+      { id: "1", role: "user", text: "from a teammate", by: "bob@acme.io", ...at },
+      { id: "2", role: "user", text: "typed at the runner", ...at }] }));
+    plane.feed.push(await sealed({ type: "result", ref: 1, ok: true, error: null, id: asked!.id }));
+    await expect(page.getByTestId("speaker-teammate")).toContainText("bob@acme.io");
+    await expect(page.getByTestId("speaker-teammate")).toContainText("from a teammate");
+    await expect(page.getByTestId("speaker-you")).toContainText("typed at the runner");
   });
 });

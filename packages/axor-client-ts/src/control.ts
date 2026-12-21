@@ -19,6 +19,13 @@ export function isCodingNode(n: Pick<NodeInfo, "profile"> & { node_id?: string; 
   return !n.example && /^(claude-code|codex|qwen-code)-/.test(n.node_id ?? "");
 }
 
+/** A node axor-core named itself (`node_<12 hex>`: a subagent, a tree run's
+ *  agent) that never said what it is. Without a traced spawn that ties it to
+ *  an agent, no one connected it: it is neither a production nor a coding agent. */
+export function isUnclaimedNode(n: Pick<NodeInfo, "profile"> & { node_id: string }): boolean {
+  return !n.profile?.kind && /^node_[0-9a-f]{12}$/.test(n.node_id);
+}
+
 // ── desired-state commands ───────────────────────────────────────────────────
 export const pauseState = (paused: boolean): Record<string, unknown> => ({ paused });
 export const stopState = (): Record<string, unknown> => ({ stopped: true });

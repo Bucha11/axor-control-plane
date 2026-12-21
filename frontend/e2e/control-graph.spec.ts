@@ -83,4 +83,18 @@ test.describe("control graph lens", () => {
     await expect(page.getByTestId("topo-node-tree-orch")).toBeVisible();
     await expect(page.getByTestId("topo-node-partner-agent")).toBeVisible();
   });
+
+  test("agents that delegate to no one and talk with no one have no map: no row of lone dots", async ({ page }) => {
+    const node = (id: string) => ({ node_id: id, desired: null, facts: [],
+      reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date().toISOString() },
+      profile: { kind: "agent", agent: "fake-claude", developer: "", title: id } });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [node("lone-a"), node("lone-b")] }));
+    await page.route("**/v1/plane/topology", (r) => r.fulfill({ json: {
+      nodes: ["lone-a", "lone-b", "traced-c", "traced-d"].map((id) => ({ node_id: id, kind: "member" })), edges: [] } }));
+    await page.route("**/v1/trees", (r) => r.fulfill({ json: { trees: [] } }));
+    await goHash(page, "control");
+    await expect(page.getByText("lone-a").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "graph", exact: true })).toHaveCount(0);
+    await expect(page.getByTestId("topology-graph")).toHaveCount(0);
+  });
 });

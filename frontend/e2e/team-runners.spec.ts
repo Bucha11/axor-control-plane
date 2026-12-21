@@ -5,7 +5,6 @@
 // workspace's people; on call, a card answered by someone else says so. The
 // runners, machines, people and asks are stubbed on the wire; the plane is a
 // signed-in one (an open plane has no team: no runners tab).
-import { createHmac, createDecipheriv, hkdfSync, webcrypto } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { goHash, setConnection } from "./helpers";
 
@@ -172,75 +171,6 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const
   });
 }
 
-test("a runner's command names this browser: once it answers, New session chats with it, no code to scan", async ({ page, context }) => {
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  const M = "m-runner";
-  let host: Record<string, unknown> | null = null;
-  let box = "";
-  let seq = 0;
-  const feed: unknown[] = [];
-  const sent: { type: string; from: string; n: number; nonce: string; ct: string }[] = [];
-  await signedIn(page);
-  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: host ? [{ ...RUNNER, chat: true }] : [] } }));
-  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: host ? [host] : [] } }));
-  await page.route("**/v1/remote/feed*", async (r) => {
-    await new Promise((ok) => setTimeout(ok, 300));
-    const items = feed.splice(0).map((frame) => ({ seq: ++seq, machine_id: M, frame }));
-    await r.fulfill({ json: { items, next: seq } }).catch(() => undefined);
-  });
-  await page.route("**/v1/remote/hosts/*/send", (r) => {
-    sent.push(r.request().postDataJSON());
-    return r.fulfill({ status: 202, json: { seq: sent.length } });
-  });
-  await page.route("**/v1/runners", (r) => {
-    if (r.request().method() !== "POST") return r.fulfill({ json: { runners: [], admins: [] } });
-    box = r.request().postDataJSON().box;
-    // without it the plane refuses the body (422)
-    expect(r.request().headers()["content-type"]).toBe("application/json");
-    return r.fulfill({ status: 201, json: { key_id: "ak_run2", secret: "ak_run2.runner-secret-shown-once-xyz" } });
-  });
-
-  await goHash(page, "settings?tab=runners");
-  await page.getByTestId("runner-add").click();
-  await expect(page.getByTestId("runner-knows")).toContainText("It will know this device");
-  await page.getByTestId("runner-where-linux").click();
-  await page.getByTestId("runner-install").getByRole("button", { name: "copy" }).first().click();
-  const cmd = await page.evaluate(() => navigator.clipboard.readText());
-  const code = /ak_run2\.runner-secret-shown-once-xyz\+([A-HJ-NP-Z2-9]{26})/.exec(cmd)![1];
-  expect(box).not.toContain(code);
-
-  // the runner: opens the box with the code of its command…
-  const raw = Buffer.from(box, "base64url");
-  const key = Buffer.from(hkdfSync("sha256", code, "axor-invite-v1", "box", 32));
-  const d = createDecipheriv("aes-256-gcm", key, raw.subarray(0, 12));
-  d.setAAD(Buffer.from("axor-invite-v1"));
-  d.setAuthTag(raw.subarray(-16));
-  const { devices } = JSON.parse(Buffer.concat([d.update(raw.subarray(12, -16)), d.final()]).toString());
-  expect(devices).toHaveLength(1);
-  const me = devices[0] as { id: string; pub: string; label: string };
-  // …and answers with its own key, proved with the same code
-  const pair = await webcrypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
-  const pub = Buffer.from(await webcrypto.subtle.exportKey("raw", pair.publicKey)).toString("base64url");
-  const proof = (of: string) => createHmac("sha256", code).update(`axor-invite-v1|${M}|${me.id}|${me.pub}|${of}`).digest("hex");
-  const answer = (p: string) => ({ machine_id: M, host: "ci-box", online: true, last_seen: NOW, terminals: ["tmux"],
-    sealed: true, sessions: [], devices: [{ id: me.id, label: me.label, rights: "control", allow_spawn: true,
-      welcome: { host_pub: pub, proof: p } }] });
-
-  // a key the code does not prove (the plane's own, say) is not taken
-  host = answer("0".repeat(64));
-  // the same page goes on, never loaded anew: it became a device just now
-  await page.evaluate((m) => { window.location.hash = `#/sessions/new?runner=${m}`; }, M);
-  await expect(page.getByTestId("new-session-blocked")).toContainText("does not know this device");
-  expect(sent).toHaveLength(0);
-
-  host = answer(proof(pub));
-  feed.push({ type: "devices", sealed: true, devices: host.devices });
-  await expect(page.getByTestId("new-session")).toContainText("ci-box · team runner");
-  await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
-  await expect.poll(() => sent.length).toBeGreaterThan(0);
-  for (const s of sent) expect(s).toMatchObject({ type: "sealed", from: me.id });
-});
-
 test("an open plane (no sign-in) has no runners to manage; the old address lands on Settings → Runners", async ({ page }) => {
   await page.route("**/v1/auth/status", (r) => r.fulfill({ json: {
     auth_enabled: false, authenticated: true, scopes: ["read", "ingest", "operate", "admin"], operator: true } }));
@@ -347,8 +277,8 @@ test.describe("a coding menu: a recipe on a team runner, from New session", () =
     const where = page.getByTestId("new-session").getByRole("combobox").first();
     await expect(where).toHaveValue("m-runner");
     await expect(where.locator("option:checked")).toContainText("ci-box · team runner");
-    // one agent to chat with needs a paired laptop: said, and Start waits
-    await expect(page.getByTestId("new-session-blocked")).toContainText("runs recipes");
+    // a chat waits for the runner to know this browser; a recipe does not
+    await expect(page.getByTestId("new-session-blocked")).toContainText("connecting this device to the runner");
     await page.getByTestId("new-session-recipe").nth(1).click();
     await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
     // the runner's repositories, as the plane gives them to whoever may use it

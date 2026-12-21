@@ -37,9 +37,10 @@ import { MachineCommand } from "../components/MachineCommand";
 import SetupOnLaptop, { useOnPhone } from "../components/SetupOnLaptop";
 import { defaultDeviceLabel, platformWord } from "../deviceLabel";
 import MachineAccounts, { MachineCard } from "../components/MachineAccounts";
-import { inviteDevices } from "../remoteStore";
+import PairedDevices from "../components/PairedDevices";
 import { sealForRunner } from "../runnerSeal";
 import Busy from "../components/Busy";
+import HandoffFields from "../components/HandoffFields";
 
 // Every trigger the backend emits, in words, and for whom. A trigger that fires
 // and cannot be subscribed to is a notification nobody receives — which is how
@@ -1701,11 +1702,14 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
         </>
       )}
 
-      {active === "machines" && (
+      {active === "machines" && (<>
+        <Section title="PAIRED DEVICES · which watch and steer each machine">
+          <PairedDevices />
+        </Section>
         <Section title="ACCOUNTS · which one a new session starts with">
           <MachineAccounts />
         </Section>
-      )}
+      </>)}
 
       {active === "runners" && <RunnersTab />}
 
@@ -1864,6 +1868,9 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
           </Section>
           <Section title="LINKS SHARED OUTSIDE THE WORKSPACE">
             <SharedLinks />
+          </Section>
+          <Section title="PERSONAL DATA · what never leaves production in a handoff">
+            <HandoffFields />
           </Section>
           {canOperate ? <FederationVault /> : (
             <div data-testid="vault-viewer" className="mb-4" style={{ fontFamily: MONO, fontSize: 13, color: C.dim }}>
@@ -2389,16 +2396,10 @@ function Runners() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ["runners"], queryFn: api.runners, refetchInterval: 10_000, retry: false });
   const [secret, setSecret] = useState<string | null>(null);
-  const [knows, setKnows] = useState(0);
   const os = useSetupOs();
   const add = useMutation({
-    // the person's devices go in the command: the runner pairs them as it connects
-    mutationFn: async () => {
-      const invite = await inviteDevices().catch(() => null);
-      const r = await api.addRunner(invite?.box);
-      return { ...r, secret: invite ? `${r.secret}+${invite.code}` : r.secret, devices: invite?.devices ?? 0 };
-    },
-    onSuccess: (r) => { setSecret(r.secret); setKnows(r.devices); void qc.invalidateQueries({ queryKey: ["runners"] }); },
+    mutationFn: api.addRunner,
+    onSuccess: (r) => { setSecret(r.secret); void qc.invalidateQueries({ queryKey: ["runners"] }); },
   });
   const addOnce = useOneAtATime(add);
   // removing deletes only the plane's sealed copy of its GitHub token: said after, too
@@ -2423,8 +2424,8 @@ function Runners() {
     <div data-testid="runners" style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
       <div style={{ marginBottom: 10 }}>
         A runner works for the team, not for one person: whoever may queue work on the team&apos;s runners
-        (workspace → who may) picks it when they start a tree. It does one job at a time.
-        Whoever adds it can also chat with an agent on it, as on a laptop.
+        (workspace → who may) picks it when they start a tree or a session, and chats with its agents from
+        any device, with nothing to pair. They all see the runner&apos;s sessions. It does one job at a time.
       </div>
       {runners.length === 0 && !q.isLoading && (
         <div data-testid="runners-none" style={{ color: C.dim, marginBottom: 8 }}>no runner yet</div>
@@ -2474,12 +2475,6 @@ function Runners() {
           <div style={{ color: C.amber, fontSize: 12, margin: "4px 0 8px" }}>
             shown once — its key is in it; the runner shows up above once it connects
           </div>
-          {knows > 0 && (
-            <div data-testid="runner-knows" style={{ marginBottom: 8 }}>
-              {knows === 1 ? "It will know this device" : `It will know this device and ${knows - 1} more of yours`}
-              {" "}— no code to scan: chat with it from New session.
-            </div>
-          )}
           <SetupSteps testId="runner-steps" cmd={setupSteps(secret, true)} />
         </div>
       ) : (

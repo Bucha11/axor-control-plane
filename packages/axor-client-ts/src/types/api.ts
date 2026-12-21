@@ -1083,8 +1083,6 @@ export interface Machine {
   last_seen: string; online: boolean; yours: boolean;
   /** a team runner (Settings → runners): the team's, not a person's */
   team?: boolean;
-  /** a team runner you chat with, as with a machine of yours: you added it */
-  chat?: boolean;
   /** whether you may queue work on it: yours, or a team runner the workspace lets you use */
   usable?: boolean;
   /** the kinds of job its worker runs; null: it never said (an older axor-wrap) */
@@ -1350,6 +1348,8 @@ export interface RemoteEvent {
   ts: string;
   /** a picture pasted into the agent: its kind and size; the phone asks for it (`image`) */
   image?: { type: string; size: number };
+  /** on a team runner: whose message it is (their e-mail) */
+  by?: string;
 }
 
 export interface RemoteHost {
@@ -1362,6 +1362,10 @@ export interface RemoteHost {
   devices?: RemoteDevice[];
   /** per session: its `finished` when its owner last saw it, on any device */
   seen?: Record<string, string>;
+  /** a team runner this person may use: its devices are the plane's to name, nothing is
+   *  paired — `host_pub` is its key (the one Settings → runners shows) */
+  runner?: boolean;
+  host_pub?: string | null;
 }
 
 // ── remote sessions E2E (docs/remote-sessions-e2e-v0.1.md) ──────────────────
@@ -1369,9 +1373,6 @@ export type RemoteRights = "view" | "control";
 
 export interface RemoteDevice {
   id: string; label: string; rights: RemoteRights; allow_spawn: boolean; kind?: string;
-  /** a machine whose install command paired the device: its key, proved with the
-   *  command's code (core.ts's welcomeHolds), until the device first writes */
-  welcome?: { host_pub: string; proof: string };
 }
 
 /** host → device, in the feed (only those `to` this device) */
@@ -1382,9 +1383,6 @@ export interface RemoteSealedDown { type: "sealed"; from: string; n: number; non
 /** commands that exist only inside sealed frames */
 export type RemoteSealedOnlyCommand =
   | { type: "sync" }
-  /** start rights: a new machine's install command has this code; answered with the
-   *  devices paired here that may do as much, which get the code too — axor-wrap 0.5.80 */
-  | { type: "invite"; code: string }
   /** the folder's earlier sessions of the agent, from its own history on the laptop
    *  (start rights): answered with a `folder_sessions` frame */
   | { type: "folder_sessions"; agent: RemoteAgent; folder: string; account?: string | null }
@@ -1534,11 +1532,7 @@ export type RemoteFrame =
       /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
       lines?: string[]; digest?: string;
       /** a `sign` answer: signed (false: declined) */
-      signed?: boolean;
-      /** an `invite` command's answer: the devices paired there */
-      devices?: { id: string; pub: string; label: string }[] }
-  /** another of the person's devices is setting up a machine: its command's code */
-  | { type: "invite"; code: string }
+      signed?: boolean }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1707,7 +1701,11 @@ export interface InboxService {
   kind: "machine_quiet" | "node_stale" | "mcp_drift" | "license_expiring";
   id: string; name: string; count?: number; ts: string | null;
 }
+/** A repository of yours whose own files switch its agents' hooks off, Axor's too. */
+export interface InboxHooksOff { machine_id: string; host: string; path: string; name: string; files: string[] }
 export interface Inbox {
+  /** absent on an older plane */
+  hooks_off?: InboxHooksOff[];
   /** absent on an older plane */
   service?: InboxService[];
   /** trees waiting for the caller; absent on an older plane */

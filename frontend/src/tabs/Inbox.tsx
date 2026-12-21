@@ -14,9 +14,9 @@ import { SwarmInbox } from "./Swarm";
 import { useApp } from "../store";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, SquareTerminal, Unplug, X, type LucideIcon } from "lucide-react";
+import { ArrowLeftRight, CheckCircle2, ChevronRight, GitFork, Loader2, ShieldAlert, ShieldOff, SquareTerminal, Unplug, X, type LucideIcon } from "lucide-react";
 import { api } from "../api";
-import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxObserved, InboxPairRequest, InboxService, InboxSuggestion, IncidentItem } from "../api";
+import type { Inbox as InboxData, InboxAsk, InboxHandoff, InboxTree, InboxHeldMessage, InboxHooksOff, InboxObserved, InboxPairRequest, InboxService, InboxSuggestion, IncidentItem } from "../api";
 import { PushPrompt } from "../components/PushSettings";
 import { TreeWait } from "../components/TreeBuilder";
 import { markOpened, useFinishedSessions, usePrompt, useRemote, type WaitingSession } from "../remoteStore";
@@ -108,6 +108,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const handoffs = d?.handoffs ?? [];
   const trees = d?.trees ?? [];
   const service = d?.service ?? [];
+  const hooksOff = d?.hooks_off ?? [];
   // a push's request already answered (here or elsewhere): said, not a blank
   const itemGone = !!item && inbox.isSuccess
     && ![...held.map((m) => `held:${m.id}`), ...pairs.map((r) => `pair:${r.id}`)].includes(item);
@@ -115,7 +116,7 @@ export default function Inbox({ item }: { item?: string } = {}) {
   const loading = inbox.isPending && !waiting.length;
 
   const waitsHere = waiting.length + trees.length + asks.length + handoffs.length + held.length + pairs.length + keys.length;
-  const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length;
+  const looks = finished.length + suggested.length + incidents.items.length + observed.length + service.length + hooksOff.length;
   // what waits, by kind: a pill narrows the list to one
   const [kind, setKind] = useState<Kind>("all");
   const counts: Record<Kind, number> = {
@@ -253,6 +254,12 @@ export default function Inbox({ item }: { item?: string } = {}) {
       <div style={{ minWidth: 0 }}>
       {looks > 0 && (
         <SectionHead testId="inbox-to-look" right="nobody is waiting" style={{ marginTop: 22 }}>To look at</SectionHead>
+      )}
+
+      {hooksOff.length > 0 && (
+        <div style={group} data-testid="inbox-hooks-off">
+          {hooksOff.map((x) => <HooksOffRow key={`${x.machine_id}/${x.path}`} x={x} />)}
+        </div>
       )}
 
       {service.length > 0 && (
@@ -595,6 +602,22 @@ function AskRow({ a, onSaid }: { a: InboxAsk; onSaid: (w: string) => void }) {
 const HANDOFF_WAITS: Record<InboxHandoff["waits"], string> = {
   fixer: "who fixes it?", message: "a message waits for you", fix: "a fix is ready to look at",
 };
+
+/** A repository that switches its agents' hooks off: what it means and what
+ *  to do — on the machine, so there is nothing here to tap. */
+function HooksOffRow({ x }: { x: InboxHooksOff }) {
+  return (
+    <div data-testid="inbox-hooks-off-row" style={card}>
+      <CardHead icon={ShieldOff} tone="amber" title={`${x.name} can run agents without Axor`}
+        meta={`on ${x.host}`} />
+      <div style={{ fontFamily: SANS, fontSize: 14, color: C.mut, lineHeight: 1.5, marginTop: 8, overflowWrap: "anywhere" }}>
+        <span style={{ fontFamily: MONO, fontSize: 13, color: C.text }}>{x.files.join(", ")}</span>
+        {" "}{x.files.length === 1 ? "switches" : "switch"} agents’ hooks off. Sessions you start from an IDE or a desktop app there
+        have no rules and no record. Remove the setting, or start the agent from a terminal or from here.
+      </div>
+    </div>
+  );
+}
 
 /** What went quiet or runs out: a tap opens where it is looked at. */
 function ServiceRow({ x }: { x: InboxService }) {

@@ -81,6 +81,29 @@ test.describe("home for someone already set up — desktop", () => {
 test.describe("home: my work, shared work, what waits — and nobody else's", () => {
   test.use({ viewport: { width: 1280, height: 900 } });
 
+  test("Production lists production agents: no coding session that never said what it is, no node of axor-core's own", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    await page.route("**/v1/workspace", (r) => r.fulfill({ json: { journey: "both", work_started: true } }));
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "both";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    const node = (id: string, profile?: Record<string, unknown>) => ({ node_id: id, desired: null, facts: [],
+      reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: "2026-12-15T10:00:00Z" },
+      ...(profile ? { profile } : {}) });
+    await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
+      node("refund-bot", { kind: "agent", agent: "refund-bot", title: "Refund bot" }),
+      node("claude-code-KOMPUTER-041c3686"), node("node_b78ae2474908"), node("recipe-draft.claude-code.8cea4a1b")] }));
+    await goHash(page, "home");
+    const prod = page.getByTestId("home-my-agents");
+    await expect(prod.getByTestId("home-agent")).toHaveCount(1);
+    await expect(prod.getByTestId("home-agent")).toContainText("Refund bot");
+    // a tap opens that agent's own page, not the whole fleet
+    await prod.getByTestId("home-agent").click();
+    await expect(page).toHaveURL(/#\/govern\/refund-bot$/);
+  });
+
   test("pair sessions and my runner jobs are shared work; a teammate's job is not on Home", async ({ page }) => {
     await as(page, { mode: "adapter", signedIn: true, workStarted: true });
     await page.route("**/v1/pair", (r) => r.fulfill({ json: { pairs: [{ token: "tok1", node_id: "claude-code-mac-1234abcd",
@@ -149,6 +172,24 @@ test.describe("home: my work, shared work, what waits — and nobody else's", ()
     });
     await goHash(page, "home");
     await expect(page.getByTestId("home-team-runners")).toContainText("1 of 2 available");
+  });
+
+  test("both: the ways to a runner and to a pair session, as on coding's; no Governance block, it is on the menu", async ({ page }) => {
+    await as(page, { mode: "adapter", signedIn: true, workStarted: true });
+    await page.route("**/v1/workspace", (r) => r.fulfill({ json: { journey: "both", work_started: true } }));
+    await page.addInitScript(() => {
+      const d = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+      d.state.journey = "both";
+      localStorage.setItem("axor-app", JSON.stringify(d));
+    });
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "r1", host: "r1",
+      repo_label: "", agents: [], last_seen: "2026-12-15T10:00:00Z", yours: false, team: true, usable: true, online: true }] } }));
+    await goHash(page, "home");
+    await expect(page.getByRole("heading", { name: "Home · Both" })).toBeVisible();
+    await expect(page.getByTestId("home-governance")).toHaveCount(0);
+    await expect(page.getByTestId("home-team-runners")).toContainText("1 of 1 available");
+    await page.getByTestId("home-pair-coding").click();
+    await expect(page).toHaveURL(/#\/pair$/);
   });
 
   test("what waits: the first three and the way to the Inbox; nothing waiting, no block", async ({ page }) => {

@@ -5,6 +5,80 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.121 — 2026-12-22
+
+### Fixed
+
+- **Fleet's map draws only who delegates to or talks with whom.** Every node the plane ever traced was drawn too, a row of tiny dots with no lines; agents that delegate to no one have no map at all, and the graph switch is not offered.
+
+### Added
+
+- **The Inbox names a repository that switches its agents' hooks off.** Such a file (`disableAllHooks` in `.claude/settings.json`, `[features] hooks = false` in `.codex/config.toml`, …) turns Axor off too for a session started from an IDE or a desktop app. The card says which repository, on which machine, in which file, and goes once the setting does; it is not counted. Machines report it from axor-wrap 0.5.86, which also keeps the hooks on in every session Axor itself starts.
+
+## 0.7.120 — 2026-12-22
+
+### Added
+
+- **A Claude Code session's model and effort are picked from its chat.** Two small pickers under the message box send Claude Code's own `/model` and `/effort`, as typed on the laptop: they apply at once and are kept as its default for new sessions. The chat shows the command and what Claude Code said back (axor-wrap 0.5.85).
+
+## 0.7.119 — 2026-12-22
+
+### Fixed
+
+- **Handoffs have no list page of their own any more.** They wait in the Inbox (and on Home) as before; the old list, with the personal-data fields under it, was a page with no tab that back led to. The fields that never leave production are set in Settings → Security.
+
+## 0.7.118 — 2026-12-21
+
+### Fixed
+
+- **Back from a handoff leads where it was opened.** From the Inbox's card it led to the list of every handoff, a page with no tab of its own.
+
+## 0.7.117 — 2026-12-21
+
+### Fixed
+
+- **Giving a handoff to a session lists the sessions at work now.** The list held every coding session that ever reported, in no order; it now holds those active in the last day, the latest first, named as Sessions names them, with their repository.
+
+## 0.7.116 — 2026-12-21
+
+### Fixed
+
+- **Fleet stops offering the examples once your own agents report.** "Try more examples" sat under a real fleet; a demo agent started there still counts as none of your own.
+
+## 0.7.115 — 2026-12-21
+
+### Fixed
+
+- **A production agent on Home opens its own page.** A tap on one led to the whole fleet.
+
+## 0.7.114 — 2026-12-21
+
+### Fixed
+
+- **Copying text no longer swipes the screen away.** A swipe right goes back, and it went back too while text was being selected to copy: a selection's handle dragged right, or a long press that moved. Now neither is a swipe.
+
+### Changed
+
+- **Home for both coding and production agents has the ways to shared work.** Team runners and Pair coding are on it, as on coding's Home, in place of a Governance block that only repeated the menu's.
+
+## 0.7.113 — 2026-12-21
+
+### Changed
+
+- **A phone's account menu is the account, its settings and the connection.** "show everything" and the sections beyond the chosen agents (Fleet for a coding workspace) are the desktop's; a phone shows its journey's sections alone, even after a desktop asked for everything.
+- **The Sessions list says a machine's name and whether it is on, nothing else.** Its paired devices, what each may do, "view only" and "remove" moved to Settings → Machines.
+
+### Fixed
+
+- **A link on the laptop's screen can be copied from a phone.** The terminal breaks a long link (a sign-in's, say) over several lines and the screen is redrawn every few seconds, so a finger's selection took everything around it. The links on the screen are now listed above it, joined again, each with Copy.
+- **Production lists production agents, in Fleet and on Home.** A tree run's agents report under axor-core's own node ids (`node_…`) and are tied to the run only when it ends; on 2026-12-08 their profiles failed too (axor-wrap's provider slip, fixed that day), and dozens were listed as production agents. A node like that, with no profile and no traced parent, is on neither side now ("show everything" still lists it). Home's Production also listed coding sessions whose profile never came (`claude-code-…`): it takes them by their id, as Fleet does.
+
+## 0.7.112 — 2026-12-20
+
+### Changed
+
+- **Whoever may use the team's runners chats with their agents.** One permission (workspace → who may) covers both jobs and chats: a teammate opens New session, picks the runner and writes, from any device, with nothing to pair; take the permission away and the chat goes with it. Before, only the person who added the runner could. Everyone with the permission sees the runner's sessions, and a message says who wrote it. Needs axor-wrap 0.5.81 on the runner.
+
 ## 0.7.111 — 2026-12-20
 
 ### Added

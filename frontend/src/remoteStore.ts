@@ -18,14 +18,13 @@ import { api } from "./api";
 import type { RemoteFrame, RemoteHost, RemoteInnerCommand, RemotePrompt, RemoteSession, RemoteStatus } from "./api";
 import { defaultDeviceLabel } from "./deviceLabel";
 import * as remoteCrypto from "./remoteCrypto";
-import { newInviteCode, sealInviteBox } from "./remoteCryptoCore";
 
 /** A pair key made this long ago whose device the machine still does not list
  *  is shown as unlisted; a younger one may just not be reported yet. */
 const REVOKE_GRACE_MS = 2 * 60 * 1000;
 const BACKOFF = [1000, 2000, 5000];
 const INNER_FRAMES = new Set(["sessions", "chat", "screen", "result", "changes", "act", "folder_sessions", "prompt",
-  "prompt_gone", "invite"]);
+  "prompt_gone"]);
 
 interface RemoteState {
   hosts: RemoteHost[] | null;
@@ -146,14 +145,14 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
   const h = useRemote.getState().hosts?.find((x) => x.machine_id === machineId);
   // a machine this browser holds a key for gets nothing in the clear, whatever
   // the plane says about it
-  if (h?.sealed || await holdsKey(machineId)) {
+  if (h?.sealed || h?.runner || await holdsKey(machineId)) {
     // seal() refuses without a pair key (never paired, or forgotten)
     const id = commandId();
     const { seq } = await api.remoteSend(machineId, await remoteCrypto.seal(machineId, { ...cmd, id }));
     return { seq, id };
   }
   if (cmd.type === "sync" || cmd.type === "history" || cmd.type === "rights" || cmd.type === "changes"
-    || cmd.type === "folder_sessions" || cmd.type === "invite" || (cmd.type === "resume" && !("session" in cmd))
+    || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
     || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image" || cmd.type === "file"
     || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "sign_show" || cmd.type === "sign" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
@@ -241,34 +240,6 @@ function awaitResult(id: string, ms: number): Promise<ResultFrame> {
     }, ms);
     resultWaiters.set(id, (frame) => { clearTimeout(t); resolve(frame); });
   });
-}
-
-const INVITE_WAIT_MS = 8_000;
-
-/** The code for a new machine's install command and the box the plane keeps for
- *  it: this device, and those paired with the person's laptops that are on —
- *  which tell them the code. null: this browser cannot keep keys. */
-export async function inviteDevices(): Promise<{ code: string; box: string; devices: number } | null> {
-  if (!remoteCrypto.supported()) return null;
-  const me = await remoteCrypto.ensureDevice();
-  // made just now, perhaps: the feed and the machine's answer are for this id
-  useRemote.setState({ dev: me.id, devReady: true });
-  const code = newInviteCode();
-  await remoteCrypto.keepInvite(code);
-  const found = new Map([[me.id, { id: me.id, pub: me.pub, label: defaultDeviceLabel().slice(0, 60) }]]);
-  const { hosts } = useRemote.getState();
-  await Promise.all((hosts ?? []).filter((h) => h.online
-    && h.devices?.some((d) => d.id === me.id && d.rights === "control" && d.allow_spawn)).map(async (h) => {
-    try {
-      if (!await holdsKey(h.machine_id)) return;
-      const sent = await sendRemote(h.machine_id, { type: "invite", code });
-      if (!sent || !sent.id) return;
-      const r = await awaitResult(sent.id, INVITE_WAIT_MS);
-      for (const d of r.ok ? r.devices ?? [] : []) if (!found.has(d.id)) found.set(d.id, d);
-    } catch { /* that laptop is not answering: its other devices pair by its code later */ }
-  }));
-  const devices = [...found.values()];
-  return { code, box: await sealInviteBox(code, devices), devices: devices.length };
 }
 
 function base64(bytes: Uint8Array): string {
@@ -446,6 +417,21 @@ function settleText(machineId: string, frame: Extract<RemoteFrame, { type: "resu
   return false;
 }
 
+// the plane passes this browser's key to every runner; asked again when one
+// still does not list it (its list is seconds behind)
+const JOIN_AGAIN_MS = 30_000;
+let joinedAt = -JOIN_AGAIN_MS;
+
+async function joinRunners(d: { id: string; pub: string }): Promise<void> {
+  if (performance.now() - joinedAt < JOIN_AGAIN_MS) return;
+  joinedAt = performance.now();
+  try {
+    await api.runnerDevice({ id: d.id, pub: d.pub, label: defaultDeviceLabel().slice(0, 60) });
+  } catch { return; }       // asked again with the next list
+  // its answer comes on the feed, or with this
+  setTimeout(loadRemoteHosts, 3_000);
+}
+
 /** After pairing: read this browser's device again, and the machine's key. */
 export async function refreshRemoteKeys(machineId?: string): Promise<void> {
   const d = remoteCrypto.supported() ? await remoteCrypto.loadDevice() : null;
@@ -565,10 +551,6 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
       if (!known || (typeof frame.sealed !== "boolean" && !known.sealed)) loadRemoteHosts();
       break;
     }
-    case "invite":
-      // from a laptop this device is paired with; its machine may have answered already
-      if (viaSeal) void remoteCrypto.keepInvite(frame.code).then((fresh) => { if (fresh) loadRemoteHosts(); }, () => {});
-      break;
     case "seen":
       takeSeen(machineId, { [frame.session]: frame.finished });
       break;
@@ -644,19 +626,26 @@ export function useRemoteFeed(enabled: boolean, sessionsOpen = false): void {
     if (!enabled || !hosts || !remoteCrypto.supported()) return;
     let alive = true;
     void (async () => {
-      const d = await remoteCrypto.loadDevice();
+      let d = await remoteCrypto.loadDevice();
+      if (!d && hosts.some((h) => h.runner)) {
+        d = await remoteCrypto.ensureDevice();
+        useRemote.setState({ dev: d.id, devReady: true });
+      }
       for (const h of hosts) {
         const m = h.machine_id;
         let rec = d ? await remoteCrypto.loadMachine(m) : null;
-        // set up with a command that names this device: no code to scan
-        if (d && !rec && h.devices) rec = await remoteCrypto.acceptWelcome(m, h.devices).catch(() => null);
-        if (!h.sealed && !rec) continue;
+        if (h.runner && d) {
+          // a team runner: whoever may use it chats with it, nothing to pair
+          if (!h.devices?.some((x) => x.id === d!.id)) void joinRunners(d);
+          else if (h.host_pub && rec?.hostPub !== h.host_pub) rec = await remoteCrypto.derivePairKey(h.host_pub, m);
+        }
+        if (!h.sealed && !h.runner && !rec) continue;
         let gone = false;
         if (rec && h.devices) {
           if (h.devices.some((x) => x.id === rec.deviceId)) {
             await remoteCrypto.confirmMachine(m);
           } else {
-            gone = rec.confirmed || Date.now() - rec.created > REVOKE_GRACE_MS;
+            gone = !h.runner && (rec.confirmed || Date.now() - rec.created > REVOKE_GRACE_MS);
           }
         }
         if (alive) {

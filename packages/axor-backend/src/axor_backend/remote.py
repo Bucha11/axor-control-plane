@@ -252,6 +252,14 @@ class RemoteHub:
         if m is not None:
             m.last_seen = self._clock()
 
+    def copy_state(self, team: Owner, who: Owner, machine_id: str) -> None:
+        """A person who just came to a team runner sees it as the team does;
+        its sealed frames come to them once it knows their device."""
+        theirs, held = self._get(who, machine_id), self._get(team, machine_id)
+        if theirs is not None and held is not None and held.last_seen:
+            theirs.last_seen, theirs.terminals = held.last_seen, held.terminals
+            theirs.devices, theirs.sealed = held.devices, held.sealed
+
     def forget(self, who: Owner, machine_id: str) -> None:
         """The machine is this person's no more."""
         space = self._spaces.get(who)

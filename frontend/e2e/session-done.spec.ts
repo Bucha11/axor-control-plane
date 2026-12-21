@@ -196,6 +196,22 @@ test.describe("a session that finished its task", () => {
     await expect(page.getByTestId("session-unread")).toHaveCount(0);
   });
 
+  test("the model and the effort are picked from the chat: Claude Code's own commands are sent", async ({ page }) => {
+    const plane = await mockPlane(page);
+    await storeKeys(page);
+    await page.goto(`/#/sessions/${M}/s1`);
+    await waitFor(plane, "sync");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
+      sessions: [{ ...session("s1", "api", "done", ago(2)), model: "claude-opus-5-5" }] }));
+    await expect(page.getByTestId("session-model")).toContainText("model: Opus 5.5");
+    await page.getByTestId("session-model").selectOption("sonnet");
+    expect((await waitFor(plane, "text")).text).toBe("/model sonnet");
+    const before = plane.sent.length;
+    await page.getByTestId("session-effort").selectOption("high");
+    expect((await waitFor(plane, "text", before)).text).toBe("/effort high");
+    await expect(page.getByTestId("session-effort")).toHaveValue("");     // ready to pick again
+  });
+
   test("what is typed and not sent stays in its own chat, over a reload too, until it is sent", async ({ page }) => {
     const plane = await mockPlane(page);
     await storeKeys(page);
@@ -292,6 +308,17 @@ test.describe("a session that finished its task", () => {
     // typing in the box: no back
     await page.getByTestId("session-input").dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 60, clientY: 800 }] });
     await page.getByTestId("session-input").dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 300, clientY: 800 }] });
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    // text being selected to copy: no back — a selection's handle dragged, or a long press
+    await page.evaluate(() => window.getSelection()?.selectAllChildren(
+      document.querySelector('[data-testid="session-title"]')!));
+    await swipe(120, 320);
+    await expect(page.getByTestId("session-title")).toHaveText("web");
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+    await view.dispatchEvent("touchstart", { touches: [{ identifier: 1, clientX: 120, clientY: 400 }] });
+    await page.waitForTimeout(450);
+    await view.dispatchEvent("touchmove", { touches: [{ identifier: 1, clientX: 320, clientY: 405 }] });
+    await view.dispatchEvent("touchend", { touches: [], changedTouches: [{ identifier: 1, clientX: 320, clientY: 405 }] });
     await expect(page.getByTestId("session-title")).toHaveText("web");
     await swipe(120, 320);                           // from the middle of the chat, not only the edge
     await expect(page).toHaveURL(/#\/inbox$/);
