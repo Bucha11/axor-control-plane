@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **The Inbox names a repository that switches its agents' hooks off.** Such a file (`disableAllHooks` in `.claude/settings.json`, `[features] hooks = false` in `.codex/config.toml`, …) turns Axor off too for a session started from an IDE or a desktop app. The card says which repository, on which machine, in which file, and goes once the setting does; it is not counted. Machines report it from axor-wrap 0.5.86, which also keeps the hooks on in every session Axor itself starts.
+
 ## 0.7.119 — 2026-12-22
 
 ### Fixed

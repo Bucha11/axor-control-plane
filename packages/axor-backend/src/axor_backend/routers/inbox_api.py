@@ -9,7 +9,8 @@ observe mode would have refused (one quiet line per session and day, not
 counted), the agent trees waiting for
 their owner — after the plan, or on a step's question — what went quiet or
 runs out (`service`: the caller's own machine, a production agent, MCP tools
-waiting for approval, the license), as it is now — and, for an owner or
+waiting for approval, the license), as it is now, the caller's repositories
+that switch their agents' hooks off (`hooks_off`, not counted) — and, for an owner or
 admin, the operator keys nobody has vouched for yet. Sessions running on a laptop are not
 here: they are end-to-end encrypted, and the phone adds them itself.
 """
@@ -169,6 +170,22 @@ async def _service(request: Request, profiles: dict[str, dict],
     return out[:MAX_ITEMS]
 
 
+async def _hooks_off(request: Request) -> list[dict]:
+    """The caller's repositories whose own files switch their agents' hooks
+    off, as their machines last said: a session Axor does not start there (an
+    IDE's, a desktop app's) runs with no rules and no record. Gone once the
+    setting is."""
+    from axor_backend.routers.machines_api import _owner
+
+    owner = await _owner(request)
+    since = (datetime.now(UTC) - QUIET_KEEP).isoformat()
+    return [{"machine_id": m["machine_id"], "host": m["host"] or m["machine_id"],
+             "path": r["path"], "name": r["label"] or r["path"], "files": r["hooks_off"]}
+            for m in await request.app.state.store.list_machines()
+            if m["owner"] == owner and m["last_seen"] > since
+            for r in m["repos"] or [] if r.get("hooks_off")][:MAX_ITEMS]
+
+
 @router.get("/v1/inbox")
 async def inbox(request: Request) -> dict:
     store = request.app.state.store
@@ -281,6 +298,9 @@ async def inbox(request: Request) -> dict:
             "handoffs": handoffs_out,
             "trees": trees_out,
             "service": service_out,
+            # not counted, and not in `service`: a console from before it breaks
+            # on a kind it does not know
+            "hooks_off": await _hooks_off(request),
             "nodes": nodes,
             # what blocks someone until a person answers: an agent stopped on an
             # ask, a held message, a pair request, a key to vouch for, a
