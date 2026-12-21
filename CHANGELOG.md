@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A run handed to the coding agents says what each step did.** A step read only its kind ("tool_call", "tool_result") — its tool, arguments, the boundary's verdict and reason are in the traced event's payload and were not read. The handoff is titled by what went wrong ("Bash refused: …"), not by the scenario's name ("live").
+
 ## 0.7.122 — 2026-12-22
 
 ### Fixed
