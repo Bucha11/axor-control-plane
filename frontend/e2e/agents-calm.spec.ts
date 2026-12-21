@@ -19,11 +19,12 @@ const node = (id: string, profile: object | null) => ({
   reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: now() },
 });
 
-// `menuAll`: the menu shows everything — Agents too (a coding menu has none:
-// its sessions are on Sessions → Team, where #/govern lands)
+// `menuAll`: every section — Agents too (a coding menu has none: its sessions
+// are on Sessions → Team, where #/govern lands). A phone never shows everything,
+// so there it is a workspace with no journey chosen, whose menu has them all.
 async function plane(page: Page, menuAll = false): Promise<void> {
   await page.addInitScript((menuAll) => window.localStorage.setItem("axor-app", JSON.stringify({
-    state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: "coding", menuAll },
+    state: { connection: { mode: "adapter", tools: [], testBench: false }, journey: menuAll ? null : "coding", menuAll },
     version: 0 })), menuAll);
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
     ...SESSIONS.map((id, i) => node(id, { kind: "coding", agent: "claude-code", developer: DEV,

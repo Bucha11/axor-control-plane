@@ -84,7 +84,9 @@ type Journey = NavJourney;
  * route head is one of its tabs. */
 function useMenu(): { sections: NavSection[]; has: (key: string) => boolean; journey: Journey | null; all: boolean } {
   const journey = useApp((s) => s.journey);
-  const all = useApp((s) => s.menuAll);
+  // a phone shows its journey's sections alone: "show everything" is the desktop's
+  const narrow = useNarrow();
+  const all = useApp((s) => s.menuAll) && !narrow;
   const hasTeam = useHasTeam();
   const sections = visibleSections(journey, all, hasTeam);
   const has = (key: string) => sections.some((s) => s.tabs.some((t) => t.key === key));
@@ -476,7 +478,6 @@ function PhoneNav({ section, tab }: { section: string; tab: string }) {
         <div style={{ padding: "14px 0 0 12px", display: "flex" }}>
           <ConnectionBadge onConnect={tab === "connect"} full />
         </div>
-        <MenuScope switcher={false} />
       </>} />
   );
 }
