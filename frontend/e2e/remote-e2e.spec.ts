@@ -1038,6 +1038,29 @@ test.describe("remote sessions: the terminal view uses the room it has", () => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 
+    test("a link the terminal broke over lines is shown whole, one tap to copy", async ({ page, context }) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      const { plane } = await openTerminal(page);
+      const url = "https://oidc.us-east-1.amazonaws.com/authorize?response_type=code&client_id=AbC123"
+        + "&redirect_uri=http%3A%2F%2F127.0.0.1%3A36879%2Foauth%2Fcallback&state=14eecc7b-3bd1-4170"
+        + "&code_challenge=X9eRhZ-PIdivGxCymixKxPOtBjWqjAw";
+      // as Claude Code draws it: 60 columns, the rest under an indent
+      const first = "    gio: " + url;
+      const lines = [first.slice(0, 60)];
+      for (let rest = first.slice(60); rest; rest = rest.slice(54)) lines.push("      " + rest.slice(0, 54));
+      lines[lines.length - 1] += ": Operation not supported";
+      const text = ["! aws sso login --profile ss-prod", ...lines, "    … +2 lines (1m 6s)", "", "> "].join("\n");
+      plane.feed.push(await sealed({ type: "screen", session: "s1", text }));
+      const link = page.getByTestId("screen-link");
+      await expect(link).toHaveCount(1);
+      await expect(link.locator("a")).toHaveAttribute("href", url);
+      await link.getByTestId("screen-link-copy").click();
+      await expect(link.getByTestId("screen-link-copy")).toContainText("Copied");
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/session-terminal-link-390.png` });
+    });
+
     test("Claude Code's full screen keeps no scrollback: the arrows page the agent itself", async ({ page }) => {
       const { plane } = await openTerminal(page);
       const before = plane.sent.length;
@@ -2351,8 +2374,11 @@ test.describe("a team runner", () => {
     expect(joined[0].pub).toHaveLength(87);
     await expect(page.getByTestId("new-session-blocked")).toContainText("connecting this device to the runner");
     expect(plane.sent).toHaveLength(0);                    // nothing goes to it in the clear meanwhile
-    plane.feed.push({ type: "devices", sealed: true, devices: [
-      { id: joined[0].id, label: "x", rights: "control", allow_spawn: true }] });
+    const devices = [{ id: joined[0].id, label: "x", rights: "control", allow_spawn: true }];
+    // the runner lists it, on the feed and in the plane's list: the app reads the list
+    // again 3 s after joining, and a list still without it put the device back to "connecting"
+    plane.host = { ...plane.host, devices };
+    plane.feed.push({ type: "devices", sealed: true, devices });
     await expect(page.getByTestId("new-session-blocked")).toHaveCount(0);
     await page.getByTestId("new-session-folder").first().click();
     await page.getByTestId("new-session-prompt").fill("look at the tests");

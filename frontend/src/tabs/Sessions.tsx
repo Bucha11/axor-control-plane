@@ -62,6 +62,7 @@ import LaunchRules from "../components/LaunchRules";
 import { TypePairCode } from "../components/PairByCode";
 import type { PairLink } from "../remoteCryptoCore";
 import ChatMarkdown, { CopyButton } from "../components/ChatMarkdown";
+import ScreenLinks from "../components/ScreenLinks";
 import { PausedBadge, SessionActivity, SessionMoreMenu, SessionPauseButton, isPaused, nodeOf, useNodes } from "../components/SessionPause";
 import { needWords, useNeedsYou } from "../needsYou";
 import { useScopes } from "../team";
@@ -1928,6 +1929,7 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
             Back to chat</button>
         </div>
       )}
+      {mode === "terminal" && screen != null && <ScreenLinks screen={screen} />}
       {/* body */}
       <div ref={scroller} onScroll={onScroll} {...hold} data-testid={mode === "chat" ? "session-chat" : "session-screen"}
         className="axor-scroll"
