@@ -181,7 +181,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await setConnection(page, { mode: "adapter" });
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
     repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
-    repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] },
+    repos: [{ path: "/home/ada/app", label: "acme/app", skills: [], checks: [{ run: "/w/python -m pytest -q", note: "its own Python" }, { run: "make test", note: "" }] },
       { path: "/home/ada/bot", label: "acme/bot", skills: [], factory: { repo: "acme/bot", check: "pytest -q", error: "", settings: {} } }] }] } }));
   // what the laptop signed and reported for a labelled issue: its agent asks
   expect((await request.post(`${BACKEND}/v1/programs/${id}`, { data: env({
@@ -230,6 +230,9 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-add").click();
   await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
+  await expect(page.getByTestId("factory-check")).toHaveValue("/w/python -m pytest -q");      // found there, not typed
+  await page.getByTestId("factory-check").selectOption("make test");
+  await page.getByTestId("factory-check").selectOption("Another command…");
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
   await page.getByTestId("factory-sec-limits").locator("summary").click();

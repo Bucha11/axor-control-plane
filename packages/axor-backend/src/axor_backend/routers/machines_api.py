@@ -421,9 +421,17 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
                                       if isinstance(s, str) and _SKILL.match(s)}),
                     **({"hooks_off": off} if off else {}),
+                    **({"checks": tests} if (tests := _checks(r.get("checks"))) else {}),
                     **({"factory": _factory(r["factory"])}
                        if isinstance(r.get("factory"), dict) else {})})
     return out
+
+
+def _checks(found: Any) -> list[dict[str, str]]:  # noqa: ANN401 - a laptop's JSON
+    """The commands that can test a repository there: the forms offer them."""
+    return [{"run": c["run"], "note": str(c.get("note") or "")[:100]}
+            for c in (found[:5] if isinstance(found, list) else [])
+            if isinstance(c, dict) and isinstance(c.get("run"), str) and 0 < len(c["run"]) <= 1000]
 
 
 def _factory(made: dict[str, Any]) -> dict[str, Any]:
