@@ -7,6 +7,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Fixed
+
+- **A handoff can be closed at any step.** One given to a session that never fixed it stayed "being fixed" for good, with nothing to close it; "Close it — nobody fixes it" is on it now.
+- **A run is handed over again after its handoff was closed.** The closed one took the same failure in, so the hand-over opened the old handoff and no new one could be made.
+- **A run with refused calls or a lie is handed to the coding agents from the agent's page.** The run's row has the button; on the run's own page it is a button, not a small link at its foot.
+
 ### Added
 
 - **The factory has a board.** What waits for you, what is in work, what came back to its agent and why, open pull requests with their CI, what is finished, checkpoints and tokens; each issue has its own page with everything that happened. Files that misled agents are named (axor-sentinel's rule P5). Needs axor-wrap 0.5.91 on the laptop.

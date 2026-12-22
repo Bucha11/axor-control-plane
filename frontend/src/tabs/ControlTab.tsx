@@ -1580,7 +1580,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
           <RunsPanel nodeId={node.node_id} paused={paused} stopped={stopped}
             disabled={command.isPending || !(!isCodingNode(node) || mine(node.profile?.developer) || canAdmin)}
-            hideControls={!mayOperate || !!node.example} send={send} />
+            hideControls={!mayOperate || !!node.example} send={send}
+            handable={node.profile?.kind === "agent" && mayOperate && !node.example} />
 
           {/* the rest folded, each remembered on this device */}
           {operable && (
@@ -1964,9 +1965,11 @@ export function Loading({ what }: { what: string }) {
   );
 }
 
-export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send }: {
+export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, send, handable = false }: {
   nodeId: string; paused: boolean; stopped: boolean; disabled: boolean; hideControls: boolean;
   send: (state: Record<string, unknown>) => void;
+  /** a production agent's: a run that went wrong is handed to the coding agents from its row */
+  handable?: boolean;
 }) {
   const runs = useQuery({
     queryKey: ["node-runs", nodeId],
@@ -1994,7 +1997,7 @@ export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, sen
       {rows.length > 0 && (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 10, overflow: "hidden" }}>
           {rows.map((r, i) => (
-            <RunRow key={r.run_id} run={r} first={i === 0}
+            <RunRow key={r.run_id} run={r} first={i === 0} handable={handable}
               paused={paused} stopped={stopped || hideControls} disabled={disabled} send={send} />
           ))}
         </div>
@@ -2003,10 +2006,16 @@ export function RunsPanel({ nodeId, paused, stopped, disabled, hideControls, sen
   );
 }
 
-function RunRow({ run, first, paused, stopped, disabled, send }: {
+function RunRow({ run, first, paused, stopped, disabled, send, handable }: {
   run: NodeRun; first: boolean; paused: boolean; stopped: boolean; disabled: boolean;
-  send: (state: Record<string, unknown>) => void;
+  send: (state: Record<string, unknown>) => void; handable: boolean;
 }) {
+  // a run that went wrong, handed to the coding agents from here: it was a
+  // small link at the foot of the run's own page, which nobody found
+  const handOver = useMutation({
+    mutationFn: () => api.handRunOver(run.run_id),
+    onSuccess: (h) => navigate(`handoffs/${h.id}`),
+  });
   const experiment = (run.scenario ?? "").endsWith("-experiment");
   const lies = run.evidence.length;
   const drift = run.probe?.verdict === "DRIFT_DETECTED";
@@ -2046,6 +2055,14 @@ function RunRow({ run, first, paused, stopped, disabled, send }: {
             <Square size={10} /> stop
           </button>
         </span>
+      )}
+      {handable && (run.denied > 0 || lies > 0) && (
+        <button data-testid="run-row-hand-over" disabled={handOver.isPending}
+          onClick={(e) => { e.stopPropagation(); handOver.mutate(); }}
+          title={handOver.error ? (handOver.error as Error).message : "you decide who fixes it; personal data is taken out first"}
+          style={btn({ fontSize: 12, padding: "2px 8px", color: handOver.isError ? C.red : C.text })}>
+          {handOver.isPending ? "…" : "hand to coding agents"}
+        </button>
       )}
       <span style={{ color: C.steel }}>open →</span>
     </div>

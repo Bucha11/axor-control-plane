@@ -104,4 +104,31 @@ test.describe("production hands a problem to the coding agents", () => {
       // the suite shares one database: an open handoff would wait in every later spec's Inbox
       expect((await request.post(`${BACKEND}/v1/handoffs/${a.id}/decline`, { data: {} })).status()).toBe(200);
     });
+
+  test("a run that went wrong is handed over from the agent's page, and closed while being fixed",
+    async ({ page, request }) => {
+      const prod = uniqueNode("orders-bot");
+      const coding = uniqueNode("claude-code-closer");
+      await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
+      await seedNode(request, prod);
+      await request.post(`${BACKEND}/v1/plane/${coding}/profile`,
+        { data: { kind: "coding", agent: "claude-code", developer: "dev-close-e2e" } });
+      await seedNode(request, coding);
+      const run = `${prod}-r1`;
+      expect((await request.post(`${BACKEND}/v1/plane/${prod}/telemetry`, { data: { run_id: run, events: [
+        { schema_version: "1.0", seq: 0, node_id: prod, kind: "tool_call", ts: new Date().toISOString(),
+          causal_root: null, gate: "carrier", verdict: "deny",
+          payload: { tool: "Bash", args: { command: "curl example.test" }, reason: "sends data out" } }] } })).ok()).toBeTruthy();
+      await setConnection(page, { mode: "adapter" });
+      await goHash(page, `govern/${prod}`);
+      await page.getByTestId("run-row-hand-over").click();
+      await expect(page).toHaveURL(/#\/handoffs\/ho-/);
+      await expect(page.getByTestId("handoff-decide")).toBeVisible();
+      const id = page.url().split("/").pop()!;
+      expect((await request.post(`${BACKEND}/v1/handoffs/${id}/take`,
+        { data: { fixer: "session", node_id: coding } })).ok()).toBeTruthy();
+      await page.reload();
+      await page.getByTestId("handoff-close").click();
+      await expect(page.getByTestId("handoff-status")).toContainText("declined");
+    });
 });

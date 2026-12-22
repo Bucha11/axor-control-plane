@@ -155,7 +155,9 @@ async def create(body: dict, request: Request, store: StoreDep, principal: Princ
     for h in reversed(like):
         if handoffs.came_back(h, ts):
             return await _recurred(request, store, h, bundle, n, ts)
-        if h["status"] in handoffs.COUNTS_ON:
+        # a person handing a run over again after closing the last one wants
+        # a new one: the closed one took it, and nothing could be handed over
+        if h["status"] in handoffs.COUNTS_ON and not (found_run and h["status"] == "declined"):
             return await _again(store, h, n, ts)
     from datetime import datetime, timedelta
 
@@ -171,7 +173,8 @@ async def create(body: dict, request: Request, store: StoreDep, principal: Princ
                             fingerprint=fp, seen=n)
     # two reports of one failure at the same moment: the older handoff stands
     first = next((h for h in await store.handoffs_like(from_node, fp)
-                  if h["status"] in handoffs.COUNTS_ON), None)
+                  if h["status"] in handoffs.COUNTS_ON
+                  and not (found_run and h["status"] == "declined")), None)
     if first is not None and first["id"] != handoff_id:
         await store.drop_handoff(handoff_id)
         return await _again(store, first, n, ts)
@@ -316,7 +319,10 @@ async def decline(handoff_id: str, body: dict, request: Request, store: StoreDep
     by = await _steerer(request, store, principal, "declining a handoff")
     h = await _the(store, handoff_id, principal)
     why = " ".join(str(body.get("reason") or "").split())[:300]
-    if not await store.move_handoff(h["id"], from_status=("open", "reopened"), status="declined",
+    # closed at any step before the end: one given to a session that never
+    # fixed it stayed "being fixed" for good, with nothing to close it
+    closable = ("open", "reopened", "fixing", "fix_proposed", "merged", "deployed")
+    if not await store.move_handoff(h["id"], from_status=closable, status="declined",
                                     ts=handoffs.now(), taken_by=by,
                                     result={**h["result"], "declined": why}):
         raise HTTPException(409, f"this handoff is {h['status']}")

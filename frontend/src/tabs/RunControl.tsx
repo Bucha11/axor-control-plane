@@ -403,8 +403,7 @@ export default function RunControl({ runId }: { runId: string }) {
             <Tooltip content="Hand this run to the team's coding agents: you decide who fixes it, personal data is taken out first.">
               <button data-testid="run-hand-over" disabled={handOver.isPending}
                 onClick={() => handOver.mutate()}
-                style={{ background: "none", border: "none", padding: "8px 0 0", cursor: "pointer",
-                         fontFamily: SANS, fontSize: 14, color: C.steel }}>Hand to the coding agents →</button>
+                style={btnSecondary({ width: "100%", marginTop: 10 })}>Hand to the coding agents</button>
             </Tooltip>
           )}
         </div>}
