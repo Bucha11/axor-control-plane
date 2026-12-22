@@ -248,6 +248,12 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   // the button clicked wears the spinner: its act, and the value it sent
   const doing = (what: string, value?: string) => busy && act.variables?.what === what
     && (value === undefined || Object.values(act.variables.body).includes(value));
+  const close = (
+    <button data-testid="handoff-close" disabled={busy} onClick={() => act.mutate({ what: "decline", body: {} })}
+      style={btnSecondary({ marginTop: 10 })}>
+      {doing("decline") ? "closing…" : "Close it — nobody fixes it"}
+    </button>
+  );
   if (h.status === "open" || h.status === "reopened") {
     return (
       <div style={{ ...card, marginTop: 14, borderColor: "color-mix(in srgb, var(--axor-warning) 45%, transparent)", background: "var(--axor-warning-bg)" }} data-testid="handoff-decide">
@@ -291,8 +297,14 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
           <button data-testid="handoff-deployed" disabled={busy} style={btnPrimary()}
             onClick={() => act.mutate({ what: "status", body: { status: "deployed", pr_url: pr } })}><Busy on={doing("status", "deployed")} /> deployed</button>
         </div>
+        {close}
       </div>
     );
+  }
+  // being fixed, or deployed and waiting for the check: it can still be closed
+  // (one given to a session that never fixed it stayed "being fixed" for good)
+  if (h.status === "fixing" || h.status === "deployed") {
+    return <div style={{ ...card, marginTop: 14 }} data-testid="handoff-closing">{close}</div>;
   }
   return null;
 }
