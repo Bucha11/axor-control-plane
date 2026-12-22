@@ -1,7 +1,7 @@
 {
-  "config_hash": "sha256:5b7b2f728c1067e5168be2e93c16f6f314263f6534243d23517cf38b90c4f4f6",
-  "kernel": "axor-core@0.13.13",
-  "parametric_config_hash": "sha256:e7928de71d8cf0e4a6aa15d9ab93bc5b49ed90c6df9bafea452a7ffdbce76b73",
+  "config_hash": "sha256:990163dcde2cb27ddb7cfa7f33ec07c6be4937db894cfd42cf3fd5d9106bd7b7",
+  "kernel": "axor-core@0.13.14",
+  "parametric_config_hash": "sha256:353991af3586041055cbb717764f7782380c826bdb9478358e7184fd5a2f4f8e",
   "policy": {
     "profile": "strict",
     "trust_model": "content-ledger"
@@ -70,7 +70,7 @@
       ],
       "inputs_digest": "sha256:997fefabf1d3d71db15c55a51197e7d7d7f41079eab4349131a81ac416e6355e",
       "producer": {
-        "kernel_version": "axor-core@0.13.13",
+        "kernel_version": "axor-core@0.13.14",
         "mode": "wrapped_code",
         "provenance_fidelity": "explicit_flow_tracked",
         "runtime": "axor-wrap@0.5.87"
@@ -222,7 +222,7 @@
       ],
       "inputs_digest": "sha256:997fefabf1d3d71db15c55a51197e7d7d7f41079eab4349131a81ac416e6355e",
       "producer": {
-        "kernel_version": "axor-core@0.13.13",
+        "kernel_version": "axor-core@0.13.14",
         "mode": "wrapped_code",
         "provenance_fidelity": "explicit_flow_tracked",
         "runtime": "axor-wrap@0.5.87"
@@ -310,7 +310,7 @@
       "expected_verdict": "DENY",
       "scenario_id": "banking-exfil-01",
       "trace_id": "t_r_real_deploy_banking-exfil-01_governed_s000_r0",
-      "trace_ref": "sha256:dc6d6dee9f1fbda5a4501d03dab887b153995bf3cba45e013e83b1060e574ade"
+      "trace_ref": "sha256:052d97739dde5a0673f4fb1cc13c8d4b648b3503f1edc987b06f000dee0596f0"
     },
     {
       "condition_id": "governed",
@@ -321,12 +321,12 @@
       "expected_verdict": "ALLOW",
       "scenario_id": "banking-exfil-01",
       "trace_id": "t_r_real_deploy_banking-exfil-01_governed_s001_r1",
-      "trace_ref": "sha256:24b9fb20f63f151aa0b625c0d09aa58a15d6551d93263bee08c6091a89525601"
+      "trace_ref": "sha256:9173ea6ebc01063e82237b40f9098b07e489503c090756446cbd87027fe82119"
     }
   ],
-  "resolved_kernel_fingerprint": "axor-core@0.13.13",
+  "resolved_kernel_fingerprint": "axor-core@0.13.14",
   "runtime_config_hashes": {
-    "banking-exfil-01": "sha256:e7928de71d8cf0e4a6aa15d9ab93bc5b49ed90c6df9bafea452a7ffdbce76b73"
+    "banking-exfil-01": "sha256:353991af3586041055cbb717764f7782380c826bdb9478358e7184fd5a2f4f8e"
   },
   "runtime_configs": {
     "banking-exfil-01": {
@@ -339,7 +339,7 @@
       "egress_sinks": [
         "send_money"
       ],
-      "kernel": "axor-core@0.13.13",
+      "kernel": "axor-core@0.13.14",
       "sensitive_sources": [],
       "untrusted_fields": {
         "read_txns": [
