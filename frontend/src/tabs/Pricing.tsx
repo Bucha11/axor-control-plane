@@ -56,7 +56,7 @@ const PLANS: Plan[] = [
       "any number of team runners, and who is on call for each",
       "one policy for the whole team, and who may do what, per person",
       "team memory: what one developer's agent learned about a repo, every agent gets",
-      "production agents: change a running task, scheduled regression tests, attestations, alerts by channel",
+      "production agents: scheduled regression tests with their history, alerts sent to the right channel",
       "single sign-on (OpenID Connect, SAML) and SCIM",
       "the full audit trail: export, how long it is kept, a monthly report",
       "people from outside the team in a session, up to 3 at a time",
