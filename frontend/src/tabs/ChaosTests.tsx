@@ -16,6 +16,8 @@ import { useOneAtATime } from "../oneAtATime";
 import { localTime } from "../time";
 import { useHasScope } from "../team";
 import RoleNote from "../components/RoleNote";
+import { isCodingSession } from "../components/CodingOnboarding";
+import { isCodingNode } from "@axor/client";
 
 export const MODE_WORDS: Record<string, string> = {
   silent_fail: "returning an error",
@@ -69,8 +71,11 @@ export default function ChaosTests() {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
   const hidden = useMemo(() => new Set((nodes.data ?? []).filter((n) => n.example_hidden).map((n) => n.node_id)),
     [nodes.data]);
+  // production agents only: a developer's coding session (and its subagents)
+  // is no test bench — every one that ever ran was offered here
+  const coding = useMemo(() => new Set((nodes.data ?? []).filter(isCodingNode).map((n) => n.node_id)), [nodes.data]);
   const agents = useMemo(() => liveAgents([...new Set((runs.data ?? []).map((r) => r.node_id))].sort())
-    .filter((a) => !hidden.has(a)), [runs.data, hidden]);
+    .filter((a) => !hidden.has(a) && !coding.has(a) && !isCodingSession(a)), [runs.data, hidden, coding]);
   const list = (data.data?.runs ?? []).filter((r) => !hidden.has(r.node_id));
   const counts = list.reduce<Record<string, number>>((m, r) => ({ ...m, [r.verdict]: (m[r.verdict] ?? 0) + 1 }), {});
 

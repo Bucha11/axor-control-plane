@@ -452,7 +452,10 @@ test("#/sentinel moves to the agent that reports once it is known (QA-366)", asy
   let calls = 0;
   await page.route("**/v1/plane/topology", (r) => {
     calls += 1;
-    return r.fulfill({ json: { nodes: calls === 1 ? [own] : [own, reports], edges: [] } });
+    // a developer's coding sessions and their subagents: no agent to pick here
+    const coding = [{ node_id: "claude-code-dev-1a2b3c4d", kind: "self", reputation: null },
+      { node_id: "claude-code-dev-1a2b3c4d.subagent-5e6f7a8b", kind: "self", reputation: null }];
+    return r.fulfill({ json: { nodes: calls === 1 ? [own, ...coding] : [own, reports, ...coding], edges: [] } });
   });
   await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [] }));
   await setConnection(page, { mode: "adapter" });
@@ -464,6 +467,7 @@ test("#/sentinel moves to the agent that reports once it is known (QA-366)", asy
   const picker = page.getByLabel("sentinel node");
   await expect.poll(() => calls).toBeGreaterThan(1);
   await expect(picker).toHaveValue("tree-research");
+  await expect(picker.locator("option")).toHaveText(["tree-research (example)", "gov-tree-ab12-orch — not reporting"]);
 });
 
 test("a run whose last time is not one shows no NaN in its header (QA-341)", async ({ page, request }) => {
