@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **The check of a repository is picked, not typed.** The factory's and a swarm's form fill in the command that can test it and list the others your computer found, each with whose Python it runs under. Needs axor-wrap 0.5.93 on the laptop.
+
 ## 0.7.133 — 2026-12-23
 
 ### Fixed

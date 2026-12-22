@@ -127,7 +127,7 @@ export function Field({ label, hint, children }: { label: string; hint?: React.R
     <label style={{ display: "block", marginTop: 16 }}>
       <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 6 }}>{label}</span>
       {children}
-      {hint && <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 5, lineHeight: 1.45 }}>{hint}</span>}
+      {hint && <span style={{ overflowWrap: "anywhere", display: "block", fontSize: 13, color: C.mut, marginTop: 5, lineHeight: 1.45 }}>{hint}</span>}
     </label>
   );
 }
@@ -404,10 +404,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
             placeholder="Say it as you would to a colleague: what changes, what must stay, what counts as done." />
         </Field>
         <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next }))} />
-        <Field label="The check each change must pass" hint="Runs on your computer without a network. A Python project's own python: /home/you/app/.venv/bin/python -m pytest -q">
-          <input {...RAW} data-testid="swarm-build-check" style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
-            onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
-        </Field>
+        <Check testId="swarm-build-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
         {json === null ? <Field label="Who works on it">{runs}</Field>
           : <p style={{ margin: "16px 0 0", fontSize: 14, color: C.mut }}>Who works on it is set in the JSON, under More.</p>}
 
@@ -479,8 +476,7 @@ export function Where({ work, onChange }: { work: Work; onChange: (next: Partial
   const pick = (path: string) => {
     const r = found.find((x) => x.path === path);
     if (r) onChange({ repo: r.label, checkout: r.path,
-      // a check that came with the last repository goes with it; a typed one stays
-      check: rememberedCheck(r.path) || (work.check === rememberedCheck(work.checkout) ? "" : work.check) });
+      check: rememberedCheck(r.path) || r.checks?.[0]?.run || "" });
   };
   if (machines.isLoading) {
     return <Field label="Repository"><select style={input} disabled><option>Asking your computer…</option></select></Field>;
@@ -504,6 +500,36 @@ export function Where({ work, onChange }: { work: Work; onChange: (next: Partial
       onChange={(e) => onChange({ checkout: e.target.value })} placeholder="/home/you/app" /></Field>
     {found.length > 0 && <button style={btnSecondary({ marginTop: 10 })} onClick={() => setTyped(false)}>Pick from a list</button>}
   </>;
+}
+
+/** The check: one of those its computer found for the folder, or typed. */
+export function Check({ work, onChange, testId }: { work: Work; onChange: (check: string) => void; testId: string }) {
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines });
+  const [typed, setTyped] = useState(false);
+  const found = (machines.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => m.repos ?? [])
+    .find((r) => r.path === work.checkout.trim())?.checks ?? [];
+  const label = "The check each change must pass";
+  if (found.length && !typed) {
+    const own = !!work.check && !found.some((c) => c.run === work.check);
+    const short = (run: string) => run.includes(" -m pytest") ? "pytest" : run.length > 40 ? `${run.slice(0, 39)}…` : run;
+    return (
+      <Field label={label} hint={work.check || undefined}>
+        <select data-testid={testId} aria-label={label} style={input} value={work.check}
+          onChange={(e) => { if (e.target.value === "\0") setTyped(true); else onChange(e.target.value); }}>
+          {!work.check && <option value="" disabled>Pick one</option>}
+          {own && <option value={work.check}>{short(work.check)} · yours</option>}
+          {found.map((c) => <option key={c.run} value={c.run}>{short(c.run)}{c.note ? ` · ${c.note}` : ""}</option>)}
+          <option value={"\0"}>Another command…</option>
+        </select>
+      </Field>
+    );
+  }
+  return (
+    <Field label={label} hint="Runs on your computer without a network. A Python project's own python: /home/you/app/.venv/bin/python -m pytest -q">
+      <input {...RAW} data-testid={testId} style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
+        onChange={(e) => onChange(e.target.value)} placeholder="pytest -q" />
+    </Field>
+  );
 }
 
 /** Checkpoints proposed by the agent of the computer that holds the checkout

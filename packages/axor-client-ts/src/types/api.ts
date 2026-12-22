@@ -1140,6 +1140,8 @@ export interface GitHubHook {
   last_ts: string | null; last_event: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[];
+  /** commands that can test it there, the best first (axor-wrap's agents/repo_checks) */
+  checks?: { run: string; note: string }[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
   factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */

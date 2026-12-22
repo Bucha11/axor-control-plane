@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { FactoryMode, FactorySettings as S, FactoryWay } from "../api";
 import { C, MONO, btnPrimary, btnSecondary } from "../theme";
 import { rowLine, rowsCard } from "../components/Look";
-import { Field, RAW, Where, input, type Work } from "./SwarmBuild";
+import { Check, Field, RAW, Where, input, type Work } from "./SwarmBuild";
 
 export const DEFAULTS: S = {
   label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], parts: 6,
@@ -97,10 +97,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
     <div data-testid="factory-settings">
       {fixed ? <p style={{ fontSize: 15, fontWeight: 600, margin: "14px 0 0" }}>{work.repo}</p>
         : <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next }))} />}
-      <Field label="The check each change must pass" hint="Runs on your computer without a network.">
-        <input {...RAW} data-testid="factory-check" style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
-          onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
-      </Field>
+      <Check testId="factory-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
       <p style={{ fontSize: 14, fontWeight: 600, margin: "18px 0 6px" }}>How an issue is worked on</p>
       <Choice name="mode" value={s.mode} options={WAYS} onChange={(mode) => set({ mode })} />
       <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 18px" }}>

@@ -57,3 +57,11 @@ async def test_what_does_not_hold_is_refused(client: httpx.AsyncClient) -> None:
     assert (await c.post(f"{url}/pause", json={"paused": "x"})).status_code == 400
     assert (await c.post(f"{url}/issues/7", json={"act": "merge"})).status_code == 400
     assert (await c.post(f"{url}/issues/8", json={"act": "stop"})).status_code == 404
+
+
+def test_the_checks_a_laptop_found_are_offered() -> None:
+    from axor_backend.routers.machines_api import _checks
+
+    one = {"run": "pytest -q", "note": "its own Python"}
+    assert _checks([one, {"run": ""}, {"note": "x"}, 5]) == [one]
+    assert _checks("make") == []
