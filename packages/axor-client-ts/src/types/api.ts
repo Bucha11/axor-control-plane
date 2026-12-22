@@ -1922,6 +1922,12 @@ export interface ProgramPlan { checks: Record<string, string[]>; asks: Record<st
 
 export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
 
+/** A program as a line of a list. */
+export interface ProgramRow {
+  id: string; feature: string; repo: string; parts: number; parts_in: number; stuck: boolean;
+  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | null;
+}
+
 /** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
 export interface ProgramView {
   program: { id: string; seq: number; feature: string; repo: string; branch: string } | null;

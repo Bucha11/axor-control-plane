@@ -54,7 +54,6 @@ import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { swipeBack } from "../swipeBack";
-import { ProgramRows } from "./ProgramLive";
 import { SwarmLiveRows } from "./SwarmLive";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
@@ -927,7 +926,7 @@ function SessionsPage({ machine, session, from, runner }: { machine?: string; se
             display: "flex", flexDirection: "column",
             // the keyboard up, the screen's rounded bottom is under it: no room kept
             // for it, or the composer sat a thumb above the keyboard
-            padding: `calc(12px + env(safe-area-inset-top)) 12px ${keyboardUp ? "6px"
+            padding: `calc(12px + var(--axor-safe-top, env(safe-area-inset-top))) 12px ${keyboardUp ? "6px"
               : "calc(12px + env(safe-area-inset-bottom))"}` }}
             {...(!backInHeader ? swipeBack(() => navigate(isRecipes ? "sessions/new" : "sessions")) : {})}>
             {!backInHeader && (
@@ -1209,7 +1208,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
         </div>
       ))}
       <TreeRuns />
-      <ProgramRows /><SwarmLiveRows />
+      <SwarmLiveRows />
       {ended.length > 0 && (
         <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
       )}

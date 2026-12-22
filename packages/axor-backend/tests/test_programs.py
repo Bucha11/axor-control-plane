@@ -66,7 +66,10 @@ async def test_pg10_the_program_view_shows_gates_legs_members_and_reviews(
     assert ada["state"] == "asleep" and "secret" not in ada
     assert next(m for m in v["members"] if m["id"] == "bob")["spend"] is None
     assert v["reviews"] == [{"author": "bob", "reviewer": "ada", "count": 2}]
-    assert (await c.get("/v1/programs")).json()["programs"] == ["auth"]
+    listed = (await c.get("/v1/programs")).json()
+    assert listed["programs"] == ["auth"]
+    assert [(r["id"], r["parts_in"], r["parts"], r["stuck"]) for r in listed["rows"]] == \
+        [("auth", 1, 1, False)]
     assert "@p/auth" not in (await c.get("/v1/swarms")).json()["swarms"]
 
 

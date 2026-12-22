@@ -32,18 +32,19 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await goHash(page, "govern");
   await page.getByTestId(`swarm-live-row-${swarm}`).click();
   await expect(page).toHaveURL(new RegExp(`#/govern/swarm/live/${swarm}$`));
-  await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("1 of 2 running");
+  await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("1 of 2 agents ready");
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("short");
   await expect(page.getByTestId("swarm-live-gate-g1")).toContainText("no gain");
   await expect(page.getByTestId("swarm-live-refusals")).toContainText("beyond replicas");
 
   // the command bar: a lane chip, an action, how many running agents it reaches
+  await page.getByTestId("swarm-command-open").click();
   await page.getByTestId("swarm-chip-lane-answers").click();
   await page.getByTestId("swarm-action-drain").click();
-  await expect(page.getByTestId("swarm-command-reach")).toHaveText("drain on lane=answers: reaches 1 of 1 running");
+  await expect(page.getByTestId("swarm-command-reach")).toHaveText("finish, then stop on lane=answers: 1 of 1 agents");
   await page.getByTestId("swarm-command-send").click();
-  await expect(page.getByTestId("swarm-command-note")).toContainText(`axor-wrap keys sign ${swarm}`);
-  await expect(page.getByTestId("swarm-live-requests")).toContainText("drain on lane=answers");
+  await expect(page.getByTestId("swarm-command-note")).toContainText("Sign it");
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("finish, then stop on lane=answers");
   // widening is never a command: scaling down above the spec is refused by the plane
   await page.getByTestId("swarm-action-scale_down").click();
   await page.getByTestId("swarm-scale-to").fill("5");
@@ -57,6 +58,7 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");
   await page.getByTestId("swarm-new").click();
+  await page.getByTestId("swarm-build-more").locator("summary").first().click();
   await expect(page).toHaveURL(/#\/govern\/swarm\/build$/);
   await page.getByTestId("swarm-build-name").fill(swarm);
   await page.getByTestId("swarm-build-template").fill("worker");
@@ -66,7 +68,7 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   const lane = page.getByTestId("swarm-build-lane-1");
   await expect(page.getByTestId("swarm-build-problem")).toContainText("not a name");
   await lane.getByLabel("lane name").fill("review");
-  await expect(page.getByTestId("swarm-build-problem")).toContainText("Keys shows the change");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("say what to build");
   // a lane field set in JSON survives the way back to the form
   await page.getByTestId("swarm-build-json").click();
   const text = page.getByTestId("swarm-build-json-text");
@@ -98,7 +100,7 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   let planned: unknown;
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
     repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: ["program_plan"],
-    repos: [{ path: "/home/ada/app", label: "app", skills: [] }] }] } }));
+    repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] }] }] } }));
   await page.route("**/v1/machine-jobs", (r) => {
     planned = r.request().postDataJSON();
     return r.fulfill({ status: 201, json: { job_id: "j1", state: "queued" } });
@@ -106,16 +108,18 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await page.route("**/v1/machine-jobs/j1", (r) => r.fulfill({ json: { job_id: "j1", state: "done", progress: {
     result: { checks: { api: ["make api"], ui: ["true"] }, asks: { api: [{ q: "The limit?", a: "10" }] }, agent: "claude-code" } } } }));
   await goHash(page, "govern/swarm/build");
-  await page.getByTestId("swarm-build-name").fill(swarm);
-  await page.getByTestId("swarm-build-template").fill("worker");
-  await page.getByTestId("swarm-build-version").fill("1");
-  await page.getByTestId("swarm-build-pools").fill("laptops");
   await expect(page.getByTestId("swarm-build-start")).toBeDisabled();
   await page.getByTestId("swarm-build-feature").fill("SSO login");
-  await page.getByTestId("swarm-build-repo").fill("acme/app");
-  await expect(page.getByTestId("swarm-build-problem")).toContainText("on your computer");
-  await page.getByTestId("swarm-build-checkout").fill("/home/ada/app");
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("pick the repository");
+  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");      // fills its name and its folder
+  await expect(page.getByTestId("swarm-build-problem")).toContainText("the check each change must pass");
   await page.getByTestId("swarm-build-check").fill("pytest -q");
+  // that is all a small piece of work needs: a name of its own, one part, any file
+  await expect(page.getByTestId("swarm-build-start")).toBeEnabled();
+  await page.getByTestId("swarm-build-more").locator("summary").first().click();
+  await expect(page.getByTestId("swarm-build-name")).toHaveValue(/^sso-login/);
+  await page.getByTestId("swarm-build-name").fill(swarm);
+  await page.getByTestId("swarm-build-add-ws").click();
   await page.getByTestId("swarm-build-ws-0").fill("api");
   await page.getByTestId("swarm-build-ws-paths-0").fill("server/**, tests/server/**");
   await page.getByTestId("swarm-build-add-ws").click();
@@ -165,7 +169,7 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   } })).status()).toBe(204);
   await expect(page.getByTestId("program-gate-saw-api")).toContainText("test_b: removed");
   await expect(page.getByTestId("program-gate-drift-api")).toContainText("the check says no");
-  await expect(page.getByTestId("program-state")).toContainText("running");
+  await expect(page.getByTestId("program-state")).toContainText("working");
   await page.getByTestId("program-stop").click();
   await expect(page.getByTestId("program-state")).toContainText("stopping");
   await expect(page.getByTestId("program-stop")).toHaveCount(0);

@@ -132,7 +132,7 @@ function LockScreen({ cred }: { cred: LockCredential }) {
     <div role="dialog" aria-modal="true" aria-label="app locked" style={{
       position: "fixed", inset: 0, zIndex: 2147483647, background: C.bg, color: C.text,
       display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18,
-      padding: "calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))",
+      padding: "calc(24px + var(--axor-safe-top, env(safe-area-inset-top))) 24px calc(24px + env(safe-area-inset-bottom))",
       fontFamily: SANS, textAlign: "center",
     }}>
       <Lock size={34} style={{ color: C.steel }} />

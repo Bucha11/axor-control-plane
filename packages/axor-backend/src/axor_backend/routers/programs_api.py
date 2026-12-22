@@ -21,6 +21,7 @@ from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/programs", tags=["programs"])
 log = logging.getLogger(__name__)
+ROWS_MAX = 100                 # shown with what they do; the rest by name
 
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,59}$")
 
@@ -64,7 +65,15 @@ async def _change(request: Request, program: str, fn: Any, *, create: bool = Fal
 
 @router.get("")
 async def list_programs(request: Request) -> dict:
-    return {"programs": await request.app.state.store.list_programs()}
+    store = request.app.state.store
+    names = await store.list_programs()
+    rows = []
+    for name in names[:ROWS_MAX]:
+        doc = await store.get_program(name)
+        line = pr.row(pr.view(doc, time.time())) if doc is not None else None
+        if line is not None:
+            rows.append(line)
+    return {"programs": names, "rows": rows}
 
 
 @router.get("/{program}")

@@ -4,7 +4,6 @@ import FleetSummary from "../components/FleetSummary";
 import RecentActivity from "../components/RecentActivity";
 import { SwarmRows, SwarmShowAgain } from "./Swarm";
 import { SwarmLiveRows } from "./SwarmLive";
-import { ProgramRows } from "./ProgramLive";
 import { askConfirm, askPrompt } from "../components/Ask";
 import { refusalWords } from "../refusal";
 import { useCanAdmin, useHasScope, useHasTeam, useMay, useMine } from "../team";
@@ -796,7 +795,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
               three things to tell apart; the live ones are under it once open */}
           <ExampleFleet compact />
         </div>
-        {side !== "production" && <div className="mt-4"><ProgramRows /><SwarmLiveRows /></div>}
+        {side !== "production" && <div className="mt-4"><SwarmLiveRows /></div>}
         {builder}
         {topoData && traced.length > 0 && mapShown && (
           <div className="mt-4">
@@ -1182,7 +1181,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
       {/* Same tour anchor as SpawnGoverned: when nodes exist the tour spotlights
           the live topology instead of the (absent) spawn button. */}
-      {side !== "production" && view !== "graph" && <><ProgramRows /><SwarmLiveRows /><SwarmRows /><SwarmShowAgain /></>}
+      {side !== "production" && view !== "graph" && <><SwarmLiveRows /><SwarmRows /><SwarmShowAgain /></>}
       <div data-tour="spawn" style={{ display: view === "graph" ? "none" : "block" }}>
         {shown.length === 0 && looseShown.length === 0 && (
           <div className="px-4 py-3" style={{ ...rowsCard, fontFamily: SANS, fontSize: 13, color: C.dim }}>

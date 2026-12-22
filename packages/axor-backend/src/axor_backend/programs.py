@@ -126,6 +126,21 @@ def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | Non
     return None
 
 
+def row(v: dict[str, Any]) -> dict[str, Any] | None:
+    """A program as a line of a list, from its :func:`view`."""
+    if not v.get("program"):
+        return None
+    reached = {g["id"] for g in v["gates"] if g["reached"]}
+    streams = v["workstreams"]
+    return {"id": v["program"]["id"], "feature": v["program"]["feature"][:300],
+            "repo": v["program"]["repo"], "parts": len(streams),
+            "parts_in": sum(set(w["gates"]) <= reached for w in streams),
+            "stuck": any(str(x).startswith("stopped after") for w in streams
+                         for leg in w["legs"] for x in leg["refused"]),
+            "stopped_at": v["stopped_at"], "reported_ago": v["reported_ago"],
+            "finish": (v.get("finish") or {}).get("state")}
+
+
 def _text(v: Any) -> str | None:  # noqa: ANN401
     return None if v is None else str(v)[:200]
 

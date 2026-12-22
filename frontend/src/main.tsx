@@ -50,6 +50,23 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
+// The clock's height. A home-screen app on an iPhone may lay the page under the
+// status bar (it is then as tall as the screen) and still say its inset is 0.
+if ((navigator as { standalone?: boolean }).standalone && /iPhone/.test(navigator.userAgent)
+    && window.innerHeight >= window.screen.height) {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top)";
+  document.body.append(probe);
+  const told = probe.offsetHeight, tall = window.screen.height;
+  probe.remove();
+  if (!told) {
+    const bar = tall < 780 ? 20 : tall >= 852 && tall !== 896 && tall !== 926 ? 59 : 47;
+    const style = document.createElement("style");
+    style.textContent = `@media (orientation: portrait) { :root { --axor-safe-top: ${bar}px; } }`;
+    document.head.append(style);
+  }
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -58,7 +75,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           (black-translucent, index.html): what scrolls up goes under this,
           not under the clock */}
       <div data-testid="status-bar-cover" aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0,
-        height: "env(safe-area-inset-top)", background: C.bg, zIndex: 100 }} />
+        height: "var(--axor-safe-top, env(safe-area-inset-top))", background: C.bg, zIndex: 100 }} />
       <AskHost />
       {/* Face ID / fingerprint lock, when turned on in Settings (lock/) */}
       <AppLock />

@@ -22,7 +22,13 @@ export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; reques
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState("");
 
-  if (!mine.length) return null;
+  // the way without this device: folded beside the button, open when it is the only one
+  const terminal = (
+    <details open={!mine.length} style={{ marginTop: 10, fontSize: 13, color: C.mut }}>
+      <summary style={{ cursor: "pointer" }}>{mine.length ? "From that computer's terminal" : "On your computer, in a terminal"}</summary>
+      <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {swarm} {request}</code></details>
+  );
+  if (!mine.length) return terminal;
 
   const show = async (machine: string, host: string) => {
     setBusy(true); setSaid("");
@@ -66,6 +72,7 @@ export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; reques
         </div>
       )}
       {said && <div data-testid="sign-said" style={{ fontSize: 13, color: C.mut, marginTop: 6 }}>{said}</div>}
+      {terminal}
     </div>
   );
 }

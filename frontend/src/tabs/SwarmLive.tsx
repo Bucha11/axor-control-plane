@@ -14,7 +14,7 @@
 // its row on Agents (#/govern/swarm/live/<swarm>).
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { Plus } from "lucide-react";
 import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -22,14 +22,15 @@ import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
+import { BackLink, titleOf, workState } from "./ProgramLive";
 
 const LIVE_MS = 5000;
 
 const SLOT_WORD: Record<SwarmSlot["state"], [Tone, string]> = {
-  signed: ["blue", "running"],
-  ordered: ["amber", "waits for the signer"],
-  fenced: ["gray", "fenced"],
-  refused: ["red", "refused by the signer"],
+  signed: ["blue", "ready"],
+  ordered: ["amber", "waiting"],
+  fenced: ["gray", "ended"],
+  refused: ["red", "refused"],
   silent: ["red", "no word from its computer"],
 };
 
@@ -45,24 +46,38 @@ function short(sha: string): string {
   return sha ? sha.slice(0, 10) : "—";
 }
 
-/** Real swarms as rows on Agents, above the examples. Nothing when there are none. */
+/** The swarms as one list: what each works on and where it is; one with no
+ *  work of its own opens its agents. */
 export function SwarmLiveRows() {
-  const q = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false });
-  const names = q.data?.swarms ?? [];
-  if (q.isLoading || q.error) return null;
+  const swarms = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false });
+  const programs = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false, refetchInterval: 15_000 });
+  if (swarms.isLoading || programs.isLoading || (swarms.error && programs.error)) return null;
+  const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
+  const told = new Set(work.map((r) => r.id));
+  const rows = [
+    ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
+      sub: `${r.repo}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
+      state: workState({ ...r, allIn: r.parts > 0 && r.parts_in === r.parts }) })),
+    // the plane names these and says no more (an older one, a long list)
+    ...[...has].filter((n) => !told.has(n)).map((n) => ({ id: n, testId: `program-row-${n}`,
+      to: `govern/program/${encodeURIComponent(n)}`, title: n, sub: "", state: null })),
+    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n)).map((n) => ({ id: n, testId: `swarm-live-row-${n}`,
+      to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n, sub: programs.data ? "no work yet" : "", state: null }))];
   return (
     <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <span style={{ flex: 1 }}><SectionHead>Swarms</SectionHead></span>
-        <button data-testid="swarm-new" style={btnSecondary()} onClick={() => navigate("govern/swarm/build")}>New swarm</button>
-      </div>
-      {names.length > 0 && <div className="rows-card" style={rowsCard}>
-        {names.map((n, i) => (
-          <button key={n} data-testid={`swarm-live-row-${n}`}
-            onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(n)}`)}
-            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
-              borderTop: i ? rowLine : "none", padding: "12px 14px", cursor: "pointer", color: C.text,
-              fontFamily: SANS, fontSize: 15, fontWeight: 600 }}>{n}</button>
+      <SectionHead right={<button data-testid="swarm-new" onClick={() => navigate("govern/swarm/build")}
+        style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}><Plus size={15} /> New swarm</button>}>Swarms</SectionHead>
+      {rows.length > 0 && <div className="rows-card" style={rowsCard}>
+        {rows.map((r, i) => (
+          <button key={r.testId} data-testid={r.testId} onClick={() => navigate(r.to)}
+            style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "none", border: "none",
+              borderTop: i ? rowLine : "none", padding: "13px 16px", cursor: "pointer", color: C.text, fontFamily: SANS }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</span>
+              <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span>
+            </span>
+            {r.state && <Pill tone={r.state[0]}>{r.state[1]}</Pill>}
+          </button>
         ))}
       </div>}
     </section>
@@ -84,17 +99,24 @@ function Lanes({ v }: { v: SwarmView }) {
             <span style={{ flex: 1, minWidth: 0 }}>
               <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{name}</span>
               <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                {live} of {declared} running{waiting ? ` · ${waiting} waiting for the signer` : ""}
-                {" · "}{Object.entries(l.replicas).map(([k, n]) => `${k} ${n}`).join(", ")}
-                {" · "}{l.open_prs} open PR{l.open_prs === 1 ? "" : "s"} at once</span>
+                {live} of {declared} agents ready{waiting ? ` · ${waiting} waiting for your computer` : ""}
+                {Object.keys(l.replicas).length > 1 ? ` · ${Object.entries(l.replicas).map(([k, n]) => `${k} ${n}`).join(", ")}` : ""}
+                {l.open_prs ? ` · up to ${l.open_prs} open PR${l.open_prs === 1 ? "" : "s"}` : ""}</span>
             </span>
             {hold ? <Pill tone={hold[0]}>{hold[1]}</Pill>
-              : live < declared ? <Pill tone="amber">short</Pill> : <Pill tone="blue">full</Pill>}
+              : live < declared ? <Pill tone="amber">short</Pill> : <Pill tone="green">all here</Pill>}
           </div>
         );
       })}
     </div>
   );
+}
+
+/** "answers/default/0" as a person says it: "answers 1", its variant named when its lane mixes them. */
+function slotName(s: SwarmSlot, all: SwarmSlot[]): string {
+  const n = Number(s.slot.split("/").pop());
+  const mixed = new Set(all.filter((x) => x.lane === s.lane).map((x) => x.variant)).size > 1;
+  return `${s.lane}${mixed ? ` · ${s.variant}` : ""} ${Number.isFinite(n) ? n + 1 : ""}`.trim();
 }
 
 function Slots({ slots }: { slots: SwarmSlot[] }) {
@@ -104,10 +126,13 @@ function Slots({ slots }: { slots: SwarmSlot[] }) {
       {slots.map((s, i) => {
         const [tone, word] = SLOT_WORD[s.state];
         return (
-          <div key={s.slot} data-testid={`swarm-live-slot-${s.slot}`} style={{ display: "flex", gap: 12,
-            alignItems: "center", borderTop: i ? rowLine : "none", padding: "10px 14px", fontSize: 13.5 }}>
-            <span style={{ fontFamily: MONO, flex: 1, minWidth: 0 }}>{s.slot}</span>
-            <span style={{ color: C.mut }}>attempt {s.attempt} · {s.host} · {s.turns} turns</span>
+          <div key={s.slot} data-testid={`swarm-live-slot-${s.slot}`} style={{ display: "flex", gap: 10,
+            alignItems: "center", borderTop: i ? rowLine : "none", padding: "12px 16px" }}>
+            <span style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{slotName(s, slots)}</span>
+              <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2 }}>
+                {s.host === "local" ? "your computer" : s.host}{s.attempt > 1 ? ` · started ${s.attempt} times` : ""}{s.turns ? ` · ${s.turns} turns` : ""}</span>
+            </span>
             <Pill tone={tone}>{word}</Pill>
           </div>
         );
@@ -117,7 +142,6 @@ function Slots({ slots }: { slots: SwarmSlot[] }) {
 }
 
 function Gates({ gates }: { gates: SwarmGate[] }) {
-  if (!gates.length) return <p style={{ color: C.mut, fontSize: 13.5 }}>No gate result yet.</p>;
   return (
     <div className="rows-card" style={rowsCard} data-testid="swarm-live-gates">
       {gates.map((g, i) => {
@@ -147,14 +171,14 @@ function Gates({ gates }: { gates: SwarmGate[] }) {
 
 export function SwarmLive({ swarm }: { swarm: string }) {
   const back = useBack();
+  const work = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false }).data?.programs.includes(swarm);
   const q = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm),
     refetchInterval: LIVE_MS, retry: false });
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", fontFamily: SANS, color: C.text }} data-testid="swarm-live">
-      <button onClick={() => navigate(back.to)} style={{ background: "none", border: "none", color: C.mut,
-        cursor: "pointer", fontFamily: SANS, fontSize: 13.5, padding: 0, display: "inline-flex",
-        alignItems: "center", gap: 2, marginBottom: 10 }}><ChevronLeft size={16} /> {back.label}</button>
-      <h2 style={{ margin: "0 0 4px", fontSize: 22 }}>{swarm}</h2>
+    <div style={{ maxWidth: 720, margin: "0 auto", fontFamily: SANS, color: C.text }} data-testid="swarm-live">
+      {work ? <BackLink onClick={() => navigate(`govern/program/${encodeURIComponent(swarm)}`)}>The work</BackLink>
+        : <BackLink onClick={() => navigate(back.to)}>{back.label}</BackLink>}
+      <h1 style={{ margin: "0 0 4px", fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{swarm}</h1>
       {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
       {q.data ? <SwarmBody swarm={swarm} v={q.data} /> : !q.error && <p style={{ color: C.mut }}>Loading…</p>}
     </div>
@@ -165,13 +189,12 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
   if (!requests.length) return null;
   return (
     <div data-testid="swarm-live-requests" style={{ ...rowsCard, padding: "10px 14px", marginBottom: 16 }}>
-      <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature in axor Keys</p>
+      <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature</p>
       {requests.map((r) => (
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
           {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${r.program.feature}`
             : r.kind === "finish" ? "check the work and open its pull request"
-            : `${r.action.replace(/_/g, " ")} on ${selectorWords(r.selector)}`}
-          {" · "}<code style={{ fontFamily: MONO }}>axor-wrap keys sign {swarm} {r.id}</code>
+            : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
           <SignOnLaptop swarm={swarm} request={r.id} />
         </div>
       ))}
@@ -185,12 +208,15 @@ function selectorWords(sel: Record<string, string>): string {
 }
 
 /** Narrowing only (core's closed set, without floor). Widening is a new spec version. */
+const ACTION_WORDS: Record<string, string> = { drain: "finish, then stop", recycle: "restart",
+  scale_down: "fewer agents", halt_merge_train: "stop merging" };
+const actionWords = (a: string) => ACTION_WORDS[a] ?? a.replace(/_/g, " ");
 const ACTIONS = ["pause", "drain", "stop", "quarantine", "recycle", "scale_down", "halt_merge_train"] as const;
 const LANE_WIDE = new Set(["scale_down"]);
 
 function chip(on: boolean): React.CSSProperties {
   return { border: `1px solid ${on ? C.accent : C.line}`, background: on ? C.accent : "transparent",
-    color: on ? "#fff" : C.text, borderRadius: 999, padding: "4px 10px", fontSize: 13, cursor: "pointer", fontFamily: SANS };
+    color: on ? "#fff" : C.text, borderRadius: 999, padding: "7px 13px", fontSize: 14, cursor: "pointer", fontFamily: SANS };
 }
 
 function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
@@ -205,32 +231,34 @@ function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
   const running = v.slots.filter((s) => s.state === "signed");
   const hit = running.filter((s) => Object.entries(selector).every(([k, x]) => (s.labels ?? {})[k] === x));
   const variants = lane ? Object.keys(v.lanes[lane]?.replicas ?? {}) : [];
-  const problem = action === "scale_down" && !lane ? "scale down picks a lane" : "";
+  const problem = action === "scale_down" && !lane ? "pick the lane to make smaller" : "";
   const send = () => {
     setNote("");
     const params = action === "scale_down" ? { replicas } : undefined;
     api.swarmAsk(swarm, { kind: "command", action, selector, ...(params ? { params } : {}) }).then(
-      (r) => { setNote(`sent: axor-wrap keys sign ${swarm} ${r.id}`); void qc.invalidateQueries({ queryKey: ["swarm", swarm] }); },
+      () => { setNote("Sent. Sign it at the top of this page."); void qc.invalidateQueries({ queryKey: ["swarm", swarm] }); },
       (e: Error) => setNote(errorWords(e.message)));
   };
   return (
-    <div data-testid="swarm-command-bar" style={{ ...rowsCard, padding: 12, marginTop: 10 }}>
+    <details data-testid="swarm-command-bar" style={{ ...rowsCard, padding: "12px 16px", marginTop: 12 }}>
+      <summary data-testid="swarm-command-open" style={{ cursor: "pointer", fontSize: 15, fontWeight: 600 }}>Pause, stop or shrink it</summary>
+      <div style={{ height: 12 }} />
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
-        <span style={{ fontSize: 13, color: C.mut }}>Select</span>
+        <span style={{ fontSize: 13, color: C.mut }}>On</span>
         <button style={chip(!lane)} onClick={() => { setLane(""); setVariant(""); }}>whole swarm</button>
         {Object.keys(v.lanes).map((n) => (
           <button key={n} data-testid={`swarm-chip-lane-${n}`} style={chip(lane === n)}
-            onClick={() => { setLane(n); setVariant(""); }}>lane={n}</button>
+            onClick={() => { setLane(n); setVariant(""); }}>{n}</button>
         ))}
         {variants.length > 1 && variants.map((n) => (
           <button key={n} data-testid={`swarm-chip-variant-${n}`} style={chip(variant === n)}
-            onClick={() => setVariant(variant === n ? "" : n)}>variant={n}</button>
+            onClick={() => setVariant(variant === n ? "" : n)}>{n}</button>
         ))}
       </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 8 }}>
         {ACTIONS.map((a) => (
           <button key={a} data-testid={`swarm-action-${a}`} style={chip(action === a)} onClick={() => setAction(a)}>
-            {a.replace(/_/g, " ")}</button>
+            {actionWords(a)}</button>
         ))}
         {action === "scale_down" && <label style={{ fontSize: 13, color: C.mut }}> to{" "}
           <input data-testid="swarm-scale-to" type="number" min={0} value={replicas}
@@ -238,15 +266,15 @@ function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
             style={{ width: 64, background: C.panel, color: C.text, border: `1px solid ${C.line}`, borderRadius: 8, padding: "3px 6px" }} />
           {" "}per variant</label>}
       </div>
-      <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 10 }}>
-        <span data-testid="swarm-command-reach" style={{ flex: 1, fontSize: 13.5 }}>
-          {problem || (action === "halt_merge_train" ? "halts merging for the whole swarm"
-            : `${action.replace(/_/g, " ")} on ${selectorWords(selector)}: reaches ${hit.length} of ${running.length} running`)}
+      <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap", marginTop: 14 }}>
+        <span data-testid="swarm-command-reach" style={{ flex: "1 1 200px", fontSize: 14 }}>
+          {problem || (action === "halt_merge_train" ? "stops merging for the whole swarm"
+            : `${actionWords(action)} on ${selectorWords(selector)}: ${hit.length} of ${running.length} agents`)}
         </span>
-        <button data-testid="swarm-command-send" style={btnPrimary()} disabled={!!problem} onClick={send}>Send to axor Keys</button>
+        <button data-testid="swarm-command-send" style={btnPrimary()} disabled={!!problem} onClick={send}>Ask to sign it</button>
       </div>
       {note && <p data-testid="swarm-command-note" style={{ fontSize: 13, color: C.mut, margin: "8px 0 0" }}>{note}</p>}
-    </div>
+    </details>
   );
 }
 
@@ -254,32 +282,26 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
   return (
     <>
       <p style={{ color: C.mut, fontSize: 13.5, margin: "0 0 14px" }}>
-        {v.spec_seq == null ? "No spec yet." : `Spec version ${v.spec_seq}.`}
-        {v.merge_halted ? " Merging is halted." : ""}
-        {v.pending ? ` ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your signer.` : ""}
+        {v.spec_seq == null ? "Not signed yet." : `Its agents and controls · version ${v.spec_seq}`}
+        {v.merge_halted ? " · merging is halted" : ""}
+        {v.pending ? ` · ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your computer` : ""}
       </p>
       <Requests swarm={swarm} requests={v.requests ?? []} />
-      <div style={{ display: "flex", alignItems: "center" }}>
-        <span style={{ flex: 1 }}><SectionHead>Lanes</SectionHead></span>
-        <button data-testid="swarm-live-edit" style={btnSecondary()}
-          onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(swarm)}/edit`)}>
-          {v.spec_seq == null ? "Write the spec" : "New version"}</button>
-      </div>
+      <SectionHead right={<button data-testid="swarm-live-edit" style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}
+        onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(swarm)}/edit`)}>
+        {v.spec_seq == null ? "Write the spec" : "Change"}</button>}>Lanes</SectionHead>
       <Lanes v={v} />
       {v.spec_seq != null && <CommandBar swarm={swarm} v={v} />}
-      <div style={{ height: 16 }} />
-      <SectionHead>Slots</SectionHead>
+      <SectionHead style={{ marginTop: 22 }}>Agents</SectionHead>
       <Slots slots={v.slots} />
-      <div style={{ height: 16 }} />
-      <SectionHead>Gate results</SectionHead>
-      <Gates gates={v.gates} />
-      <div style={{ height: 16 }} />
-      <SectionHead>Hosts</SectionHead>
+      {v.gates.length > 0 && <><SectionHead style={{ marginTop: 22 }}>Checks</SectionHead><Gates gates={v.gates} /></>}
+      <SectionHead style={{ marginTop: 22 }}>Computers</SectionHead>
       <div className="rows-card" style={rowsCard} data-testid="swarm-live-hosts">
         {v.hosts.map((h, i) => (
           <div key={h.host} style={{ display: "flex", gap: 12, borderTop: i ? rowLine : "none",
             padding: "10px 14px", fontSize: 13.5 }}>
-            <span style={{ flex: 1 }}>{h.host} <span style={{ color: C.mut }}>· {h.pool} · {h.free} free</span></span>
+            <span style={{ flex: 1 }}>{h.host === "local" ? "your computer" : h.host}{" "}
+              <span style={{ color: C.mut }}>· room for {h.free} more</span></span>
             {h.gate && <Pill tone="gray">gate</Pill>}
             {h.stale && <Pill tone="amber">silent</Pill>}
           </div>
@@ -287,7 +309,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
       </div>
       {v.refusals.length > 0 && <>
         <div style={{ height: 16 }} />
-        <SectionHead>Refused by your signer</SectionHead>
+        <SectionHead>Refused by your computer</SectionHead>
         <ul data-testid="swarm-live-refusals" style={{ fontSize: 13, color: C.mut, paddingLeft: 18 }}>
           {/* the same refusal again and again is one line with its count, the latest first */}
           {[...v.refusals.slice().reverse().reduce((m, r) => {
