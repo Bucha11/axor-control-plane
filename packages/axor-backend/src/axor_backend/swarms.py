@@ -431,8 +431,6 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
         item = {"kind": "command", **cmd}
     waiting = doc.setdefault("requests", [])
     waiting[:] = [r for r in waiting if r["status"] == "pending"][-(REQUESTS_MAX - 1):]
-    if item.get("issue"):                    # posted again: one Start of an issue waits
-        waiting[:] = [r for r in waiting if r.get("issue") != item["issue"]]
     rid = uuid.uuid4().hex[:12]
     waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
     return rid
@@ -447,8 +445,8 @@ def _repo(body: dict[str, Any]) -> str:
 
 
 def _factory(body: dict[str, Any]) -> dict[str, Any]:
-    """Work on a repository's labelled issues, or stop: the machine whose Keys
-    signs it looks for them, and asks for a Start of each (axor-wrap's
+    """Lead a repository's labelled issues to pull requests, or stop: the
+    machine whose Keys signs it does it by itself from then on (axor-wrap's
     agents/factory). ``mode``: the way ``axor:ready`` means."""
     if not body.get("on"):
         return {"kind": "factory", "repo": _repo(body), "on": False}
@@ -471,15 +469,6 @@ def _where(body: dict[str, Any]) -> dict[str, str]:
     return {"checkout": checkout.strip(), "check": check.strip()}
 
 
-def start_waiting(doc: dict[str, Any]) -> dict[str, Any] | None:
-    """The last Start that waits for a signature, as a line of a list."""
-    for r in reversed(doc.get("requests", [])):
-        if r["status"] == "pending" and r["kind"] == "launch":
-            return {"feature": r["program"]["feature"][:300], "repo": r["program"]["repo"],
-                    "issue": r.get("issue"), "mode": r["spec"]["template"]["id"]}
-    return None
-
-
 def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     """Start: the swarm runs a program of its own (a program of one member),
     on the machine whose Keys signs it, in its checkout there, its gate
@@ -495,12 +484,10 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     why = pg.single_swarm_holds(swarm, **work)
     if why:
         raise ValueError(why)
-    where, slots, issue = _where(body), body["slots"], body.get("issue")
-    if issue is not None and (not isinstance(issue, int) or isinstance(issue, bool) or issue < 1):
-        raise ValueError("issue is the GitHub issue's number")
+    where, slots = _where(body), body["slots"]
     if not isinstance(slots, int) or not 1 <= slots <= 64:
         raise ValueError("slots is 1 to 64 agents at once")
-    return {"program": work, **where, "slots": slots, **({"issue": issue} if issue else {})}
+    return {"program": work, **where, "slots": slots}
 
 
 def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401

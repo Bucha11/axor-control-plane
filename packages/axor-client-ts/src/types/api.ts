@@ -1141,7 +1141,8 @@ export interface GitHubHook {
 }
 export interface MachineRepo { path: string; label: string; skills: string[];
   /** its labelled issues are worked on there; open: the ones taken; error: why the last look failed */
-  factory?: { repo: string; check: string; mode: string; error: string; open: number[] } }
+  factory?: { repo: string; check: string; mode: string; error: string;
+    open: { issue: number; stage: "working" | "pr" | "asks" | "stuck"; why: string; pr: string; program: string }[] } }
 /** The way an issue is worked on. */
 export type FactoryMode = "single" | "tree" | "swarm";
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
@@ -1907,8 +1908,6 @@ export type SwarmAsk =
       params?: Record<string, number> }
   /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
   | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
-      /** the GitHub issue it came from, and its pull request closes */
-      issue?: number;
       program: { feature: string; repo: string; workstreams: Record<string, string[]>;
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
@@ -1916,7 +1915,7 @@ export type SwarmAsk =
         checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
   /** The program of the same name to main: every check again, then its pull request. */
   | { kind: "finish" }
-  /** Work on a repository's labelled issues on the computer whose Keys signs it, or stop. */
+  /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
   | { kind: "factory"; on: true; repo: string; checkout: string; check: string; mode: FactoryMode;
       agent: { runtime: string; provider: string; model?: string } }
   | { kind: "factory"; on: false; repo: string };
@@ -1935,7 +1934,7 @@ export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at:
 /** A program as a line of a list. */
 export interface ProgramRow {
   id: string; feature: string; repo: string; parts: number; parts_in: number; stuck: boolean;
-  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | null;
+  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | "merged" | "closed" | null;
 }
 
 /** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
@@ -1963,5 +1962,5 @@ export interface ProgramView {
   /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
   stopped_at?: number | null;
   /** The way to main, as the owner's computer says it. */
-  finish?: { state: "checking" | "opened" | "refused"; at: number; head: string; url: string; why: string } | null;
+  finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed"; at: number; head: string; url: string; why: string } | null;
 }

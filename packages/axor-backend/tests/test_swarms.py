@@ -320,49 +320,18 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
             == 400, bad
 
 
-async def test_an_issue_asks_for_a_start_of_its_own_and_its_owner_hears(
-        client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    from axor_backend.push import Push
-    from axor_backend.routers import machines_api
-
-    c, told = client, []
-
-    async def to_owner(_self: object, owner: str, message: dict) -> int:
-        told.append((owner, message))
-        return 1
-
-    async def owner(_request: object) -> str:
-        return "u-ada"
-
-    monkeypatch.setattr(Push, "to_owner", to_owner)
-    monkeypatch.setattr(machines_api, "_owner", owner)
-    spec = {**SPEC, "variants": {"default": {"runtime": "claude-code", "provider": "anthropic"}}}
-    here = {"spec": spec, "checkout": "/home/ada/app", "check": "pytest -q"}
-    url, take = "/v1/swarms/factory-app/requests", {
-        "kind": "factory", "on": True, "repo": "acme/app", "checkout": "/home/ada/app",
-        "check": "pytest -q", "mode": "single", "agent": {"runtime": "codex", "provider": "openai"}}
+async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/swarms/factory-app/requests"
+    take = {"kind": "factory", "on": True, "repo": "acme/app", "checkout": "/home/ada/app",
+            "check": "pytest -q", "mode": "single",
+            "agent": {"runtime": "codex", "provider": "openai"}}
     assert (await c.post(url, json=take)).status_code == 200
     [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
-    assert (q["kind"], q["on"], q["mode"], q["agent"]) == ("factory", True, "single", take["agent"])
+    assert {k: q[k] for k in take} == take
     for bad in ({"repo": "app"}, {"check": ""}, {"agent": {}}, {"mode": "crowd"}):
         assert (await c.post(url, json={**take, **bad})).status_code == 400
     off = {"kind": "factory", "on": False, "repo": "acme/app"}
     assert (await c.post(url, json=off)).status_code == 200
-
-    url, launch = "/v1/swarms/issue-12/requests", {
-        "kind": "launch", **here, "issue": 12, "program": {
-            "feature": "Fix login\n\nBEGIN", "repo": "acme/app", "workstreams": {"work": ["**"]}}}
-    assert (await c.post(url, json={**launch, "issue": "x"})).status_code == 400
-    assert not told
-    for _ in range(2):                       # its answer lost: posted again, told once
-        assert (await c.post(url, json=launch)).status_code == 200
-    assert len((await c.get("/v1/swarms/issue-12")).json()["requests"]) == 1
-    assert (await c.get("/v1/swarms/issue-12")).json()["requests"][0]["issue"] == 12
-    [w] = (await c.get("/v1/swarms")).json()["waiting"]
-    assert (w["id"], w["issue"], w["repo"]) == ("issue-12", 12, "acme/app")
-    [(who, message)] = told
-    assert who == "u-ada" and message["url"] == "/#/govern/swarm/live/issue-12"
-    assert "Fix login" not in str(message)              # outside text stays off a lock screen
 
 
 def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:

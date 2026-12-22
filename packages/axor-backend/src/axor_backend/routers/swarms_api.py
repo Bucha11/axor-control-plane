@@ -13,7 +13,6 @@ Every write runs one controller round, under one lock per swarm.
 from __future__ import annotations
 
 import asyncio
-import logging
 import re
 import time
 from datetime import UTC, datetime
@@ -21,13 +20,11 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
 
-from axor_backend import push_text
 from axor_backend import swarms as sw
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/swarms", tags=["swarms"])
 
-log = logging.getLogger(__name__)
 GATE_MAX_BYTES = 64_000
 _ID = re.compile(r"^[a-z0-9][a-z0-9._-]{0,63}$")
 
@@ -79,14 +76,7 @@ async def _change(request: Request, swarm: str, fn: Any, *, create: bool = False
 
 @router.get("")
 async def list_swarms(request: Request) -> dict:
-    """The swarms by name; ``waiting``: the Starts not signed yet, so not a program."""
-    store = request.app.state.store
-    names, waiting = await store.list_swarms(), []
-    for name in sorted(set(names) - set(await store.list_programs()))[:100]:
-        start = sw.start_waiting(await store.get_swarm(name) or {})
-        if start is not None:
-            waiting.append({"id": name, **start})
-    return {"swarms": names, "waiting": waiting}
+    return {"swarms": await request.app.state.store.list_swarms()}
 
 
 @router.get("/{swarm}")
@@ -117,21 +107,8 @@ async def post_command(swarm: str, body: dict, request: Request) -> None:
 @router.post("/{swarm}/requests")
 async def post_request(swarm: str, body: dict, request: Request) -> dict:
     """A spec or command the console composed, for axor Keys to sign."""
-    def ask(doc: dict, now: float) -> tuple[bool, str]:
-        return sw.start_waiting(doc) is None, sw.ask(doc, swarm, body, now)
-
-    first, rid = await _change(request, _id(swarm, "swarm"), ask, create=True)
-    push = getattr(request.app.state, "push", None)
-    if push is not None and first and body.get("kind") == "launch" and body.get("issue"):
-        from axor_backend.routers.machines_api import _owner
-
-        try:                                 # the person whose computer found the issue
-            owner = await _owner(request)
-            if owner:
-                await push.to_owner(owner, push_text.issue(
-                    swarm, str(body["program"]["repo"]), body["issue"]))
-        except Exception:  # noqa: BLE001 - a phone that is away holds no request
-            log.warning("an issue's notice was not sent", exc_info=True)
+    rid = await _change(request, _id(swarm, "swarm"),
+                        lambda doc, now: sw.ask(doc, swarm, body, now), create=True)
     return {"id": rid}
 
 

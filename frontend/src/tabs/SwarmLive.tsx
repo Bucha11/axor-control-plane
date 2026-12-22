@@ -48,28 +48,23 @@ function short(sha: string): string {
 
 /** The swarms that only carry the factory's settings to be signed. */
 export const FACTORY = "factory-";
-export const MODE_WORDS: Record<string, string> = { single: "one agent", tree: "tree", swarm: "swarm" };
 
-/** What works, and what waits for a signature, as rows: the factory's (an
+/** What works, as rows: the factory's (an
  *  issue each) or the swarms' own. */
 export function useWork(factory: boolean) {
   const swarms = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false, refetchInterval: 15_000 });
   const programs = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false, refetchInterval: 15_000 });
   const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
   const told = new Set(work.map((r) => r.id));
-  const waiting = (swarms.data?.waiting ?? []).filter((r) => !has.has(r.id)), asked = new Set(waiting.map((r) => r.id));
   const number = (id: string) => /^issue-(\d+)-/.exec(id)?.[1];
   const rows = [
-    ...waiting.map((r) => ({ id: r.id, testId: `swarm-live-row-${r.id}`, to: `govern/swarm/live/${encodeURIComponent(r.id)}`,
-      title: titleOf(r.feature), sub: [r.repo, r.issue ? `#${r.issue}` : "", MODE_WORDS[r.mode] ?? ""].filter(Boolean).join(" · "),
-      state: ["amber", "sign to start"] as [Tone, string] | null })),
     ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
       sub: `${r.repo}${number(r.id) ? ` · #${number(r.id)}` : ""}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
-      state: workState({ ...r, allIn: r.parts > 0 && r.parts_in === r.parts }) })),
+      state: workState({ ...r, allIn: r.parts > 0 && r.parts_in === r.parts }) as [Tone, string] | null })),
     // the plane names these and says no more (an older one, a long list)
     ...[...has].filter((n) => !told.has(n)).map((n) => ({ id: n, testId: `program-row-${n}`,
       to: `govern/program/${encodeURIComponent(n)}`, title: n, sub: "", state: null })),
-    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n) && !asked.has(n) && !number(n) && !n.startsWith(FACTORY)).map((n) => ({
+    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n) && !number(n) && !n.startsWith(FACTORY)).map((n) => ({
       id: n, testId: `swarm-live-row-${n}`, to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n,
       sub: programs.data ? "no work yet" : "", state: null }))].filter((r) => !!number(r.id) === factory);
   return { rows, ready: !swarms.isLoading && !programs.isLoading && !(swarms.error && programs.error) };
@@ -194,7 +189,7 @@ function Gates({ gates }: { gates: SwarmGate[] }) {
 }
 
 export function SwarmLive({ swarm }: { swarm: string }) {
-  const sessions = useBack(), back = /^issue-\d+-/.test(swarm) ? { to: "factory", label: "Factory" } : sessions;
+  const back = useBack();
   const work = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false }).data?.programs.includes(swarm);
   const q = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm),
     refetchInterval: LIVE_MS, retry: false });
@@ -216,10 +211,7 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
       <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature</p>
       {requests.map((r) => (
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
-          {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? <><span style={{ display: "block", fontSize: 15, color: C.text, overflowWrap: "anywhere" }}>{titleOf(r.program.feature)}</span>
-              {r.program.repo}{r.issue ? <> · <a href={`https://github.com/${r.program.repo}/issues/${r.issue}`} target="_blank" rel="noreferrer"
-                style={{ color: C.steel }}>issue #{r.issue}</a></> : ""}
-              {MODE_WORDS[r.spec.template.id] ? ` · ${MODE_WORDS[r.spec.template.id]}` : ""}</>
+          {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${titleOf(r.program.feature)}`
             : r.kind === "factory" ? (r.on ? `work on the issues of ${r.repo}` : `stop working on the issues of ${r.repo}`)
             : r.kind === "finish" ? "check the work and open its pull request"
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}

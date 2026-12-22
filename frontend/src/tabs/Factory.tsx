@@ -1,8 +1,9 @@
-// The factory: GitHub issues in, checked pull requests out. For each repository
-// the owner says once how its issues are usually worked on: one agent, a tree
-// (plan, build, review, mend) or a swarm; a label on an issue says otherwise
-// for that one. Every issue asks for a signature of its own. The laptop does it
-// (axor-wrap's agents/factory). #/factory.
+// The factory: label a GitHub issue, and it is led to a pull request ready to
+// merge. For each repository the owner says once, signed, how its issues are
+// usually worked on: one agent, a tree (plan, build, review, mend) or a swarm;
+// a label on an issue says otherwise for that one. The laptop does the rest by
+// itself (axor-wrap's agents/factory): CI and comments go back to the agent,
+// its questions go to the issue. #/factory.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type FactoryMode, type SwarmAsk } from "../api";
@@ -21,7 +22,7 @@ const MODES: [FactoryMode, string, string][] = [
 
 export function Factory() {
   const q = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000 });
-  const { rows } = useWork(true);
+  const listed = useWork(true).rows;
   const [work, setWork] = useState<Work>(NO_WORK);
   const [mode, setMode] = useState<FactoryMode>("single");
   const [agent, setAgent] = useState("claude-code"), [model, setModel] = useState("");
@@ -29,6 +30,12 @@ export function Factory() {
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const made = (q.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => (m.repos ?? []).flatMap((r) => r.factory ? [{ path: r.path, ...r.factory }] : []));
+  const now = new Map(made.flatMap((r) => r.open.map((x) => [x.program, x] as const)));
+  const rows = listed.map((r) => {
+    const stage = now.get(r.id)?.stage;
+    return stage === "asks" ? { ...r, state: ["amber", "asks you"] as typeof r.state }
+      : stage === "stuck" ? { ...r, state: ["red", "needs you"] as typeof r.state } : r;
+  });
   const ask = (repo: string, body: SwarmAsk) => {
     setError("");
     api.swarmAsk(swarmOf(repo), body).then((r) => setSent({ id: r.id, swarm: swarmOf(repo), on: body.kind === "factory" && body.on }),
@@ -49,7 +56,7 @@ export function Factory() {
   return (
     <div data-testid="factory" style={{ maxWidth: 720, margin: "0 auto", fontFamily: SANS, color: C.text }}>
       <h1 style={{ margin: "0 0 4px", fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>Factory</h1>
-      <p style={{ margin: 0, fontSize: 14, color: C.mut, lineHeight: 1.5 }}>GitHub issues in, checked pull requests out. Label an issue, and it comes to your phone to sign.</p>
+      <p style={{ margin: 0, fontSize: 14, color: C.mut, lineHeight: 1.5 }}>Label an issue, and it is led to a pull request ready to merge. A red CI or your comment sends it back; an agent's question comes to the issue.</p>
       {rows.length > 0 && <><SectionHead style={{ marginTop: 22 }}>Issues</SectionHead><WorkRows rows={rows} /></>}
       {made.length > 0 && <>
         <SectionHead style={{ marginTop: 22 }} right={!adding && !sent ? <button data-testid="factory-add" style={btnSecondary(small)}
@@ -62,7 +69,7 @@ export function Factory() {
                 <Pill tone={r.error ? "red" : "green"}>{r.error ? "not working" : MODES.find(([m]) => m === r.mode)?.[1] ?? r.mode}</Pill>
               </div>
               <div style={{ fontSize: 13, color: r.error ? C.red : C.mut, marginTop: 4, overflowWrap: "anywhere", lineHeight: 1.45 }}>
-                {r.error || r.check}{r.open.length > 0 && <><br />{r.open.length} of 5 taken: {r.open.map((n) => `#${n}`).join(", ")}</>}</div>
+                {r.error || r.check}{r.open.length > 0 && <><br />Now: {r.open.map((x) => `#${x.issue}`).join(", ")}</>}</div>
               <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                 <button style={btnSecondary(small)} data-testid="factory-change" onClick={() => change(r)}>Change</button>
                 <button style={btnSecondary(small)} data-testid="factory-off" onClick={() => ask(r.repo, { kind: "factory", on: false, repo: r.repo })}>Turn off</button>

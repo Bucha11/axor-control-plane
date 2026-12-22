@@ -15,6 +15,7 @@ aggregates. Full traces stay with each member.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 REPORT_MAX = 256_000
@@ -82,14 +83,17 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
     return None
 
 
+FINISH = ("checking", "opened", "refused", "merged", "closed")
+
+
 def take_finish(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
     """What the owner's computer says of the way to main: every check runs
     again (``checking``), then the PR is open (``opened``, its url) or not
-    (``refused``, why)."""
+    (``refused``, why); the factory also says what became of it."""
     if doc["program"] is None:
         return "no program yet"
-    if not isinstance(body, dict) or body.get("state") not in ("checking", "opened", "refused"):
-        return "a finish is {seq, state: checking | opened | refused, head, url, why}"
+    if not isinstance(body, dict) or body.get("state") not in FINISH:
+        return "a finish is {seq, state: " + " | ".join(FINISH) + ", head, url, why}"
     if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
         return "a finish of another version of the program"
     url = str(body.get("url") or "")[:300]
@@ -119,7 +123,8 @@ def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | Non
         return "pr", "its pull request is open"
     if now and now != was and now["state"] == "refused":
         return "refused", "the pull request was not opened: see why"
-    if done(after) and not done(before):
+    if done(after) and not done(before) \
+            and not re.match(r"issue-\d+-", after["program"]["id"]):     # the factory opens it
         return "done", "all the work is in: check it and open the pull request"
     if stuck(after) - stuck(before):
         parts = stuck(after)

@@ -417,18 +417,24 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
         skills = r.get("skills") if isinstance(r.get("skills"), list) else []
         off = r.get("hooks_off") if isinstance(r.get("hooks_off"), list) else []
         off = [f for f in HOOK_SWITCHES if f in off]
-        made = r.get("factory") if isinstance(r.get("factory"), dict) else None
         out.append({"path": path, "label": str(r.get("label") or "")[:200],
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
                                       if isinstance(s, str) and _SKILL.match(s)}),
                     **({"hooks_off": off} if off else {}),
-                    # its labelled issues are worked on there (axor-wrap's agents/factory)
-                    **({"factory": {
-                        **{k: str(made.get(k) or "")[:300]
-                           for k in ("repo", "check", "mode", "error")},
-                        "open": [n for n in made.get("open") or [] if isinstance(n, int)][:50]}}
-                       if made is not None else {})})
+                    **({"factory": _factory(r["factory"])}
+                       if isinstance(r.get("factory"), dict) else {})})
     return out
+
+
+def _factory(made: dict[str, Any]) -> dict[str, Any]:
+    """How a repository's labelled issues are worked on there (axor-wrap's
+    agents/factory), and where each it took is."""
+    taken = made.get("open") if isinstance(made.get("open"), list) else []
+    return {**{k: str(made.get(k) or "")[:300] for k in ("repo", "check", "mode", "error")},
+            "open": [{"issue": x["issue"],
+                      **{k: str(x.get(k) or "")[:300] for k in ("stage", "why", "pr", "program")}}
+                     for x in taken[:50]
+                     if isinstance(x, dict) and isinstance(x.get("issue"), int)]}
 
 
 def _accounts(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON

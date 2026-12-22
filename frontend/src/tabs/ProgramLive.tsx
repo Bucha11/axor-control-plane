@@ -45,6 +45,8 @@ const ago = (s: number) => s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)
 /** Where the work is, in two words: the list and the page say the same. */
 export function workState(r: Pick<ProgramRow, "stuck" | "stopped_at" | "reported_ago" | "finish"> & { allIn: boolean }): [Tone, string] {
   if (r.finish === "opened") return ["green", "PR open"];
+  if (r.finish === "merged") return ["gray", "merged"];
+  if (r.finish === "closed") return ["gray", "PR closed"];
   if (r.finish === "refused") return ["red", "PR not opened"];
   if (r.finish === "checking") return ["blue", "last checks"];
   if (r.allIn) return ["green", "ready for its PR"];
@@ -76,6 +78,12 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
   return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
 
+/** The issue the factory leads, when this work is one's. */
+const issueOf = (program: string, v: ProgramView) => {
+  const n = /^issue-(\d+)-/.exec(program)?.[1];
+  return n && v.program ? `https://github.com/${v.program.repo}/issues/${n}` : undefined;
+};
+
 /** What a part's agent asked its owner, as it asked it. */
 const ASKS = "its agent's run failed: asks you: ";
 const question = (w: Part) => !spent(w) ? undefined
@@ -93,6 +101,7 @@ function Why({ title, lines, testId }: { title: string; lines: string[]; testId?
 }
 
 function Parts({ v, program }: { v: ProgramView; program: string }) {
+  const issue = issueOf(program, v);
   return (
     <div className="rows-card" style={rowsCard} data-testid="program-workstreams">
       {(v.workstreams ?? []).map((w, i) => {
@@ -112,7 +121,9 @@ function Parts({ v, program }: { v: ProgramView; program: string }) {
               <div key={g.id} data-testid={`program-gate-drift-${g.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>{DRIFT[g.seen.verdict]}</div>))}
             {!isIn && question(w) && <p data-testid={`program-asks-${w.id}`}
               style={{ margin: "10px 0 0", fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>{question(w)}</p>}
-            {!isIn && spent(w) && <button data-testid={`program-again-${w.id}`} style={btnSecondary({ marginTop: 10 })}
+            {!isIn && spent(w) && issue && <a href={issue} target="_blank" rel="noreferrer" data-testid={`program-answer-${w.id}`}
+              style={btnSecondary({ marginTop: 10, textDecoration: "none" })}>Answer on the issue</a>}
+            {!isIn && spent(w) && !issue && <button data-testid={`program-again-${w.id}`} style={btnSecondary({ marginTop: 10 })}
               onClick={() => navigate(`govern/swarm/build/${encodeURIComponent(program)}`)}>
               {question(w) ? "Answer in the task and start again" : "Change the task and start again"}</button>}
             {!isIn && !question(w) && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
@@ -157,6 +168,11 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
             {Date.now() / 1000 - f.at > CHECKING_S && <>
               <p style={{ ...p, margin: "10px 0 12px", color: C.mut }}>This takes long: the computer may have been switched off.</p>
               <button data-testid="program-finish-ask" style={btnSecondary()} onClick={ask}>Try again</button></>}</>
+        : f?.state === "merged" || f?.state === "closed" ? <>
+            <p style={p}>{f.state === "merged" ? "Its pull request is merged." : "Its pull request was closed without merging."}</p>
+            <a href={f.url} target="_blank" rel="noreferrer" style={btnSecondary({ textDecoration: "none" })}>Open the pull request</a></>
+        : issueOf(program, v) ? <p style={{ ...p, margin: 0 }}>{f ? `The checks before its pull request did not pass, so it goes on by itself: ${f.why}`
+            : "All of it is in. Your computer runs every check once more and opens the pull request by itself."}</p>
         : <>
             {f?.state === "refused"
               ? <div style={{ ...p, color: C.red, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>The pull request was not opened: {f.why}</div>
