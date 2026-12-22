@@ -202,8 +202,10 @@ test.describe("a session that finished its task", () => {
     await page.goto(`/#/sessions/${M}/s1`);
     await waitFor(plane, "sync");
     plane.feed.push(await sealed({ type: "sessions", terminals: ["wezterm"],
-      sessions: [{ ...session("s1", "api", "done", ago(2)), model: "claude-opus-5-5" }] }));
-    await expect(page.getByTestId("session-model")).toContainText("model: Opus 5.5");
+      sessions: [{ ...session("s1", "api", "done", ago(2)), model: "claude-opus-5-6", effort: "xhigh" }] }));
+    // named as the machine says it, not as a list written here once did (5.6 read "5.5")
+    await expect(page.getByTestId("session-model")).toContainText("model: Opus 5.6");
+    await expect(page.getByTestId("session-effort")).toContainText("effort: xhigh");
     await page.getByTestId("session-model").selectOption("sonnet");
     expect((await waitFor(plane, "text")).text).toBe("/model sonnet");
     const before = plane.sent.length;

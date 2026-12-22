@@ -97,24 +97,35 @@ export const QWEN_RULES = "Qwen Code: Axor rules are checked by its PreToolUse h
  *  another provider (axor-wrap's presets), else the agent ("Claude Code"). */
 // Claude Code's own commands, typed as the person would: each applies at once
 // (and, as typed on the laptop, is kept as the default for its new sessions)
+// The families by Claude Code's own names: each is its newest model, whichever
+// that is — a version written here went stale (Opus 5.6 was shown as 5.5)
 const CLAUDE_MODELS: [string, string][] = [
-  ["opus", "Opus 5.5"], ["sonnet", "Sonnet 5.5"], ["haiku", "Haiku 5.5"], ["claude-fable-5-2", "Fable 5.2"]];
+  ["opus", "Opus · newest"], ["sonnet", "Sonnet · newest"], ["haiku", "Haiku · newest"],
+  ["claude-fable-5-2", "Fable 5.2"]];
+
+/** A model id as read: "claude-opus-5-6" → "Opus 5.6", "opus[1m]" → "Opus (1M)"; else as it is. */
+export function modelName(id: string): string {
+  const m = /^(?:claude-)?([a-z]+)(?:-(\d+)-(\d+))?(?:-\d{8})?(\[1m\])?$/i.exec(id);
+  if (!m) return id;
+  const family = m[1][0].toUpperCase() + m[1].slice(1);
+  return `${family}${m[2] ? ` ${m[2]}.${m[3]}` : ""}${m[4] ? " (1M)" : ""}`;
+}
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 
 /** A session's model and effort, picked from the chat: `/model …` and `/effort …`. */
-function ModelEffort({ model, pick }: { model?: string; pick: (command: string) => void }) {
+function ModelEffort({ model, effort, pick }: { model?: string; effort?: string; pick: (command: string) => void }) {
   const sel: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.mut, background: "none",
     border: `1px solid ${C.line}`, borderRadius: 14, padding: "4px 8px", minHeight: 30, maxWidth: "48%" };
   return (
     <div className="flex" style={{ gap: 6, marginBottom: 6, paddingLeft: 4 }} data-testid="session-model-effort">
       <select aria-label="model" data-testid="session-model" value=""
         onChange={(e) => { if (e.target.value) pick(`/model ${e.target.value}`); }} style={sel}>
-        <option value="">{model ? `model: ${CLAUDE_MODELS.find(([v]) => model.includes(v.replace("claude-", "")))?.[1] ?? model}` : "model"}</option>
+        <option value="">{model ? `model: ${modelName(model)}` : "model"}</option>
         {CLAUDE_MODELS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
       </select>
       <select aria-label="effort" data-testid="session-effort" value=""
         onChange={(e) => { if (e.target.value) pick(`/effort ${e.target.value}`); }} style={sel}>
-        <option value="">effort</option>
+        <option value="">{effort ? `effort: ${effort}` : "effort"}</option>
         {EFFORTS.map((x) => <option key={x} value={x}>{x}</option>)}
       </select>
     </div>
@@ -2116,7 +2127,7 @@ function SessionView({ machineId, openId, host, session, events, screen, state, 
         )}
         {/* above the box: under it, a thumb aiming at the box hit them */}
         {session?.agent === "claude-code" && canDrive && sessionId && (
-          <ModelEffort model={session.model} pick={(command) => {
+          <ModelEffort model={session.model} effort={session.effort} pick={(command) => {
             stick.current = true;
             void sendText(machineId, sessionId, command, []);
           }} />
