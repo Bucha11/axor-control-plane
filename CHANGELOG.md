@@ -5,6 +5,19 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.127 — 2026-12-22
+
+### Changed
+
+- **Swarms are readable on a phone.** Sessions has one Swarms list: what each builds, where, and its state. The work's page has a short title with the whole task folded, the state, Stop, the parts with why one went back, and the button for the pull request. Rows of agents no longer lie over each other, and most of the jargon is gone.
+- **New swarm fills itself.** Say what to build, pick a repository your computer serves, give the check. The name is made from the task, and the check is remembered for each repository on that device. Parts, hidden checks, lanes and JSON are optional.
+- `GET /v1/programs` also gives `rows`: each program's repository, parts and state.
+
+### Fixed
+
+- An iPhone home-screen app that reports no top inset no longer has its clock over the page.
+- The last checks before a pull request can be asked for again when the computer went away during them.
+
 ## 0.7.126 — 2026-12-22
 
 ### Added
