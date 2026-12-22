@@ -5,12 +5,18 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.129 — 2026-12-22
+## 0.7.130 — 2026-12-22
 
 ### Changed
 
 - **The factory decides by itself how an issue is worked on.** By default an agent reads the issue and the code first and picks one agent, a tree or a swarm; a big issue is split into parts. The labels `axor:single`, `axor:tree` and `axor:swarm` still say it instead. Needs axor-wrap 0.5.90 on the laptop, which also checks the work at checkpoints along the way.
 - A program's text takes up to 24,000 characters (axor-core 0.13.14).
+
+## 0.7.129 — 2026-12-22
+
+### Fixed
+
+- **Chaos tests and Data across sessions offer production agents only.** Every coding session that ever ran, and each of its subagents, was listed to break a tool on and to pick in Data across sessions — hundreds of them, none a test bench, none reporting there.
 
 ## 0.7.128 — 2026-12-22
 

@@ -12,6 +12,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { behindProxy } from "../agentName";
+import { isCodingSession } from "../components/CodingOnboarding";
+import { isCodingNode } from "@axor/client";
 import { Radar } from "lucide-react";
 import { api, type ReputationSnapshot } from "../api";
 import { C, MONO, btn, SANS } from "../theme";
@@ -146,8 +148,11 @@ export default function Sentinel() {
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
   // examples hide once the workspace's own agents report, as on every screen
   const hidden = new Set((nodesQ.data ?? []).filter((n) => n.example_hidden).map((n) => n.node_id));
+  const codingIds = new Set((nodesQ.data ?? []).filter(isCodingNode).map((n) => n.node_id));
   const pickable = [...new Map([...watched, ...(topo.data?.nodes ?? []).filter((n) => n.kind === "self")]
-    .filter((n) => !hidden.has(n.node_id))
+    // production agents: a developer's coding sessions and their subagents —
+    // hundreds, none reporting here — filled the list
+    .filter((n) => !hidden.has(n.node_id) && !codingIds.has(n.node_id) && !isCodingSession(n.node_id))
     .map((n) => [n.node_id, n])).values()];
   const exampleIds = new Set((topo.data?.nodes ?? []).filter((n) => n.example).map((n) => n.node_id));
   const route = useRoute();
