@@ -4,6 +4,7 @@
 // Only what ships is listed. The numbers are src/quote.ts's.
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Coach from "../components/Coach";
 import { useHasScopeKnown } from "../team";
 import { api } from "../api";
 import { C, SANS } from "../theme";
@@ -219,6 +220,11 @@ export default function Pricing() {
   };
   return (
     <div style={{ maxWidth: 1040, margin: "0 auto" }}>
+      <Coach id="pricing" title="Pricing — one price">
+        Count the developers whose agents run and your production agents; that is the bill. The rest —
+        sessions, trees, swarms, factories, people who only watch or approve — is not counted. What gets
+        blocked never depends on the plan.
+      </Coach>
       <h1 style={{ fontSize: 26, fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
         Pricing
       </h1>
