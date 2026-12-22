@@ -5,11 +5,11 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.132 — 2026-12-23
 
 ### Added
 
-- **The factory has a board.** What waits for you, what is in work, what came back to its agent and why, open pull requests with their CI, what is finished, checkpoints and tokens; each issue has its own page with everything that happened. Files that misled agents are named (axor-sentinel's rule P5). Needs axor-wrap 0.5.91 on the laptop.
+- **The factory has a board.** What waits for you, what is in work, what came back to its agent and why, open pull requests with their CI, what is finished, checkpoints and tokens; each issue has its own page with everything that happened. Files that misled agents are named (axor-sentinel's rule P5). Needs axor-wrap 0.5.92 on the laptop.
 - **The factory can be paused, and an issue stopped or tried again**, from the page and without a signature.
 - **A factory's settings per repository**: agents and models for writing, reviewing and deciding, ceilings of tokens an issue and a day, issues at once, rounds, when it asks you, checkpoints, the branch and drafts, whose label counts, hours, house rules.
 
