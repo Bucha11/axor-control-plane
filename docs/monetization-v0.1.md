@@ -56,7 +56,7 @@ each plan includes); the pricing page and its calculator read the same numbers.
 | Plan | Price | What it is |
 |---|---|---|
 | **Free** (`community`) | $0 | up to 3 developers with one agent family, 1 production agent operated, 1 team runner on call to the admins; swarms and factories; all safety; runs kept 7 days |
-| **Team** (`team`) | **$30 a month per developer whose agents ran, and $30 per production agent** (the month's peak) | everything: agent families together, any number of runners with picked on-call, one policy, team memory, SSO (OIDC, SAML), SCIM, who may, the full audit trail with export and retention, scheduled regression CI, alert routing, attestations; runs kept 90 days |
+| **Team** (`team`) | **$30 a month per developer whose agents ran, and $30 per production agent** (the month's peak) | everything: agent families together, any number of runners with picked on-call, one policy, team memory, SSO (OIDC, SAML), SCIM, who may, the full audit trail with export and retention, scheduled regression CI, alert routing; runs kept 90 days |
 | **Enterprise** (`enterprise`) | by contract, from ~$30k / yr | Team + the compliance pack, legal hold, retention of choice, negotiated terms |
 
 **One price, no base, nothing included.** A developer and a production agent
