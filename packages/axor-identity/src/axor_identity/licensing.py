@@ -1,5 +1,5 @@
 """The workspace's plan, as its vendor-signed license says — so the identity
-service can tell which workspaces have single sign-on (the Business plan and
+service can tell which workspaces have single sign-on (the Team plan and
 up) without asking the control plane.
 
 The license is the same file the control plane activates (axor-backend
@@ -17,12 +17,19 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 # the ladder, as the control plane has it (ee/license.py _TIER_ORDER)
-ORDER = {"community": 0, "coding": 1, "business": 2, "team": 3, "security": 4, "enterprise": 5}
+ORDER = {"community": 0, "team": 1, "enterprise": 2}
+# earlier rungs, each a part of what Team is now: a license or a workspace
+# still on one reads as Team (ee/license.py canonical_tier)
+FORMER = {"coding": "team", "business": "team", "security": "team"}
+
+
+def canonical(tier: str) -> str:
+    return FORMER.get(tier, tier)
 
 
 def rank(tier: str) -> int:
     """Where a plan sits on the ladder; -1 for none or unknown."""
-    return ORDER.get(tier, -1)
+    return ORDER.get(canonical(tier), -1)
 
 
 class LicenseError(Exception):
@@ -63,7 +70,7 @@ def verify(license_json: str, vendor_pubkey_hex: str) -> License:
         Ed25519PublicKey.from_public_bytes(bytes.fromhex(vendor_pubkey_hex)).verify(sig, message)
     except (InvalidSignature, ValueError) as exc:
         raise LicenseError("license signature invalid (not signed by the vendor)") from exc
-    tier = str(lic["workspace_tier"])
+    tier = canonical(str(lic["workspace_tier"]))
     if tier not in ORDER:
         raise LicenseError(f"unknown plan {tier!r}")
     return License(str(lic["organization"]), tier, str(lic["expires_at"]))
@@ -74,4 +81,4 @@ def at_least(tier: str, expires_at: str | None, today: str, minimum: str) -> boo
     or above today. A plan past its date is the free one."""
     if expires_at and today > expires_at:
         return False
-    return ORDER.get(tier, -1) >= ORDER.get(minimum, 99)
+    return rank(tier) >= ORDER.get(minimum, 99)

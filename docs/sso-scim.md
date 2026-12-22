@@ -1,6 +1,6 @@
 # Single sign-on and SCIM — the admin's guide
 
-On the **Business** plan and above, a workspace can sign its people in through
+On the **Team** and **Enterprise** plans, a workspace can sign its people in through
 the company's identity provider (OpenID Connect or SAML 2.0) and let that
 provider create and remove them (SCIM 2.0). Everything here is set in
 **Settings → workspace**, below the members list, by the workspace's owner or
@@ -17,9 +17,9 @@ an admin.
 
 ## Before you start
 
-1. **The plan.** The workspace's licence must be Business or above. Paste it
+1. **The plan.** The workspace's licence must be Team or Enterprise. Paste it
    in Settings → Billing. A self-hosted install can set it as `AXOR_LICENSE`
-   instead. Below Business, the SSO section says so and offers the plan.
+   instead. On Free, the SSO section says so and offers the plan.
 2. **A public address for the login service.** Self-hosted installs set it
    in `.env`: `AXOR_IDENTITY_PUBLIC_URL`, which defaults to
    `https://$CP_HOST/identity`. Without it, the section says "needs this
@@ -203,7 +203,7 @@ Under **Sign-ins**, choose how long a sign-in lasts: 8 hours to 2 weeks. After
 that, everyone signs in again, through SSO if it is on. The time counts from
 the sign-in, however often the session refreshed in between. Without a
 setting, the deployment's own limit applies (14 days by default). This is on
-the Business plan.
+the Team plan.
 
 **Sign everyone else out** ends every sign-in to the workspace except yours.
 Use it when a laptop goes missing or someone leaves in a hurry. A page that is

@@ -15,6 +15,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { useApp } from "../store";
 import { C, MONO, btn, SANS } from "../theme";
+import { UNIT_PRICE } from "../quote";
 import { ChevronLeft } from "lucide-react";
 import { Pill, SectionHead, rowLine, type Tone } from "../components/Look";
 import Tooltip from "../components/Tooltip";
@@ -163,8 +164,8 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
             <>
               The free plan keeps one family per tree (Claude Code writing and Claude Code reviewing is
               free); every session in it is still protected by its hooks.{" "}
-              <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("pricing?for=coding")}>
-                Coding plan · $25 / developer / month →
+              <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("pricing")}>
+                Team plan · ${UNIT_PRICE} / month per developer →
               </span>
             </>
           )}

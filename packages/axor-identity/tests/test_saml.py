@@ -121,7 +121,7 @@ async def _setup(c: httpx.AsyncClient, app, **extra: object) -> str:  # noqa: AN
                                              "org_name": "Acme"})).json()
     await app.state.store.mark_verified(olga["user"]["user_id"])
     org = olga["org"]["org_id"]
-    await app.state.store.set_org_tier(org, "business", "2999-01-01")
+    await app.state.store.set_org_tier(org, "team", "2999-01-01")
     h = {"Authorization": f"Bearer {olga['access_token']}"}
     r = await c.put(f"/v1/orgs/{org}/sso", headers=h, json={
         "protocol": "saml", "saml_metadata": _metadata(), "domains": ["acme.dev"], **extra})
@@ -223,7 +223,7 @@ async def test_a_certificate_that_is_not_one_is_refused(c, app) -> None:  # noqa
                                              "org_name": "Acme"})).json()
     await app.state.store.mark_verified(olga["user"]["user_id"])
     org = olga["org"]["org_id"]
-    await app.state.store.set_org_tier(org, "business", "2999-01-01")
+    await app.state.store.set_org_tier(org, "team", "2999-01-01")
     h = {"Authorization": f"Bearer {olga['access_token']}"}
     r = await c.put(f"/v1/orgs/{org}/sso", headers=h, json={
         "protocol": "saml", "saml_sso_url": IDP_SSO, "saml_cert": "not a cert",
@@ -329,7 +329,7 @@ async def test_a_second_certificate_while_the_provider_rotates(c, app) -> None: 
                                              "org_name": "Acme"})).json()
     await app.state.store.mark_verified(olga["user"]["user_id"])
     org = olga["org"]["org_id"]
-    await app.state.store.set_org_tier(org, "business", "2999-01-01")
+    await app.state.store.set_org_tier(org, "team", "2999-01-01")
     h = {"Authorization": f"Bearer {olga['access_token']}"}
     r = await c.put(f"/v1/orgs/{org}/sso", headers=h, json={
         "protocol": "saml", "saml_sso_url": IDP_SSO, "saml_entity_id": IDP_ENTITY,
@@ -435,7 +435,7 @@ async def fetching(tmp_path: pathlib.Path, idp_seen: list[httpx.Request], monkey
             olga = (await client.post("/v1/signup", json={
                 "email": "olga@acme.dev", "password": PW, "org_name": "Acme"})).json()
             org = olga["org"]["org_id"]
-            await application.state.store.set_org_tier(org, "business", "2999-01-01")
+            await application.state.store.set_org_tier(org, "team", "2999-01-01")
             h = {"Authorization": f"Bearer {olga['access_token']}"}
 
             async def fetch(url: str) -> httpx.Response:

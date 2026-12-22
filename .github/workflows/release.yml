@@ -171,4 +171,4 @@ jobs:
           build-args: |
             VITE_PADDLE_CLIENT_TOKEN=${{ vars.VITE_PADDLE_CLIENT_TOKEN }}
             VITE_PADDLE_ENV=${{ vars.VITE_PADDLE_ENV }}
-            VITE_PADDLE_PRICES=${{ vars.VITE_PADDLE_PRICES }}
+            VITE_PADDLE_PRICE=${{ vars.VITE_PADDLE_PRICE }}

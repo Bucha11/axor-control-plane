@@ -7,7 +7,7 @@ crypto that guards your command channel, and it never calls us" is itself a
 selling point.
 
 One license carries the whole ladder (axor-packaging.md §4): the workspace tier
-(community | team | security | enterprise), the governed-node ceiling, and
+(community | team | enterprise), the governed-node ceiling, and
 whether a self-hosted runner is licensed.
 
 **One ladder, not one ladder plus a module matrix.** Private Lab and Control
@@ -30,43 +30,33 @@ from dataclasses import dataclass
 from axor_backend.signing import jcs_canonical
 
 # Workspace tiers, ordered — a higher tier includes everything below it, and
-# every rung covers the whole product. `enterprise` is here because
-# axor-identity has always had it: a hosted organization on the top plan
-# carried `tier: enterprise`, which this table did not know, so
-# `tier_at_least("team")` read -1 and the most expensive customer failed the
-# cheapest gate. Two services, one vocabulary.
-#
-# `coding` is the coding-agent plan (Claude Code / Codex through their hooks):
-# it sits just above community — it pays for developer seats, not for the
-# production runtime, so it unlocks nothing a `team` gate guards.
-# `business` is the coding plan for a company: everything in `coding`, plus
-# single sign-on, the audit trail's export and who-may — still coding agents
-# only, so it unlocks nothing a `team` gate guards either.
-_TIER_ORDER = {"community": 0, "coding": 1, "business": 2, "team": 3, "security": 4,
-               "enterprise": 5}
-TIERS = ("community", "coding", "business", "team", "security", "enterprise")
+# every rung covers the whole product: coding agents and production agents,
+# swarms and factories. Free (`community`), Team, Enterprise; axor-identity has
+# the same three (licensing.ORDER). Two services, one vocabulary.
+_TIER_ORDER = {"community": 0, "team": 1, "enterprise": 2}
+TIERS = ("community", "team", "enterprise")
 
-# The governed-node allowance each rung is SOLD with (Pricing.tsx). The ceiling
-# is still a number inside each license — a rung can be sold with the fleet it
-# was negotiated for — but the standard sale should not be retyped, and a Team
-# license accidentally issued with 500 nodes should be visibly off-standard
-# rather than merely unusual. `enterprise` is negotiated and has no standard.
-TIER_NODE_CEILING: dict[str, int] = {"community": 1, "coding": 1, "business": 1, "team": 10,
-                                     "security": 50}
+# The rungs of the ladder before this one, each a part of what Team is now. A
+# license issued under one still verifies (its signature covers the old name)
+# and reads as Team.
+_FORMER_TIERS = {"coding": "team", "business": "team", "security": "team"}
+
+
+def canonical_tier(tier: str) -> str:
+    """Today's name of a tier a license or a subscription was issued under."""
+    return _FORMER_TIERS.get(tier, tier)
+
+
+# The governed nodes (production agents) each rung includes. Team includes
+# none: a production agent costs what a developer does, from the first one. The
+# number is inside each license, so a negotiated fleet bills against its own.
+# `enterprise` is negotiated and has no standard.
+TIER_NODE_CEILING: dict[str, int] = {"community": 1, "team": 0}
 
 # Developer seats each rung includes — the coding-agent meter (a developer is
 # someone whose coding agents reported in the month). Only the free rung
-# includes any: up to three, so a small team can try the team features before
-# it pays.
-#
-# No paid rung includes seats, the production ones included. Seats are one
-# product and governed nodes are another: a rung says how many nodes it covers
-# and at what price, and whoever runs coding agents is a seat on top at the
-# same Business price. Team used to include five, which made it $99 dearer
-# than Business for any team of five and strictly better — so nobody would
-# ever have bought Business.
-TIER_DEVELOPER_SEATS: dict[str, int] = {"community": 3, "coding": 0, "business": 0, "team": 0,
-                                        "security": 0}
+# includes any.
+TIER_DEVELOPER_SEATS: dict[str, int] = {"community": 3, "team": 0}
 
 # What the free rung LOCKS on the plane, beyond which a coding session is kept
 # but not shown or operated until the workspace pays: up to three developers
@@ -94,7 +84,7 @@ class LicenseError(Exception):
 @dataclass(frozen=True)
 class License:
     organization: str
-    workspace_tier: str  # community | coding | team | security | enterprise
+    workspace_tier: str  # community | team | enterprise
     governed_node_ceiling: int
     expires_at: str  # ISO date; compared lexicographically against `today`
     self_hosted_runner: bool = False
@@ -125,12 +115,13 @@ class License:
 
     def tier_at_least(self, tier: str) -> bool:
         """Whether the workspace tier is at least `tier` (community < team <
-        security < enterprise) — the whole entitlement gate. A rung entitles
+        enterprise) — the whole entitlement gate. A rung entitles
         the Lab and the Control Plane alike."""
         return _TIER_ORDER.get(self.workspace_tier, -1) >= _TIER_ORDER.get(tier, 99)
 
     def allows_nodes(self, count: int) -> bool:
-        return count <= self.governed_node_ceiling
+        # none included: every one is billed, so there is nothing to be over
+        return self.governed_node_ceiling == 0 or count <= self.governed_node_ceiling
 
     def enables(self, feature: str, today: str) -> bool:
         """A granular feature is enabled only under a non-expired license that
@@ -192,7 +183,7 @@ def verify_license(license_json: str, vendor_pubkey_hex: str) -> License:
     try:
         return License(
             organization=str(lic["organization"]),
-            workspace_tier=str(lic["workspace_tier"]),
+            workspace_tier=canonical_tier(str(lic["workspace_tier"])),
             governed_node_ceiling=int(lic["governed_node_ceiling"]),
             expires_at=str(lic["expires_at"]),
             self_hosted_runner=bool(lic.get("self_hosted_runner", False)),

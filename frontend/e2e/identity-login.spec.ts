@@ -83,7 +83,7 @@ test.describe("identity login (Settings)", () => {
       user: SESSION.user,
       active_org: "org_1",
       role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
@@ -142,11 +142,11 @@ test.describe("identity login (Settings)", () => {
     expect(exchanged).toEqual({ code: "code-1234567890abcdef", org_id: "org_1" });
   });
 
-  test("provisioning: on Business an admin makes the provider's token, shown once", async ({ page }) => {
+  test("provisioning: on Team an admin makes the provider's token, shown once", async ({ page }) => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
@@ -176,7 +176,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
@@ -211,7 +211,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
     await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
@@ -254,7 +254,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
     await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
@@ -296,7 +296,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },
@@ -343,7 +343,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [] }));
     await page.route("**/identity/v1/orgs/org_1/invites", jsonRoute(200, { invites: [] }));
@@ -387,7 +387,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
@@ -434,7 +434,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     let members = [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },
@@ -481,7 +481,7 @@ test.describe("identity login (Settings)", () => {
       signed = route.request().postDataJSON();
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({
         ...SESSION, user: { user_id: "usr_2", email: "sam@acme.io" },
-        org: { org_id: "org_1", role: "member", tier: "coding" } }) });
+        org: { org_id: "org_1", role: "member", tier: "team" } }) });
     });
     await goHash(page, "invite/tok-abc");
     const inv = page.getByTestId("invite");
@@ -499,7 +499,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "business" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" }] }));
@@ -512,7 +512,7 @@ test.describe("identity login (Settings)", () => {
         input: long }] } });
     });
     await page.route("**/v1/license/entitlements", jsonRoute(200, {
-      tier: "business", free: false, developers: 1, agent_families: 2, agent_family: null,
+      tier: "team", free: false, developers: 1, agent_families: 2, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} }));
     await goHash(page, "settings");
     await page.getByLabel("email", { exact: true }).fill("ada@acme.io");
@@ -531,7 +531,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     // three developers already: the free plan's
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
@@ -554,7 +554,7 @@ test.describe("identity login (Settings)", () => {
     await page.getByLabel("password").fill("correct horse");
     await page.getByRole("button", { name: "log in", exact: true }).click();
     await page.getByTestId("invite-make").click();
-    await expect(page.getByTestId("invite-upgrade")).toContainText("A fourth developer is on the Coding plan");
+    await expect(page.getByTestId("invite-upgrade")).toContainText("A fourth developer is on the Team plan");
     expect(invited).toBe(false);
     // a viewer watches, and is free
     // ...and the click invites them: one click, not a role switch and a second one
@@ -569,7 +569,7 @@ test.describe("identity login (Settings)", () => {
     await page.route("**/identity/v1/login", jsonRoute(200, SESSION));
     await page.route("**/identity/v1/me", jsonRoute(200, {
       user: SESSION.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
     }));
     await page.route("**/identity/v1/orgs/org_1/members", jsonRoute(200, { members: [
       { user_id: "usr_1", email: "ada@acme.io", role: "owner", since: "2026-01-01" },

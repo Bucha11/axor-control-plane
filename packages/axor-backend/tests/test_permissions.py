@@ -40,8 +40,8 @@ async def c(tmp_path: pathlib.Path, priv: Ed25519PrivateKey) -> AsyncIterator[ht
                      identity_jwks=_jwks(priv))
     async with app.router.lifespan_context(app), httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://cp.test") as client:
-        # who-may is the Business plan's
-        app.state.licenses[ORG] = License(ORG, "business", 1, "2999-01-01")
+        # who-may is the Team plan's
+        app.state.licenses[ORG] = License(ORG, "team", 1, "2999-01-01")
         client.app = app  # type: ignore[attr-defined]
         yield client
 
@@ -145,7 +145,7 @@ async def test_below_business_the_defaults_hold_and_cannot_be_changed(
     del c.app.state.licenses[ORG]  # type: ignore[attr-defined]
     olga = who("olga@team.dev", "admin")
     r = await c.put("/v1/permissions", headers=olga, json={"brake": {"members": True}})
-    assert r.status_code == 402 and r.json()["detail"]["plan"] == "business"
+    assert r.status_code == 402 and r.json()["detail"]["plan"] == "team"
     got = (await c.get("/v1/permissions", headers=olga)).json()
     assert got["editable"] is False and got["capabilities"]["skills"]["members"] is True
 

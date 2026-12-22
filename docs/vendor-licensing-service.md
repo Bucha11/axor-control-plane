@@ -60,11 +60,11 @@ arrives. Boot warns when it is not https.
   "usage": {
     "month": "2026-08",
     "workspace_tier": "team",
-    "included_nodes": 10,
+    "included_nodes": 0,
     "peak_nodes": 14,
     "peak_day": "2026-08-12",
     "distinct_nodes": 20,
-    "billable_nodes": 4,
+    "billable_nodes": 14,
     "included_developers": 0,
     "active_developers": 7,
     "billable_developers": 7
@@ -108,9 +108,9 @@ costs a paying customer their entitlement.
 
 One Paddle subscription per organization, monthly, opened by Paddle checkout
 with `customData: {"org": "<org_id>"}` (Paddle copies it onto the
-subscription). Its recurring price is the rung's base — $0 for Coding and
-Business, $299 for Team, $1,500 for Security; Enterprise is contracted and does
-not go through Paddle. Everything metered is billed **in arrears**, for the
+subscription). Its recurring price is $0: Team, the one
+plan sold by card, has no base. Enterprise is contracted and does not go
+through Paddle. Everything metered is billed **in arrears**, for the
 last closed month, as a one-time charge on that subscription
 (`POST /subscriptions/{id}/charge`, `effective_from: immediately`) — Paddle
 Billing has no metered billing of its own that bills overage.
@@ -137,16 +137,12 @@ on a renewal request (the contract above):
       reporting is on (AXOR_USAGE_REPORTING); air-gapped is Enterprise
 3. sign:  axor-license issue --key-file <vendor.key> \
               --org "<organization>" \
-              --workspace-tier <tier from the subscription's price> \
+              --workspace-tier team \
               --expires-at <current_billing_period.ends_at>
-      (the ceiling defaults to the rung's allowance —
-       community 1, coding 1, business 1, team 10, security 50)
-4. charge the closed month once: `billable_nodes` at the rung's overage rate
-      coding / business / team $75/node/mo, security $50/node/mo
-   and developers past the rung's included ones
-      coding $25/developer/mo; business, team, security $40/developer/mo
-      (included: community 1, every paid rung 0 — ee/license.py
-       TIER_DEVELOPER_SEATS)
+      (the ceiling defaults to the rung's allowance — 0 for team: every
+       production agent is billed)
+4. charge the closed month once: $30 per developer whose agents ran and $30
+   per production agent at the month's peak (ee/pricing.py UNIT_PRICE)
    — the statement (`GET /v1/license/invoice?month=…`) carries both lines.
 5. return {"license_json": ...}   (204 when nothing newer)
 ```

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Play, RotateCcw, ArrowRight, Shield } from "lucide-react";
 import { C, MONO, SANS } from "../theme";
+import { FREE, UNIT_PRICE } from "../quote";
 import { useNarrow } from "./CodingStage";
 
 // Page + stage backgrounds are the mockup's own darker shades (not in the shared palette).
@@ -468,7 +469,7 @@ export default function DemoLanding() {
         {/* pricing strip — marketing only, not the full page */}
         <div style={{ marginTop: 40 }}>
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginBottom: 12 }}>
-            Free forever for safety. Paid only for how your org runs it.
+            Your team's agents, from the IDE to production. Run them freely. Stay in control.
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
             {PRICING.map((p) => (
@@ -497,7 +498,7 @@ export default function DemoLanding() {
 
 // compact pricing shapes for the landing strip (full detail lives on the Pricing tab)
 const PRICING = [
-  { name: "Free", price: "$0 · open source", who: "individuals · small teams · research/academic" },
-  { name: "Team", price: "$250 / env · mo", who: "first company deployments · per environment, not per node" },
-  { name: "Enterprise", price: "annual contract", who: "SSO/RBAC · air-gapped fleets · compliance" },
+  { name: "Free", price: "$0 · open source", who: `up to ${FREE.developers} developers with one coding agent · ${FREE.agents} production agent` },
+  { name: "Team", price: `$${UNIT_PRICE} / month`, who: "per developer whose agents ran, and per production agent · everything" },
+  { name: "Enterprise", price: "by contract", who: "the compliance pack · legal hold · your own servers, offline" },
 ] as const;

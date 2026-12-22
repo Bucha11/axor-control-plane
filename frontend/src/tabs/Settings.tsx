@@ -23,6 +23,7 @@ import { navigate } from "../router";
 import { goSignIn } from "../components/SignIn";
 import { MODE_LABEL, isGuestToken, useApp, type ThemeMode } from "../store";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
+import { TIER_NAME, UNIT_PRICE } from "../quote";
 import * as opKey from "../opKey";
 import { signOut } from "../signOut";
 import Coach from "../components/Coach";
@@ -170,7 +171,7 @@ function OrgMembers({ compact = false, onDone }: { compact?: boolean; onDone?: (
       {isAdmin && <SingleSignOn orgId={d.active_org} />}
       {isAdmin && <Provisioning orgId={d.active_org} />}
       {isAdmin && <Sessions orgId={d.active_org} />}
-      {isAdmin && <BusinessAdds orgId={d.active_org} />}
+      {isAdmin && <TeamAdds orgId={d.active_org} />}
       {isAdmin && <MachineIds />}
       {isAdmin && <OperatorKeys />}
       </>
@@ -362,7 +363,7 @@ function MachineIds() {
 
 /** Provisioning (SCIM 2.0): the workspace's identity provider creates people
  *  here and takes them away — out of the workspace, their sessions ended. */
-/** How long a sign-in lasts (Business), and ending everyone's at once (any
+/** How long a sign-in lasts (Team), and ending everyone's at once (any
  *  plan: a lost laptop is not a premium problem). */
 function Sessions({ orgId }: { orgId: string }) {
   const qc = useQueryClient();
@@ -391,7 +392,7 @@ function Sessions({ orgId }: { orgId: string }) {
               .map((h) => <option key={h} value={h}>{days(h)}</option>)}
           </select>
         ) : (
-          // a shorter limit is the Business plan's: said once, in BusinessAdds
+          // a shorter limit is the Team plan's: said once, in TeamAdds
           <span style={{ color: C.text }}>{days(d.deployment_hours)}</span>
         )}
       </div>
@@ -418,10 +419,10 @@ function Sessions({ orgId }: { orgId: string }) {
   );
 }
 
-/** What the Business plan adds to this page, in one line with one link — in
+/** What the Team plan adds to this page, in one line with one link — in
  *  place of an upsell under each of single sign-on, provisioning and sign-ins.
  *  On the plan the line goes and each shows its real controls. */
-function BusinessAdds({ orgId }: { orgId: string }) {
+function TeamAdds({ orgId }: { orgId: string }) {
   const sso = useQuery({ queryKey: ["sso", orgId], queryFn: () => api.sso(orgId), retry: false });
   const scim = useQuery({ queryKey: ["scim", orgId], queryFn: () => api.scim(orgId), retry: false });
   const sessions = useQuery({ queryKey: ["session-policy", orgId], queryFn: () => api.sessionPolicy(orgId), retry: false });
@@ -433,9 +434,9 @@ function BusinessAdds({ orgId }: { orgId: string }) {
   if (!adds.length) return null;
   const words = adds.length === 1 ? adds[0] : `${adds.slice(0, -1).join(", ")} and ${adds[adds.length - 1]}`;
   return (
-    <div data-testid="business-adds" className="mt-3" style={{ color: C.dim, lineHeight: 1.6 }}>
-      the Business plan adds {words} —{" "}
-      <a href="#/pricing?for=coding" style={{ color: C.steel }}>see the plan</a>
+    <div data-testid="team-adds" className="mt-3" style={{ color: C.dim, lineHeight: 1.6 }}>
+      the Team plan adds {words} —{" "}
+      <a href="#/pricing" style={{ color: C.steel }}>see the plan</a>
     </div>
   );
 }
@@ -463,7 +464,7 @@ function Provisioning({ orgId }: { orgId: string }) {
     },
   });
   const d = q.data;
-  // off the plan, BusinessAdds says what it adds
+  // off the plan, TeamAdds says what it adds
   if (!d || !d.available || !d.plan_ok) return null;
   const link = { background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13 } as const;
   return (
@@ -580,7 +581,7 @@ function SingleSignOn({ orgId }: { orgId: string }) {
   });
   const d = q.data;
   if (!d) return null;
-  // off the plan and not set up: BusinessAdds says what it adds
+  // off the plan and not set up: TeamAdds says what it adds
   if (d.available && !d.configured && d.plan_ok === false) return null;
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? (e.target as HTMLInputElement).checked : e.target.value }));
@@ -754,7 +755,7 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     .filter(([cap]) => !journey || menuAll || journey === "both" || (cap === "production") === (journey === "production"));
   // people who may be named: members (owners and admins already may, viewers never)
   const named = (members.data?.members ?? []).filter((m) => m.role === "member").map((m) => m.email);
-  // changing who may is the Business plan's; what is set holds on any plan
+  // changing who may is the Team plan's; what is set holds on any plan
   const canChange = isAdmin && q.data.editable !== false;
   return (
     <div data-testid="who-may" className="mt-3">
@@ -763,7 +764,7 @@ function WhoMay({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
         beyond their own agents — owners and admins always, viewers never
         {isAdmin && !canChange && (
           <span data-testid="who-may-plan"> · changing these is on the{" "}
-            <a href="#/pricing?for=coding" style={{ color: C.steel }}>Business plan</a></span>
+            <a href="#/pricing" style={{ color: C.steel }}>Team plan</a></span>
         )}
       </div>
       {caps.map(([cap, c]) => {
@@ -856,10 +857,10 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
     const included = billing.data?.plan.included_developers ?? 0;
     return { warn: false, text: next <= included
       ? `If they run coding agents this month, they take seat ${next} — within the ${included} your plan includes.`
-      : `If they run coding agents this month, they take seat ${next}: +${billing.data?.plan.seat ?? "$25.00"} this month. Viewers are free.` };
+      : `If they run coding agents this month, they take seat ${next}: +${billing.data?.plan.seat ?? `$${UNIT_PRICE}.00`} this month. Viewers are free.` };
   })();
   // the plans, beside this page: an invite or a role change half made stays here
-  const openPricing = () => window.open(`${window.location.pathname}#/pricing?for=coding`, "_blank", "noopener");
+  const openPricing = () => window.open(`${window.location.pathname}#/pricing`, "_blank", "noopener");
   // a viewer made a member or an admin is a developer too: the same moment
   const [promote, setPromote] = useState<{ userId: string; email: string; to: string } | null>(null);
   const invite = useMutation({
@@ -934,10 +935,10 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
       {promote && (
         <div data-testid="promote-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
           <div style={{ color: C.text, marginBottom: 4 }}>
-            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a fourth developer — the free plan covers three; that is the Coding plan.
+            As {promote.to === "admin" ? "an" : "a"} {promote.to}, {promote.email} is a fourth developer — the free plan covers three; that is the Team plan.
           </div>
           <div style={{ color: C.mut, marginBottom: 8 }}>
-            $25 per developer per month — every developer's agents governed, shared skills and team memory.
+            ${UNIT_PRICE} a month per developer whose agents ran — every developer's agents governed, shared skills and team memory.
           </div>
           <div className="flex gap-3 items-center flex-wrap">
             <button type="button" data-testid="promote-upgrade-go" onClick={openPricing}
@@ -995,9 +996,9 @@ function Team({ orgId, isAdmin }: { orgId: string; isAdmin: boolean }) {
           )}
           {offer && needsSeat && (
             <div data-testid="invite-upgrade" className="mt-2 p-3" style={{ background: C.panel2, border: `1px solid ${C.amber}`, borderRadius: 10 }}>
-              <div style={{ color: C.text, marginBottom: 4 }}>A fourth developer is on the Coding plan — the free plan covers three.</div>
+              <div style={{ color: C.text, marginBottom: 4 }}>A fourth developer is on the Team plan — the free plan covers three.</div>
               <div style={{ color: C.mut, marginBottom: 8 }}>
-                $25 per developer per month — every developer's agents governed, shared skills and team memory.
+                ${UNIT_PRICE} a month per developer whose agents ran — every developer's agents governed, shared skills and team memory.
               </div>
               <div className="flex gap-3 items-center flex-wrap">
                 <button type="button" data-testid="invite-upgrade-go" onClick={openPricing}
@@ -1361,7 +1362,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
     mutationFn: async (licenseJson: string) => {
       const r = await api.verifyLicense(licenseJson);
       // the identity service learns the plan too (single sign-on is the
-      // Business plan's): the same signed file, checked there
+      // Team plan's): the same signed file, checked there
       const me = useApp.getState().identityEmail ? await api.identityMe().catch(() => null) : null;
       if (me?.active_org) await api.identityLicense(me.active_org, licenseJson).catch(() => null);
       return r;
@@ -1632,7 +1633,7 @@ export default function Settings({ tab = "workspace" }: { tab?: string } = {}) {
               {/* One ladder: a rung entitles the Private Lab and the Control
                   Plane alike, so there are no module flags left to render —
                   only how many nodes the rung was sold with. */}
-              {`up to ${license.data.governed_node_ceiling} governed nodes`}
+              {license.data.governed_node_ceiling ? `${license.data.governed_node_ceiling} governed nodes included` : "every production agent billed"}
               {license.data.self_hosted_runner ? " · self-hosted" : ""} · expires{" "}
               {license.data.expires_at} · {license.data.features.join(", ") || "no EE features"}
             </div>
@@ -2003,11 +2004,6 @@ export function TokenFold() {
   );
 }
 
-export const TIER_NAME: Record<string, string> = {
-  community: "Free", coding: "Coding", business: "Business", team: "Team", security: "Security Workspace",
-  enterprise: "Enterprise",
-};
-
 /** One month's money, line by line: the plan, developers past what it
  * includes, governed nodes past what it includes. */
 function StatementLines({ st, coding, prod, estimate = false }: {
@@ -2035,10 +2031,11 @@ function StatementLines({ st, coding, prod, estimate = false }: {
             : ""}</>,
         st.priced ? st.seats : "—", "bill-developers")}
       {(prod || st.peak_nodes > 0) && row(
-        <>governed nodes at the peak: <span style={{ color: C.text }}>{st.peak_nodes}</span>
-          {st.peak_day ? ` on ${st.peak_day}` : ""} · {st.included_nodes} included
-          {st.billable_nodes ? ` · ${st.billable_nodes} over` : ""}</>,
-        (st.workspace_tier === "coding" || st.workspace_tier === "community") && st.billable_nodes > 0 ? "on Team and up"
+        <>production agents at the peak: <span style={{ color: C.text }}>{st.peak_nodes}</span>
+          {st.peak_day ? ` on ${st.peak_day}` : ""} {st.included_nodes ? ` · ${st.included_nodes} included` : ""}
+          {st.billable_nodes && (st.overage_cents ?? 0) > 0
+            ? ` · ${st.billable_nodes} × $${((st.overage_cents ?? 0) / st.billable_nodes / 100).toFixed(2)}` : ""}</>,
+        st.workspace_tier === "community" && st.billable_nodes > 0 ? "on Team"
           : st.priced ? st.overage : "—", "bill-nodes")}
       <div className="flex gap-3" style={{ fontFamily: SANS, fontSize: 14, padding: "6px 0 0", borderTop: `1px solid ${C.line}` }}>
         <span style={{ flex: 1, color: C.text }}>
@@ -2060,7 +2057,7 @@ function StatementLines({ st, coding, prod, estimate = false }: {
 }
 
 /** Billing for both journeys: the plan, this month so far, the closed months —
- * on the free plan, what this month would cost on each paid plan. */
+ * on the free plan, what this month would cost on Team. */
 function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
   const q = useQuery({ queryKey: ["billing"], queryFn: api.billing, retry: false });
   // how long this workspace's runs are kept: its plan's window on the hosted plane
@@ -2079,14 +2076,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
   if (!q.data) return null;
   const { plan, current, history, if_paid } = q.data;
   const months = [...(current ? [current] : []), ...history];
-  // the paid plan that fits: the cheapest of those that serve this workspace
-  // — the coding plan for coding agents alone, Team or Security for production
-  // agents alone, the cheapest of all for both
-  const rungs = if_paid.filter((e) =>
-    coding && prod ? e.tier !== "security" : coding ? e.tier === "coding" : e.tier !== "coding");
-  const fit = rungs.length
-    ? rungs.reduce((a, b) => ((b.total_cents ?? 0) < (a.total_cents ?? 0) ? b : a))
-    : null;
+  const fit = if_paid[0];   // Team: what this month would cost on it
   return (
     <>
       <Section title="PLAN">
@@ -2095,10 +2085,9 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
           <span style={{ color: C.mut }}>
             {/* what holds on Free: a second node connects and stays protected, but
                 the plane does not operate it; demo nodes are not counted (QA-360) */}
-            {plan.tier === "community" ? " — $0: up to 3 developers and one agent family, one team runner, one governed node operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
-              : plan.tier === "coding" || plan.tier === "business" ? ` — ${plan.seat} per developer whose agents ran that month · production agents: 1 included, then $75 each`
-                : plan.priced ? ` — ${plan.base} a month · ${plan.included_developers} developers and ${plan.included_nodes} governed nodes included, then ${plan.seat} per developer`
-                  : " — contracted"}
+            {plan.tier === "community" ? " — $0: up to 3 developers and one agent family, one team runner, one production agent operated (more connect and stay protected, but take no commands) · demo nodes and examples don't count"
+              : plan.priced ? ` — ${plan.seat} a month per developer whose agents ran, and per production agent${plan.included_nodes ? ` past the ${plan.included_nodes} included` : ""}`
+                : " — contracted"}
           </span>
         </div>
         {plan.licensed && (
@@ -2114,7 +2103,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
         )}
         <button onClick={() => navigate("pricing")} className="mt-2"
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
-          {plan.tier === "community" ? "see the paid plans →" : "change plan →"}
+          see the plans →
         </button>
       </Section>
 
@@ -2125,8 +2114,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
       )}
 
       {/* Month by month, on every plan: what ran here and what it came to on
-          the plan in force. The tab used to show a free workspace three paid
-          plans side by side and no months at all. */}
+          the plan in force. */}
       {months.length > 0 && (
         <Section title="MONTH BY MONTH">
           <div data-testid="billing-months">
@@ -2173,8 +2161,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
             ))}
             {current && plan.tier !== "community" && (
               <div data-testid="billing-estimate-note" style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6, lineHeight: 1.6 }}>
-                The running month is an estimate on the plan in force now, {TIER_NAME[plan.tier] ?? plan.tier}. If the
-                plan changed this month, what is billed is the payment provider&apos;s prorated charge for each plan.
+                The running month is an estimate on the plan in force now, {TIER_NAME[plan.tier] ?? plan.tier}.
               </div>
             )}
             {plan.tier === "community" && (
@@ -2186,8 +2173,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
         </Section>
       )}
 
-      {/* On Free: the one paid plan that fits this workspace, from its own
-          usage this month — not every plan at once. */}
+      {/* On Free: Team, from this workspace's own usage this month. */}
       {fit && (
         <div data-testid="billing-upgrade-hint" className="mb-4"
           style={{ fontFamily: SANS, fontSize: 13, color: C.mut, lineHeight: 1.6 }}>
@@ -2198,7 +2184,7 @@ function Billing({ coding, prod }: { coding: boolean; prod: boolean }) {
           {" — "}
           <button onClick={() => navigate(`pricing?for=${coding && prod ? "both" : coding ? "coding" : "production"}`)}
             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.steel }}>
-            compare plans →
+            see the plans →
           </button>
         </div>
       )}
@@ -2414,7 +2400,7 @@ function Runners() {
     },
   });
   const runners = q.data?.runners ?? [];
-  // the free plan has one runner: a second is the Coding plan (the plane refuses it too)
+  // the free plan has one runner: a second is the Team plan (the plane refuses it too)
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const atFreeLimit = ent.data?.free === true && runners.length >= 1;
   // a runner's accounts, as its heartbeat reported them: which one its jobs use is the admins' to set
@@ -2485,10 +2471,10 @@ function Runners() {
             {add.isPending ? "…" : "Add a runner"}
           </button>
           {atFreeLimit && (
-            <button type="button" data-testid="runner-add-plan" onClick={() => navigate("pricing?for=coding")}
+            <button type="button" data-testid="runner-add-plan" onClick={() => navigate("pricing")}
               style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
                 fontFamily: SANS, fontSize: 12 }}>
-              the free plan has 1 runner — more are on the Coding plan →
+              the free plan has 1 runner — more are on the Team plan →
             </button>
           )}
         </div>
@@ -2760,7 +2746,7 @@ function OnCall({ machineId, responders, admins }: { machineId: string; responde
     mutationFn: (people: string[]) => api.setRunnerResponders(machineId, people),
     onSuccess: () => void qc.invalidateQueries({ queryKey: ["runners"] }),
   });
-  // on the free plan the admins are on call: picking people is the Coding plan
+  // on the free plan the admins are on call: picking people is the Team plan
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const free = ent.data?.free === true;
   // a viewer cannot answer: everyone else of the workspace can be on call
@@ -2787,7 +2773,7 @@ function OnCall({ machineId, responders, admins }: { machineId: string; responde
       ))}
       {left.length > 0 && (
         <select value="" aria-label="put someone on call" data-testid="runner-oncall-add" disabled={save.isPending || free}
-          title={free ? "picking who is on call is on the Coding plan" : undefined}
+          title={free ? "picking who is on call is on the Team plan" : undefined}
           onChange={(e) => e.target.value && save.mutate([...responders, e.target.value])}
           style={{ ...INPUT_STYLE, width: 160, maxWidth: "100%", padding: "1px 4px" }}>
           <option value="">+ a person…</option>
@@ -2795,10 +2781,10 @@ function OnCall({ machineId, responders, admins }: { machineId: string; responde
         </select>
       )}
       {free && (
-        <button type="button" data-testid="runner-oncall-plan" onClick={() => navigate("pricing?for=coding")}
+        <button type="button" data-testid="runner-oncall-plan" onClick={() => navigate("pricing")}
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.amber,
             fontFamily: SANS, fontSize: 12 }}>
-          picking who is on call: Coding plan →
+          picking who is on call: Team plan →
         </button>
       )}
       {save.isError && <span style={{ color: C.red }}>{errorWords((save.error as Error).message)}</span>}

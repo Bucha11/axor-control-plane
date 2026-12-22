@@ -29,7 +29,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-# rung -> (monthly price in cents, price per governed node beyond the
+# One price: a developer whose coding agents ran in the month, or a production
+# agent (a governed node), costs the same. The agents inside a swarm or a
+# factory are their developer's, and are not counted.
+UNIT_PRICE = 30_00
+
+# rung -> (monthly base in cents, price per governed node beyond the
 # allowance, in cents). The allowance itself is not here: it is the ceiling
 # inside each license, so a rung sold with a negotiated fleet bills against the
 # fleet it was sold with rather than the list one.
@@ -37,27 +42,10 @@ from datetime import UTC, date, datetime
 # `community` is free and cannot overage: the free rung is where safety lives,
 # and safety never costs (monetization Line 1). `enterprise` is absent because
 # it is contracted — see the module docstring.
-#
-# `coding` has no base price: it is its seats. A coding team that also wraps a
-# production agent or two pays for those nodes past the one every rung includes,
-# at Team's per-node price — instead of jumping to Team's base for one agent.
-# Past about four nodes Team is the cheaper rung, and the pricing calculator
-# says so.
-RATE_CARD: dict[str, tuple[int, int]] = {
-    "community": (0, 0),
-    "coding": (0, 75_00),
-    "business": (0, 75_00),
-    "team": (299_00, 75_00),
-    "security": (1_500_00, 50_00),
-}
-# per developer seat beyond the rung's included seats, in cents. Community has
-# none to sell: up to three developers are free, and a fourth is the coding
-# plan. Team runners are not a meter: every paid rung includes any number.
-# Team and Security include Business (single sign-on, the audit trail's export,
-# who-may): a seat past theirs is a Business seat, so Team is never the cheaper
-# way to buy what Business sells.
-SEAT_PRICE: dict[str, int] = {"community": 0, "coding": 25_00, "business": 40_00,
-                              "team": 40_00, "security": 40_00}
+RATE_CARD: dict[str, tuple[int, int]] = {"community": (0, 0), "team": (0, UNIT_PRICE)}
+# per developer seat beyond the rung's included seats, in cents. Team runners
+# are not a meter: Team includes any number.
+SEAT_PRICE: dict[str, int] = {"community": 0, "team": UNIT_PRICE}
 CURRENCY = "USD"
 
 

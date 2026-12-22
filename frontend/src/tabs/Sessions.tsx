@@ -2980,7 +2980,7 @@ function NewSession({ hosts, send, access, runner }: {
                         <span style={{ display: "block", fontFamily: SANS, fontSize: 13, color: C.dim, marginTop: 1,
                           overflowWrap: "anywhere" }}>
                           Two agent families in one run are on the paid plan; yours runs one at a time.{" "}
-                          <button data-testid="new-session-recipe-pricing" onClick={() => navigate("pricing?for=coding")}
+                          <button data-testid="new-session-recipe-pricing" onClick={() => navigate("pricing")}
                             style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: C.steel,
                               fontFamily: SANS, fontSize: 13 }}>See plans</button>
                         </span>

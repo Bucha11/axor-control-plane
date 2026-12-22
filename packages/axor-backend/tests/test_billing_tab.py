@@ -1,6 +1,6 @@
 """Billing in one answer, for both journeys: the plan, this month so far, the
-closed months — and on the free plan, what this month would cost on each paid
-rung from the workspace's own usage."""
+closed months — and on the free plan, what this month would cost on Team,
+from the workspace's own usage."""
 from __future__ import annotations
 
 import pathlib
@@ -37,10 +37,9 @@ async def test_free_plan_shows_what_this_month_would_cost(open_client: httpx.Asy
     # month by month on Free too: this month's usage, at $0 on the plan in force
     assert body["current"]["active_developers"] == 3 and body["current"]["total"] == "$0.00"
     assert body["history"] == []          # nothing ran here before this month
-    coding = next(e for e in body["if_paid"] if e["tier"] == "coding")
-    assert coding["active_developers"] == 3 and coding["total"] == "$75.00"
-    team = next(e for e in body["if_paid"] if e["tier"] == "team")
-    assert team["total"] == "$419.00"       # its base, and three Business seats
+    (team,) = body["if_paid"]
+    assert team["tier"] == "team"
+    assert team["active_developers"] == 3 and team["total"] == "$90.00"
 
 
 async def test_licensed_shows_this_month_and_the_closed_ones(
@@ -49,7 +48,7 @@ async def test_licensed_shows_this_month_and_the_closed_ones(
 
     key = SigningKey.generate()
     monkeypatch.setenv("AXOR_VENDOR_PUBKEY", key.verify_key.encode().hex())
-    lic = sign_license({"organization": "Acme", "workspace_tier": "coding",
+    lic = sign_license({"organization": "Acme", "workspace_tier": "team",
                         "governed_node_ceiling": 1, "self_hosted_runner": False,
                         "expires_at": "2999-01-01", "features": []}, bytes(key).hex())
     app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path}/l.db",
@@ -61,10 +60,10 @@ async def test_licensed_shows_this_month_and_the_closed_ones(
         await _coding_dev(c, "cc-a", "dev-a")
         await _coding_dev(c, "cc-b", "dev-b")
         body = (await c.get("/v1/license/billing")).json()
-        assert body["plan"]["tier"] == "coding" and body["plan"]["seat"] == "$25.00"
+        assert body["plan"]["tier"] == "team" and body["plan"]["seat"] == "$30.00"
         cur = body["current"]
         assert cur["provisional"] is True and cur["active_developers"] == 2
-        assert cur["total"] == "$50.00" and len(cur["developers"]) == 2
+        assert cur["total"] == "$60.00" and len(cur["developers"]) == 2
         # nothing ran here before this month: no closed months to list (QA-137 —
         # a workspace made yesterday listed half a year of $0.00 statements)
         assert body["history"] == []
@@ -75,48 +74,36 @@ async def test_the_example_sessions_are_never_billed(open_client: httpx.AsyncCli
     await open_client.post("/v1/demo/seed-coding")
     await _coding_dev(open_client, "cc-real", "dev-real")
     body = (await open_client.get("/v1/license/billing")).json()
-    coding = next(e for e in body["if_paid"] if e["tier"] == "coding")
-    assert coding["active_developers"] == 1
-    assert [d["developer"] for d in coding["developers"]] == ["dev-real"]
+    (team,) = body["if_paid"]
+    assert team["active_developers"] == 1
+    assert [d["developer"] for d in team["developers"]] == ["dev-real"]
 
 
-def test_a_coding_team_pays_for_a_production_agent_past_the_one_included() -> None:
-    """No jump to Team's base for one production agent: Coding bills a node
-    past the one every rung includes at the per-node price."""
+def test_a_production_agent_costs_what_a_developer_does() -> None:
+    """One price, from the first of either: no base, nothing included."""
     from axor_backend.ee.pricing import statement
 
-    st = statement(month="2026-10", organization="Acme", workspace_tier="coding",
-                   included_nodes=1, peak_nodes=3, peak_day="2026-10-05",
+    st = statement(month="2026-10", organization="Acme", workspace_tier="team",
+                   included_nodes=0, peak_nodes=3, peak_day="2026-10-05",
                    included_developers=0, active_developers=2)
-    assert st.billable_nodes == 2 and st.overage_cents == 150_00
-    assert st.seat_cents == 50_00 and st.total_cents == 200_00
+    assert st.base_cents == 0
+    assert (st.billable_nodes, st.overage_cents) == (3, 90_00)
+    assert (st.seat_cents, st.total_cents) == (60_00, 150_00)
 
 
 def test_the_rate_card_gives_the_pricing_calculators_numbers() -> None:
-    """frontend/src/quote.ts prices the same rungs for the Pricing page:
+    """frontend/src/quote.ts prices Team for the Pricing page:
     e2e/pricing.spec.ts checks these cases there."""
     from axor_backend.ee.license import TIER_DEVELOPER_SEATS, TIER_NODE_CEILING
     from axor_backend.ee.pricing import statement
 
-    def total(tier: str, devs: int, nodes: int) -> int:
-        return statement(month="2026-10", organization="x", workspace_tier=tier,
-                         included_nodes=TIER_NODE_CEILING[tier], peak_nodes=nodes,
-                         peak_day=None, included_developers=TIER_DEVELOPER_SEATS[tier],
+    def total(devs: int, nodes: int) -> int:
+        return statement(month="2026-10", organization="x", workspace_tier="team",
+                         included_nodes=TIER_NODE_CEILING["team"], peak_nodes=nodes,
+                         peak_day=None, included_developers=TIER_DEVELOPER_SEATS["team"],
                          active_developers=devs).total_cents // 100
 
-    def rungs(devs: int, nodes: int) -> tuple[int, int, int]:
-        return tuple(total(t, devs, nodes) for t in ("coding", "business", "team"))  # type: ignore[return-value]
-
-    assert rungs(20, 1) == (500, 800, 1099)
-    assert rungs(20, 4) == (725, 1025, 1099)
-    assert (total("coding", 20, 10), total("team", 20, 10)) == (1175, 1099)
-    assert (total("coding", 0, 12), total("team", 0, 12)) == (825, 449)
-    # Seats cost the same on every rung that sells them, so Team is the
-    # production side and nothing else: its base above Business, whatever the
-    # team's size. (It was five included seats, which made Team $99 dearer than
-    # Business and strictly better — nobody would have bought Business.)
-    assert all(total("team", d, 1) - total("business", d, 1) == 299 for d in range(0, 200))
-    assert all(total("security", d, 1) - total("business", d, 1) == 1500 for d in range(0, 200))
+    assert (total(5, 0), total(10, 3), total(10, 10), total(0, 50)) == (150, 390, 600, 1500)
 
 
 async def test_qa360_demo_nodes_are_not_governed_nodes(open_client: httpx.AsyncClient) -> None:

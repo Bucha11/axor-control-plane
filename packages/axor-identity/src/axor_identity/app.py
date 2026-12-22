@@ -935,18 +935,18 @@ def create_app(database_url: str | None = None, *,
         org = await store.get_org(org_id)
         return {"hours": (org or {}).get("session_hours"),
                 "deployment_hours": refresh_ttl // 3600, "access_minutes": access_ttl // 60,
-                "plan_ok": await _on_business(org_id)}
+                "plan_ok": await _on_team(org_id)}
 
     @app.put("/v1/orgs/{org_id}/sessions")
     async def put_session_policy(org_id: str, body: SessionPolicyBody,
                                  caller: Claims = Depends(_member)) -> dict:
         """Everyone signs in again after ``hours`` — counted from the sign-in,
-        however often the session refreshed. Business: a company's policy."""
+        however often the session refreshed. Team: a company's policy."""
         _sso_admin(org_id, caller)
-        if not await _on_business(org_id):
-            raise HTTPException(402, {"code": "plan_required", "plan": "business",
+        if not await _on_team(org_id):
+            raise HTTPException(402, {"code": "plan_required", "plan": "team",
                                       "detail": "a session limit for the workspace is on the "
-                                                "Business plan"})
+                                                "Team plan"})
         await store.set_session_hours(org_id, body.hours)
         await _on_trail(org_id, "sessions_limit", f"{body.hours} h" if body.hours else "none",
                         **_by(caller), hours=body.hours or 0)
@@ -1007,15 +1007,15 @@ def create_app(database_url: str | None = None, *,
         except licensing.LicenseError as exc:
             logging.getLogger("axor_identity").warning("AXOR_LICENSE ignored: %s", exc)
 
-    async def _on_business(org_id: str) -> bool:
+    async def _on_team(org_id: str) -> bool:
         today = _now_iso()[:10]
         if env_license and env_license.organization in (org_id, org_pin or org_id) \
                 and licensing.at_least(env_license.tier, env_license.expires_at, today,
-                                       "business"):
+                                       "team"):
             return True
         org = await store.get_org(org_id)
         return bool(org) and licensing.at_least(org["tier"], org.get("tier_expires"),
-                                                today, "business")
+                                                today, "team")
 
     @app.put("/v1/orgs/{org_id}/license")
     async def put_license(org_id: str, body: LicenseBody,
@@ -1070,7 +1070,7 @@ def create_app(database_url: str | None = None, *,
         held = org.get("tier_expires")
         # Forward in time, or up the ladder within the same period: an upgrade
         # bought mid-period is issued to the same end date, and refusing it
-        # left identity on the old plan — Business paid for, single sign-on and
+        # left identity on the old plan — Team paid for, single sign-on and
         # SCIM still locked (QA-130). An older, lower license replayed at the
         # same date is still refused.
         upgrade = (held and lic.expires_at == held
@@ -1082,7 +1082,7 @@ def create_app(database_url: str | None = None, *,
         # so the plane — where the license is held — is asked whether this is
         # the one in force there.
         downgrade = (held and lic.expires_at == held and not upgrade
-                     and lic.tier != str(org.get("tier") or "")
+                     and lic.tier != licensing.canonical(str(org.get("tier") or ""))
                      and await _plane_holds(org_id, lic))
         if held and lic.expires_at <= held and not (upgrade or downgrade):
             raise HTTPException(409, f"this license ends on {lic.expires_at}, not after "
@@ -1122,7 +1122,7 @@ def create_app(database_url: str | None = None, *,
     async def get_sso(org_id: str, caller: Claims = Depends(_member)) -> dict:
         _sso_admin(org_id, caller)
         return _sso_view(org_id, await store.get_sso(org_id), await _provable_domains(org_id),
-                         await _on_business(org_id))
+                         await _on_team(org_id))
 
     @app.put("/v1/orgs/{org_id}/sso")
     async def put_sso(org_id: str, body: SSOBody, caller: Claims = Depends(_member)) -> dict:
@@ -1131,10 +1131,10 @@ def create_app(database_url: str | None = None, *,
             raise HTTPException(409, "single sign-on needs this service's public address "
                                      "(AXOR_IDENTITY_PUBLIC_URL) — the provider sends "
                                      "people back to it")
-        if not await _on_business(org_id):
-            raise HTTPException(402, {"code": "plan_required", "plan": "business",
-                                      "detail": "single sign-on is on the Business plan "
-                                                "($40 per developer) — see Pricing"})
+        if not await _on_team(org_id):
+            raise HTTPException(402, {"code": "plan_required", "plan": "team",
+                                      "detail": "single sign-on is on the Team plan "
+                                                "— see Pricing"})
         if body.default_role not in sso.DEFAULT_ROLES:
             raise HTTPException(422, f"default_role is one of {list(sso.DEFAULT_ROLES)}")
         if body.protocol not in ("oidc", "saml"):
@@ -1207,10 +1207,10 @@ def create_app(database_url: str | None = None, *,
         is saved. Its admin only, on the plan single sign-on is on: this
         service dials the address (saml.fetch_metadata guards where)."""
         _sso_admin(org_id, caller)
-        if not await _on_business(org_id):
-            raise HTTPException(402, {"code": "plan_required", "plan": "business",
-                                      "detail": "single sign-on is on the Business plan "
-                                                "($40 per developer) — see Pricing"})
+        if not await _on_team(org_id):
+            raise HTTPException(402, {"code": "plan_required", "plan": "team",
+                                      "detail": "single sign-on is on the Team plan "
+                                                "— see Pricing"})
         try:
             async with _http() as http:
                 xml = await saml.fetch_metadata(http, body.url)
@@ -1473,8 +1473,8 @@ def create_app(database_url: str | None = None, *,
                                           _now_iso())
         if org_id is None:
             raise _ScimRefused(401, "this token provisions no workspace here")
-        if not await _on_business(org_id):
-            raise _ScimRefused(403, "provisioning is on the Business plan")
+        if not await _on_team(org_id):
+            raise _ScimRefused(403, "provisioning is on the Team plan")
         return org_id
 
     _SCIM_WHO = "your identity provider (SCIM)"
@@ -1607,7 +1607,7 @@ def create_app(database_url: str | None = None, *,
     async def scim_status(org_id: str, caller: Claims = Depends(_member)) -> dict:
         _sso_admin(org_id, caller)
         held = await store.scim_of(org_id)
-        return {"available": bool(public_url), "plan_ok": await _on_business(org_id),
+        return {"available": bool(public_url), "plan_ok": await _on_team(org_id),
                 "base_url": scim_base, "enabled": held is not None, **(held or {})}
 
     @app.post("/v1/orgs/{org_id}/scim/token", status_code=201)
@@ -1617,9 +1617,9 @@ def create_app(database_url: str | None = None, *,
         if not public_url:
             raise HTTPException(409, "provisioning needs this service's public address "
                                      "(AXOR_IDENTITY_PUBLIC_URL)")
-        if not await _on_business(org_id):
-            raise HTTPException(402, {"code": "plan_required", "plan": "business",
-                                      "detail": "provisioning (SCIM) is on the Business plan"})
+        if not await _on_team(org_id):
+            raise HTTPException(402, {"code": "plan_required", "plan": "team",
+                                      "detail": "provisioning (SCIM) is on the Team plan"})
         raw = "scim_" + secrets.token_urlsafe(32)
         await store.put_scim_token(org_id, digest(raw), caller.email or caller.user_id,
                                    _now_iso())

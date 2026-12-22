@@ -118,7 +118,7 @@ test.describe("settings", () => {
     const months = page.getByTestId("billing-months");
     await expect(months).toBeVisible();
     await months.getByRole("button").first().click();
-    await expect(months.getByTestId("bill-nodes").first()).toContainText("governed nodes at the peak");
+    await expect(months.getByTestId("bill-nodes").first()).toContainText("production agents at the peak");
   });
 
   test("the license panel reports the live posture, not just a paste", async ({ page }) => {
@@ -134,7 +134,7 @@ test.describe("settings", () => {
 
   test("license and billing words that do not contradict themselves (QA-035)", async ({ page }) => {
     // "no license active" sat beside "auto-renewal configured (AXOR_LICENSE_RENEWAL_URL)";
-    // the paid-plan estimate called Team's $299 base "so far this month" with nothing used
+    // an estimate was called "so far this month", as if it had accrued
     await page.route("**/v1/license/status", (r) => r.fulfill({ status: 200, contentType: "application/json",
       body: JSON.stringify({ active: false, vendor_key_configured: true, licensed_to: "Acme",
                              auto_renewal: true, usage_reporting: false, hosted: false }) }));
@@ -145,10 +145,10 @@ test.describe("settings", () => {
                 included_developers: 3, priced: true },
         current: null, history: [], forecast: null,
         if_paid: [{
-          tier: "team", month: "2026-11", workspace_tier: "team", base: "$299.00", base_cents: 29900,
-          included_nodes: 10, peak_nodes: 0, peak_day: null, billable_nodes: 0, overage: "$0.00",
-          overage_cents: 0, included_developers: 0, active_developers: 0, billable_developers: 0,
-          seats: "$0.00", seat_cents: 0, total: "$299.00", total_cents: 29900, provisional: true,
+          tier: "team", month: "2026-11", workspace_tier: "team", base: "$0.00", base_cents: 0,
+          included_nodes: 0, peak_nodes: 1, peak_day: null, billable_nodes: 1, overage: "$30.00",
+          overage_cents: 3000, included_developers: 0, active_developers: 0, billable_developers: 0,
+          seats: "$0.00", seat_cents: 0, total: "$30.00", total_cents: 3000, provisional: true,
           priced: true, note: "", computed_on: "2026-11-27", developers: [] }],
       }) }));
     await goHash(page, "settings");
@@ -158,10 +158,9 @@ test.describe("settings", () => {
     await expect(fold).toContainText("a license applied here will renew itself before it expires");
     await expect(fold).not.toContainText("AXOR_");
     await page.getByTestId("settings-tab-billing").click();
-    // one paid plan that fits, said as what this month WOULD come to — not a
-    // base price called "so far this month" (QA-035)
+    // said as what this month WOULD come to (QA-035)
     const hint = page.getByTestId("billing-upgrade-hint");
-    await expect(hint).toContainText("this month would come to $299.00");
+    await expect(hint).toContainText("this month would come to $30.00");
     await expect(hint).not.toContainText("so far this month");
   });
 
@@ -182,10 +181,9 @@ test.describe("settings", () => {
     await expect(page.getByTestId("billing-plan")).toContainText("Free");
     await expect(page.getByTestId("billing-months")).toContainText("DEVELOPERS");
     await expect(page.getByTestId("billing-months")).not.toContainText("AGENTS AT PEAK");
-    // on the free plan: month by month at $0, and the one paid plan that fits
+    // on the free plan: month by month at $0, and what Team would cost
     await expect(page.getByTestId("billing-months")).toContainText("so far");
-    await expect(page.getByTestId("billing-upgrade-hint")).toContainText("On Coding, this month would come to");
-    await expect(page.getByTestId("billing-upgrade-hint")).not.toContainText("Security");
+    await expect(page.getByTestId("billing-upgrade-hint")).toContainText("On Team, this month would come to");
     await tabs.getByRole("tab", { name: "alerts" }).click();
     await expect(page).toHaveURL(/tab=alerts/);
     await expect(page.getByLabel(/its own run contradicts/)).toBeVisible();
@@ -315,10 +313,8 @@ test.describe("settings", () => {
     await expect(form).toContainText("needs at least one node in scope_nodes");
   });
 
-  test("billing: the plan, month by month, and one paid plan that fits", async ({ page }) => {
-    // The tab showed a free workspace Coding, Team and Security side by side
-    // and no months at all: now the months, at $0 on Free, and one line for
-    // the plan that fits.
+  test("billing: the plan, month by month, and what Team would cost", async ({ page }) => {
+    // the months, at $0 on Free, and one line for what Team would come to
     const st = (month: string, devs: number, peak: number, provisional: boolean) => ({
       month, organization: "", workspace_tier: "community", currency: "USD", base_cents: 0,
       base: "$0.00", included_nodes: 1, peak_nodes: peak, peak_day: null, billable_nodes: 0,
@@ -333,10 +329,7 @@ test.describe("settings", () => {
               included_developers: 0, priced: true },
       current: st("2026-11", 2, 3, true),
       history: [st("2026-10", 1, 2, false), st("2026-09", 1, 1, false)],
-      if_paid: [
-        { tier: "coding", ...st("2026-11", 2, 3, true), workspace_tier: "coding", total: "$200.00", total_cents: 20000 },
-        { tier: "team", ...st("2026-11", 2, 3, true), workspace_tier: "team", total: "$379.00", total_cents: 37900 },
-        { tier: "security", ...st("2026-11", 2, 3, true), workspace_tier: "security", total: "$1,500.00", total_cents: 150000 }],
+      if_paid: [{ tier: "team", ...st("2026-11", 2, 3, true), workspace_tier: "team", total: "$150.00", total_cents: 15000 }],
       forecast: null } }));
     await goHash(page, "settings?tab=billing");
     await expect(page.getByTestId("billing-plan")).toContainText("Free");
@@ -350,19 +343,17 @@ test.describe("settings", () => {
     await expect(page.getByTestId("billing-month-2026-10")).toContainText("dev-aaaaaaaa");
     // Free's seats cost nothing: no per-seat price written into the line
     await expect(page.getByTestId("billing-month-2026-10")).not.toContainText("×");
-    // one plan, the cheapest that fits — not three side by side
     const hint = page.getByTestId("billing-upgrade-hint");
-    await expect(hint).toContainText("On Coding, this month would come to $200.00");
-    await expect(page.getByText("Security Workspace")).toHaveCount(0);
+    await expect(hint).toContainText("On Team, this month would come to $150.00");
   });
 });
 
 test.describe("developer seats on a paid plan", () => {
   const st = (developers: object[], extra: object = {}) => ({
-    month: "2026-11", workspace_tier: "coding", base: "$0.00", base_cents: 0, included_nodes: 1,
+    month: "2026-11", workspace_tier: "team", base: "$0.00", base_cents: 0, included_nodes: 1,
     peak_nodes: 0, peak_day: null, billable_nodes: 0, overage: "$0.00", overage_cents: 0,
-    included_developers: 0, active_developers: 2, billable_developers: 2, seats: "$50.00",
-    seat_cents: 5000, total: "$50.00", total_cents: 5000, provisional: true, priced: true,
+    included_developers: 0, active_developers: 2, billable_developers: 2, seats: "$60.00",
+    seat_cents: 6000, total: "$60.00", total_cents: 6000, provisional: true, priced: true,
     note: "", computed_on: "2026-11-23", developers, ...extra,
   });
 
@@ -383,8 +374,8 @@ test.describe("developer seats on a paid plan", () => {
     });
     await page.route("**/v1/license/billing", (route) => route.fulfill({
       status: 200, contentType: "application/json", body: JSON.stringify({
-        plan: { tier: "coding", licensed: true, organization: "Acme", expires_at: null, base: "$0.00",
-                base_cents: 0, per_node_cents: 0, seat: "$25.00", seat_cents: 2500, included_nodes: 1,
+        plan: { tier: "team", licensed: true, organization: "Acme", expires_at: null, base: "$0.00",
+                base_cents: 0, per_node_cents: 0, seat: "$30.00", seat_cents: 3000, included_nodes: 1,
                 included_developers: 0, priced: true },
         current: st([
           { developer: "ada@acme.io", sessions: 4, agents: ["claude-code"], first_day: "2026-11-02", seated: true },
@@ -393,13 +384,13 @@ test.describe("developer seats on a paid plan", () => {
         history: [], if_paid: [],
         forecast: { developers_so_far: 2, likely: [{ developer: "cy@acme.io", last_day: "2026-10-30" }],
                     projected_developers: cap ? Math.min(cap, 3) : 3,
-                    projected_total_cents: 7500, projected_total: cap === 2 ? "$50.00" : "$75.00",
-                    seat_cap: cap, seats_left: cap === null ? null : cap - 2, next_seat_cents: 2500 },
+                    projected_total_cents: 9000, projected_total: cap === 2 ? "$60.00" : "$90.00",
+                    seat_cap: cap, seats_left: cap === null ? null : cap - 2, next_seat_cents: 3000 },
       }) }));
     await goHash(page, "settings?tab=billing");
     const seats = page.getByTestId("billing-seats");
-    await expect(seats.getByTestId("seats-so-far")).toContainText("2 developers so far · $50.00");
-    await expect(seats.getByTestId("seats-forecast")).toContainText("3 developers → $75.00");
+    await expect(seats.getByTestId("seats-so-far")).toContainText("2 developers so far · $60.00");
+    await expect(seats.getByTestId("seats-forecast")).toContainText("3 developers → $90.00");
     await expect(seats.getByTestId("seats-forecast")).toContainText("cy@acme.io ran agents in the last 30 days");
     await expect(seats.getByTestId("seats-list")).toContainText("ada@acme.io");
     await seats.getByTestId("seat-cap-edit").click();
@@ -410,27 +401,27 @@ test.describe("developer seats on a paid plan", () => {
     await seats.getByTestId("seat-cap-input").fill("1000000000");
     await expect(seats.getByTestId("seat-cap")).toContainText("a whole number of seats, 1 to 10,000");
     await seats.getByTestId("seat-cap-input").fill("2");
-    await expect(seats.getByTestId("seat-cap")).toContainText("at most $25.00 × 2 = $50.00 a month");
+    await expect(seats.getByTestId("seat-cap")).toContainText("at most $30.00 × 2 = $60.00 a month");
     await seats.getByTestId("seat-cap-save").click();
     await expect(seats.getByTestId("seat-cap")).toContainText("2 · 0 left");
-    await expect(seats.getByTestId("seats-forecast")).toContainText("2 developers → $50.00");
+    await expect(seats.getByTestId("seats-forecast")).toContainText("2 developers → $60.00");
     expect(put).toEqual([{ cap: 2 }]);
   });
 });
 
-test("the audit trail: who did what to which agent; its export is the Business plan's", async ({ page, request }) => {
+test("the audit trail: who did what to which agent; its export is the Team plan's", async ({ page, request }) => {
   const node = uniqueNode("audited");
   await seedNode(request, node);
   await request.post(`${BACKEND}/v1/plane/${node}/command`, { data: { version: 1, state: { paused: true } } });
   await request.post(`${BACKEND}/v1/plane/${node}/command`,
     { data: { version: 2, state: { budget_cap_calls: 25 } } });
   // this plane is on Team, which has the whole trail: the page sees a workspace
-  // below Business (the backend's window and 402 are test-covered there)
+  // below Team (the backend's window and 402 are test-covered there)
   await page.route("**/v1/audit?*", async (r) =>
     r.fulfill({ json: { ...(await (await r.fetch()).json()), window_days: 30 } }));
   await page.route("**/v1/audit/export?*", (r) => r.fulfill({ status: 402, json: { detail: {
-    error: "plan_required", plan: "business",
-    detail: "exporting the audit trail is on the Business plan ($40 per developer) — see Pricing" } } }));
+    error: "plan_required", plan: "team",
+    detail: "exporting the audit trail is on the Team plan — see Pricing" } } }));
   await goHash(page, "settings?tab=audit");
   const trail = page.getByTestId("audit-trail");
   await trail.getByPlaceholder("agent, rule, key…").fill(node);
@@ -441,10 +432,10 @@ test("the audit trail: who did what to which agent; its export is the Business p
   await expect(rows.nth(0)).toContainText(node);
   await expect(rows.nth(0)).toContainText("25 calls");
   await expect(rows.nth(1)).toContainText("paused");
-  // without a Business license: the last 30 days, and no export
+  // without a Team license: the last 30 days, and no export
   await expect(trail.getByTestId("audit-window")).toContainText("the last 30 days");
   await trail.getByTestId("audit-export-csv").click();
-  await expect(trail).toContainText("exporting the audit trail is on the Business plan");
+  await expect(trail).toContainText("exporting the audit trail is on the Team plan");
   // the trail is a hash chain, and it is untouched
   await trail.getByTestId("trail-verify").click();
   await expect(trail.getByTestId("trail-ok")).toContainText("untouched");
@@ -455,9 +446,9 @@ test("on the hosted plane, a card plan has nothing to paste (QA-139)", async ({ 
   // so the drop zone and the paste box were a dead end — the plan is named instead
   await page.route("**/v1/license/status", (r) => r.fulfill({ json: {
     active: true, vendor_key_configured: true, hosted: true, auto_renewal: true,
-    licensed_to: "org_acme", workspace_tier: "coding", expires_at: "2999-01-01" } }));
+    licensed_to: "org_acme", workspace_tier: "team", expires_at: "2999-01-01" } }));
   await goHash(page, "settings?tab=workspace");
-  await expect(page.getByTestId("license-hosted")).toHaveText("your plan: coding · change it in Pricing");
+  await expect(page.getByTestId("license-hosted")).toHaveText("your plan: team · change it in Pricing");
   await expect(page.getByTestId("license-fold")).toHaveCount(0);
   await expect(page.getByTestId("license-drop")).toHaveCount(0);
   await expect(page.getByText("LICENSE · the file you were sent")).toHaveCount(0);

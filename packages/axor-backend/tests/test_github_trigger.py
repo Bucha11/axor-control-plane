@@ -51,7 +51,7 @@ async def c(tmp_path: pathlib.Path, priv: Ed25519PrivateKey) -> AsyncIterator[ht
                      identity_jwks=jwks)
     async with app.router.lifespan_context(app), httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://cp.test") as client:
-        app.state.licenses[ORG] = License(ORG, "business", 1, "2999-01-01")
+        app.state.licenses[ORG] = License(ORG, "team", 1, "2999-01-01")
         yield client
 
 

@@ -122,7 +122,7 @@ services:
       # are all addresses under it.
       AXOR_IDENTITY_PUBLIC_URL: ${AXOR_IDENTITY_PUBLIC_URL:-https://${CP_HOST}/identity}
       # The vendor's licence key — the same the backend pins. A workspace's
-      # Business licence, verified with it, is what turns SSO and SCIM on.
+      # Team licence, verified with it, is what turns SSO and SCIM on.
       AXOR_VENDOR_PUBKEY: ${AXOR_VENDOR_PUBKEY:-}
       AXOR_ORG: ${AXOR_ORG:-}
       # A person SCIM deactivates also loses the keys their machines report

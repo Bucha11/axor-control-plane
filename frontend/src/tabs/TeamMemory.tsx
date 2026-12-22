@@ -64,7 +64,7 @@ export default function TeamMemory() {
   const repos = [...(q.data?.repos ?? [])].sort((a, b) =>
     Number(a.repo === EXAMPLE_REPO) - Number(b.repo === EXAMPLE_REPO) || lastOf(b).localeCompare(lastOf(a)));
   const others = q.data?.others ?? [];
-  // the free plan is up to 3 developers: this is their memory; a bigger team shares it on Coding
+  // the free plan is up to 3 developers: this is their memory; a bigger team shares it on Team
   const ent = useQuery({ queryKey: ["entitlements"], queryFn: api.entitlements, retry: false });
   const solo = ent.data?.free === true;
   const freshDays = q.data?.fresh_days ?? 30;
@@ -84,8 +84,8 @@ export default function TeamMemory() {
       <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.5, marginBottom: 22 }}>
         {solo
           ? <>What your agents learned in each repo, given to your agents at the start of their next session —
-              up to 3 developers on the free plan; past that, every developer's agents share it on the Coding plan.{" "}
-              <button onClick={() => navigate("pricing?for=coding")} style={{ background: "none", border: "none",
+              up to 3 developers on the free plan; past that, every developer's agents share it on the Team plan.{" "}
+              <button onClick={() => navigate("pricing")} style={{ background: "none", border: "none",
                 padding: 0, cursor: "pointer", color: C.steel, fontSize: 14 }}>plans →</button></>
           : "What your agents learned in each repo, given to every agent next session."}
         <HowItWorks>
@@ -157,11 +157,11 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
       {!repo.given && (
         <section data-testid="memory-plan" className="mb-8 p-4" style={{ ...panel, borderLeft: `3px solid ${C.amber}` }}>
           <div style={{ fontSize: 15, fontWeight: 650, color: C.amber, marginBottom: 4 }}>
-            Team memory comes with the Coding plan
+            Team memory comes with the Team plan
           </div>
           <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6 }}>
             It is for a team: what one developer's agent learns, every developer's agent gets. On the free
-            plan agents get nothing from it; what it learns is kept — on Coding (or Team and up) every agent
+            plan agents get nothing from it; what it learns is kept — on Team every agent
             gets it from its next session.{" "}
             <button onClick={() => navigate("pricing")} style={{ ...link, fontSize: 14 }}>see plans →</button>
           </div>
@@ -170,7 +170,7 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
       {failed && <Problem error={failed} />}
       {repo.drift && <Drift change={repo.drift} onOff={example ? undefined : (id) => set.mutate({ id, status: "off" })} />}
       <section className="mb-8" data-testid="memory-preview">
-        <div style={label}>{repo.given ? "WHAT YOUR AGENTS GET AT SESSION START" : "WHAT AGENTS WOULD GET ON THE CODING PLAN"} · {repo.label}</div>
+        <div style={label}>{repo.given ? "WHAT YOUR AGENTS GET AT SESSION START" : "WHAT AGENTS WOULD GET ON THE TEAM PLAN"} · {repo.label}</div>
         {repo.preview ? (
           <pre style={{ ...panel, padding: "12px 14px", margin: 0, fontFamily: MONO, fontSize: 13, color: C.text,
                         whiteSpace: "pre-wrap", lineHeight: 1.6 }}>{repo.preview}</pre>
@@ -190,7 +190,7 @@ function RepoMemory({ repo: held, freshDays, solo = false }: { repo: MemoryRepo;
         return (
           <section key={g.status} className="mb-8" data-testid={`memory-${g.status}`}>
             <div style={{ ...label, color: g.color }}>
-              {g.status === "on" && !repo.given ? "ON — GIVEN TO AGENTS ON THE CODING PLAN" : g.title}
+              {g.status === "on" && !repo.given ? "ON — GIVEN TO AGENTS ON THE TEAM PLAN" : g.title}
             </div>
             {/* the example's items are read, never changed: no "turn it on now" */}
             {g.words && <div style={{ fontSize: 14, color: C.mut, lineHeight: 1.6, marginBottom: 8 }}>

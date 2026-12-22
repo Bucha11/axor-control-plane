@@ -40,8 +40,7 @@ def _refused(r: httpx.Response) -> bool:
 
 async def test_an_unconfirmed_owner_is_asked_to_confirm_first(c, priv) -> None:  # noqa: ANN001
     token = _mint(priv, evf=False, evc=True)
-    for path, body in (("/v1/license/checkout", None), ("/v1/license/plan", {"tier": "team"})):
-        assert _refused(await c.post(path, json=body, headers=_bearer(token))), path
+    assert _refused(await c.post("/v1/license/checkout", headers=_bearer(token)))
 
 
 async def test_a_confirmed_owner_and_the_operator_are_not_asked(c, priv) -> None:  # noqa: ANN001
@@ -50,9 +49,6 @@ async def test_a_confirmed_owner_and_the_operator_are_not_asked(c, priv) -> None
     for auth in (_bearer(_mint(priv, evf=True, evc=True)), _bearer(TOKEN)):
         r = await c.post("/v1/license/checkout", headers=auth)
         assert r.status_code == 200 and r.json()["hosted"] is True, r.text
-        # past the gate: this plane is not paid for by card
-        r = await c.post("/v1/license/plan", json={"tier": "team"}, headers=auth)
-        assert r.status_code == 409, r.text
 
 
 async def test_where_identity_mails_no_links_nobody_is_asked(c, priv) -> None:  # noqa: ANN001

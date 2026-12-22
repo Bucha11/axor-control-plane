@@ -454,9 +454,7 @@ async def test_valid_license_verifies_offline(tmp_path: pathlib.Path) -> None:
     from axor_backend.ee.license import sign_license
 
     priv, pub = _vendor_keypair()
-    # Enterprise Platform = the top rung + a self-hosted runner
-    # (axor-packaging.md §5); it is a security workspace_tier, not its own tier.
-    lic = {"organization": "Acme", "workspace_tier": "security",
+    lic = {"organization": "Acme", "workspace_tier": "enterprise",
            "governed_node_ceiling": 50, "self_hosted_runner": True,
            "expires_at": "2027-01-01", "features": ["sso", "compliance_exports"]}
     license_json = sign_license(lic, priv)
@@ -469,9 +467,26 @@ async def test_valid_license_verifies_offline(tmp_path: pathlib.Path) -> None:
     # Verified against the pinned key means active — there is no third state.
     assert body["activated"] is True
     assert body["organization"] == "Acme"
-    assert body["workspace_tier"] == "security"
+    assert body["workspace_tier"] == "enterprise"
     assert body["governed_node_ceiling"] == 50
     assert "sso" in body["features"]
+
+
+@pytest.mark.parametrize("former", ["coding", "business", "security"])
+async def test_a_license_issued_under_a_former_plan_reads_as_team(
+        tmp_path: pathlib.Path, former: str) -> None:
+    """Coding, Business and Security became parts of Team. Their licenses are
+    signed under the old name: they verify, and open everything Team has."""
+    from axor_backend.ee.license import sign_license
+
+    priv, pub = _vendor_keypair()
+    async with _client_pinned_to(tmp_path, pub) as client:
+        resp = await client.post("/v1/license/verify", json={"license_json": sign_license(
+            {"organization": "Acme", "workspace_tier": former, "governed_node_ceiling": 1,
+             "self_hosted_runner": False, "expires_at": "2999-01-01", "features": []}, priv)})
+        assert resp.status_code == 200 and resp.json()["workspace_tier"] == "team"
+        assert (await client.get("/v1/audit/export")).status_code == 200
+        assert (await client.get("/v1/regression/history")).status_code == 200
 
 
 async def test_tampered_license_rejected(tmp_path: pathlib.Path) -> None:

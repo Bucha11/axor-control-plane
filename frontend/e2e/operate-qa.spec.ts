@@ -260,7 +260,7 @@ test.describe("signing in (QA-052, QA-053)", () => {
       access_token: "acc-token", refresh_token: "ref-token", token_type: "Bearer", expires_in: 900,
       user, org: { org_id: "org_1", role: "owner", tier: "community" } }));
     await page.route("**/identity/v1/me", ok({ user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] }));
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }] }));
     await page.route("**/identity/v1/orgs/org_1/members", ok({ members: [] }));
     await goHash(page, "settings");
     await page.getByLabel("email", { exact: true }).fill(user.email);

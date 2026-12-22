@@ -27,7 +27,7 @@ async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Pro
     auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
   await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
     user: { user_id: "u1", email }, active_org: "org_1", role,
-    memberships: [{ org_id: "org_1", role, name: "Acme", tier: "business" }] } }));
+    memberships: [{ org_id: "org_1", role, name: "Acme", tier: "team" }] } }));
   await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
     { user_id: "u1", email: "lead@acme.io", role: "admin", since: NOW },
     { user_id: "u2", email: "ann@acme.io", role: "member", since: NOW },
@@ -35,7 +35,7 @@ async function signedIn(page: Page, email = "lead@acme.io", role = "admin"): Pro
     { user_id: "u4", email: "vic@acme.io", role: "viewer", since: NOW }] } }));
   // a paid plan: any number of runners, and the admins pick who is on call
   await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
-    tier: "business", free: false, developers: null, agent_families: null, agent_family: null,
+    tier: "team", free: false, developers: null, agent_families: null, agent_family: null,
     locked: {}, locked_trees: {}, reasons: {} } }));
 }
 
@@ -111,7 +111,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const
       await expect(page.getByTestId("runner")).toHaveCount(1);
     });
 
-    test("on the free plan: one runner, on call to the admins — more, or picking people, is Coding", async ({ page }) => {
+    test("on the free plan: one runner, on call to the admins — more, or picking people, is Team", async ({ page }) => {
       const runners = [
         { key_id: "ak_run1", created_ts: NOW,
           machines: [{ machine_id: "m-runner", host: "ci-box", platform: "linux", last_seen: NOW, online: true,
@@ -130,13 +130,13 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const
       await expect(page.getByTestId("runner")).toHaveCount(1);
       await expect(page.getByTestId("runner-oncall-admins")).toHaveText("the workspace's admins (lead@acme.io)");
       await expect(page.getByTestId("runner-oncall-add")).toBeDisabled();
-      await expect(page.getByTestId("runner-oncall-plan")).toContainText("Coding plan");
+      await expect(page.getByTestId("runner-oncall-plan")).toContainText("Team plan");
       await expect(page.getByTestId("runner-add")).toBeDisabled();
-      await expect(page.getByTestId("runner-add-plan")).toContainText("the free plan has 1 runner — more are on the Coding plan");
+      await expect(page.getByTestId("runner-add-plan")).toContainText("the free plan has 1 runner — more are on the Team plan");
       expect(posted).toBe(0);
       await fits(page, viewport.width);
       await page.getByTestId("runner-add-plan").click();
-      await expect(page).toHaveURL(/#\/pricing\?for=coding/);
+      await expect(page).toHaveURL(/#\/pricing/);
     });
 
     test("New tree run offers a team runner, labelled, to whoever may use it", async ({ page }) => {

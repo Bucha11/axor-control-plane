@@ -1,6 +1,6 @@
 # Axor Control Plane — Monetization (v0.1): Open Core + Enterprise License
 
-> Canonical packaging, tiers, and prices are defined in **axor-packaging.md** (in the axor-lab repo, `docs/design/`). If this document conflicts with it, axor-packaging.md wins. This doc is the open-core reasoning; packaging is the price list.
+> Canonical packaging, tiers, and prices are defined in **axor-packaging.md** (in the axor-lab repo, `docs/spec-v0.3/`). If this document conflicts with it, axor-packaging.md wins. This doc is the open-core reasoning; packaging is the price list.
 
 Model: everything an individual needs is open source; organizations pay for a license that unlocks organizational features — on our hosting or theirs. Payment is for the license, support, and compliance surface, never for hosting per se and never for safety.
 
@@ -27,8 +27,8 @@ The spec already drilled the holes on this line: §9 deferred "team features, SS
 | Notifications (§16) | ✅ webhook | routing rules, per-team channels |
 | EvidenceCase export (§8.3) | ✅ PDF/link | **compliance report generator** (period reports: interventions, attestations w/ reasons, denial stats — audit-ready) |
 | Topology (§12.1) | ✅ per connection | **fleet view**: all agents across teams, cross-connection search |
-| Identity | accounts, GitHub/Google sign-in, roles (viewer/member/admin/owner) | **Business+:** SSO (OIDC, SAML 2.0) enforceable per domain, SCIM 2.0 with groups → roles, per-capability permissions (who may) |
-| Retention | local files, yours | **Business+:** full audit trail of controls with CSV/JSON export, per-workspace retention, monthly report · legal hold (planned) |
+| Identity | accounts, GitHub/Google sign-in, roles (viewer/member/admin/owner) | **Team:** SSO (OIDC, SAML 2.0) enforceable per domain, SCIM 2.0 with groups → roles, per-capability permissions (who may) |
+| Retention | local files, yours | **Team:** full audit trail of controls with CSV/JSON export, per-workspace retention, monthly report · **Enterprise:** legal hold |
 | Vault (§14.2) | ✅ mechanism + sink-side injection + attested dispense + envelope mode | fleet key management, rotation policies at scale, a real secret store underneath (decision #13) |
 | Support | community | SLA, private channel, upgrade assistance |
 
@@ -48,31 +48,37 @@ Two deliberately strong paid anchors: **compliance reports** (EvidenceCase + app
 
 ## 5. Tiers & pricing
 
-### The ladder as shipped (2026-11)
+### The plans (2026-12)
 
-The source of truth is `ee/pricing.py` (rates) and `ee/license.py` (what each
-rung includes); the pricing page and its calculator read the same numbers.
-Two meters: production agents count as **governed nodes**, coding agents
-(Claude Code / Codex) as the **developers** running them that month.
+The source of truth is `ee/pricing.py` (the price) and `ee/license.py` (what
+each plan includes); the pricing page and its calculator read the same numbers.
 
-| Rung | Base | Included | Beyond | What it adds |
-|---|---|---|---|---|
-| **Community** | $0 | up to 3 developers, 1 node, 1 team runner | — (a 4th developer locks until paid; a 2nd runner, or picking who is on call, is refused until paid) | all safety, local enforcement, one agent family; a runner's asks go to the workspace's admins |
-| **Coding** | $0 | team runners, any number | $25 / developer, $75 / node past 1 | the team: seats, both agent families, trees, team policy, memory, skills, pairs; runners with picked on-call responders; seat cap + bill forecast |
-| **Business** | $0 | — | $40 / developer, $75 / node past 1 | Coding + SSO (OIDC, SAML), SCIM, who may, full audit trail + export, retention, monthly report |
-| **Team** | $299 / mo | 10 nodes | $75 / node, $40 / developer | the production side: runtime control, attestations, scheduled regression CI + history; includes Business |
-| **Security** | $1,500 / mo | 50 nodes | $50 / node, $40 / developer | Team + incident → regression, policy comparison |
-| **Enterprise** | contracted (from ~$30k / yr) | negotiated | negotiated | Security + the compliance pack (a signed period document for a reviewer), legal hold, SLA and support, private benchmark registry |
+| Plan | Price | What it is |
+|---|---|---|
+| **Free** (`community`) | $0 | up to 3 developers with one agent family, 1 production agent operated, 1 team runner on call to the admins; swarms and factories; all safety; runs kept 7 days |
+| **Team** (`team`) | **$30 a month per developer whose agents ran, and $30 per production agent** (the month's peak) | everything: agent families together, any number of runners with picked on-call, one policy, team memory, SSO (OIDC, SAML), SCIM, who may, the full audit trail with export and retention, scheduled regression CI, alert routing, attestations; runs kept 90 days |
+| **Enterprise** (`enterprise`) | by contract, from ~$30k / yr | Team + the compliance pack, legal hold, retention of choice, negotiated terms |
 
-**Runners are not a meter.** A team runner (a machine the team shares for
-headless jobs) is never billed per unit: Community has one, on call to the
-workspace's admins; every paid rung includes any number, each with the
-responders the admins pick. The free rung's paid triggers are "serious use" —
-a fourth developer, a second runner, a second agent family, a second
-production agent — not the second person.
+**One price, no base, nothing included.** A developer and a production agent
+cost the same, from the first one, so anyone can work the bill out in their
+head: 5 developers $150, 10 and 3 agents $390, 50 production agents $1,500.
+There were five paid plans before, split by who governs what (Coding, Business,
+Team, Security): a buyer had to know which kind of agent they had, how many and
+whether they would want SSO before seeing a number. The product is one layer
+under all of a team's agents, so the price is one too. Those plans' licenses
+still verify, and read as Team (`ee/license.py` `canonical_tier`).
+
+**What is not counted.** People who only watch or approve. An agent inside a
+tree, a swarm or a factory: the developer who started it is. Runners. Sessions,
+repositories, caught cases (charging per case would tax the product working).
+
+**Why Free ends where it does.** A fourth developer, a second agent family, a
+second production agent, a second runner — each is a team relying on it daily,
+none is a safety feature. Past them agents stay protected and stop being
+operated from the plane.
 
 **What Enterprise actually gates.** The air-gapped bundle ships on every
-rung — gating a deployment shape would be gating safety, and anyone can
+plan — gating a deployment shape would be gating safety, and anyone can
 rebuild the images from the source anyway. What it gates instead is the
 evidence work a regulated company needs and nobody else asks for: the
 **compliance pack** (any period of the whole governed surface as one
@@ -82,45 +88,6 @@ on request, a signature from a key under the customer's own custody) and the
 — a retention policy that quietly deletes evidence during a dispute is worse
 than none). Both are reporting and custody, never a gate, a taint decision or
 a fail-closed default: Line 1 holds.
-
-**No paid rung includes seats.** Seats are one product (developers running
-coding agents) and governed nodes are another (production agents); a rung says
-how many nodes it covers and at what price, and a developer is a Business seat
-at $40 on top. Team therefore costs exactly its base above Business, whatever
-the team's size — it is the production side and nothing else.
-
-Team used to include five seats, which made it $99 dearer than Business for
-any team of five or more while being strictly better: nobody would ever have
-bought Business. Past about four production nodes, Team's base beats Coding's
-per-node price, and the calculator says so.
-
-### The original sketch (v0.1)
-
-| Tier | Price shape | For |
-|---|---|---|
-| **Free** | $0, OSS | individuals, small teams, research/academic (explicit carve-out: research use of everything incl. EE, aligned with §7 neutrality) |
-| **Team** | per environment/mo (order of ~$250/env: dev / staging / prod); hosted or self-hosted, same price | first company deployments |
-| **Enterprise** | annual contract, node bands + support; realistic entry $20–50k/yr | SSO, compliance reports, fleet view, air-gapped, SLA |
-
-Metric — split by tier, deliberately:
-
-- **Team is priced per environment** (a stable, countable unit — a deployment of
-  the plane: dev / staging / prod). This is the credit-card tier, so the metric
-  must be un-arguable at signup. "Per governed node" fails that test *early*: a
-  buyer with delegation trees and ephemeral workers cannot predict the bill, and
-  "what counts as a node / concurrent vs registered / dev vs prod" becomes a
-  sales conversation before the first dollar. An environment is something they
-  already know they have.
-- **Per-node bands are reserved for Enterprise**, where fleet topology is
-  actually modeled and the buyer thinks in nodes. There, ephemeral nodes count
-  by concurrent peak, not by spawn (else delegation trees get taxed — same
-  amplification problem budget caps solved, same fix).
-
-Rejected: **per-EvidenceCase / per-run** metrics. Charging for each caught
-discrepancy is a perverse incentive — it taxes the product working, tempts
-tolerance of false positives, and gives the user a reason not to open cases.
-For a product whose whole trust rests on "we only flag real fabrications," that
-is exactly the wrong thing to meter.
 
 ## 6. Motion (solo-founder realistic)
 

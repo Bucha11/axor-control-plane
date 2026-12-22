@@ -72,7 +72,7 @@ docker compose up -d backend identity
 ```
 
 Set `AXOR_VENDOR_PUBKEY` for the login service too (the same value, already in
-`.env`): a workspace's Business plan is what turns single sign-on and SCIM on
+`.env`): a workspace's plan (Team or Enterprise) is what turns single sign-on and SCIM on
 there. Licences run to a date, so the next period is a new file — the same
 copy-in, no network either way.
 

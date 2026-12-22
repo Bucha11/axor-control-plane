@@ -15,7 +15,7 @@ test.describe("compliance pack and legal hold (Enterprise)", () => {
   test.beforeEach(async ({ page }) => {
     await page.route("**/v1/audit?*", (route) => route.fulfill({
       status: 200, contentType: "application/json",
-      body: JSON.stringify({ items: [], total: 0, actions: [] }),   // no window: Business+
+      body: JSON.stringify({ items: [], total: 0, actions: [] }),   // no window: Team+
     }));
     await page.route("**/v1/audit/retention", (route) => route.fulfill({
       status: 200, contentType: "application/json", body: JSON.stringify({ days: null }) }));

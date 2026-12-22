@@ -66,11 +66,11 @@ export const TOURS: Record<TourSide, TourStep[]> = {
     },
     {
       route: "settings?tab=connect", target: sel("settings-tabs"), title: "Your team",
-      body: "Invite your team with a link, make the key their agents report with, choose what alerts you. Billing shows what a month costs: Coding is per developer whose agents ran.",
+      body: "Invite your team with a link, make the key their agents report with, choose what alerts you. Billing shows what a month costs: one price per developer whose agents ran, and per production agent.",
     },
     {
       route: "home?for=coding", target: sel("home-connect-coding"), title: "Now yours",
-      body: `One install, no code change: every session shows up here. Free for up to 3 developers and one kind of agent — Claude Code or Codex; a bigger team, both agents together and more runners are on Coding. ${LEARN}`,
+      body: `One install, no code change: every session shows up here. Free for up to 3 developers and one kind of agent — Claude Code, Codex or Qwen Code; a bigger team, agents together and more runners are on Team. ${LEARN}`,
       cta: { label: "Connect your coding agents →", route: "connect?for=coding" },
     },
   ],

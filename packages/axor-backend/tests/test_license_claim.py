@@ -34,7 +34,7 @@ class Billing:
         self.key = key
         self.claim_hash = ""
         self.paid = False
-        self.tier = "coding"
+        self.tier = "team"
         self.asked: list[dict] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -86,11 +86,11 @@ async def test_the_checkout_carries_a_claim_and_the_paid_license_is_fetched(setu
     billing.paid = True
     assert (await c.post("/v1/license/claim")).json() == {"installed": True, "active": True}
     status = (await c.get("/v1/license/status")).json()
-    assert status["active"] and status["workspace_tier"] == "coding"
+    assert status["active"] and status["workspace_tier"] == "team"
     # what went out: the install's name and its secret, never the hash
     assert billing.asked[-1]["org"] == ORG
     assert hashlib.sha256(billing.asked[-1]["claim"].encode()).hexdigest() == co["claim"]
-    assert app.state.licenses[PUBLIC_ORG].workspace_tier == "coding"
+    assert app.state.licenses[PUBLIC_ORG].workspace_tier == "team"
 
 
 async def test_a_page_closed_after_paying_is_caught_up_by_the_sweep(setup) -> None:  # noqa: ANN001
@@ -125,9 +125,9 @@ async def test_an_install_not_set_up_to_pay_by_card_says_what_it_lacks(
 
 
 async def test_another_plan_paid_with_the_page_closed_arrives_on_the_sweep(setup) -> None:  # noqa: ANN001
-    """SH-15: Team bought (or switched to) over a Coding license, the page
-    closed. The fetch ran only while no license was held, so the install stayed
-    on Coding until the renewal window, a month away."""
+    """SH-15: a higher plan sold over the one held, the page closed. The fetch
+    ran only while no license was held, so the install stayed on the old
+    one until the renewal window, a month away."""
     app, c, billing = setup
     billing.claim_hash = (await c.post("/v1/license/checkout")).json()["claim"]
     billing.paid = True
@@ -137,7 +137,7 @@ async def test_another_plan_paid_with_the_page_closed_arrives_on_the_sweep(setup
     asked = len(billing.asked)
     await license_sweep_once(app.state)           # the same license: nothing reinstalled
     assert len(billing.asked) == asked + 1
-    assert (await c.get("/v1/license/status")).json()["workspace_tier"] == "coding"
-    billing.tier = "team"
-    await license_sweep_once(app.state)
     assert (await c.get("/v1/license/status")).json()["workspace_tier"] == "team"
+    billing.tier = "enterprise"
+    await license_sweep_once(app.state)
+    assert (await c.get("/v1/license/status")).json()["workspace_tier"] == "enterprise"

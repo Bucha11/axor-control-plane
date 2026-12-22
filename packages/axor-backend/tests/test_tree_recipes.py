@@ -164,7 +164,7 @@ async def test_the_pick_follows_the_workspaces_plan(
     assert free["id"] == "plan-build-review" and "auth" in free["why"]
     assert free["nodes"] == _recipe("plan-build-review")["nodes"]
     client._transport.app.state.licenses["org_acme"] = License(  # type: ignore[attr-defined]
-        organization="acme", workspace_tier="coding", governed_node_ceiling=1,
+        organization="acme", workspace_tier="team", governed_node_ceiling=1,
         expires_at="2999-01-01")
     paid = (await client.post("/v1/tree-recipes/pick", headers=me, json=task)).json()
     assert paid["id"] == "claude-builds-codex-reviews" and paid["mixed"]

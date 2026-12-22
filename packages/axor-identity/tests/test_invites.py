@@ -34,7 +34,7 @@ async def _owner(app_client: httpx.AsyncClient) -> dict:
     from axor_identity.passwords import hash_password
 
     await store.create_user("usr_owner", "ada@acme.io", hash_password(PW), "2026-01-01T00:00:00Z")
-    await store.create_org("org_acme", "Acme", "coding", "2026-01-01T00:00:00Z")
+    await store.create_org("org_acme", "Acme", "team", "2026-01-01T00:00:00Z")
     await store.add_membership("usr_owner", "org_acme", "owner", "2026-01-01T00:00:00Z")
     r = await app_client.post("/v1/login", json={"email": "ada@acme.io", "password": PW})
     assert r.status_code == 200, r.text
@@ -53,7 +53,7 @@ async def test_a_teammate_with_no_account_joins_through_the_link(client: httpx.A
     s = await client.post("/v1/signup", json={"email": "sam@acme.io", "password": PW,
                                               "invite": token})
     assert s.status_code == 201, s.text
-    assert s.json()["org"] == {"org_id": "org_acme", "role": "member", "tier": "coding"}
+    assert s.json()["org"] == {"org_id": "org_acme", "role": "member", "tier": "team"}
     members = (await client.get("/v1/orgs/org_acme/members", headers=_h(owner))).json()["members"]
     assert [(m["email"], m["role"]) for m in members] == [("ada@acme.io", "owner"),
                                                           ("sam@acme.io", "member")]
@@ -160,7 +160,7 @@ async def test_the_identity_provider_still_provisions_people(
     # come vouched for, and nothing in provisioning asks for a confirmation
     owner = await _owner(mailing)
     store = mailing._transport.app.state.store  # type: ignore[attr-defined]
-    await store.set_org_tier("org_acme", "business", "2999-01-01")
+    await store.set_org_tier("org_acme", "team", "2999-01-01")
     scim = (await mailing.post("/v1/orgs/org_acme/scim/token", headers=_h(owner))).json()
     assert (await mailing.post("/v1/orgs/org_acme/invites", json={"role": "member"},
                                headers=_h(owner))).status_code == 403

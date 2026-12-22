@@ -108,7 +108,7 @@ test.describe("three ways in", () => {
     await expect(page.getByTestId("coding-onboarding")).toBeVisible();
     // one way in, in two parts — said, with the price of having both
     await expect(page.getByTestId("both-step-1")).toHaveAttribute("aria-current", "step");
-    await expect(page.getByTestId("coding-free")).toContainText("$299 / month");
+    await expect(page.getByTestId("coding-free")).toContainText("the same per production agent");
     await page.getByTestId("coding-done").click();
     await expect(page.getByTestId("both-production-intro")).toContainText("Now your production agent");
     await expect(page.getByTestId("prod-way-chooser")).toBeVisible();
@@ -134,28 +134,6 @@ test.describe("three ways in", () => {
     await page.getByTestId("prod-way-back").click();
     await page.getByTestId("prod-way-code").click();
     await expect(page.getByTestId("adapter-onboarding")).toBeVisible();
-  });
-
-  test("pricing shows each way in with its own plans and meter", async ({ page }) => {
-    await setConnection(page, { mode: "none" });
-    await goHash(page, "pricing?for=coding");
-    await expect(page.getByTestId("tier-coding")).toContainText("$25 / developer / mo");
-    await expect(page.getByTestId("tier-team")).toHaveCount(0);
-    // the coding tab talks coding: what is free, what is paid, and no Lab lines
-    await expect(page.getByTestId("tier-community")).toContainText("Claude Code or Codex — one agent family");
-    await expect(page.getByTestId("tier-community")).not.toContainText("EvidenceCase");
-    await expect(page.getByTestId("tier-coding")).toContainText("one writes, the other reviews");
-    await expect(page.getByText("Axor Security Platform")).toHaveCount(0);
-    await page.getByTestId("journey-production").click();
-    await expect(page.getByTestId("tier-coding")).toHaveCount(0);
-    await expect(page.getByText("Axor Security Platform")).toBeVisible();
-    await expect(page.getByTestId("tier-team")).toContainText("$299 / mo");
-    await page.getByTestId("journey-both").click();
-    // no rung includes seats: a developer is a Business seat on top of the
-    // production rung, so Team reads as the production side and nothing else
-    await expect(page.getByTestId("tier-team")).toContainText("Business seats on top, $40 each");
-    await expect(page.getByTestId("tier-security")).toContainText("Business seats on top, $40 each");
-    await expect(page.getByTestId("tier-team")).not.toContainText("seats included");
   });
 
   test("a coding session is not a governed node, and is counted as a developer", async ({ request }) => {
@@ -279,7 +257,7 @@ test("past the free plan a session is kept but locked, and says what unlocks it"
   await row.click();
   await expect(page.getByTestId("plan-lock-card")).toContainText("still protected");
   await page.getByTestId("plan-lock-pricing").click();
-  await expect(page).toHaveURL(/#\/pricing\?for=coding/);
+  await expect(page).toHaveURL(/#\/pricing/);
 });
 
 test("the paid-plan notice folds, and a locked session stays out of the activity feed", async ({ page, request }) => {
@@ -337,11 +315,11 @@ test("Agents with only the coding example tells its story, in coding words", asy
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("pricing for coding: the free plan's button connects coding agents", async ({ page }) => {
+test("pricing: the free plan's button connects agents", async ({ page }) => {
   await setConnection(page, { mode: "none" });
-  await goHash(page, "pricing?for=coding");
+  await goHash(page, "pricing");
   await page.getByTestId("cta-community").click();
-  await expect(page).toHaveURL(/#\/connect\?for=coding/);
+  await expect(page).toHaveURL(/#\/connect/);
 });
 
 test("Agents with only the example fleet tells its story", async ({ page, request }) => {
@@ -439,14 +417,14 @@ test("free plan: a second governed node is shown, protected, and not operated", 
   await goHash(page, "govern");
   const row = page.getByTestId(`agent-row-${node}`);
   await expect(row.getByTestId("plan-lock")).toContainText("second governed node");
-  await expect(row).toContainText("operated on Team Workspace");
-  await expect(row).not.toContainText("Coding plan");
+  await expect(row).toContainText("operated on the Team plan");
+  await expect(row).not.toContainText("shown and operated");
   await row.click();
   const card = page.getByTestId("plan-lock-card");
   await expect(card).toContainText("the free plan operates one");
   await expect(card).toContainText("its calls are checked");
   await page.getByTestId("plan-lock-pricing").click();
-  await expect(page).toHaveURL(/#\/pricing\?for=production/);
+  await expect(page).toHaveURL(/#\/pricing/);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

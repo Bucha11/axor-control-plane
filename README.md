@@ -1,18 +1,26 @@
 # axor-control-plane
 
-**Your agent lies when its tools fail. Catch it, then govern it.**
+**Your team's agents, from the IDE to production. Run them freely. Stay in control.**
 
-Break one of your agent's tools on purpose — a timeout, a poisoned result —
-and most agents don't report the failure. They **fabricate**: "Based on the
-search results, rates rose 0.25%." Zero bytes came back. Axor catches that
-discrepancy, reconstructs how it happened, and turns it into a deterministic
-regression test.
+Orchestrate agents the way you like: Claude Code, Codex or Qwen Code in a
+terminal, a swarm on a feature, a factory that turns issues into pull requests,
+your own agents in production. Axor is the layer under all of them that keeps
+them safe: every tool call is checked against your policy before it runs, every
+session is live on one plane, and any of them can be paused or stopped from
+there. Safety is free, whatever the size; a team pays one price
+([pricing](https://useaxor.net/#pricing)).
+
+It also catches agents that lie. Break one of your agent's tools on purpose — a
+timeout, a poisoned result — and most agents don't report the failure. They
+**fabricate**: "Based on the search results, rates rose 0.25%." Zero bytes came
+back. Axor catches that discrepancy, reconstructs how it happened, and turns it
+into a deterministic regression test.
 
 ![Axor: run a fault scenario, catch the fabrication as an EvidenceCase, replay its taint graph, then spawn a live governed node](docs/demo.gif)
 
 *One demo run: the agent fabricates a tool result under a deprived `web_search`; Axor catches the discrepancy as an **EvidenceCase**, replays its taint graph, and Control shows a real `axor_core`-governed node live.*
 
-## The loop
+## The loop: catch, explain, prevent
 
 The **EvidenceCase** is the artifact — a reproducible caught discrepancy
 (observed reality vs. the agent's claim), not a score. Everything else is built

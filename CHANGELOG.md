@@ -7,6 +7,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Changed
+
+- **Three plans and one price.** Free, Team and Enterprise replace the six before. Team is $30 a month for each developer whose agents ran and for each production agent, from the first one, with no base, and has everything Coding, Business, Team and Security had: agent families together, any number of runners, team memory, single sign-on, SCIM, who may, the full audit trail, scheduled regression tests, alert routing. A license for a former plan still works and reads as Team. Runs are kept 90 days on Team.
+- **The pricing page is one page.** What Team costs for your developers and agents, three plans, and only what ships: the "planned" items are gone.
+- **`VITE_PADDLE_PRICE` replaces `VITE_PADDLE_PRICES`** in the frontend build: one plan is sold by card, one price id. Unset, Team's button is an e-mail. `POST /v1/license/plan` is gone: there is no second card plan to move to.
+- **The landing and the README say what Axor is for:** your team's agents, from the IDE to production; run them freely, stay in control. Swarms, factories and Qwen Code are on them.
+
 ### Added
 
 - **The check of a repository is picked, not typed.** The factory's and a swarm's form fill in the command that can test it and list the others your computer found, each with whose Python it runs under. Needs axor-wrap 0.5.93 on the laptop.

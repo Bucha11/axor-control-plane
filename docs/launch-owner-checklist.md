@@ -72,23 +72,23 @@ from outside. Then point GitHub Pages at the domain (step 3).
    payments — the site with its prices, Terms, Privacy, Refund policy, a
    verified domain. Until then everything runs in the sandbox
    (sandbox-vendors.paddle.com, its own keys).
-2. Products and monthly prices from Pricing (`frontend/src/quote.ts`, the same
-   numbers as `ee/pricing.py`): Coding $0, Business $0, Team $299,
-   Security $1,500. Seats and nodes past the allowance are not catalog prices:
-   `axor-billing` charges them in arrears for the closed month.
+2. One product, **Axor Team**, with one monthly price of **$0**: the plan has
+   no base. Developers and production agents ($30 each, `ee/pricing.py`) are
+   not catalog prices: `axor-billing` charges them in arrears for the closed
+   month.
 3. Approve the site's domain for checkout, a client-side token for Paddle.js,
    a notification destination pointing at `axor-billing`'s webhook, and the
    customer portal (cancel, card change).
 
 4. Frontend build args (`frontend/Dockerfile`; compose passes them from the
    environment): `VITE_PADDLE_CLIENT_TOKEN`, `VITE_PADDLE_ENV` (`sandbox` or
-   empty for live) and `VITE_PADDLE_PRICES` (JSON, rung → price id); the
-   hosted plane's backend sets `AXOR_HOSTED=1`. Token and prices are public:
+   empty for live) and `VITE_PADDLE_PRICE` (that price's id); the
+   hosted plane's backend sets `AXOR_HOSTED=1`. Token and price id are public:
    set them as repository **variables** (Settings → Secrets and variables →
    Actions → Variables) and the release workflow bakes them into the published
-   frontend image, which self-hosted installs run too. Unset, paid plans keep
+   frontend image, which self-hosted installs run too. Unset, Team keeps
    `VITE_CHECKOUT_URL` / mailto.
-5. Verify: Pricing → "Get Coding" opens Paddle checkout naming the workspace
+5. Verify: Pricing → "Get Team" opens Paddle checkout naming the workspace
    (`customData.org`); a self-hosted install without `AXOR_ORG` says to set it.
 
 ## 5a. Vendor licensing service — `axor-billing`, being built

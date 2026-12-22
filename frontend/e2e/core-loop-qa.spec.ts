@@ -113,7 +113,7 @@ test.describe("operator keys (QA-173)", () => {
     await page.route("**/identity/v1/login", (r) => r.fulfill({ json: session }));
     await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
       user: session.user, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }] } }));
     await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [] } }));
     const key = (id: string, revoked: string | null, by: string | null) => ({
       operator_id: id, org: "org_1", email: id.split("#")[0], pubkey: "ab".repeat(32), label: "", created_ts: "t",
@@ -189,11 +189,11 @@ test.describe("a skill too large to check (QA-217)", () => {
 
 test("Connect on a paid workspace follows its plan, not the free one (QA-157)", async ({ page }) => {
   await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
-    tier: "business", free: false, developers: null, agent_families: null, agent_family: null,
+    tier: "team", free: false, developers: null, agent_families: null, agent_family: null,
     locked: {}, locked_trees: {} } }));
   await setConnection(page, { mode: "none" });
   await goHash(page, "connect?for=coding");
   const box = page.getByTestId("coding-free");
-  await expect(box).toContainText("your workspace is on the Business plan");
+  await expect(box).toContainText("your workspace is on the Team plan");
   await expect(box).not.toContainText("free for up to 3 developers");
 });

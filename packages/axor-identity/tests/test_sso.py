@@ -86,8 +86,8 @@ async def _owner(c: httpx.AsyncClient, app, email: str = "olga@acme.dev",  # noq
     s = (await c.post("/v1/signup", json={"email": email, "password": PW, "org_name": org})).json()
     if verified:
         await app.state.store.mark_verified(s["user"]["user_id"])
-    # single sign-on is the Business plan's
-    await app.state.store.set_org_tier(s["org"]["org_id"], "business", "2999-01-01")
+    # single sign-on is the Team plan's
+    await app.state.store.set_org_tier(s["org"]["org_id"], "team", "2999-01-01")
     return s
 
 
@@ -153,7 +153,7 @@ async def test_a_work_address_signs_in_through_the_provider(c, app, idp) -> None
     session = (await c.post("/v1/oauth/exchange",
                             json={"code": back["axor_login"][0], "org_id": org})).json()
     assert session["created"] is True
-    assert session["org"] == {"org_id": org, "role": "member", "tier": "business"}
+    assert session["org"] == {"org_id": org, "role": "member", "tier": "team"}
     assert session["user"]["email"] == "new@acme.dev"
     # the same person again: the same account, no second one
     again = await _sign_in(c, idp)
@@ -232,16 +232,16 @@ async def test_only_an_admin_sets_it(c, app) -> None:  # noqa: ANN001
                         headers=_h(other))).status_code == 403
 
 
-async def test_sso_is_the_business_plans(c, app) -> None:  # noqa: ANN001
+async def test_sso_is_the_team_plans(c, app) -> None:  # noqa: ANN001
     olga = await _owner(c, app)
     org = olga["org"]["org_id"]
-    await app.state.store.set_org_tier(org, "coding", "2999-01-01")
+    await app.state.store.set_org_tier(org, "community", "2999-01-01")
     got = (await c.get(f"/v1/orgs/{org}/sso", headers=_h(olga))).json()
     assert got["plan_ok"] is False
     r = await c.put(f"/v1/orgs/{org}/sso", json=SETUP, headers=_h(olga))
-    assert r.status_code == 402 and r.json()["detail"]["plan"] == "business"
-    # a Business license past its date is the free plan again
-    await app.state.store.set_org_tier(org, "business", "2000-01-01")
+    assert r.status_code == 402 and r.json()["detail"]["plan"] == "team"
+    # a Team license past its date is the free plan again
+    await app.state.store.set_org_tier(org, "team", "2000-01-01")
     assert (await c.put(f"/v1/orgs/{org}/sso", json=SETUP, headers=_h(olga))).status_code == 402
 
 
@@ -262,7 +262,7 @@ async def test_the_plan_comes_from_the_vendor_signed_license(tmp_path, idp) -> N
         org = olga["org"]["org_id"]
 
         def lic(**over: object) -> str:
-            return sign_license({"organization": org, "workspace_tier": "business",
+            return sign_license({"organization": org, "workspace_tier": "team",
                                  "governed_node_ceiling": 1, "self_hosted_runner": False,
                                  "expires_at": "2999-01-01", "features": [], **over},
                                 bytes(vendor).hex())
@@ -278,7 +278,7 @@ async def test_the_plan_comes_from_the_vendor_signed_license(tmp_path, idp) -> N
         assert (await c.put(f"/v1/orgs/{org}/license", json={"license_json": json.dumps(forged)},
                             headers=_h(olga))).status_code == 403
         r = await c.put(f"/v1/orgs/{org}/license", json={"license_json": lic()}, headers=_h(olga))
-        assert r.status_code == 200 and r.json()["tier"] == "business"
+        assert r.status_code == 200 and r.json()["tier"] == "team"
         assert (await c.get(f"/v1/orgs/{org}/sso", headers=_h(olga))).json()["plan_ok"] is True
 
 
@@ -291,7 +291,7 @@ async def test_a_license_the_deployment_was_given_counts(tmp_path, idp, monkeypa
     vendor = SigningKey.generate()
     monkeypatch.setenv("AXOR_ORG", "Acme Inc")
     monkeypatch.setenv("AXOR_LICENSE", sign_license(
-        {"organization": "Acme Inc", "workspace_tier": "business", "governed_node_ceiling": 1,
+        {"organization": "Acme Inc", "workspace_tier": "team", "governed_node_ceiling": 1,
          "self_hosted_runner": True, "expires_at": "2999-01-01", "features": []},
         bytes(vendor).hex()))
     application = create_app(f"sqlite+aiosqlite:///{tmp_path}/env.db",
@@ -339,10 +339,10 @@ async def test_a_renewed_license_moves_the_plan_forward_with_no_caller(tmp_path,
                                                  "org_name": "Acme"})).json()
         org = olga["org"]["org_id"]
         store = application.state.store
-        await store.set_org_tier(org, "business", "2998-01-01")
+        await store.set_org_tier(org, "team", "2998-01-01")
 
         def lic(**over: object) -> str:
-            return sign_license({"organization": org, "workspace_tier": "business",
+            return sign_license({"organization": org, "workspace_tier": "team",
                                  "governed_node_ceiling": 1, "self_hosted_runner": False,
                                  "expires_at": "2999-01-01", "features": [], **over},
                                 bytes(vendor).hex())
@@ -356,26 +356,26 @@ async def test_a_renewed_license_moves_the_plan_forward_with_no_caller(tmp_path,
             return held["tier"], held["tier_expires"]
 
         forged = json.loads(lic(workspace_tier="enterprise"))
-        forged["license"]["workspace_tier"] = "security"
+        forged["license"]["workspace_tier"] = "team"
         assert await renew(json.dumps(forged)) == 403                 # not the vendor's
         assert await renew(lic(organization="org_x")) == 403          # someone else's
         assert await renew(lic(expires_at="2001-01-01")) == 403       # past its date
         assert await renew(lic(expires_at="2998-01-01")) == 409       # not later
         assert await renew(lic(expires_at="2997-01-01",
-                               workspace_tier="coding")) == 409       # a replayed older one
+                               workspace_tier="community")) == 409       # a replayed older one
         assert await renew(lic(), to="org_nobody") == 404
-        assert await plan() == ("business", "2998-01-01")             # none of it moved it
+        assert await plan() == ("team", "2998-01-01")             # none of it moved it
 
         assert await renew(lic()) == 200
-        assert await plan() == ("business", "2999-01-01")
+        assert await plan() == ("team", "2999-01-01")
 
         # QA-130: an upgrade bought mid-period is issued to the same end date —
         # it moves the plan up; the lower one, replayed at that date, does not
-        assert await renew(lic(workspace_tier="team")) == 200
-        assert await plan() == ("team", "2999-01-01")
-        assert await renew(lic(workspace_tier="business")) == 409
-        assert await renew(lic(workspace_tier="team")) == 409          # the same one again
-        assert await plan() == ("team", "2999-01-01")
+        assert await renew(lic(workspace_tier="enterprise")) == 200
+        assert await plan() == ("enterprise", "2999-01-01")
+        assert await renew(lic()) == 409
+        assert await renew(lic(workspace_tier="enterprise")) == 409    # the same one again
+        assert await plan() == ("enterprise", "2999-01-01")
 
 
 async def test_a_downgrade_in_the_same_period_moves_the_plan_down_once_the_plane_holds_it(
@@ -410,7 +410,7 @@ async def test_a_downgrade_in_the_same_period_moves_the_plan_down_once_the_plane
                                                  "org_name": "Acme"})).json()
         org = olga["org"]["org_id"]
         store = application.state.store
-        await store.set_org_tier(org, "team", "2999-01-01")
+        await store.set_org_tier(org, "enterprise", "2999-01-01")
 
         def lic(tier: str) -> str:
             return sign_license({"organization": org, "workspace_tier": tier,
@@ -426,18 +426,18 @@ async def test_a_downgrade_in_the_same_period_moves_the_plan_down_once_the_plane
             return (await store.get_org(org))["tier"]
 
         # the plane cannot be asked: refused, nothing moves
-        assert await renew(lic("coding")) == 409
-        assert await tier() == "team"
-        # the plane holds another plan (team): a replayed coding file is refused
+        assert await renew(lic("team")) == 409
+        assert await tier() == "enterprise"
+        # the plane holds another plan (enterprise): a replayed team file is refused
+        plane["answer"] = {"organization": org, "workspace_tier": "enterprise",
+                           "expires_at": "2999-01-01"}
+        assert await renew(lic("team")) == 409
+        assert await tier() == "enterprise"
+        assert plane["asked_with"].startswith("Bearer ")
+        # the plane holds team: identity follows it down
         plane["answer"] = {"organization": org, "workspace_tier": "team",
                            "expires_at": "2999-01-01"}
-        assert await renew(lic("coding")) == 409
+        assert await renew(lic("team")) == 200
         assert await tier() == "team"
-        assert plane["asked_with"].startswith("Bearer ")
-        # the plane holds coding: identity follows it down
-        plane["answer"] = {"organization": org, "workspace_tier": "coding",
-                           "expires_at": "2999-01-01"}
-        assert await renew(lic("coding")) == 200
-        assert await tier() == "coding"
         # the same one again is no move at all
-        assert await renew(lic("coding")) == 409
+        assert await renew(lic("team")) == 409

@@ -203,7 +203,7 @@ async def test_on_the_free_plan_three_developers_get_their_memory(
         client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
     """Free is up to three developers: their agents get what their sessions
     verified. A fourth developer's session is locked by the plan and gets
-    nothing — sharing memory past that is the Coding plan."""
+    nothing — sharing memory past that is the Team plan."""
     monkeypatch.undo()          # the real plan check: this workspace has no license
     for n in (1, 2, 3):          # three of her sessions: confirmed by her own agents
         await _session(client, f"ada-{n}", "dev-ada")
@@ -216,7 +216,7 @@ async def test_on_the_free_plan_three_developers_get_their_memory(
     await _session(client, "cy-1", "dev-cy")              # a third: free
     await _session(client, "dee-1", "dev-dee")            # a fourth developer: locked
     theirs = (await client.get("/v1/coding/memory", params={"repo": REPO, "node": "dee-1"})).json()
-    assert theirs["text"] == "" and theirs["plan_required"] == "coding"
+    assert theirs["text"] == "" and theirs["plan_required"] == "team"
     body = (await client.get("/v1/memory")).json()
     repo = next(r for r in body["repos"] if r["repo"] == REPO)
     assert repo["given"] is True and "uv run pytest -q" in repo["preview"]

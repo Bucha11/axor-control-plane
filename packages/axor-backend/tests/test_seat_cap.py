@@ -28,8 +28,8 @@ async def paid(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 
     key = SigningKey.generate()
     monkeypatch.setenv("AXOR_VENDOR_PUBKEY", key.verify_key.encode().hex())
-    lic = sign_license({"organization": "Acme", "workspace_tier": "coding",
-                        "governed_node_ceiling": 1, "self_hosted_runner": False,
+    lic = sign_license({"organization": "Acme", "workspace_tier": "team",
+                        "governed_node_ceiling": 0, "self_hosted_runner": False,
                         "expires_at": "2999-01-01", "features": []}, bytes(key).hex())
     app = create_app(database_url=f"sqlite+aiosqlite:///{tmp_path}/s.db",
                      operator_keys={}, allow_unsigned=True)
@@ -54,7 +54,7 @@ async def test_past_the_limit_a_developer_is_kept_out_and_not_billed(paid) -> No
     # a second session of a seated developer is not past the limit
     assert (await _dev(c, "cc-a2", "dev-a"))["locked"] == []
     cur = (await c.get("/v1/license/billing")).json()["current"]
-    assert cur["active_developers"] == 2 and cur["over_cap"] == 1 and cur["total"] == "$50.00"
+    assert cur["active_developers"] == 2 and cur["over_cap"] == 1 and cur["total"] == "$60.00"
     assert [d["seated"] for d in cur["developers"]] == [True, True, False]
     # not operated either
     r = await c.post("/v1/plane/cc-c/command", json={"version": 1, "state": {"paused": True}})
@@ -62,7 +62,7 @@ async def test_past_the_limit_a_developer_is_kept_out_and_not_billed(paid) -> No
     # raised: the third holds a seat, and is billed
     await c.put("/v1/license/seat-cap", json={"cap": 3})
     assert (await c.get("/v1/license/entitlements")).json()["locked"] == {}
-    assert (await c.get("/v1/license/billing")).json()["current"]["total"] == "$75.00"
+    assert (await c.get("/v1/license/billing")).json()["current"]["total"] == "$90.00"
 
 
 async def test_the_limit_cannot_unbill_work_already_done(paid) -> None:  # noqa: ANN001
@@ -90,10 +90,10 @@ async def test_the_forecast_counts_who_ran_agents_lately(paid) -> None:  # noqa:
     await app.state.store.record_node_activity("cc-b", (first - timedelta(days=1)).isoformat())
     body = (await c.get("/v1/license/billing")).json()
     f = body["forecast"]
-    assert f["developers_so_far"] == 1 and body["current"]["total"] == "$25.00"
+    assert f["developers_so_far"] == 1 and body["current"]["total"] == "$30.00"
     if (today - first).days < 29:     # last month's last day is within 30 days
         assert [x["developer"] for x in f["likely"]] == ["dev-b"]
-        assert f["projected_developers"] == 2 and f["projected_total"] == "$50.00"
+        assert f["projected_developers"] == 2 and f["projected_total"] == "$60.00"
     # a limit holds the forecast too
     await c.put("/v1/license/seat-cap", json={"cap": 1})
     f = (await c.get("/v1/license/billing")).json()["forecast"]

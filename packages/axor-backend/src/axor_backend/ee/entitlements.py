@@ -44,8 +44,7 @@ def workspace_tier(license_: Any | None) -> str:  # noqa: ANN401 - License | Non
 # (Enterprise). A self-hosted plane keeps its own AXOR_RETENTION_DAYS instead:
 # what it stores is the operator's, on the operator's disk.
 RETENTION_DAYS: dict[str, int | None] = {
-    "community": 7, "coding": 30, "business": 30, "team": 90, "security": 365,
-    "enterprise": None,
+    "community": 7, "team": 90, "enterprise": None,
 }
 
 
