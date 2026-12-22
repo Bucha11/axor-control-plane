@@ -170,7 +170,6 @@ type Work = { feature: string; repo: string; checkout: string; check: string;
 const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
   streams: [WHOLE] };
 
-const NONE: string[] = [];
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** What the plane would refuse in a Start, or null. */
@@ -198,7 +197,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   const [ownName, setName] = useState<string | null>(swarm ?? null);      // null: made from what it builds
   const [draft, setDraft] = useState<Draft | null>(swarm ? null : EMPTY);
   const [json, setJson] = useState<string | null>(null);
-  const [sent, setSent] = useState<string | null>(null);
+  const [sent, setSent] = useState<{ id: string; name: string } | null>(null);     // the name it was sent with
   const [work, setWork] = useState<Work>(NO_WORK);
   const [launched, setLaunched] = useState(false);
   const [error, setError] = useState("");
@@ -216,8 +215,9 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     }, (e: Error) => setError(errorWords(e.message)));
   }, [swarm]);
 
-  const taken = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false, enabled: !swarm }).data?.swarms ?? NONE;
-  const name = ownName ?? nameFrom(work.feature, taken);
+  const taken = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false, enabled: !swarm }).data?.swarms;
+  // made only against the names that are taken: another swarm must not get this work
+  const name = ownName ?? (taken ? nameFrom(work.feature, taken) : "");
 
   if (!draft) return <Page swarm={swarm}>{error ? <p style={{ color: C.red }}>{error}</p> : <p style={{ color: C.mut }}>Loading…</p>}</Page>;
 
@@ -235,7 +235,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   const send = () => {
     if (!spec || problem) return;
     setError("");
-    api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent(r.id), (e: Error) => setError(errorWords(e.message)));
+    api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent({ id: r.id, name }), (e: Error) => setError(errorWords(e.message)));
   };
   const wProblem = problem ?? workProblem(work)
     ?? (Object.values(spec?.variants ?? {}).some((v) => LOCAL.includes(v.runtime)) ? null
@@ -243,7 +243,8 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   const touched = JSON.stringify(work) !== JSON.stringify(NO_WORK);
   // the name follows what it builds, so that is asked for first; and nothing before anything is written
   const begun = !!swarm || touched || ownName !== null || json !== null;
-  const said = !begun ? null : swarm ? problem : !work.feature.trim() && ownName === null ? "say what to build" : wProblem;
+  const said = !begun ? null : swarm ? problem : !work.feature.trim() && ownName === null ? "say what to build"
+    : !name ? "give it a name, under More" : wProblem;
   const start = () => {
     if (!spec || wProblem) return;
     setError("");
@@ -253,7 +254,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
         workstreams: byStream(work, (s) => names(s.paths)), after: byStream(work, (s) => names(s.after)),
         checks: byStream(work, (s) => lines(s.checks)),
         asks: byStream(work, (s) => lines(s.asks).map(toAsk)) } })
-      .then((r) => { setLaunched(true); setSent(r.id); }, (e: Error) => setError(errorWords(e.message)));
+      .then((r) => { setLaunched(true); setSent({ id: r.id, name }); }, (e: Error) => setError(errorWords(e.message)));
   };
   const setStream = (i: number, v: Stream) =>
     setWork({ ...work, streams: work.streams.map((x, k) => k === i ? v : x) });
@@ -266,11 +267,9 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
           <p style={{ margin: "0 0 14px", color: C.mut, fontSize: 14, lineHeight: 1.5 }}>
             {launched ? "Your computer shows what it will run, in its own words. Say yes, and it signs and starts."
               : "Your computer shows what changes, in its own words. Say yes, and it signs."}</p>
-          <SignOnLaptop key={sent} swarm={name} request={sent} />
-          <details style={{ marginTop: 12, fontSize: 13, color: C.mut }}><summary>From that computer's terminal</summary>
-            <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {name} {sent}</code></details>
+          <SignOnLaptop key={sent.id} swarm={sent.name} request={sent.id} />
           <button style={btnSecondary({ marginTop: 14 })} data-testid={launched ? "swarm-build-open-program" : "swarm-build-open-swarm"}
-            onClick={() => navigate(launched ? `govern/program/${encodeURIComponent(name)}` : `govern/swarm/live/${encodeURIComponent(name)}`)}>
+            onClick={() => navigate(launched ? `govern/program/${encodeURIComponent(sent.name)}` : `govern/swarm/live/${encodeURIComponent(sent.name)}`)}>
             {launched ? "Open the work" : "Open the swarm"}</button>
         </div>
       </Page>
@@ -361,7 +360,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   if (swarm) {
     return (
       <Page swarm={swarm}>
-        <Field label="Agents">{runs}</Field>
+        {json === null && <Field label="Agents">{runs}</Field>}
         <div style={{ height: 20 }} />
         {agentsForm}
         {jsonButton}
@@ -372,7 +371,8 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
     );
   }
 
-  const whole = work.streams.length === 1 && work.streams[0].id === WHOLE.id;
+  const whole = work.streams.length === 1 && work.streams[0].id === WHOLE.id
+    && work.streams[0].paths.trim() === WHOLE.paths && !work.streams[0].after.trim();
   return (
     <Page swarm={swarm}>
       <div data-testid="swarm-build-work">
@@ -387,7 +387,8 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
           <input {...RAW} data-testid="swarm-build-check" style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
             onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
         </Field>
-        <Field label="Who works on it">{runs}</Field>
+        {json === null ? <Field label="Who works on it">{runs}</Field>
+          : <p style={{ margin: "16px 0 0", fontSize: 14, color: C.mut }}>Who works on it is set in the JSON, under More.</p>}
 
         <div style={{ marginTop: 22, display: "flex", alignItems: "baseline", gap: 10 }}>
           <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{whole ? "One part: an agent writes, another reviews" : "Parts"}</span>
@@ -399,24 +400,24 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
               <input {...RAW} aria-label="workstream" data-testid={`swarm-build-ws-${i}`} style={{ ...input, flex: 1, minWidth: 0 }} value={st.id}
                 onChange={(e) => setStream(i, { ...st, id: e.target.value.toLowerCase() })} placeholder="api" />
               <button aria-label="remove workstream" style={btnSecondary({ padding: "0 12px" })}
-                onClick={() => setWork({ ...work, streams: work.streams.length > 1 ? work.streams.filter((_, k) => k !== i) : [WHOLE] })}><X size={16} /></button></div></Field>
+                onClick={() => setWork({ ...work, streams: work.streams.length > 1 ? work.streams.filter((_, k) => k !== i) : [{ ...WHOLE, checks: st.checks, asks: st.asks }] })}><X size={16} /></button></div></Field>
             <Field label="Files it may change">
               <input {...RAW} aria-label="paths" data-testid={`swarm-build-ws-paths-${i}`} style={input} value={st.paths}
                 onChange={(e) => setStream(i, { ...st, paths: e.target.value })} placeholder="server/**, tests/server/**" /></Field>
-            {work.streams.length > 1 && <Field label="Starts after">
+            {(work.streams.length > 1 || st.after) && <Field label="Starts after">
               <input {...RAW} aria-label="starts after" data-testid={`swarm-build-ws-after-${i}`} style={input} value={st.after}
                 onChange={(e) => setStream(i, { ...st, after: e.target.value.toLowerCase() })} placeholder="at once" /></Field>}
           </div>
         ))}
         <button style={btnSecondary({ marginTop: 10 })} data-testid="swarm-build-add-ws"
-          onClick={() => setWork({ ...work, streams: whole ? [NO_STREAM] : [...work.streams, NO_STREAM] })}>
+          onClick={() => setWork({ ...work, streams: whole ? [{ ...work.streams[0], id: "", paths: "" }] : [...work.streams, NO_STREAM] })}>
           <Plus size={16} /> {whole ? "Split it into parts" : "Another part"}</button>
 
         <details data-testid="swarm-build-more" style={{ marginTop: 22 }}>
           <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>More</summary>
           <Field label="Name" hint="The branch is program/ and this name.">
             <input {...RAW} data-testid="swarm-build-name" style={input} value={name}
-              onChange={(e) => setName(e.target.value ? e.target.value.toLowerCase().replace(/\s+/g, "-") : null)} placeholder="made from what it builds" /></Field>
+              onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "-"))} placeholder="made from what it builds" /></Field>
           <div style={{ marginTop: 18 }}>
             <SuggestPlan work={work} blocked={workProblem(work)} onPlan={(p) => setWork((w) => ({ ...w,
               streams: w.streams.map((s) => ({ ...s,
@@ -435,7 +436,8 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
           <div style={{ height: 22 }} />
           {agentsForm}
           {jsonButton}
-          <div><button data-testid="swarm-build-send" style={btnSecondary({ marginTop: 14 })} disabled={!!problem} onClick={send}>Only make the swarm, no work</button></div>
+          <div><button data-testid="swarm-build-send" style={btnSecondary({ marginTop: 14 })} disabled={!!problem} onClick={send}>Only make the swarm, no work</button>
+            {problem && <p style={{ margin: "6px 0 0", fontSize: 13, color: C.amber }}>{name ? problem : "give it a name first"}</p>}</div>
         </details>
       </div>
       <div style={{ marginTop: 24 }}>{line}
@@ -455,7 +457,9 @@ function Where({ work, onChange }: { work: Work; onChange: (next: Partial<Work>)
   const many = new Set(found.map((r) => r.host)).size > 1;
   const pick = (path: string) => {
     const r = found.find((x) => x.path === path);
-    if (r) onChange({ repo: r.label, checkout: r.path, check: rememberedCheck(r.path) || work.check });
+    if (r) onChange({ repo: r.label, checkout: r.path, 
+      // a check that came with the last repository goes with it; a typed one stays
+      check: rememberedCheck(r.path) || (work.check === rememberedCheck(work.checkout) ? "" : work.check) });
   };
   if (machines.isLoading) {
     return <Field label="Repository"><select style={input} disabled><option>Asking your computer…</option></select></Field>;

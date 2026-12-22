@@ -20,6 +20,7 @@ import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 
 const LIVE_MS = 5000;
+const CHECKING_S = 600;   // the last checks may take minutes; after this, offer them again
 const QUIET_S = 90;       // the laptop reports every few seconds
 
 /** The gate's word against what the agent, asked after its work, believed. */
@@ -58,6 +59,9 @@ type Part = NonNullable<ProgramView["workstreams"]>[number];
 const reachedOf = (v: ProgramView) => new Set((v.gates ?? []).filter((g) => g.reached).map((g) => g.id));
 const spent = (w: Part) => w.legs.some((l) => (l.refused ?? []).some((x) => x.startsWith("stopped after")));
 
+/** Nobody works on it now, whatever the last report said of its agents. */
+const idle = (v: ProgramView) => v.reported_ago == null || v.reported_ago > QUIET_S;
+
 function partState(v: ProgramView, w: Part): [Tone, string] {
   const reached = reachedOf(v), leg = w.legs[w.legs.length - 1];
   if (w.gates.every((g) => reached.has(g))) return ["green", "in"];
@@ -66,8 +70,10 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
     const first = (v.gates ?? []).filter((g) => w.gates.includes(g.id)).flatMap((g) => g.after).find((a) => !reached.has(a));
     return ["gray", first ? `after ${first}` : "next"];
   }
+  if (idle(v)) return ["gray", "not running"];
   if (leg.status === "live") return ["blue", leg.attempt > 1 ? `try ${leg.attempt}` : "writing"];
-  return (leg.refused ?? []).length ? ["amber", "going back"] : ["blue", "in review"];
+  if ((leg.refused ?? []).length) return ["amber", "going back"];
+  return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
 
 function Why({ title, lines, testId }: { title: string; lines: string[]; testId?: string }) {
@@ -132,13 +138,15 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
           <p style={p}>Every check passed again. The pull request is open; merging it is yours.</p>
           <a href={f.url} target="_blank" rel="noreferrer" className="kit-page-action"
             style={btnPrimary({ textDecoration: "none" })}>Open the pull request</a></>
-        : f?.state === "checking" ? <p style={{ ...p, margin: 0 }}>Your computer runs every check once more, then opens the pull request.</p>
-        : asked && !f ? <>
+        : asked ? <>
             <p style={p}>One more signature:</p>
             <SignOnLaptop key={asked} swarm={program} request={asked} />
-            <details style={{ marginTop: 10, fontSize: 13, color: C.mut }}><summary>From that computer's terminal</summary>
-              <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {program} {asked}</code></details>
           </>
+        : f?.state === "checking" ? <>
+            <p style={{ ...p, margin: 0 }}>Your computer runs every check once more, then opens the pull request.</p>
+            {Date.now() / 1000 - f.at > CHECKING_S && <>
+              <p style={{ ...p, margin: "10px 0 12px", color: C.mut }}>This takes long: the computer may have been switched off.</p>
+              <button data-testid="program-finish-ask" style={btnSecondary()} onClick={ask}>Try again</button></>}</>
         : <>
             {f?.state === "refused"
               ? <div style={{ ...p, color: C.red, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>The pull request was not opened: {f.why}</div>
@@ -154,7 +162,7 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
 /** What is going on, in a sentence. */
 function nowLine(v: ProgramView): string {
   const parts = v.workstreams ?? [], n = parts.filter((w) => partState(v, w)[1] === "in").length;
-  const writing = parts.filter((w) => w.legs[w.legs.length - 1]?.status === "live" && !spent(w)).map((w) => w.id);
+  const writing = idle(v) ? [] : parts.filter((w) => partState(v, w)[1] !== "in" && w.legs[w.legs.length - 1]?.status === "live" && !spent(w)).map((w) => w.id);
   const review = parts.filter((w) => partState(v, w)[1] === "in review").map((w) => w.id);
   return [parts.length > 1 ? `${n} of ${parts.length} parts are in` : "",
     writing.length ? `an agent writes ${writing.join(", ")}` : "",

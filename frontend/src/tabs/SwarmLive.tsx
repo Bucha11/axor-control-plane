@@ -51,14 +51,18 @@ function short(sha: string): string {
 export function SwarmLiveRows() {
   const swarms = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false });
   const programs = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false, refetchInterval: 15_000 });
-  if (swarms.isLoading || swarms.error) return null;
+  if (swarms.isLoading || programs.isLoading || (swarms.error && programs.error)) return null;
   const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
+  const told = new Set(work.map((r) => r.id));
   const rows = [
     ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
       sub: `${r.repo}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
       state: workState({ ...r, allIn: r.parts > 0 && r.parts_in === r.parts }) })),
+    // the plane names these and says no more (an older one, a long list)
+    ...[...has].filter((n) => !told.has(n)).map((n) => ({ id: n, testId: `program-row-${n}`,
+      to: `govern/program/${encodeURIComponent(n)}`, title: n, sub: "", state: null })),
     ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n)).map((n) => ({ id: n, testId: `swarm-live-row-${n}`,
-      to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n, sub: "no work of its own", state: null }))];
+      to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n, sub: programs.data ? "no work yet" : "", state: null }))];
   return (
     <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
       <SectionHead right={<button data-testid="swarm-new" onClick={() => navigate("govern/swarm/build")}
@@ -192,8 +196,6 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
             : r.kind === "finish" ? "check the work and open its pull request"
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
           <SignOnLaptop swarm={swarm} request={r.id} />
-          <details style={{ marginTop: 6 }}><summary>From that computer's terminal</summary>
-            <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {swarm} {r.id}</code></details>
         </div>
       ))}
     </div>

@@ -51,11 +51,20 @@ const queryClient = new QueryClient({
 });
 
 // The clock's height. A home-screen app on an iPhone may lay the page under the
-// status bar and still say its inset is 0: then the page is as tall as the screen.
-if ((navigator as { standalone?: boolean }).standalone && window.innerHeight >= window.screen.height
-    && window.screen.height > window.screen.width) {
-  const bar = window.screen.height >= 852 ? 59 : window.screen.height >= 780 ? 47 : 20;
-  document.documentElement.style.setProperty("--axor-safe-top", `max(env(safe-area-inset-top), ${bar}px)`);
+// status bar (it is then as tall as the screen) and still say its inset is 0.
+if ((navigator as { standalone?: boolean }).standalone && /iPhone/.test(navigator.userAgent)
+    && window.innerHeight >= window.screen.height) {
+  const probe = document.createElement("div");
+  probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top)";
+  document.body.append(probe);
+  const told = probe.offsetHeight, tall = window.screen.height;
+  probe.remove();
+  if (!told) {
+    const bar = tall < 780 ? 20 : tall >= 852 && tall !== 896 && tall !== 926 ? 59 : 47;
+    const style = document.createElement("style");
+    style.textContent = `@media (orientation: portrait) { :root { --axor-safe-top: ${bar}px; } }`;
+    document.head.append(style);
+  }
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
