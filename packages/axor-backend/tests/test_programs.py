@@ -149,6 +149,12 @@ async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncCl
     assert [s[1].split(":")[0] for s in sent] == [
         "api ran out of attempts and waits for you", "all the work is in",
         "the pull request was not opened", "its pull request is open"]
+    question = "its agent's run failed: asks you: " + "Is it a typo? " * 50
+    await report(legs=[{"workstream": "api", "refused": [
+        question, "stopped after 1 attempts: its agent asks you; answer in the task"]}])
+    assert sent[-1][1] == "api: its agent asks you a question"
+    [leg] = (await c.get("/v1/programs/auth")).json()["workstreams"][0]["legs"]
+    assert leg["refused"][0] == question
     assert sent[0][0] == "u-ada" and sent[0][2] == "/#/govern/program/auth"
     got = (await c.get("/v1/programs/auth")).json()["finish"]
     assert got["state"] == "opened" and got["url"].endswith("/pull/7")

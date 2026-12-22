@@ -174,3 +174,51 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await expect(page.getByTestId("program-state")).toContainText("stopping");
   await expect(page.getByTestId("program-stop")).toHaveCount(0);
 });
+
+test("GitHub issues: a repository is turned on, an issue asks for its signature, an agent's question can be answered", async ({ page, request }) => {
+  const id = uniqueNode("issue").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
+    repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
+    repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] },
+      { path: "/home/ada/bot", label: "acme/bot", skills: [], issues: { check: "pytest -q", error: "" } }] }] } }));
+  await goHash(page, "govern");
+  await page.getByTestId("swarm-issues").click();
+  await expect(page).toHaveURL(/#\/govern\/swarm\/issues$/);
+  await expect(page.getByTestId("issues-taken")).toContainText("acme/bot");
+  await expect(page.getByTestId("issues-on")).toBeDisabled();
+  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
+  await page.getByTestId("issues-check").fill("pytest -q");
+  await page.getByTestId("issues-on").click();
+  await expect(page.getByTestId("issues-sent")).toContainText("axor-wrap keys sign issues-acme-app");
+  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/issues-acme-app`)).json()).requests.slice(-1);
+  expect(asked).toMatchObject({ kind: "issues", on: true, repo: "acme/app", checkout: "/home/ada/app", check: "pytest -q" });
+
+  // what the laptop posts for a labelled issue
+  expect((await request.post(`${BACKEND}/v1/swarms/${id}/requests`, { data: { kind: "launch", spec: asked.spec, issue: 12,
+    checkout: "/home/ada/app", check: "pytest -q",
+    program: { feature: "Fix the login\n\nBEGIN", repo: "acme/app", workstreams: { work: ["**"] } } } })).ok()).toBe(true);
+  await goHash(page, "govern");
+  await expect(page.getByTestId(`swarm-live-row-${id}`)).toContainText("sign to start");
+  await expect(page.getByTestId("swarm-live-row-issues-acme-app")).toHaveCount(0);
+  await page.getByTestId(`swarm-live-row-${id}`).click();
+  await expect(page.getByTestId("swarm-live-requests")).toContainText("issue #12");
+
+  // signed, and its agent asks: the question is on the page, the form is filled to answer it
+  expect((await request.post(`${BACKEND}/v1/programs/${id}`, { data: env({
+    kind: "program", org: "acme", doc_id: `program/${id}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
+    namespace: `program/${id}`, scope: { program: id }, program: { id, feature: "Fix the login", repo: "acme/app" },
+    route: { route_id: id, version: 1, gates: [{ id: "work", world: [{ kind: "tests_pass", args: { path: "work" } }] },
+      { id: "ship", after: ["work"], world: [{ kind: "approved_by", args: { who: "ada" } }] }] }, ceiling: {},
+    workstreams: { work: { paths: ["**"], gates: ["work"], members: ["ada"] } },
+    members: { ada: { operator: "ada", workstreams: ["work"] } } }) })).status()).toBe(204);
+  expect((await request.post(`${BACKEND}/v1/programs/${id}/report`, { data: { seq: 1, legs: [{ workstream: "work", member: "ada",
+    attempt: 1, status: "done", refused: ["its agent's run failed: asks you: Which login, web or phone?",
+      "stopped after 1 attempts: its agent asks you; answer in the task and start it again"] }] } })).status()).toBe(204);
+  await goHash(page, `govern/program/${id}`);
+  await expect(page.getByTestId("program-asks-work")).toHaveText("Which login, web or phone?");
+  await page.getByTestId("program-again-work").click();
+  await expect(page.getByTestId("swarm-build-feature")).toHaveValue("Fix the login");
+  await expect(page.getByTestId("swarm-build-pick")).toHaveValue("/home/ada/app");
+});

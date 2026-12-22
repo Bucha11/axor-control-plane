@@ -63,7 +63,7 @@ export function SignOnLaptop({ swarm, request, onDone }: { swarm: string; reques
       {shown && (
         <div style={{ border: `1px solid ${C.line}`, borderRadius: 8, padding: 10 }}>
           <div style={{ fontSize: 12.5, color: C.mut, marginBottom: 6 }}>{shown.host} will sign this, in its own words:</div>
-          <pre data-testid="sign-lines" style={{ fontFamily: MONO, fontSize: 12.5, whiteSpace: "pre-wrap", margin: 0 }}>
+          <pre data-testid="sign-lines" style={{ fontFamily: MONO, fontSize: 12.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0 }}>
             {shown.lines.join("\n")}</pre>
           <div style={{ marginTop: 10, display: "flex", gap: 8 }}>
             <button data-testid="sign-yes" style={btnPrimary()} disabled={busy} onClick={() => void answer(false)}>Sign</button>

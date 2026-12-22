@@ -241,6 +241,13 @@ def held_message(from_node: str, to_node: str, profiles: dict[str, dict[str, Any
                 f"/#/inbox?item=held:{_id(note_id)}", f"held:{note_id}")
 
 
+def issue(swarm: str, repo: str, number: int) -> dict[str, Any]:
+    """An issue waits for its owner's signature to be worked on. Its title is
+    outside text, so it is not on a lock screen."""
+    return _msg("program", f"{repo}#{number}", "wants an agent: look and sign",
+                f"/#/govern/swarm/live/{_id(swarm)}", f"issue:{swarm}")
+
+
 def program(kind: str, program_id: str, feature: str, said: str) -> dict[str, Any]:
     """A program is done, stuck, or its pull request opened or did not."""
     name = next((ln.strip() for ln in feature.splitlines() if ln.strip()), program_id)

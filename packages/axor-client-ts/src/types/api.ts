@@ -1139,7 +1139,9 @@ export interface GitHubHook {
   /** the last signed delivery, and its event */
   last_ts: string | null; last_event: string | null;
 }
-export interface MachineRepo { path: string; label: string; skills: string[] }
+export interface MachineRepo { path: string; label: string; skills: string[];
+  /** its issues labelled axor:ready are taken there; error: why the last look failed */
+  issues?: { check: string; error: string } }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
 export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
@@ -1903,13 +1905,18 @@ export type SwarmAsk =
       params?: Record<string, number> }
   /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
   | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
+      /** the GitHub issue it came from, and its pull request closes */
+      issue?: number;
       program: { feature: string; repo: string; workstreams: Record<string, string[]>;
         /** Workstream -> the ones merged before it starts. */
         after?: Record<string, string[]>;
         /** Workstream -> commands its gate also runs; what its author is asked after the work. */
         checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
   /** The program of the same name to main: every check again, then its pull request. */
-  | { kind: "finish" };
+  | { kind: "finish" }
+  /** Take a repository's issues labelled axor:ready on the computer whose Keys signs it, or stop. */
+  | { kind: "issues"; on: true; spec: SwarmSpecBody; repo: string; checkout: string; check: string }
+  | { kind: "issues"; on: false; repo: string };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }

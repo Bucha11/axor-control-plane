@@ -320,6 +320,48 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
             == 400, bad
 
 
+async def test_an_issue_asks_for_a_start_of_its_own_and_its_owner_hears(
+        client: httpx.AsyncClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend.push import Push
+    from axor_backend.routers import machines_api
+
+    c, told = client, []
+
+    async def to_owner(_self: object, owner: str, message: dict) -> int:
+        told.append((owner, message))
+        return 1
+
+    async def owner(_request: object) -> str:
+        return "u-ada"
+
+    monkeypatch.setattr(Push, "to_owner", to_owner)
+    monkeypatch.setattr(machines_api, "_owner", owner)
+    spec = {**SPEC, "variants": {"default": {"runtime": "claude-code", "provider": "anthropic"}}}
+    here = {"spec": spec, "checkout": "/home/ada/app", "check": "pytest -q"}
+    url, take = "/v1/swarms/issues-app/requests", {"kind": "issues", "on": True, **here,
+                                                   "repo": "acme/app"}
+    assert (await c.post(url, json=take)).status_code == 200
+    [q] = (await c.get("/v1/swarms/issues-app")).json()["requests"]
+    assert (q["kind"], q["on"], q["repo"], q["check"]) == ("issues", True, "acme/app", "pytest -q")
+    for bad in ({"repo": "app"}, {"check": ""}, {"spec": SPEC}):
+        assert (await c.post(url, json={**take, **bad})).status_code == 400
+    off = {"kind": "issues", "on": False, "repo": "acme/app"}
+    assert (await c.post(url, json=off)).status_code == 200
+
+    url, launch = "/v1/swarms/issue-12/requests", {
+        "kind": "launch", **here, "issue": 12, "program": {
+            "feature": "Fix login\n\nBEGIN", "repo": "acme/app", "workstreams": {"work": ["**"]}}}
+    assert (await c.post(url, json={**launch, "issue": "x"})).status_code == 400
+    assert not told
+    assert (await c.post(url, json=launch)).status_code == 200
+    assert (await c.get("/v1/swarms/issue-12")).json()["requests"][0]["issue"] == 12
+    [w] = (await c.get("/v1/swarms")).json()["waiting"]
+    assert (w["id"], w["issue"], w["repo"]) == ("issue-12", 12, "acme/app")
+    [(who, message)] = told
+    assert who == "u-ada" and message["url"] == "/#/govern/swarm/live/issue-12"
+    assert "Fix login" not in str(message)              # outside text stays off a lock screen
+
+
 def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
     from axor_backend import swarms as sw
 

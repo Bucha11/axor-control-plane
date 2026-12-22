@@ -76,6 +76,11 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
   return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
 
+/** What a part's agent asked its owner, as it asked it. */
+const ASKS = "its agent's run failed: asks you: ";
+const question = (w: Part) => !spent(w) ? undefined
+  : w.legs[w.legs.length - 1]?.refused?.find((x) => x.startsWith(ASKS))?.slice(ASKS.length);
+
 function Why({ title, lines, testId }: { title: string; lines: string[]; testId?: string }) {
   const text = lines.filter(Boolean).join("\n");
   if (!text) return null;
@@ -87,7 +92,7 @@ function Why({ title, lines, testId }: { title: string; lines: string[]; testId?
   );
 }
 
-function Parts({ v }: { v: ProgramView }) {
+function Parts({ v, program }: { v: ProgramView; program: string }) {
   return (
     <div className="rows-card" style={rowsCard} data-testid="program-workstreams">
       {(v.workstreams ?? []).map((w, i) => {
@@ -105,7 +110,12 @@ function Parts({ v }: { v: ProgramView }) {
               {w.members.length > 1 && leg ? ` · ${leg.member}` : ""}</div>
             {!isIn && gates.map((g) => g.seen?.verdict && DRIFT[g.seen.verdict] && (
               <div key={g.id} data-testid={`program-gate-drift-${g.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>{DRIFT[g.seen.verdict]}</div>))}
-            {!isIn && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
+            {!isIn && question(w) && <p data-testid={`program-asks-${w.id}`}
+              style={{ margin: "10px 0 0", fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>{question(w)}</p>}
+            {!isIn && spent(w) && <button data-testid={`program-again-${w.id}`} style={btnSecondary({ marginTop: 10 })}
+              onClick={() => navigate(`govern/swarm/build/${encodeURIComponent(program)}`)}>
+              {question(w) ? "Answer in the task and start again" : "Change the task and start again"}</button>}
+            {!isIn && !question(w) && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
             {!isIn && gates.map((g) => (g.seen?.misread ?? []).length > 0 &&
               <Why key={g.id} title="What the agent misread" lines={g.seen!.misread!} />)}
             {gates.map((g) => g.seen?.saw &&
@@ -203,7 +213,7 @@ export function ProgramLive({ program }: { program: string }) {
         {title !== v.program.feature.trim() && <Why title="The whole task" lines={[v.program.feature]} />}
         {done && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
-        <Parts v={v} />
+        <Parts v={v} program={program} />
         <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>
           <summary style={{ cursor: "pointer", padding: "6px 4px" }}>Details</summary>
           <dl style={{ ...rowsCard, margin: "8px 0 0", padding: "12px 16px", display: "grid",

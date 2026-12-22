@@ -122,7 +122,11 @@ def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | Non
     if done(after) and not done(before):
         return "done", "all the work is in: check it and open the pull request"
     if stuck(after) - stuck(before):
-        return "stuck", f"{', '.join(sorted(stuck(after)))} ran out of attempts and waits for you"
+        parts = stuck(after)
+        asks = any("its agent asks you" in str(x) for w in after["workstreams"] if w["id"] in parts
+                   for leg in w["legs"] for x in leg["refused"])
+        return "stuck", (f"{', '.join(sorted(parts))}: its agent asks you a question" if asks else
+                         f"{', '.join(sorted(parts))} ran out of attempts and waits for you")
     return None
 
 
@@ -159,7 +163,7 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
             "history": [[_text(x) for x in h[:3]] for h in raw["history"]
                         if isinstance(h, list)][:20]
             if isinstance(raw.get("history"), list) else [],
-            "refused": [_text(x) for x in raw.get("refused") or []][:20]
+            "refused": [str(x)[:1500] for x in raw.get("refused") or []][:20]
             if isinstance(raw.get("refused"), list) else []}
 
 

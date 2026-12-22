@@ -23,6 +23,7 @@ import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
 import { BackLink, titleOf, workState } from "./ProgramLive";
+import { ISSUES } from "./Issues";
 
 const LIVE_MS = 5000;
 
@@ -54,6 +55,7 @@ export function SwarmLiveRows() {
   if (swarms.isLoading || programs.isLoading || (swarms.error && programs.error)) return null;
   const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
   const told = new Set(work.map((r) => r.id));
+  const waiting = swarms.data?.waiting ?? [], asked = new Set(waiting.map((r) => r.id));
   const rows = [
     ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
       sub: `${r.repo}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
@@ -61,7 +63,9 @@ export function SwarmLiveRows() {
     // the plane names these and says no more (an older one, a long list)
     ...[...has].filter((n) => !told.has(n)).map((n) => ({ id: n, testId: `program-row-${n}`,
       to: `govern/program/${encodeURIComponent(n)}`, title: n, sub: "", state: null })),
-    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n)).map((n) => ({ id: n, testId: `swarm-live-row-${n}`,
+    ...waiting.map((r) => ({ id: r.id, testId: `swarm-live-row-${r.id}`, to: `govern/swarm/live/${encodeURIComponent(r.id)}`,
+      title: titleOf(r.feature), sub: `${r.repo}${r.issue ? ` · issue #${r.issue}` : ""}`, state: ["amber", "sign to start"] as [Tone, string] })),
+    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n) && !asked.has(n) && !n.startsWith(ISSUES)).map((n) => ({ id: n, testId: `swarm-live-row-${n}`,
       to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n, sub: programs.data ? "no work yet" : "", state: null }))];
   return (
     <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
@@ -80,6 +84,9 @@ export function SwarmLiveRows() {
           </button>
         ))}
       </div>}
+      <button data-testid="swarm-issues" onClick={() => navigate("govern/swarm/issues")}
+        style={{ background: "none", border: "none", color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 14,
+          padding: "10px 4px", minHeight: 40 }}>Work on GitHub issues</button>
     </section>
   );
 }
@@ -192,10 +199,14 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
       <p style={{ margin: "0 0 6px", fontWeight: 600, fontSize: 14 }}>Waiting for your signature</p>
       {requests.map((r) => (
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
-          {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${r.program.feature}`
+          {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? <><span style={{ display: "block", fontSize: 15, color: C.text, overflowWrap: "anywhere" }}>{titleOf(r.program.feature)}</span>
+              {r.program.repo}{r.issue ? <> · <a href={`https://github.com/${r.program.repo}/issues/${r.issue}`} target="_blank" rel="noreferrer"
+                style={{ color: C.steel }}>issue #{r.issue}</a></> : ""}</>
+            : r.kind === "issues" ? (r.on ? `take the issues of ${r.repo}` : `stop taking the issues of ${r.repo}`)
             : r.kind === "finish" ? "check the work and open its pull request"
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
-          <SignOnLaptop swarm={swarm} request={r.id} />
+          <SignOnLaptop swarm={swarm} request={r.id}
+            onDone={(signed) => { if (signed && r.kind === "launch") navigate(`govern/program/${encodeURIComponent(swarm)}`); }} />
         </div>
       ))}
     </div>
@@ -287,6 +298,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         {v.pending ? ` · ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your computer` : ""}
       </p>
       <Requests swarm={swarm} requests={v.requests ?? []} />
+      {(v.spec_seq != null || !(v.requests ?? []).length) && <>
       <SectionHead right={<button data-testid="swarm-live-edit" style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}
         onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(swarm)}/edit`)}>
         {v.spec_seq == null ? "Write the spec" : "Change"}</button>}>Lanes</SectionHead>
@@ -317,6 +329,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
             return m.set(line, (m.get(line) ?? 0) + 1);
           }, new Map<string, number>())].map(([line, n]) => <li key={line}>{line}{n > 1 ? ` (${n} times)` : ""}</li>)}
         </ul>
+      </>}
       </>}
     </>
   );
