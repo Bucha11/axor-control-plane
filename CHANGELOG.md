@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.126 — 2026-12-22
+
+### Added
+
+- **A swarm of agents builds a feature, from the console or a phone.** Sessions → New swarm: say what to build, split it into parts, name the check each change must pass and which agent runs. Your laptop shows what it will sign, and signs it when you say yes on the paired phone; the plane holds no key. The program's page shows what is in, what went back and why, and stops it. When all of it is in, a second signature runs every check again and opens the pull request. Needs axor-wrap 0.5.87 on the laptop, with `bubblewrap` and `socat` on Linux, and `axor-wrap keys init` once.
+- **Your devices are told** when a program is done, when a part ran out of attempts, and when its pull request opened or did not.
+
+### Fixed
+
+- A filled form no longer empties when the window's width changes, as when a phone is turned.
+
 ## 0.7.125 — 2026-12-22
 
 ### Fixed
