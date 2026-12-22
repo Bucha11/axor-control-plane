@@ -332,7 +332,7 @@ test("Free says what holds for governed nodes: one operated, more connect, demo 
   await goHash(page, "settings?tab=billing");
   const plan = page.getByTestId("billing-plan");
   await expect(plan).toContainText("Free");
-  await expect(plan).toContainText("one governed node operated (more connect and stay protected, but take no commands)");
+  await expect(plan).toContainText("one production agent operated (more connect and stay protected, but take no commands)");
   await expect(plan).toContainText("demo nodes and examples don't count");
 });
 

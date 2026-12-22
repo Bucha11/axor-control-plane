@@ -64,10 +64,10 @@ test("a finished subagent is no row, its session's panel counts it, and its pane
   }
   await request.post(`${BACKEND}/v1/plane/${parent}/title`, { data: { title: "add login rate limiting" } });
   await request.post(`${BACKEND}/v1/plane/${sub}/title`, { data: { title: "Explore: find every login handler" } });
-  // on the Coding plan: this developer's sessions are shown and operated
+  // on the Team plan: this developer's sessions are shown and operated
   await page.route("**/v1/license/entitlements", (route) => route.fulfill({
     status: 200, contentType: "application/json", body: JSON.stringify({
-      tier: "coding", free: false, developers: null, agent_families: null, agent_family: null,
+      tier: "team", free: false, developers: null, agent_families: null, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} }) }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "govern");

@@ -65,7 +65,7 @@ python3 -c "from nacl.signing import VerifyKey; import json,sys; \
 
 ## The legal hold
 
-A workspace sets how long it keeps its audit trail (Business). **While a hold
+A workspace sets how long it keeps its audit trail (Team). **While a hold
 is on, nothing is pruned** — whatever retention says. A retention policy that
 quietly deletes evidence during a dispute is worse than no policy.
 

@@ -17,8 +17,8 @@ def _view(grants: dict, principal: object, request: Request) -> dict:
     return {"capabilities": {cap: {"what": what, **grants[cap]}
                              for cap, (what, _) in permissions.CAPABILITIES.items()},
             "you": permissions.mine(grants, principal),
-            # changing them is the Business plan's; they hold as set on any plan
-            "editable": permissions.on_business(request)}
+            # changing them is the Team plan's; they hold as set on any plan
+            "editable": permissions.on_team(request)}
 
 
 @router.get("")
@@ -32,7 +32,7 @@ async def set_permissions(body: dict, request: Request, store: StoreDep,
     """``{capability: {"members": bool, "people": [emails]}}`` — the ones named
     change, the rest stay as they were. An owner or admin."""
     permissions.require_admin(principal)
-    permissions.require_business(request, "who may — letting members or named people act "
+    permissions.require_team(request, "who may — letting members or named people act "
                                           "on the team's agents")
     if not isinstance(body, dict) or not body:
         raise HTTPException(400, "name a capability: {capability: {members, people}}")

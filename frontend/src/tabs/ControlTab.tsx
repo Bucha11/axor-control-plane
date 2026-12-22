@@ -24,6 +24,7 @@ import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
 import { useRemote } from "../remoteStore";
 import { C, MONO, btn, btnPrimary, btnSecondary, SANS } from "../theme";
+import { UNIT_PRICE } from "../quote";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
@@ -2442,7 +2443,7 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
     : seatCap
     ? `Past your workspace's seat limit${ent.data?.seat_cap ? ` (${ent.data.seat_cap})` : ""} — the first developers to run agents this month hold the seats.`
     : reasons.includes("agent_family")
-    ? "A second agent family — the free plan keeps one (Claude Code or Codex)."
+    ? "A second agent family — the free plan keeps one (Claude Code, Codex or Qwen Code)."
     : "A fourth developer — the free plan keeps three.";
   return (
     <div data-testid="plan-lock-card" className={folded ? "px-4 py-2" : "p-4"} style={{ background: C.panel,
@@ -2470,7 +2471,7 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
           {node ? (
           <div>
             The agent is still protected: its calls are checked and the dangerous ones blocked,
-            whatever the plan, and its activity shows here. On Team Workspace you can pause, stop
+            whatever the plan, and its activity shows here. On the Team plan you can pause, stop
             and steer it too.
           </div>
           ) : (
@@ -2479,15 +2480,15 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
             {seatCap
               ? <>It is recorded too, and not billed — raise the limit and it shows here with its
                 history, and you can pause, stop and cap it.</>
-              : <>It is recorded too — on the Coding plan it shows here with its history, and you
+              : <>It is recorded too — on the Team plan it shows here with its history, and you
                 can pause, stop and cap it.</>}
           </div>
           )}
           <div className="flex gap-2 flex-wrap" style={{ marginTop: 10 }}>
             {node ? (
-              <button onClick={() => navigate("pricing?for=production")} data-testid="plan-lock-pricing"
+              <button onClick={() => navigate("pricing")} data-testid="plan-lock-pricing"
                 style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
-                Team Workspace · $299 / month →
+                Team plan · ${UNIT_PRICE} / month per agent →
               </button>
             ) : seatCap ? (
               <button onClick={() => navigate("settings", { tab: "billing" })} data-testid="plan-lock-seats"
@@ -2495,9 +2496,9 @@ function PlanLock({ nodeId, reasons }: { nodeId: string; reasons: LockReason[] }
                 raise the seat limit →
               </button>
             ) : (
-            <button onClick={() => navigate("pricing?for=coding")} data-testid="plan-lock-pricing"
+            <button onClick={() => navigate("pricing")} data-testid="plan-lock-pricing"
               style={btn({ color: C.text, borderColor: C.steel, fontSize: 13, padding: "5px 12px" })}>
-              Coding plan · $25 / developer / month →
+              Team plan · ${UNIT_PRICE} / month per developer →
             </button>
             )}
             {reasons.includes("agent_family") && mine && kept && mine !== kept && (
@@ -2890,8 +2891,8 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
         {locked ? (!folded && (
           <div style={{ fontSize: 13, color: C.dim, marginTop: 2 }}>
             {locked.includes("governed_node")
-              ? "protected: its calls are checked · operated on Team Workspace"
-              : "protected by its hooks · shown and operated on the Coding plan"}
+              ? "protected: its calls are checked · operated on the Team plan"
+              : "protected by its hooks · shown and operated on the Team plan"}
           </div>
         )) : (
         <div className="flex flex-wrap" style={{ fontSize: 13, color: C.mut, marginTop: 2, columnGap: 6 }}>

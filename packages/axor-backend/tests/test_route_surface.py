@@ -353,7 +353,6 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("GET", "/v1/runs/{run_id}/cases/{case_index}/export"): "read",
     # ── licensing: /verify WRITES the deployment's entitlement ───────────────
     ("POST", "/v1/license/verify"): "admin",
-    ("POST", "/v1/license/plan"): "admin",
     ("POST", "/v1/license/checkout"): "admin",
     ("POST", "/v1/license/claim"): "admin",
     ("GET", "/v1/license/status"): "read",

@@ -23,8 +23,8 @@ async def client(tmp_path: pathlib.Path) -> AsyncIterator[httpx.AsyncClient]:
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                  base_url="http://cp.test") as c, \
             app.router.lifespan_context(app):
-        # the whole trail and its export are the Business plan's
-        app.state.licenses[PUBLIC_ORG] = License(PUBLIC_ORG, "business", 1, "2999-01-01")
+        # the whole trail and its export are the Team plan's
+        app.state.licenses[PUBLIC_ORG] = License(PUBLIC_ORG, "team", 1, "2999-01-01")
         c.app = app  # type: ignore[attr-defined]
         yield c
 
@@ -125,7 +125,7 @@ async def test_below_business_the_trail_is_the_last_30_days_and_not_exported(
     assert body["window_days"] == 30
     assert [r["action"] for r in body["items"]] == ["brake_on"]
     r = await client.get("/v1/audit/export")
-    assert r.status_code == 402 and r.json()["detail"]["plan"] == "business"
+    assert r.status_code == 402 and r.json()["detail"]["plan"] == "team"
 
 
 async def test_the_workspace_keeps_its_trail_as_long_as_it_says(client: httpx.AsyncClient) -> None:

@@ -212,7 +212,7 @@ test.describe("access (QA, 0.7.3)", () => {
     await page.route("**/v1/auth/guest", (r) => r.fulfill({ status: 429, headers: { "retry-after": "60" },
       json: { detail: "too many guest sessions" } }));
     await page.route("**/v1/license/status", (r) => r.fulfill({ status: 401, json: { error: "unauthorized" } }));
-    await goHash(page, "pricing?for=coding");
+    await goHash(page, "pricing");
     const note = page.getByTestId("card-needs-org").first();
     await expect(note).toHaveText("sign in to a workspace to pay by card");
     await expect(page.locator("body")).not.toContainText("AXOR_");

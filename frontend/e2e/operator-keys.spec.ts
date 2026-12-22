@@ -45,7 +45,7 @@ test("an admin makes a signing key in Settings, and it is registered", async ({ 
   await page.route("**/identity/v1/login", json(200, SESSION));
   await page.route("**/identity/v1/me", json(200, {
     user: SESSION.user, active_org: "org_1", role: "owner",
-    memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }],
+    memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }],
   }));
   await page.route("**/identity/v1/orgs/org_1/members", json(200, { members: [] }));
   const registered: { pubkey?: string }[] = [];

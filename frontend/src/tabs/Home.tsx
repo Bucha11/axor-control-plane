@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Code2, Layers, ShieldCheck } from "lucide-react";
 import { api } from "../api";
 import { C, MONO, SANS } from "../theme";
+import { UNIT_PRICE } from "../quote";
 import { navigate, useRoute } from "../router";
 import { isConnected, useApp } from "../store";
 import { useStartTour } from "../components/Tour";
@@ -70,7 +71,7 @@ function FirstVisit() {
       {side === "coding" ? (
         <>
           <h2 style={{ fontSize: "clamp(19px, 5vw, 24px)", fontWeight: 700, lineHeight: 1.25, margin: "0 0 8px" }}>
-            Govern Claude Code and Codex.
+            Govern Claude Code, Codex and Qwen Code.
             <br />
             <span style={{ color: C.steel }}>Text from the web stays marked, whichever agent carries it.</span>
           </h2>
@@ -101,8 +102,8 @@ function FirstVisit() {
             </button>
           </div>
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 24 }}>
-            free for up to 3 developers and 1 agent · mixing agents or a bigger team: $25 / developer / month ·{" "}
-            <button onClick={() => navigate("pricing?for=coding")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
+            free for up to 3 developers and 1 agent · mixing agents or a bigger team: ${UNIT_PRICE} / month per developer ·{" "}
+            <button onClick={() => navigate("pricing")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
           </div>
         </>
       ) : (
@@ -137,14 +138,14 @@ function FirstVisit() {
               </button>
               <br />
             </>}
-            Your developers use Claude Code or Codex too?{" "}
+            Your developers use Claude Code, Codex or Qwen Code too?{" "}
             <button data-testid="home-both" onClick={() => navigate("connect?for=both")} style={link}>
               Govern both on one plane →
             </button>
           </div>
           <div style={{ fontFamily: SANS, fontSize: 13, color: C.dim, marginBottom: 24 }}>
-            1 production agent free · Team Workspace from $299 / month ·{" "}
-            <button onClick={() => navigate("pricing?for=production")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
+            1 production agent free · more: ${UNIT_PRICE} / month each ·{" "}
+            <button onClick={() => navigate("pricing")} style={{ ...link, fontFamily: SANS, fontSize: 13 }}>pricing →</button>
           </div>
         </>
       )}

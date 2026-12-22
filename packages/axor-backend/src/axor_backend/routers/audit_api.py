@@ -94,9 +94,9 @@ async def read_audit(request: Request, store: StoreDep, principal: PrincipalDep,
     part of the name, ``since`` / ``until`` as ISO dates or instants."""
     permissions.require_admin(principal)
     limit = max(1, min(int(limit), 1000))
-    # below Business the trail is read for the last 30 days; all of it, and
-    # its export, is the Business plan's
-    window = None if permissions.on_business(request) else VIEW_DAYS
+    # below Team the trail is read for the last 30 days; all of it, and
+    # its export, is Team's
+    window = None if permissions.on_team(request) else VIEW_DAYS
     if window:
         floor = (datetime.now(UTC) - timedelta(days=window)).isoformat()
         since = max(since, floor) if since else floor
@@ -124,7 +124,7 @@ async def set_retention(body: dict, request: Request, store: StoreDep,
     from axor_backend.lifecycle import prune_audit_trail
 
     permissions.require_admin(principal)
-    permissions.require_business(request, "the audit trail's retention")
+    permissions.require_team(request, "the audit trail's retention")
     days = body.get("days")
     if days is not None and (not isinstance(days, int) or isinstance(days, bool)
                              or not audit.MIN_RETENTION_DAYS <= days <= 3650):
@@ -143,7 +143,7 @@ async def compliance_report(request: Request, store: StoreDep, principal: Princi
     import re
 
     permissions.require_admin(principal)
-    permissions.require_business(request, "the monthly compliance report")
+    permissions.require_team(request, "the monthly compliance report")
     month = month or datetime.now(UTC).strftime("%Y-%m")
     if not re.fullmatch(r"\d{4}-\d{2}", month):
         raise HTTPException(400, "month is YYYY-MM")
@@ -355,7 +355,7 @@ async def export_audit(request: Request, store: StoreDep, principal: PrincipalDe
     """The whole trail in a range, as a file: CSV for a spreadsheet, JSON lines
     for an archive or a SIEM."""
     permissions.require_admin(principal)
-    permissions.require_business(request, "exporting the audit trail")
+    permissions.require_team(request, "exporting the audit trail")
     if format not in ("csv", "jsonl"):
         raise HTTPException(400, "format is csv or jsonl")
     rows = await _all(store, _kinds(kinds), since, until, EXPORT_MAX)

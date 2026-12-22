@@ -11,10 +11,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Check, Copy } from "lucide-react";
 import { api } from "../api";
 import { navigate } from "../router";
-import { CARD } from "../quote";
+import { TIER_NAME, UNIT_PRICE } from "../quote";
 import { isGuestToken, useApp } from "../store";
 import { C, MONO, btn, SANS } from "../theme";
-import { IdentityLogin, TIER_NAME } from "../tabs/Settings";
+import { IdentityLogin } from "../tabs/Settings";
 import { useOneAtATime } from "../oneAtATime";
 import MakeKeyAndSend from "./MakeKeyAndSend";
 import { PLANE_URL, SetupSteps, WhereToPaste, setupCommand, setupSteps, useSetupOs } from "./SetupCommand";
@@ -141,26 +141,18 @@ export default function CodingOnboarding({ then }: { then?: () => void }) {
         border: `1px solid ${C.line}`, borderRadius: 10, padding: "8px 12px", marginBottom: 18 }}>
         {paidPlan ? (
           <>
-            <span style={{ color: C.green }}>your workspace is on the {paidPlan} plan</span> — Claude Code and
-            Codex, with hooks, agent trees and pause / stop / cap, for every developer it covers.{" "}
-          </>
-        ) : then ? (
-          <>
-            <span style={{ color: C.green }}>free: up to 3 developers, 1 agent family and 1 production agent</span>.
-            {/* from the rate card, as the Pricing cards are: Team includes no
-                developers, each is a Business seat on top (QA-012) */}
-            <br />Team Workspace, ${CARD.team.base} / month: {CARD.team.nodes} production agents — each
-            developer who runs coding agents is a Business seat on top, ${CARD.team.perSeat}.{" "}
+            <span style={{ color: C.green }}>your workspace is on the {paidPlan} plan</span> — Claude Code, Codex
+            and Qwen Code, with hooks, agent trees and pause / stop / cap, for every developer it covers.{" "}
           </>
         ) : (
           <>
-            <span style={{ color: C.green }}>free for up to 3 developers and 1 agent</span> — Claude Code or
-            Codex, with hooks, agent trees and pause / stop / cap. Any number of repositories and sessions.
-            <br />both agents together (one writes, the other reviews) or a fourth developer: $25 per
-            developer per month.{" "}
+            <span style={{ color: C.green }}>free for up to 3 developers with one agent{then ? ", and 1 production agent" : ""}</span> — Claude
+            Code, Codex or Qwen Code, with hooks, agent trees and pause / stop / cap. Any number of repositories and sessions.
+            <br />agents together (one writes, another reviews) or a fourth developer: ${UNIT_PRICE} a month per
+            developer{then ? ", and the same per production agent" : ""}.{" "}
           </>
         )}
-        <button onClick={() => navigate(then ? "pricing?for=both" : "pricing?for=coding")} data-testid="coding-pricing"
+        <button onClick={() => navigate("pricing")} data-testid="coding-pricing"
           style={{ background: "none", border: "none", padding: 0, cursor: "pointer",
                    fontFamily: SANS, fontSize: 13, color: C.steel }}>pricing →</button>
       </div>

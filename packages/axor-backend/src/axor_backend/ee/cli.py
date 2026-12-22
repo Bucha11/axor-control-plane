@@ -74,15 +74,13 @@ def _issue(args: argparse.Namespace) -> int:
             )
             return 2
         nodes = standard
-    elif nodes <= 0:
+    elif nodes < 0 or (nodes == 0 and standard != 0):
         # The ceiling used to be decorative, so a zero passed unnoticed. It is
-        # compared to the live fleet on every housekeeping sweep now, and a
-        # license with a ceiling of zero means a warning every pass about a
-        # customer who has paid. It never blocks a node — it just accuses one.
+        # what the bill is drawn from: zero means every agent is billed, which
+        # is Team's own terms and never what a contracted fleet was sold.
         print(
-            "--governed-nodes must be above 0: the deployment compares its live "
-            "fleet against it on every sweep, so 0 warns forever about a "
-            "customer who has paid.",
+            f"--governed-nodes must be above 0 on the {tier} rung: it is the fleet "
+            "the contract includes.",
             file=sys.stderr,
         )
         return 2
@@ -91,7 +89,7 @@ def _issue(args: argparse.Namespace) -> int:
         # rung, and a license that departs from it should say so while it can
         # still be reissued.
         print(
-            f"note: the {tier} rung is sold with {standard} governed nodes; this "
+            f"note: the {tier} rung includes {standard} governed nodes; this "
             f"license is being issued with {nodes}.",
             file=sys.stderr,
         )

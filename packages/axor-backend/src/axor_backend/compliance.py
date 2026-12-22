@@ -17,7 +17,7 @@ the document. The coverage line says plainly when the trail itself starts
 later than the period asked for.
 
 **A hold freezes the trail, retention or no retention.** A workspace sets how
-long it keeps its audit trail (Business); a legal hold suspends that entirely
+long it keeps its audit trail (Team); a legal hold suspends that entirely
 while it is open, because a retention policy that quietly deletes evidence
 during a dispute is worse than no policy. Placing and releasing one are
 themselves on the trail.

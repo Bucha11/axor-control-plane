@@ -136,9 +136,7 @@ export default defineConfig({
       env: {
         VITE_PADDLE_CLIENT_TOKEN: "test_e2e_token",
         VITE_PADDLE_ENV: "sandbox",
-        VITE_PADDLE_PRICES: JSON.stringify({
-          coding: "pri_coding", business: "pri_business", team: "pri_team", security: "pri_security",
-        }),
+        VITE_PADDLE_PRICE: "pri_team",
       },
     },
   ],

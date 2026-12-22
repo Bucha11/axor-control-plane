@@ -36,7 +36,7 @@ async def _team(c: httpx.AsyncClient, app) -> tuple[dict, dict]:  # noqa: ANN001
     olga = (await c.post("/v1/signup", json={"email": "olga@acme.dev", "password": PW,
                                              "org_name": "Acme"})).json()
     org = olga["org"]["org_id"]
-    await app.state.store.set_org_tier(org, "business", "2999-01-01")
+    await app.state.store.set_org_tier(org, "team", "2999-01-01")
     petr = (await c.post("/v1/signup", json={"email": "petr@acme.dev", "password": PW,
                                              "org_name": "Petr's"})).json()
     await app.state.store.add_membership(petr["user"]["user_id"], org, "member",
@@ -81,16 +81,16 @@ async def test_a_sign_in_lasts_as_long_as_the_workspace_says(c, app) -> None:  #
                          json={"refresh_token": again["refresh_token"]})).status_code == 200
 
 
-async def test_the_policy_is_an_admin_s_and_the_business_plan_s(c, app) -> None:  # noqa: ANN001
+async def test_the_policy_is_an_admin_s_and_the_team_plan_s(c, app) -> None:  # noqa: ANN001
     olga, petr = await _team(c, app)
     org = olga["org"]["org_id"]
     assert (await c.put(f"/v1/orgs/{org}/sessions", headers=_h(petr),
                         json={"hours": 8})).status_code == 403
     assert (await c.put(f"/v1/orgs/{org}/sessions", headers=_h(olga),
                         json={"hours": 0})).status_code == 422
-    await app.state.store.set_org_tier(org, "coding", "2999-01-01")
+    await app.state.store.set_org_tier(org, "community", "2999-01-01")
     r = await c.put(f"/v1/orgs/{org}/sessions", headers=_h(olga), json={"hours": 8})
-    assert r.status_code == 402 and r.json()["detail"]["plan"] == "business"
+    assert r.status_code == 402 and r.json()["detail"]["plan"] == "team"
 
 
 async def test_an_admin_ends_everyone_s_sign_in_but_their_own(c, app) -> None:  # noqa: ANN001

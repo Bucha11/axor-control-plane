@@ -5,11 +5,9 @@
 // same status's `hosted`), so axor-billing knows whose license to issue and
 // whether to install it on the hosted plane or mail it to a self-hosted one.
 //
-// The client token and price ids are public values (Paddle.js runs in the
-// browser): they ship in the build, self-hosted images included. Unset, every
-// paid plan keeps the mailto / VITE_CHECKOUT_URL link it had.
-import type { Rung } from "./quote";
-
+// The client token and price id are public values (Paddle.js runs in the
+// browser): they ship in the build, self-hosted images included. Unset, the
+// Team card keeps the mailto / VITE_CHECKOUT_URL link it had.
 type Env = Record<string, string | undefined>;
 const ENV: Env = (import.meta as unknown as { env?: Env }).env ?? {};
 
@@ -18,19 +16,8 @@ export const PADDLE_JS = "https://cdn.paddle.com/paddle/v2/paddle.js";
 const TOKEN = ENV.VITE_PADDLE_CLIENT_TOKEN ?? "";
 const SANDBOX = ENV.VITE_PADDLE_ENV === "sandbox";
 
-function prices(): Partial<Record<Rung, string>> {
-  try {
-    return JSON.parse(ENV.VITE_PADDLE_PRICES || "{}");
-  } catch {
-    return {};
-  }
-}
-const PRICES = prices();
-
-/** The Paddle price this rung is sold at, when card checkout is set up for it. */
-export function paddlePrice(rung: Rung): string | undefined {
-  return TOKEN ? PRICES[rung] : undefined;
-}
+/** The Paddle price the Team plan is sold at, when card checkout is set up. */
+export const PADDLE_PRICE: string | undefined = (TOKEN && ENV.VITE_PADDLE_PRICE) || undefined;
 
 interface PaddleJs {
   Environment: { set: (env: string) => void };

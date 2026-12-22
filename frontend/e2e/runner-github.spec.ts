@@ -22,7 +22,7 @@ async function signedIn(page: Page): Promise<void> {
     auth_enabled: true, authenticated: true, scopes: ["read", "ingest", "operate"], accounts: true } }));
   await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
     user: { user_id: "u1", email: "lead@acme.io" }, active_org: "org_1", role: "admin",
-    memberships: [{ org_id: "org_1", role: "admin", name: "Acme", tier: "business" }] } }));
+    memberships: [{ org_id: "org_1", role: "admin", name: "Acme", tier: "team" }] } }));
   await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
     { user_id: "u1", email: "lead@acme.io", role: "admin", since: NOW }] } }));
 }

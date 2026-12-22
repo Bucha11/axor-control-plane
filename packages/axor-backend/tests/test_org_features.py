@@ -681,20 +681,34 @@ class TestRenewalIsFetchedAndOnlyMovesForward:
 # ── the vendor CLI ────────────────────────────────────────────────────────────
 
 class TestTheIssuingCliDoesNotProduceAWarningMachine:
-    def test_a_zero_ceiling_is_refused(self) -> None:
-        """The ceiling used to be decorative, so a zero passed unnoticed. It is
-        compared to the live fleet on every sweep now, and 0 warns forever about
-        a customer who has paid."""
+    def test_a_zero_fleet_is_team_s_own_and_no_contract_s(self) -> None:
+        """Team includes no production agent — each is billed. A contract
+        includes a fleet, so zero there is a typo."""
         from axor_backend.ee.cli import main
 
-        assert main(["issue", "--key", _vendor_priv(), "--org", "T",
-                     "--governed-nodes", "0", "--expires-at", "2099-01-01"]) == 2
+        def issue(tier: str) -> int:
+            return main(["issue", "--key", _vendor_priv(), "--org", "T", "--workspace-tier",
+                         tier, "--governed-nodes", "0", "--expires-at", "2099-01-01"])
+
+        assert issue("team") == 0
+        assert issue("enterprise") == 2
+
+    async def test_team_is_never_over_a_fleet_it_does_not_include(
+        self, client: httpx.AsyncClient, vendor: dict,
+    ) -> None:
+        store = client._transport.app.state.store  # type: ignore[attr-defined]
+        await client.post("/v1/license/verify", json={
+            "license_json": _signed(vendor, governed_node_ceiling=0)})
+        await store.record_node_activity("n1", _today())
+        assert (await client.get("/v1/license/status")).json()["over_ceiling"] is False
+        month = (await client.get("/v1/license/usage?months=1")).json()["months"][0]
+        assert month["peak_nodes"] == 1 and month["over_ceiling"] is False
 
     def test_a_rung_carries_its_standard_fleet_without_being_told(
         self, capsys: pytest.CaptureFixture,
     ) -> None:
         """One number per rung is the sale (Pricing.tsx). Retyping it per license
-        is how a Team customer ends up with a Security allowance."""
+        is how a customer ends up with someone else's allowance."""
         import json as _json
 
         from axor_backend.ee.cli import main
@@ -734,7 +748,7 @@ class TestTheIssuingCliDoesNotProduceAWarningMachine:
                      "--workspace-tier", "team", "--governed-nodes", "500",
                      "--expires-at", "2099-01-01"]) == 0
         err = capsys.readouterr().err
-        assert "sold with 10 governed nodes" in err
+        assert "includes 0 governed nodes" in err
         assert "issued with 500" in err
 
     def test_every_rung_the_identity_service_can_issue_is_accepted(self) -> None:
@@ -761,6 +775,12 @@ class TestTheIssuingCliDoesNotProduceAWarningMachine:
         err = capsys.readouterr().err
         assert "AXOR_ORG=Acme Corp" in err
         assert "AXOR_VENDOR_PUBKEY=" in err
+
+
+def _today() -> str:
+    from axor_backend.clock import today
+
+    return today()
 
 
 def _vendor_priv() -> str:
@@ -926,8 +946,8 @@ class TestTheInvoiceIsDrawnFromTheMeter:
         r = (await client.get("/v1/license/invoice?month=2026-08")).json()
         assert r["billable_nodes"] == 0
         assert r["overage_cents"] == 0
-        assert r["total_cents"] == 299_00
-        assert r["total"] == "$299.00"
+        assert r["total_cents"] == 0
+        assert r["total"] == "$0.00"
 
     async def test_a_fleet_past_it_is_charged_per_node_over(
         self, client: httpx.AsyncClient, vendor: dict,
@@ -940,14 +960,14 @@ class TestTheInvoiceIsDrawnFromTheMeter:
         r = (await client.get("/v1/license/invoice?month=2026-08")).json()
         assert r["peak_nodes"] == 14 and r["peak_day"] == "2026-08-12"
         assert r["billable_nodes"] == 4
-        assert r["overage_cents"] == 4 * 75_00
-        assert r["total_cents"] == 299_00 + 300_00
+        assert r["overage_cents"] == 4 * 30_00
+        assert r["total_cents"] == 120_00
 
     async def test_the_allowance_is_the_licences_own_not_the_rungs_list(
         self, client: httpx.AsyncClient, vendor: dict,
     ) -> None:
         """A customer who negotiated 200 nodes is billed against 200, not
-        against the 10 the Team rung is listed with."""
+        from the first one as the Team rung is listed."""
         store = client._transport.app.state.store  # type: ignore[attr-defined]
         await client.post("/v1/license/verify", json={
             "license_json": _signed(vendor, governed_node_ceiling=200)})
@@ -955,7 +975,7 @@ class TestTheInvoiceIsDrawnFromTheMeter:
         r = (await client.get("/v1/license/invoice?month=2026-08")).json()
         assert r["included_nodes"] == 200
         assert r["billable_nodes"] == 0
-        assert r["total_cents"] == 299_00
+        assert r["total_cents"] == 0
 
     async def test_the_bill_carries_the_days_it_was_computed_from(
         self, client: httpx.AsyncClient, vendor: dict,
@@ -1049,14 +1069,13 @@ class TestTheInvoiceIsDrawnFromTheMeter:
         about later."""
         store = client._transport.app.state.store  # type: ignore[attr-defined]
         await client.post("/v1/license/verify", json={
-            "license_json": _signed(vendor, workspace_tier="security",
-                                    governed_node_ceiling=50)})
+            "license_json": _signed(vendor, governed_node_ceiling=50)})
         await self._fleet(store, "2026-08-12", 63)
         r = (await client.get("/v1/license/invoice?month=2026-08")).json()
         for field in ("base_cents", "overage_cents", "total_cents"):
             assert isinstance(r[field], int), (field, r[field])
-        assert r["total_cents"] == 1_500_00 + 13 * 50_00
-        assert r["total"] == "$2,150.00"
+        assert r["total_cents"] == 13 * 30_00
+        assert r["total"] == "$390.00"
 
     async def test_one_tenants_bill_is_not_anothers(
         self, client: httpx.AsyncClient, vendor: dict,
@@ -1074,7 +1093,7 @@ class TestTheInvoiceIsDrawnFromTheMeter:
             set_current_org("public")
         r = (await client.get("/v1/license/invoice?month=2026-08")).json()
         assert r["peak_nodes"] == 0
-        assert r["total_cents"] == 299_00
+        assert r["total_cents"] == 0
 
 
 def test_the_rate_card_and_the_pricing_page_state_one_ladder() -> None:
@@ -1089,29 +1108,18 @@ def test_the_rate_card_and_the_pricing_page_state_one_ladder() -> None:
     import pathlib
 
     from axor_backend.ee.license import TIER_DEVELOPER_SEATS, TIER_NODE_CEILING
-    from axor_backend.ee.pricing import RATE_CARD, SEAT_PRICE, money
+    from axor_backend.ee.pricing import RATE_CARD, SEAT_PRICE, UNIT_PRICE
 
-    page = (pathlib.Path(__file__).resolve().parents[3]
-            / "frontend" / "src" / "tabs" / "Pricing.tsx").read_text()
-    # the coding-agent meter: a seat price, and the seats each rung includes
-    for tier, seat_cents in SEAT_PRICE.items():
-        if seat_cents:
-            assert f"{money(seat_cents).removesuffix('.00')} / developer / mo" in page, tier
-        assert TIER_DEVELOPER_SEATS[tier] == (3 if tier == "community" else 0), tier
-    # No paid rung includes seats, so none may advertise any: Team included
-    # five, which made it Business plus $99 and strictly better — the page
-    # said so, and nobody would ever have bought Business.
-    assert "seats included" not in page
-    assert "up to 3 developers" in page  # community's free seats
-    for tier, (base_cents, over_cents) in RATE_CARD.items():
-        if tier in ("community", "coding", "business"):
-            continue  # no base, no node allowance to sell: priced by seat above
-        base = money(base_cents).removesuffix(".00")
-        over = money(over_cents).removesuffix(".00")
-        included = TIER_NODE_CEILING[tier]
-        assert f"{base} / mo" in page, (tier, base)
-        assert f"+{over} / governed node / mo" in page, (tier, over)
-        assert f"{included} governed nodes" in page, (tier, included)
+    root = pathlib.Path(__file__).resolve().parents[3]
+    assert RATE_CARD["team"] == (0, UNIT_PRICE) and SEAT_PRICE["team"] == UNIT_PRICE
+    quote = (root / "frontend" / "src" / "quote.ts").read_text()
+    assert f"UNIT_PRICE = {UNIT_PRICE // 100};" in quote
+    assert f"developers: {TIER_DEVELOPER_SEATS['community']}, " \
+           f"agents: {TIER_NODE_CEILING['community']}" in quote
+    # and the landing page, which is a file of its own
+    site = (root / "site" / "index.html").read_text()
+    assert f"${UNIT_PRICE // 100} <small>" in site
+    assert "$25" not in site and "$40" not in site and "$75" not in site
 
 
 # ── reporting usage outward: a separate decision, on a shared channel ─────────

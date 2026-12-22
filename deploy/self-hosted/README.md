@@ -110,7 +110,7 @@ air-gapped plan) is pasted in Settings → workspace → license, or set as
 
 ### Single sign-on and SCIM
 
-Business and above sign people in through the company's identity provider
+Team and Enterprise sign people in through the company's identity provider
 (OpenID Connect or SAML 2.0) and let it add and remove them (SCIM 2.0). Beyond
 the licence that needs the login service's public address. It defaults to
 `https://$CP_HOST/identity`; set `AXOR_IDENTITY_PUBLIC_URL` only if browsers

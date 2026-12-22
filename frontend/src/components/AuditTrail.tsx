@@ -112,7 +112,7 @@ function save(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Business: how long the trail is kept, and a month of it as a reviewer
+/** Team: how long the trail is kept, and a month of it as a reviewer
  *  reads it (who acted on whose agent, every exception, permission, brake). */
 function KeepAndReport({ field }: { field: React.CSSProperties }) {
   const qc = useQueryClient();
@@ -366,7 +366,7 @@ export default function AuditTrail() {
       {q.data?.window_days && (
         <div data-testid="audit-window" style={{ color: C.dim, fontSize: 12, marginBottom: 6 }}>
           the last {q.data.window_days} days — the whole trail and its export are on the{" "}
-          <a href="#/pricing" style={{ color: C.steel }}>Business plan</a>
+          <a href="#/pricing" style={{ color: C.steel }}>Team plan</a>
           {/* where people look for it: on any plan below it, the pack was not named at all */}
           <div data-testid="audit-pack-note" style={{ marginTop: 2 }}>
             a compliance pack for auditors (a period of the trail as one document, with a legal hold) is on{" "}

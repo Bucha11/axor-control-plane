@@ -72,16 +72,11 @@ async def test_bad_profiles_are_refused(client) -> None:  # noqa: ANN001
 
 def test_seats_are_billed_past_the_rung_s_allowance() -> None:
     on = date(2026, 12, 15)
-    team = statement("2026-10", "org", "team", 10, 4, "2026-10-03", on=on,
+    team = statement("2026-10", "org", "team", 0, 4, "2026-10-03", on=on,
                      included_developers=TIER_DEVELOPER_SEATS["team"], active_developers=8)
-    # no rung includes seats: a developer on Team is a Business seat, and
-    # Team's base buys the production side (here 4 nodes inside its 10)
-    assert team.billable_developers == 8 and team.seat_cents == 320_00
-    assert team.total_cents == 299_00 + 320_00
-    coding = statement("2026-10", "org", "coding", 1, 1, None, on=on,
-                       included_developers=TIER_DEVELOPER_SEATS["coding"], active_developers=4)
-    assert coding.total_cents == 100_00 and coding.base_cents == 0
+    assert team.billable_developers == 8 and team.seat_cents == 240_00
+    assert team.base_cents == 0 and team.total_cents == 240_00 + 120_00
     free = statement("2026-10", "org", "community", 1, 1, None, on=on,
                      included_developers=TIER_DEVELOPER_SEATS["community"], active_developers=3)
     assert free.total_cents == 0
-    assert statement("2026-10", "org", "team", 10, 4, None, on=on).seat_cents == 0
+    assert statement("2026-10", "org", "team", 0, 4, None, on=on).seat_cents == 0

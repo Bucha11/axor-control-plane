@@ -203,7 +203,7 @@ test.describe("settings (QA, 0.7.2)", () => {
       : r.fulfill({ json: { invites: [] } }));
     // a paid plan: on the free one a fourth developer is offered the plan first
     await page.route("**/v1/license/entitlements", (r) => r.fulfill({ json: {
-      tier: "coding", free: false, developers: null, agent_families: null, agent_family: null,
+      tier: "team", free: false, developers: null, agent_families: null, agent_family: null,
       locked: {}, locked_trees: {}, reasons: {} } }));
     await logIn(page);
     await page.getByLabel("invite email").fill("bob@acme.io");
@@ -221,7 +221,7 @@ test.describe("settings (QA, 0.7.2)", () => {
     await signInAsOwner(page);
     await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
       user: { ...SESSION.user, email_verified: false }, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }] } }));
     await page.route("**/identity/v1/email", (r) => r.fulfill({ json: { available: true } }));
     let resends = 0;
     await page.route("**/identity/v1/email/verify/send", async (r) => {
@@ -252,7 +252,7 @@ test.describe("settings (QA, 0.7.2)", () => {
     await signInAsOwner(page);
     await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
       user: { ...SESSION.user, email_verified: false }, active_org: "org_1", role: "owner",
-      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+      memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }] } }));
     await page.route("**/identity/v1/email", (r) => r.fulfill({ json: { available: true } }));
     await page.route("**/identity/v1/email/verify/send", (r) => r.fulfill({ json: { sent_to: "ada@acme.io" } }));
     await page.route("**/identity/v1/orgs/org_1/members", (r) => r.fulfill({ json: { members: [
@@ -494,7 +494,7 @@ async function signInAsOwner(page: Page): Promise<void> {
   await page.route("**/identity/v1/login", (r) => r.fulfill({ json: SESSION }));
   await page.route("**/identity/v1/me", (r) => r.fulfill({ json: {
     user: SESSION.user, active_org: "org_1", role: "owner",
-    memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "coding" }] } }));
+    memberships: [{ org_id: "org_1", role: "owner", name: "Acme", tier: "team" }] } }));
 }
 
 async function logIn(page: Page): Promise<void> {
@@ -541,7 +541,7 @@ test("plan changes on the audit trail are in words", async ({ page }) => {
   await setConnection(page, { mode: "adapter" });
   await page.route("**/v1/audit?*", (r) => r.fulfill({ json: { total: 3,
     actions: ["plan_change_requested", "plan_upgraded", "plan_downgraded"], items: [
-      { id: "a3", ts: "2026-11-28T10:03:00Z", kind: "control", action: "plan_downgraded", who: "license renewal", target: "coding", detail: { tier: "coding", until: "2026-12-31" } },
+      { id: "a3", ts: "2026-11-28T10:03:00Z", kind: "control", action: "plan_downgraded", who: "license renewal", target: "coding", detail: { tier: "team", until: "2026-12-31" } },
       { id: "a2", ts: "2026-11-28T10:02:00Z", kind: "control", action: "plan_upgraded", who: "license renewal", target: "team", detail: { tier: "team" } },
       { id: "a1", ts: "2026-11-28T10:01:00Z", kind: "control", action: "plan_change_requested", who: "ada@acme.io", role: "owner", target: "team", detail: {} },
     ] } }));
@@ -561,14 +561,14 @@ test("each month shows the plan it was billed on; the running month says it is a
     peak_day: null, billable_nodes: 0, overage: "$0.00", overage_cents: 0, included_developers: 0,
     billable_developers: 1, seats: total, seat_cents: 0, total_cents: 0, provisional: false, note: "", computed_on: "" });
   await page.route("**/v1/license/billing", (r) => r.fulfill({ json: {
-    plan: { tier: "coding", licensed: true, organization: "org_acme", expires_at: "2026-12-31", base: null,
-            base_cents: null, per_node_cents: 7500, seat: "$25.00", seat_cents: 2500, included_nodes: 1,
+    plan: { tier: "team", licensed: true, organization: "org_acme", expires_at: "2026-12-31", base: null,
+            base_cents: null, per_node_cents: 7500, seat: "$30.00", seat_cents: 3000, included_nodes: 1,
             included_developers: 0, priced: true },
-    current: month("2026-11", "coding", "$25.00"), history: [month("2026-10", "team", "$299.00")], if_paid: [],
+    current: month("2026-11", "team", "$30.00"), history: [month("2026-10", "community", "$0.00")], if_paid: [],
     forecast: null } }));
   await setConnection(page, { mode: "adapter" });
   await goHash(page, "settings?tab=billing");
-  await expect(page.getByTestId("billing-month-plan-2026-10")).toHaveText("Team");
-  await expect(page.getByTestId("billing-month-plan-2026-11")).toHaveText("estimated on Coding");
-  await expect(page.getByTestId("billing-estimate-note")).toContainText("an estimate on the plan in force now, Coding");
+  await expect(page.getByTestId("billing-month-plan-2026-10")).toHaveText("Free");
+  await expect(page.getByTestId("billing-month-plan-2026-11")).toHaveText("estimated on Team");
+  await expect(page.getByTestId("billing-estimate-note")).toContainText("an estimate on the plan in force now, Team");
 });

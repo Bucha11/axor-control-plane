@@ -168,7 +168,7 @@ async def test_a_hold_needs_a_reason(client: httpx.AsyncClient) -> None:
 
 async def test_both_are_the_enterprise_rungs(client: httpx.AsyncClient) -> None:
     app = client.app  # type: ignore[attr-defined]
-    app.state.licenses[PUBLIC_ORG] = License(PUBLIC_ORG, "security", 50, "2999-01-01")
+    app.state.licenses[PUBLIC_ORG] = License(PUBLIC_ORG, "team", 50, "2999-01-01")
     for call in (client.get("/v1/audit/compliance"), client.get("/v1/audit/holds"),
                  client.post("/v1/audit/holds", json={"reason": "discovery"})):
         r = await call

@@ -86,7 +86,7 @@ async def test_a_tree_mixing_agent_families_is_locked_on_the_free_plan(app_clien
 async def test_a_paid_workspace_locks_nothing(app_client) -> None:  # noqa: ANN001
     app, c = app_client
     app.state.licenses[PUBLIC_ORG] = License(
-        organization="acme", workspace_tier="coding", governed_node_ceiling=1,
+        organization="acme", workspace_tier="team", governed_node_ceiling=1,
         expires_at="2999-01-01")
     await _session(c, "claude-code-a1", "claude-code", "dev-ada")
     await _session(c, "codex-b1", "codex", "dev-bob")

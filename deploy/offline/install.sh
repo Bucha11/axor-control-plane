@@ -177,7 +177,7 @@ fi
 
 cat <<'TXT'
 
-Your licence (Business, Team, Security, Enterprise) is verified offline — it
+Your licence (Team, Enterprise) is verified offline — it
 never calls out. Paste it in Settings -> Billing, or put it in .env as
 AXOR_LICENSE with the vendor key in AXOR_VENDOR_PUBKEY, then:
 

@@ -141,7 +141,7 @@ Then a rollback is just the previous tag plus the pre-upgrade dump.
 
 ## Single sign-on, SCIM and the licence
 
-Business and above sign people in through the company's identity provider
+Team and Enterprise sign people in through the company's identity provider
 (OpenID Connect or SAML 2.0) and let it add and remove them (SCIM 2.0). On
 this install that needs two things in `.env`:
 

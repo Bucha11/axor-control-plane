@@ -1,5 +1,5 @@
 // The workspace's security area in Settings, as an owner reads it on a phone
-// and on a computer: what the Business plan adds in one line, sign-ins as one
+// and on a computer: what the Team plan adds in one line, sign-ins as one
 // fact and one button, operator keys folded away as advanced, and machines by
 // name — no raw ids, nothing wider than the screen.
 import { expect, test, type Page } from "@playwright/test";
@@ -42,26 +42,26 @@ async function owner(page: Page, planOk: boolean): Promise<void> {
 }
 
 test.describe("Settings · workspace security", () => {
-  test("off the Business plan: one line says what it adds, with one link", async ({ page }) => {
+  test("off the Team plan: one line says what it adds, with one link", async ({ page }) => {
     await owner(page, false);
     await goHash(page, "settings?tab=workspace");
-    const adds = page.getByTestId("business-adds");
+    const adds = page.getByTestId("team-adds");
     await expect(adds).toHaveText(
-      "the Business plan adds single sign-on, provisioning from your identity provider and a shorter sign-in limit — see the plan");
+      "the Team plan adds single sign-on, provisioning from your identity provider and a shorter sign-in limit — see the plan");
     await expect(adds.getByRole("link")).toHaveCount(1);
     // no greyed block per feature
     await expect(page.getByTestId("sso")).toHaveCount(0);
     await expect(page.getByTestId("scim")).toHaveCount(0);
-    await expect(page.getByTestId("sessions")).not.toContainText("Business plan");
+    await expect(page.getByTestId("sessions")).not.toContainText("Team plan");
   });
 
-  test("on the Business plan: the real controls, and no upsell line", async ({ page }) => {
+  test("on the Team plan: the real controls, and no upsell line", async ({ page }) => {
     await owner(page, true);
     await goHash(page, "settings?tab=workspace");
     await expect(page.getByTestId("sso-setup")).toBeVisible();
     await expect(page.getByTestId("scim-make")).toBeVisible();
     await expect(page.getByTestId("session-hours")).toBeVisible();
-    await expect(page.getByTestId("business-adds")).toHaveCount(0);
+    await expect(page.getByTestId("team-adds")).toHaveCount(0);
   });
 
   test("sign-ins: one fact and a confirmed button", async ({ page }) => {

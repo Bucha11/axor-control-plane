@@ -43,7 +43,7 @@ test.describe("adoption", () => {
       ["get-started", "credentials pass through untouched"],
       ["health", "which piece of its context changed it"],
       ["settings", "the keys your agents report with"],
-      ["pricing", "one ladder"],
+      ["pricing", "one price"],
     ];
     for (const [hash, expected] of cases) {
       await goHash(page, hash);

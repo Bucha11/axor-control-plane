@@ -169,8 +169,8 @@ export async function asFree(page: Page, ent: Record<string, unknown> = {}): Pro
       current: real.current && free(real.current),
       history: real.history.map(free),
       forecast: null,
-      // what this month would cost on each paid rung (an estimate from the same usage)
-      if_paid: real.current ? ["coding", "team", "security"].map((tier) => ({ ...real.current, tier })) : [],
+      // what this month would cost on Team (an estimate from the same usage)
+      if_paid: real.current ? [{ ...real.current, tier: "team" }] : [],
     } });
   });
 }

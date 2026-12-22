@@ -37,7 +37,7 @@ runner's ask (`on_call`): never an API key, which is a machine's. A person
 the login service says left or became a viewer is taken off call, and an
 admin made a member is no longer one of its admins (`person_changed`).
 On the free plan the admins are on call: picking named responders is the
-Coding plan's (402 ``plan_required``; clearing the list back to [] is not).
+Team plan's (402 ``plan_required``; clearing the list back to [] is not).
 
 Secrets. A runner has a GitHub token of its own — a fine-grained one, for the
 team's repositories — and the plane never sees it:
@@ -192,7 +192,7 @@ async def note_seal_key(store: Any, request: Request, machine_id: str,  # noqa: 
 
 
 def _paid(request: Request) -> bool:
-    """Whether the workspace is on a paid rung (Coding and up)."""
+    """Whether the workspace is on a paid rung (Team and up)."""
     from axor_backend.ee.entitlements import workspace_tier
     from axor_backend.licensing import active_license
     from axor_backend.tenancy import current_org_id
@@ -201,7 +201,7 @@ def _paid(request: Request) -> bool:
 
 
 def _plan_required(detail: str) -> HTTPException:
-    return HTTPException(402, {"error": "plan_required", "plan": "coding", "detail": detail})
+    return HTTPException(402, {"error": "plan_required", "plan": "team", "detail": detail})
 
 
 @router.post("", status_code=201)
@@ -212,8 +212,8 @@ async def add_runner(request: Request, store: StoreDep, principal: PrincipalDep)
     if not _paid(request) and len(
             await store.list_api_keys(created_by=team_owner())) >= FREE_RUNNERS:
         raise _plan_required(
-            f"the free plan has {FREE_RUNNERS} runner — more runners are on the Coding "
-            "plan ($25 per developer), runners included, any number; see Pricing")
+            f"the free plan has {FREE_RUNNERS} runner — more runners are on the Team "
+            "plan, any number included; see Pricing")
     key_id, secret = auth_mod.generate_key()
     await store.create_api_key(key_id, hash_secret(secret), RUNNER_SCOPES, LABEL, now(),
                                created_by=team_owner())
@@ -357,8 +357,8 @@ async def set_responders(machine_id: str, body: dict, request: Request, store: S
     await _members_only(request, chosen)
     if chosen and not _paid(request):
         raise _plan_required("on the free plan the workspace's admins are on call for its "
-                             "runner — picking who is on call is on the Coding plan "
-                             "($25 per developer); see Pricing")
+                             "runner — picking who is on call is on the Team plan; "
+                             "see Pricing")
     def put(v: Any) -> dict:  # noqa: ANN401
         return {**(v if isinstance(v, dict) else {}), machine_id: chosen}
     await store.mutate_setting(RESPONDERS, put)

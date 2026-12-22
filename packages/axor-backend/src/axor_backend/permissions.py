@@ -91,23 +91,23 @@ def require_admin(principal: Any) -> None:  # noqa: ANN401
         raise HTTPException(403, "this takes the admin scope")
 
 
-def on_business(request: Any) -> bool:  # noqa: ANN401
-    """Whether this workspace's plan is Business or above — single sign-on's,
-    the audit trail's export and who-may's rung (team and up include it)."""
+def on_team(request: Any) -> bool:  # noqa: ANN401
+    """Whether this workspace's plan is Team or above — single sign-on's,
+    the audit trail's export and who-may's rung."""
     from axor_backend.licensing import active_license
     from axor_backend.tenancy import current_org_id
 
     lic = active_license(request.app.state, current_org_id())
-    return lic is not None and lic.tier_at_least("business")
+    return lic is not None and lic.tier_at_least("team")
 
 
-def require_business(request: Any, what: str) -> None:  # noqa: ANN401
+def require_team(request: Any, what: str) -> None:  # noqa: ANN401
     from fastapi import HTTPException
 
-    if not on_business(request):
-        raise HTTPException(402, {"error": "plan_required", "plan": "business",
-                                  "detail": f"{what} is on the Business plan "
-                                            f"($40 per developer) — see Pricing"})
+    if not on_team(request):
+        raise HTTPException(402, {"error": "plan_required", "plan": "team",
+                                  "detail": f"{what} is on the Team plan "
+                                            f"— see Pricing"})
 
 
 def on_enterprise(request: Any) -> bool:  # noqa: ANN401

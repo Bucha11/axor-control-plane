@@ -62,7 +62,7 @@ async def c(tmp_path: pathlib.Path, priv: Ed25519PrivateKey) -> AsyncIterator[ht
                      identity_jwks=jwks)
     async with app.router.lifespan_context(app), httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url="http://cp.test") as client:
-        app.state.licenses[ORG] = License(ORG, "business", 1, "2999-01-01")
+        app.state.licenses[ORG] = License(ORG, "team", 1, "2999-01-01")
         app.state.push = _Push(app.state.store)
         app.state.notifier.push = app.state.push
         client.app = app  # type: ignore[attr-defined]
@@ -220,7 +220,7 @@ async def test_only_an_admin_picks_the_responders(c: httpx.AsyncClient, who) -> 
 async def test_on_the_free_plan_one_runner_on_call_to_its_admins(
         c: httpx.AsyncClient, who) -> None:  # noqa: ANN001
     """Community: one runner, and its admins answer its asks. A second runner,
-    or picking who is on call, is the Coding plan — refused with 402; clearing
+    or picking who is on call, is the Team plan — refused with 402; clearing
     the list back to the admins is not. A paid rung has no runner limit."""
     app = c.app  # type: ignore[attr-defined]
     del app.state.licenses[ORG]
@@ -229,17 +229,17 @@ async def test_on_the_free_plan_one_runner_on_call_to_its_admins(
     r = await c.post("/v1/runners", headers=admin)
     assert r.status_code == 402
     assert r.json()["detail"]["error"] == "plan_required"
-    assert "Coding plan" in r.json()["detail"]["detail"]
+    assert "Team plan" in r.json()["detail"]["detail"]
     assert len((await c.get("/v1/runners", headers=admin)).json()["runners"]) == 1
 
     r = await c.put("/v1/runners/machines/m-runner/responders", headers=admin,
                     json={"people": ["ann@acme.io"]})
-    assert r.status_code == 402 and "Coding plan" in r.json()["detail"]["detail"]
+    assert r.status_code == 402 and "Team plan" in r.json()["detail"]["detail"]
     r = await c.put("/v1/runners/machines/m-runner/responders", headers=admin,
                     json={"people": []})
     assert r.status_code == 200 and r.json()["responders"] == []
 
-    app.state.licenses[ORG] = License(ORG, "coding", 1, "2999-01-01")
+    app.state.licenses[ORG] = License(ORG, "team", 1, "2999-01-01")
     for _ in range(2):
         assert (await c.post("/v1/runners", headers=admin)).status_code == 201
     assert len((await c.get("/v1/runners", headers=admin)).json()["runners"]) == 3

@@ -561,7 +561,7 @@ export interface DeadLetter {
 
 export interface LicenseInfo {
   organization: string;
-  workspace_tier: string; // "community" | "team" | "security"
+  workspace_tier: string; // "community" | "team" | "enterprise"
   governed_node_ceiling: number;
   self_hosted_runner: boolean;
   expires_at: string;
@@ -661,7 +661,7 @@ export type Capability = "stop_others" | "brake" | "exceptions" | "skills" | "me
 export interface Permissions {
   capabilities: Record<Capability, { what: string; members: boolean; people: string[] }>;
   you: Record<Capability, boolean>;
-  editable?: boolean;      // changing them is the Business plan's
+  editable?: boolean;      // changing them is the Team plan's
 }
 /** A month of the audit trail, as a reviewer reads it. */
 export interface Hold {

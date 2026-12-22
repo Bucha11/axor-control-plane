@@ -16,7 +16,7 @@ for (const hash of ["pricing?for=%E0%A4%A", "invite/%E0%A4%A"]) {
     // the shell is there, and moving on works without a reload
     await expect(page.getByText("AXOR").first()).toBeVisible();
     await goHash(page, "pricing");
-    await expect(page.getByTestId("tier-coding")).toBeVisible();
+    await expect(page.getByTestId("tier-team")).toBeVisible();
     expect(errors.filter((e) => /URI malformed/.test(e))).toEqual([]);
   });
 }

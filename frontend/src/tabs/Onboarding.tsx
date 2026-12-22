@@ -9,9 +9,10 @@ import CodingOnboarding, { isCodingSession } from "../components/CodingOnboardin
 import AdapterOnboarding from "../components/AdapterOnboarding";
 import GuardOnboarding, { proxiedUrl, toolDraftError, wrapAnywhere } from "../components/GuardOnboarding";
 import ScanTools from "../components/ScanTools";
-import type { Journey } from "./Pricing";
+import type { Journey } from "../nav";
 import { ConnectionMode, useApp, type ToolKlass } from "../store";
 import { C, MONO, btn, SANS } from "../theme";
+import { UNIT_PRICE } from "../quote";
 import Coach from "../components/Coach";
 import Tooltip from "../components/Tooltip";
 import SetupOnLaptop from "../components/SetupOnLaptop";
@@ -91,7 +92,7 @@ function parseMcpConfig(raw: string): McpTarget[] {
 // not care about Claude Code. Each gets its own path; "both" walks both.
 export const WAYS: { id: Journey; title: string; body: string }[] = [
   { id: "coding", title: "Coding agents",
-    body: "Claude Code and Codex, through their hooks. Two commands; every session shows up here." },
+    body: "Claude Code, Codex and Qwen Code, through their hooks. Two commands; every session shows up here." },
   { id: "production", title: "My production agent",
     body: "Your own agent in production: wrap it in code, or put a proxy in front of its tools — either one refuses a dangerous call." },
   { id: "both", title: "Both",
@@ -282,8 +283,8 @@ function ProductionOnboarding({ initial, proxyMode }: { initial?: ProdWay; proxy
         </tbody>
       </table>
       <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 12 }}>
-        1 production agent free · Team Workspace $299 / month: 10 agents ·{" "}
-        <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("pricing?for=production")}>pricing →</span>
+        1 production agent free · more: ${UNIT_PRICE} / month each ·{" "}
+        <span style={{ color: C.steel, cursor: "pointer" }} onClick={() => navigate("pricing")}>pricing →</span>
       </div>
     </div>
   );

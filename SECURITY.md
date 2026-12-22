@@ -58,7 +58,7 @@ least-privilege and stored hashed. Share links are scoped by design — one
 case, its own unguessable token (128-bit), revocable, no navigation to
 anything else.
 
-**Single sign-on and SCIM (axor-identity, Business and above).**
+**Single sign-on and SCIM (axor-identity, Team and Enterprise).**
 - *Who may configure it.* Only a workspace's owner or admin, and only on a
   licence the identity service verified itself with the pinned vendor key. It
   never takes the plane's word for the plan.

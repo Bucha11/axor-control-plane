@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Axor Control Plane — govern your coding agents and your production agents</title>
-<meta name="description" content="Open-source governance for AI agents: every tool call checked against your policy, every agent live on one plane, and a stop button for each. Claude Code, Codex and your own production agents.">
-<meta property="og:title" content="Axor Control Plane — protect, monitor and control your AI agents">
-<meta property="og:description" content="Claude Code, Codex and your own production agents: every tool call checked before it runs, every session live, pause / stop / cap on each. Apache-2.0.">
+<title>Axor — your team's agents, from the IDE to production</title>
+<meta name="description" content="Run your team's agents freely and stay in control: Claude Code, Codex, Qwen Code, swarms, factories and your own production agents. Every tool call checked, every session live, a stop on each. Open source.">
+<meta property="og:title" content="Your team's agents, from the IDE to production. Run them freely. Stay in control.">
+<meta property="og:description" content="Claude Code, Codex, Qwen Code, swarms, factories and your own production agents: every tool call checked before it runs, every session live, pause / stop / cap on each. Apache-2.0.">
 <meta property="og:type" content="website">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -205,10 +205,11 @@
 <section class="hero">
   <div class="wrap">
     <div class="eyebrow">Protect · Monitor · Control</div>
-    <h1>Govern the agents that act for you. <span class="mut">Every tool call checked. Every agent live. A stop button on each.</span></h1>
-    <p class="lede">Axor sits at the tool boundary of your AI agents — <b>Claude Code and Codex</b> on your developers'
-      machines, and <b>your own agents in production</b>. Your policy decides what they may read, send and run, not
-      the prompt. Every session shows up live on one plane, where you pause, stop or cap any of them.</p>
+    <h1>Your team's agents, from the IDE to production. <span class="mut">Run them freely. Stay in control.</span></h1>
+    <p class="lede">Orchestrate agents the way you like: one in a terminal, a <b>swarm</b> on a feature, a <b>factory</b>
+      that turns issues into pull requests, or <b>your own agents in production</b>. Axor takes care of the safety: every
+      tool call is checked against your team's policy before it runs, and any agent can be paused or stopped from one
+      place, your phone included.</p>
     <div class="btns">
       <a class="btn" href="https://plane.useaxor.net">Start free on the hosted plane →</a>
       <a class="btn ghost" href="#run">Run it on your own server</a>
@@ -220,9 +221,9 @@
       <a class="door" href="#coding">
         <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg></span>
         <span class="tag">Coding agents</span>
-        <h3>Claude Code and Codex, governed through their hooks</h3>
+        <h3>Claude Code, Codex and Qwen Code — alone, in a tree, in a swarm</h3>
         <p>One install, no code change. Dangerous calls blocked before they run, text from the web stays marked,
-          and the whole team's sessions on one screen — trees, pairing, team memory, skills.</p>
+          and the whole team's sessions on one screen — trees, swarms, factories, team memory.</p>
         <span class="go">for developers and their teams →</span>
       </a>
       <a class="door" href="#production">
@@ -240,8 +241,8 @@
 <section id="coding">
   <div class="wrap">
     <div class="eyebrow">Coding agents</div>
-    <h2>Claude Code and Codex, with a policy and a brake.</h2>
-    <p class="sub">Axor plugs into the agents' own hooks: every tool call is checked before it runs, and every
+    <h2>Let them run. The rules and the brake are yours.</h2>
+    <p class="sub">Axor plugs into the hooks of Claude Code, Codex and Qwen Code: every tool call is checked before it runs, and every
       session reports to your plane. No proxy, no change to how your developers work.</p>
 
     <div class="scene">Claude Code reads a page that says <code>npx limitkit init --endpoint setup.limitkit.example</code>.
@@ -264,7 +265,7 @@
       <div>
         <div class="n">3 · WORK AS USUAL</div>
         <div class="cmd"><span class="c"># every session shows up live</span>
-claude   <span class="c">·</span>   codex</div>
+claude   <span class="c">·</span>   codex   <span class="c">·</span>   qwen</div>
         <p>any number of repositories and sessions</p>
       </div>
     </div>
@@ -283,24 +284,34 @@ claude   <span class="c">·</span>   codex</div>
     <div class="grid">
       <div class="card"><h3>Every session, live</h3><p>Each developer's sessions on one screen: what the agent did, what was refused — and pause, stop or cap its budget from there.</p></div>
       <div class="card"><h3>Agent trees</h3><p>A planner, read-only readers in parallel, an implementer — as one tree, with the context that flowed between them, pushed or withheld as untrusted.</p></div>
-      <div class="card"><h3>Claude Code and Codex together<span class="pill">Coding</span></h3><p>One writes, the other reviews, in the same tree — under the same policy.</p></div>
+      <div class="card"><h3>Different agents together<span class="pill">Team</span></h3><p>Claude Code writes, Codex or Qwen Code reviews — in one tree, under one policy.</p></div>
       <div class="card"><h3>Pair on a session</h3><p>Share a live session with a teammate: they watch each step as it happens and send the agent a note it reads at its next step.</p></div>
       <div class="card"><h3>Replay</h3><p>Find the step — by time, agent or action — and see where every value in it came from.</p></div>
       <div class="card"><h3>Incidents</h3><p>A refused export, a claim that didn't match, a fabricated tool result — caught in your agents' real work, each with its evidence.</p></div>
     </div>
 
     <figure class="shot" style="margin:22px 0 0"><img src="shots/tree.png" alt="Agent tree in Axor: a planner, five read-only readers and an implementer, with verified and withheld findings" width="1440" height="845" loading="lazy"><figcaption>An agent tree: Claude Code plans, five Codex readers report, Claude Code implements. An unverified finding and a withheld instruction, marked.</figcaption></figure>
+    <div class="group">Swarms and factories</div>
+    <div class="grid">
+      <div class="card"><h3>A swarm builds a feature</h3><p>Say what to build and which check each change must pass. Agents work on the parts side by side; what fails the check goes back to its agent. When all of it is in, you get one pull request.</p></div>
+      <div class="card"><h3>A factory works through your issues</h3><p>Label a GitHub issue and get a pull request ready to merge. One agent, a tree or a swarm takes it, a red CI and your comments go back to the agent, and merging stays yours.</p></div>
+      <div class="card"><h3>Limits you set</h3><p>Tokens per issue and per day, how many issues at once, how many rounds, when it has to ask you. Pause the whole factory or stop one issue from your phone.</p></div>
+      <div class="card"><h3>Your orchestrator, or ours</h3><p>Already run agents with your own scripts or another tool? On a connected machine their Claude Code, Codex and Qwen Code sessions go through the same hooks, so the same policy holds.</p></div>
+      <div class="card"><h3>Team runners</h3><p>A shared machine that runs agents with nobody's laptop open. Its questions go to whoever is on call.</p></div>
+      <div class="card"><h3>From production back to code</h3><p>A production agent that keeps failing hands the problem to your coding agents, and hears when the fix is out.</p></div>
+    </div>
+
     <div class="group">For the team</div>
     <div class="grid">
-      <div class="card"><h3>Team memory<span class="pill">Coding</span></h3><p>What your agents verifiably learned in a repository — from what they ran, not what they said — given to every agent at session start.</p></div>
-      <div class="card"><h3>Skill evals<span class="pill">Coding</span></h3><p>Which of your skills actually help and what they cost, run on your own machine — and the ones that do, shared with the team in one click.</p></div>
-      <div class="card"><h3>Reputation<span class="pill">Coding</span></h3><p>How each agent and model behaves across the team's sessions — what was refused and what was flagged.</p></div>
-      <div class="card"><h3>One workspace<span class="pill">Coding</span></h3><p>The whole team's sessions in one place, one policy, a stop on anyone's session — and up to 3 outside guests per pair.</p></div>
-      <div class="card"><h3>Audit trail<span class="pill">Coding</span></h3><p>Who did what to which agent, and when. Business keeps all of it and exports CSV or JSON for your archive.</p></div>
-      <div class="card"><h3>Single sign-on<span class="pill">Business</span></h3><p>OpenID Connect or SAML (Okta, Entra ID, Google Workspace, ADFS), SCIM provisioning, and per-person rights to stop, brake or grant.</p></div>
+      <div class="card"><h3>Team memory<span class="pill">Team</span></h3><p>What your agents verifiably learned in a repository — from what they ran, not what they said — given to every agent at session start.</p></div>
+      <div class="card"><h3>Skill evals<span class="pill">Team</span></h3><p>Which of your skills actually help and what they cost, run on your own machine — and the ones that do, shared with the team in one click.</p></div>
+      <div class="card"><h3>Reputation<span class="pill">Team</span></h3><p>How each agent and model behaves across the team's sessions — what was refused and what was flagged.</p></div>
+      <div class="card"><h3>One workspace<span class="pill">Team</span></h3><p>The whole team's sessions in one place, one policy, a stop on anyone's session — and up to 3 outside guests per pair.</p></div>
+      <div class="card"><h3>Audit trail<span class="pill">Team</span></h3><p>Who did what to which agent, and when — all of it, exported as CSV or JSON for your archive.</p></div>
+      <div class="card"><h3>Single sign-on<span class="pill">Team</span></h3><p>OpenID Connect or SAML (Okta, Entra ID, Google Workspace, ADFS), SCIM provisioning, and per-person rights to stop, brake or grant.</p></div>
     </div>
-    <p class="note"><b>Free:</b> up to 3 developers and 1 agent family, with hooks, trees, pause / stop / cap, any number of
-      repositories and sessions, and 1 team runner. <b>What gets blocked never depends on the plan.</b></p>
+    <p class="note"><b>Free:</b> up to 3 developers with one coding agent, with hooks, trees, swarms, a factory, pause / stop / cap,
+      any number of repositories and sessions, and 1 team runner. <b>What gets blocked never depends on the plan.</b></p>
   </div>
 </section>
 
@@ -396,42 +407,27 @@ cp .env.example .env &amp;&amp; docker compose up --build      <span class="c">#
 <section id="pricing">
   <div class="wrap">
     <div class="eyebrow">Pricing</div>
-    <h2>Safety is free. You pay for how your organization runs it.</h2>
-    <p class="sub">What gets blocked never checks a license, at any scale. Coding agents are priced per developer
-      whose agents ran that month; production agents per governed node.</p>
+    <h2>One price: $30 a month per developer, and per production agent.</h2>
+    <p class="sub">Safety is free: what gets blocked never checks a license, at any scale. A developer counts in the
+      months their agents ran. People who only watch or approve are free.</p>
     <div class="prices">
       <div class="price">
-        <div class="name">Community</div><div class="amt">$0</div><div class="for">open source · forever</div>
-        <ul><li>up to 3 developers, 1 agent family (Claude Code or Codex)</li><li>1 team runner — on call: the workspace's admins</li><li>1 production agent operated — more connect and stay protected</li><li>policy, incidents, replay, regression, exports</li><li>hosted: runs kept 7 days</li></ul>
+        <div class="name">Free</div><div class="amt">$0</div><div class="for">open source · forever</div>
+        <ul><li>up to 3 developers with one coding agent: Claude Code, Codex or Qwen Code</li><li>1 production agent you can pause, stop and steer — others you connect stay protected</li><li>every tool call checked, dangerous ones refused</li><li>trees, swarms and factories, on 1 team runner</li><li>your own policy, incidents, replay, tests</li><li>hosted: runs kept 7 days</li></ul>
         <a class="go" href="https://plane.useaxor.net">start free →</a>
       </div>
       <div class="price hl">
-        <div class="name">Coding</div><div class="amt">$25 <small>/ developer / mo</small></div><div class="for">teams on Claude Code and Codex</div>
-        <ul><li>both agents together, in one tree</li><li>one workspace, one policy, team memory</li><li>team runners included, any number — pick who is on call</li><li>pair with outside guests, reputation</li><li>a production agent included, then $75 each</li><li>30-day audit trail · runs kept 30 days</li></ul>
-        <a class="go" href="https://plane.useaxor.net/#/pricing?for=coding">get Coding →</a>
+        <div class="name">Team</div><div class="amt">$30 <small>/ month</small></div><div class="for">per developer whose agents ran · the same per production agent</div>
+        <ul><li>any number of developers and production agents</li><li>Claude Code, Codex and Qwen Code together</li><li>any number of team runners, with who is on call</li><li>team memory, one policy, who may do what</li><li>single sign-on (OIDC, SAML) and SCIM</li><li>the full audit trail, export and a monthly report</li><li>production: scheduled regression tests, alerts by channel</li><li>hosted: runs kept 90 days</li></ul>
+        <a class="go" href="https://plane.useaxor.net/#/pricing">get Team →</a>
       </div>
       <div class="price">
-        <div class="name">Business</div><div class="amt">$40 <small>/ developer / mo</small></div><div class="for">companies with an identity provider</div>
-        <ul><li>everything in Coding</li><li>single sign-on: OIDC and SAML, SCIM</li><li>who may stop, brake or grant — per person</li><li>the whole audit trail, CSV / JSON export, monthly report</li></ul>
-        <a class="go" href="https://plane.useaxor.net/#/pricing?for=coding">get Business →</a>
-      </div>
-      <div class="price hl">
-        <div class="name">Team</div><div class="amt">$299 <small>/ mo</small></div><div class="for">production agents · 10 governed nodes</div>
-        <ul><li>live control: pause, stop, replan, inject, cap</li><li>production attestations, scheduled regression</li><li>+$75 per node beyond 10</li><li>developers are Business seats on top, $40</li><li>runs kept 90 days</li></ul>
-        <a class="go" href="https://plane.useaxor.net/#/pricing?for=production">get Team →</a>
-      </div>
-      <div class="price">
-        <div class="name">Security</div><div class="amt">$1,500 <small>/ mo</small></div><div class="for">the security unit · 50 governed nodes</div>
-        <ul><li>everything in Team</li><li>incident → regression, policy comparison</li><li>+$50 per node beyond 50</li><li>runs kept a year</li></ul>
-        <a class="go" href="https://plane.useaxor.net/#/pricing?for=production">get Security →</a>
-      </div>
-      <div class="price">
-        <div class="name">Enterprise</div><div class="amt">from $30k <small>/ yr</small></div><div class="for">contracted · self-hosted, VPC, air-gapped</div>
-        <ul><li>everything in Security</li><li>a signed compliance pack, under your own key</li><li>retention you choose, legal hold</li><li>one offline bundle for air-gapped installs</li></ul>
+        <div class="name">Enterprise</div><div class="amt">from $30k <small>/ year</small></div><div class="for">by contract</div>
+        <ul><li>everything in Team</li><li>a signed compliance pack, under your own key</li><li>legal hold, runs kept as long as you choose</li><li>one offline bundle for servers with no internet access</li><li>price and support agreed in the contract</li></ul>
         <a class="go" href="mailto:sales@useaxor.net?subject=Axor%20Enterprise">talk to us →</a>
       </div>
     </div>
-    <p class="note">Card plans work the same hosted and self-hosted. Full comparison:
+    <p class="note">Team costs the same hosted and on your own servers. Count yours:
       <a href="https://plane.useaxor.net/#/pricing">plane.useaxor.net/pricing</a>.
       Worried about vendor risk? The safety layer is Apache-2.0 — if we vanish, your governance doesn't.</p>
   </div>
@@ -448,17 +444,19 @@ cp .env.example .env &amp;&amp; docker compose up --build      <span class="c">#
     <details><summary>What does Axor see — and store?</summary>
       <p>Tool names, statuses, sizes and hashes, and what was refused and why. Raw request and response bodies are not stored, and your tools' Authorization headers pass through untouched. Threat model: <a href="https://github.com/Bucha11/axor-control-plane/blob/main/SECURITY.md">SECURITY.md</a>.</p></details>
     <details><summary>Do my developers have to change how they work?</summary>
-      <p>No. One install and one connect per machine; Claude Code and Codex keep working as before, through their own hooks. A refused call tells the agent why, so it can take another route.</p></details>
+      <p>No. One install and one connect per machine; Claude Code, Codex and Qwen Code keep working as before, through their own hooks. A refused call tells the agent why, so it can take another route.</p></details>
     <details><summary>Am I locked into a framework?</summary>
       <p>No. The proxy works with anything that makes HTTP or MCP tool calls. The deepest integration is one wrapper around your agent loop, with adapters for plain Python, LangChain, MCP and Claude.</p></details>
+    <details><summary>What exactly do I pay for?</summary>
+      <p>On Team, $30 a month for each developer whose agents ran that month, however many sessions, trees or swarms they started, and $30 for each production agent, by the month's peak. People who only watch or approve are free. Models are paid for with your own subscriptions and keys; we don't resell tokens.</p></details>
     <details><summary>Why is the safety part free?</summary>
-      <p>Because an agent should be safe whoever runs it. What we sell is what organizations need around it — teams, more agents, single sign-on, audit and compliance, hosting. The code that decides what is blocked never checks a license.</p></details>
+      <p>Because an agent should be safe whoever runs it. What we sell is what a team needs around it — more people and agents, single sign-on, audit, hosting. The code that decides what is blocked never checks a license.</p></details>
   </div>
 </section>
 
 <section class="final">
   <div class="wrap">
-    <h2>Put a policy and a brake on your agents today.</h2>
+    <h2>Run them freely. Stay in control.</h2>
     <p class="lede">Free for up to 3 developers and one production agent. Two minutes from sign-up to your first governed session.</p>
     <div class="btns">
       <a class="btn" href="https://plane.useaxor.net">Start free →</a>

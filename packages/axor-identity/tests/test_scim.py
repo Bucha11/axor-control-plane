@@ -31,7 +31,7 @@ async def c(app):  # noqa: ANN001, ANN201
         yield client
 
 
-async def _workspace(c: httpx.AsyncClient, app, tier: str = "business") -> tuple[dict, dict]:  # noqa: ANN001
+async def _workspace(c: httpx.AsyncClient, app, tier: str = "team") -> tuple[dict, dict]:  # noqa: ANN001
     olga = (await c.post("/v1/signup", json={"email": "olga@acme.dev", "password": PW,
                                              "org_name": "Acme"})).json()
     await app.state.store.mark_verified(olga["user"]["user_id"])
@@ -135,8 +135,8 @@ async def test_what_the_provider_may_not_do(c, app) -> None:  # noqa: ANN001
     assert bad.status_code == 400 and bad.json()["scimType"] == "invalidFilter"
 
 
-async def test_provisioning_is_the_business_plans(c, app) -> None:  # noqa: ANN001
-    _, made = await _workspace(c, app, tier="coding")
+async def test_provisioning_is_the_team_plans(c, app) -> None:  # noqa: ANN001
+    _, made = await _workspace(c, app, tier="community")
     assert made == {"status": 402}
     assert (await c.get("/scim/v2/ServiceProviderConfig")).json()["patch"]["supported"] is True
 
