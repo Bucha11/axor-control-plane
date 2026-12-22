@@ -1,6 +1,6 @@
 [project]
 name = "axor-backend"
-version = "0.7.129"
+version = "0.7.130"
 description = "FastAPI backend: trace ingest, control plane (SSE+POST), replay and provenance API."
 requires-python = ">=3.12"
 readme = "README.md"
@@ -27,7 +27,7 @@ dependencies = [
   # 0.13 the same way, whole, for the same reason: the release this plane's
   # coding-agent journey ships with (code fetched by name is refused on an
   # untrusted name; a structured tool answer is tracked leaf by leaf).
-  "axor-core>=0.13.13,<0.14",      # swarms and programs: its kernel/swarm.py, program.py
+  "axor-core>=0.13.14,<0.14",      # swarms and programs: its kernel/swarm.py, program.py
   # 0.2 is the first release carrying `audit.from_trace` — the one derivation of
   # an EvidenceCase from a recorded trace. The audit used to run only inside the
   # proxy, from its own in-memory run state, so a run that arrived here any
