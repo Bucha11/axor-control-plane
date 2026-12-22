@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Chaos tests and Data across sessions offer production agents only.** Every coding session that ever ran, and each of its subagents, was listed to break a tool on and to pick in Data across sessions — hundreds of them, none a test bench, none reporting there.
+
 ## 0.7.128 — 2026-12-22
 
 ### Added
