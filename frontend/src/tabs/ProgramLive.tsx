@@ -34,6 +34,9 @@ const short = (sha: string | null | undefined) => sha ? sha.slice(0, 10) : "—"
 
 /** A name for the work: its first line, or the first words of a long one. */
 export function titleOf(feature: string): string {
+  // an issue's title is outside text: axor-wrap's factory keeps it inside its markers
+  const issue = feature.startsWith("GitHub issue ") && /\nTitle: (.+)/.exec(feature)?.[1];
+  if (issue) return issue.length > 70 ? `${issue.slice(0, 69).trimEnd()}…` : issue;
   const line = feature.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   if (line.length <= 70) return line;
   const cut = line.slice(0, 70);
@@ -45,6 +48,9 @@ const ago = (s: number) => s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)
 /** Where the work is, in two words: the list and the page say the same. */
 export function workState(r: Pick<ProgramRow, "stuck" | "stopped_at" | "reported_ago" | "finish"> & { allIn: boolean }): [Tone, string] {
   if (r.finish === "opened") return ["green", "PR open"];
+  if (r.finish === "waits") return ["red", "needs you"];
+  if (r.finish === "merged") return ["gray", "merged"];
+  if (r.finish === "closed") return ["gray", "PR closed"];
   if (r.finish === "refused") return ["red", "PR not opened"];
   if (r.finish === "checking") return ["blue", "last checks"];
   if (r.allIn) return ["green", "ready for its PR"];
@@ -76,6 +82,20 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
   return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
 
+/** The number of the issue the factory leads as this work, by the name it gives it. */
+export const factoryIssue = (id: string) => /^issue-(\d+)-.*-[0-9a-f]{4}(-\d+)?$/.exec(id)?.[1];
+
+/** The issue the factory leads, when this work is one's. */
+const issueOf = (program: string, v: ProgramView) => {
+  const n = factoryIssue(program);
+  return n && v.program ? `https://github.com/${v.program.repo}/issues/${n}` : undefined;
+};
+
+/** What a part's agent asked its owner, as it asked it. */
+const ASKS = "its agent's run failed: asks you: ";
+const question = (w: Part) => !spent(w) ? undefined
+  : w.legs[w.legs.length - 1]?.refused?.find((x) => x.startsWith(ASKS))?.slice(ASKS.length);
+
 function Why({ title, lines, testId }: { title: string; lines: string[]; testId?: string }) {
   const text = lines.filter(Boolean).join("\n");
   if (!text) return null;
@@ -87,7 +107,8 @@ function Why({ title, lines, testId }: { title: string; lines: string[]; testId?
   );
 }
 
-function Parts({ v }: { v: ProgramView }) {
+function Parts({ v, program }: { v: ProgramView; program: string }) {
+  const issue = issueOf(program, v);
   return (
     <div className="rows-card" style={rowsCard} data-testid="program-workstreams">
       {(v.workstreams ?? []).map((w, i) => {
@@ -105,7 +126,14 @@ function Parts({ v }: { v: ProgramView }) {
               {w.members.length > 1 && leg ? ` · ${leg.member}` : ""}</div>
             {!isIn && gates.map((g) => g.seen?.verdict && DRIFT[g.seen.verdict] && (
               <div key={g.id} data-testid={`program-gate-drift-${g.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>{DRIFT[g.seen.verdict]}</div>))}
-            {!isIn && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
+            {!isIn && question(w) && <p data-testid={`program-asks-${w.id}`}
+              style={{ margin: "10px 0 0", fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>{question(w)}</p>}
+            {!isIn && spent(w) && issue && <a href={issue} target="_blank" rel="noreferrer" data-testid={`program-answer-${w.id}`}
+              style={btnSecondary({ marginTop: 10, textDecoration: "none" })}>Answer on the issue</a>}
+            {!isIn && spent(w) && !issue && <button data-testid={`program-again-${w.id}`} style={btnSecondary({ marginTop: 10 })}
+              onClick={() => navigate(`govern/swarm/build/${encodeURIComponent(program)}`)}>
+              {question(w) ? "Answer in the task and start again" : "Change the task and start again"}</button>}
+            {!isIn && !question(w) && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
             {!isIn && gates.map((g) => (g.seen?.misread ?? []).length > 0 &&
               <Why key={g.id} title="What the agent misread" lines={g.seen!.misread!} />)}
             {gates.map((g) => g.seen?.saw &&
@@ -147,6 +175,14 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
             {Date.now() / 1000 - f.at > CHECKING_S && <>
               <p style={{ ...p, margin: "10px 0 12px", color: C.mut }}>This takes long: the computer may have been switched off.</p>
               <button data-testid="program-finish-ask" style={btnSecondary()} onClick={ask}>Try again</button></>}</>
+        : f?.state === "merged" || f?.state === "closed" ? <>
+            <p style={p}>{f.state === "merged" ? "Its pull request is merged." : "Its pull request was closed without merging."}</p>
+            <a href={f.url} target="_blank" rel="noreferrer" style={btnSecondary({ textDecoration: "none" })}>Open the pull request</a></>
+        : f?.state === "waits" ? <>
+            <div style={{ ...p, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.why}</div>
+            <a href={issueOf(program, v)} target="_blank" rel="noreferrer" style={btnSecondary({ textDecoration: "none" })}>Answer on the issue</a></>
+        : issueOf(program, v) ? <p style={{ ...p, margin: 0 }}>{f ? `The checks before its pull request: ${f.why || "running"}`
+            : "All of it is in. Your computer runs every check once more and opens the pull request by itself."}</p>
         : <>
             {f?.state === "refused"
               ? <div style={{ ...p, color: C.red, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>The pull request was not opened: {f.why}</div>
@@ -170,7 +206,7 @@ function nowLine(v: ProgramView): string {
 }
 
 export function ProgramLive({ program }: { program: string }) {
-  const back = useBack();
+  const sessions = useBack(), back = factoryIssue(program) ? { to: "factory", label: "Factory" } : sessions;
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
   const qc = useQueryClient();
@@ -201,9 +237,9 @@ export function ProgramLive({ program }: { program: string }) {
         {line && <p style={{ margin: "10px 0 0", fontSize: 15 }}>{line}</p>}
         {stopError && <p style={{ color: C.red, fontSize: 14 }}>{stopError}</p>}
         {title !== v.program.feature.trim() && <Why title="The whole task" lines={[v.program.feature]} />}
-        {done && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
+        {(done || v.finish?.state === "waits") && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
-        <Parts v={v} />
+        <Parts v={v} program={program} />
         <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>
           <summary style={{ cursor: "pointer", padding: "6px 4px" }}>Details</summary>
           <dl style={{ ...rowsCard, margin: "8px 0 0", padding: "12px 16px", display: "grid",

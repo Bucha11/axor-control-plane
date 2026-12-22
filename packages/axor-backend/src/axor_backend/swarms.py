@@ -25,6 +25,7 @@ bounded trace, from which a run's decisions replay.
 """
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Any
 
@@ -381,6 +382,9 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if o["status"] == "pending"]
 
 
+FACTORY_MODES = ("single", "tree", "swarm")
+
+
 def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401
     """A signing request the console composed (U4, U5, U7): a spec version or
     a narrowing command, checked as the signer will check it, waiting for
@@ -389,9 +393,13 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
 
 
     if not isinstance(body, dict) or body.get("kind") not in (
-            "spec", "command", "launch", "finish"):
-        raise ValueError("a signing request is {kind: spec | command | launch | finish, ...}")
-    if body["kind"] in ("spec", "launch"):
+            "spec", "command", "launch", "finish", "factory"):
+        raise ValueError("a signing request is {kind: spec | command | launch | finish | "
+                         "factory, ...}")
+    item: dict[str, Any]
+    if body["kind"] == "factory":
+        item = _factory(body)
+    elif body["kind"] in ("spec", "launch"):
         spec = body.get("spec")
         if not isinstance(spec, dict):
             raise ValueError("a spec request carries the spec")
@@ -400,7 +408,7 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
         got = sw.parse_spec(spec, 1)
         if isinstance(got, Refusal):
             raise ValueError(got.reason)
-        item: dict[str, Any] = {"kind": "spec", "spec": spec}
+        item = {"kind": "spec", "spec": spec}
         if body["kind"] == "launch":
             if not any(v.get("runtime") in LOCAL_RUNTIMES for v in got.variants.values()):
                 raise ValueError("say which agent the lanes run: give a variant the runtime "
@@ -428,6 +436,39 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
     return rid
 
 
+def _repo(body: dict[str, Any]) -> str:
+    repo = body.get("repo")
+    if not isinstance(repo, str) \
+            or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo):
+        raise ValueError("the repository is owner/name")
+    return repo
+
+
+def _factory(body: dict[str, Any]) -> dict[str, Any]:
+    """Lead a repository's labelled issues to pull requests, or stop: the
+    machine whose Keys signs it does it by itself from then on (axor-wrap's
+    agents/factory). ``mode``: the way ``axor:ready`` means."""
+    if not body.get("on"):
+        return {"kind": "factory", "repo": _repo(body), "on": False}
+    agent = body.get("agent") if isinstance(body.get("agent"), dict) else {}
+    if agent.get("runtime") not in LOCAL_RUNTIMES:
+        raise ValueError("say which agent works on them: " + " or ".join(LOCAL_RUNTIMES))
+    if body.get("mode") not in FACTORY_MODES:
+        raise ValueError("the way to work is one of " + ", ".join(FACTORY_MODES))
+    return {"kind": "factory", "repo": _repo(body), "on": True, "mode": body["mode"],
+            "agent": {k: str(agent[k])[:100] for k in ("runtime", "provider", "model")
+                      if agent.get(k)}, **_where(body)}
+
+
+def _where(body: dict[str, Any]) -> dict[str, str]:
+    checkout, check = body.get("checkout"), body.get("check")
+    if not isinstance(checkout, str) or not checkout.strip() or len(checkout) > 1000:
+        raise ValueError("a launch names the checkout on the machine (a path)")
+    if not isinstance(check, str) or not check.strip() or len(check) > 1000:
+        raise ValueError("a launch names the gate's check command, e.g. pytest -q")
+    return {"checkout": checkout.strip(), "check": check.strip()}
+
+
 def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     """Start: the swarm runs a program of its own (a program of one member),
     on the machine whose Keys signs it, in its checkout there, its gate
@@ -443,16 +484,10 @@ def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
     why = pg.single_swarm_holds(swarm, **work)
     if why:
         raise ValueError(why)
-    checkout, check = body.get("checkout"), body.get("check")
-    if not isinstance(checkout, str) or not checkout.strip() or len(checkout) > 1000:
-        raise ValueError("a launch names the checkout on the machine (a path)")
-    if not isinstance(check, str) or not check.strip() or len(check) > 1000:
-        raise ValueError("a launch names the gate's check command, e.g. pytest -q")
-    slots = body["slots"]
+    where, slots = _where(body), body["slots"]
     if not isinstance(slots, int) or not 1 <= slots <= 64:
         raise ValueError("slots is 1 to 64 agents at once")
-    return {"program": work,
-            "checkout": checkout.strip(), "check": check.strip(), "slots": slots}
+    return {"program": work, **where, "slots": slots}
 
 
 def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401

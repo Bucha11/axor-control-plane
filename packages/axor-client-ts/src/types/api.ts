@@ -1139,7 +1139,12 @@ export interface GitHubHook {
   /** the last signed delivery, and its event */
   last_ts: string | null; last_event: string | null;
 }
-export interface MachineRepo { path: string; label: string; skills: string[] }
+export interface MachineRepo { path: string; label: string; skills: string[];
+  /** its labelled issues are worked on there; open: the ones taken; error: why the last look failed */
+  factory?: { repo: string; check: string; mode: string; error: string;
+    open: { issue: number; stage: "working" | "pr" | "asks" | "stuck"; why: string; pr: string; program: string }[] } }
+/** The way an issue is worked on. */
+export type FactoryMode = "single" | "tree" | "swarm";
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
 export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
@@ -1909,7 +1914,11 @@ export type SwarmAsk =
         /** Workstream -> commands its gate also runs; what its author is asked after the work. */
         checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
   /** The program of the same name to main: every check again, then its pull request. */
-  | { kind: "finish" };
+  | { kind: "finish" }
+  /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
+  | { kind: "factory"; on: true; repo: string; checkout: string; check: string; mode: FactoryMode;
+      agent: { runtime: string; provider: string; model?: string } }
+  | { kind: "factory"; on: false; repo: string };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
@@ -1925,7 +1934,7 @@ export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at:
 /** A program as a line of a list. */
 export interface ProgramRow {
   id: string; feature: string; repo: string; parts: number; parts_in: number; stuck: boolean;
-  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | null;
+  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | "merged" | "closed" | "waits" | null;
 }
 
 /** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
@@ -1953,5 +1962,5 @@ export interface ProgramView {
   /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
   stopped_at?: number | null;
   /** The way to main, as the owner's computer says it. */
-  finish?: { state: "checking" | "opened" | "refused"; at: number; head: string; url: string; why: string } | null;
+  finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed" | "waits"; at: number; head: string; url: string; why: string } | null;
 }

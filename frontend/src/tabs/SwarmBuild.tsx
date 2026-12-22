@@ -41,7 +41,7 @@ type Draft = { lanes: Lane[]; template: string; version: string; pools: string; 
 type Variant = NonNullable<SwarmSpecBody["variants"]>[string];
 const CLAUDE: Variant = { runtime: "claude-code", provider: "anthropic" };
 const LOCAL = ["claude-code", "codex"];      // the CLIs a computer's Start runs (axor-wrap RUNTIMES)
-const EMPTY: Draft = { lanes: [{ name: "answers", variants: [{ name: "default", n: 2 }], focus: "", rest: {} }],
+export const EMPTY: Draft = { lanes: [{ name: "answers", variants: [{ name: "default", n: 2 }], focus: "", rest: {} }],
   template: "worker", version: "1", pools: "laptop", rest: { variants: { default: CLAUDE } } };
 
 /** The variants the lanes name, each with what runs it; undeclared ones run
@@ -66,7 +66,7 @@ function fromSpec(s: SwarmSpecBody): Draft {
   };
 }
 
-function toSpec(d: Draft): SwarmSpecBody {
+export function toSpec(d: Draft): SwarmSpecBody {
   const variants = variantsOf(d);
   return {
     ...d.rest,
@@ -117,12 +117,12 @@ export function specProblem(swarm: string, s: SwarmSpecBody): string | null {
   return null;
 }
 
-const input: React.CSSProperties = { width: "100%", maxWidth: "100%", boxSizing: "border-box", background: C.panel, color: C.text,
+export const input: React.CSSProperties = { width: "100%", maxWidth: "100%", boxSizing: "border-box", background: C.panel, color: C.text,
   border: `1px solid ${C.line}`, borderRadius: 10, padding: "10px 12px", minHeight: 44, fontFamily: SANS, fontSize: 16 };
 // what is typed is code (a name, a path, a command): no keyboard capitalises or corrects it
-const RAW = { autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false } as const;
+export const RAW = { autoCapitalize: "none", autoCorrect: "off", autoComplete: "off", spellCheck: false } as const;
 
-function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
+export function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label style={{ display: "block", marginTop: 16 }}>
       <span style={{ display: "block", fontSize: 14, fontWeight: 600, color: C.text, marginBottom: 6 }}>{label}</span>
@@ -145,7 +145,7 @@ const CHECKS = "axor-swarm-checks";        // folder -> the check last given for
 function rememberedCheck(path: string): string {
   try { return String((JSON.parse(localStorage.getItem(CHECKS) ?? "{}") as Record<string, string>)[path] ?? ""); } catch { return ""; }
 }
-function rememberCheck(path: string, check: string): void {
+export function rememberCheck(path: string, check: string): void {
   try { localStorage.setItem(CHECKS, JSON.stringify({ ...JSON.parse(localStorage.getItem(CHECKS) ?? "{}"), [path]: check })); } catch { /* not kept */ }
 }
 
@@ -165,9 +165,9 @@ const byStream = <T,>(w: Work, of: (s: Stream) => T[]): Record<string, T[]> =>
 const names = (s: string) => s.split(",").map((p) => p.trim()).filter(Boolean);
 const RUNNING = new Set(["queued", "running"]);
 const area: React.CSSProperties = { ...input, width: "100%", resize: "vertical" };
-type Work = { feature: string; repo: string; checkout: string; check: string;
+export type Work = { feature: string; repo: string; checkout: string; check: string;
   streams: Stream[] };
-const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
+export const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
   streams: [WHOLE] };
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -193,8 +193,9 @@ export function workProblem(w: Work): string | null {
   return null;
 }
 
-export function SwarmBuild({ swarm }: { swarm?: string }) {
-  const [ownName, setName] = useState<string | null>(swarm ?? null);      // null: made from what it builds
+/** ``from``: a program to start again, its task and parts filled in. */
+export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
+  const [ownName, setName] = useState<string | null>(swarm ?? from ?? null);      // null: made from what it builds
   const [draft, setDraft] = useState<Draft | null>(swarm ? null : EMPTY);
   const [json, setJson] = useState<string | null>(null);
   const [sent, setSent] = useState<{ id: string; name: string } | null>(null);     // the name it was sent with
@@ -214,6 +215,24 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
       } else setDraft(EMPTY);
     }, (e: Error) => setError(errorWords(e.message)));
   }, [swarm]);
+
+  useEffect(() => {
+    if (!from) return;
+    Promise.all([api.program(from), api.machines(), api.swarmDocuments(from).catch(() => null)]).then(([v, m, d]) => {
+      if (!v.program) return;
+      const here = m.machines.filter((x) => x.yours).flatMap((x) => x.repos ?? [])
+        .find((r) => r.label.toLowerCase() === v.program!.repo.toLowerCase());
+      const after = (w: { gates: string[] }) => (v.gates ?? []).filter((g) => w.gates.includes(g.id)).flatMap((g) => g.after);
+      setWork({ ...NO_WORK, feature: v.program.feature, repo: v.program.repo, checkout: here?.path ?? "",
+        check: here ? rememberedCheck(here.path) || here.factory?.check || "" : "",
+        streams: (v.workstreams ?? []).map((w) => ({ ...NO_STREAM, id: w.id, paths: w.paths.join(", "), after: after(w).join(", ") })) });
+      const body = d?.spec?.doc.body;
+      if (body) {
+        const { lanes, variants } = body as unknown as SwarmSpecBody;
+        setDraft(fromSpec({ ...toSpec(EMPTY), lanes, ...(variants ? { variants } : {}) }));
+      }
+    }, (e: Error) => setError(errorWords(e.message)));
+  }, [from]);
 
   const taken = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false, enabled: !swarm }).data?.swarms;
   // made only against the names that are taken: another swarm must not get this work
@@ -376,6 +395,8 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
   return (
     <Page swarm={swarm}>
       <div data-testid="swarm-build-work">
+        {from && <p style={{ margin: "14px 0 0", fontSize: 14, color: C.mut, lineHeight: 1.5 }}>
+          With the same task text, the parts that are in stay in. If you change the text, every part starts anew. Hidden checks and questions to authors are not copied: add them again under More.</p>}
         <Field label="What to build">
           <textarea data-testid="swarm-build-feature" style={{ ...area, resize: "none" }} value={work.feature}
             rows={Math.min(12, Math.max(4, work.feature.split("\n").reduce((n, l) => n + 1 + Math.floor(l.length / 42), 0)))}
@@ -449,7 +470,7 @@ export function SwarmBuild({ swarm }: { swarm?: string }) {
 
 /** Which repository, on which computer: picked among those your computers
  *  serve, which fills both names; or typed. */
-function Where({ work, onChange }: { work: Work; onChange: (next: Partial<Work>) => void }) {
+export function Where({ work, onChange }: { work: Work; onChange: (next: Partial<Work>) => void }) {
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines });
   const [typed, setTyped] = useState(false);
   const found = (machines.data?.machines ?? []).filter((m) => m.online && m.yours)
@@ -457,7 +478,7 @@ function Where({ work, onChange }: { work: Work; onChange: (next: Partial<Work>)
   const many = new Set(found.map((r) => r.host)).size > 1;
   const pick = (path: string) => {
     const r = found.find((x) => x.path === path);
-    if (r) onChange({ repo: r.label, checkout: r.path, 
+    if (r) onChange({ repo: r.label, checkout: r.path,
       // a check that came with the last repository goes with it; a typed one stays
       check: rememberedCheck(r.path) || (work.check === rememberedCheck(work.checkout) ? "" : work.check) });
   };

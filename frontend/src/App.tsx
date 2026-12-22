@@ -17,6 +17,7 @@ import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
 import { ProgramLive } from "./tabs/ProgramLive";
+import { Factory } from "./tabs/Factory";
 import { SwarmBuild } from "./tabs/SwarmBuild";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
@@ -150,6 +151,7 @@ const ALIAS: Record<string, string> = {
   sentinel: "govern",
   trees: "govern",
   pair: "govern",
+  factory: "govern",
   memory: "govern",
   runners: "govern",
   "get-started": "connect",
@@ -355,13 +357,15 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
+            : head === "factory" ? <Factory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
               ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
             : runIdParam === "swarm" && route.segments[2] === "new"
               ? <RouteBuilder from={route.query.from} task={route.query.task} />
             : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
-            : runIdParam === "swarm" && route.segments[2] === "build" ? <SwarmBuild />
+            : runIdParam === "swarm" && route.segments[2] === "build"
+              ? <SwarmBuild key={route.segments[3] ?? ""} from={route.segments[3] ? safeDecode(route.segments[3]) : undefined} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3] && route.segments[4] === "edit"
               ? <SwarmBuild key={`edit-${route.segments[3]}`} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]

@@ -15,6 +15,7 @@ aggregates. Full traces stay with each member.
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 REPORT_MAX = 256_000
@@ -82,14 +83,19 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
     return None
 
 
+# an issue the factory leads (axor-wrap's agents/factory: name)
+FACTORY = re.compile(r"issue-\d+-.*-[0-9a-f]{4}(-\d+)?$")
+FINISH = ("checking", "opened", "refused", "merged", "closed", "waits")
+
+
 def take_finish(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
     """What the owner's computer says of the way to main: every check runs
     again (``checking``), then the PR is open (``opened``, its url) or not
-    (``refused``, why)."""
+    (``refused``, why); the factory also says what became of it."""
     if doc["program"] is None:
         return "no program yet"
-    if not isinstance(body, dict) or body.get("state") not in ("checking", "opened", "refused"):
-        return "a finish is {seq, state: checking | opened | refused, head, url, why}"
+    if not isinstance(body, dict) or body.get("state") not in FINISH:
+        return "a finish is {seq, state: " + " | ".join(FINISH) + ", head, url, why}"
     if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
         return "a finish of another version of the program"
     url = str(body.get("url") or "")[:300]
@@ -119,10 +125,17 @@ def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | Non
         return "pr", "its pull request is open"
     if now and now != was and now["state"] == "refused":
         return "refused", "the pull request was not opened: see why"
-    if done(after) and not done(before):
+    if now and now != was and now["state"] == "waits":
+        return "waits", "needs a person: see why"
+    if done(after) and not done(before) \
+            and not FACTORY.match(after["program"]["id"]):     # the factory opens it
         return "done", "all the work is in: check it and open the pull request"
     if stuck(after) - stuck(before):
-        return "stuck", f"{', '.join(sorted(stuck(after)))} ran out of attempts and waits for you"
+        parts = stuck(after)
+        asks = any("its agent asks you" in str(x) for w in after["workstreams"] if w["id"] in parts
+                   for leg in w["legs"] for x in leg["refused"])
+        return "stuck", (f"{', '.join(sorted(parts))}: its agent asks you a question" if asks else
+                         f"{', '.join(sorted(parts))} ran out of attempts and waits for you")
     return None
 
 
@@ -132,7 +145,7 @@ def row(v: dict[str, Any]) -> dict[str, Any] | None:
         return None
     reached = {g["id"] for g in v["gates"] if g["reached"]}
     streams = v["workstreams"]
-    return {"id": v["program"]["id"], "feature": v["program"]["feature"][:300],
+    return {"id": v["program"]["id"], "feature": v["program"]["feature"][:1200],
             "repo": v["program"]["repo"], "parts": len(streams),
             "parts_in": sum(set(w["gates"]) <= reached for w in streams),
             "stuck": any(str(x).startswith("stopped after") for w in streams
@@ -159,7 +172,7 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
             "history": [[_text(x) for x in h[:3]] for h in raw["history"]
                         if isinstance(h, list)][:20]
             if isinstance(raw.get("history"), list) else [],
-            "refused": [_text(x) for x in raw.get("refused") or []][:20]
+            "refused": [str(x)[:1500] for x in raw.get("refused") or []][:20]
             if isinstance(raw.get("refused"), list) else []}
 
 

@@ -174,3 +174,47 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await expect(page.getByTestId("program-state")).toContainText("stopping");
   await expect(page.getByTestId("program-stop")).toHaveCount(0);
 });
+
+test("Factory: a repository is turned on, its issues are led by themselves, a question is answered on the issue", async ({ page, request }) => {
+  const id = `issue-12-${uniqueNode("x").toLowerCase().replace(/[^a-z0-9._-]/g, "-")}-5f89`;
+  await seedNode(request, uniqueNode("swarm-agent"));
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
+    repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
+    repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] },
+      { path: "/home/ada/bot", label: "acme/bot", skills: [], factory: { repo: "acme/bot", check: "pytest -q", mode: "tree", error: "",
+        open: [{ issue: 12, stage: "asks", why: "Which login?", pr: "", program: id }] } }] }] } }));
+  // what the laptop signed and reported for a labelled issue: its agent asks
+  expect((await request.post(`${BACKEND}/v1/programs/${id}`, { data: env({
+    kind: "program", org: "acme", doc_id: `program/${id}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
+    namespace: `program/${id}`, scope: { program: id }, program: { id, feature: "Fix the login", repo: "acme/bot" },
+    route: { route_id: id, version: 1, gates: [{ id: "work", world: [{ kind: "tests_pass", args: { path: "work" } }] },
+      { id: "ship", after: ["work"], world: [{ kind: "approved_by", args: { who: "ada" } }] }] }, ceiling: {},
+    workstreams: { work: { paths: ["**"], gates: ["work"], members: ["ada"] } },
+    members: { ada: { operator: "ada", workstreams: ["work"] } } }) })).status()).toBe(204);
+  expect((await request.post(`${BACKEND}/v1/programs/${id}/report`, { data: { seq: 1, legs: [{ workstream: "work", member: "ada",
+    attempt: 1, status: "done", refused: ["its agent's run failed: asks you: Which login, web or phone?",
+      "stopped after 1 attempts: its agent asks you; answer in the task and start it again"] }] } })).status()).toBe(204);
+
+  await goHash(page, "govern");
+  await expect(page.getByTestId("swarm-live-rows")).toBeVisible();
+  await expect(page.getByTestId(`program-row-${id}`)).toHaveCount(0);      // the factory's, not a swarm
+  await goHash(page, "factory");
+  await expect(page.getByTestId("factory-repos")).toContainText("Now: #12");
+  await expect(page.getByTestId(`program-row-${id}`)).toContainText("asks you");
+  await page.getByTestId(`program-row-${id}`).click();
+  await expect(page.getByTestId("program-asks-work")).toHaveText("Which login, web or phone?");
+  await expect(page.getByTestId("program-answer-work")).toHaveAttribute("href", "https://github.com/acme/bot/issues/12");
+
+  await goHash(page, "factory");
+  await page.getByTestId("factory-add").click();
+  await expect(page.getByTestId("factory-on")).toBeDisabled();
+  await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
+  await page.getByTestId("factory-check").fill("pytest -q");
+  await page.getByTestId("factory-mode-swarm").check();
+  await page.getByTestId("factory-on").click();
+  await expect(page.getByTestId("factory-sent")).toContainText("axor-wrap keys sign factory-acme-app");
+  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
+  expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
+    check: "pytest -q", mode: "swarm", agent: { runtime: "claude-code", provider: "anthropic" } });
+});
