@@ -83,7 +83,9 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
     return None
 
 
-FINISH = ("checking", "opened", "refused", "merged", "closed")
+# an issue the factory leads (axor-wrap's agents/factory: name)
+FACTORY = re.compile(r"issue-\d+-.*-[0-9a-f]{4}(-\d+)?$")
+FINISH = ("checking", "opened", "refused", "merged", "closed", "waits")
 
 
 def take_finish(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
@@ -123,8 +125,10 @@ def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | Non
         return "pr", "its pull request is open"
     if now and now != was and now["state"] == "refused":
         return "refused", "the pull request was not opened: see why"
+    if now and now != was and now["state"] == "waits":
+        return "waits", "needs a person: see why"
     if done(after) and not done(before) \
-            and not re.match(r"issue-\d+-", after["program"]["id"]):     # the factory opens it
+            and not FACTORY.match(after["program"]["id"]):     # the factory opens it
         return "done", "all the work is in: check it and open the pull request"
     if stuck(after) - stuck(before):
         parts = stuck(after)
@@ -141,7 +145,7 @@ def row(v: dict[str, Any]) -> dict[str, Any] | None:
         return None
     reached = {g["id"] for g in v["gates"] if g["reached"]}
     streams = v["workstreams"]
-    return {"id": v["program"]["id"], "feature": v["program"]["feature"][:300],
+    return {"id": v["program"]["id"], "feature": v["program"]["feature"][:1200],
             "repo": v["program"]["repo"], "parts": len(streams),
             "parts_in": sum(set(w["gates"]) <= reached for w in streams),
             "stuck": any(str(x).startswith("stopped after") for w in streams

@@ -34,6 +34,9 @@ const short = (sha: string | null | undefined) => sha ? sha.slice(0, 10) : "—"
 
 /** A name for the work: its first line, or the first words of a long one. */
 export function titleOf(feature: string): string {
+  // an issue's title is outside text: axor-wrap's factory keeps it inside its markers
+  const issue = feature.startsWith("GitHub issue ") && /\nTitle: (.+)/.exec(feature)?.[1];
+  if (issue) return issue.length > 70 ? `${issue.slice(0, 69).trimEnd()}…` : issue;
   const line = feature.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
   if (line.length <= 70) return line;
   const cut = line.slice(0, 70);
@@ -45,6 +48,7 @@ const ago = (s: number) => s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)
 /** Where the work is, in two words: the list and the page say the same. */
 export function workState(r: Pick<ProgramRow, "stuck" | "stopped_at" | "reported_ago" | "finish"> & { allIn: boolean }): [Tone, string] {
   if (r.finish === "opened") return ["green", "PR open"];
+  if (r.finish === "waits") return ["red", "needs you"];
   if (r.finish === "merged") return ["gray", "merged"];
   if (r.finish === "closed") return ["gray", "PR closed"];
   if (r.finish === "refused") return ["red", "PR not opened"];
@@ -78,9 +82,12 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
   return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
 
+/** The number of the issue the factory leads as this work, by the name it gives it. */
+export const factoryIssue = (id: string) => /^issue-(\d+)-.*-[0-9a-f]{4}(-\d+)?$/.exec(id)?.[1];
+
 /** The issue the factory leads, when this work is one's. */
 const issueOf = (program: string, v: ProgramView) => {
-  const n = /^issue-(\d+)-/.exec(program)?.[1];
+  const n = factoryIssue(program);
   return n && v.program ? `https://github.com/${v.program.repo}/issues/${n}` : undefined;
 };
 
@@ -171,7 +178,10 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
         : f?.state === "merged" || f?.state === "closed" ? <>
             <p style={p}>{f.state === "merged" ? "Its pull request is merged." : "Its pull request was closed without merging."}</p>
             <a href={f.url} target="_blank" rel="noreferrer" style={btnSecondary({ textDecoration: "none" })}>Open the pull request</a></>
-        : issueOf(program, v) ? <p style={{ ...p, margin: 0 }}>{f ? `The checks before its pull request did not pass, so it goes on by itself: ${f.why}`
+        : f?.state === "waits" ? <>
+            <div style={{ ...p, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{f.why}</div>
+            <a href={issueOf(program, v)} target="_blank" rel="noreferrer" style={btnSecondary({ textDecoration: "none" })}>Answer on the issue</a></>
+        : issueOf(program, v) ? <p style={{ ...p, margin: 0 }}>{f ? `The checks before its pull request: ${f.why || "running"}`
             : "All of it is in. Your computer runs every check once more and opens the pull request by itself."}</p>
         : <>
             {f?.state === "refused"
@@ -196,7 +206,7 @@ function nowLine(v: ProgramView): string {
 }
 
 export function ProgramLive({ program }: { program: string }) {
-  const sessions = useBack(), back = /^issue-\d+-/.test(program) ? { to: "factory", label: "Factory" } : sessions;
+  const sessions = useBack(), back = factoryIssue(program) ? { to: "factory", label: "Factory" } : sessions;
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
   const qc = useQueryClient();
@@ -227,7 +237,7 @@ export function ProgramLive({ program }: { program: string }) {
         {line && <p style={{ margin: "10px 0 0", fontSize: 15 }}>{line}</p>}
         {stopError && <p style={{ color: C.red, fontSize: 14 }}>{stopError}</p>}
         {title !== v.program.feature.trim() && <Why title="The whole task" lines={[v.program.feature]} />}
-        {done && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
+        {(done || v.finish?.state === "waits") && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
         <Parts v={v} program={program} />
         <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>

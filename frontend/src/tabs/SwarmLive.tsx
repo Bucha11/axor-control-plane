@@ -22,7 +22,7 @@ import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
-import { BackLink, titleOf, workState } from "./ProgramLive";
+import { BackLink, factoryIssue, titleOf, workState } from "./ProgramLive";
 
 const LIVE_MS = 5000;
 
@@ -56,7 +56,7 @@ export function useWork(factory: boolean) {
   const programs = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false, refetchInterval: 15_000 });
   const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
   const told = new Set(work.map((r) => r.id));
-  const number = (id: string) => /^issue-(\d+)-/.exec(id)?.[1];
+  const number = factoryIssue;
   const rows = [
     ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
       sub: `${r.repo}${number(r.id) ? ` · #${number(r.id)}` : ""}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,

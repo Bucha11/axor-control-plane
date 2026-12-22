@@ -176,7 +176,7 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
 });
 
 test("Factory: a repository is turned on, its issues are led by themselves, a question is answered on the issue", async ({ page, request }) => {
-  const id = `issue-12-${uniqueNode("x").toLowerCase().replace(/[^a-z0-9._-]/g, "-")}`;
+  const id = `issue-12-${uniqueNode("x").toLowerCase().replace(/[^a-z0-9._-]/g, "-")}-5f89`;
   await seedNode(request, uniqueNode("swarm-agent"));
   await setConnection(page, { mode: "adapter" });
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",

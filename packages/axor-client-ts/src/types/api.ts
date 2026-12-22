@@ -1934,7 +1934,7 @@ export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at:
 /** A program as a line of a list. */
 export interface ProgramRow {
   id: string; feature: string; repo: string; parts: number; parts_in: number; stuck: boolean;
-  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | "merged" | "closed" | null;
+  stopped_at: number | null; reported_ago: number | null; finish: "checking" | "opened" | "refused" | "merged" | "closed" | "waits" | null;
 }
 
 /** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
@@ -1962,5 +1962,5 @@ export interface ProgramView {
   /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
   stopped_at?: number | null;
   /** The way to main, as the owner's computer says it. */
-  finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed"; at: number; head: string; url: string; why: string } | null;
+  finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed" | "waits"; at: number; head: string; url: string; why: string } | null;
 }
