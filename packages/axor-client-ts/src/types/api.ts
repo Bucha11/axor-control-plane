@@ -1140,8 +1140,10 @@ export interface GitHubHook {
   last_ts: string | null; last_event: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[];
-  /** its issues labelled axor:ready are taken there; error: why the last look failed */
-  issues?: { check: string; error: string } }
+  /** its labelled issues are worked on there; open: the ones taken; error: why the last look failed */
+  factory?: { repo: string; check: string; mode: string; error: string; open: number[] } }
+/** The way an issue is worked on. */
+export type FactoryMode = "single" | "tree" | "swarm";
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
 export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
@@ -1914,9 +1916,10 @@ export type SwarmAsk =
         checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
   /** The program of the same name to main: every check again, then its pull request. */
   | { kind: "finish" }
-  /** Take a repository's issues labelled axor:ready on the computer whose Keys signs it, or stop. */
-  | { kind: "issues"; on: true; spec: SwarmSpecBody; repo: string; checkout: string; check: string }
-  | { kind: "issues"; on: false; repo: string };
+  /** Work on a repository's labelled issues on the computer whose Keys signs it, or stop. */
+  | { kind: "factory"; on: true; repo: string; checkout: string; check: string; mode: FactoryMode;
+      agent: { runtime: string; provider: string; model?: string } }
+  | { kind: "factory"; on: false; repo: string };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }

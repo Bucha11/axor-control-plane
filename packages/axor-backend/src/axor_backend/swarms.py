@@ -382,6 +382,9 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if o["status"] == "pending"]
 
 
+FACTORY_MODES = ("single", "tree", "swarm")
+
+
 def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401
     """A signing request the console composed (U4, U5, U7): a spec version or
     a narrowing command, checked as the signer will check it, waiting for
@@ -390,13 +393,13 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
 
 
     if not isinstance(body, dict) or body.get("kind") not in (
-            "spec", "command", "launch", "finish", "issues"):
+            "spec", "command", "launch", "finish", "factory"):
         raise ValueError("a signing request is {kind: spec | command | launch | finish | "
-                         "issues, ...}")
+                         "factory, ...}")
     item: dict[str, Any]
-    if body["kind"] == "issues" and not body.get("on"):
-        item = {"kind": "issues", "repo": _repo(body), "on": False}
-    elif body["kind"] in ("spec", "launch", "issues"):
+    if body["kind"] == "factory":
+        item = _factory(body)
+    elif body["kind"] in ("spec", "launch"):
         spec = body.get("spec")
         if not isinstance(spec, dict):
             raise ValueError("a spec request carries the spec")
@@ -406,15 +409,13 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
         if isinstance(got, Refusal):
             raise ValueError(got.reason)
         item = {"kind": "spec", "spec": spec}
-        if body["kind"] != "spec":
+        if body["kind"] == "launch":
             if not any(v.get("runtime") in LOCAL_RUNTIMES for v in got.variants.values()):
                 raise ValueError("say which agent the lanes run: give a variant the runtime "
                                  + " or ".join(LOCAL_RUNTIMES))
             agents = sum(n for lane in got.lanes.values() for n in lane.replicas.values())
             item = {"kind": "launch", "spec": spec,
-                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body})} \
-                if body["kind"] == "launch" else \
-                {"kind": "issues", "spec": spec, "repo": _repo(body), "on": True, **_where(body)}
+                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body})}
     elif body["kind"] == "finish":           # its program's checks again, then the PR to main
         item = {"kind": "finish"}
     else:
@@ -430,6 +431,8 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
         item = {"kind": "command", **cmd}
     waiting = doc.setdefault("requests", [])
     waiting[:] = [r for r in waiting if r["status"] == "pending"][-(REQUESTS_MAX - 1):]
+    if item.get("issue"):                    # posted again: one Start of an issue waits
+        waiting[:] = [r for r in waiting if r.get("issue") != item["issue"]]
     rid = uuid.uuid4().hex[:12]
     waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
     return rid
@@ -441,6 +444,22 @@ def _repo(body: dict[str, Any]) -> str:
             or not re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repo):
         raise ValueError("the repository is owner/name")
     return repo
+
+
+def _factory(body: dict[str, Any]) -> dict[str, Any]:
+    """Work on a repository's labelled issues, or stop: the machine whose Keys
+    signs it looks for them, and asks for a Start of each (axor-wrap's
+    agents/factory). ``mode``: the way ``axor:ready`` means."""
+    if not body.get("on"):
+        return {"kind": "factory", "repo": _repo(body), "on": False}
+    agent = body.get("agent") if isinstance(body.get("agent"), dict) else {}
+    if agent.get("runtime") not in LOCAL_RUNTIMES:
+        raise ValueError("say which agent works on them: " + " or ".join(LOCAL_RUNTIMES))
+    if body.get("mode") not in FACTORY_MODES:
+        raise ValueError("the way to work is one of " + ", ".join(FACTORY_MODES))
+    return {"kind": "factory", "repo": _repo(body), "on": True, "mode": body["mode"],
+            "agent": {k: str(agent[k])[:100] for k in ("runtime", "provider", "model")
+                      if agent.get(k)}, **_where(body)}
 
 
 def _where(body: dict[str, Any]) -> dict[str, str]:
@@ -457,7 +476,7 @@ def start_waiting(doc: dict[str, Any]) -> dict[str, Any] | None:
     for r in reversed(doc.get("requests", [])):
         if r["status"] == "pending" and r["kind"] == "launch":
             return {"feature": r["program"]["feature"][:300], "repo": r["program"]["repo"],
-                    "issue": r.get("issue")}
+                    "issue": r.get("issue"), "mode": r["spec"]["template"]["id"]}
     return None
 
 

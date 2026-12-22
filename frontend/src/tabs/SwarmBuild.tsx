@@ -224,7 +224,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
         .find((r) => r.label.toLowerCase() === v.program!.repo.toLowerCase());
       const after = (w: { gates: string[] }) => (v.gates ?? []).filter((g) => w.gates.includes(g.id)).flatMap((g) => g.after);
       setWork({ ...NO_WORK, feature: v.program.feature, repo: v.program.repo, checkout: here?.path ?? "",
-        check: here ? rememberedCheck(here.path) || here.issues?.check || "" : "",
+        check: here ? rememberedCheck(here.path) || here.factory?.check || "" : "",
         streams: (v.workstreams ?? []).map((w) => ({ ...NO_STREAM, id: w.id, paths: w.paths.join(", "), after: after(w).join(", ") })) });
       const body = d?.spec?.doc.body;
       if (body) {

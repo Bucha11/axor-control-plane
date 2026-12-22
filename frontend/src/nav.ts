@@ -31,6 +31,7 @@ export const SECTIONS: NavSection[] = [
     hint: "Claude Code, Codex and Qwen Code sessions in the terminals on your machines: watch, answer, stop, start new ones.",
     tabs: [
       { key: "sessions", label: "Sessions", hint: "Your machines' sessions", for: CODING },
+      { key: "factory", label: "Factory", hint: "GitHub issues in, checked pull requests out", for: CODING, own: true },
       { key: "pair", label: "Pair sessions", hint: "Two people on one agent", for: CODING, team: true, own: true },
     ] },
   { key: "fleet", label: "Fleet", Icon: Network, for: PRODUCTION,

@@ -180,7 +180,7 @@ function nowLine(v: ProgramView): string {
 }
 
 export function ProgramLive({ program }: { program: string }) {
-  const back = useBack();
+  const sessions = useBack(), back = /^issue-\d+-/.test(program) ? { to: "factory", label: "Factory" } : sessions;
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
   const qc = useQueryClient();

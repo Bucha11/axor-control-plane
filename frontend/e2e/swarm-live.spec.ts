@@ -175,33 +175,41 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   await expect(page.getByTestId("program-stop")).toHaveCount(0);
 });
 
-test("GitHub issues: a repository is turned on, an issue asks for its signature, an agent's question can be answered", async ({ page, request }) => {
-  const id = uniqueNode("issue").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+test("Factory: a repository is turned on, an issue asks for its signature, an agent's question can be answered", async ({ page, request }) => {
+  const id = `issue-12-${uniqueNode("x").toLowerCase().replace(/[^a-z0-9._-]/g, "-")}`;
   await seedNode(request, uniqueNode("swarm-agent"));
   await setConnection(page, { mode: "adapter" });
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
     repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
     repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] },
-      { path: "/home/ada/bot", label: "acme/bot", skills: [], issues: { check: "pytest -q", error: "" } }] }] } }));
-  await goHash(page, "govern");
-  await page.getByTestId("swarm-issues").click();
-  await expect(page).toHaveURL(/#\/govern\/swarm\/issues$/);
-  await expect(page.getByTestId("issues-taken")).toContainText("acme/bot");
-  await expect(page.getByTestId("issues-on")).toBeDisabled();
+      { path: "/home/ada/bot", label: "acme/bot", skills: [], factory: { repo: "acme/bot", check: "pytest -q", mode: "tree", error: "", open: [3] } }] }] } }));
+  await goHash(page, "factory");
+  await expect(page.getByTestId("factory-repos")).toContainText("acme/bot");
+  await expect(page.getByTestId("factory-repos")).toContainText("1 of 5 taken: #3");
+  await page.getByTestId("factory-add").click();
+  await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
-  await page.getByTestId("issues-check").fill("pytest -q");
-  await page.getByTestId("issues-on").click();
-  await expect(page.getByTestId("issues-sent")).toContainText("axor-wrap keys sign issues-acme-app");
-  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/issues-acme-app`)).json()).requests.slice(-1);
-  expect(asked).toMatchObject({ kind: "issues", on: true, repo: "acme/app", checkout: "/home/ada/app", check: "pytest -q" });
+  await page.getByTestId("factory-check").fill("pytest -q");
+  await page.getByTestId("factory-mode-swarm").check();
+  await page.getByTestId("factory-on").click();
+  await expect(page.getByTestId("factory-sent")).toContainText("axor-wrap keys sign factory-acme-app");
+  const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
+  expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
+    check: "pytest -q", mode: "swarm", agent: { runtime: "claude-code", provider: "anthropic" } });
 
   // what the laptop posts for a labelled issue
-  expect((await request.post(`${BACKEND}/v1/swarms/${id}/requests`, { data: { kind: "launch", spec: asked.spec, issue: 12,
+  expect((await request.post(`${BACKEND}/v1/swarms/${id}/requests`, { data: { kind: "launch", issue: 12,
+    spec: { template: { id: "single", version: "1" }, pools: ["laptop"], lanes: { answers: { replicas: { default: 1 } } },
+      variants: { default: { runtime: "claude-code", provider: "anthropic" } } },
     checkout: "/home/ada/app", check: "pytest -q",
     program: { feature: "Fix the login\n\nBEGIN", repo: "acme/app", workstreams: { work: ["**"] } } } })).ok()).toBe(true);
   await goHash(page, "govern");
+  await expect(page.getByTestId("swarm-live-rows")).toBeVisible();
+  await expect(page.getByTestId(`swarm-live-row-${id}`)).toHaveCount(0);      // the factory's, not a swarm
+  await expect(page.getByTestId("swarm-live-row-factory-acme-app")).toHaveCount(0);
+  await goHash(page, "factory");
   await expect(page.getByTestId(`swarm-live-row-${id}`)).toContainText("sign to start");
-  await expect(page.getByTestId("swarm-live-row-issues-acme-app")).toHaveCount(0);
+  await expect(page.getByTestId(`swarm-live-row-${id}`)).toContainText("one agent");
   await page.getByTestId(`swarm-live-row-${id}`).click();
   await expect(page.getByTestId("swarm-live-requests")).toContainText("issue #12");
 

@@ -417,14 +417,17 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
         skills = r.get("skills") if isinstance(r.get("skills"), list) else []
         off = r.get("hooks_off") if isinstance(r.get("hooks_off"), list) else []
         off = [f for f in HOOK_SWITCHES if f in off]
-        taken = r.get("issues") if isinstance(r.get("issues"), dict) else None
+        made = r.get("factory") if isinstance(r.get("factory"), dict) else None
         out.append({"path": path, "label": str(r.get("label") or "")[:200],
                     "skills": sorted({s for s in skills[:MAX_REPO_SKILLS]
                                       if isinstance(s, str) and _SKILL.match(s)}),
                     **({"hooks_off": off} if off else {}),
-                    # its labelled issues are taken there (axor-wrap's issues_here)
-                    **({"issues": {k: str(taken.get(k) or "")[:300] for k in ("check", "error")}}
-                       if taken is not None else {})})
+                    # its labelled issues are worked on there (axor-wrap's agents/factory)
+                    **({"factory": {
+                        **{k: str(made.get(k) or "")[:300]
+                           for k in ("repo", "check", "mode", "error")},
+                        "open": [n for n in made.get("open") or [] if isinstance(n, int)][:50]}}
+                       if made is not None else {})})
     return out
 
 

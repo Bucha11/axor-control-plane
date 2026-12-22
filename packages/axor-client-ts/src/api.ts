@@ -212,7 +212,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     /** The hosted swarm controller's swarms, and one as the console shows it. */
     swarms: () => af("/v1/swarms").then((r) => j<{ swarms: string[];
       /** Starts nobody signed yet */
-      waiting?: { id: string; feature: string; repo: string; issue: number | null }[] }>(r)),
+      waiting?: { id: string; feature: string; repo: string; issue: number | null; mode: string }[] }>(r)),
     swarm: (swarm: string) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}`).then((r) => j<SwarmView>(r)),
     /** The spec in force as signed (its body is what a new version starts from). */

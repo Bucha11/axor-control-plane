@@ -23,7 +23,6 @@ import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
 import { BackLink, titleOf, workState } from "./ProgramLive";
-import { ISSUES } from "./Issues";
 
 const LIVE_MS = 5000;
 
@@ -47,46 +46,64 @@ function short(sha: string): string {
   return sha ? sha.slice(0, 10) : "—";
 }
 
-/** The swarms as one list: what each works on and where it is; one with no
- *  work of its own opens its agents. */
-export function SwarmLiveRows() {
-  const swarms = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false });
+/** The swarms that only carry the factory's settings to be signed. */
+export const FACTORY = "factory-";
+export const MODE_WORDS: Record<string, string> = { single: "one agent", tree: "tree", swarm: "swarm" };
+
+/** What works, and what waits for a signature, as rows: the factory's (an
+ *  issue each) or the swarms' own. */
+export function useWork(factory: boolean) {
+  const swarms = useQuery({ queryKey: ["swarms"], queryFn: api.swarms, retry: false, refetchInterval: 15_000 });
   const programs = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false, refetchInterval: 15_000 });
-  if (swarms.isLoading || programs.isLoading || (swarms.error && programs.error)) return null;
   const work = programs.data?.rows ?? [], has = new Set(programs.data?.programs ?? []);
   const told = new Set(work.map((r) => r.id));
-  const waiting = swarms.data?.waiting ?? [], asked = new Set(waiting.map((r) => r.id));
+  const waiting = (swarms.data?.waiting ?? []).filter((r) => !has.has(r.id)), asked = new Set(waiting.map((r) => r.id));
+  const number = (id: string) => /^issue-(\d+)-/.exec(id)?.[1];
   const rows = [
+    ...waiting.map((r) => ({ id: r.id, testId: `swarm-live-row-${r.id}`, to: `govern/swarm/live/${encodeURIComponent(r.id)}`,
+      title: titleOf(r.feature), sub: [r.repo, r.issue ? `#${r.issue}` : "", MODE_WORDS[r.mode] ?? ""].filter(Boolean).join(" · "),
+      state: ["amber", "sign to start"] as [Tone, string] | null })),
     ...work.map((r) => ({ id: r.id, testId: `program-row-${r.id}`, to: `govern/program/${encodeURIComponent(r.id)}`, title: titleOf(r.feature),
-      sub: `${r.repo}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
+      sub: `${r.repo}${number(r.id) ? ` · #${number(r.id)}` : ""}${r.parts > 1 ? ` · ${r.parts_in} of ${r.parts} parts in` : ""}`,
       state: workState({ ...r, allIn: r.parts > 0 && r.parts_in === r.parts }) })),
     // the plane names these and says no more (an older one, a long list)
     ...[...has].filter((n) => !told.has(n)).map((n) => ({ id: n, testId: `program-row-${n}`,
       to: `govern/program/${encodeURIComponent(n)}`, title: n, sub: "", state: null })),
-    ...waiting.map((r) => ({ id: r.id, testId: `swarm-live-row-${r.id}`, to: `govern/swarm/live/${encodeURIComponent(r.id)}`,
-      title: titleOf(r.feature), sub: `${r.repo}${r.issue ? ` · issue #${r.issue}` : ""}`, state: ["amber", "sign to start"] as [Tone, string] })),
-    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n) && !asked.has(n) && !n.startsWith(ISSUES)).map((n) => ({ id: n, testId: `swarm-live-row-${n}`,
-      to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n, sub: programs.data ? "no work yet" : "", state: null }))];
+    ...(swarms.data?.swarms ?? []).filter((n) => !has.has(n) && !asked.has(n) && !number(n) && !n.startsWith(FACTORY)).map((n) => ({
+      id: n, testId: `swarm-live-row-${n}`, to: `govern/swarm/live/${encodeURIComponent(n)}`, title: n,
+      sub: programs.data ? "no work yet" : "", state: null }))].filter((r) => !!number(r.id) === factory);
+  return { rows, ready: !swarms.isLoading && !programs.isLoading && !(swarms.error && programs.error) };
+}
+
+export function WorkRows({ rows }: { rows: ReturnType<typeof useWork>["rows"] }) {
+  if (!rows.length) return null;
+  return (
+    <div className="rows-card" style={rowsCard}>
+      {rows.map((r, i) => (
+        <button key={r.testId} data-testid={r.testId} onClick={() => navigate(r.to)}
+          style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "none", border: "none",
+            borderTop: i ? rowLine : "none", padding: "13px 16px", cursor: "pointer", color: C.text, fontFamily: SANS }}>
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</span>
+            <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span>
+          </span>
+          {r.state && <Pill tone={r.state[0]}>{r.state[1]}</Pill>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The swarms as one list: what each works on and where it is; one with no
+ *  work of its own opens its agents. */
+export function SwarmLiveRows() {
+  const { rows, ready } = useWork(false);
+  if (!ready) return null;
   return (
     <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
       <SectionHead right={<button data-testid="swarm-new" onClick={() => navigate("govern/swarm/build")}
         style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}><Plus size={15} /> New swarm</button>}>Swarms</SectionHead>
-      {rows.length > 0 && <div className="rows-card" style={rowsCard}>
-        {rows.map((r, i) => (
-          <button key={r.testId} data-testid={r.testId} onClick={() => navigate(r.to)}
-            style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", textAlign: "left", background: "none", border: "none",
-              borderTop: i ? rowLine : "none", padding: "13px 16px", cursor: "pointer", color: C.text, fontFamily: SANS }}>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.title}</span>
-              <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.sub}</span>
-            </span>
-            {r.state && <Pill tone={r.state[0]}>{r.state[1]}</Pill>}
-          </button>
-        ))}
-      </div>}
-      <button data-testid="swarm-issues" onClick={() => navigate("govern/swarm/issues")}
-        style={{ background: "none", border: "none", color: C.steel, cursor: "pointer", fontFamily: SANS, fontSize: 14,
-          padding: "10px 4px", minHeight: 40 }}>Work on GitHub issues</button>
+      <WorkRows rows={rows} />
     </section>
   );
 }
@@ -177,7 +194,7 @@ function Gates({ gates }: { gates: SwarmGate[] }) {
 }
 
 export function SwarmLive({ swarm }: { swarm: string }) {
-  const back = useBack();
+  const sessions = useBack(), back = /^issue-\d+-/.test(swarm) ? { to: "factory", label: "Factory" } : sessions;
   const work = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false }).data?.programs.includes(swarm);
   const q = useQuery({ queryKey: ["swarm", swarm], queryFn: () => api.swarm(swarm),
     refetchInterval: LIVE_MS, retry: false });
@@ -201,8 +218,9 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
           {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? <><span style={{ display: "block", fontSize: 15, color: C.text, overflowWrap: "anywhere" }}>{titleOf(r.program.feature)}</span>
               {r.program.repo}{r.issue ? <> · <a href={`https://github.com/${r.program.repo}/issues/${r.issue}`} target="_blank" rel="noreferrer"
-                style={{ color: C.steel }}>issue #{r.issue}</a></> : ""}</>
-            : r.kind === "issues" ? (r.on ? `take the issues of ${r.repo}` : `stop taking the issues of ${r.repo}`)
+                style={{ color: C.steel }}>issue #{r.issue}</a></> : ""}
+              {MODE_WORDS[r.spec.template.id] ? ` · ${MODE_WORDS[r.spec.template.id]}` : ""}</>
+            : r.kind === "factory" ? (r.on ? `work on the issues of ${r.repo}` : `stop working on the issues of ${r.repo}`)
             : r.kind === "finish" ? "check the work and open its pull request"
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
           <SignOnLaptop swarm={swarm} request={r.id}

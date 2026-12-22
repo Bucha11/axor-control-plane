@@ -338,14 +338,15 @@ async def test_an_issue_asks_for_a_start_of_its_own_and_its_owner_hears(
     monkeypatch.setattr(machines_api, "_owner", owner)
     spec = {**SPEC, "variants": {"default": {"runtime": "claude-code", "provider": "anthropic"}}}
     here = {"spec": spec, "checkout": "/home/ada/app", "check": "pytest -q"}
-    url, take = "/v1/swarms/issues-app/requests", {"kind": "issues", "on": True, **here,
-                                                   "repo": "acme/app"}
+    url, take = "/v1/swarms/factory-app/requests", {
+        "kind": "factory", "on": True, "repo": "acme/app", "checkout": "/home/ada/app",
+        "check": "pytest -q", "mode": "single", "agent": {"runtime": "codex", "provider": "openai"}}
     assert (await c.post(url, json=take)).status_code == 200
-    [q] = (await c.get("/v1/swarms/issues-app")).json()["requests"]
-    assert (q["kind"], q["on"], q["repo"], q["check"]) == ("issues", True, "acme/app", "pytest -q")
-    for bad in ({"repo": "app"}, {"check": ""}, {"spec": SPEC}):
+    [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
+    assert (q["kind"], q["on"], q["mode"], q["agent"]) == ("factory", True, "single", take["agent"])
+    for bad in ({"repo": "app"}, {"check": ""}, {"agent": {}}, {"mode": "crowd"}):
         assert (await c.post(url, json={**take, **bad})).status_code == 400
-    off = {"kind": "issues", "on": False, "repo": "acme/app"}
+    off = {"kind": "factory", "on": False, "repo": "acme/app"}
     assert (await c.post(url, json=off)).status_code == 200
 
     url, launch = "/v1/swarms/issue-12/requests", {
@@ -353,7 +354,9 @@ async def test_an_issue_asks_for_a_start_of_its_own_and_its_owner_hears(
             "feature": "Fix login\n\nBEGIN", "repo": "acme/app", "workstreams": {"work": ["**"]}}}
     assert (await c.post(url, json={**launch, "issue": "x"})).status_code == 400
     assert not told
-    assert (await c.post(url, json=launch)).status_code == 200
+    for _ in range(2):                       # its answer lost: posted again, told once
+        assert (await c.post(url, json=launch)).status_code == 200
+    assert len((await c.get("/v1/swarms/issue-12")).json()["requests"]) == 1
     assert (await c.get("/v1/swarms/issue-12")).json()["requests"][0]["issue"] == 12
     [w] = (await c.get("/v1/swarms")).json()["waiting"]
     assert (w["id"], w["issue"], w["repo"]) == ("issue-12", 12, "acme/app")

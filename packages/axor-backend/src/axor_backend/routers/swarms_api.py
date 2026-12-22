@@ -117,10 +117,12 @@ async def post_command(swarm: str, body: dict, request: Request) -> None:
 @router.post("/{swarm}/requests")
 async def post_request(swarm: str, body: dict, request: Request) -> dict:
     """A spec or command the console composed, for axor Keys to sign."""
-    rid = await _change(request, _id(swarm, "swarm"),
-                        lambda doc, now: sw.ask(doc, swarm, body, now), create=True)
+    def ask(doc: dict, now: float) -> tuple[bool, str]:
+        return sw.start_waiting(doc) is None, sw.ask(doc, swarm, body, now)
+
+    first, rid = await _change(request, _id(swarm, "swarm"), ask, create=True)
     push = getattr(request.app.state, "push", None)
-    if push is not None and body.get("kind") == "launch" and body.get("issue"):
+    if push is not None and first and body.get("kind") == "launch" and body.get("issue"):
         from axor_backend.routers.machines_api import _owner
 
         try:                                 # the person whose computer found the issue
