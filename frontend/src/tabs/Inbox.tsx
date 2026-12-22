@@ -622,6 +622,10 @@ function HooksOffRow({ x }: { x: InboxHooksOff }) {
 /** What went quiet or runs out: a tap opens where it is looked at. */
 function ServiceRow({ x }: { x: InboxService }) {
   const n = x.count ?? 0;
+  // the license's page: on the vendor's hosted plane the plan (Pricing) — its
+  // Settings have no license to look at, and a tap landed on their top
+  const lic = useQuery({ queryKey: ["license-status"], queryFn: api.licenseStatus,
+    enabled: x.kind === "license_expiring" });
   const s = (k: number) => (k === 1 ? "" : "s");
   const [title, meta, to] = {
     machine_quiet: [`${x.name} went quiet`,
@@ -630,7 +634,7 @@ function ServiceRow({ x }: { x: InboxService }) {
     mcp_drift: [`${n} MCP server${s(n)} changed ${n === 1 ? "its" : "their"} tools`,
       `${x.name} · waits for your approval`, "settings?tab=mcp"],
     license_expiring: [n < 0 ? "The license expired" : n === 0 ? "The license expires today" : `The license expires in ${n} day${s(n)}`,
-      x.name, "settings"],
+      x.name, lic.data?.hosted ? "pricing" : "settings"],
   }[x.kind];
   return (
     <button data-testid={`inbox-service-${x.kind}`} onClick={() => navigate(to)}

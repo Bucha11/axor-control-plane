@@ -78,7 +78,9 @@ export default function Health() {
   // the examples hide once the workspace's own agents report, as on every
   // screen — unless one was opened on purpose ("see an example")
   const own = (nodes.data ?? []).filter((n) => !n.example_hidden);
-  const nodeIds = Array.from(new Set([node, ...own.map((n) => n.node_id)])).filter(Boolean);
+  // a session's subagents are no agents to pick: hundreds of them filled the list
+  const nodeIds = Array.from(new Set([node, ...own.map((n) => n.node_id)
+    .filter((id) => !id.includes(".subagent-"))])).filter(Boolean);
   const shownNode = (nodes.data ?? []).find((n) => n.node_id === node);
   const [phase, setPhase] = useState<Phase>("idle");
   const [reason, setReason] = useState("");

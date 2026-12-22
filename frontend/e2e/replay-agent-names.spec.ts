@@ -40,3 +40,20 @@ test("the tool is picked from the tools the agents called", async ({ page }) => 
   // picked, the others stay to pick from
   await expect(tool.locator("option")).toHaveText(["any tool", "Bash", "Edit", "Read"]);
 });
+
+test("on the production side the picker has the production agents: no developer's coding session", async ({ page }) => {
+  const at = new Date().toISOString();
+  await page.route("**/v1/runs", (r) => r.fulfill({ json: [
+    { run_id: "r1", node_id: "orders-bot", scenario: "live", created_ts: at, event_count: 2 },
+    { run_id: "r2", node_id: "claude-code-KOMPUTER-cccc3333", scenario: "custom", created_ts: at, event_count: 2 }] }));
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: [
+    { node_id: "orders-bot", profile: { kind: "agent", title: "Orders bot" } },
+    { node_id: "claude-code-KOMPUTER-cccc3333", profile: { kind: "coding", agent: "claude-code", title: "fix the login" } }] }));
+  await page.addInitScript(() => {
+    const data = JSON.parse(localStorage.getItem("axor-app") ?? '{"state":{},"version":0}');
+    data.state.journey = "production";
+    localStorage.setItem("axor-app", JSON.stringify(data));
+  });
+  await goHash(page, "explain");
+  await expect(page.getByLabel("agent").locator("option")).toHaveText(["any agent", /Orders bot|orders-bot/]);
+});
