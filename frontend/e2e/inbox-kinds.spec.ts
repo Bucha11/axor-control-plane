@@ -73,6 +73,12 @@ test("what went quiet or runs out is a card to look at, and a tap opens its plac
   // by way of settings?tab=mcp, which goes on to Policy: where MCP servers are looked at
   await expect(page).toHaveURL(/#\/policy/);
   await expect(page.locator("#policy-mcp")).toBeVisible();
+  // on the vendor's hosted plane the license is its plan: Pricing, not the top of Settings
+  const status = await page.request.get("/v1/license/status");
+  await page.route("**/v1/license/status", async (r) => r.fulfill({ json: { ...(await status.json()), hosted: true } }));
+  await goHash(page, "inbox");
+  await page.getByTestId("inbox-service-license_expiring").click();
+  await expect(page).toHaveURL(/#\/pricing/);
 });
 
 test("a repository that switches its agents' hooks off is said, with the file and what to do", async ({ page }) => {

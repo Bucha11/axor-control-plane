@@ -15,6 +15,8 @@ import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
 import { localTime } from "../time";
 import { useNarrow } from "../useNarrow";
+import { isCodingSession } from "../components/CodingOnboarding";
+import { isCodingNode } from "@axor/client";
 
 export const LAST_SEARCH = "axor-replay-search";
 
@@ -122,6 +124,7 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
   const isTry = (id: string) => id.startsWith("skill-try.");
   // each agent by what it works on and where, the newest first — not its id;
   // a session's subagents are searched with it, not listed one by one
+  const journey = useApp((st) => st.journey);
   const nodesQ = useQuery({ queryKey: ["nodes"], queryFn: api.nodes, retry: false });
   const hosts = useRemote((st) => st.hosts);
   const nodeById = useMemo(() => new Map((nodesQ.data ?? []).map((n) => [n.node_id, n])), [nodesQ.data]);
@@ -133,10 +136,11 @@ export default function ReplaySearch({ query }: { query: Record<string, string> 
     }
     return [...newest.keys()]
       .filter((a) => a === query.agent
-        || (!isTry(a) && !describeNode(a, nodeById.get(a), hosts).parent))
+        || (!isTry(a) && !describeNode(a, nodeById.get(a), hosts).parent
+          // the production side's Replay: a developer's coding sessions are on Sessions
+          && (journey !== "production" || !(isCodingSession(a) || isCodingNode(nodeById.get(a) ?? { node_id: a })))))
       .sort((a, b) => String(newest.get(b)).localeCompare(String(newest.get(a))));
-  }, [runs.data, query.agent, nodeById, hosts]);
-  const journey = useApp((st) => st.journey);
+  }, [runs.data, query.agent, nodeById, hosts, journey]);
   const apiToken = useApp((st) => st.apiToken);
   const ws = useQuery({ queryKey: ["workspace", apiToken], queryFn: api.workspace, staleTime: 60_000, retry: false });
   const coding = journey === "coding";

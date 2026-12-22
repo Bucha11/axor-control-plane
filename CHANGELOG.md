@@ -13,6 +13,13 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 - **The factory can be paused, and an issue stopped or tried again**, from the page and without a signature.
 - **A factory's settings per repository**: agents and models for writing, reviewing and deciding, ceilings of tokens an issue and a day, issues at once, rounds, when it asks you, checkpoints, the branch and drafts, whose label counts, hours, house rules.
 
+## 0.7.131 — 2026-12-22
+
+### Fixed
+
+- **Replay's agent picker on the production side, and Context health's, leave out the coding sessions' clutter.** Replay listed every developer's coding session among the production agents; Context health listed each session's subagents, hundreds of them.
+- **"The license expires in N days" opens the plan on the hosted plane.** It opened the top of Settings, which has no license there.
+
 ## 0.7.130 — 2026-12-22
 
 ### Changed
