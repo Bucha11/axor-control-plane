@@ -323,12 +323,12 @@ async def test_start_asks_keys_to_launch_a_single_swarm_program(client: httpx.As
 async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.AsyncClient) -> None:
     c, url = client, "/v1/swarms/factory-app/requests"
     take = {"kind": "factory", "on": True, "repo": "acme/app", "checkout": "/home/ada/app",
-            "check": "pytest -q", "mode": "single",
-            "agent": {"runtime": "codex", "provider": "openai"}}
+            "check": "pytest -q", "settings": {"mode": "single", "who": ["ada"]}}
     assert (await c.post(url, json=take)).status_code == 200
     [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
     assert {k: q[k] for k in take} == take
-    for bad in ({"repo": "app"}, {"check": ""}, {"agent": {}}, {"mode": "crowd"}):
+    for bad in ({"repo": "app"}, {"check": ""}, {"settings": None},
+                {"settings": {"notes": "x" * 9000}}):
         assert (await c.post(url, json={**take, **bad})).status_code == 400
     off = {"kind": "factory", "on": False, "repo": "acme/app"}
     assert (await c.post(url, json=off)).status_code == 200

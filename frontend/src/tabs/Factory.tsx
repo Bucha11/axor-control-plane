@@ -1,124 +1,241 @@
-// The factory: label a GitHub issue, and it is led to a pull request ready to
-// merge. For each repository the owner says once, signed, how its issues are
-// worked on: by default an agent reads it and decides between one agent, a tree
-// (plan, build, review, mend) and a swarm; a label on an issue says it instead.
-// The laptop does the rest by itself (axor-wrap's agents/factory): CI and
-// comments go back to the agent, its questions go to the issue. #/factory.
+// The factory's board: where every issue it leads is, what came back to its
+// agent and why, what waits for a person, what it took. The laptop posts it
+// every minute (axor-wrap's agents/factory, the plane's routers/factory_api);
+// pausing, stopping and trying again need no signature, for they never go past
+// what was signed. #/factory, and #/factory/<board>/<issue> for one issue.
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api, type FactoryMode, type SwarmAsk } from "../api";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactorySettings, type SwarmAsk } from "../api";
 import { errorWords } from "../refusal";
+import { navigate } from "../router";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
-import { Pill, SectionHead, rowLine, rowsCard } from "../components/Look";
+import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { SignOnLaptop } from "../components/SignOnLaptop";
-import { Field, NO_WORK, RAW, Where, input, rememberCheck, type Work } from "./SwarmBuild";
-import { FACTORY, WorkRows, useWork } from "./SwarmLive";
+import { BackLink } from "./ProgramLive";
+import { NO_WORK, rememberCheck, type Work } from "./SwarmBuild";
+import { FACTORY } from "./SwarmLive";
+import { FactorySettingsForm, WAYS } from "./FactorySettings";
 
 const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
-const MODES: [FactoryMode, string, string][] = [
-  ["auto", "It decides", "An agent reads the issue and the code first, and picks one of these. A big one is split into parts."],
-  ["single", "One agent", "Typos and small, clear changes. The cheapest."],
-  ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
-  ["swarm", "Swarm", "One agent writes, another reviews, back and forth. The most careful, and it costs the most."]];
+const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
+const STAGE: Record<FactoryIssue["stage"], [Tone, string]> = {
+  deciding: ["blue", "being read"], working: ["blue", "working"], plan: ["amber", "plan to approve"], asks: ["amber", "asks you"],
+  stuck: ["red", "needs you"], pr: ["green", "PR open"] };
+const YOU = ["plan", "asks", "stuck"];
+/** Work that came back to its agent. */
+const BACK: Record<string, string> = { review: "The reviewer sent it back", returned: "The check sent it back", checks: "The last checks sent it back", ci: "CI on GitHub was red" };
+const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", round: "Started", pr: "Pull request opened", asks: "Asked you", plan: "Showed its plan",
+  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", ...BACK };
+const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
+  belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
 
-export function Factory() {
-  const q = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000 });
-  const listed = useWork(true).rows;
-  const [work, setWork] = useState<Work>(NO_WORK);
-  const [mode, setMode] = useState<FactoryMode>("auto");
-  const [agent, setAgent] = useState("claude-code"), [model, setModel] = useState("");
+const way = (i: { way: string }) => WAYS.find(([m]) => m === i.way)?.[1] ?? i.way;
+export const amount = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+const since = (at: number, to = Date.now() / 1000) => { const s = Math.max(0, to - at); return s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+
+export function Factory({ board, issue }: { board?: string; issue?: string }) {
+  const q = useQuery({ queryKey: ["factory"], queryFn: api.factoryBoards, refetchInterval: 10_000 });
+  const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 15_000 });
+  const boards = (q.data?.boards ?? []).filter((b) => !b.off || b.issues.length);
+  // turned on a moment ago: its first board comes within a minute
+  const fresh = (machines.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => (m.repos ?? [])
+    .flatMap((r) => r.factory && !boards.some((b) => b.repo.toLowerCase() === r.factory!.repo.toLowerCase()) ? [r.factory.repo] : []));
+  const [form, setForm] = useState<{ work: Work; settings: Partial<FactorySettings>; fixed: boolean } | null>(null);
   const [sent, setSent] = useState<{ id: string; swarm: string; on: boolean } | null>(null);
-  const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
-  const made = (q.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => (m.repos ?? []).flatMap((r) => r.factory ? [{ path: r.path, ...r.factory }] : []));
-  const now = new Map(made.flatMap((r) => r.open.map((x) => [x.program, x] as const)));
-  const rows = listed.map((r) => {
-    const stage = now.get(r.id)?.stage;
-    return stage === "asks" ? { ...r, state: ["amber", "asks you"] as typeof r.state }
-      : stage === "stuck" ? { ...r, state: ["red", "needs you"] as typeof r.state } : r;
-  });
-  const ask = (repo: string, body: SwarmAsk) => {
+  const sign = (repo: string, body: SwarmAsk) => {
     setError("");
-    api.swarmAsk(swarmOf(repo), body).then((r) => setSent({ id: r.id, swarm: swarmOf(repo), on: body.kind === "factory" && body.on }),
+    api.swarmAsk(swarmOf(repo), body).then((r) => { setForm(null); setSent({ id: r.id, swarm: swarmOf(repo), on: body.kind === "factory" && body.on }); },
       (e: Error) => setError(errorWords(e.message)));
   };
-  const on = () => {
-    rememberCheck(work.checkout.trim(), work.check.trim());
-    ask(work.repo.trim(), { kind: "factory", on: true, repo: work.repo.trim(), checkout: work.checkout.trim(), check: work.check.trim(), mode,
-      agent: { runtime: agent, provider: agent === "codex" ? "openai" : "anthropic", ...(model.trim() ? { model: model.trim() } : {}) } });
-  };
-  const change = (r: (typeof made)[number]) => {
-    setWork({ ...NO_WORK, repo: r.repo, checkout: r.path, check: r.check });
-    setMode(MODES.some(([m]) => m === r.mode) ? r.mode as FactoryMode : "auto"); setAdding(true); setSent(null);
-  };
-  const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository" : !work.check.trim() ? "give the check each change must pass" : null;
-  const code = (x: string) => <code style={{ fontFamily: MONO, whiteSpace: "nowrap" }}>{x}</code>;
-  const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
+  const checkoutOf = (b: FactoryBoard) => (machines.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => m.repos ?? [])
+    .find((r) => r.factory?.repo.toLowerCase() === b.repo.toLowerCase())?.path ?? "";
+  const one = board && issue ? boards.find((b) => b.id === board)?.issues.find((i) => i.issue === Number(issue)) : undefined;
+  if (board && issue) {
+    const b = boards.find((x) => x.id === board);
+    return <div style={{ maxWidth: 760, margin: "0 auto", fontFamily: SANS, color: C.text }}>
+      <BackLink onClick={() => navigate("factory")}>Factory</BackLink>
+      {b && one ? <IssuePage b={b} i={one} /> : <p style={{ color: C.mut }}>{q.isLoading ? "Loading…" : "It is finished, or no longer worked on."}</p>}
+    </div>;
+  }
+  const all = boards.flatMap((b) => b.issues.map((i) => ({ b, i })));
+  const groups: [string, string, typeof all][] = [
+    ["you", "Waiting for you", all.filter(({ i }) => YOU.includes(i.stage))],
+    ["work", "In work", all.filter(({ i }) => i.stage === "working" || i.stage === "deciding")],
+    ["pr", "Pull requests", all.filter(({ i }) => i.stage === "pr")]];
+  const week = Date.now() / 1000 - 7 * 86400, past = boards.flatMap((b) => b.past.map((p) => ({ b, p }))).sort((x, y) => y.p.ended - x.p.ended);
+  const returned = all.reduce((n, { i }) => n + i.back, 0);
+  const none = q.isSuccess && machines.isSuccess && !boards.length && !fresh.length;
   return (
-    <div data-testid="factory" style={{ maxWidth: 720, margin: "0 auto", fontFamily: SANS, color: C.text }}>
-      <h1 style={{ margin: "0 0 4px", fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em" }}>Factory</h1>
-      <p style={{ margin: 0, fontSize: 14, color: C.mut, lineHeight: 1.5 }}>Label an issue, and it is led to a pull request ready to merge. A red CI or your comment sends it back; an agent's question comes to the issue.</p>
-      {rows.length > 0 && <><SectionHead style={{ marginTop: 22 }}>Issues</SectionHead><WorkRows rows={rows} /></>}
-      {made.length > 0 && <>
-        <SectionHead style={{ marginTop: 22 }} right={!adding && !sent ? <button data-testid="factory-add" style={btnSecondary(small)}
-          onClick={() => { setWork(NO_WORK); setAdding(true); }}>Add</button> : undefined}>Repositories</SectionHead>
-        <div className="rows-card" style={rowsCard} data-testid="factory-repos">
-          {made.map((r, i) => (
-            <div key={r.path} style={{ borderTop: i ? rowLine : "none", padding: "12px 16px" }}>
-              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-                <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{r.repo}</span>
-                <Pill tone={r.error ? "red" : "green"}>{r.error ? "not working" : MODES.find(([m]) => m === r.mode)?.[1] ?? r.mode}</Pill>
-              </div>
-              <div style={{ fontSize: 13, color: r.error ? C.red : C.mut, marginTop: 4, overflowWrap: "anywhere", lineHeight: 1.45 }}>
-                {r.error || r.check}{r.open.length > 0 && <><br />Now: {r.open.map((x) => `#${x.issue}${x.stage === "deciding" ? " (being read)" : ""}`).join(", ")}</>}</div>
-              <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-                <button style={btnSecondary(small)} data-testid="factory-change" onClick={() => change(r)}>Change</button>
-                <button style={btnSecondary(small)} data-testid="factory-off" onClick={() => ask(r.repo, { kind: "factory", on: false, repo: r.repo })}>Turn off</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </>}
-      {sent ? (
-        <div data-testid="factory-sent" style={{ ...rowsCard, padding: 16, marginTop: 18 }}>
-          <p style={{ margin: "0 0 10px", fontSize: 15 }}>{sent.on ? "One signature turns it on:" : "One signature turns it off:"}</p>
-          <SignOnLaptop key={sent.id} swarm={sent.swarm} request={sent.id} />
-          <button style={btnSecondary({ marginTop: 14 })} onClick={() => { setSent(null); setAdding(false); setWork(NO_WORK); void q.refetch(); }}>Done</button>
-        </div>
-      ) : (adding || (q.isSuccess && !made.length)) && <>
-        <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next }))} />
-        <Field label="The check each change must pass" hint="Runs on your computer without a network.">
-          <input {...RAW} data-testid="factory-check" style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
-            onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
-        </Field>
-        <fieldset style={{ border: "none", padding: 0, margin: "18px 0 0" }}>
-          <legend style={{ fontSize: 14, fontWeight: 600, padding: 0, marginBottom: 6 }}>How an issue is worked on</legend>
-          <div style={rowsCard}>
-            {MODES.map(([m, title, words], i) => (
-              <label key={m} style={{ display: "flex", gap: 12, padding: "12px 16px", borderTop: i ? rowLine : "none", cursor: "pointer" }}>
-                <input type="radio" name="mode" data-testid={`factory-mode-${m}`} checked={mode === m} onChange={() => setMode(m)} style={{ marginTop: 3, accentColor: C.steel }} />
-                <span><span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{title}</span>
-                  <span style={{ display: "block", fontSize: 13, color: C.mut, lineHeight: 1.45 }}>{words}</span></span>
-              </label>
-            ))}
-          </div>
-          <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 0" }}>
-            {code("axor:ready")} works this way. {code("axor:single")}, {code("axor:tree")} or {code("axor:swarm")} says otherwise for that issue.</p>
-        </fieldset>
-        <Field label="Agent">
-          <span style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
-            <select aria-label="agent" style={input} value={agent} onChange={(e) => setAgent(e.target.value)}>
-              <option value="claude-code">Claude Code</option><option value="codex">Codex</option>
-            </select>
-            <input {...RAW} aria-label="model" style={input} value={model} onChange={(e) => setModel(e.target.value)} placeholder="its usual model" />
-          </span>
-        </Field>
-        <div style={{ marginTop: 22 }}>
-          {missing && <p style={{ fontSize: 14, color: C.mut, margin: "0 0 10px" }}>{missing}</p>}
-          <button data-testid="factory-on" className="kit-page-action" style={btnPrimary()} disabled={!!missing} onClick={on}>Turn it on</button>
-        </div>
-      </>}
+    <div data-testid="factory" style={{ maxWidth: 1180, margin: "0 auto", fontFamily: SANS, color: C.text }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700, letterSpacing: "-0.02em", flex: 1 }}>Factory</h1>
+        {!none && !form && !sent && <button data-testid="factory-add" style={btnSecondary(small)} onClick={() => setForm({ work: NO_WORK, settings: {}, fixed: false })}>Add a repository</button>}
+      </div>
+      {none && <p style={{ margin: "4px 0 0", fontSize: 14, color: C.mut, lineHeight: 1.5 }}>Label a GitHub issue, and it is led to a pull request ready to merge.</p>}
+
+      {sent && <div data-testid="factory-sent" style={{ ...rowsCard, padding: 16, marginTop: 16, maxWidth: 720 }}>
+        <p style={{ margin: "0 0 10px", fontSize: 15 }}>{sent.on ? "One signature, and it works so from now on:" : "One signature turns it off:"}</p>
+        <SignOnLaptop key={sent.id} swarm={sent.swarm} request={sent.id} />
+        <button style={btnSecondary({ marginTop: 14 })} onClick={() => { setSent(null); void machines.refetch(); void q.refetch(); }}>Done</button></div>}
+      {(form || none) && !sent && <div style={{ maxWidth: 720 }}>
+        <FactorySettingsForm key={form?.work.repo ?? "new"} start={form?.work ?? NO_WORK} settings={form?.settings ?? {}} fixed={form?.fixed ?? false}
+          onCancel={form ? () => setForm(null) : undefined}
+          onSave={(w, settings) => { rememberCheck(w.checkout.trim(), w.check.trim());
+            sign(w.repo.trim(), { kind: "factory", on: true, repo: w.repo.trim(), checkout: w.checkout.trim(), check: w.check.trim(), settings }); }} /></div>}
       {error && <p style={{ color: C.red, fontSize: 14 }}>{error}</p>}
+
+      {!form && boards.length > 0 && <>
+        <div data-testid="factory-numbers" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(98px, 1fr))", gap: 8, margin: "16px 0 4px" }}>
+          <Number_ n={groups[0][2].length} words="wait for you" tone={groups[0][2].length ? C.red : undefined} />
+          <Number_ n={groups[1][2].length} words="in work" />
+          <Number_ n={returned} words="came back to agents" />
+          <Number_ n={groups[2][2].length} words="open PRs" />
+          <Number_ n={past.filter(({ p }) => p.result === "merged" && p.ended > week).length} words="merged in 7 days" />
+          <Number_ n={amount(boards.reduce((n, b) => n + b.today, 0))} words="tokens today" />
+        </div>
+        {all.length === 0 && <p style={{ fontSize: 15, color: C.mut, margin: "18px 0" }}>Nothing is in work. Put <code style={{ fontFamily: MONO }}>{boards[0].settings.label ?? "axor:ready"}</code> on an issue.</p>}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 330px), 1fr))", gap: "0 18px", alignItems: "start" }}>
+          {groups.filter(([, , list]) => list.length).map(([key, title, list]) => (
+            <section key={key} data-testid={`factory-${key}`}>
+              <SectionHead style={{ marginTop: 18 }}>{title} · {list.length}</SectionHead>
+              <div style={{ display: "grid", gap: 8 }}>{list.map(({ b, i }) => <Card key={`${b.id}${i.issue}`} b={b} i={i} repo={boards.length > 1} />)}</div>
+            </section>))}
+        </div>
+
+        <SectionHead style={{ marginTop: 26 }}>Repositories</SectionHead>
+        <div className="rows-card" style={rowsCard} data-testid="factory-repos">
+          {boards.map((b, n) => <Repo key={b.id} b={b} first={!n}
+            onSettings={() => { setSent(null); setForm({ work: { ...NO_WORK, repo: b.repo, checkout: checkoutOf(b), check: b.check }, settings: b.settings, fixed: !!checkoutOf(b) }); }}
+            onOff={() => sign(b.repo, { kind: "factory", on: false, repo: b.repo })} />)}
+        </div>
+      </>}
+      {!form && fresh.map((r) => <p key={r} style={{ fontSize: 14, color: C.mut, margin: "14px 4px 0" }}>{r}: turned on, its first look at GitHub comes within a minute.</p>)}
+
+      {!form && past.length > 0 && <details data-testid="factory-past" style={{ marginTop: 22 }}>
+        <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>Finished · {past.length}</summary>
+        <div className="rows-card" style={rowsCard}>
+          {past.slice(0, 60).map(({ b, p }, n) => (
+            <div key={`${b.id}${p.issue}${p.ended}`} style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 16px", borderTop: n ? rowLine : "none" }}>
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</span>
+                <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2 }}>
+                  {p.pr ? <a href={p.pr} target="_blank" rel="noreferrer" style={{ color: C.steel }}>#{p.issue}</a> : `#${p.issue}`} · {way(p)} · {since(p.at, p.ended)} · {amount(p.tokens)} tokens{p.back ? ` · came back ${p.back}×` : ""}</span></span>
+              <Pill tone={p.result === "merged" ? "green" : "gray"}>{p.result}</Pill>
+            </div>))}
+        </div></details>}
+    </div>
+  );
+}
+
+function Number_({ n, words, tone }: { n: number | string; words: string; tone?: string }) {
+  return <div style={{ ...rowsCard, padding: "10px 14px" }}><div style={{ fontSize: 22, fontWeight: 700, color: tone ?? C.text }}>{n}</div>
+    <div style={{ fontSize: 12.5, color: C.mut, lineHeight: 1.3 }}>{words}</div></div>;
+}
+
+const line = (e: FactoryEvent) => e.why.split("\n").find((x) => x.trim()) ?? "";
+
+function Card({ b, i, repo }: { b: FactoryBoard; i: FactoryIssue; repo: boolean }) {
+  const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
+  const back = [...i.log].reverse().find((e) => e.what in BACK), waits = YOU.includes(i.stage);
+  return (
+    <button data-testid={`factory-issue-${i.issue}`} onClick={() => navigate(`factory/${b.id}/${i.issue}`)}
+      style={{ ...rowsCard, display: "block", width: "100%", textAlign: "left", padding: "13px 16px", cursor: "pointer", fontFamily: SANS, color: C.text }}>
+      <span style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, lineHeight: 1.35, overflowWrap: "anywhere" }}>{i.title}</span>
+        <Pill tone={i.ci === "red" ? "red" : tone}>{i.stage === "pr" && i.ci ? `CI ${i.ci}` : word}</Pill></span>
+      <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 5 }}>
+        {repo ? `${b.repo} ` : ""}#{i.issue} · {way(i)}{i.round > 1 ? ` · round ${i.round}` : ""} · {since(i.at)} · {amount(i.tokens)} tokens</span>
+      <Gates i={i} />
+      {waits ? <span style={{ display: "block", fontSize: 14, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>{i.why.slice(0, 220)}</span>
+        : back && <span data-testid={`factory-back-${i.issue}`} style={{ display: "block", fontSize: 13.5, color: C.amber, marginTop: 8, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+          {i.back > 1 ? `Came back ${i.back} times. ` : ""}{BACK[back.what]}: <span style={{ color: C.text }}>{line(back).slice(0, 160)}</span></span>}
+    </button>
+  );
+}
+
+/** The checkpoints of each part, reached or not. */
+function Gates({ i, full }: { i: FactoryIssue; full?: boolean }) {
+  if (!i.gates.length || (i.stage === "pr" && !full)) return null;
+  return (
+    <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: 8 }}>
+      {i.gates.map((p) => {
+        const reached = new Set(p.said.filter((x) => x.verdict === "reached" || x.verdict === "context_lag").map((x) => x.gate));
+        return (
+          <span key={p.part} title={p.gates.map((g) => `${g}: ${reached.has(g) ? "reached" : "not yet"}`).join("\n")} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12.5, color: C.mut }}>
+            {i.gates.length > 1 ? `${p.part} ` : ""}{p.gates.map((g) => <span key={g} style={{ width: 22, height: 5, borderRadius: 3, background: reached.has(g) ? C.green : C.line }} />)}
+            {reached.size}/{p.gates.length}</span>);
+      })}
+    </span>
+  );
+}
+
+function useAsk(b: FactoryBoard) {
+  const qc = useQueryClient();
+  const [error, setError] = useState("");
+  const run = (p: Promise<unknown>) => { setError(""); p.then(() => qc.invalidateQueries({ queryKey: ["factory"] }), (e: Error) => setError(errorWords(e.message))); };
+  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), ask: (n: number, act: "stop" | "again") => run(api.factoryAsk(b.id, n, act)) };
+}
+
+function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
+  const { ask, error } = useAsk(b);
+  const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
+  const asked = b.asked.find((x) => x.issue === i.issue)?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
+  const link = btnSecondary({ ...small, textDecoration: "none" });
+  return (
+    <div data-testid="factory-issue">
+      <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{i.title}</h1>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><Pill tone={tone} testId="factory-stage">{word}</Pill>
+        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
+      {i.why && <div style={{ ...rowsCard, padding: 16, marginTop: 14, fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{i.why}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
+        {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
+        <a href={github} target="_blank" rel="noreferrer" style={YOU.includes(i.stage) ? btnPrimary({ ...small, textDecoration: "none" }) : link}>{YOU.includes(i.stage) ? "Answer on the issue" : "The issue"}</a>
+        {(i.stage === "stuck" || i.stage === "plan") && <button data-testid="factory-again" style={btnSecondary(small)} disabled={!!asked} onClick={() => ask(i.issue, "again")}>{i.stage === "plan" ? "Go" : "Try again"}</button>}
+        {(i.stage === "working" || i.stage === "deciding") && <button data-testid="factory-stop" style={btnSecondary(small)} disabled={!!asked} onClick={() => ask(i.issue, "stop")}>Stop</button>}
+        {i.round > 0 && <button style={btnSecondary(small)} onClick={() => navigate(`govern/program/${encodeURIComponent(i.program)}`)}>Its agents</button>}
+      </div>
+      {asked && <p style={{ fontSize: 14, color: C.mut }}>Asked. Your computer hears it within a minute.</p>}
+      {error && <p style={{ fontSize: 14, color: C.red }}>{error}</p>}
+      {i.gates.length > 0 && <><SectionHead style={{ marginTop: 22 }}>Checkpoints</SectionHead>
+        <div style={{ ...rowsCard, padding: "4px 16px 14px" }} data-testid="factory-gates"><Gates i={i} full />
+          {i.gates.flatMap((p) => p.said.map((x) => ({ ...x, part: p.part }))).sort((x, y) => x.at - y.at).map((x, n) => (
+            <div key={n} style={{ display: "flex", gap: 10, alignItems: "baseline", marginTop: 10, fontSize: 14 }}>
+              <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}><b>{i.gates.length > 1 ? `${x.part}: ` : ""}{x.gate}</b> <span style={{ color: C.mut, fontSize: 13 }}>{x.saw.slice(0, 200)}</span></span>
+              <Pill tone={(VERDICT[x.verdict] ?? ["gray"])[0]}>{(VERDICT[x.verdict] ?? ["", x.verdict])[1]}</Pill></div>))}
+        </div></>}
+      <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
+      <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {[...i.log].reverse().map((e, n) => (
+          <li key={n} style={{ display: "grid", gridTemplateColumns: "62px minmax(0, 1fr)", gap: 10, padding: "9px 0", borderTop: n ? rowLine : "none", fontSize: 14 }}>
+            <span style={{ color: C.mut, fontSize: 13 }}>{new Date(e.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</span>
+            <span><span style={{ fontWeight: 600, color: e.what in BACK ? C.amber : C.text }}>{e.what === "round" ? e.why.replace(/^r/, "R") : EVENTS[e.what] ?? e.what}</span>
+              {e.why && e.what !== "round" && <span style={{ display: "block", color: C.mut, fontSize: 13.5, lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{e.why}</span>}</span></li>))}
+      </ol>
+    </div>
+  );
+}
+
+function Repo({ b, first, onSettings, onOff }: { b: FactoryBoard; first: boolean; onSettings: () => void; onOff: () => void }) {
+  const { pause, error } = useAsk(b);
+  const [tone, word]: [Tone, string] = b.quiet ? ["red", `no word for ${since(Date.now() / 1000 - b.ago)}`] : b.off ? ["gray", "turning off"] : b.paused ? ["amber", "paused"]
+    : b.error ? ["red", "trouble"] : b.held ? ["amber", "holds"] : ["green", "on"];
+  const s = b.settings;
+  return (
+    <div style={{ borderTop: first ? "none" : rowLine, padding: "13px 16px" }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{b.repo}</span><Pill tone={tone}>{word}</Pill></div>
+      <div style={{ fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+        {WAYS.find(([m]) => m === s.mode)?.[1]} · {s.at_once} at once · today {amount(b.today)}{s.tokens_day ? ` of ${amount(s.tokens_day)}` : ""} tokens
+        {b.held && b.held !== "paused" ? <><br />No new work: {b.held}</> : null}
+        {b.error && <span style={{ display: "block", color: C.red }}>{b.error}</span>}{error && <span style={{ display: "block", color: C.red }}>{error}</span>}</div>
+      {b.sources.length > 0 && <details data-testid="factory-sources" style={{ marginTop: 6, fontSize: 13 }}>
+        <summary style={{ cursor: "pointer", color: C.amber }}>Misled agents: {b.sources.map((x) => x.id.replace(/^\w+:/, "")).slice(0, 3).join(", ")}</summary>
+        {b.sources.map((x) => <p key={x.id} style={{ margin: "6px 0 0", color: C.mut, overflowWrap: "anywhere" }}><b style={{ color: C.text }}>{x.id.replace(/^\w+:/, "")}</b>{x.level === "FLAGGED" ? " (more than once)" : ""}: {x.why}</p>)}</details>}
+      <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+        {!b.off && <button data-testid="factory-pause" style={btnSecondary(small)} onClick={() => pause(!b.paused)}>{b.paused ? "Go on" : "Pause"}</button>}
+        <button data-testid="factory-change" style={btnSecondary(small)} onClick={onSettings}>Settings</button>
+        {!b.off && <button data-testid="factory-off" style={btnSecondary(small)} onClick={onOff}>Turn off</button>}</div>
     </div>
   );
 }

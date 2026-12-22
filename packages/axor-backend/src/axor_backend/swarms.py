@@ -25,6 +25,7 @@ bounded trace, from which a run's decisions replay.
 """
 from __future__ import annotations
 
+import json
 import re
 import uuid
 from typing import Any
@@ -382,9 +383,6 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if o["status"] == "pending"]
 
 
-FACTORY_MODES = ("auto", "single", "tree", "swarm")
-
-
 def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401
     """A signing request the console composed (U4, U5, U7): a spec version or
     a narrowing command, checked as the signer will check it, waiting for
@@ -447,17 +445,15 @@ def _repo(body: dict[str, Any]) -> str:
 def _factory(body: dict[str, Any]) -> dict[str, Any]:
     """Lead a repository's labelled issues to pull requests, or stop: the
     machine whose Keys signs it does it by itself from then on (axor-wrap's
-    agents/factory). ``mode``: the way ``axor:ready`` means."""
+    agents/factory). That machine reads the settings strictly and says them in
+    its own words; here they are only a map of a sane size."""
     if not body.get("on"):
         return {"kind": "factory", "repo": _repo(body), "on": False}
-    agent = body.get("agent") if isinstance(body.get("agent"), dict) else {}
-    if agent.get("runtime") not in LOCAL_RUNTIMES:
-        raise ValueError("say which agent works on them: " + " or ".join(LOCAL_RUNTIMES))
-    if body.get("mode") not in FACTORY_MODES:
-        raise ValueError("the way to work is one of " + ", ".join(FACTORY_MODES))
-    return {"kind": "factory", "repo": _repo(body), "on": True, "mode": body["mode"],
-            "agent": {k: str(agent[k])[:100] for k in ("runtime", "provider", "model")
-                      if agent.get(k)}, **_where(body)}
+    settings = body.get("settings")
+    if not isinstance(settings, dict) or len(json.dumps(settings)) > 8000:
+        raise ValueError("a factory carries its settings")
+    return {"kind": "factory", "repo": _repo(body), "on": True, "settings": settings,
+            **_where(body)}
 
 
 def _where(body: dict[str, Any]) -> dict[str, str]:

@@ -182,8 +182,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.route("**/v1/machines", (r) => r.fulfill({ json: { machines: [{ machine_id: "m1", host: "laptop",
     repo_label: "", agents: ["claude-code"], last_seen: "", online: true, yours: true, jobs: [],
     repos: [{ path: "/home/ada/app", label: "acme/app", skills: [] },
-      { path: "/home/ada/bot", label: "acme/bot", skills: [], factory: { repo: "acme/bot", check: "pytest -q", mode: "tree", error: "",
-        open: [{ issue: 12, stage: "asks", why: "Which login?", pr: "", program: id }] } }] }] } }));
+      { path: "/home/ada/bot", label: "acme/bot", skills: [], factory: { repo: "acme/bot", check: "pytest -q", error: "", settings: {} } }] }] } }));
   // what the laptop signed and reported for a labelled issue: its agent asks
   expect((await request.post(`${BACKEND}/v1/programs/${id}`, { data: env({
     kind: "program", org: "acme", doc_id: `program/${id}`, seq: 1, issued_at: 1, not_after: 2 ** 40,
@@ -196,13 +195,34 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
     attempt: 1, status: "done", refused: ["its agent's run failed: asks you: Which login, web or phone?",
       "stopped after 1 attempts: its agent asks you; answer in the task and start it again"] }] } })).status()).toBe(204);
 
+  // ...and its board, as the laptop posts it every minute
+  const board = `acme-bot-${id.slice(9, 30)}`.replace(/[^a-z0-9-]/g, "-"), now = Math.round(Date.now() / 1000);
+  const issue = { title: "Fix the login", way: "tree", round: 1, program: id, pr: "", tokens: 120000, at: now - 600, back: 0, why: "", ci: "", gates: [], log: [] };
+  const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q",
+    settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [],
+    sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
+    issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
+      { ...issue, issue: 13, title: "Round each line", stage: "working", back: 1, round: 2,
+        log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] }] } });
+  expect((await post()).status()).toBe(200);
+
   await goHash(page, "govern");
   await expect(page.getByTestId("swarm-live-rows")).toBeVisible();
   await expect(page.getByTestId(`program-row-${id}`)).toHaveCount(0);      // the factory's, not a swarm
   await goHash(page, "factory");
-  await expect(page.getByTestId("factory-repos")).toContainText("Now: #12");
-  await expect(page.getByTestId(`program-row-${id}`)).toContainText("asks you");
-  await page.getByTestId(`program-row-${id}`).click();
+  await expect(page.getByTestId("factory-you")).toContainText("Which login, web or phone?");
+  await expect(page.getByTestId("factory-back-13")).toContainText("CI on GitHub was red: CI is red: test (3.10)");
+  await expect(page.getByTestId("factory-sources")).toContainText("docs/old.md");
+  await page.getByTestId("factory-pause").click();
+  await expect(page.getByTestId("factory-repos")).toContainText("paused");
+  await page.getByTestId("factory-issue-13").click();
+  await expect(page.getByTestId("factory-log")).toContainText("Round 2");
+  await page.getByTestId("factory-stop").click();
+  await expect(page.getByTestId("factory-stop")).toBeDisabled();
+  expect(await (await post()).json()).toMatchObject({ paused: true, do: [{ issue: 13, act: "stop" }] });
+  await goHash(page, "factory");
+  await page.getByTestId("factory-issue-12").click();
+  await page.getByRole("button", { name: "Its agents" }).click();
   await expect(page.getByTestId("program-asks-work")).toHaveText("Which login, web or phone?");
   await expect(page.getByTestId("program-answer-work")).toHaveAttribute("href", "https://github.com/acme/bot/issues/12");
 
@@ -212,9 +232,13 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
+  await page.getByTestId("factory-sec-limits").locator("summary").click();
+  await page.getByTestId("factory-tokens-issue").fill("1.5");
+  await page.getByTestId("factory-sec-start").locator("summary").click();
+  await page.getByTestId("factory-who").fill("@ada, bob");
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toContainText("axor-wrap keys sign factory-acme-app");
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
   expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
-    check: "pytest -q", mode: "auto", agent: { runtime: "claude-code", provider: "anthropic" } });
+    check: "pytest -q", settings: { mode: "auto", tokens_issue: 1500000, who: ["ada", "bob"], agent: { runtime: "claude-code" } } });
 });

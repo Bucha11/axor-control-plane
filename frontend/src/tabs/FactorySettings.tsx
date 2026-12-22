@@ -1,0 +1,185 @@
+// Everything the owner of a repository chooses of its factory (axor-wrap's
+// agents/factory_settings says what each does and reads them strictly). What
+// most people change is on top; the rest is folded by subject. A change is
+// signed once on the laptop, which says it in its own words first.
+import { useState } from "react";
+import type { FactoryMode, FactorySettings as S, FactoryWay } from "../api";
+import { C, MONO, btnPrimary, btnSecondary } from "../theme";
+import { rowLine, rowsCard } from "../components/Look";
+import { Field, RAW, Where, input, type Work } from "./SwarmBuild";
+
+export const DEFAULTS: S = {
+  label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], parts: 6,
+  agent: { runtime: "claude-code", model: "" }, reviewer: { runtime: "claude-code", model: "" }, planner: { model: "" },
+  approve: "never", base: "", draft: false, ci: true, comments: true, checkpoints: "ask",
+  at_once: 2, rounds: 4, tokens_issue: 0, tokens_day: 0, hours: null, notes: "",
+};
+export const WAYS: [FactoryMode, string, string][] = [
+  ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below. A big one is split into parts."],
+  ["single", "One agent", "Typos and small, clear changes. The cheapest."],
+  ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
+  ["swarm", "Swarm", "One agent writes, another reviews, back and forth. The most careful, and it costs the most."]];
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
+const millions = (n: number) => n ? String(n / 1e6) : "";
+const tokens = (s: string) => { const n = Math.round(parseFloat(s.replace(",", ".")) * 1e6); return Number.isFinite(n) && n > 0 ? n : 0; };
+
+function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: [T, string, string][]; onChange: (v: T) => void }) {
+  return (
+    <div role="radiogroup" aria-label={name} style={rowsCard}>
+      {options.map(([v, title, words], i) => (
+        <label key={v} style={{ display: "flex", gap: 12, padding: "12px 16px", borderTop: i ? rowLine : "none", cursor: "pointer" }}>
+          <input type="radio" name={name} data-testid={`factory-${name}-${v}`} checked={value === v} onChange={() => onChange(v)} style={{ marginTop: 3, accentColor: C.steel }} />
+          <span><span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{title}</span>
+            {words && <span style={{ display: "block", fontSize: 13, color: C.mut, lineHeight: 1.45 }}>{words}</span>}</span>
+        </label>))}
+    </div>
+  );
+}
+
+function Tick({ label, hint, on, onChange, testId }: { label: string; hint?: string; on: boolean; onChange: (v: boolean) => void; testId?: string }) {
+  return (
+    <label style={{ display: "flex", gap: 12, padding: "10px 0", cursor: "pointer" }}>
+      <input type="checkbox" data-testid={testId} checked={on} onChange={(e) => onChange(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1, accentColor: C.steel }} />
+      <span style={{ fontSize: 15 }}>{label}{hint && <span style={{ display: "block", fontSize: 13, color: C.mut, lineHeight: 1.45 }}>{hint}</span>}</span>
+    </label>
+  );
+}
+
+function Section({ title, now, children, testId }: { title: string; now: string; children: React.ReactNode; testId: string }) {
+  return (
+    <details data-testid={testId} style={{ borderTop: rowLine, padding: "4px 0" }}>
+      <summary style={{ cursor: "pointer", padding: "12px 0", fontSize: 15 }}>
+        <span style={{ fontWeight: 600 }}>{title}</span> <span style={{ color: C.mut, fontSize: 13 }}>{now}</span></summary>
+      <div style={{ paddingBottom: 14 }}>{children}</div>
+    </details>
+  );
+}
+
+const two: React.CSSProperties = { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 };
+
+function Agent({ label, hint, value, onChange }: { label: string; hint?: string; value: S["agent"]; onChange: (v: S["agent"]) => void }) {
+  return (
+    <Field label={label} hint={hint}>
+      <span style={two}>
+        <select aria-label={`${label}: agent`} style={input} value={value.runtime} onChange={(e) => onChange({ runtime: e.target.value, model: "" })}>
+          <option value="claude-code">Claude Code</option><option value="codex">Codex</option>
+        </select>
+        <input {...RAW} aria-label={`${label}: model`} style={input} value={value.model} placeholder="its usual model"
+          onChange={(e) => onChange({ ...value, model: e.target.value.trim() })} />
+      </span>
+    </Field>
+  );
+}
+
+function Count({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+  return (
+    <Field label={label}>
+      <select aria-label={label} style={input} value={value} onChange={(e) => onChange(Number(e.target.value))}>
+        {Array.from({ length: max - min + 1 }, (_, i) => min + i).map((n) => <option key={n} value={n}>{n}</option>)}
+      </select>
+    </Field>
+  );
+}
+
+export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }: {
+  start: Work; settings: Partial<S>; fixed: boolean; onSave: (work: Work, s: S) => void; onCancel?: () => void }) {
+  const [work, setWork] = useState<Work>(start);
+  const [s, setS] = useState<S>({ ...DEFAULTS, ...settings });
+  const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
+  const [who, setWho] = useState(s.who.join(", "));
+  const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
+  const auto = s.mode === "auto";
+  const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository" : !work.check.trim() ? "give the check each change must pass"
+    : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
+  return (
+    <div data-testid="factory-settings">
+      {fixed ? <p style={{ fontSize: 15, fontWeight: 600, margin: "14px 0 0" }}>{work.repo}</p>
+        : <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next }))} />}
+      <Field label="The check each change must pass" hint="Runs on your computer without a network.">
+        <input {...RAW} data-testid="factory-check" style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
+          onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
+      </Field>
+      <p style={{ fontSize: 14, fontWeight: 600, margin: "18px 0 6px" }}>How an issue is worked on</p>
+      <Choice name="mode" value={s.mode} options={WAYS} onChange={(mode) => set({ mode })} />
+      <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 18px" }}>
+        The label <code style={{ fontFamily: MONO }}>{s.label || "…"}</code> is the go. <code style={{ fontFamily: MONO }}>axor:single</code>,{" "}
+        <code style={{ fontFamily: MONO }}>axor:tree</code> or <code style={{ fontFamily: MONO }}>axor:swarm</code> on an issue says its way instead.</p>
+
+      <Section testId="factory-sec-agents" title="Agents" now={`${s.agent.runtime}${s.agent.model ? ` ${s.agent.model}` : ""} writes, ${s.reviewer.runtime}${s.reviewer.model ? ` ${s.reviewer.model}` : ""} reviews`}>
+        <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent })} />
+        <Agent label="Reviews in a swarm" hint="Another make sees other mistakes." value={s.reviewer} onChange={(reviewer) => set({ reviewer })} />
+        <Field label="Reads the issue and decides" hint="The model of the writing agent's CLI.">
+          <input {...RAW} aria-label="planner model" style={input} value={s.planner.model} placeholder="its usual model" onChange={(e) => set({ planner: { model: e.target.value.trim() } })} /></Field>
+        <Field label="What every agent here is told" hint="House rules: where tests live, what not to touch.">
+          <textarea data-testid="factory-notes" style={{ ...input, minHeight: 80, fontFamily: "inherit" }} maxLength={2000} value={s.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
+      </Section>
+
+      <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} at once, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
+        <div style={two}>
+          <Count label="Issues at once" value={s.at_once} min={1} max={5} onChange={(at_once) => set({ at_once })} />
+          <Count label="Rounds by itself" value={s.rounds} min={1} max={10} onChange={(rounds) => set({ rounds })} />
+          <Field label="Tokens an issue, millions"><input {...RAW} inputMode="decimal" data-testid="factory-tokens-issue" style={input} value={caps.issue} placeholder="no ceiling"
+            onChange={(e) => { setCaps({ ...caps, issue: e.target.value }); set({ tokens_issue: tokens(e.target.value) }); }} /></Field>
+          <Field label="Tokens a day, millions"><input {...RAW} inputMode="decimal" data-testid="factory-tokens-day" style={input} value={caps.day} placeholder="no ceiling"
+            onChange={(e) => { setCaps({ ...caps, day: e.target.value }); set({ tokens_day: tokens(e.target.value) }); }} /></Field>
+        </div>
+        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "10px 0 0" }}>Without cache reads. Over an issue's ceiling it stops and asks you; over the day's, no new work begins. Codex keeps no count here.</p>
+      </Section>
+
+      <Section testId="factory-sec-you" title="When it asks you" now={{ never: "only when it cannot go on", big: "before a split issue", always: "before every issue" }[s.approve]}>
+        <Choice name="approve" value={s.approve} onChange={(approve) => set({ approve })} options={[
+          ["never", "Only when it cannot go on", "It writes its plan to the issue and starts."],
+          ["big", "Before an issue split into parts", "It waits for @axor go on the plan."],
+          ["always", "Before every issue", "It waits for @axor go on every plan."]]} />
+      </Section>
+
+      {auto && <Section testId="factory-sec-ways" title="What it may choose" now={`${s.ways.join(", ")}; ${s.parts > 1 ? `up to ${s.parts} parts` : "never split"}`}>
+        {(["single", "tree", "swarm"] as FactoryWay[]).map((w) => (
+          <Tick key={w} label={WAYS.find(([m]) => m === w)![1]} on={s.ways.includes(w)}
+            onChange={(on) => { const ways = (["single", "tree", "swarm"] as FactoryWay[]).filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
+        {s.ways.includes("swarm") && <Count label="Parts at most (1: never split)" value={s.parts} min={1} max={6} onChange={(parts) => set({ parts })} />}
+      </Section>}
+
+      <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>
+        <Choice name="checkpoints" value={s.checkpoints} onChange={(checkpoints) => set({ checkpoints })} options={[
+          ["ask", "The code, and what the agent has in mind", "At each checkpoint a copy of the agent is also asked. Catches a misread task early; about 45 thousand tokens each."],
+          ["look", "The code only", "Costs no tokens."],
+          ["off", "None", "Only the check at the end."]]} />
+      </Section>
+
+      <Section testId="factory-sec-pr" title="Pull requests" now={`${s.draft ? "drafts " : ""}to ${s.base || "the default branch"}`}>
+        <Field label="Branch they go to"><input {...RAW} data-testid="factory-base" style={input} value={s.base} placeholder="the default branch" onChange={(e) => set({ base: e.target.value.trim() })} /></Field>
+        <Tick label="Open them as drafts" on={s.draft} onChange={(draft) => set({ draft })} />
+        <Tick label="A red CI goes back to the agent" on={s.ci} onChange={(ci) => set({ ci })} />
+        <Tick label="So do reviews and @axor comments on the pull request" on={s.comments} onChange={(comments) => set({ comments })} />
+      </Section>
+
+      <Section testId="factory-sec-start" title="Who and when" now={`${s.who.length ? s.who.join(", ") : "whoever may label"}; ${s.hours ? `${s.hours.from}:00 to ${s.hours.to}:00` : "any time"}`}>
+        <Field label="The label that is the go"><input {...RAW} data-testid="factory-label" style={input} value={s.label} onChange={(e) => set({ label: e.target.value })} /></Field>
+        <Field label="Whose label counts" hint="GitHub logins. Empty: anyone who may label an issue there.">
+          <input {...RAW} data-testid="factory-who" style={input} value={who} placeholder="ada, bob"
+            onChange={(e) => { setWho(e.target.value); set({ who: e.target.value.split(/[\s,]+/).map((x) => x.replace(/^@/, "")).filter(Boolean) }); }} /></Field>
+        <Tick label="New work only at some hours" hint="By your computer's clock. What runs goes on." on={!!s.hours}
+          onChange={(on) => set({ hours: on ? { from: 9, to: 19, days: [0, 1, 2, 3, 4] } : null })} />
+        {s.hours && <>
+          <div style={two}>
+            <Count label="From" value={s.hours.from} min={0} max={23} onChange={(from) => set({ hours: { ...s.hours!, from } })} />
+            <Count label="To" value={s.hours.to} min={1} max={24} onChange={(to) => set({ hours: { ...s.hours!, to } })} /></div>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 12 }}>
+            {DAYS.map((d, i) => { const on = s.hours!.days.includes(i); return (
+              <button key={d} type="button" aria-pressed={on} onClick={() => set({ hours: { ...s.hours!, days: on ? s.hours!.days.filter((x) => x !== i) : [...s.hours!.days, i].sort() } })}
+                style={{ padding: "7px 12px", borderRadius: 999, fontSize: 14, cursor: "pointer", border: `1px solid ${on ? C.steel : C.line}`,
+                  background: on ? C.steel : "none", color: on ? "#fff" : C.text }}>{d}</button>); })}</div></>}
+      </Section>
+
+      <div style={{ borderTop: rowLine, paddingTop: 16 }}>
+        <p style={{ fontSize: 14, color: missing ? C.amber : C.mut, margin: "0 0 10px" }}>{missing ?? "Your computer says it in its own words, and you sign once."}</p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button data-testid="factory-on" style={btnPrimary()} disabled={!!missing} onClick={() => onSave(work, s)}>{fixed ? "Save" : "Turn it on"}</button>
+          {onCancel && <button style={btnSecondary()} onClick={onCancel}>Cancel</button>}</div>
+      </div>
+    </div>
+  );
+}

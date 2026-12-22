@@ -1140,11 +1140,39 @@ export interface GitHubHook {
   last_ts: string | null; last_event: string | null;
 }
 export interface MachineRepo { path: string; label: string; skills: string[];
-  /** its labelled issues are worked on there; open: the ones taken; error: why the last look failed */
-  factory?: { repo: string; check: string; mode: string; error: string;
-    open: { issue: number; stage: "deciding" | "working" | "pr" | "asks" | "stuck"; why: string; pr: string; program: string }[] } }
+  /** its labelled issues are led to pull requests there; where each is: the factory's board */
+  factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
-export type FactoryMode = "auto" | "single" | "tree" | "swarm";
+export type FactoryWay = "single" | "tree" | "swarm";
+export type FactoryMode = "auto" | FactoryWay;
+/** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
+export interface FactorySettings {
+  label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; parts: number;
+  agent: { runtime: string; model: string }; reviewer: { runtime: string; model: string }; planner: { model: string };
+  approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
+  checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
+  hours: { from: number; to: number; days: number[] } | null; notes: string;
+}
+export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
+export interface FactoryEvent { at: number; what: string; why: string }
+export interface FactoryIssue {
+  issue: number; title: string; way: FactoryMode; round: number; program: string; pr: string; tokens: number; at: number;
+  /** how many times work came back to its agent */
+  back: number; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
+  gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
+}
+export interface FactoryPast {
+  issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
+  result: "merged" | "closed" | "dropped";
+}
+export interface FactoryBoard {
+  id: string; repo: string; check: string; settings: Partial<FactorySettings>; off: boolean; error: string;
+  /** why no new work begins now */
+  held: string; today: number; days: Record<string, number>; issues: FactoryIssue[]; past: FactoryPast[];
+  /** what misled agents here (axor-sentinel's rule P5) */
+  sources: { id: string; level: "WATCH" | "FLAGGED"; why: string }[];
+  paused: boolean; asked: { issue: number; act: string }[]; ago: number; quiet: boolean;
+}
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
 export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";
@@ -1916,8 +1944,7 @@ export type SwarmAsk =
   /** The program of the same name to main: every check again, then its pull request. */
   | { kind: "finish" }
   /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
-  | { kind: "factory"; on: true; repo: string; checkout: string; check: string; mode: FactoryMode;
-      agent: { runtime: string; provider: string; model?: string } }
+  | { kind: "factory"; on: true; repo: string; checkout: string; check: string; settings: FactorySettings }
   | { kind: "factory"; on: false; repo: string };
 
 /** A question to a part's author after its work, and the answer its owner expects. */

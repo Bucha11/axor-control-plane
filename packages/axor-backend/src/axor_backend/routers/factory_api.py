@@ -1,0 +1,122 @@
+"""The factory's boards: where each issue a laptop leads is (axor-wrap's
+agents/factory), one board a repository.
+
+* The laptop posts its board every minute; the answer is what the page asked
+  since: a pause that holds, and a stop or another try of an issue, repeated
+  until the laptop says it ``acted``.
+* The page reads the boards, pauses and asks.
+
+Nothing here widens what the owner signed on the laptop: a pause and a stop
+narrow it, and trying again is what it does by itself.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import secrets
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter, HTTPException, Request
+
+from axor_backend.tenancy import current_org_id
+
+router = APIRouter(prefix="/v1/factory", tags=["factory"])
+
+MAX_CHARS = 1_000_000
+QUIET_S = 300.0                 # it posts every minute
+ASKS_MAX = 50
+_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+_KEEP = ("repo", "check", "settings", "off", "error", "held", "today", "days", "issues", "past",
+         "sources")
+
+
+def _lock(request: Request, board: str) -> asyncio.Lock:
+    locks = getattr(request.app.state, "factory_locks", None)
+    if locks is None:
+        locks = request.app.state.factory_locks = {}
+    return locks.setdefault((current_org_id(), board), asyncio.Lock())
+
+
+def _name(board: str) -> str:
+    if not _ID.match(board):
+        raise HTTPException(400, "a board is a plain lowercase id")
+    return f"@f/{board}"
+
+
+async def _put(request: Request, board: str, doc: dict[str, Any]) -> None:
+    await request.app.state.store.put_swarm(_name(board), doc, datetime.now(UTC).isoformat())
+
+
+def _plain(value: Any, depth: int = 0) -> Any:  # noqa: ANN401 - a laptop's JSON
+    """As it came, cut to a size: strings, lists, nesting."""
+    if isinstance(value, str):
+        return value[:2000]
+    if isinstance(value, bool) or value is None or isinstance(value, int | float):
+        return value
+    if depth > 7:
+        return None
+    if isinstance(value, list):
+        return [_plain(v, depth + 1) for v in value[:200]]
+    if isinstance(value, dict):
+        return {str(k)[:200]: _plain(v, depth + 1) for k, v in list(value.items())[:200]}
+    return None
+
+
+@router.get("")
+async def boards(request: Request) -> dict:
+    now = time.time()
+    return {"boards": [{"id": name, **doc["board"], "paused": bool(doc.get("paused")),
+                        "asked": doc.get("do") or [], "ago": round(now - doc["at"]),
+                        "quiet": now - doc["at"] > QUIET_S}
+                       for name, doc in await request.app.state.store.list_factories()
+                       if isinstance(doc.get("board"), dict)]}
+
+
+@router.post("/{board}/report")
+async def post_board(board: str, body: dict, request: Request) -> dict:
+    size = len(json.dumps(body, ensure_ascii=False))
+    if not isinstance(body.get("repo"), str) or size > MAX_CHARS:
+        raise HTTPException(400, f"a board names its repository, in at most {MAX_CHARS} characters")
+    kept = {k: _plain(body.get(k)) for k in _KEEP}
+    for item in [*(kept["issues"] or []), *(kept["past"] or [])]:
+        if isinstance(item, dict) and not str(item.get("pr") or "").startswith("https://"):
+            item["pr"] = ""                      # it is a link on the page
+    acted = body.get("acted") if isinstance(body.get("acted"), list) else []
+    here = {i.get("issue") for i in kept["issues"] or [] if isinstance(i, dict)}
+    async with _lock(request, board):
+        doc = await request.app.state.store.get_swarm(_name(board)) or {}
+        do = [d for d in doc.get("do") or [] if d["id"] not in acted and d["issue"] in here]
+        await _put(request, board, {**doc, "do": do, "board": kept, "at": time.time()})
+    return {"paused": bool(doc.get("paused")), "do": do}
+
+
+async def _held(request: Request, board: str) -> dict[str, Any]:
+    doc = await request.app.state.store.get_swarm(_name(board))
+    if doc is None or "board" not in doc:
+        raise HTTPException(404, "no such board")
+    return doc
+
+
+@router.post("/{board}/pause", status_code=204)
+async def pause(board: str, body: dict, request: Request) -> None:
+    """No new work and no new round begins; what runs goes on."""
+    if not isinstance(body.get("paused"), bool):
+        raise HTTPException(400, "paused is true or false")
+    async with _lock(request, board):
+        await _put(request, board, {**await _held(request, board), "paused": body["paused"]})
+
+
+@router.post("/{board}/issues/{issue}", status_code=204)
+async def ask(board: str, issue: int, body: dict, request: Request) -> None:
+    if body.get("act") not in ("stop", "again"):
+        raise HTTPException(400, "act is stop or again")
+    async with _lock(request, board):
+        doc = await _held(request, board)
+        if issue not in {i.get("issue") for i in doc["board"].get("issues") or []}:
+            raise HTTPException(404, "that issue is not worked on")
+        do = [d for d in doc.get("do") or [] if d["issue"] != issue]
+        do.append({"issue": issue, "act": body["act"], "id": secrets.token_hex(8)})
+        await _put(request, board, {**doc, "do": do[-ASKS_MAX:]})

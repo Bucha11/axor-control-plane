@@ -1328,6 +1328,15 @@ class Store:
                 swarms.c.swarm.startswith("@p/")).order_by(swarms.c.swarm))
         return [r.swarm[3:] for r in rows]
 
+    # so do the factory's boards (routers/factory_api.py), under "@f/<id>"
+
+    async def list_factories(self) -> list[tuple[str, dict[str, Any]]]:
+        async with self.engine.connect() as conn:
+            rows = await conn.execute(select(swarms.c.swarm, swarms.c.doc).where(
+                swarms.c.org_id == current_org_id(),
+                swarms.c.swarm.startswith("@f/")).order_by(swarms.c.swarm))
+        return [(r.swarm[3:], json.loads(r.doc)) for r in rows]
+
     # ── the team's memory ─────────────────────────────────────────────────────
 
     @staticmethod

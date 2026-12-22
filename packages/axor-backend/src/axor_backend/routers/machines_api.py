@@ -427,14 +427,12 @@ def _repos(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbe
 
 
 def _factory(made: dict[str, Any]) -> dict[str, Any]:
-    """How a repository's labelled issues are worked on there (axor-wrap's
-    agents/factory), and where each it took is."""
-    taken = made.get("open") if isinstance(made.get("open"), list) else []
-    return {**{k: str(made.get(k) or "")[:300] for k in ("repo", "check", "mode", "error")},
-            "open": [{"issue": x["issue"],
-                      **{k: str(x.get(k) or "")[:300] for k in ("stage", "why", "pr", "program")}}
-                     for x in taken[:50]
-                     if isinstance(x, dict) and isinstance(x.get("issue"), int)]}
+    """That a repository's issues are led there (axor-wrap's agents/factory),
+    and how; where each issue is comes to routers/factory_api."""
+    settings = made.get("settings")
+    small = isinstance(settings, dict) and len(json.dumps(settings)) <= 8000
+    return {**{k: str(made.get(k) or "")[:300] for k in ("repo", "check", "error")},
+            "settings": settings if small else {}}
 
 
 def _accounts(value: Any) -> list[dict[str, Any]] | None:  # noqa: ANN401 - heartbeat JSON
