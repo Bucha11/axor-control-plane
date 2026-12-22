@@ -50,6 +50,14 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
 
+// The clock's height. A home-screen app on an iPhone may lay the page under the
+// status bar and still say its inset is 0: then the page is as tall as the screen.
+if ((navigator as { standalone?: boolean }).standalone && window.innerHeight >= window.screen.height
+    && window.screen.height > window.screen.width) {
+  const bar = window.screen.height >= 852 ? 59 : window.screen.height >= 780 ? 47 : 20;
+  document.documentElement.style.setProperty("--axor-safe-top", `max(env(safe-area-inset-top), ${bar}px)`);
+}
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -58,7 +66,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           (black-translucent, index.html): what scrolls up goes under this,
           not under the clock */}
       <div data-testid="status-bar-cover" aria-hidden="true" style={{ position: "fixed", top: 0, left: 0, right: 0,
-        height: "env(safe-area-inset-top)", background: C.bg, zIndex: 100 }} />
+        height: "var(--axor-safe-top, env(safe-area-inset-top))", background: C.bg, zIndex: 100 }} />
       <AskHost />
       {/* Face ID / fingerprint lock, when turned on in Settings (lock/) */}
       <AppLock />

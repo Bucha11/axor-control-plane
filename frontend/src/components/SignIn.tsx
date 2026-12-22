@@ -59,7 +59,7 @@ export default function SignIn({ next, signup = false, onSignedUp }: {
   return (
     <div data-testid="sign-in-screen" style={{ minHeight: "100vh", background: C.bg, color: C.text,
       fontFamily: "Inter, system-ui, sans-serif",
-      padding: "calc(48px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom))" }}>
+      padding: "calc(48px + var(--axor-safe-top, env(safe-area-inset-top))) 20px calc(28px + env(safe-area-inset-bottom))" }}>
       <main style={{ maxWidth: 420, margin: "0 auto" }}>
         <div style={{ fontFamily: SANS, fontSize: 16, fontWeight: 700, marginBottom: 32 }}><Brand /></div>
         {sessionEnded && (

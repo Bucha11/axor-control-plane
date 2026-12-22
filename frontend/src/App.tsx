@@ -420,7 +420,7 @@ export default function App() {
       ...(sidebar ? { display: "flex" } : {
         // installed on a home screen the page runs under the status bar (and the
         // bottom bar sits over the end of the page): pad by both
-        paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
+        paddingTop: "calc(28px + var(--axor-safe-top, env(safe-area-inset-top)))", paddingLeft: 20, paddingRight: 20,
         paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }) }}>
       {sidebar ? <Sidebar active={navSection} page={key} /> : header}
       {/* the page's landmark on a narrow screen too (QA-444) */}

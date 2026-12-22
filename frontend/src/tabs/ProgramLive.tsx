@@ -1,18 +1,17 @@
-// A program across members (plan PG10).
+// What a swarm works on (plan PG10): the work's own page, made for a phone.
 //
-// What it shows comes from the plane (routers/programs_api), as the owner's
-// program gateway reported it over the program its owner signed:
-// - the route, gate by gate, and the integration branch's head;
-// - workstreams with their legs: who holds each, which attempt;
-// - members: asleep or working, capacity in seats and windows, breakers;
-// - who reviewed whom.
-// The page signs nothing; Stop needs no signature (it only stops: running
-// again is a new Start, signed). Opened from its row on Agents
-// (#/govern/program/<id>).
+// One question first: what is happening now, and does it need me. Then the
+// parts, each with where it is and why it went back. What only explains
+// (the branch, the version, who reviewed) is folded.
+//
+// It comes from the plane (routers/programs_api), as the owner's laptop
+// reported it over the program its owner signed. The page signs nothing;
+// Stop needs no signature (running again is a new Start, signed).
+// #/govern/program/<id>.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
-import { api, type ProgramView } from "../api";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { api, type ProgramRow, type ProgramView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
@@ -21,95 +20,90 @@ import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 
 const LIVE_MS = 5000;
+const QUIET_S = 90;       // the laptop reports every few seconds
 
-const STATE: Record<string, [Tone, string]> = {
-  working: ["blue", "working"],
-  asleep: ["gray", "asleep"],
-  gone: ["red", "lease lapsed"],
-};
-
-/** A gate's verdict in words: what the gate saw against what the agent, asked
- *  after its work, believed. progress and not_yet need none. */
+/** The gate's word against what the agent, asked after its work, believed. */
 const DRIFT: Record<string, string> = {
   belief_gap: "The agent thought it was done; the check says no.",
   context_lag: "It passes, though the agent did not know it.",
   off_course: "The agent lost track of its task; a next attempt starts clean.",
 };
 
-function short(sha: string | null | undefined): string {
-  return sha ? sha.slice(0, 10) : "—";
+const short = (sha: string | null | undefined) => sha ? sha.slice(0, 10) : "—";
+
+/** A name for the work: its first line, or the first words of a long one. */
+export function titleOf(feature: string): string {
+  const line = feature.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  if (line.length <= 70) return line;
+  const cut = line.slice(0, 70);
+  return `${cut.slice(0, Math.max(40, cut.lastIndexOf(" "))).replace(/[\s,;:.]+$/, "")}…`;
 }
 
-/** Programs as rows on Agents. Nothing when there are none. */
-export function ProgramRows() {
-  const q = useQuery({ queryKey: ["programs"], queryFn: api.programs, retry: false });
-  const names = q.data?.programs ?? [];
-  if (q.isLoading || q.error || !names.length) return null;
+const ago = (s: number) => s < 120 ? `${s} s` : s < 7200 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`;
+
+/** Where the work is, in two words: the list and the page say the same. */
+export function workState(r: Pick<ProgramRow, "stuck" | "stopped_at" | "reported_ago" | "finish"> & { allIn: boolean }): [Tone, string] {
+  if (r.finish === "opened") return ["green", "PR open"];
+  if (r.finish === "refused") return ["red", "PR not opened"];
+  if (r.finish === "checking") return ["blue", "last checks"];
+  if (r.allIn) return ["green", "ready for its PR"];
+  const quiet = r.reported_ago != null && r.reported_ago > QUIET_S;
+  if (r.stopped_at != null) return r.reported_ago == null || quiet ? ["gray", "stopped"] : ["amber", "stopping"];
+  if (r.stuck) return ["red", "needs you"];
+  if (r.reported_ago == null) return ["amber", "waiting for your computer"];
+  return quiet ? ["red", `no word for ${ago(r.reported_ago)}`] : ["blue", "working"];
+}
+
+type Part = NonNullable<ProgramView["workstreams"]>[number];
+const reachedOf = (v: ProgramView) => new Set((v.gates ?? []).filter((g) => g.reached).map((g) => g.id));
+const spent = (w: Part) => w.legs.some((l) => (l.refused ?? []).some((x) => x.startsWith("stopped after")));
+
+function partState(v: ProgramView, w: Part): [Tone, string] {
+  const reached = reachedOf(v), leg = w.legs[w.legs.length - 1];
+  if (w.gates.every((g) => reached.has(g))) return ["green", "in"];
+  if (spent(w)) return ["red", "needs you"];
+  if (!leg) {
+    const first = (v.gates ?? []).filter((g) => w.gates.includes(g.id)).flatMap((g) => g.after).find((a) => !reached.has(a));
+    return ["gray", first ? `after ${first}` : "next"];
+  }
+  if (leg.status === "live") return ["blue", leg.attempt > 1 ? `try ${leg.attempt}` : "writing"];
+  return (leg.refused ?? []).length ? ["amber", "going back"] : ["blue", "in review"];
+}
+
+function Why({ title, lines, testId }: { title: string; lines: string[]; testId?: string }) {
+  const text = lines.filter(Boolean).join("\n");
+  if (!text) return null;
   return (
-    <section data-testid="program-rows" style={{ marginBottom: 16 }}>
-      <SectionHead>Programs</SectionHead>
-      <div className="rows-card" style={rowsCard}>
-        {names.map((n, i) => (
-          <button key={n} data-testid={`program-row-${n}`}
-            onClick={() => navigate(`govern/program/${encodeURIComponent(n)}`)}
-            style={{ display: "block", width: "100%", textAlign: "left", background: "none", border: "none",
-              borderTop: i ? rowLine : "none", padding: "12px 14px", cursor: "pointer", color: C.text,
-              fontFamily: SANS, fontSize: 15, fontWeight: 600 }}>{n}</button>
-        ))}
-      </div>
-    </section>
+    <details style={{ marginTop: 8, fontSize: 13, color: C.mut }}>
+      <summary style={{ cursor: "pointer", color: C.steel, padding: "4px 0" }}>{title}</summary>
+      <div data-testid={testId} style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", lineHeight: 1.5, marginTop: 4 }}>{text}</div>
+    </details>
   );
 }
 
-function Gates({ v }: { v: ProgramView }) {
-  return (
-    <div className="rows-card" style={rowsCard} data-testid="program-gates">
-      {(v.gates ?? []).map((g, i) => (
-        <div key={g.id} data-testid={`program-gate-${g.id}`} style={{ display: "flex", gap: 12,
-          alignItems: "center", borderTop: i ? rowLine : "none", padding: "10px 14px", fontSize: 13.5 }}>
-          <span style={{ flex: 1, minWidth: 0 }}><b>{g.id}</b>
-            {g.after.length > 0 && <span style={{ color: C.mut }}> after {g.after.join(", ")}</span>}
-            {g.seen?.verdict && !(g.reached && g.seen.verdict === "off_course") && DRIFT[g.seen.verdict] && (
-              <span data-testid={`program-gate-drift-${g.id}`} style={{ display: "block", fontSize: 12.5,
-                color: C.text, marginTop: 2 }}>{DRIFT[g.seen.verdict]}</span>)}
-            {(g.seen?.misread ?? []).map((m, k) => (
-              <span key={k} data-testid={`program-gate-misread-${g.id}-${k}`} style={{ display: "block", fontSize: 12.5,
-                color: C.amber, marginTop: 2, overflowWrap: "anywhere" }}>Asked the agent: {m}</span>))}
-            {g.seen?.saw && (
-              <span data-testid={`program-gate-saw-${g.id}`} style={{ display: "block", fontSize: 12.5,
-                color: g.seen.reached ? C.mut : C.red, marginTop: 2, overflowWrap: "anywhere" }}>
-                last check: {g.seen.saw}</span>)}</span>
-          {g.reached ? <><span style={{ fontFamily: MONO, color: C.mut }}>{short(g.reached)}</span>
-            <Pill tone="blue">reached</Pill></>
-            : <Pill tone={g.open ? "amber" : "gray"}>{g.open ? "open" : "waits"}</Pill>}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function Workstreams({ v }: { v: ProgramView }) {
+function Parts({ v }: { v: ProgramView }) {
   return (
     <div className="rows-card" style={rowsCard} data-testid="program-workstreams">
       {(v.workstreams ?? []).map((w, i) => {
-        const leg = w.legs[w.legs.length - 1];
+        const [tone, word] = partState(v, w), leg = w.legs[w.legs.length - 1];
+        const gates = (v.gates ?? []).filter((g) => w.gates.includes(g.id));
+        const isIn = gates.every((g) => g.reached);
         return (
-          <div key={w.id} data-testid={`program-ws-${w.id}`} style={{ display: "flex", gap: 12,
-            alignItems: "center", borderTop: i ? rowLine : "none", padding: "12px 14px" }}>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{w.id}</span>
-              <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                {w.paths.join(", ")} · {w.members.join(", ")}{w.fallback ? ` · falls back to ${w.fallback}` : ""}</span>
-              {leg && (leg.history ?? []).length > 0 && (
-                <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                  before: {(leg.history ?? []).map(([m, a, why]) => `${m} attempt ${a} (${why})`).join(" · ")}</span>)}
-              {leg && (leg.refused ?? []).length > 0 && (
-                <span style={{ display: "block", fontSize: 12.5, color: C.red, marginTop: 2 }}>
-                  not merged: {(leg.refused ?? []).join("; ")}</span>)}
-            </span>
-            {leg ? <Pill tone={leg.status === "live" ? "blue" : leg.status === "done" ? "gray" : "amber"}>
-              {leg.member} · attempt {leg.attempt} · {leg.status}</Pill>
-              : <Pill tone="gray">not assigned</Pill>}
+          <div key={w.id} data-testid={`program-ws-${w.id}`} style={{ borderTop: i ? rowLine : "none", padding: "14px 16px" }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: 600, overflowWrap: "anywhere" }}>{w.id}</span>
+              <Pill tone={tone}>{word}</Pill>
+            </div>
+            <div style={{ fontSize: 13, color: C.mut, marginTop: 4, overflowWrap: "anywhere" }}>
+              {w.paths.join(", ") === "**" ? "any file" : w.paths.join(", ")}
+              {w.members.length > 1 && leg ? ` · ${leg.member}` : ""}</div>
+            {!isIn && gates.map((g) => g.seen?.verdict && DRIFT[g.seen.verdict] && (
+              <div key={g.id} data-testid={`program-gate-drift-${g.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>{DRIFT[g.seen.verdict]}</div>))}
+            {!isIn && <Why title={spent(w) ? "Why it stopped" : "Why it went back"} lines={leg?.refused ?? []} />}
+            {!isIn && gates.map((g) => (g.seen?.misread ?? []).length > 0 &&
+              <Why key={g.id} title="What the agent misread" lines={g.seen!.misread!} />)}
+            {gates.map((g) => g.seen?.saw &&
+              <Why key={g.id} title="Last check" testId={`program-gate-saw-${g.id}`} lines={[g.seen.saw]} />)}
           </div>
         );
       })}
@@ -117,34 +111,9 @@ function Workstreams({ v }: { v: ProgramView }) {
   );
 }
 
-function Members({ v }: { v: ProgramView }) {
-  return (
-    <div className="rows-card" style={rowsCard} data-testid="program-members">
-      {(v.members ?? []).map((m, i) => {
-        const [tone, word] = STATE[m.state ?? ""] ?? ["gray", "not reported"];
-        return (
-          <div key={m.id} data-testid={`program-member-${m.id}`} style={{ display: "flex", gap: 12,
-            alignItems: "center", borderTop: i ? rowLine : "none", padding: "12px 14px" }}>
-            <span style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ display: "block", fontSize: 15, fontWeight: 600 }}>{m.id}</span>
-              <span style={{ display: "block", fontSize: 12.5, color: C.mut, marginTop: 2 }}>
-                {m.capacity ?? `mode ${m.mode}`} · {m.workstreams.join(", ")}
-                {" · signed: "}{Object.entries(m.caps).map(([k, n]) => `${k} ${n}`).join(", ") || "no caps"}
-                {m.spend != null ? ` · $${m.spend.toFixed(2)} spent` : ""}
-                {m.refusal_rate != null ? ` · ${Math.round(m.refusal_rate * 100)}% refused` : ""}</span>
-            </span>
-            {m.breaker ? <Pill tone="red">quarantined: {m.breaker}</Pill> : <Pill tone={tone}>{word}</Pill>}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Running, stopped or quiet: from the last report and the Stop. */
-/** All its work is in the program's branch: what is left is the pull request. */
+/** All of it is in the program's branch: what is left is the pull request. */
 function allIn(v: ProgramView): boolean {
-  const reached = new Set(v.gates?.filter((g) => g.reached).map((g) => g.id));
+  const reached = reachedOf(v);
   return !!v.workstreams?.length && v.workstreams.every((w) => w.gates.every((g) => reached.has(g)));
 }
 
@@ -156,33 +125,40 @@ function Finish({ program, v }: { program: string; v: ProgramView }) {
     setError("");
     api.swarmAsk(program, { kind: "finish" }).then((r) => setAsked(r.id), (e: Error) => setError(errorWords(e.message)));
   };
+  const p = { margin: "0 0 12px", lineHeight: 1.5 };
   return (
-    <div data-testid="program-finish" style={{ ...rowsCard, padding: 14, marginTop: 14, fontSize: 14 }}>
-      {f?.state === "opened" ? <>Every check passed again and the pull request is open: <a href={f.url} target="_blank" rel="noreferrer"
-          style={{ color: C.steel }}>{f.url}</a></>
-        : <>
-          {f?.state === "checking" && <p style={{ margin: "0 0 8px" }}>Your computer runs every check again at{" "}
-            <span style={{ fontFamily: MONO }}>{short(f.head)}</span>, then opens the pull request.</p>}
-          {f?.state === "refused" && <p style={{ margin: "0 0 8px", color: C.red, whiteSpace: "pre-wrap" }}>The pull request was not opened: {f.why}</p>}
-          {!f && !asked && <p style={{ margin: "0 0 8px" }}>All the work is in. Your computer runs every check once more, then opens the pull request to main.</p>}
-          {asked && !f ? <>
-            <p style={{ margin: "0 0 8px" }}>Waiting for your signature in axor Keys</p>
+    <div data-testid="program-finish" style={{ ...rowsCard, padding: 16, marginTop: 16, fontSize: 15 }}>
+      {f?.state === "opened" ? <>
+          <p style={p}>Every check passed again. The pull request is open; merging it is yours.</p>
+          <a href={f.url} target="_blank" rel="noreferrer" className="kit-page-action"
+            style={btnPrimary({ textDecoration: "none" })}>Open the pull request</a></>
+        : f?.state === "checking" ? <p style={{ ...p, margin: 0 }}>Your computer runs every check once more, then opens the pull request.</p>
+        : asked && !f ? <>
+            <p style={p}>One more signature:</p>
             <SignOnLaptop key={asked} swarm={program} request={asked} />
-            <p style={{ margin: "10px 0 0", color: C.mut, fontSize: 13 }}>Or, on that computer: <code style={{ fontFamily: MONO }}>axor-wrap keys sign {program} {asked}</code></p>
-          </> : <button data-testid="program-finish-ask" style={btnPrimary()} onClick={ask}>{f ? "Try again" : "Check and open the pull request"}</button>}
-        </>}
-      {error && <p style={{ color: C.red, margin: "8px 0 0" }}>{error}</p>}
+            <details style={{ marginTop: 10, fontSize: 13, color: C.mut }}><summary>From that computer's terminal</summary>
+              <code style={{ fontFamily: MONO, overflowWrap: "anywhere" }}>axor-wrap keys sign {program} {asked}</code></details>
+          </>
+        : <>
+            {f?.state === "refused"
+              ? <div style={{ ...p, color: C.red, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>The pull request was not opened: {f.why}</div>
+              : <p style={p}>All of it is in. Your computer runs every check once more, then opens the pull request.</p>}
+            <button data-testid="program-finish-ask" className="kit-page-action" style={btnPrimary()} onClick={ask}>
+              {f ? "Try again" : "Check and open the pull request"}</button>
+          </>}
+      {error && <p style={{ color: C.red, margin: "10px 0 0" }}>{error}</p>}
     </div>
   );
 }
 
-function runState(v: ProgramView): [Tone, string] {
-  const stopped = v.stopped_at != null;
-  if (allIn(v)) return ["green", "done"];
-  if (v.reported_ago == null) return stopped ? ["gray", "stopped"] : ["amber", "waiting for your computer"];
-  if (stopped && v.reported_ago > 90) return ["gray", "stopped"];
-  if (stopped) return ["amber", "stopping"];
-  return v.reported_ago <= 90 ? ["blue", "running"] : ["red", `no word for ${Math.round(v.reported_ago / 60)} min`];
+/** What is going on, in a sentence. */
+function nowLine(v: ProgramView): string {
+  const parts = v.workstreams ?? [], n = parts.filter((w) => partState(v, w)[1] === "in").length;
+  const writing = parts.filter((w) => w.legs[w.legs.length - 1]?.status === "live" && !spent(w)).map((w) => w.id);
+  const review = parts.filter((w) => partState(v, w)[1] === "in review").map((w) => w.id);
+  return [parts.length > 1 ? `${n} of ${parts.length} parts are in` : "",
+    writing.length ? `an agent writes ${writing.join(", ")}` : "",
+    review.length ? `${review.join(", ")} in review` : ""].filter(Boolean).join(" · ");
 }
 
 export function ProgramLive({ program }: { program: string }) {
@@ -197,33 +173,54 @@ export function ProgramLive({ program }: { program: string }) {
     api.programStop(program).then(() => qc.invalidateQueries({ queryKey: ["program", program] }),
       (e: Error) => setStopError(errorWords(e.message)));
   };
+  const done = !!v && allIn(v), title = titleOf(v?.program?.feature ?? "");
+  const [tone, word] = workState({ allIn: done, stuck: !!v?.workstreams?.some(spent), stopped_at: v?.stopped_at ?? null,
+    reported_ago: v?.reported_ago ?? null, finish: v?.finish?.state ?? null });
+  const line = v ? nowLine(v) : "";
   return (
-    <div data-testid="program-live" style={{ maxWidth: 920, fontFamily: SANS }}>
-      <button style={btnSecondary()} onClick={() => navigate(back.to)}><ChevronLeft size={14} /> {back.label}</button>
+    <div data-testid="program-live" style={{ maxWidth: 720, margin: "0 auto", fontFamily: SANS, color: C.text }}>
+      <BackLink onClick={() => navigate(back.to)}>{back.label}</BackLink>
       {q.error && <p style={{ color: C.red }}>{errorWords((q.error as Error).message)}</p>}
-      {v && !v.program && <p style={{ color: C.mut }}>{v.refused ?? "No program yet."}</p>}
+      {v && !v.program && <p style={{ color: C.mut }}>{v.refused ?? "No work yet."}</p>}
       {v?.program && <>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "14px 0 2px" }}>
-          <h2 style={{ margin: 0, flex: 1 }}>{v.program.feature}</h2>
-          {(() => { const [tone, word] = runState(v); return <Pill tone={tone}><span data-testid="program-state">{word}</span></Pill>; })()}
-          {v.stopped_at == null && !allIn(v) && <button data-testid="program-stop" style={btnSecondary()} onClick={stop}>Stop</button>}
+        <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{title}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <Pill tone={tone} testId="program-state">{word}</Pill>
+          <span style={{ flex: 1, minWidth: 0, fontSize: 14, color: C.mut, overflowWrap: "anywhere" }}>{v.program.repo}</span>
+          {v.stopped_at == null && !done && <button data-testid="program-stop"
+            style={btnSecondary({ padding: "6px 14px", minHeight: 36, fontSize: 14 })} onClick={stop}>Stop</button>}
         </div>
-        {stopError && <p style={{ color: C.red, fontSize: 13.5 }}>{stopError}</p>}
-        <p style={{ color: C.mut, fontSize: 13.5, margin: 0 }}>
-          {v.program.repo} · <span style={{ fontFamily: MONO }}>{v.program.branch}</span> at{" "}
-          <span style={{ fontFamily: MONO }}>{short(v.integration_head)}</span> · version {v.program.seq}
-          {v.reported_ago != null ? ` · reported ${v.reported_ago}s ago` : " · no report yet"}</p>
-        {allIn(v) && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
-        <SectionHead>Route</SectionHead><Gates v={v} />
-        <SectionHead>Workstreams</SectionHead><Workstreams v={v} />
-        <SectionHead>Members</SectionHead><Members v={v} />
-        {(v.reviews ?? []).length > 0 && <>
-          <SectionHead>Reviews</SectionHead>
-          <ul data-testid="program-reviews" style={{ fontSize: 13.5 }}>
-            {v.reviews!.map((r) => <li key={`${r.author}-${r.reviewer}`}>{r.reviewer} reviewed {r.author} · {r.count}</li>)}
-          </ul>
-        </>}
+        {line && <p style={{ margin: "10px 0 0", fontSize: 15 }}>{line}</p>}
+        {stopError && <p style={{ color: C.red, fontSize: 14 }}>{stopError}</p>}
+        {title !== v.program.feature.trim() && <Why title="The whole task" lines={[v.program.feature]} />}
+        {done && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
+        <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
+        <Parts v={v} />
+        <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>
+          <summary style={{ cursor: "pointer", padding: "6px 4px" }}>Details</summary>
+          <dl style={{ ...rowsCard, margin: "8px 0 0", padding: "12px 16px", display: "grid",
+            gridTemplateColumns: "auto minmax(0, 1fr)", gap: "8px 14px", overflowWrap: "anywhere" }}>
+            <dt>Branch</dt><dd style={{ margin: 0, fontFamily: MONO, color: C.text }}>{v.program.branch}</dd>
+            <dt>At</dt><dd style={{ margin: 0, fontFamily: MONO, color: C.text }}>{short(v.integration_head)}</dd>
+            <dt>Version</dt><dd style={{ margin: 0, color: C.text }}>{v.program.seq}</dd>
+            <dt>Last word</dt><dd style={{ margin: 0, color: C.text }}>{v.reported_ago == null ? "none yet" : `${ago(v.reported_ago)} ago`}</dd>
+            {(v.members ?? []).length > 1 && <><dt>People</dt><dd style={{ margin: 0, color: C.text }}>
+              {v.members!.map((m) => `${m.id}${m.breaker ? ` (quarantined: ${m.breaker})` : m.state === "gone" ? " (gone)" : ""}`).join(", ")}</dd></>}
+            {(v.reviews ?? []).length > 0 && <><dt>Reviews</dt><dd style={{ margin: 0, color: C.text }}>
+              {v.reviews!.reduce((n, r) => n + r.count, 0)}</dd></>}
+          </dl>
+          <button data-testid="program-agents" onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(program)}`)}
+            style={btnSecondary({ marginTop: 10 })}>Its agents and controls <ChevronRight size={16} /></button>
+        </details>
       </>}
     </div>
+  );
+}
+
+export function BackLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button onClick={onClick} style={{ background: "none", border: "none", color: C.mut, cursor: "pointer", fontFamily: SANS,
+      fontSize: 15, padding: "6px 8px 6px 0", minHeight: 40, display: "inline-flex", alignItems: "center", gap: 2, marginBottom: 6 }}>
+      <ChevronLeft size={18} /> {children}</button>
   );
 }
