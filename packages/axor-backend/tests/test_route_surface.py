@@ -56,6 +56,11 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/swarms/{swarm}/orders/{n}/answer"): "ingest",
     ("POST", "/v1/swarms/{swarm}/gates"): "ingest",
     ("GET", "/v1/swarms/{swarm}/hosts/{host}/orders"): "read|ingest",
+    # the factory's boards (routers/factory_api)
+    ("GET", "/v1/factory"): "read",
+    ("POST", "/v1/factory/{board}/report"): "ingest",
+    ("POST", "/v1/factory/{board}/pause"): "operate",
+    ("POST", "/v1/factory/{board}/issues/{issue}"): "operate",
     # a program (routers/programs_api)
     ("GET", "/v1/programs"): "read",
     ("GET", "/v1/programs/{program}"): "read|ingest",

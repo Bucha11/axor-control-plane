@@ -15,7 +15,7 @@ import type {
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, FactoryBoard, ProgramRow, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
   Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, ProgramPlanSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
@@ -223,6 +223,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask),
       }).then((r) => j<{ id: string }>(r)),
     /** Programs across members (PG10), and one as its gateway reports it. */
+    factoryBoards: () => af("/v1/factory").then((r) => j<{ boards: FactoryBoard[] }>(r)),
+    factoryPause: (board: string, paused: boolean) => af(`/v1/factory/${encodeURIComponent(board)}/pause`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
+    factoryAsk: (board: string, issue: number, act: "stop" | "again") => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ act }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     programs: () => af("/v1/programs").then((r) => j<{ programs: string[]; rows?: ProgramRow[] }>(r)),
     program: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}`).then((r) => j<ProgramView>(r)),

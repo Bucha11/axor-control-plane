@@ -199,6 +199,8 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     # the program gateway reports its legs and members (routers/programs_api)
     ("/v1/programs/", "/report", "ingest"),
     ("/v1/programs/", "/finish", "ingest"),
+    # a laptop posts where the issues it leads are (routers/factory_api)
+    ("/v1/factory/", "/report", "ingest"),
     ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
@@ -217,6 +219,8 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/swarms/", "operate"),
     # a program: what its owner signed (routers/programs_api)
     ("/v1/programs/", "operate"),
+    # pausing a factory, stopping or repeating one of its issues
+    ("/v1/factory/", "operate"),
     # an eval run posts its own report, like a tree run its snapshot
     ("/v1/skill-evals", "ingest"),
     # a developer's worker: its heartbeat, and claiming / reporting / finishing

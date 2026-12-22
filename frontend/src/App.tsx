@@ -357,7 +357,7 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
-            : head === "factory" ? <Factory />
+            : head === "factory" ? <Factory board={runIdParam} issue={route.segments[2]} />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
               ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
