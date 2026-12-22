@@ -219,7 +219,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-log")).toContainText("Round 2");
   await page.getByTestId("factory-stop").click();
   await expect(page.getByTestId("factory-stop")).toBeDisabled();
-  expect(await (await post()).json()).toEqual({ paused: true, do: [{ issue: 13, act: "stop" }] });
+  expect(await (await post()).json()).toMatchObject({ paused: true, do: [{ issue: 13, act: "stop" }] });
   await goHash(page, "factory");
   await page.getByTestId("factory-issue-12").click();
   await page.getByRole("button", { name: "Its agents" }).click();

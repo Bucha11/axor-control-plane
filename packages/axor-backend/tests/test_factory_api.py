@@ -1,4 +1,4 @@
-"""The factory's boards: a laptop posts where its issues are and hears, once,
+"""The factory's boards: a laptop posts where its issues are and hears
 what the page asked."""
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ async def client(tmp_path: pathlib.Path) -> AsyncIterator[httpx.AsyncClient]:
         yield c
 
 
-async def test_a_board_is_kept_and_asks_are_heard_once(client: httpx.AsyncClient) -> None:
+async def test_a_board_is_kept_and_asks_are_said_until_done(client: httpx.AsyncClient) -> None:
     c, url = client, "/v1/factory/acme-app-1234"
     assert (await c.get("/v1/factory")).json() == {"boards": []}
     assert (await c.post(f"{url}/report", json=BOARD)).json() == {"paused": False, "do": []}
@@ -36,10 +36,15 @@ async def test_a_board_is_kept_and_asks_are_heard_once(client: httpx.AsyncClient
     assert (await c.post(f"{url}/issues/7", json={"act": "stop"})).status_code == 204
     assert (await c.post(f"{url}/issues/7", json={"act": "again"})).status_code == 204
     [b] = (await c.get("/v1/factory")).json()["boards"]
-    assert b["paused"] and b["asked"] == [{"issue": 7, "act": "again"}]
-    for do in ([{"issue": 7, "act": "again"}], []):
-        got = await c.post(f"{url}/report", json=BOARD)
+    [asked] = b["asked"]
+    assert b["paused"] and (asked["issue"], asked["act"]) == (7, "again")
+    # said again until the laptop did it, or the issue is gone from its board
+    for more, do in (({}, [asked]), ({}, [asked]), ({"acted": [asked["id"]]}, []), ({}, [])):
+        got = await c.post(f"{url}/report", json={**BOARD, **more})
         assert got.json() == {"paused": True, "do": do}
+    await c.post(f"{url}/issues/7", json={"act": "stop"})
+    got = await c.post(f"{url}/report", json={**BOARD, "issues": []})
+    assert got.json() == {"paused": True, "do": []}
     assert (await c.get("/v1/swarms")).json()["swarms"] == []          # a board is no swarm
 
 

@@ -2,7 +2,8 @@
 agents/factory), one board a repository.
 
 * The laptop posts its board every minute; the answer is what the page asked
-  since: a pause that holds, and a stop or another try of an issue, once each.
+  since: a pause that holds, and a stop or another try of an issue, repeated
+  until the laptop says it ``acted``.
 * The page reads the boards, pauses and asks.
 
 Nothing here widens what the owner signed on the laptop: a pause and a stop
@@ -13,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import secrets
 import time
 from datetime import UTC, datetime
 from typing import Any
@@ -23,7 +25,7 @@ from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/factory", tags=["factory"])
 
-MAX_BYTES = 600_000
+MAX_CHARS = 1_000_000
 QUIET_S = 300.0                 # it posts every minute
 ASKS_MAX = 50
 _ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -75,16 +77,19 @@ async def boards(request: Request) -> dict:
 
 @router.post("/{board}/report")
 async def post_board(board: str, body: dict, request: Request) -> dict:
-    if not isinstance(body.get("repo"), str) or len(json.dumps(body)) > MAX_BYTES:
-        raise HTTPException(400, f"a board names its repository, in at most {MAX_BYTES} bytes")
+    size = len(json.dumps(body, ensure_ascii=False))
+    if not isinstance(body.get("repo"), str) or size > MAX_CHARS:
+        raise HTTPException(400, f"a board names its repository, in at most {MAX_CHARS} characters")
     kept = {k: _plain(body.get(k)) for k in _KEEP}
     for item in [*(kept["issues"] or []), *(kept["past"] or [])]:
         if isinstance(item, dict) and not str(item.get("pr") or "").startswith("https://"):
             item["pr"] = ""                      # it is a link on the page
+    acted = body.get("acted") if isinstance(body.get("acted"), list) else []
+    here = {i.get("issue") for i in kept["issues"] or [] if isinstance(i, dict)}
     async with _lock(request, board):
         doc = await request.app.state.store.get_swarm(_name(board)) or {}
-        do = doc.pop("do", [])
-        await _put(request, board, {**doc, "board": kept, "at": time.time()})
+        do = [d for d in doc.get("do") or [] if d["id"] not in acted and d["issue"] in here]
+        await _put(request, board, {**doc, "do": do, "board": kept, "at": time.time()})
     return {"paused": bool(doc.get("paused")), "do": do}
 
 
@@ -113,5 +118,5 @@ async def ask(board: str, issue: int, body: dict, request: Request) -> None:
         if issue not in {i.get("issue") for i in doc["board"].get("issues") or []}:
             raise HTTPException(404, "that issue is not worked on")
         do = [d for d in doc.get("do") or [] if d["issue"] != issue]
-        do.append({"issue": issue, "act": body["act"]})
+        do.append({"issue": issue, "act": body["act"], "id": secrets.token_hex(8)})
         await _put(request, board, {**doc, "do": do[-ASKS_MAX:]})
