@@ -382,7 +382,7 @@ def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
             if o["status"] == "pending"]
 
 
-FACTORY_MODES = ("single", "tree", "swarm")
+FACTORY_MODES = ("auto", "single", "tree", "swarm")
 
 
 def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401

@@ -1142,9 +1142,9 @@ export interface GitHubHook {
 export interface MachineRepo { path: string; label: string; skills: string[];
   /** its labelled issues are worked on there; open: the ones taken; error: why the last look failed */
   factory?: { repo: string; check: string; mode: string; error: string;
-    open: { issue: number; stage: "working" | "pr" | "asks" | "stuck"; why: string; pr: string; program: string }[] } }
-/** The way an issue is worked on. */
-export type FactoryMode = "single" | "tree" | "swarm";
+    open: { issue: number; stage: "deciding" | "working" | "pr" | "asks" | "stuck"; why: string; pr: string; program: string }[] } }
+/** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
+export type FactoryMode = "auto" | "single" | "tree" | "swarm";
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
 export type ProviderSlot = "model" | "opus" | "sonnet" | "haiku" | "fast";

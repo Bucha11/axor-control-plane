@@ -211,10 +211,10 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
   await page.getByTestId("factory-check").fill("pytest -q");
-  await page.getByTestId("factory-mode-swarm").check();
+  await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
   await page.getByTestId("factory-on").click();
   await expect(page.getByTestId("factory-sent")).toContainText("axor-wrap keys sign factory-acme-app");
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
   expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
-    check: "pytest -q", mode: "swarm", agent: { runtime: "claude-code", provider: "anthropic" } });
+    check: "pytest -q", mode: "auto", agent: { runtime: "claude-code", provider: "anthropic" } });
 });

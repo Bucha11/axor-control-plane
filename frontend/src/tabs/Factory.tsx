@@ -1,9 +1,9 @@
 // The factory: label a GitHub issue, and it is led to a pull request ready to
 // merge. For each repository the owner says once, signed, how its issues are
-// usually worked on: one agent, a tree (plan, build, review, mend) or a swarm;
-// a label on an issue says otherwise for that one. The laptop does the rest by
-// itself (axor-wrap's agents/factory): CI and comments go back to the agent,
-// its questions go to the issue. #/factory.
+// worked on: by default an agent reads it and decides between one agent, a tree
+// (plan, build, review, mend) and a swarm; a label on an issue says it instead.
+// The laptop does the rest by itself (axor-wrap's agents/factory): CI and
+// comments go back to the agent, its questions go to the issue. #/factory.
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, type FactoryMode, type SwarmAsk } from "../api";
@@ -16,6 +16,7 @@ import { FACTORY, WorkRows, useWork } from "./SwarmLive";
 
 const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
 const MODES: [FactoryMode, string, string][] = [
+  ["auto", "It decides", "An agent reads the issue and the code first, and picks one of these. A big one is split into parts."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
   ["swarm", "Swarm", "One agent writes, another reviews, back and forth. The most careful, and it costs the most."]];
@@ -24,7 +25,7 @@ export function Factory() {
   const q = useQuery({ queryKey: ["machines"], queryFn: api.machines, refetchInterval: 10_000 });
   const listed = useWork(true).rows;
   const [work, setWork] = useState<Work>(NO_WORK);
-  const [mode, setMode] = useState<FactoryMode>("single");
+  const [mode, setMode] = useState<FactoryMode>("auto");
   const [agent, setAgent] = useState("claude-code"), [model, setModel] = useState("");
   const [sent, setSent] = useState<{ id: string; swarm: string; on: boolean } | null>(null);
   const [adding, setAdding] = useState(false);
@@ -48,7 +49,7 @@ export function Factory() {
   };
   const change = (r: (typeof made)[number]) => {
     setWork({ ...NO_WORK, repo: r.repo, checkout: r.path, check: r.check });
-    setMode(MODES.some(([m]) => m === r.mode) ? r.mode as FactoryMode : "single"); setAdding(true); setSent(null);
+    setMode(MODES.some(([m]) => m === r.mode) ? r.mode as FactoryMode : "auto"); setAdding(true); setSent(null);
   };
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository" : !work.check.trim() ? "give the check each change must pass" : null;
   const code = (x: string) => <code style={{ fontFamily: MONO, whiteSpace: "nowrap" }}>{x}</code>;
@@ -69,7 +70,7 @@ export function Factory() {
                 <Pill tone={r.error ? "red" : "green"}>{r.error ? "not working" : MODES.find(([m]) => m === r.mode)?.[1] ?? r.mode}</Pill>
               </div>
               <div style={{ fontSize: 13, color: r.error ? C.red : C.mut, marginTop: 4, overflowWrap: "anywhere", lineHeight: 1.45 }}>
-                {r.error || r.check}{r.open.length > 0 && <><br />Now: {r.open.map((x) => `#${x.issue}`).join(", ")}</>}</div>
+                {r.error || r.check}{r.open.length > 0 && <><br />Now: {r.open.map((x) => `#${x.issue}${x.stage === "deciding" ? " (being read)" : ""}`).join(", ")}</>}</div>
               <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
                 <button style={btnSecondary(small)} data-testid="factory-change" onClick={() => change(r)}>Change</button>
                 <button style={btnSecondary(small)} data-testid="factory-off" onClick={() => ask(r.repo, { kind: "factory", on: false, repo: r.repo })}>Turn off</button>
@@ -91,7 +92,7 @@ export function Factory() {
             onChange={(e) => setWork({ ...work, check: e.target.value })} placeholder="pytest -q" />
         </Field>
         <fieldset style={{ border: "none", padding: 0, margin: "18px 0 0" }}>
-          <legend style={{ fontSize: 14, fontWeight: 600, padding: 0, marginBottom: 6 }}>Usually worked on by</legend>
+          <legend style={{ fontSize: 14, fontWeight: 600, padding: 0, marginBottom: 6 }}>How an issue is worked on</legend>
           <div style={rowsCard}>
             {MODES.map(([m, title, words], i) => (
               <label key={m} style={{ display: "flex", gap: 12, padding: "12px 16px", borderTop: i ? rowLine : "none", cursor: "pointer" }}>
