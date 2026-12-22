@@ -155,7 +155,7 @@ export async function sendRemote(machineId: string, cmd: RemoteInnerCommand): Pr
     || cmd.type === "folder_sessions" || (cmd.type === "resume" && !("session" in cmd))
     || cmd.type === "commit" || cmd.type === "pr" || cmd.type === "git_identity" || cmd.type === "branch"
     || cmd.type === "pull" || cmd.type === "answer" || cmd.type === "upload" || cmd.type === "image" || cmd.type === "file"
-    || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
+    || cmd.type === "allow_once" || cmd.type === "mcp_approve" || cmd.type === "sign_show" || cmd.type === "sign" || cmd.type === "policy_approve" || cmd.type === "hold" || cmd.type === "cap"
     || (cmd.type === "text" && cmd.files?.length)) return false;   // sealed-only
   const { seq } = await api.remoteSend(machineId, cmd);
   return { seq };

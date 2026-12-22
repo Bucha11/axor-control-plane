@@ -15,6 +15,9 @@
 import PolicyList, { type PolicyFilter } from "./components/PolicyList";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
+import { SwarmLive } from "./tabs/SwarmLive";
+import { ProgramLive } from "./tabs/ProgramLive";
+import { SwarmBuild } from "./tabs/SwarmBuild";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -250,7 +253,10 @@ export default function App() {
   const navTab = SECTIONS.some((x) => x.tabs.some((t) => t.key === head)) ? head : PARENT_TAB[key] ?? key;
   // ...and its section; what is still under the govern route (a tree, a run)
   // belongs to Sessions on a menu without Fleet
-  const navSection = sectionOf(navTab) === "fleet" && noAgents ? "sessions" : sectionOf(navTab);
+  // a swarm and a program are a laptop's coding agents: Sessions', not Fleet's
+  const codingPage = head === "govern" && menu.has("sessions") && (runIdParam === "program"
+    || (runIdParam === "swarm" && ["build", "live"].includes(route.segments[2] ?? "")));
+  const navSection = sectionOf(navTab) === "fleet" && (noAgents || codingPage) ? "sessions" : sectionOf(navTab);
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -350,9 +356,16 @@ export default function App() {
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
+            : runIdParam === "program" && route.segments[2]
+              ? <ProgramLive key={route.segments[2]} program={safeDecode(route.segments[2])} />
             : runIdParam === "swarm" && route.segments[2] === "new"
               ? <RouteBuilder from={route.query.from} task={route.query.task} />
             : runIdParam === "swarm" && route.segments[2] === "compare" ? <SwarmCompare />
+            : runIdParam === "swarm" && route.segments[2] === "build" ? <SwarmBuild />
+            : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3] && route.segments[4] === "edit"
+              ? <SwarmBuild key={`edit-${route.segments[3]}`} swarm={safeDecode(route.segments[3])} />
+            : runIdParam === "swarm" && route.segments[2] === "live" && route.segments[3]
+              ? <SwarmLive key={route.segments[3]} swarm={safeDecode(route.segments[3])} />
             : runIdParam === "swarm" && route.segments[2] && route.segments[3] === "report"
               ? <SwarmReport id={safeDecode(route.segments[2])} />
             : runIdParam === "swarm" && route.segments[2]
@@ -400,36 +413,25 @@ export default function App() {
     return <SignIn next={key === "signin" ? route.query.next : undefined}
       signup={key === "signin" && route.query.mode === "signup"} onSignedUp={signedUp} />;
   }
-  if (sidebar) {
-    return (
-      <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif", display: "flex" }}>
-        <Sidebar active={navSection} page={key} />
-        <main style={{ flex: 1, minWidth: 0, paddingBottom: 28 }}>
-          <TopBar
-            section={SECTIONS.find((x) => x.key === navSection)?.label ?? PAGE_TITLE[key] ?? ""}
-            view={tabLabel(navSection, navTab)}
-            connectPage={key === "connect"} onSignedUp={signedUp} />
-          <div style={{ padding: "0 24px" }}><PageGuard route={route.raw}>{body}</PageGuard></div>
-        </main>
-        <Tour />
-        <WorkspaceJourney />
-        <RoleSync />
-      <PolicySync />
-        <ExamplesGone />
-        <RemoteFeed open={key} />
-      </div>
-    );
-  }
+  // one tree for both layouts: two would mount the page again, its filled form
+  // empty, whenever the window's width passes the line (a phone turned)
   return (
     <div style={{ minHeight: "100vh", background: C.bg, color: C.text, fontFamily: "Inter, system-ui, sans-serif",
-      // installed on a home screen the page runs under the status bar (and the
-      // bottom bar sits over the end of the page): pad by both
-      paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
-      paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }}>
-      {header}
+      ...(sidebar ? { display: "flex" } : {
+        // installed on a home screen the page runs under the status bar (and the
+        // bottom bar sits over the end of the page): pad by both
+        paddingTop: "calc(28px + env(safe-area-inset-top))", paddingLeft: 20, paddingRight: 20,
+        paddingBottom: bottomBar ? `calc(${BAR_HEIGHT + 28}px + env(safe-area-inset-bottom))` : 28 }) }}>
+      {sidebar ? <Sidebar active={navSection} page={key} /> : header}
       {/* the page's landmark on a narrow screen too (QA-444) */}
-      <main><PageGuard route={route.raw}>{body}</PageGuard></main>
-      {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
+      <main style={sidebar ? { flex: 1, minWidth: 0, paddingBottom: 28 } : undefined}>
+        {sidebar && <TopBar
+          section={SECTIONS.find((x) => x.key === navSection)?.label ?? PAGE_TITLE[key] ?? ""}
+          view={tabLabel(navSection, navTab)}
+          connectPage={key === "connect"} onSignedUp={signedUp} />}
+        <div style={sidebar ? { padding: "0 24px" } : undefined}><PageGuard route={route.raw}>{body}</PageGuard></div>
+      </main>
+      {bottomBar && <PhoneNav section={navSection} tab={codingPage ? "sessions" : navTab} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />

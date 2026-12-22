@@ -1427,6 +1427,11 @@ export type RemoteSealedOnlyCommand =
   /** control rights: approve an MCP server's tools as the laptop's gate sees
    *  them now (`hash` its server hash; a newer change is refused) */
   | { type: "mcp_approve"; server: string; hash: string }
+  /** start rights: a swarm's signing request, shown in the laptop's own words
+   *  (answered with `lines` and their `digest`); signed with the laptop's keys
+   *  only when `sign` names that digest (`decline`: closed unsigned) */
+  | { type: "sign_show"; swarm: string; request: string }
+  | { type: "sign"; swarm: string; request: string; digest: string; decline?: boolean }
   /** control rights: the team's policy as it stands, taken by this laptop as
    *  if an operator signed it (`payload`: GET /v1/coding/policy/document's) */
   | { type: "policy_approve"; payload: Record<string, unknown> }
@@ -1523,7 +1528,11 @@ export type RemoteFrame =
       /** an `image` command's answer: its piece from `offset`, base64 */
       image?: { type: string; size: number; data: string };
       /** a `file` command's answer: its piece from `offset`, base64 */
-      file?: { name: string; type: string; size: number; data: string } }
+      file?: { name: string; type: string; size: number; data: string };
+      /** a `sign_show` answer: what the laptop signs, and the digest a `sign` names */
+      lines?: string[]; digest?: string;
+      /** a `sign` answer: signed (false: declined) */
+      signed?: boolean }
   | RemoteChangesFrame
   | RemoteActFrame
   | RemoteFolderSessionsFrame
@@ -1800,4 +1809,143 @@ export interface ModelCatalog {
 export interface ModelCosts {
   sessions: ({ node_id: string; session: string; provider: string; region: Region | ""; models: string[] } & SpentCost)[];
   providers: { provider: string; name: string; region: Region | ""; sessions: number; tokens: number; usd: number; unpriced: number }[];
+}
+
+// ── the hosted swarm controller (routers/swarms_api) ───────────────────────
+
+export interface SwarmLane {
+  replicas: Record<string, number>;
+  paused: boolean;
+  draining: boolean;
+  stopped: boolean;
+  quarantined: boolean;
+  open_prs: number;
+}
+
+export interface SwarmSlot {
+  slot: string;
+  lane: string;
+  variant: string;
+  attempt: number;
+  host: string;
+  /** ordered (waits for the signer) · signed · fenced · refused */
+  /** silent: signed, and its lease passed or its computer went quiet */
+  state: "ordered" | "signed" | "fenced" | "refused" | "silent";
+  turns: number;
+  tokens: number;
+  labels: Record<string, string>;
+}
+
+export interface SwarmHost {
+  host: string;
+  pool: string;
+  free: number;
+  gate: boolean;
+  seen: number;
+  stale: boolean;
+}
+
+export interface SwarmGateCheck {
+  kind: string;
+  holds: boolean;
+  reason: string;
+}
+
+export interface SwarmGate {
+  doc_id: string;
+  repo: string | null;
+  lane: string | null;
+  head_sha: string;
+  base_sha: string;
+  verdict: "pass" | "fail";
+  checks: SwarmGateCheck[];
+  isolation: string | null;
+  issued_at: number | null;
+}
+
+export interface SwarmView {
+  swarm: string;
+  spec_seq: number | null;
+  merge_halted: boolean;
+  lanes: Record<string, SwarmLane>;
+  slots: SwarmSlot[];
+  hosts: SwarmHost[];
+  /** orders waiting for the client's signer */
+  pending: number;
+  refusals: { ts: number; n: number; kind: string; why: string }[];
+  gates: SwarmGate[];
+  /** what the console composed, waiting for axor Keys to sign */
+  requests: SwarmRequest[];
+}
+
+/** A swarm spec's body as the console composes it (core kernel/swarm.py). */
+export interface SwarmSpecBody {
+  lanes: Record<string, { replicas: number | Record<string, number>; focus?: string;
+    open_prs?: number; open_prs_per_agent?: number }>;
+  template: { id: string; version: string };
+  pools: string[];
+  budgets?: { usd_total?: number; usd_per_hour?: number };
+  lifetime?: { turns?: number; hours?: number; tokens?: number };
+  route_mode?: string;
+  probe_rate?: number;
+  /** what each variant runs (plans H1, H2): a lane's replicas name only these */
+  variants?: Record<string, { runtime: string; provider: string; model?: string;
+    account_class?: "subscription" | "api" }>;
+  /** the peer swarms it federates with (plan F1); undeclared is L0 */
+  peers?: Record<string, { level: "L0" | "L1" | "L2"; public_key?: string;
+    governance_attested?: boolean; discount_classes?: string[]; send_lanes?: string[];
+    receive_lanes?: string[] }>;
+}
+
+export type SwarmAsk =
+  | { kind: "spec"; spec: SwarmSpecBody }
+  | { kind: "command"; action: string; selector: Record<string, string>;
+      params?: Record<string, number> }
+  /** Start: the swarm works on a program of its own, on the computer whose Keys signs it. */
+  | { kind: "launch"; spec: SwarmSpecBody; checkout: string; check: string; slots?: number;
+      program: { feature: string; repo: string; workstreams: Record<string, string[]>;
+        /** Workstream -> the ones merged before it starts. */
+        after?: Record<string, string[]>;
+        /** Workstream -> commands its gate also runs; what its author is asked after the work. */
+        checks?: Record<string, string[]>; asks?: Record<string, ProgramAsk[]> } }
+  /** The program of the same name to main: every check again, then its pull request. */
+  | { kind: "finish" };
+
+/** A question to a part's author after its work, and the answer its owner expects. */
+export interface ProgramAsk { q: string; a: string }
+export interface ProgramPlanSpec {
+  repo: string; feature: string; workstreams: Record<string, string[]>; after?: Record<string, string[]>;
+  check: string; agent: string;
+}
+/** a program_plan job's result: checkpoints the laptop's agent proposed */
+export interface ProgramPlan { checks: Record<string, string[]>; asks: Record<string, ProgramAsk[]>; agent: string }
+
+export type SwarmRequest = SwarmAsk & { id: string; status: "pending"; asked_at: number };
+
+/** A program as the plane shows it (PG10): the gateway's last report over the signed program. */
+export interface ProgramView {
+  program: { id: string; seq: number; feature: string; repo: string; branch: string } | null;
+  refused?: string;
+  integration_head?: string | null;
+  gates?: { id: string; after: string[]; reached: string | null; open: boolean;
+            /** What the gate last saw there, against what the agent believed. */
+            seen?: { reached: boolean; verdict: string | null; saw: string | null;
+              /** The questions its author answered otherwise than the owner expects. */
+              misread?: string[] } | null }[];
+  workstreams?: {
+    id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
+    legs: { workstream: string; member: string; attempt: number; status: string;
+            lease_until?: number; history?: [string, string, string][]; refused?: string[] }[];
+  }[];
+  members?: {
+    id: string; operator: string; mode: string; workstreams: string[]; caps: Record<string, number>;
+    state?: string | null; capacity?: string | null; spend?: number | null;
+    breaker?: string | null; refusal_rate?: number | null; sessions_live?: number | null;
+  }[];
+  reviews?: { author: string; reviewer: string; count: number }[];
+  reported_ago?: number | null;
+  /** When Stop was pressed; the computer ends the run, a new Start signs it again. */
+  stopped_at?: number | null;
+  /** The way to main, as the owner's computer says it. */
+  finish?: { state: "checking" | "opened" | "refused"; at: number; head: string; url: string; why: string } | null;
 }

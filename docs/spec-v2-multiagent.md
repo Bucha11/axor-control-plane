@@ -11,6 +11,7 @@ The single-agent system is **built and running**. This document specifies the mu
 4. Multi-Agent Runtime Model
 5. Federation Vault
 6. Protocol Delta (control-plane protocol → v0.2)
+7. Multi-Operator Organizations
 
 ## v2 in one breath
 A federation is a keyset boundary. Inside it, labels are data and travel with values; across it, foreign labels are claims and are re-derived (Ch.1). Governance delta stops being one number — local integrity, boundary containment, systemic outcome are three measurements, and only event-grounded ones (containment) may be headlined (Ch.2). The EvidenceCase gains a causal_subgraph but stays one-case-per-discrepancy, and a size-1 subgraph is exactly the v0.13 object (Ch.3). At runtime there is no shared governance state: labels ride in message envelopes, gates run locally on both ends of every edge, spawn narrows, death is a fact (Ch.4). A federation has two kinds of secret under opposite rules — tool creds dispensed, operator keys signed-not-surrendered, one wall between (Ch.5). The wire adds JCS-canonicalized signatures and a `context_excision` one-shot (Ch.6).
@@ -295,6 +296,128 @@ When a node spawns a child (delegation) or opens a lateral edge:
 - **Stop (control plane §12.2):** delivered as governance state, cascades down (children get the signal), node finishes current intent then admits no more — death is orderly, the audit trail stays intact (§12.2, restated for the tree: cascade is child-ward along spawn edges).
 - **Crash / disappearance:** the parent's pending receive on that edge times out; the missing result is a `node_stale` fact at the parent (protocol §7 stale semantics, applied to an internal edge). A crashed child cannot silently be treated as having returned clean — absence is a fact, not a success.
 
+## 4a. Attempts and fencing
+
+§4 covers a child that returns, stops or vanishes. Distribution adds a fourth case: a
+child that comes back **late**, after the parent gave up on it and started another.
+Without an identity for each try, the late result is indistinguishable from the
+current one.
+
+- **A task has attempts.** Delegating work creates a task (`task_id`, stable across
+  retries) and an attempt (`attempt`, 1, 2, …). The child's spawn event and every
+  message it sends carry `(task_id, attempt, epoch)`. `epoch` is the parent's
+  monotonic counter for that task, raised on every fence.
+- **Fence = the parent's decision that an attempt is over**: cancel, timeout,
+  lease expiry (§4c) or a stop. It is a traced fact at the parent
+  (`ASSIGNMENT_FENCED {task_id, attempt, epoch, reason}`) and raises `epoch`.
+- **One live attempt per task.** A spawn for attempt n+1 is refused
+  (`unfenced_predecessor`) while attempt n is neither fenced nor settled. A stale
+  attempt is fenced first, which raises `epoch`.
+- **A result from a fenced attempt is an orphan.** It is received (it is a source,
+  §2) and its labels fold like any source, plus `cross_process_in`. It **never
+  settles the task**, and its content is never accepted as the task's output.
+  Trace: `ORPHAN_RESULT {task_id, attempt}`.
+- **Messages are intents.** A send carrying `(task_id, attempt)` is gated like any
+  other intent at the sender, and checked for fencing at the receiver. A fenced
+  attempt's sends are refused at the receiver (reason `fenced_attempt`).
+- **Size-1 degenerates:** a single node has no tasks, attempts or epochs. None of
+  these fields appear, and its trace is unchanged (the golden size-1 test).
+
+## 4b. Stop phases
+
+§4 says a stopped node "finishes current intent then admits no more". On a live tree
+the operator needs to know **where** that stands, per node. Stop has phases, reported
+in the heartbeat (protocol §5 `stop_phase`):
+
+| Phase | Meaning | Who may report it |
+|---|---|---|
+| `running` | no stop applied | the node |
+| `applied` | the stop was taken at the IntentLoop boundary; no new intent is admitted | the node |
+| `drained` | the process is gone | **only a supervisor that observed the exit**: the worker that ran it, the host daemon, the relay host. Never the node's own telemetry — a node cannot vouch for its own death |
+| `unknown` | display state: the node or one below it is stale (protocol §7) | the plane, when rendering |
+
+- A subtree's status is the minimum over its nodes in `running < applied < drained`,
+  and `unknown` if any node is stale. "Stopped" on a tree is never shown without its
+  phase.
+- `drained` is a supervisor fact (`node_exited {node_id, exit_code, observed_by}`),
+  accepted by the backend only from a supervisor identity.
+
+## 4c. Effect lease and remote spawn
+
+On one host a parent observes its children directly. Across hosts it cannot, so a
+child's right to have **effects** (tool calls with consequence, pushes, sends) must
+expire on its own if the parent disappears.
+
+- **Effect lease:** a grant from parent to child `{child, task_id, attempt, epoch,
+  scope, not_after}`, signed by the parent's federation key (or, in a swarm, the
+  client signer, `swarm-fleet-v0.1.md`). The child requests renewal while the parent is
+  reachable; only the grantor signs a renewal. With the lease expired, the child's gates refuse every intent whose
+  consequence is above LOCAL (spec §11 consequence axis); reads and local work
+  continue, then the attempt is fenced by the parent (§4a).
+- **Not the capability lease.** core's `CapabilityLease` is an *escalation* grant
+  (tools, paths, TTL, uses). The effect lease is a separate contract: it never
+  grants a capability, it only bounds in time the effects a child already has.
+- **`remote_spawn(host_selector)`** places a child on another host of the same
+  federation. It is **not delegable by default**: a child cannot spawn remotely
+  unless its own spawn granted that right explicitly. Across hosts the child is
+  lease-bound by default; a child without a lease has no effects.
+- **Remote spawn never crosses a federation.** To another federation one sends a task
+  (Ch.1, inter), never an agent.
+- **Offline grace:** if the parent or signer is down, leases run to `not_after` and no
+  longer; nothing is renewed by anyone but the grantor. In a swarm, the signer keeps
+  renewing running agents' leases through a *plane* outage up to `offline_grace`, and
+  signs no new spawns or merges meanwhile.
+
+## 4d. Retry breaker
+
+A task that keeps failing without a result must not respawn forever.
+
+- Per `task_id`: **three consecutive attempts that end without a result** (fenced,
+  stale, crashed) record `task_circuit_broken {task_id}`. Further spawns for that
+  task are refused.
+- A **reported failure is a result**: it settles the task as failed and does not count
+  toward the breaker.
+- Reset only by a signed operator fact (`task_circuit_reset`), never automatically.
+- Across federations (Ch.1 inter) it counts per `(peer, task_id)`.
+- Plan id **L2r** (renamed from L2, which is also a trust-ladder level).
+
+## 4e. Subtree floor and budget slices
+
+- **`level_floor`** (protocol §3): an operator command that raises the effective
+  degradation level of a node and, by cascade, of its subtree. Raise-only at the
+  adapter. Effective level = `max(computed level, floor)`. Spawn already takes the
+  higher of parent and child (§3); the floor makes that durable for the whole subtree.
+- **Sibling breaker:** a child at RESTRICTED or above, or a rejected child result, is a
+  fact at the parent. k of n rejected siblings in one stage stops the stage.
+- **Budget slices:** a child's budget is allocated **at spawn** from the parent's
+  remainder, enforced in the child, and the unspent remainder returned on completion.
+  Child spend is not merely added after the child returns.
+
+## 4f. Swarms: controllers, slots, selectors
+
+Hundreds of interchangeable agents are not a tree a person drives node by node. The
+runtime model above still holds per agent; a swarm adds structure **around** it.
+Product behaviour: `swarm-fleet-v0.1.md`.
+
+- **A signed swarm spec** (lanes, variants and replicas, pools, budgets, flow limits,
+  agent lifetime, route mode). A new version is config and may widen. Commands only
+  narrow; the swarm keys of protocol §3 (`replicas`, `open_prs`,
+  `usd_per_hour`, `tokens_per_hour`) are decrease-only under commands.
+- **Controllers, not lead agents.** A swarm controller and lane controllers reconcile
+  the spec against heartbeats and emit `slot_spawn`, `slot_recycle`, `slot_fence`
+  trace events, replayable. They hold no key that can sign an effect. Agents cannot
+  spawn: "more hands" is a spec proposal that carries its proposer's labels.
+- **Slots outlive agents.** A slot's dead, stale or expired agent is fenced (§4a) and
+  the slot's next attempt starts.
+- **Spawn labels, not self-reports.** `lane`, `slot`, `cohort`, `template`, `variant`,
+  `family`, `provider`, `model`, `runtime`, `host`, and in programs `member` and
+  `workstream`, are written into the signed spawn event. A selector command (`pause lane=answers`) is
+  signed once, distributed down the tree like cascade stop, and each agent matches it
+  against its **own spawn labels**, never against what it says about itself.
+- **The closed narrowing set** for selectors: pause, drain, stop, throttle,
+  quarantine, recycle, scale down, halt merge train. Resume, lift, revert and
+  reassignment are not narrowing (Ch.7 §5).
+
 ## 5. Ordering within the tree
 
 Each node orders its own events by local seq (protocol §3). Across nodes, ordering is established *only* by message causality — a receipt event is after the send event that caused it, by carried reference, not by wall clock. There is no global clock and none is needed: the causal_subgraph (Ch.3) is a partial order over message edges, and replay folds each node's local sequence, stitching across edges by carried causal refs.
@@ -353,7 +476,7 @@ The federation's ed25519 operator keys (protocol §6) may be *custodied* in a va
 - **Delegated signing, not key dispensing.** For tool creds the vault hands out a secret; for signing keys the vault **takes a payload and returns a signature**. The private key lives in an HSM/KMS-class backend and is never emitted — not to a node, not to the plane, not to the operator's browser. Different API, different verb: `dispense(tool, endpoint) → secret` vs `sign(key_id, payload) → signature`.
 - **This preserves the property §6 depends on.** §6's guarantee is that a compromised backend can withhold or delay commands but cannot *forge* them, because signing requires the operator's private key which the backend never holds. Custody-with-delegated-signing keeps this exactly: the vault holds the key, but a caller must be authorized to *request a signature*, and even a compromised vault caller can only get signatures over payloads it submits — it cannot exfiltrate the key to sign offline at leisure or to impersonate the federation elsewhere.
 - **Pubkeys are not secrets.** Verification keys stay in local adapter config (protocol §6, unchanged) — never fetched from the vault, so a compromised vault cannot swap the verification keys a node checks against. Custody covers the *private* half only; the public half's whole security value is that it lives where verification happens, pinned.
-- **Authorization to sign is itself a scoped, audited capability.** Which operators may request signatures for which federation key is config (multi-operator keyset, parked on team features — protocol §4). Every `sign` request is logged: who, which key, payload hash. A signature is an operator action and belongs in the audit trail beside the command it authorizes.
+- **Authorization to sign is itself a scoped, audited capability.** Which operators may request signatures for which federation key is config (multi-operator: Ch.7, where org keys are never in this vault). Every `sign` request is logged: who, which key, payload hash. A signature is an operator action and belongs in the audit trail beside the command it authorizes.
 
 ## 3. The wall between the two
 
@@ -424,6 +547,214 @@ Not implemented in v0.2; shapes reserved so nothing here has to move when inter-
 
 ---
 
+# Chapter 7 — Multi-Operator Organizations
+
+Chapters 1–6 assume one operator keyset. Decision v2-17 parked several operators
+"on team features". Teams now exist (workspace roles, operator keys made in the
+browser, endorsements), and swarms and programs need more: one organization whose
+operators each keep authority over their own machines and spend, under rules an
+organization sets, checked **offline by every machine**. This chapter fixes that model.
+
+## 1. What the shipped system has, and why it is not enough
+
+- Operator keys are made in the browser (non-extractable) and bound to the account.
+  An operator who is already trusted endorses a colleague's key
+  (`{kind: operator_key, org, operator, pubkey}`). The plane serves `endorsed` and
+  `revoked`, and a sidecar extends its trust only through endorsements that verify.
+  What widens needs a signature; what narrows is taken as the plane says.
+- Gaps:
+  - **an endorsement grants everything:** a member's key can mint a full operator;
+  - **no expiry;**
+  - **`org` is signed but not checked;**
+  - **roots are configured per machine;**
+  - **revocation is only as timely as the plane;**
+  - **no quorum or recovery;**
+  - **signed policies can be rolled back**, because the minimum sequence is local;
+  - **the signing code and the trust anchor are served by the plane.**
+
+## 2. One root, checked offline
+
+- **Genesis:** `{kind: org_root, org, version, keys, threshold, recovery: {keys,
+  threshold}, freshness: {crl_max_age}}`, signed by `threshold` of its own keys.
+  Default: one owner key plus one offline recovery key. k-of-n is a later rotation.
+- **Each machine pins one value:** the genesis fingerprint.
+  - The machine displays it, and a person compares it with their axor Keys (§6) or the
+    printed recovery kit.
+  - It is never taken from a page the plane serves.
+  - This replaces per-operator pubkeys in adapter config (protocol §6 now reads
+    "the root only from local config").
+- **The plane holds no root, recovery, admin, operator or program-owner private
+  key.** It stores and carries public certificates, revocation lists and freshness
+  statements. It can withhold them; it can never make them. The Ch.5 signing vault
+  keeps its own non-org uses (e.g. a federation key for unattended services); it never
+  holds an org key above.
+- **Custody:** the root key lives in the person's axor Keys (§6), hardware-backed where
+  the platform offers it. The recovery key exists only in the printed or downloaded
+  kit and is read only by axor Keys during a recovery.
+- **Threat model.** Defended: a compromised or dishonest plane; a stolen operator,
+  device or service key; a member acting beyond their grant. Not defended: a
+  compromised root together with every carrier that reaches the machines; a host
+  lying about itself under its own valid certificate (attributable, not
+  detectable).
+
+## 3. Certificates and roles
+
+One JCS-canonical certificate form `{kind: cert, org, serial, subject, role,
+service_kind?, scopes, constraints, not_before, not_after, issuer}`.
+
+| Role | Issued by | Signs | Issues |
+|---|---|---|---|
+| root | — | root versions, `org_admin` certs, CRLs | `org_admin` |
+| `org_admin` | root | CRLs, org ceilings, org-wide narrowing, intra-promotion statements | `operator`, `program_owner`, `service: freshness` |
+| `operator` | `org_admin` | specs, policies, routes, approvals, reverts, commands **for its own swarms and machines** | `service` certs for its own swarms and machines |
+| `program_owner` | `org_admin` | program specs, ceilings, approvals, reverts, narrowing for its program | `service: gate`, `service: signer` for the program |
+| `service: swarm` | `operator` | a swarm's federation identity: receipts, cards | — |
+| `service: signer` | `operator`, `program_owner` | spawn, lease and merge orders for its swarm | `service: host` for its pools |
+| `service: gate` | `operator`, `program_owner` | gate results for its repository; executes merges a signer authorised | — |
+| `service: host` | `signer`, or `operator` for its own machines | host facts, containment, spawn events | — |
+| `service: ops_delegate` | `operator`, `program_owner` | the closed narrowing set within its selector | — |
+| `service: freshness` | `org_admin`, `operator`, `program_owner` | freshness statements for its issuer's documents only | — |
+
+Rules:
+- **Scopes only narrow down a chain.** An `operator` cannot issue an `operator`.
+- **Depth.** Chain depth is at most 4 under the root.
+- **`org`.** Every cert and every signed statement must carry the pinned root's `org`.
+- **Every signed document carries `org`, `kind`, `doc_id`, `seq`, `not_after`.**
+- **Signed config outlives a retired signer.** A spec signed by a key later
+  `retired` stays valid for its own `not_after`.
+- **Commands are short-lived** and are checked when used.
+- **An expired certificate signs nothing new.** What it signed before expiry stands for
+  its own `not_after`.
+- **Each device has its own key and its own cert.** A lost laptop is that one serial
+  `compromised, since=<last seen>`; the person's other devices keep working.
+- **A workspace role is not a certificate.** A plane role never implies cryptographic
+  authority.
+- **Bootstrap.** The genesis issues the owner's `org_admin` and `operator` certs.
+
+## 4. Revocation, freshness and rollback
+
+- **CRL** `{kind: crl, org, seq, entries: [{serial, reason, since?}]}`.
+  - `retired`: no new signatures; signed config stands.
+  - `compromised, since`: every statement by that serial dated after `since` is
+    void.
+  - Revoking a serial revokes everything it issued.
+  - CRLs are accepted from any carrier at a higher `seq`.
+- **Heads:** `{doc_id: [seq, digest]}` for every in-force document.
+  - A machine applies a widening document only if fresh heads name its digest.
+  - Machines keep the highest `seq` per `doc_id` and the highest `crl_seq` ever seen,
+    and never go back.
+- **Freshness statements** `{kind: freshness, org, namespace, root_version, crl_seq,
+  heads, issued_at}`, one per namespace (an operator's documents, a program's, the
+  org's).
+  - Signed by that namespace's own machines.
+  - A compromised freshness key can at worst withhold within its namespace. It cannot
+    roll back or widen.
+  - Each statement names the current root version. A machine that has not seen it
+    fetches it, and until then widening in that namespace waits.
+- **Widening** means applying a new or higher document version, accepting a new
+  certificate, resume or lift. Spawns, leases, renewals and merges **within**
+  applied documents are not widening.
+- **Freshness rule:** with a namespace's freshness older than `crl_max_age`, a machine
+  refuses every widening from that namespace, root-signed included.
+  - Narrowing always applies.
+  - Running work continues.
+  - Defaults: 15 minutes for always-on hosts, 1 hour for laptop programs.
+
+## 5. Commands: one closed narrowing set, all signed
+
+- **The set:** pause, drain, stop, throttle, quarantine, recycle, scale down, halt
+  merge train. The same set is used for nodes, selectors (Ch.4 §4f) and programs.
+- **Not narrowing:**
+  - resume and lift, which widen;
+  - revert, which is a write executed by the gate;
+  - reassignment of work, which widens the receiver.
+- **Every command is signed once a machine has pinned a root.** There is no unsigned
+  path. Today's open posture (no keys → everything unsigned) remains only for a
+  workspace with no org root.
+- **Who may sign a narrowing command:** any valid cert whose scope covers the target:
+  - an `operator` for its own;
+  - a `program_owner` for its program;
+  - an `ops_delegate` within its selector;
+  - an `org_admin` org-wide.
+- **Fallbacks are never a consequence of a command.** A fallback variant starts on a
+  breaker trip. A workstream moves to another member only on lease expiry or the
+  member leaving.
+- **Breakers** are rules in the signed spec. The operator's own `service: signer` host evaluates them
+  and signs the narrowing command under an `ops_delegate` cert the spec bounds. A hosted controller may only
+  propose.
+- **Quorum,** where an org requires it, is k signatures verified on the machines.
+  The backend may collect them; it never decides.
+
+## 6. Signing happens outside the plane
+
+- The console is plane-served code. A compromised plane can make it use a
+  non-extractable browser key to sign anything, and show a false summary.
+- So human signatures happen in a **separately distributed signer** (the plan calls
+  it axor Keys: a browser extension and a desktop companion, signed and reproducibly
+  built). It:
+  - holds the person's keys;
+  - receives canonical bytes;
+  - renders the document and its diff against the in-force version itself;
+  - signs only what it showed.
+- **Keys pins the root out of band:** at genesis for the owner; by QR or SAS from
+  another Keys, or the printed fingerprint, for an invited person. A root learned from
+  an invite link alone is shown **unverified**, and that Keys signs nothing widening
+  until it is verified. Enrolment SAS and
+  host-key fingerprints are shown by Keys and the machine, not by the console.
+- **A paired phone** gets a narrowing-only `ops_delegate` cert, so stop works from the
+  phone alone.
+- The console can still forge what it **displays** and can withhold. It cannot forge
+  a signature, a machine's displayed fingerprint, or a stale document past heads.
+
+## 7. Rotation and recovery
+
+- **Root rotation:** version n+1 names its `parent` and is signed by version n's
+  threshold. It never changes recovery keys.
+- **Recovery:** a version signed by the recovery threshold.
+  - It takes effect after a notice period (default 72 hours), shown as pending
+    everywhere.
+  - Once effective, it voids every root-signed version that descends from its parent.
+  - A root veto during the notice freezes widening until the humans re-found the org.
+- **Conflicts:** two root-signed versions with the same parent are evidence of
+  compromise. Machines refuse every widening (narrowing still applies) until a
+  recovery version takes effect. A veto during a recovery notice does the same until
+  the humans re-found the org.
+- **Without recovery keys,** a lost root means re-enrolling every machine. The genesis
+  makes that choice explicit.
+
+## 8. Federation levels inside one organization (ties Ch.1)
+
+- **Same operator:** intra. Labels are data.
+- **Promotion is onboarding.** An `org_admin`'s promotion of a pair to intra is the
+  org-level form of Ch.1 §2.1's onboarding: both sides are governed under the same
+  root and its config. It is not a `trusted: true` shortcut.
+- **Same org, different operators:** **org peer**. Each operator controls their own
+  swarm key, so labels are claims (L2 with `governance_attested`, verified against
+  the org root, no ceremony). An `org_admin` may promote a specific pair to intra by
+  a signed statement.
+- **Another org:** the trust ladder (Ch.1 §2).
+- Ch.1's "federation = keyset boundary" stands. Within one org, a keyset is one
+  operator's chain.
+
+## 9. Ceilings, shared memory, visibility
+
+- **Org ceilings** (signed by an `org_admin`) cap every spec, policy and program in the
+  org. They are intersected on the machine, never only in the backend.
+- **Shared memory across operators** carries `org_peer` origin labels.
+- **Content visibility across operators** (traces, transcripts) only after
+  remote-sessions E2E. An operator grants it explicitly per request.
+
+## 10. Decisions & open
+
+- Decided: v2-19 … v2-30 in the decisions log.
+- **Open [design]:** freshness statement size for 1,000+ hosts (heads per namespace).
+  Lean: per-namespace statements stay small; hosts subscribe only to namespaces they
+  apply.
+- **Open [decision-pending]:** Keys on platforms with no extension support. The
+  desktop companion is the fallback; a phone-only operator can narrow but not widen.
+
+---
+
 # Consolidated decisions log (v2)
 
 Resolved during v2 drafting. Chapter references use the v2 numbering above.
@@ -443,11 +774,23 @@ Resolved during v2 drafting. Chapter references use the v2 numbering above.
 | v2-11 | Containment cases (Ch.3) | A denial produces a `CONTAINED` case; containment metric grounded in cases. |
 | v2-12 | Case storage (Ch.3) | causal_subgraph derived on open (backward walk), cached by (trace_id, anchor_seq), never stored redundantly. |
 | v2-13 | No shared state (Ch.4) | Per-node state only; labels in envelopes; boundary gates are two local runs; spawn narrows; death is a fact; cross-node order by message causality. |
-| v2-14 | Two secrets, one wall (Ch.5) | Tool creds: federation-scoped, dispensed, fail-closed, per-node scope. Operator keys: custodied, signed-not-surrendered, pubkeys pinned in config. Separate backends — never one store. |
+| v2-14 | Two secrets, one wall (Ch.5) | Tool creds: federation-scoped, dispensed, fail-closed, per-node scope. Operator keys: custodied, signed-not-surrendered, pubkeys pinned in config. Separate backends — never one store. With an org root, org keys stay out of the vault and the root is pinned instead (Ch.7, v2-23). |
 | v2-15 | Canonicalization (Ch.6) | JCS (RFC 8785); test-vector file gates any signing implementation in CI. |
 | v2-16 | Excision command (Ch.6) | `context_excision` one-shot: LWW-pending, at-most-once by id, provenance-guarded (atomic), not test-bench-gated, marks runs `intervened`. |
-| v2-17 | Multi-operator keyset (Ch.6) | Parked, blocked on team features. |
+| v2-17 | Multi-operator keyset (Ch.6) | ~~Parked, blocked on team features.~~ Superseded by Ch.7 (v2-19 … v2-30). |
 | v2-18 | Demo composition (Ch.6) | Two-tree containment is the multi-agent hero; single-agent split demoted. Reflects how the shipped §7 comparison is presented for trees. |
+| v2-19 | Attempts and fencing (Ch.4 §4a) | Tasks have attempts and epochs; a fenced attempt's result is an orphan that never settles the task. Absent on size-1. |
+| v2-20 | Stop phases (Ch.4 §4b) | `running / applied / drained / unknown`; `drained` only from a supervisor that observed the exit. |
+| v2-21 | Effect lease (Ch.4 §4c) | Effects expire with the parent's lease; not the capability lease; remote spawn non-delegable and never across federations. |
+| v2-22 | Retry breaker (Ch.4 §4d) | Three result-less attempts per task break it; a reported failure is a result; reset only by a signed fact. |
+| v2-23 | Org root (Ch.7 §2–4) | One pinned root fingerprint; scoped, expiring certificates; heads with monotone seq; revocation fails closed for widening; the plane holds no signing key. |
+| v2-24 | Commands (Ch.7 §5) | One closed narrowing set; every command signed once a root is pinned; fallbacks never follow a command; breakers signed by the operator's own signer. |
+| v2-25 | Levels inside an org (Ch.7 §8) | Same operator = intra; same org, different operators = org peer (L2 + attestation); promotion to intra only by an `org_admin` statement. |
+| v2-26 | Budget key (protocol §3) | `budget_cap_calls`, a call count; no cost cap in desired state. |
+| v2-27 | Floors and slices (Ch.4 §4e) | `level_floor` raise-only, effective level `max(computed, floor)`; child budgets allocated at spawn from the parent's remainder. |
+| v2-28 | Swarms (Ch.4 §4f) | Signed spec decides counts; controllers hold no effect key; agents cannot spawn; selectors match signed spawn labels. |
+| v2-29 | Signer outside the plane (Ch.7 §6–7) | Human signatures only in a separately distributed signer; root rotation by threshold, recovery behind a time-lock with the branch rule. |
+| v2-30 | Ceilings (Ch.7 §9) | Org ceilings intersected on the machine; cross-operator content only after E2E, per request. |
 
 ## Open — verify by experiment or design
 - Containment denominator on fan-out (Ch.2): reach = union of edges ungoverned taint touched. [design]
@@ -468,3 +811,5 @@ The single-agent runtime is in production; the multi-agent layer is new code on 
 4. **Inter-federation** (Ch.1) — peer keysets, trust levels, attestation. Greenfield; touches no running path until an inter edge exists.
 5. **Federation vault** (Ch.5) — federation-scoped tool creds + walled signing custody.
 6. **Protocol v0.2** (Ch.6) — JCS + context_excision, additive to the running wire.
+7. **Attempts, stop phases, leases, breakers** (Ch.4 §4a–§4e) — before any cross-host edge.
+8. **Organizations** (Ch.7) — the root and certificates before any multi-operator feature; swarms (Ch.4 §4f) need its service certificates.

@@ -15,8 +15,8 @@ import type {
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
   SetupHealthCheck, SkillEval, SkillEvalRow, SkillReport, WrapTool, WrapEffect,
   WrapManifestsBundle, LabPackageResult, LabSkippedPin, LabDeployResult, LabDeploySummary,
-  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
-  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
+  VaultCredsHealth, VaultEnrollment, DispenseRow, TreeSummary, SwarmView, ProgramView, SwarmSpecBody, SwarmAsk, Entitlements, TreeRun, IdentityMe, McpServerRow, McpDrift,
+  Machine, MachineAccount, MachineAccountSettings, ProviderSlot, Runner, RunnerSecret, GitHubHook, SkillEvalSpec, TreeRunSpec, ProgramPlanSpec, TreeRecipe, TreeRecipes, TreeNodeSpec, SetupHealthSpec, SkillJobKind, SkillJobSpec, MachineJob, RemoteHost, RemoteSealedDown, RemotePairRequest,
   RemotePairing, RemoteCommand, RemoteFeed, RemoteSessionDetail, ToolClass, Inbox, PushKey, PushDevice,
   PushRegisterRequest, PushUpdateRequest, AllowAsk, CodingProviders, ModelCatalog, ModelCosts
 } from "./types/index.ts";
@@ -209,6 +209,27 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
 
     topology: () => af("/v1/plane/topology").then((r) => j<TopologyPayload>(r)),
 
+    /** The hosted swarm controller's swarms, and one as the console shows it. */
+    swarms: () => af("/v1/swarms").then((r) => j<{ swarms: string[] }>(r)),
+    swarm: (swarm: string) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}`).then((r) => j<SwarmView>(r)),
+    /** The spec in force as signed (its body is what a new version starts from). */
+    swarmDocuments: (swarm: string) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/documents`)
+        .then((r) => j<{ spec: { doc: { body: SwarmSpecBody & { seq: number } } } | null }>(r)),
+    /** Ask axor Keys to sign what the console composed. */
+    swarmAsk: (swarm: string, ask: SwarmAsk) =>
+      af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(ask),
+      }).then((r) => j<{ id: string }>(r)),
+    /** Programs across members (PG10), and one as its gateway reports it. */
+    programs: () => af("/v1/programs").then((r) => j<{ programs: string[] }>(r)),
+    program: (program: string) =>
+      af(`/v1/programs/${encodeURIComponent(program)}`).then((r) => j<ProgramView>(r)),
+    /** Stop: the computer running the program ends it (no signature: it only stops). */
+    programStop: (program: string) =>
+      af(`/v1/programs/${encodeURIComponent(program)}/stop`, { method: "POST" })
+        .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
@@ -727,6 +748,11 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       af("/v1/machine-jobs", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ machine_id: machineId, kind: "recipe_draft", spec: { text, agent } }),
+      }).then((r) => j<MachineJob>(r)),
+    queueProgramPlan: (machineId: string, spec: ProgramPlanSpec) =>
+      af("/v1/machine-jobs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ machine_id: machineId, kind: "program_plan", spec }),
       }).then((r) => j<MachineJob>(r)),
     treeRecipes: () => af("/v1/tree-recipes").then((r) => j<TreeRecipes>(r)),
     pickTreeRecipe: (task: string) =>

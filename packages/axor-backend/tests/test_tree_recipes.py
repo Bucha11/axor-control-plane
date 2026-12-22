@@ -355,3 +355,26 @@ async def test_a_recipe_described_in_words_is_a_job_for_the_laptops_agent(
                        ({"text": "x", "repo": "/etc"}, "not repo")]:
         r = await draft(spec)
         assert r.status_code == 400 and said in r.text, (spec, r.text)
+
+
+async def test_a_swarm_s_checkpoints_are_a_job_in_a_repository_the_laptop_reported(
+        client: httpx.AsyncClient, priv: Ed25519PrivateKey) -> None:  # noqa: F811
+    me, key = await _developer(client, priv, "ada")
+    r = await client.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-laptop", "host": "laptop", "agents": ["claude-code"],
+        "jobs": [*NEW, "program_plan"], "repos": REPOS})
+    assert r.status_code == 200, r.text
+    spec = {"repo": REPOS[0]["path"], "feature": "SSO", "check": "pytest -q",
+            "workstreams": {"api": ["server/**"], "ui": ["web/**"]}, "after": {"ui": ["api"]}}
+
+    async def plan(**change: object) -> httpx.Response:
+        return await client.post("/v1/machine-jobs", headers=me, json={
+            "machine_id": "m-laptop", "kind": "program_plan", "spec": {**spec, **change}})
+
+    r = await plan()
+    assert r.status_code == 201 and r.json()["spec"] == {**spec, "agent": "claude-code"}, r.text
+    for change, said in (({"repo": "/etc"}, "repositories"), ({"check": ""}, "check"),
+                         ({"after": {"ui": ["x"]}}, "no workstream"),
+                         ({"workstreams": {}}, "paths")):
+        r = await plan(**change)
+        assert r.status_code == 400 and said in r.text, (change, r.text)

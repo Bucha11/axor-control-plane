@@ -1,0 +1,510 @@
+"""The hosted swarm controller (plans M2, M3, M13).
+
+The plane runs the controller's rounds. It holds no key, so it signs nothing.
+
+**Inputs:**
+- the operator's signed spec and narrowing commands. They are stored as the
+  operator signed them; the client's signer verifies them, and the plane only
+  reads them to decide;
+- hosts' reports: free capacity, and the heartbeat, turns and tokens of the
+  attempts they run. A report never names a slot's identity: the lane,
+  variant, attempt and labels come from the controller's own spawn trace (M4).
+
+**Each round** runs ``axor_core.kernel.controller.reconcile`` and turns its
+events into orders that wait for the client's signer:
+- ``spawn_order`` for a ``slot_spawn``;
+- ``lease_order`` to renew a running attempt before its lease ends;
+- a ``fence`` notice for a ``slot_fence`` or ``slot_recycle``, so the signer
+  stops leasing that attempt.
+
+**Hosts** take only signed orders. A spawn the signer refused holds its lane
+back for ``refusal_backoff``, so a refusal is not re-proposed every round.
+
+One document per swarm holds the state. Every round appends its events to a
+bounded trace, from which a run's decisions replay.
+"""
+from __future__ import annotations
+
+import uuid
+from typing import Any
+
+from axor_core.kernel import swarm as sw
+from axor_core.kernel.controller import Host, Slot, reconcile
+from axor_core.kernel.org import Refusal
+
+LEASE_S = 900                 # the signer's lease_max
+LEASE_ASK_S = 870             # what a renewal asks for: within lease_max with clock slack
+LEASE_RENEW_S = 600           # renewed once less than this is left: a signer away ~10 min
+LEASE_RETRY_S = 60.0          # a refused renewal is asked again no sooner
+HOST_FORGET_S = 86_400.0
+LOCAL_RUNTIMES = ("claude-code", "codex")     # the CLIs a laptop's swarm runs (axor-wrap)
+STALE_S = 300.0               # a host or a heartbeat silent this long is gone
+REFUSAL_BACKOFF_S = 600.0
+TRACE_MAX = 500
+REQUESTS_MAX = 20             # waiting for axor Keys at once, per swarm
+ORDERS_MAX = 2000
+
+
+def new_doc() -> dict[str, Any]:
+    return {"spec": None, "commands": [], "hosts": {}, "slots": {}, "orders": [],
+            "next": 1, "pub": 0, "backoff": {}, "trace": [], "refusals": [], "gates": []}
+
+
+def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN401
+    """The spec in force with the commands since, as the plane reads them,
+    under the org ceiling (O2) unless ``capped`` is off: a command is checked
+    against the spec's own numbers, as the signer checks it."""
+    env = doc.get("spec")
+    if not env:
+        return Refusal("no spec")
+    body = env["doc"]["body"]
+    spec = sw.parse_signed_spec(body)
+    if isinstance(spec, Refusal):
+        return spec
+    eff = sw.effective(spec)
+    for cmd in doc.get("commands", []):
+        got = sw.apply_command(eff, cmd["doc"]["body"])
+        if not isinstance(got, Refusal):
+            eff = got
+    ceiling = doc.get("ceiling")
+    if capped and ceiling:
+        cap = sw.parse_ceiling(ceiling["doc"]["body"].get("ceiling"))
+        eff = sw.cap(eff, None if isinstance(cap, Refusal) else cap)
+    return eff
+
+
+def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+    """The org ceiling, as an org admin signed it (the signer verifies it):
+    a newer version only."""
+    try:
+        body = env["doc"]["body"]
+        seq = body["seq"]
+    except (TypeError, KeyError):
+        return "not a signed document"
+    if body.get("kind") != "org_ceiling" or not isinstance(seq, int) or isinstance(seq, bool):
+        return "not an org ceiling with its seq"
+    held = doc.get("ceiling")
+    if held and seq == held["doc"]["body"]["seq"]:
+        return None                       # posted again (a new swarm's spec brings it)
+    if held and seq < held["doc"]["body"]["seq"]:
+        return "not newer than the ceiling in force"
+    parsed = sw.parse_ceiling(body.get("ceiling"))
+    if isinstance(parsed, Refusal):
+        return parsed.reason
+    doc["ceiling"] = {"doc": env["doc"], "chain": env.get("chain")}
+    return None
+
+
+def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa: ANN401
+    """Store a signed spec version (not verified here: the signer does).
+    Returns why not, or None."""
+    try:
+        body = env["doc"]["body"]
+        seq = body["seq"]
+    except (TypeError, KeyError):
+        return "a spec is a signed document {doc, chain}"
+    if body.get("kind") != "spec" or body.get("swarm") != swarm:
+        return "not this swarm's spec"
+    if not isinstance(seq, int) or isinstance(seq, bool):
+        return "a spec names its seq"
+    held = doc.get("spec")
+    if held and seq <= held["doc"]["body"]["seq"]:
+        return "not newer than the version in force"
+    parsed = sw.parse_signed_spec(body, seq)
+    if isinstance(parsed, Refusal):
+        return parsed.reason
+    doc["spec"] = {"doc": env["doc"], "chain": env.get("chain")}
+    if isinstance(env.get("org"), dict):
+        doc["org"] = env["org"]     # the org's word that it is current, for the signer
+    doc["commands"] = []          # commands are bound to the version they were signed for
+    return None
+
+
+def take_command(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+    eff = effective(doc, capped=False)
+    if isinstance(eff, Refusal):
+        return eff.reason
+    try:
+        body = env["doc"]["body"]
+    except (TypeError, KeyError):
+        return "a command is a signed document {doc, chain}"
+    if body.get("kind") != "command":
+        return "not a command"
+    got = sw.apply_command(eff, body)
+    if isinstance(got, Refusal):
+        return got.reason
+    doc["commands"].append(env)
+    return None
+
+
+def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float) -> None:
+    """A host's word: its capacity, and how its attempts are doing. Only the
+    attempts the controller placed on this host are updated."""
+    free, said_slots = body.get("free", 0), body.get("slots") or {}
+    if not isinstance(free, int) or isinstance(free, bool) or not isinstance(said_slots, dict):
+        raise ValueError("a report is {pool, free: int, gate, slots: {slot: {...}}}")
+    doc["hosts"][host] = {"pool": str(body.get("pool", ""))[:64], "free": max(0, free),
+                          "gate": bool(body.get("gate", False)), "seen": now}
+    for name, said in said_slots.items():
+        s = doc["slots"].get(name)
+        if s is None or s["host"] != host or s["state"] != "signed" or \
+                not isinstance(said, dict) or said.get("attempt") != s["attempt"]:
+            continue
+        s["heartbeat"] = now
+        s["started"] = s["started"] or now
+        for k in ("turns", "tokens"):
+            v = said.get(k, 0)
+            if isinstance(v, int) and not isinstance(v, bool):
+                s[k] = max(s[k], v)
+    if body.get("fresh") is True:
+        # a host that just started: what ran under the one before it is gone,
+        # and its slots are placed again now, not after its silence
+        for s in doc["slots"].values():
+            if s["host"] == host and s["state"] == "signed" and s["slot"] not in said_slots:
+                _fence(doc, s, s["attempt"])
+
+
+def _order(doc: dict[str, Any], kind: str, body: dict[str, Any], host: str) -> None:
+    doc["orders"].append({"n": doc["next"], "kind": kind, "host": host, "status": "pending",
+                          "order": {"kind": kind, **body}})
+    doc["next"] += 1
+    if kind == "fence":
+        _publish(doc, doc["orders"][-1])
+    # what is answered goes first; a pending order is never dropped
+    done = [o for o in doc["orders"] if o["status"] != "pending"]
+    for o in done[:max(0, len(doc["orders"]) - ORDERS_MAX)]:
+        doc["orders"].remove(o)
+
+
+def _publish(doc: dict[str, Any], o: dict[str, Any]) -> None:
+    """What a host may now read gets the next place in the hosts' feed: a
+    host's cursor never passes an order that was still waiting."""
+    doc["pub"] = doc.get("pub", 0) + 1
+    o["pub"] = doc["pub"]
+
+
+def _fence(doc: dict[str, Any], s: dict[str, Any], attempt: int) -> None:
+    s["state"] = "fenced"
+    _order(doc, "fence", {"slot": s["slot"], "attempt": attempt}, s["host"])
+
+
+def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
+    """One controller round. Returns its events."""
+    eff = effective(doc)
+    if isinstance(eff, Refusal):
+        return []
+    hosts = [Host(h, v["pool"], v["free"] if now - v["seen"] <= STALE_S else 0, v["gate"])
+             for h, v in sorted(doc["hosts"].items())]
+    # An attempt waiting for a signature counts as running until a lease's
+    # span passes. A fenced or refused slot is passed as dead: it keeps its
+    # place, and its next attempt follows the last one the signer signed.
+    # An attempt still waiting for its signature is alive: nothing runs yet,
+    # and the signer may be away (a closed laptop).
+    def dead(s: dict[str, Any]) -> bool:
+        return s["state"] in ("fenced", "refused")
+
+    waiting = {s["slot"] for s in doc["slots"].values() if s["state"] == "ordered"}
+    slots = [Slot(s["slot"], s["lane"], s["variant"], s["attempt"], s["host"],
+                  lease_until=0.0 if dead(s) else (now + LEASE_S if s["slot"] in waiting
+                                                  else s["lease_until"]),
+                  heartbeat=0.0 if dead(s) else (now if s["slot"] in waiting
+                                                 else s["heartbeat"]),
+                  turns=s["turns"], tokens=s["tokens"], started=s["started"])
+             for s in doc["slots"].values()]
+    rnd = reconcile(eff, slots, hosts, now, stale_after=STALE_S)
+    events = []
+    for e in rnd.events:
+        s = doc["slots"].get(e["slot"])
+        if e["kind"] in ("slot_fence", "slot_recycle"):
+            if s is None or s["attempt"] != e["attempt"]:
+                continue
+            # a fenced slot keeps its place (its next attempt follows the
+            # signer's), so a lane scaled down and back up resumes it
+            if s["state"] in ("ordered", "signed"):
+                _fence(doc, s, e["attempt"])
+                events.append(e)
+        elif e["kind"] == "slot_spawn":
+            if now < doc["backoff"].get(e["lane"], 0):
+                continue
+            doc["slots"][e["slot"]] = {
+                "slot": e["slot"], "lane": e["lane"], "variant": e["variant"],
+                "attempt": e["attempt"], "host": e["host"], "state": "ordered",
+                "labels": e["labels"], "heartbeat": now, "lease_until": now + LEASE_S,
+                "started": 0.0, "turns": 0, "tokens": 0}
+            _order(doc, "spawn_order", {
+                "slot": e["slot"], "lane": e["lane"], "variant": e["variant"],
+                "attempt": e["attempt"], "host": e["host"],
+                "template": e["labels"]["template"]}, e["host"])
+            events.append(e)
+    pending = {(o["order"].get("slot"), o["kind"]) for o in doc["orders"]
+               if o["status"] == "pending"}
+    for s in doc["slots"].values():
+        if s["state"] == "signed" and s["lease_until"] - now < LEASE_RENEW_S and \
+                (s["slot"], "lease_order") not in pending and \
+                now - s.get("lease_refused", 0.0) >= LEASE_RETRY_S:
+            _order(doc, "lease_order", {"slot": s["slot"], "attempt": s["attempt"],
+                                        "until": int(now + LEASE_ASK_S)}, s["host"])
+    for h in [h for h, v in doc["hosts"].items() if now - v["seen"] > HOST_FORGET_S]:
+        del doc["hosts"][h]
+    if events:
+        doc["trace"].append({"ts": now, "events": events, "unplaced": rnd.unplaced})
+        del doc["trace"][:-TRACE_MAX]
+    return events
+
+
+def signed(doc: dict[str, Any], n: int, answer: dict[str, Any], now: float) -> str | None:
+    """The signer's answer to order ``n``: ``{signed: envelope}`` or
+    ``{refused: why}``. The plane checks only that a signed envelope is the
+    order it asked for. The host verifies the signature."""
+    o = next((x for x in doc["orders"] if x["n"] == n), None)
+    if o is None or o["status"] != "pending":
+        return "no such pending order"
+    if o["kind"] == "fence":
+        o["status"] = "seen"
+        return None
+    s = doc["slots"].get(o["order"].get("slot", ""))
+    if "refused" in answer:
+        o["status"], o["why"] = "refused", str(answer["refused"])[:300]
+        doc["refusals"].append({"ts": now, "n": n, "kind": o["kind"], "why": o["why"]})
+        del doc["refusals"][:-200]
+        if s is not None:
+            _follow(doc, s, o, answer.get("held"), now)
+        return None
+    env = answer.get("signed")
+    try:
+        body = env["doc"]["body"]
+    except (TypeError, KeyError):
+        return "an answer is {signed: envelope} or {refused: why}"
+    want = o["order"]
+    if body.get("kind") != o["kind"] or any(
+            body.get(k) != want[k] for k in ("slot", "attempt") if k in want):
+        return "the envelope is not this order"
+    o["status"], o["envelope"] = "signed", env
+    _publish(doc, o)
+    if s is None:
+        return None
+    current = s["attempt"] == want.get("attempt")
+    if o["kind"] == "spawn_order":
+        if current and s["state"] == "ordered":
+            s["state"] = "signed"
+            s["lease_until"] = min(_num(body.get("not_after")), now + LEASE_S)
+            s["heartbeat"] = now
+        else:
+            # signed for an attempt the plane has fenced or moved past: the
+            # signer now holds it live, so it is fenced again
+            _order(doc, "fence", {"slot": s["slot"], "attempt": want["attempt"]}, o["host"])
+    elif o["kind"] == "lease_order" and current and s["state"] == "signed":
+        s["lease_until"] = min(_num(body.get("until")), now + LEASE_S)
+    return None
+
+
+def _num(value: Any) -> float:  # noqa: ANN401
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) \
+        else 0.0
+
+
+def _follow(doc: dict[str, Any], s: dict[str, Any], o: dict[str, Any], held: Any,  # noqa: ANN401
+            now: float) -> None:
+    """After a refusal the plane follows what the signer holds for the slot:
+    its last signed attempt, fenced first if the signer still holds it live."""
+    if o["kind"] == "lease_order":
+        s["lease_refused"] = now
+    if o["kind"] != "spawn_order":
+        return
+    doc["backoff"][s["lane"]] = now + REFUSAL_BACKOFF_S
+    if isinstance(held, dict) and isinstance(held.get("attempt"), int):
+        s["attempt"] = held["attempt"]
+        if held.get("live"):
+            _fence(doc, s, held["attempt"])
+            return
+    elif s["attempt"] == o["order"]["attempt"]:
+        s["attempt"] -= 1
+    s["state"] = "refused"
+
+
+GATES_MAX = 200
+
+
+CHECKS_MAX = 50
+
+
+def take_gate(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+    """A gate runner's signed result (M7), kept for the console (U8). The
+    plane checks its shape and keeps only what the console shows, bounded;
+    the signer verifies the signature before a merge."""
+    try:
+        body = env["doc"]["body"]
+    except (TypeError, KeyError):
+        return "a gate result is a signed document {doc, chain}"
+    if not isinstance(body, dict) or body.get("kind") != "gate_result" or \
+            body.get("verdict") not in ("pass", "fail"):
+        return "not a gate result"
+
+    def text(k: str, need: bool) -> str | None:
+        v = body.get(k)
+        if isinstance(v, str) and v:
+            return v[:120]
+        if need:
+            raise ValueError(f"a gate result names its {k}")
+        return None
+
+    try:
+        kept = {"doc_id": text("doc_id", True), "head_sha": text("head_sha", True),
+                "base_sha": text("base_sha", True), "repo": text("repo", False),
+                "lane": text("lane", False), "isolation": text("isolation", False),
+                "verdict": body["verdict"],
+                "issued_at": body.get("issued_at") if isinstance(body.get("issued_at"), int)
+                else None}
+    except ValueError as exc:
+        return str(exc)
+    checks = body.get("checks")
+    if not isinstance(checks, list) or not all(
+            isinstance(c, dict) and isinstance(c.get("kind"), str)
+            and isinstance(c.get("holds"), bool) and isinstance(c.get("reason"), str)
+            for c in checks):
+        return "checks are a list of {kind, holds, reason}"
+    kept["checks"] = [{"kind": c["kind"][:40], "holds": c["holds"], "reason": c["reason"][:300]}
+                      for c in checks[:CHECKS_MAX]]
+    gates = doc.setdefault("gates", [])
+    held = next((g for g in gates if g["doc_id"] == kept["doc_id"]), None)
+    if held is not None:
+        return None if held == kept else "another result under the same doc_id"
+    gates.append(kept)
+    del gates[:-GATES_MAX]
+    return None
+
+
+def for_signer(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """What waits for the client's signer, in order: a ``fence`` is for its
+    ``fenced()``, the rest for its ``sign()``."""
+    return [{"n": o["n"], "order": o["order"]} for o in doc["orders"]
+            if o["status"] == "pending"]
+
+
+def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa: ANN401
+    """A signing request the console composed (U4, U5, U7): a spec version or
+    a narrowing command, checked as the signer will check it, waiting for
+    axor Keys. Keys shows it in its own words and signs it; nothing here is
+    authority. Returns its id; raises ValueError when it would not hold."""
+
+
+    if not isinstance(body, dict) or body.get("kind") not in (
+            "spec", "command", "launch", "finish"):
+        raise ValueError("a signing request is {kind: spec | command | launch | finish, ...}")
+    if body["kind"] in ("spec", "launch"):
+        spec = body.get("spec")
+        if not isinstance(spec, dict):
+            raise ValueError("a spec request carries the spec")
+        spec = {k: v for k, v in spec.items() if k in sw._SPEC_KEYS}
+        spec["swarm"] = swarm
+        got = sw.parse_spec(spec, 1)
+        if isinstance(got, Refusal):
+            raise ValueError(got.reason)
+        item: dict[str, Any] = {"kind": "spec", "spec": spec}
+        if body["kind"] == "launch":
+            if not any(v.get("runtime") in LOCAL_RUNTIMES for v in got.variants.values()):
+                raise ValueError("say which agent the lanes run: give a variant the runtime "
+                                 + " or ".join(LOCAL_RUNTIMES))
+            agents = sum(n for lane in got.lanes.values() for n in lane.replicas.values())
+            item = {"kind": "launch", "spec": spec,
+                    **_launch(swarm, {"slots": min(64, max(1, agents)), **body})}
+    elif body["kind"] == "finish":           # its program's checks again, then the PR to main
+        item = {"kind": "finish"}
+    else:
+        eff = effective(doc, capped=False)
+        if isinstance(eff, Refusal):
+            raise ValueError("no spec in force: nothing to command")
+        cmd = {"action": body.get("action"), "selector": body.get("selector"),
+               "params": body.get("params") or {}}
+        got = sw.apply_command(eff, {**cmd, "swarm": swarm, "spec_seq": eff.spec.seq,
+                                     "doc_id": "request"})
+        if isinstance(got, Refusal):
+            raise ValueError(got.reason)
+        item = {"kind": "command", **cmd}
+    waiting = doc.setdefault("requests", [])
+    waiting[:] = [r for r in waiting if r["status"] == "pending"][-(REQUESTS_MAX - 1):]
+    rid = uuid.uuid4().hex[:12]
+    waiting.append({"id": rid, "status": "pending", "asked_at": now, **item})
+    return rid
+
+
+def _launch(swarm: str, body: dict[str, Any]) -> dict[str, Any]:
+    """Start: the swarm runs a program of its own (a program of one member),
+    on the machine whose Keys signs it, in its checkout there, its gate
+    running ``check``."""
+    from axor_core.kernel import program as pg
+
+    task = body.get("program")
+    if not isinstance(task, dict):
+        raise ValueError("a launch names its program: feature, repo and workstreams")
+    work = {"feature": str(task.get("feature") or ""), "repo": str(task.get("repo") or ""),
+            "workstreams": task.get("workstreams"),
+            **{k: task.get(k) or {} for k in ("after", "checks", "asks")}}
+    why = pg.single_swarm_holds(swarm, **work)
+    if why:
+        raise ValueError(why)
+    checkout, check = body.get("checkout"), body.get("check")
+    if not isinstance(checkout, str) or not checkout.strip() or len(checkout) > 1000:
+        raise ValueError("a launch names the checkout on the machine (a path)")
+    if not isinstance(check, str) or not check.strip() or len(check) > 1000:
+        raise ValueError("a launch names the gate's check command, e.g. pytest -q")
+    slots = body["slots"]
+    if not isinstance(slots, int) or not 1 <= slots <= 64:
+        raise ValueError("slots is 1 to 64 agents at once")
+    return {"program": work,
+            "checkout": checkout.strip(), "check": check.strip(), "slots": slots}
+
+
+def close(doc: dict[str, Any], rid: str, status: Any) -> str | None:  # noqa: ANN401
+    """axor Keys signed (``done``) or declined a request."""
+    if status not in ("done", "declined"):
+        raise ValueError("a request closes as done or declined")
+    for r in doc.get("requests", []):
+        if r["id"] == rid and r["status"] == "pending":
+            r["status"] = status
+            return None
+    return "no such request waiting"
+
+
+def documents(doc: dict[str, Any]) -> dict[str, Any]:
+    """What the operator signed, as signed: for the client's signer and for
+    axor Keys to show a change against."""
+    return {"spec": doc.get("spec"), "commands": doc.get("commands", []),
+            "org": doc.get("org"), "ceiling": doc.get("ceiling")}
+
+
+def for_host(doc: dict[str, Any], host: str, after: int) -> list[dict[str, Any]]:
+    """The signed orders for a host, and the fences: only what a signer
+    signed reaches a host."""
+    out = [{"pub": o["pub"], "kind": o["kind"],
+            **({"fence": o["order"]} if o["kind"] == "fence" else {"signed": o["envelope"]})}
+           for o in doc["orders"] if o["host"] == host and o.get("pub", 0) > after]
+    return sorted(out, key=lambda x: x["pub"])
+
+
+def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
+    """What the console shows (U5): the spec in force and its narrowing, the
+    slots, the hosts, the refusals."""
+    eff = effective(doc)
+    lanes = {} if isinstance(eff, Refusal) else {
+        name: {"replicas": dict(st.replicas), "paused": "pause" in st.held,
+               "draining": "drain" in st.held, "stopped": "stop" in st.held,
+               "quarantined": "quarantine" in st.held, "open_prs": st.open_prs}
+        for name, st in sorted(eff.lanes.items())}
+    return {
+        "spec_seq": None if isinstance(eff, Refusal) else eff.spec.seq,
+        "merge_halted": False if isinstance(eff, Refusal) else eff.merge_halted,
+        "lanes": lanes,
+        "slots": [{**{k: s[k] for k in ("slot", "lane", "variant", "attempt", "host", "state",
+                                        "turns", "tokens", "labels")},
+                   **({"state": "silent"} if s["state"] == "signed" and (
+                       s["lease_until"] < now or
+                       now - doc["hosts"].get(s["host"], {}).get("seen", 0) > STALE_S) else {})}
+                  for _, s in sorted(doc["slots"].items())],
+        "hosts": [{"host": h, **v, "stale": now - v["seen"] > STALE_S}
+                  for h, v in sorted(doc["hosts"].items())],
+        "pending": len(for_signer(doc)),
+        "refusals": doc["refusals"][-20:],
+        "gates": list(reversed(doc.get("gates", [])[-50:])),
+        "requests": [r for r in doc.get("requests", []) if r["status"] == "pending"],
+    }

@@ -191,6 +191,14 @@ _ROUTE_POLICY: tuple[tuple[str, str, str], ...] = (
     ("/v1/remote/hosts/", "/pair-code", "operate"),
     ("/v1/remote/hosts/", "/decision", "ingest"),
     ("/v1/remote/hosts/", "/notify", "ingest"),   # the laptop: a session waits
+    # a swarm's host reports on its own key, and the client's signer answers
+    # the controller's orders on its own (routers/swarms_api)
+    ("/v1/swarms/", "/report", "ingest"),
+    ("/v1/swarms/", "/answer", "ingest"),
+    ("/v1/swarms/", "/gates", "ingest"),     # a gate runner posts its signed result
+    # the program gateway reports its legs and members (routers/programs_api)
+    ("/v1/programs/", "/report", "ingest"),
+    ("/v1/programs/", "/finish", "ingest"),
     ("/v1/remote/hosts/", "/notes-waiting", "ingest"),  # the laptop: notes for idle sessions
 )
 
@@ -205,6 +213,10 @@ _WRITE_POLICY: tuple[tuple[str, str], ...] = (
     ("/v1/pins/", "ingest"),
     # a tree run posts its own snapshot, like a node its trace
     ("/v1/trees/", "ingest"),
+    # a swarm's spec and commands: what an operator signed (routers/swarms_api)
+    ("/v1/swarms/", "operate"),
+    # a program: what its owner signed (routers/programs_api)
+    ("/v1/programs/", "operate"),
     # an eval run posts its own report, like a tree run its snapshot
     ("/v1/skill-evals", "ingest"),
     # a developer's worker: its heartbeat, and claiming / reporting / finishing
@@ -331,6 +343,9 @@ _AGENT_READS: tuple[tuple[str, str], ...] = (
     ("/v1/machines/", "/jobs"),        # a worker's own queue (its owner's jobs only)
     ("/v1/machines/", "/provider-accounts"),  # its provider accounts, keys sealed to it
     ("/v1/remote/hosts/", "/inbox"),   # a laptop's own queue of typed input (owner only)
+    ("/v1/swarms/", "/orders"),        # a swarm's signer, and its hosts, read their orders
+    ("/v1/swarms/", "/documents"),     # ...and the signer what the operator signed
+    ("/v1/programs/", ""),             # a program run's laptop: its version, and the Stop
     ("/v1/remote/hosts/", "/pairings"),  # ...and the pairings waiting for its answer
 )
 _AGENT_READ_PREFIXES: tuple[str, ...] = (

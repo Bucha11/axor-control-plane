@@ -101,7 +101,7 @@ MAX_TASKS = 20
 MAX_SKILLS = 10
 MAX_TEXT = 4000
 KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "skill_share",
-         "recipe_draft")
+         "recipe_draft", "program_plan")
 # what a machine may offer beyond jobs: remote sessions; trees with recipes
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
@@ -111,7 +111,8 @@ _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",
               "skill_check": "skill checks", "skill_try": "skill tries",
-              "skill_share": "skill sharing", "recipe_draft": "recipes from words"}
+              "skill_share": "skill sharing", "recipe_draft": "recipes from words",
+              "program_plan": "checkpoints for a swarm's work"}
 # a heartbeat's repositories: absolute paths, no "..", skills by folder name
 MAX_REPOS = 50
 MAX_REPO_SKILLS = 100
@@ -564,6 +565,22 @@ def _recipe_draft_spec(spec: Any) -> dict[str, Any]:  # noqa: ANN401
     return {"text": _text(spec.get("text"), "text"), "agent": _agent(spec)}
 
 
+def _program_plan_spec(spec: Any, machine: dict[str, Any]) -> dict[str, Any]:  # noqa: ANN401
+    """The work a swarm is about to be given, for the laptop's agent to read
+    the repository and propose its checkpoints."""
+    from axor_core.kernel import program as pg
+
+    spec = _keys(spec, {"repo", "feature", "workstreams", "after", "check", "agent"},
+                 "a plan takes repo, feature, workstreams, after, check and agent")
+    out = {"feature": _text(spec.get("feature"), "feature"),
+           "workstreams": spec.get("workstreams"), "after": spec.get("after") or {}}
+    if why := pg.single_swarm_holds("plan", repo="a/b", **out):
+        raise HTTPException(400, why)
+    repo = _repo(spec, machine)
+    return {**out, "repo": repo["path"] if repo else "",
+            "check": _text(spec.get("check"), "check"), "agent": _agent(spec)}
+
+
 def _result(value: Any) -> dict[str, Any]:  # noqa: ANN401 - request JSON
     """What a finished skill job found, kept as the laptop sent it for the
     page to show: a check's report; a try's {node_id, returncode, answer,
@@ -925,6 +942,8 @@ async def queue_job(body: dict, request: Request) -> dict:
         spec = _setup_health_spec(raw, machine)
     elif kind == "recipe_draft":
         spec = _recipe_draft_spec(raw)
+    elif kind == "program_plan":
+        spec = _program_plan_spec(raw, machine)
     else:
         spec = _skill_job_spec(kind, raw, machine)
     p = getattr(request.state, "principal", None)

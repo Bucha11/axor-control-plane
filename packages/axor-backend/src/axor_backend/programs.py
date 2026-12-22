@@ -1,0 +1,209 @@
+"""A program in the plane (plan PG10): what the console shows of it.
+
+The plane holds no key and runs nothing for a program: the owner's program
+gateway decides (legs, leases, the gate train) and reports here. One
+document per program:
+
+- ``program``: the program as its owner signed it (stored as signed; the
+  members' gateways verify it, the plane only reads it to show);
+- ``report``: the gateway's last word: the integration head, the gates
+  reached, the legs, each member's state, capacity, spend and breaker, and
+  who reviewed whom.
+
+Inside one org members are not opaque: the owner sees their program lanes'
+aggregates. Full traces stay with each member.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+REPORT_MAX = 256_000
+LEGS_MAX = 500
+REVIEWS_MAX = 2000
+
+
+def new_doc() -> dict[str, Any]:
+    return {"program": None, "report": None, "seen": None, "stopped_at": None,
+            "finish": None}
+
+
+def stop(doc: dict[str, Any], now: float) -> str | None:
+    """Stop: the machine running the program ends it (narrowing, no
+    signature); it runs again only when its owner signs a new Start."""
+    doc["stopped_at"] = now
+    return None
+
+
+def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # noqa: ANN401
+    from axor_core.kernel import program as pg
+
+    body = env.get("doc", {}).get("body") if isinstance(env, dict) and \
+        isinstance(env.get("doc"), dict) else None
+    if not isinstance(body, dict):
+        return "a program is its owner's signed document ({doc: {body, sigs}, chain})"
+    got = pg.parse_program(body)
+    if isinstance(got, pg.Refusal):
+        return got.reason
+    if got.id != program:
+        return f"the document is program {got.id}, not {program}"
+    held = doc["program"]
+    old = pg.parse_program(held["doc"]["body"]) if held is not None else None
+    if old is not None and not isinstance(old, pg.Refusal) and old.seq >= got.seq:
+        return "a program version replaces an earlier one (seq must rise)"
+    doc["program"] = env
+    doc["stopped_at"] = None           # a new version is a new Start: it runs
+    doc["report"] = doc["seen"] = doc["finish"] = None    # the one before's are not its own
+    return None
+
+
+def _str_map(raw: Any, cap: int = 200) -> dict[str, Any]:  # noqa: ANN401
+    return {str(k)[:64]: v for k, v in list(raw.items())[:cap]} if isinstance(raw, dict) else {}
+
+
+def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
+    if doc["program"] is None:
+        return "no program yet"
+    if not isinstance(body, dict) or len(repr(body)) > REPORT_MAX:
+        return "a report is a map, at most 256 kB"
+    if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
+        return "a report of another version of the program"
+    legs = body.get("legs") if isinstance(body.get("legs"), list) else []
+    reviews = body.get("reviews") if isinstance(body.get("reviews"), list) else []
+    doc["report"] = {
+        "integration_head": str(body.get("integration_head") or "")[:64],
+        "reached": {k: str(v)[:64] for k, v in _str_map(body.get("reached")).items()
+                    if isinstance(v, str) and v},
+        "gates": {k: v for k, v in _str_map(body.get("gates")).items() if isinstance(v, dict)},
+        "legs": [leg for leg in legs[:LEGS_MAX] if isinstance(leg, dict)],
+        "members": _str_map(body.get("members")),
+        "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
+    }
+    doc["seen"] = now
+    return None
+
+
+def take_finish(doc: dict[str, Any], body: Any, now: float) -> str | None:  # noqa: ANN401
+    """What the owner's computer says of the way to main: every check runs
+    again (``checking``), then the PR is open (``opened``, its url) or not
+    (``refused``, why)."""
+    if doc["program"] is None:
+        return "no program yet"
+    if not isinstance(body, dict) or body.get("state") not in ("checking", "opened", "refused"):
+        return "a finish is {seq, state: checking | opened | refused, head, url, why}"
+    if body.get("seq") != doc["program"]["doc"]["body"]["seq"]:
+        return "a finish of another version of the program"
+    url = str(body.get("url") or "")[:300]
+    doc["finish"] = {"state": body["state"], "at": now, "head": str(body.get("head") or "")[:64],
+                     "url": url if url.startswith("https://") else "",
+                     "why": str(body.get("why") or "")[:2000]}
+    return None
+
+
+def news(before: dict[str, Any], after: dict[str, Any]) -> tuple[str, str] | None:
+    """What of a new :func:`view` its owner is told on their phone:
+    (what happened, one line), once, when it happens."""
+    if not after.get("program"):
+        return None
+
+    def done(v: dict[str, Any]) -> bool:
+        reached = {g["id"] for g in v.get("gates", []) if g["reached"]}
+        streams = v.get("workstreams", [])
+        return bool(streams) and all(set(w["gates"]) <= reached for w in streams)
+
+    def stuck(v: dict[str, Any]) -> set[str]:
+        return {w["id"] for w in v.get("workstreams", []) for leg in w["legs"]
+                if any(str(x).startswith("stopped after") for x in leg["refused"])}
+
+    was, now = (v.get("finish") or {} for v in (before, after))
+    if now and now != was and now["state"] == "opened":
+        return "pr", "its pull request is open"
+    if now and now != was and now["state"] == "refused":
+        return "refused", "the pull request was not opened: see why"
+    if done(after) and not done(before):
+        return "done", "all the work is in: check it and open the pull request"
+    if stuck(after) - stuck(before):
+        return "stuck", f"{', '.join(sorted(stuck(after)))} ran out of attempts and waits for you"
+    return None
+
+
+def _text(v: Any) -> str | None:  # noqa: ANN401
+    return None if v is None else str(v)[:200]
+
+
+def _num(v: Any) -> float | None:  # noqa: ANN401
+    import math
+
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) \
+        and math.isfinite(v) else None
+
+
+def _leg(raw: dict[str, Any]) -> dict[str, Any]:
+    return {"workstream": _text(raw.get("workstream")), "member": _text(raw.get("member")),
+            "attempt": _num(raw.get("attempt")), "status": _text(raw.get("status")),
+            "lease_until": _num(raw.get("lease_until")),
+            "history": [[_text(x) for x in h[:3]] for h in raw["history"]
+                        if isinstance(h, list)][:20]
+            if isinstance(raw.get("history"), list) else [],
+            "refused": [_text(x) for x in raw.get("refused") or []][:20]
+            if isinstance(raw.get("refused"), list) else []}
+
+
+def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
+    """What the gate last saw there, and its verdict against what the agent
+    believed (progress, not_yet, belief_gap, context_lag, off_course)."""
+    if not isinstance(raw, dict):
+        return None
+    return {"reached": raw.get("reached") is True, "verdict": _text(raw.get("verdict")),
+            "saw": None if raw.get("saw") is None else str(raw["saw"])[:500],
+            "misread": [str(x)[:1500] for x in raw["misread"][:20]]
+            if isinstance(raw.get("misread"), list) else []}
+
+
+def _member_report(raw: Any) -> dict[str, Any]:  # noqa: ANN401
+    m = _str_map(raw)
+    return {"state": _text(m.get("state")), "capacity": _text(m.get("capacity")),
+            "spend": _num(m.get("spend")), "breaker": _text(m.get("breaker")),
+            "refusal_rate": _num(m.get("refusal_rate")),
+            "sessions_live": _num(m.get("sessions_live"))}
+
+
+def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
+    from axor_core.kernel import program as pg
+
+    if doc["program"] is None:
+        return {"program": None, "stopped_at": doc.get("stopped_at")}
+    p = pg.parse_program(doc["program"]["doc"]["body"])
+    if isinstance(p, pg.Refusal):
+        return {"program": None, "refused": p.reason}
+    report = doc["report"] or {}
+    reached = report.get("reached", {})
+    legs = [_leg(leg) for leg in report.get("legs", [])]
+    members = report.get("members", {})
+    gates = [{"id": g.id, "after": list(g.after), "reached": reached.get(g.id),
+              "open": g.id not in reached and all(a in reached for a in g.after),
+              "seen": _gate_seen(report.get("gates", {}).get(g.id))}
+             for g in p.route.gates]
+    workstreams = [{"id": w.id, "paths": list(w.paths), "gates": list(w.gates),
+                    "members": list(w.members), "fallback": w.fallback_member,
+                    "legs": [leg for leg in legs if leg.get("workstream") == w.id]}
+                   for w in sorted(p.workstreams.values(), key=lambda w: w.id)]
+    graph: dict[tuple[str, str], int] = {}
+    for r in report.get("reviews", []):
+        key = (str(r.get("author", "")), str(r.get("reviewer", "")))
+        graph[key] = graph.get(key, 0) + 1
+    return {
+        "program": {"id": p.id, "seq": p.seq, "feature": p.feature, "repo": p.repo,
+                    "branch": p.integration_branch},
+        "integration_head": report.get("integration_head"),
+        "gates": gates,
+        "workstreams": workstreams,
+        "members": [{"id": m.id, "operator": m.operator, "mode": m.mode,
+                     "workstreams": list(m.workstreams), "caps": dict(m.caps),
+                     **_member_report(members.get(m.id))}
+                    for m in sorted(p.members.values(), key=lambda m: m.id)],
+        "reviews": [{"author": a, "reviewer": b, "count": n}
+                    for (a, b), n in sorted(graph.items())],
+        "reported_ago": None if doc["seen"] is None else round(now - doc["seen"]),
+        "stopped_at": doc.get("stopped_at"),
+        "finish": doc.get("finish"),
+    }

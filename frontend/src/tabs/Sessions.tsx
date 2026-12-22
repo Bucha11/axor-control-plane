@@ -54,6 +54,8 @@ import { folderNameProblem, newFolderWhere } from "../newFolder";
 import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { swipeBack } from "../swipeBack";
+import { ProgramRows } from "./ProgramLive";
+import { SwarmLiveRows } from "./SwarmLive";
 import ControlTab, { BrakeOn, HoldButton } from "./ControlTab";
 import { treeProgress } from "../treeLabels";
 import { useHasTeam } from "../team";
@@ -1207,6 +1209,7 @@ function SessionList({ hosts, error, retry, openKey, feedDown, access, send, hea
         </div>
       ))}
       <TreeRuns />
+      <ProgramRows /><SwarmLiveRows />
       {ended.length > 0 && (
         <EndedSessions ended={ended} many={(hosts ?? []).length > 1} openKey={openKey} />
       )}
