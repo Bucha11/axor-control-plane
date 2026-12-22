@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.128 — 2026-12-22
+
+### Added
+
+- **Factory: label a GitHub issue, get a pull request ready to merge.** A tab next to Sessions. Turn a repository on once, signed: say the check and how its issues are usually worked on (one agent, a tree or a swarm); a label on an issue says otherwise for that one. Your laptop then leads each labelled issue by itself, sends a red CI and your comments back to the agent, and leaves merging to you. An issue that waits for you says why, here, on your phone and on the issue. Needs axor-wrap 0.5.89 on the laptop, with `gh` signed in.
+
+### Fixed
+
+- An agent's question to its owner is shown whole on the work's page, and a phone is told that it is a question.
+- Work that stopped can be started again from its page, with the form filled in.
+
 ## 0.7.127 — 2026-12-22
 
 ### Changed
