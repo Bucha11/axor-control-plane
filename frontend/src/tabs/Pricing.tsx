@@ -7,7 +7,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Coach from "../components/Coach";
 import { useHasScopeKnown } from "../team";
 import { api } from "../api";
-import { C, SANS } from "../theme";
+import { btnPrimary, btnSecondary, C, SANS } from "../theme";
 import { navigate, useRoute } from "../router";
 import { FREE, fitsFree, teamQuote, TIER_NAME, UNIT_PRICE } from "../quote";
 import { openCheckout, PADDLE_PRICE } from "../paddle";
@@ -24,7 +24,6 @@ interface Plan {
   who: string;
   plus?: string; // "everything in X, plus:"
   features: string[];
-  color: string;
 }
 
 const PLANS: Plan[] = [
@@ -43,7 +42,6 @@ const PLANS: Plan[] = [
       "any number of repositories and sessions",
       "hosted: runs kept 7 days",
     ],
-    color: C.green,
   },
   {
     rung: "team",
@@ -53,17 +51,14 @@ const PLANS: Plan[] = [
     plus: "everything in Free, plus:",
     features: [
       "any number of developers and production agents",
-      "Claude Code, Codex and Qwen Code together: one writes, another reviews — in a tree, a swarm or a factory",
+      "Claude Code, Codex and Qwen Code together: one writes, another reviews",
       "any number of team runners, and who is on call for each",
-      "one policy for the whole team, and who may do what, per person",
-      "team memory: what one developer's agent learned about a repo, every agent gets",
-      "production agents: scheduled regression tests with their history, alerts sent to the right channel",
-      "single sign-on (OpenID Connect, SAML) and SCIM",
-      "the full audit trail: export, how long it is kept, a monthly report",
+      "one policy for the team, who may do what, and a shared memory of each repository",
+      "production agents: scheduled regression tests, alerts sent to the right channel",
+      "single sign-on, SCIM, and the full audit trail with export and a monthly report",
       "people from outside the team in a session, up to 3 at a time",
       "hosted: runs kept 90 days",
     ],
-    color: C.steel,
   },
   {
     rung: "enterprise",
@@ -79,7 +74,6 @@ const PLANS: Plan[] = [
       "installed on your servers with no internet access: one offline bundle",
       "price, support and response times agreed in the contract",
     ],
-    color: C.amber,
   },
 ];
 
@@ -275,7 +269,7 @@ export default function Pricing() {
                     {guest
                       ? "sign up or sign in to pay by card — a guest session has no workspace to license"
                       : selfHosted
-                        ? "to pay by card, set AXOR_ORG on this deployment — the license names it"
+                        ? "to pay by card, this server needs your company's name: set AXOR_ORG and start it again"
                         : "sign in to a workspace to pay by card"}
                   </div>
                 )}
@@ -300,9 +294,7 @@ export default function Pricing() {
               {b && (
                 <a href={b.href} data-testid={`cta-${p.rung}`} rel="noreferrer"
                   onClick={b.go && ((e) => { e.preventDefault(); b.go!(); })}
-                  style={{ marginTop: 12, textAlign: "center", textDecoration: "none", borderRadius: 10, padding: "10px 12px",
-                           fontFamily: SANS, fontSize: 14, fontWeight: 600, color: p.color,
-                           border: `1px solid ${p.rung === "team" ? C.steel : C.line}` }}>
+                  style={(p.rung === "team" ? btnPrimary : btnSecondary)({ marginTop: 12, textDecoration: "none" })}>
                   {b.label}
                 </a>
               )}

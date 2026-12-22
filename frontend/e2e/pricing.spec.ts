@@ -38,7 +38,7 @@ test("three plans, and only what ships: nothing planned, no safety for sale", as
   await expect(page.getByTestId("tier-community")).toContainText("the dangerous ones refused");
   await expect(page.getByTestId("tier-team")).toContainText("$30 / month");
   await expect(page.getByTestId("tier-team")).toContainText("the same per production agent");
-  await expect(page.getByTestId("tier-team")).toContainText("in a tree, a swarm or a factory");
+  await expect(page.getByTestId("tier-team")).toContainText("one writes, another reviews");
   await expect(page.getByTestId("tier-enterprise")).toContainText("legal hold");
   await expect(page.locator("body")).not.toContainText(/planned|roadmap/i);
   await expect(page.locator("body")).toContainText("a license never decides what gets blocked");
