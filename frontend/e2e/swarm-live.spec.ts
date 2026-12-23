@@ -88,7 +88,7 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
 
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.spec_seq).toBeNull();
-  expect(v.requests[0].spec.lanes).toEqual({ answers: { replicas: { default: 2 } },
+  expect(v.requests[0].spec.lanes).toEqual({ answers: { replicas: { default: 5 } },
     review: { replicas: { default: 1 }, open_prs: 3 } });
   expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
 });
@@ -144,7 +144,7 @@ test("Start: a new swarm is given its work, Keys is asked, the work page stops i
   const v = await (await request.get(`${BACKEND}/v1/swarms/${swarm}`)).json();
   expect(v.requests[0].kind).toBe("launch");
   expect(v.requests[0].spec.variants).toEqual({ default: { runtime: "codex", provider: "openai" } });
-  expect(v.requests[0].slots).toBe(2);
+  expect(v.requests[0].slots).toBe(5);
   expect(v.requests[0].program.workstreams).toEqual({ api: ["server/**", "tests/server/**"], ui: ["web/**"] });
   expect(v.requests[0].program.after).toEqual({ ui: ["api"] });
   expect(v.requests[0].program.checks).toEqual({ api: ["make api"], ui: ["make ui"] });
@@ -202,7 +202,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
     settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [],
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
-      { ...issue, issue: 13, title: "Round each line", stage: "working", back: 1, round: 2,
+      { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
         log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] }] } });
   expect((await post()).status()).toBe(200);
 
@@ -218,6 +218,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
   await page.getByTestId("factory-issue-13").click();
   await expect(page.getByTestId("factory-log")).toContainText("Round 2");
+  await expect(page.getByTestId("factory-issue")).toContainText("4 pieces in work");
   await page.getByTestId("factory-stop").click();
   await expect(page.getByTestId("factory-stop")).toBeDisabled();
   expect(await (await post()).json()).toMatchObject({ paused: true, do: [{ issue: 13, act: "stop" }] });

@@ -41,7 +41,7 @@ type Draft = { lanes: Lane[]; template: string; version: string; pools: string; 
 type Variant = NonNullable<SwarmSpecBody["variants"]>[string];
 const CLAUDE: Variant = { runtime: "claude-code", provider: "anthropic" };
 const LOCAL = ["claude-code", "codex"];      // the CLIs a computer's Start runs (axor-wrap RUNTIMES)
-export const EMPTY: Draft = { lanes: [{ name: "answers", variants: [{ name: "default", n: 2 }], focus: "", rest: {} }],
+export const EMPTY: Draft = { lanes: [{ name: "answers", variants: [{ name: "default", n: 5 }], focus: "", rest: {} }],
   template: "worker", version: "1", pools: "laptop", rest: { variants: { default: CLAUDE } } };
 
 /** The variants the lanes name, each with what runs it; undeclared ones run

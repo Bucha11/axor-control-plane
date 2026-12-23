@@ -186,7 +186,7 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
     <div data-testid="factory-issue">
       <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{i.title}</h1>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><Pill tone={tone} testId="factory-stage">{word}</Pill>
-        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
+        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)}{i.agents ? `, ${i.agents} pieces in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
       {i.why && <div style={{ ...rowsCard, padding: 16, marginTop: 14, fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{i.why}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
