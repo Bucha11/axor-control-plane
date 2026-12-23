@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **The factory works on a repository in any language.** Nobody names the check any more: left to it, your computer finds how the repository is checked (npm, Maven, Gradle, dotnet, Cargo, Go, Composer, or what its docs and CI say) and takes only a command it saw pass. The repository's row shows which. A check may get its dependencies first: `npm ci :: npm test`. Needs axor-wrap 0.5.94 on the laptop.
+
 ## 0.7.134 — 2026-12-23
 
 ### Changed

@@ -327,7 +327,8 @@ async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.Asy
     assert (await c.post(url, json=take)).status_code == 200
     [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
     assert {k: q[k] for k in take} == take
-    for bad in ({"repo": "app"}, {"check": ""}, {"settings": None},
+    assert (await c.post(url, json={**take, "check": ""})).status_code == 200      # its machine finds it
+    for bad in ({"repo": "app"}, {"check": None}, {"checkout": ""}, {"settings": None},
                 {"settings": {"notes": "x" * 9000}}):
         assert (await c.post(url, json={**take, **bad})).status_code == 400
     off = {"kind": "factory", "on": False, "repo": "acme/app"}
