@@ -5,11 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.135 — 2026-12-23
+## Unreleased
 
 ### Fixed
 
 - **The chat's model and effort say what the session has.** The model was named from a list written here (Opus 5.6 read "Opus 5.5"); it is named from the id the machine sends, and the list offers each family's newest. The effort the session took, or Claude Code's setting, is shown (axor-wrap 0.5.95).
+
+## 0.7.135 — 2026-12-23
 
 ### Added
 
