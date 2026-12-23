@@ -7,6 +7,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## 0.7.135 — 2026-12-23
 
+### Fixed
+
+- **The chat's model and effort say what the session has.** The model was named from a list written here (Opus 5.6 read "Opus 5.5"); it is named from the id the machine sends, and the list offers each family's newest. The effort the session took, or Claude Code's setting, is shown (axor-wrap 0.5.95).
+
 ### Added
 
 - **The factory works on a repository in any language.** Nobody names the check any more: left to it, your computer finds how the repository is checked (npm, Maven, Gradle, dotnet, Cargo, Go, Composer, or what its docs and CI say) and takes only a command it saw pass. The repository's row shows which. A check may get its dependencies first: `npm ci :: npm test`. Needs axor-wrap 0.5.94 on the laptop.

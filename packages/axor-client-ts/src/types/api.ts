@@ -1337,6 +1337,8 @@ export interface RemoteSession {
   provider?: string;
   /** the model its transcript names (or its environment asked for) */
   model?: string;
+  /** Claude Code's effort: the last /effort the session took, else its settings' */
+  effort?: string;
   /** the provider it talks to ("deepseek", "anthropic", "custom") and that
    *  provider's region — its data-residency label; "" unknown */
   provider_id?: string;
