@@ -453,14 +453,15 @@ def _factory(body: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(settings, dict) or len(json.dumps(settings)) > 8000:
         raise ValueError("a factory carries its settings")
     return {"kind": "factory", "repo": _repo(body), "on": True, "settings": settings,
-            **_where(body)}
+            **_where(body, unchecked=True)}
 
 
-def _where(body: dict[str, Any]) -> dict[str, str]:
+def _where(body: dict[str, Any], *, unchecked: bool = False) -> dict[str, str]:
+    """``unchecked``: an empty check is the machine's to find (a factory's)."""
     checkout, check = body.get("checkout"), body.get("check")
     if not isinstance(checkout, str) or not checkout.strip() or len(checkout) > 1000:
         raise ValueError("a launch names the checkout on the machine (a path)")
-    if not isinstance(check, str) or not check.strip() or len(check) > 1000:
+    if not isinstance(check, str) or not (check.strip() or unchecked) or len(check) > 1000:
         raise ValueError("a launch names the gate's check command, e.g. pytest -q")
     return {"checkout": checkout.strip(), "check": check.strip()}
 

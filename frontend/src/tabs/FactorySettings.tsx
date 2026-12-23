@@ -91,13 +91,13 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
   const auto = s.mode === "auto";
-  const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository" : !work.check.trim() ? "give the check each change must pass"
+  const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
   return (
     <div data-testid="factory-settings">
       {fixed ? <p style={{ fontSize: 15, fontWeight: 600, margin: "14px 0 0" }}>{work.repo}</p>
-        : <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next }))} />}
-      <Check testId="factory-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
+        : <Where work={work} onChange={(next) => setWork((w) => ({ ...w, ...next, ...("check" in next ? { check: "" } : {}) }))} />}
+      <Check finds testId="factory-check" work={work} onChange={(check) => setWork((w) => ({ ...w, check }))} />
       <p style={{ fontSize: 14, fontWeight: 600, margin: "18px 0 6px" }}>How an issue is worked on</p>
       <Choice name="mode" value={s.mode} options={WAYS} onChange={(mode) => set({ mode })} />
       <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 18px" }}>

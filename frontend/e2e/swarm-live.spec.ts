@@ -213,6 +213,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-you")).toContainText("Which login, web or phone?");
   await expect(page.getByTestId("factory-back-13")).toContainText("CI on GitHub was red: CI is red: test (3.10)");
   await expect(page.getByTestId("factory-sources")).toContainText("docs/old.md");
+  await expect(page.getByTestId("factory-checked")).toHaveText("pytest -q");
   await page.getByTestId("factory-pause").click();
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
   await page.getByTestId("factory-issue-13").click();
@@ -230,7 +231,8 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-add").click();
   await expect(page.getByTestId("factory-on")).toBeDisabled();
   await page.getByTestId("swarm-build-pick").selectOption("/home/ada/app");
-  await expect(page.getByTestId("factory-check")).toHaveValue("/w/python -m pytest -q");      // found there, not typed
+  await expect(page.getByTestId("factory-check")).toHaveValue("");      // its computer finds it
+  await expect(page.getByTestId("factory-on")).toBeEnabled();
   await page.getByTestId("factory-check").selectOption("make test");
   await page.getByTestId("factory-check").selectOption("Another command…");
   await page.getByTestId("factory-check").fill("pytest -q");

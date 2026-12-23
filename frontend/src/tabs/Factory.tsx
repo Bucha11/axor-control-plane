@@ -227,6 +227,7 @@ function Repo({ b, first, onSettings, onOff }: { b: FactoryBoard; first: boolean
         <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{b.repo}</span><Pill tone={tone}>{word}</Pill></div>
       <div style={{ fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5, overflowWrap: "anywhere" }}>
         {WAYS.find(([m]) => m === s.mode)?.[1]} · {s.at_once} at once · today {amount(b.today)}{s.tokens_day ? ` of ${amount(s.tokens_day)}` : ""} tokens
+        {b.check && <><br />Checked by <span data-testid="factory-checked" style={{ fontFamily: MONO, fontSize: 12.5 }}>{b.check}</span></>}
         {b.held && b.held !== "paused" ? <><br />No new work: {b.held}</> : null}
         {b.error && <span style={{ display: "block", color: C.red }}>{b.error}</span>}{error && <span style={{ display: "block", color: C.red }}>{error}</span>}</div>
       {b.sources.length > 0 && <details data-testid="factory-sources" style={{ marginTop: 6, fontSize: 13 }}>

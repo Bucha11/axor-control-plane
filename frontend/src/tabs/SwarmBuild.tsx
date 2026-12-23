@@ -502,22 +502,23 @@ export function Where({ work, onChange }: { work: Work; onChange: (next: Partial
   </>;
 }
 
-/** The check: one of those its computer found for the folder, or typed. */
-export function Check({ work, onChange, testId }: { work: Work; onChange: (check: string) => void; testId: string }) {
+/** The check: one of those its computer found for the folder, or typed.
+ *  finds: left empty, that computer finds it itself and sees it pass first. */
+export function Check({ work, onChange, testId, finds }: { work: Work; onChange: (check: string) => void; testId: string; finds?: boolean }) {
   const machines = useQuery({ queryKey: ["machines"], queryFn: api.machines });
   const [typed, setTyped] = useState(false);
   const found = (machines.data?.machines ?? []).filter((m) => m.yours).flatMap((m) => m.repos ?? [])
     .find((r) => r.path === work.checkout.trim())?.checks ?? [];
   const label = "The check each change must pass";
-  if (found.length && !typed) {
+  if ((found.length || finds) && !typed) {
     const own = !!work.check && !found.some((c) => c.run === work.check);
     const short = (run: string) => run.includes(" -m pytest") ? "pytest" : run.length > 40 ? `${run.slice(0, 39)}…` : run;
     return (
-      <Field label={label} hint={work.check || undefined}>
+      <Field label={label} hint={work.check || (finds ? "In any language: it reads the build files, the docs and the CI, tries, and takes only a command it saw pass. A few minutes, once." : undefined)}>
         <select data-testid={testId} aria-label={label} style={input} value={work.check}
           onChange={(e) => { if (e.target.value === "\0") setTyped(true); else onChange(e.target.value); }}>
-          {!work.check && <option value="" disabled>Pick one</option>}
-          {own && <option value={work.check}>{short(work.check)} · yours</option>}
+          {finds ? <option value="">Your computer finds it</option> : !work.check && <option value="" disabled>Pick one</option>}
+          {own && <option value={work.check}>{short(work.check)} · in use</option>}
           {found.map((c) => <option key={c.run} value={c.run}>{short(c.run)}{c.note ? ` · ${c.note}` : ""}</option>)}
           <option value={"\0"}>Another command…</option>
         </select>
@@ -525,9 +526,9 @@ export function Check({ work, onChange, testId }: { work: Work; onChange: (check
     );
   }
   return (
-    <Field label={label} hint="Runs on your computer without a network. A Python project's own python: /home/you/app/.venv/bin/python -m pytest -q">
+    <Field label={label} hint="Runs on a clean copy without a network. What gets the dependencies stands before ::">
       <input {...RAW} data-testid={testId} style={{ ...input, fontFamily: MONO, fontSize: 15 }} value={work.check}
-        onChange={(e) => onChange(e.target.value)} placeholder="pytest -q" />
+        onChange={(e) => onChange(e.target.value)} placeholder="npm ci :: npm test" />
     </Field>
   );
 }
