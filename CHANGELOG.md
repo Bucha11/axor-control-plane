@@ -9,7 +9,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Added
 
-- **How many agents a swarm runs at once** is a setting of the factory (5 unless said, up to 20), an issue may be cut into up to 30 parts, and an issue's page shows how many pieces are in work and what its agents tell each other. A swarm built by hand starts with five agents. Needs the axor-wrap released with it.
+- **How many agents a swarm runs at once** is a setting of the factory (5 unless said, up to 20), an issue may be cut into up to 30 parts, and an issue's page shows how many pieces are in work. A swarm built by hand starts with five agents. Needs the axor-wrap released with it.
 
 ## 0.7.136 — 2026-12-23
 

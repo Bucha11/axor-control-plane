@@ -18,7 +18,7 @@ export const WAYS: [FactoryMode, string, string][] = [
   ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below. A big one is split into parts."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
-  ["swarm", "Swarm", "Several equal agents side by side: each takes a free piece, tells the others what it decided, reviews another's. For big issues; it costs the most."]];
+  ["swarm", "Swarm", "Several equal agents side by side: each takes a free piece or reviews another's. For big issues; it costs the most."]];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
@@ -141,6 +141,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       </Section>}
 
       <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>
+        <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 10px" }}>Claude Code only: work written by Codex has just the check at the end and the review.</p>
         <Choice name="checkpoints" value={s.checkpoints} onChange={(checkpoints) => set({ checkpoints })} options={[
           ["ask", "The code, and what the agent has in mind", "At each checkpoint a copy of the agent is also asked. Catches a misread task early; about 45 thousand tokens each."],
           ["look", "The code only", "Costs no tokens."],

@@ -25,7 +25,7 @@ const YOU = ["plan", "asks", "stuck"];
 /** Work that came back to its agent. */
 const BACK: Record<string, string> = { review: "The reviewer sent it back", returned: "The check sent it back", checks: "The last checks sent it back", ci: "CI on GitHub was red" };
 const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", round: "Started", pr: "Pull request opened", asks: "Asked you", plan: "Showed its plan",
-  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", wave: "Agents found more work", left: "Left undone", ...BACK };
+  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", ...BACK };
 const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
   belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
 
@@ -203,12 +203,6 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
             <div key={n} style={{ display: "flex", gap: 10, alignItems: "baseline", marginTop: 10, fontSize: 14 }}>
               <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}><b>{i.gates.length > 1 ? `${x.part}: ` : ""}{x.gate}</b> <span style={{ color: C.mut, fontSize: 13 }}>{x.saw.slice(0, 200)}</span></span>
               <Pill tone={(VERDICT[x.verdict] ?? ["gray"])[0]}>{(VERDICT[x.verdict] ?? ["", x.verdict])[1]}</Pill></div>))}
-        </div></>}
-      {!!i.notes?.length && <><SectionHead style={{ marginTop: 22 }}>What its agents tell each other</SectionHead>
-        <div style={rowsCard} data-testid="factory-notes-board">
-          {[...i.notes].reverse().map((p, n) => (
-            <div key={p.n} style={{ borderTop: n ? rowLine : "none", padding: "10px 16px", fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>
-              <b>{p.by}</b>{p.kind === "work" && <span style={{ color: C.amber }}> found work</span>} <span style={{ color: C.mut }}>{p.text}</span></div>))}
         </div></>}
       <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
       <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>

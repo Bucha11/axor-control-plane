@@ -1162,8 +1162,8 @@ export interface FactoryIssue {
   /** how many times work came back to its agent */
   back: number; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
   gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
-  /** pieces its agents have in hand now, and what they told each other (axor-wrap's agents/notes) */
-  agents?: number; notes?: { n: number; at: number; by: string; kind: "note" | "work"; text: string; paths: string[] }[];
+  /** pieces its agents have in hand now */
+  agents?: number;
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
