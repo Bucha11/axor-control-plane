@@ -25,7 +25,7 @@ const YOU = ["plan", "asks", "stuck"];
 /** Work that came back to its agent. */
 const BACK: Record<string, string> = { review: "The reviewer sent it back", returned: "The check sent it back", checks: "The last checks sent it back", ci: "CI on GitHub was red" };
 const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", round: "Started", pr: "Pull request opened", asks: "Asked you", plan: "Showed its plan",
-  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", ...BACK };
+  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", wave: "Agents found more work", left: "Left undone", ...BACK };
 const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
   belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
 
@@ -186,7 +186,7 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
     <div data-testid="factory-issue">
       <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{i.title}</h1>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><Pill tone={tone} testId="factory-stage">{word}</Pill>
-        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
+        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)}{i.agents ? `, ${i.agents} pieces in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
       {i.why && <div style={{ ...rowsCard, padding: 16, marginTop: 14, fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{i.why}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
@@ -203,6 +203,12 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
             <div key={n} style={{ display: "flex", gap: 10, alignItems: "baseline", marginTop: 10, fontSize: 14 }}>
               <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}><b>{i.gates.length > 1 ? `${x.part}: ` : ""}{x.gate}</b> <span style={{ color: C.mut, fontSize: 13 }}>{x.saw.slice(0, 200)}</span></span>
               <Pill tone={(VERDICT[x.verdict] ?? ["gray"])[0]}>{(VERDICT[x.verdict] ?? ["", x.verdict])[1]}</Pill></div>))}
+        </div></>}
+      {!!i.notes?.length && <><SectionHead style={{ marginTop: 22 }}>What its agents tell each other</SectionHead>
+        <div style={rowsCard} data-testid="factory-notes-board">
+          {[...i.notes].reverse().map((p, n) => (
+            <div key={p.n} style={{ borderTop: n ? rowLine : "none", padding: "10px 16px", fontSize: 14, lineHeight: 1.45, overflowWrap: "anywhere" }}>
+              <b>{p.by}</b>{p.kind === "work" && <span style={{ color: C.amber }}> found work</span>} <span style={{ color: C.mut }}>{p.text}</span></div>))}
         </div></>}
       <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
       <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
