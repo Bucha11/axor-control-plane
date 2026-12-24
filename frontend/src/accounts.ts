@@ -4,7 +4,7 @@
 // Settings → machines: names, colours, the default account per agent, and the
 // folders that start their sessions with another one. New session preselects
 // from these; the session list shows each session's account.
-import type { Machine, MachineAccount, MachineRepo, RemoteAgent, RemoteSession } from "./api";
+import type { Machine, MachineAccount, MachineRepo, RemoteAgent, RemoteHost, RemoteSession } from "./api";
 
 export interface KnownFolder { path: string; label: string }
 
@@ -34,6 +34,19 @@ export function knownFolders(sessions: RemoteSession[], repos: MachineRepo[]): K
   }
   for (const r of repos) add(r.path);
   return [...out.values()];
+}
+
+/** The folders New session offers on a machine: where its person started agents,
+ *  as the machine says, then its other repositories. A machine that names none:
+ *  its repositories, then its sessions' folders. */
+export function startFolders(host: Pick<RemoteHost, "sessions" | "folders"> | undefined, repos: MachineRepo[]): KnownFolder[] {
+  const own = host?.folders;
+  const label = new Map(repos.map((r) => [folderKey(r.path), r.label]));
+  const all = own ? [...own.map((path) => ({ path, label: label.get(folderKey(path)) || basename(path) })),
+                     ...knownFolders([], repos)]
+    : [...knownFolders([], repos), ...knownFolders(host?.sessions ?? [], repos)];
+  const seen = new Set<string>();
+  return all.filter((f) => !seen.has(folderKey(f.path)) && seen.add(folderKey(f.path)));
 }
 
 /** Whether `path` is `folder` or inside it. */

@@ -424,6 +424,22 @@ test.describe("remote sessions: a new session from a phone, nothing to type but 
     for (const b of plane.sent) expect(b.type).toBe("sealed");
   });
 
+  test("the folders agents were started in come first; not a swarm agent's scratch folder, nor where an agent went with cd", async ({ page }) => {
+    const plane = await mockPlane(page, host);
+    await page.route("**/v1/machines", (r) => r.fulfill({ json: machines([
+      { path: "/home/me/work/api", label: "acme/api", skills: [] },
+      { path: "/home/me/work/web", label: "acme/web", skills: [] }]) }));
+    await storeKeys(page);
+    await page.goto("/#/sessions/new");
+    plane.feed.push(await sealed({ type: "sessions", terminals: ["console"],
+      sessions: [at("/tmp/axor-piece-1", 1000), at("/home/me/work/web/src", 2000)],
+      folders: ["/home/me/work", "/home/me/work/web"] }));
+
+    await expect.poll(() => page.getByTestId("new-session-folder").evaluateAll((l) => l.map((x) => x.getAttribute("title"))))
+      .toEqual(["/home/me/work", "/home/me/work/web", "/home/me/work/api"]);
+    await expect(page.getByTestId("new-session-folder").nth(1)).toContainText("acme/web");
+  });
+
   test("a session in the laptop's home folder is no folder to offer", async ({ page }) => {
     // a plain `claude` in a fresh terminal ran in C:\Users\Aleksandra: Claude Code asks
     // "Is this a project you trust?" there every time, and nobody answers it from the phone

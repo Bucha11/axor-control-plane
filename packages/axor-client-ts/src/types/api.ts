@@ -1395,6 +1395,8 @@ export interface RemoteHost {
   machine_id: string; host: string; online: boolean; last_seen: string; sessions: RemoteSession[];
   /** what a new session can open in on that machine (wezterm, tmux, ghostty, …) */
   terminals?: string[];
+  /** where its person started agents, the last used first: what New session offers */
+  folders?: string[];
   /** the machine encrypts its frames per paired device (E2E v0.1) */
   sealed?: boolean;
   /** the devices paired with it, as the machine last reported them */
@@ -1553,7 +1555,7 @@ export type RemotePairingStatus = "pending" | "approved" | "rejected" | "expired
 export interface RemotePairing { status: RemotePairingStatus; machine_id: string; device_id: string }
 
 export type RemoteFrame =
-  | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[] }
+  | { type: "sessions"; sessions: RemoteSession[]; terminals?: string[]; folders?: string[] }
   /** `cursor`: where the machine's read of the transcript stopped, opaque,
    *  for the next `history` to ask what came after it; `id`: in the answer
    *  to a sealed `history`, that command's id */
