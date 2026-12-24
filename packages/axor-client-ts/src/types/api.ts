@@ -1149,7 +1149,7 @@ export type FactoryWay = "single" | "tree" | "swarm";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
-  label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; parts: number; agents: number;
+  label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; agents: number;
   agent: { runtime: string; model: string }; reviewer: { runtime: string; model: string }; planner: { model: string };
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;

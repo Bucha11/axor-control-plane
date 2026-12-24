@@ -9,16 +9,16 @@ import { rowLine, rowsCard } from "../components/Look";
 import { Check, Field, RAW, Where, input, type Work } from "./SwarmBuild";
 
 export const DEFAULTS: S = {
-  label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], parts: 12, agents: 5,
+  label: "axor:ready", who: [], mode: "auto", ways: ["single", "tree", "swarm"], agents: 0,
   agent: { runtime: "claude-code", model: "" }, reviewer: { runtime: "claude-code", model: "" }, planner: { model: "" },
   approve: "never", base: "", draft: false, ci: true, comments: true, checkpoints: "ask",
   at_once: 2, rounds: 4, tokens_issue: 0, tokens_day: 0, hours: null, notes: "",
 };
 export const WAYS: [FactoryMode, string, string][] = [
-  ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below. A big one is split into parts."],
+  ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
-  ["swarm", "Swarm", "Several equal agents side by side: each takes a free piece or reviews another's. For big issues; it costs the most."]];
+  ["swarm", "Swarm", "Agents work side by side from one shared checkpoint to the next, and another reviews the whole. For big issues, or where a mistake is dear."]];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
@@ -113,10 +113,10 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
           <textarea data-testid="factory-notes" style={{ ...input, minHeight: 80, fontFamily: "inherit" }} maxLength={2000} value={s.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </Section>
 
-      <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} issues at once, ${s.agents} agents in a swarm, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
+      <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} issues at once, ${s.agents ? `up to ${s.agents}` : "as many as fit"} agents in a swarm, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
         <div style={two}>
           <Count label="Issues at once" value={s.at_once} min={1} max={5} onChange={(at_once) => set({ at_once })} />
-          <Count label="Agents in a swarm" value={s.agents} min={2} max={20} onChange={(agents) => set({ agents })} />
+          <Count label="Agents in a swarm (0: as many as fit the computer)" value={s.agents} min={0} max={20} onChange={(agents) => set({ agents })} />
           <Count label="Rounds by itself" value={s.rounds} min={1} max={10} onChange={(rounds) => set({ rounds })} />
           <Field label="Tokens an issue, millions"><input {...RAW} inputMode="decimal" data-testid="factory-tokens-issue" style={input} value={caps.issue} placeholder="no ceiling"
             onChange={(e) => { setCaps({ ...caps, issue: e.target.value }); set({ tokens_issue: tokens(e.target.value) }); }} /></Field>
@@ -126,24 +126,23 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
         <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "10px 0 0" }}>Each agent is a session of its own on your computer: a few hundred megabytes of memory. Tokens are counted without cache reads. Over an issue's ceiling it stops and asks you; over the day's, no new work begins. Codex keeps no count here.</p>
       </Section>
 
-      <Section testId="factory-sec-you" title="When it asks you" now={{ never: "only when it cannot go on", big: "before a split issue", always: "before every issue" }[s.approve]}>
+      <Section testId="factory-sec-you" title="When it asks you" now={{ never: "only when it cannot go on", big: "before a swarm", always: "before every issue" }[s.approve]}>
         <Choice name="approve" value={s.approve} onChange={(approve) => set({ approve })} options={[
           ["never", "Only when it cannot go on", "It writes its plan to the issue and starts."],
-          ["big", "Before an issue split into parts", "It waits for @axor go on the plan."],
+          ["big", "Before a swarm", "It waits for @axor go on the plan."],
           ["always", "Before every issue", "It waits for @axor go on every plan."]]} />
       </Section>
 
-      {auto && <Section testId="factory-sec-ways" title="What it may choose" now={`${s.ways.join(", ")}; ${s.parts > 1 ? `up to ${s.parts} parts` : "never split"}`}>
+      {auto && <Section testId="factory-sec-ways" title="What it may choose" now={s.ways.join(", ")}>
         {(["single", "tree", "swarm"] as FactoryWay[]).map((w) => (
           <Tick key={w} label={WAYS.find(([m]) => m === w)![1]} on={s.ways.includes(w)}
             onChange={(on) => { const ways = (["single", "tree", "swarm"] as FactoryWay[]).filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
-        {s.ways.includes("swarm") && <Count label="Parts at most (1: never split)" value={s.parts} min={1} max={30} onChange={(parts) => set({ parts })} />}
       </Section>}
 
       <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>
         <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 10px" }}>Claude Code only: work written by Codex has just the check at the end and the review.</p>
         <Choice name="checkpoints" value={s.checkpoints} onChange={(checkpoints) => set({ checkpoints })} options={[
-          ["ask", "The code, and what the agent has in mind", "At each checkpoint a copy of the agent is also asked. Catches a misread task early; about 45 thousand tokens each."],
+          ["ask", "The code, and what the agent has in mind", "A copy of the agent is also asked: once for one agent, two agents at each checkpoint of a swarm. Catches a misread task early; about 45 thousand tokens each."],
           ["look", "The code only", "Costs no tokens."],
           ["off", "None", "Only the check at the end."]]} />
       </Section>
