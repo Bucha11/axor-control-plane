@@ -106,11 +106,11 @@ export function loadRemoteHosts(): void {
         hosts: r.hosts.map((h, i) => {
           const old = h.sealed || keyed[i] ? st.hosts?.find((p) => p.machine_id === h.machine_id) : undefined;
           if (keyed[i]) {
-            return { ...h, sealed: true, sessions: old?.sessions ?? [],
+            return { ...h, sealed: true, sessions: old?.sessions ?? [], folders: old?.folders,
               terminals: h.terminals?.length ? h.terminals : old?.terminals };
           }
           return old && !h.sessions.length
-            ? { ...h, sessions: old.sessions, terminals: h.terminals?.length ? h.terminals : old.terminals }
+            ? { ...h, sessions: old.sessions, folders: old.folders, terminals: h.terminals?.length ? h.terminals : old.terminals }
             : h;
         }),
       }));
@@ -478,11 +478,11 @@ function applyFrame(machineId: string, frame: RemoteFrame, viaSeal = false): voi
         if (i < 0) {
           return { hosts: [...list, { machine_id: machineId, host: machineId, online: true,
             last_seen: new Date().toISOString(), sessions,
-            terminals: frame.terminals ?? [], ...(viaSeal ? { sealed: true } : {}) }] };
+            terminals: frame.terminals ?? [], folders: frame.folders, ...(viaSeal ? { sealed: true } : {}) }] };
         }
         const next = [...list];
         // a frame from the host means it is up right now
-        next[i] = { ...next[i], online: true, sessions,
+        next[i] = { ...next[i], online: true, sessions, folders: frame.folders ?? next[i].folders,
           terminals: frame.terminals ?? next[i].terminals, ...(viaSeal ? { sealed: true } : {}) };
         return { hosts: next };
       });

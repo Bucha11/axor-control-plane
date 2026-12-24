@@ -51,7 +51,7 @@ import PromptCard from "../components/PromptCard";
 import { localFor, reprobeLocal, selfPairLocal } from "../localDaemon";
 import { errorWords } from "../refusal";
 import { folderNameProblem, newFolderWhere } from "../newFolder";
-import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount } from "../accounts";
+import { type Account, accountFor, accountsOf, folderKey, knownFolders, sessionAccount, startFolders } from "../accounts";
 import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { swipeBack } from "../swipeBack";
 import { SwarmLiveRows } from "./SwarmLive";
@@ -2855,14 +2855,7 @@ function NewSession({ hosts, send, access, runner }: {
   const mine = useMyMachines();
   const machine = [...mine, ...runners].find((m) => m.machine_id === chosen?.machine_id);
   const machinesLoading = useMachinesLoading();
-  // the repositories the machine reports first (its heartbeat's `repos`), then
-  // the folders its sessions ran in that are none of them
-  const folders = useMemo(() => {
-    const repos = machine?.repos ?? [];
-    const isRepo = new Set(repos.map((r) => folderKey(r.path)));
-    return [...knownFolders([], repos),
-            ...knownFolders(chosen?.sessions ?? [], repos).filter((f) => !isRepo.has(folderKey(f.path)))];
-  }, [chosen, machine]);
+  const folders = useMemo(() => startFolders(chosen, machine?.repos ?? []), [chosen, machine]);
   // a recipe runs as a tree on the machine's worker: the task is its prompt,
   // and it runs in one of the repositories the worker serves (or a new folder)
   const guest = isGuestToken(useApp((s) => s.apiToken));

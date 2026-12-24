@@ -11,6 +11,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **How many agents a swarm runs at once** is a setting of the factory: as many as fit the computer unless said. A swarm goes from one shared checkpoint to the next, so the number of parts is no longer a setting. An issue's page shows how many pieces are in work. A swarm built by hand starts with five agents. Needs the axor-wrap released with it.
 
+### Fixed
+
+- **New session offers the folders you started agents in**, the last used first, a folder that is no repository too. It offered where an agent went with `cd` and the scratch folders of a swarm's own agents, and not the folder the session was started from (needs axor-wrap 0.5.99).
+
 ## 0.7.136 — 2026-12-23
 
 ### Fixed

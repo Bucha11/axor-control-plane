@@ -9,7 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, X } from "lucide-react";
 import { api, type Machine, type MachineAccountSettings, type RemoteAgent } from "../api";
-import { ACCOUNT_COLORS, accountsOf, defaultAccount, folderChoices, folderKey, knownFolders } from "../accounts";
+import { ACCOUNT_COLORS, accountsOf, defaultAccount, folderChoices, folderKey, startFolders } from "../accounts";
 import { useRemote } from "../remoteStore";
 import ProviderAccounts from "./ProviderAccounts";
 import { errorWords } from "../refusal";
@@ -61,9 +61,9 @@ export function MachineCard({ machine }: { machine: Machine }) {
     },
   });
   const hosts = useRemote((s) => s.hosts);
-  const sessions = hosts?.find((h) => h.machine_id === machine.machine_id)?.sessions ?? [];
-  const choices = useMemo(() => folderChoices(knownFolders(sessions, machine.repos ?? []).map((f) => f.path)),
-    [sessions, machine.repos]);
+  const host = hosts?.find((h) => h.machine_id === machine.machine_id);
+  const choices = useMemo(() => folderChoices(startFolders(host, machine.repos ?? []).map((f) => f.path)),
+    [host, machine.repos]);
   // the card as it would be once saved: names, colours, defaults from the draft
   const shown: Machine = { ...machine, account_settings: draft };
 
