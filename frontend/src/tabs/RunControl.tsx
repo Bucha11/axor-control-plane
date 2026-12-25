@@ -243,17 +243,18 @@ export default function RunControl({ runId }: { runId: string }) {
             ))}
           </div>
           <div className="flex gap-2 mt-3 flex-wrap">
-            {!coding && !noCommands && canOperate && !cannotCut(node) && <Tooltip content={testBench
-              ? "Insert text into the agent's next model call to see how it handles it. Marked untrusted; test-bench only."
-              : NOT_A_TEST_BENCH}>
+            {/* only where it works: greyed out, it read as a broken button on a phone,
+                which has no hover to say why (the line under "honesty" does) */}
+            {!coding && !noCommands && canOperate && !cannotCut(node) && testBench && <Tooltip
+              content="Insert text into the agent's next model call to see how it handles it. Marked untrusted; test-bench only.">
               <button
                 onClick={async () => {
                   const text = await askPrompt("Injection text — the agent sees it in its next model call:");
                   if (!text) return;
                   send({ pending_injection: { id: `inj_${Date.now()}`, text, reason: "", operator: "op_ui" } });
                 }}
-                disabled={!testBench || stopped || command.isPending}
-                style={btn({ fontSize: 13, padding: "5px 10px", color: testBench ? C.mut : C.dim })}>
+                disabled={stopped || command.isPending}
+                style={btn({ fontSize: 13, padding: "5px 10px", color: C.mut })}>
                 <Syringe size={11} /> Inject
               </button>
             </Tooltip>}
@@ -583,6 +584,9 @@ function NextRunTest({ tools, testBench, armed, disabled, onArm }: {
       armed for the next run: {armed.faults.map((f) => `${f.tool} · ${f.mode}`).join(", ")}
     </div>;
   }
+  if (!testBench) {
+    return <div className="mt-2" data-testid="not-a-test-bench" style={{ color: C.dim }}>{NOT_A_TEST_BENCH}</div>;
+  }
   return (
     <div className="mt-2 flex gap-1 flex-wrap items-center">
       <FlaskConical size={11} style={{ color: C.mut }} />
@@ -594,10 +598,9 @@ function NextRunTest({ tools, testBench, armed, disabled, onArm }: {
         style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "2px 4px" }}>
         {FAULTS.map((f) => <option key={f.mode} value={f.mode}>{f.label}</option>)}
       </select>
-      <Tooltip content={testBench ? "Break this tool on the agent's next run and audit its answer."
-        : NOT_A_TEST_BENCH}>
-        <button disabled={!testBench || disabled || !tool} onClick={() => onArm(tool, mode)}
-          style={btn({ fontSize: 13, padding: "2px 8px", color: testBench ? C.steel : C.dim })}>
+      <Tooltip content="Break this tool on the agent's next run and audit its answer.">
+        <button disabled={disabled || !tool} onClick={() => onArm(tool, mode)}
+          style={btn({ fontSize: 13, padding: "2px 8px", color: C.steel })}>
           test next run
         </button>
       </Tooltip>

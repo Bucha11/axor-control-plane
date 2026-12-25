@@ -317,7 +317,7 @@ for (const [role, scopes, offered] of [["member", ["read", "ingest", "operate"],
     const seeds: string[] = [];
     await page.route("**/v1/demo/seed-*", (r) => { seeds.push(r.request().url()); return r.continue(); });
     await setConnection(page, { mode: "adapter" });
-    await goHash(page, `health?node=${node}`);
+    await goHash(page, "health");   // both halves: the setup and the agent
     await expect(page.getByText("No health check yet.")).toBeVisible();
     await expect(page.getByTestId("setup-health-example")).toHaveCount(offered);
     await expect(page.getByTestId("health-example")).toHaveCount(offered);

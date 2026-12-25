@@ -5,6 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A production agent's failed step says what it failed with**, under the step and on the Inbox's card; a long text unfolds. It said "error" and nothing more. Needs axor-wrap 0.5.100 in the agent.
+
+### Fixed
+
+- **An agent's "health check" opens that agent's check.** It opened a page that began with the coding agents' setup, the production agents below it. The agents to pick there are production ones, without the coding sessions.
+- **A real agent's run shows no greyed-out Inject and "test next run"**: they are for a test copy of the agent, and a line says so and how to start one. On a phone they read as broken.
+
 ## 0.7.138 — 2026-12-25
 
 ### Added

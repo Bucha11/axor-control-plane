@@ -32,7 +32,8 @@ async def _run(c: httpx.AsyncClient, run: str, calls: list[tuple[str, str]],
     for command, status in calls:
         for kind, payload in (
                 ("tool_call", {"tool": "Bash", "args": {"command": command}}),
-                ("tool_result", {"tool": "Bash", "status": status, "value_ref": f"r{seq}"})):
+                ("tool_result", {"tool": "Bash", "status": status, "value_ref": f"r{seq}",
+                                 **({"preview": "Exit code 2"} if status == "error" else {})})):
             lines.append({"schema_version": "1.0", "seq": seq, "node_id": node, "kind": kind,
                           "ts": ts, "causal_root": None, "gate": None,
                           "verdict": "pass" if kind == "tool_call" else None, "payload": payload})
@@ -72,7 +73,7 @@ async def test_the_same_call_failing_across_runs_is_one_item_in_the_inbox(
     await _run(client, "r4", [("make deploy", "error")])
     [item] = await _failing(client)
     assert (item["count"], item["what"], item["detail"]) == (5, "Bash", "make deploy")
-    assert (item["run_id"], item["seq"]) == ("r4", 0)
+    assert (item["run_id"], item["seq"], item["reason"]) == ("r4", 0, "Exit code 2")
     listed = (await client.get("/v1/inbox")).json()["incidents"]
     assert "failing" in str(listed)
 

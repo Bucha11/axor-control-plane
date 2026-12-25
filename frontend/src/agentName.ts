@@ -34,8 +34,8 @@ export function isTestBench(
 }
 
 export const NOT_A_TEST_BENCH =
-  "Test-bench only: breaking a tool degrades a real user's answer. Start a copy of the agent "
-  + "with no real users as a test bench — PlaneConnector(..., test_bench=True), or AXOR_TEST_BENCH=1.";
+  "Inserting text and breaking a tool are for a test copy of the agent only: a real user would get "
+  + "the spoiled answer. Start the copy with AXOR_TEST_BENCH=1, and the buttons are here.";
 
 // what a plain-Python agent wrapped with axor-wrap's toolset says it is: its
 // tool calls are checked, but its model loop is its own — nothing on the plane

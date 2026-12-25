@@ -401,7 +401,7 @@ function Today() {
  *  incident's title: not the tool's name alone. */
 function IncidentCall({ i }: { i: IncidentItem }) {
   const call = (i.target?.command || i.target?.path || i.detail || "").split("\n")[0].trim();
-  const why = i.cause_words || (i.reason ? refusalWords(i.reason) : "");
+  const why = i.cause_words || (!i.reason ? "" : i.kind === "failing" ? i.reason.split("\n")[0] : refusalWords(i.reason));
   const line: React.CSSProperties = { display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   return (
     <>
