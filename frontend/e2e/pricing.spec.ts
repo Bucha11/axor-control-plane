@@ -197,6 +197,11 @@ test("self-hosted, after paying: the page fetches the license and says so (SH-3,
 
 test("on the hosted plane the checkout says so, for the license to be installed here", async ({ page }) => {
   await licensedTo(page, "org_acme", true);
+  // a slow plane: the button waits for it, it led to the sign-in page meanwhile
+  await page.route("**/v1/license/status", async (route) => {
+    await new Promise((r) => setTimeout(r, 1000));
+    await route.fallback();
+  });
   await goHash(page, "pricing");
   await page.getByTestId("cta-team").click();
   // Paddle.js loads after the click: until it has, there is no __paddle to

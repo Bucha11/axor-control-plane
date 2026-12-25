@@ -75,8 +75,22 @@ test.describe("replay", () => {
   // went back to step 5; a seq the run does not have was ignored silently.
   test("the URL follows the step, and a step the run does not have is said", async ({ page, request }) => {
     expect((await request.post(`${BACKEND}/v1/demo/seed-prod-incident`)).ok()).toBeTruthy();
+    // the run's events answer first, its steps after them
+    await page.route("**/v1/replay/ex_prod_drop", async (route) => {
+      await new Promise((r) => setTimeout(r, 500));
+      await route.fallback();
+    });
+    // every address the page writes: never the first step on the way to the fifth
+    await page.addInitScript(() => {
+      const w = window as unknown as { __urls: string[] };
+      w.__urls = [];
+      const was = window.history.replaceState.bind(window.history);
+      window.history.replaceState = (d, t, u) => { w.__urls.push(String(u)); was(d, t, u); };
+    });
     await goHash(page, "explain/ex_prod_drop?seq=4&node=support-agent-prod");
     await expect(page.getByTestId("replay-step")).toContainText("STEP 5 OF 7");
+    await expect(page).toHaveURL(/cursor=4/);
+    expect((await page.evaluate(() => (window as unknown as { __urls: string[] }).__urls)).filter((u) => /cursor=0/.test(u))).toEqual([]);
     await page.getByTestId("step-7").click();
     await expect(page.getByTestId("replay-step")).toContainText("STEP 7 OF 7");
     await expect(page).toHaveURL(/cursor=6/);

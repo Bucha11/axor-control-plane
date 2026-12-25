@@ -27,6 +27,11 @@ production agent's users. So:
 Statuses: open → fixing → fix_proposed → merged → deployed → verified, or
 reopened (fixing again, by the same fixer or another), or declined.
 
+**Who moves it on.** A runner's job proposes its branch when it is done; a
+session it was given to says so itself (``fixed``), or a person says it. Once
+deployed, the production agent says whether the problem is gone — or its runs
+do (``check_run``): most agents have no code that would answer.
+
 **One failure, one handoff.** A report is matched to the production agent's
 handoffs by its ``fingerprint`` — the error (else the summary, else the
 title) with the numbers, ids and redaction hashes taken out, so "order 81723
@@ -71,6 +76,8 @@ _TOKEN = re.compile(r"\[([a-z_]+)#[0-9a-f]{6}\]")
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 _HEX = re.compile(r"\b(?=[0-9a-f]*\d)[0-9a-f]{8,}\b")
 _NUM = re.compile(r"\d+")
+# a run's own scratch folder: another name every run, the same call
+_SCRATCH = re.compile(r"(/tmp|/var/folders/[^/\s\"]+/[^/\s\"]+/T)/[^/\s\"]+/")
 
 
 def fingerprint(bundle: dict[str, Any], title: str) -> str:
@@ -318,7 +325,10 @@ async def on_merged(request: Any, branch: str, pr_url: str, merged_by: str) -> s
     store = request.app.state.store
     for h in await store.list_handoffs():
         fix = (h.get("result") or {}).get("fix") or {}
-        if h["status"] == "fix_proposed" and fix.get("branch") == branch:
+        # a runner's fix is known by its branch, a session's by the link it gave
+        if h["status"] == "fix_proposed" and (
+                fix.get("branch") == branch
+                or (pr_url and (h.get("result") or {}).get("pr_url") == pr_url)):
             if await store.move_handoff(h["id"], from_status=("fix_proposed",), status="merged",
                                         ts=now(), result={**h["result"], "pr_url": pr_url}):
                 from axor_backend import audit
@@ -327,6 +337,79 @@ async def on_merged(request: Any, branch: str, pr_url: str, merged_by: str) -> s
                                    case=h["id"], pr=pr_url, who=f"github:{merged_by}")
                 return h["id"]
     return None
+
+
+def _outcomes(events: list[dict[str, Any]], node_id: str,
+              after: str = "") -> dict[str, tuple[str, list[str]]]:
+    """Per call (its tool and arguments) this node made in a run: the tool, and
+    what each of its answers since ``after`` was — "" worked, else its error's
+    fingerprint."""
+    from axor_backend.incidents import later
+
+    waiting: list[dict[str, Any]] = []
+    out: dict[str, tuple[str, list[str]]] = {}
+    for e in events:
+        p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+        if e.get("node_id") != node_id:
+            continue
+        if e.get("kind") == "tool_call":
+            if e.get("verdict") != "deny":
+                waiting.append(p)
+            continue
+        if e.get("kind") != "tool_result":
+            continue
+        # by id where the agent sends one, else the oldest of its tool without
+        # an answer (as incidents.failing_items pairs them)
+        call = next((c for c in waiting if c.get("tool_call_id")
+                     and c["tool_call_id"] == e.get("causal_root")), None) \
+            or next((c for c in waiting if c.get("tool") == p.get("tool")), None)
+        if call is None:
+            continue
+        waiting.remove(call)
+        if not isinstance(call.get("args"), dict) or (after and not later(e.get("ts"), after)):
+            continue
+        tool = str(call.get("tool") or "")
+        key = _SCRATCH.sub(r"\1/*/", json.dumps([tool, call["args"]], sort_keys=True))
+        failed = p.get("status") == "error"
+        out.setdefault(key, (tool, []))[1].append(
+            fingerprint({"error": str(p.get("preview") or "error")}, "") if failed else "")
+    return out
+
+
+async def check_run(request: Any, node_id: str, run_id: str) -> None:  # noqa: ANN401
+    """A run of a production agent whose fix is deployed: the calls that failed
+    in the run handed over all work in this one — fixed; one of them fails
+    with the same error — reopened. Anything else (other calls, another error)
+    says nothing, and the handoff waits for the agent or a person."""
+    store = request.app.state.store
+    for h in await store.list_handoffs(from_node=node_id, status="deployed"):
+        since = str((h["result"] or {}).get("deployed") or h["updated_ts"])
+        if not h["run_id"] or h["run_id"] == run_id:
+            continue
+        broken = {k: (tool, [a for a in answers if a])
+                  for k, (tool, answers) in
+                  _outcomes(await store.run_events(h["run_id"]), node_id).items()
+                  if answers[-1]}
+        if not broken:
+            continue
+        now_says = _outcomes(await store.run_events(run_id), node_id, since)
+        again = [tool for k, (tool, errors) in broken.items()
+                 if set(errors) & set(now_says.get(k, ("", []))[1])]
+        works = all(k in now_says and not any(now_says[k][1]) for k in broken)
+        if not again and not works:
+            continue
+        tools = ", ".join(dict.fromkeys(again or [t for t, _ in broken.values()]))
+        verdict = {"ok": not again, "ts": now(), "run_id": run_id,
+                   "evidence": f"{tools}: " + ("the same error again" if again
+                                               else "failed before the fix, works now")}
+        to = "reopened" if again else "verified"
+        if await store.move_handoff(h["id"], from_status=("deployed",), status=to, ts=now(),
+                                    result={**h["result"], "verify": verdict}):
+            from axor_backend import audit
+
+            await audit.record(store, request, f"handoff_{to}", node_id, case=h["id"],
+                               who="axor", run=run_id, evidence=verdict["evidence"])
+            await push(request, "recurred" if again else "works", h)
 
 
 async def push(request: Any, event: str, h: dict[str, Any]) -> None:  # noqa: ANN401

@@ -2296,11 +2296,13 @@ class Store:
                 handoffs.c.org_id == current_org_id(), handoffs.c.id == handoff_id))).first()
         return self._handoff(r) if r else None
 
-    async def list_handoffs(self, *, from_node: str | None = None,
+    async def list_handoffs(self, *, from_node: str | None = None, status: str | None = None,
                             limit: int = 100) -> list[dict[str, Any]]:
         q = select(handoffs).where(handoffs.c.org_id == current_org_id())
         if from_node is not None:
             q = q.where(handoffs.c.from_node == from_node)
+        if status is not None:
+            q = q.where(handoffs.c.status == status)
         async with self.engine.connect() as conn:
             rows = (await conn.execute(q.order_by(handoffs.c.updated_ts.desc())
                                        .limit(limit))).all()

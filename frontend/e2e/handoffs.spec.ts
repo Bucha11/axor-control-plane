@@ -131,4 +131,36 @@ test.describe("production hands a problem to the coding agents", () => {
       await page.getByTestId("handoff-close").click();
       await expect(page.getByTestId("handoff-status")).toContainText("declined");
     });
+
+  test("said to be fixed, deployed, and a new run where the call works makes it Fixed",
+    async ({ page, request }) => {
+      const prod = uniqueNode("docs-bot");
+      const coding = uniqueNode("claude-code-mender");
+      await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
+      await seedNode(request, prod);
+      await request.post(`${BACKEND}/v1/plane/${coding}/profile`,
+        { data: { kind: "coding", agent: "claude-code", developer: "dev-mend-e2e" } });
+      const run = async (id: string, status: string) => expect((await request.post(`${BACKEND}/v1/plane/${prod}/telemetry`, {
+        data: { run_id: `${prod}-${id}`, events: [
+          { schema_version: "1.0", seq: 0, node_id: prod, kind: "tool_call", ts: new Date().toISOString(), causal_root: null,
+            gate: null, verdict: null, payload: { tool: "WebFetch", args: { url: "https://docs.example/x" } } },
+          { schema_version: "1.0", seq: 1, node_id: prod, kind: "tool_result", ts: new Date().toISOString(), causal_root: null,
+            gate: null, verdict: null, payload: { tool: "WebFetch", status, ...(status === "error" ? { preview: "status 503" } : {}) } }] } })).ok()).toBeTruthy();
+      await run("bad", "error");
+      const h = await (await request.post(`${BACKEND}/v1/handoffs`, { data: { run_id: `${prod}-bad` } })).json();
+      await request.post(`${BACKEND}/v1/handoffs/${h.id}/take`, { data: { fixer: "session", node_id: coding } });
+
+      await setConnection(page, { mode: "adapter" });
+      await goHash(page, `handoffs/${h.id}`);
+      await page.getByTestId("handoff-fixed").click();
+      await expect(page.getByTestId("handoff-status")).toContainText("a fix is ready");
+      await page.getByTestId("handoff-deployed").click();
+      await expect(page.getByTestId("handoff-works")).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+      await run("good", "ok");
+      await page.reload();
+      await expect(page.getByTestId("handoff-status")).toContainText("fixed — it works in production");
+      await expect(page.getByTestId("handoff-verify").getByRole("link", { name: "see the run" }))
+        .toHaveAttribute("href", new RegExp(`${prod}-good`));
+    });
 });

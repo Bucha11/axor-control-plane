@@ -918,7 +918,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
       }).then((r) => j<Handoff>(r)),
     handoffEvidence: (id: string) =>
       af(`/v1/handoffs/${encodeURIComponent(id)}/evidence`).then((r) => j<HandoffEvidence>(r)),
-    handoffAct: (id: string, act: "take" | "decline" | "messages" | "status" | "verify",
+    handoffAct: (id: string, act: "take" | "decline" | "messages" | "fixed" | "status" | "verify",
       body: Record<string, unknown>) =>
       af(`/v1/handoffs/${encodeURIComponent(id)}/${act}`, {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),

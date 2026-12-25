@@ -8,6 +8,9 @@ The production agent, on its own key:
   POST /v1/handoffs/{id}/messages         write to the coding agents fixing it
   POST /v1/handoffs/{id}/verify           after the deploy: fixed, or still there
 
+The session a person gave it to, on its own key (or a person):
+  POST /v1/handoffs/{id}/fixed            the fix is ready: what was done, its pull request
+
 A person (who may steer production agents — permissions: production):
   POST /v1/handoffs                       {run_id}: hand over a stored run
   POST /v1/handoffs/{id}/take             who fixes it: the runner (default) or a session
@@ -103,7 +106,8 @@ def _view(h: dict, *, full: bool = True) -> dict:
                              "last_seen_ts")}
     out["redacted"] = h.get("redacted") or {}
     out["result"] = {k: v for k, v in (h.get("result") or {}).items()
-                     if k in ("fix", "pr_url", "failed", "verify", "deployed", "recurred")}
+                     if k in ("fix", "pr_url", "failed", "verify", "deployed", "recurred",
+                              "fixed")}
     if full:
         out["bundle"] = h["bundle"]
     return out
@@ -391,6 +395,47 @@ async def decide(handoff_id: str, note_id: int, body: dict, request: Request, st
                        else "handoff_message_dismissed", note["node_id"], case=h["id"],
                        from_node=note["from_node"])
     return {"id": note_id, "status": "queued" if send else "dismissed"}
+
+
+@router.post("/v1/handoffs/{handoff_id}/fixed")
+async def fixed(handoff_id: str, body: dict, request: Request, store: StoreDep,
+                principal: PrincipalDep) -> dict:
+    """The fix is ready to look at: said by the session it was given to
+    (``node_id``), or by a person. Said again, it replaces what was said."""
+    h = await store.get_handoff(handoff_id)
+    if _person(principal):
+        by = await _steerer(request, store, principal, "saying a problem is fixed")
+        who = {}
+    else:
+        node = str(body.get("node_id") or _bound(principal) or "")
+        if h is None or not node or not principal.may_speak_for(node) \
+                or node not in await handoffs.fixers(store, h):
+            raise HTTPException(404, "no such handoff is this session's to fix")
+        by = node
+        who = {"who": f"agent:{node}"}
+    if h is None:
+        raise HTTPException(404, "no such handoff")
+    pr = str(body.get("pr_url") or "").strip()
+    if pr and (len(pr) > 300 or not pr.startswith("https://")):
+        raise HTTPException(400, "pr_url: the pull request's https link")
+    from axor_backend import pii
+
+    note = pii.redact_text(str(body.get("summary") or "").strip()[:NOTE_MAX],
+                           fields=await handoffs.team_fields(store))
+    # what was said of an earlier fix is not about this one
+    kept = {k: v for k, v in h["result"].items()
+            if k not in ("verify", "recurred", "deployed", "failed", "pr_url")}
+    result = {**kept, "fixed": {"by": by, "summary": note, "ts": handoffs.now()},
+              **({"pr_url": pr} if pr else {})}
+    if not await store.move_handoff(h["id"], from_status=("fixing", "reopened", "fix_proposed"),
+                                    status="fix_proposed", ts=handoffs.now(), result=result):
+        raise HTTPException(409, f"this handoff is {h['status']}: nobody is fixing it now")
+    await audit.record(store, request, "handoff_fix_proposed", h["from_node"], case=h["id"],
+                       **({"text": audit.first_words(note)} if note else {}),
+                       **({"pr": pr} if pr else {}), **who)
+    if who:
+        await handoffs.push(request, "fix", h)
+    return _view(await store.get_handoff(h["id"]), full=False)
 
 
 @router.post("/v1/handoffs/{handoff_id}/status")

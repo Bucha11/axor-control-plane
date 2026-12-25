@@ -164,6 +164,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/handoffs/{handoff_id}/decline"): "ingest",
     ("POST", "/v1/handoffs/{handoff_id}/messages"): "ingest",
     ("POST", "/v1/handoffs/{handoff_id}/messages/{note_id}"): "ingest",
+    ("POST", "/v1/handoffs/{handoff_id}/fixed"): "ingest",
     ("POST", "/v1/handoffs/{handoff_id}/status"): "ingest",
     ("POST", "/v1/handoffs/{handoff_id}/verify"): "ingest",
     ("GET", "/v1/handoffs/{handoff_id}/evidence"): "read|ingest",
