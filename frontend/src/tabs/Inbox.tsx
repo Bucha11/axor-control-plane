@@ -387,7 +387,9 @@ function Today() {
             {/* the calls too, as Agents' "last 24h" line said them */}
             {stat(t.runs, `${t.runs === 1 ? "run" : "runs"} · ${t.calls} call${t.calls === 1 ? "" : "s"}`)}
             {stat(t.denied, "stopped by Axor")}
-            {stat(t.lies, t.lies === 1 ? "made-up claim" : "made-up claims")}
+            {/* only when caught: most answers are not checked, and a 0 read as "all true" */}
+            {t.lies > 0 && stat(t.lies, t.lies === 1 ? "made-up claim" : "made-up claims")}
+            {!!t.failed && stat(t.failed, t.failed === 1 ? "failed call" : "failed calls")}
           </div>
         </>
       )}
@@ -817,6 +819,7 @@ const KIND_WORDS: Record<string, string> = {
   refused: "refused by a rule", memory_worse: "worse after a memory change",
   workaround: "proposed a workaround",
   provider: "talked to a provider your team turned off",
+  failing: "the same call, no success since",
 };
 
 function IncidentRow({ i }: { i: IncidentItem }) {

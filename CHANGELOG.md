@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **An agent whose calls fail says so.** The Fleet's row, the agent's runs, the run's page and the last 24 hours count the calls that failed ("3 of 3 failed"); such an agent read "done · 3 calls" like a healthy one. A production agent that makes the same call five times or more and it fails every time is listed in the Inbox and Incidents, until the call works. A coding session's failed commands are its ordinary work and are not counted.
+
+### Changed
+
+- **"0 made-up claims" is not shown.** Most answers are not checked, and the zero read as if they were. The count shows once there is one.
+
 ## 0.7.137 — 2026-12-25
 
 ### Added

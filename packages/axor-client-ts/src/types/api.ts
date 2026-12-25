@@ -25,7 +25,7 @@ export interface RunSummary {
 
 // The Incidents feed (GET /v1/incidents): what needs a look, and the operator's word on it
 export type IncidentKind = "made_up" | "dangerous" | "would_refuse" | "refused" | "memory_worse" | "workaround"
-  | "provider" | "repo";
+  | "provider" | "repo" | "failing";
 export type IncidentStatus = "new" | "looked_at" | "kept_as_test" | "rule_made" | "not_a_problem";
 export type IncidentOrigin = "web_page" | "outside" | "skill" | "agent";
 export interface IncidentItem {
@@ -227,11 +227,13 @@ export interface FleetRow {
   // calls held by a control (paused, stopped, a budget, the team's brake)
   held?: number;
   lies: number;
+  // calls that ran and failed; a coding session's are not counted
+  failed?: number;
 }
 
 export interface FleetSummary {
   nodes: FleetRow[];
-  totals: { runs: number; calls: number; tainted: number; denied: number; lies: number; active: number };
+  totals: { runs: number; calls: number; tainted: number; denied: number; lies: number; active: number; failed?: number };
   since: string;
 }
 
@@ -254,6 +256,7 @@ export interface NodeRun {
   tools: string[];
   tainted_refs: string[];
   denied: number;
+  failed?: number;
   evidence: string[];
   probe: { verdict: string; escape_count: number } | null;
   intervened: boolean;

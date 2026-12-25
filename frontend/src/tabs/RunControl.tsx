@@ -642,20 +642,22 @@ function sourceWords(sources: string[]): string {
 
 /** The run in one sentence, before its steps: how many calls, how many the
  *  rules refused, and whether outside text was in them. */
-function WhatItDid({ lines, live }: { lines: { kind: string; verdict?: string | null }[]; live: boolean }) {
+function WhatItDid({ lines, live }: { lines: { kind: string; verdict?: string | null; payload?: Record<string, unknown> }[]; live: boolean }) {
   const calls = lines.filter((e) => e.kind === "tool_call");
   if (!calls.length) return null;
   const refused = calls.filter((e) => e.verdict === "deny").length;
+  const failed = lines.filter((e) => e.kind === "tool_result" && e.payload?.status === "error").length;
   const words = [
     `${live ? "So far it made" : "It made"} ${calls.length} tool call${calls.length === 1 ? "" : "s"}`,
     refused ? `the rules refused ${refused}` : "the rules refused none",
+    ...(failed ? [`${failed} failed`] : []),
   ];
   return (
     <div data-testid="run-summary" style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 14,
       padding: "12px 14px", marginBottom: 12 }}>
       <div style={{ fontFamily: SANS, fontSize: 13, fontWeight: 600, color: C.dim, letterSpacing: "0.06em",
         textTransform: "uppercase", marginBottom: 4 }}>What it did</div>
-      <div style={{ fontFamily: SANS, fontSize: 15, color: refused ? C.amber : C.text, lineHeight: 1.5 }}>
+      <div style={{ fontFamily: SANS, fontSize: 15, color: failed === calls.length ? C.red : refused ? C.amber : C.text, lineHeight: 1.5 }}>
         {words.join(" · ")}.
       </div>
     </div>

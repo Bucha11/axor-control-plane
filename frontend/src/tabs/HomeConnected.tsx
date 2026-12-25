@@ -371,7 +371,7 @@ function MyAgents({ compact = false }: { compact?: boolean }) {
         const held = n.desired?.state.stopped ? "Stopped" : n.desired?.state.paused ? "Paused" : null;
         return (
           <Row key={n.node_id} testid="home-agent" icon={<Network size={18} />} title={n.profile?.title || n.node_id}
-            sub={`${n.profile?.agent || "Agent"}${r ? ` · ${r.calls} call${r.calls === 1 ? "" : "s"} today` : ""}`}
+            sub={`${n.profile?.agent || "Agent"}${r ? ` · ${r.calls} call${r.calls === 1 ? "" : "s"} today${r.failed ? ` · ${r.failed} failed` : ""}` : ""}`}
             right={held ? <StatusPill tone="amber" label={held} />
               : r?.active_run ? <StatusPill tone="green" label="Running" /> : <StatusPill tone="gray" label="Idle" />}
             onClick={() => navigate(`govern/${encodeURIComponent(n.node_id)}`)} />
