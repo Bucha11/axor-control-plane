@@ -205,6 +205,8 @@ export default function Pricing() {
     }
     if (p.rung === "enterprise") return current === "enterprise" ? null : { label: "Talk to us", href: mailto(p.rung) };
     if (held || notOwners || noWay || confirmFirst) return null;
+    // not known yet who would pay: a quick click led a workspace's owner to sign in
+    if (price && !guest && status.isPending) return null;
     if (account) {
       return { label: `${guest ? "Sign up" : "Sign in"} to get Team`, href: `#/signin?next=${encodeURIComponent("pricing?buy=team")}`,
                go: () => goSignIn("pricing?buy=team", guest) };

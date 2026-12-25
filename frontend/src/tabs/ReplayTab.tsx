@@ -301,6 +301,21 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
   });
   const seqLanded = useRef<string | null>(null);
   const [seqMissing, setSeqMissing] = useState<string | null>(null);
+  // The URL follows the step on screen, so a reload or a shared link opens on
+  // it (QA-031). Replaced, not pushed: Back still leaves Replay. A `seq` link
+  // keeps its seq until it has landed. Before the effect that lands it: after it,
+  // the address said the first step until the next render, and a page that read it
+  // then stayed there.
+  useEffect(() => {
+    if (!runIdProp || !steps.length) return;
+    if (seqProp && seqLanded.current === null) return;
+    const [path, qs] = window.location.hash.split("?");
+    const params = new URLSearchParams(qs ?? "");
+    params.delete("seq");
+    params.set("cursor", String(Math.max(0, Math.min(cursor, steps.length - 1))));
+    const next = `${path}?${params}`;
+    if (next !== window.location.hash) window.history.replaceState(null, "", next);
+  }, [cursor, steps.length, runIdProp, seqProp]);
   useEffect(() => {
     if (!seqProp || !runId || !scrubber.data) return;
     if (nodeProp && nodeEvents.isPending) return;
@@ -334,19 +349,6 @@ export default function ReplayTab({ runId: rawRunId, cursor: cursorProp, seq: se
     setCursorMissing({ asked: cursorProp, at });
   }, [cursorProp, scrubber.data]);
 
-  // The URL follows the step on screen, so a reload or a shared link opens on
-  // it (QA-031). Replaced, not pushed: Back still leaves Replay. A `seq` link
-  // keeps its seq until it has landed.
-  useEffect(() => {
-    if (!runIdProp || !steps.length) return;
-    if (seqProp && seqLanded.current === null) return;
-    const [path, qs] = window.location.hash.split("?");
-    const params = new URLSearchParams(qs ?? "");
-    params.delete("seq");
-    params.set("cursor", String(Math.max(0, Math.min(cursor, steps.length - 1))));
-    const next = `${path}?${params}`;
-    if (next !== window.location.hash) window.history.replaceState(null, "", next);
-  }, [cursor, steps.length, runIdProp, seqProp]);
   const firstDiv = active?.first_divergence ?? null;
   // A what-if can only differ from something that was decided. A proxy-depth
   // trace records no verdicts (it watches; it does not decide), so nothing
