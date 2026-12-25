@@ -450,6 +450,12 @@ async def telemetry(
         from axor_backend import memory
 
         await memory.observe(ctx.store, node_id, run_id, lines)
+        # a fix just deployed: do the calls that failed work now
+        if any(ln.get("kind") == "tool_result" for ln in lines) \
+                and await ctx.store.run_event_count(run_id) <= _TURN_EVENTS:
+            from axor_backend import handoffs
+
+            await handoffs.check_run(request, node_id, run_id)
     return {"stored": len(result.rows), "evidence": derived}
 
 

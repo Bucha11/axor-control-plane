@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **A handoff given to a session gets from "Fixing" to "Fixed".** Only a runner's job could say a fix was ready, so one given to a session stayed "being fixed" until it was closed. The session says it now (axor-wrap 0.5.101, `handoff_fixed`), with what it changed and the pull request; its merge on GitHub moves the handoff on. You can say it too: "It is fixed" while it is being fixed, "It works" or "Still broken" after the deploy.
+- **After the deploy the production agent's own runs settle it.** When the calls that failed in the run handed over all work in a new run, the handoff is Fixed, with a link to that run; when one fails with the same error, it reopens. It waited for an answer most agents have no code to give.
+
 ## 0.7.140 — 2026-12-25
 
 ### Fixed

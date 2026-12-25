@@ -1700,7 +1700,10 @@ export interface Handoff {
   result: {
     fix?: { branch: string; head: string; base: string; job: string; stat: unknown[] };
     pr_url?: string; failed?: string; deployed?: string;
-    verify?: { ok: boolean; evidence: string; ts: string };
+    /** ``run_id``: the run that showed it, where nobody said it */
+    verify?: { ok: boolean; evidence: string; ts: string; run_id?: string };
+    /** the fixing session (its node) or a person said it is fixed */
+    fixed?: { by: string; summary: string; ts: string };
     /** the failure came back after the fix was deployed or verified: reopened */
     recurred?: { ts: string; was: HandoffStatus; error: string };
   };

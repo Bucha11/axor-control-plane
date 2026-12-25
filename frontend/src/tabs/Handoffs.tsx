@@ -39,8 +39,8 @@ export const STATUS_WORDS: Record<HandoffStatus, string> = {
   fixing: "being fixed",
   fix_proposed: "a fix is ready to look at",
   merged: "fix merged",
-  deployed: "deployed — production agent asked to check",
-  verified: "fixed — production agent confirmed",
+  deployed: "deployed — waiting to see it work in production",
+  verified: "fixed — it works in production",
   reopened: "still broken after the deploy — reopened",
   declined: "declined",
 };
@@ -80,7 +80,7 @@ function One({ id }: { id: string }) {
     void qc.invalidateQueries({ queryKey: ["inbox"] });
   };
   const act = useMutation({
-    mutationFn: ({ what, body }: { what: "take" | "decline" | "messages" | "status" | "verify"; body: Record<string, unknown> }) =>
+    mutationFn: ({ what, body }: { what: "take" | "decline" | "messages" | "fixed" | "status" | "verify"; body: Record<string, unknown> }) =>
       api.handoffAct(id, what, body),
     onSuccess: refresh,
   });
@@ -169,6 +169,12 @@ function One({ id }: { id: string }) {
       <SectionHead>Messages</SectionHead>
       <Thread h={h} onDone={refresh} />
 
+      {h.result.fixed?.summary && (
+        <div style={{ ...card, marginTop: 10, fontFamily: SANS, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere", whiteSpace: "pre-wrap" }} data-testid="handoff-fixed-said">
+          <div style={{ fontSize: 13, color: C.mut }}>what was fixed</div>
+          {h.result.fixed.summary}
+        </div>
+      )}
       {h.result.failed && (
         <div role="alert" style={{ ...card, marginTop: 10, color: C.amber, fontFamily: SANS, fontSize: 13 }}>
           the last fix did not work out: {h.result.failed}
@@ -177,8 +183,11 @@ function One({ id }: { id: string }) {
       {h.result.verify && (
         <div style={{ ...card, marginTop: 10, fontFamily: SANS, fontSize: 13,
           color: h.result.verify.ok ? C.green : C.red }} data-testid="handoff-verify">
-          production agent: {h.result.verify.ok ? "the problem is gone" : "still there"}
+          {h.result.verify.run_id ? "" : "checked: "}{h.result.verify.ok ? "the problem is gone" : "still there"}
           {h.result.verify.evidence && <span style={{ color: C.mut }}> — {h.result.verify.evidence}</span>}
+          {h.result.verify.run_id && (
+            <> · <a href={`#/explain/${encodeURIComponent(h.result.verify.run_id)}?node=${encodeURIComponent(h.from_node)}`} style={{ color: C.text }}>see the run</a></>
+          )}
         </div>
       )}
 
@@ -229,7 +238,7 @@ function Timeline({ status }: { status: HandoffStatus }) {
 // a session that reported within this long may still be at work
 const SESSION_FRESH_MS = 24 * 3600_000;
 
-type Act = ReturnType<typeof useMutation<Handoff, Error, { what: "take" | "decline" | "messages" | "status" | "verify"; body: Record<string, unknown> }>>;
+type Act = ReturnType<typeof useMutation<Handoff, Error, { what: "take" | "decline" | "messages" | "fixed" | "status" | "verify"; body: Record<string, unknown> }>>;
 
 function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
   const nodes = useQuery({ queryKey: ["nodes"], queryFn: api.nodes });
@@ -286,7 +295,7 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
     return (
       <div style={{ ...card, marginTop: 14 }} data-testid="handoff-ship">
         <div style={{ fontSize: 14 }}>
-          {h.status === "fix_proposed" ? "A fix is ready. Merged it? Deployed it?" : "Merged. Say when it is deployed — the production agent is then asked to check."}
+          {h.status === "fix_proposed" ? "A fix is ready. Merged it? Deployed it?" : "Merged. Say when it is deployed — the agent's next runs then show if it works."}
         </div>
         <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
           <input placeholder="pull request link (optional)" value={pr} onChange={(e) => setPr(e.target.value)}
@@ -301,10 +310,34 @@ function Decide({ h, act }: { h: HandoffDetail; act: Act }) {
       </div>
     );
   }
-  // being fixed, or deployed and waiting for the check: it can still be closed
-  // (one given to a session that never fixed it stayed "being fixed" for good)
-  if (h.status === "fixing" || h.status === "deployed") {
-    return <div style={{ ...card, marginTop: 14 }} data-testid="handoff-closing">{close}</div>;
+  // being fixed: whoever fixes it says so, or you do for them (one given to a
+  // session stayed "being fixed" for good)
+  if (h.status === "fixing") {
+    return (
+      <div style={{ ...card, marginTop: 14 }} data-testid="handoff-closing">
+        <div style={{ fontSize: 14 }}>The fixing agent says when it is done. Fixed already? Say it here.</div>
+        <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
+          <button data-testid="handoff-fixed" disabled={busy} style={btnPrimary()}
+            onClick={() => act.mutate({ what: "fixed", body: {} })}><Busy on={doing("fixed")} /> It is fixed</button>
+        </div>
+        {close}
+      </div>
+    );
+  }
+  // deployed: the agent's runs show it, where the same call is made again; you may say it too
+  if (h.status === "deployed") {
+    return (
+      <div style={{ ...card, marginTop: 14 }} data-testid="handoff-closing">
+        <div style={{ fontSize: 14 }}>Once the calls that failed work in a new run, this becomes Fixed by itself. Seen it yourself?</div>
+        <div className="flex gap-2 flex-wrap items-center" style={{ marginTop: 10 }}>
+          <button data-testid="handoff-works" disabled={busy} style={btnPrimary()}
+            onClick={() => act.mutate({ what: "verify", body: { ok: true } })}><Busy on={doing("verify")} /> It works</button>
+          <button data-testid="handoff-still-broken" disabled={busy} style={btn()}
+            onClick={() => act.mutate({ what: "verify", body: { ok: false } })}>Still broken</button>
+        </div>
+        {close}
+      </div>
+    );
   }
   return null;
 }

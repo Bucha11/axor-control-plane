@@ -40,7 +40,7 @@ const WORDS: Record<string, string> = {
   handoff_message_dismissed: "dismissed a message on", handoff_note: "wrote on the handoff",
   handoff_fix_proposed: "a fix was proposed for", handoff_fix_failed: "the fix failed for",
   handoff_merged: "merged the fix for", handoff_deployed: "deployed the fix for",
-  handoff_verified: "production confirmed the fix for", handoff_reopened: "production reopened",
+  handoff_verified: "the fix works in production for", handoff_reopened: "still broken in production — reopened",
   handoff_fields: "set the fields never to leave production:",
   handoff_recurred: "the failure came back after the fix — reopened",
   incident_settled: "settled", incident_new: "reopened", muted: "muted", unmuted: "unmuted",

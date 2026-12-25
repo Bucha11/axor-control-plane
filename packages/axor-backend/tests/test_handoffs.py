@@ -361,3 +361,90 @@ async def test_a_run_whose_call_failed_is_named_by_what_it_failed_with(c, who) -
     # an agent on an older axor-wrap sends no text: the tool at least is named
     h = (await c.post("/v1/handoffs", headers=lead, json={"run_id": f"{PROD}-r2"})).json()
     assert h["title"] == "Bash failed"
+
+
+async def _run(c, prod: dict, run: str, answers: dict[str, str | None], folder: str = "a1") -> None:  # noqa: ANN001, F811
+    """A run of the production agent: each tool called once, None = it worked,
+    a text = it failed with it."""
+    from axor_backend.clock import now
+
+    events = []
+    for tool, error in answers.items():
+        for kind, payload in (
+                ("tool_call", {"tool": tool, "args": {"path": f"/tmp/job-{folder}/{tool}.txt"}}),
+                ("tool_result", {"tool": tool, "status": "error" if error else "ok",
+                                 **({"preview": error} if error else {})})):
+            events.append({"schema_version": "1.0", "seq": len(events), "node_id": PROD,
+                           "kind": kind, "ts": now(), "causal_root": None, "gate": None,
+                           "verdict": None,
+                           "payload": payload})
+    r = await c.post(f"/v1/plane/{PROD}/telemetry", headers=prod,
+                     json={"run_id": run, "events": events})
+    assert r.status_code < 300, r.text
+
+
+async def _given(c, prod: dict, lead: dict) -> str:  # noqa: ANN001, F811
+    await _run(c, prod, "bad", {"Read": "no such file", "Fetch": "status 503"})
+    r = await c.post("/v1/handoffs", headers=lead, json={"run_id": "bad"})
+    assert r.status_code == 201, r.text
+    await c.post(f"/v1/handoffs/{r.json()['id']}/take", headers=lead,
+                 json={"fixer": "session", "node_id": CODING})
+    return r.json()["id"]
+
+
+async def test_the_session_says_it_is_fixed_and_a_run_shows_it(c, who) -> None:  # noqa: ANN001, F811
+    prod, coding = await _keys(c, who)
+    lead = who("lead@acme.io", "admin")
+    await _runner(c, lead)
+    hook = await _connect(c, lead)
+    h = await _given(c, prod, lead)
+
+    async def status() -> str:
+        return (await c.get(f"/v1/handoffs/{h}", headers=lead)).json()["status"]
+
+    pr = "https://github.com/Acme/API/pull/9"
+    said = {"node_id": CODING, "pr_url": pr,
+            "summary": "the file is written first, ann@example.com"}
+    # only the session it was given to, and only a web link
+    other = await c.post(f"/v1/handoffs/{h}/fixed", headers=prod, json={**said, "node_id": PROD})
+    assert other.status_code == 404
+    bad = await c.post(f"/v1/handoffs/{h}/fixed", headers=coding,
+                       json={**said, "pr_url": "javascript:alert(1)"})
+    assert bad.status_code == 400
+    r = await c.post(f"/v1/handoffs/{h}/fixed", headers=coding, json=said)
+    assert r.status_code == 200 and r.json()["status"] == "fix_proposed", r.text
+    assert "bundle" not in r.json() and "ann@example.com" not in str(r.json()["result"])
+
+    # merged on GitHub: known by its link, whatever the branch
+    await deliver(c, hook, "pull_request", {
+        "action": "closed", "repository": {"full_name": "Acme/API"},
+        "pull_request": {"merged": True, "html_url": pr, "head": {"ref": "fix/x"},
+                         "merged_by": {"login": "ada"}}})
+    assert await status() == "merged"
+    # a good run before the deploy proves nothing
+    await _run(c, prod, "early", {"Read": None, "Fetch": None}, "b2")
+    assert await status() == "merged"
+    await c.post(f"/v1/handoffs/{h}/status", headers=lead, json={"status": "deployed"})
+    # one of the two, or another error: not known yet
+    await _run(c, prod, "half", {"Read": None}, "c3")
+    await _run(c, prod, "other", {"Read": None, "Fetch": "not allowed"}, "d4")
+    assert await status() == "deployed"
+    await _run(c, prod, "good", {"Read": None, "Fetch": None}, "e5")
+    got = (await c.get(f"/v1/handoffs/{h}", headers=lead)).json()
+    assert got["status"] == "verified" and got["result"]["verify"]["run_id"] == "good"
+
+
+async def test_the_same_error_after_the_deploy_reopens_it(c, who) -> None:  # noqa: ANN001, F811
+    prod, coding = await _keys(c, who)
+    lead = who("lead@acme.io", "admin")
+    h = await _given(c, prod, lead)
+    # a person may say it is fixed as well
+    r = await c.post(f"/v1/handoffs/{h}/fixed", headers=lead, json={})
+    assert r.status_code == 200, r.text
+    await c.post(f"/v1/handoffs/{h}/status", headers=lead, json={"status": "deployed"})
+    await _run(c, prod, "again", {"Read": None, "Fetch": "status 503"}, "b2")
+    got = (await c.get(f"/v1/handoffs/{h}", headers=lead)).json()
+    assert got["status"] == "reopened" and got["result"]["verify"]["ok"] is False
+    # fixed again: what was said of the first fix is gone
+    r = await c.post(f"/v1/handoffs/{h}/fixed", headers=coding, json={"node_id": CODING})
+    assert r.json()["status"] == "fix_proposed" and "verify" not in r.json()["result"]
