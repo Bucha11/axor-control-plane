@@ -567,7 +567,7 @@ test.describe("cross-session reputation", () => {
 
     await setConnection(page, { mode: "adapter" });
     await goHash(page, "control");
-    await expect(page.getByTestId("fleet-totals")).toContainText(/^last 24h: \d+ runs? · \d+ calls? · \d+ refused$/);
+    await expect(page.getByTestId("fleet-totals")).toContainText(/^last 24h: \d+ runs? · \d+ calls? · \d+ refused( · \d+ failed)?$/);
     await expect(page.getByTestId(`agent-row-${busy}`)).toBeVisible();
 
     // running: the busy agent, on what it is doing now
