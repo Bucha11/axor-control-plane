@@ -26,6 +26,8 @@ import { useEffect, useState } from "react";
 import { navigate, useRoute } from "../router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, HeartPulse, Check, Circle, MinusCircle } from "lucide-react";
+import { isCodingNode } from "@axor/client";
+import { isCodingSession } from "../components/CodingOnboarding";
 import { api, type HealAttempt, type ProbeFamily, type ProbeHealth } from "../api";
 import { C, MONO, btn, SANS } from "../theme";
 import Coach from "../components/Coach";
@@ -77,7 +79,8 @@ export default function Health() {
   const started = useWorkStarted();
   // the examples hide once the workspace's own agents report, as on every
   // screen — unless one was opened on purpose ("see an example")
-  const own = (nodes.data ?? []).filter((n) => !n.example_hidden);
+  // (a developer's coding sessions post no such check: theirs is the setup's)
+  const own = (nodes.data ?? []).filter((n) => !n.example_hidden && !isCodingNode(n) && !isCodingSession(n.node_id));
   // a session's subagents are no agents to pick: hundreds of them filled the list
   const nodeIds = Array.from(new Set([node, ...own.map((n) => n.node_id)
     .filter((id) => !id.includes(".subagent-"))])).filter(Boolean);

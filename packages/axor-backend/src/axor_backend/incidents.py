@@ -314,7 +314,9 @@ def failing_items(lines: list[tuple[str, dict[str, Any]]],
             "seq": call.get("seq"), "anchor_node": node, "what": tool,
             "detail": step_search._summary(args)[:200],
             "count": had["count"] + 1 if had else 1,
-            "first_ts": had["first_ts"] if had else ln.get("ts")}
+            "first_ts": had["first_ts"] if had else ln.get("ts"),
+            # what it failed with, as the agent sent it (axor-wrap ≥ 0.5.100)
+            **({"reason": str(p["preview"])[:600]} if p.get("preview") else {})}
     return [s for s in streaks.values() if s["count"] >= FAILING_IN_A_ROW]
 
 

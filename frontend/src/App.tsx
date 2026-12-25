@@ -354,7 +354,7 @@ export default function App() {
       {key === "prevent" && <Regression rules={route.query.rules} />}
       {key === "govern" && (
         <>
-          {head === "health" ? <ContextHealth journey={menu.journey} /> : head === "sentinel" ? <Sentinel />
+          {head === "health" ? <ContextHealth journey={menu.journey} node={route.query.node} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
             : head === "factory" ? <Factory board={runIdParam} issue={route.segments[2]} />
@@ -557,8 +557,11 @@ function WorkspaceJourney() {
 
 /** Context health: a coding team's is its setup (skills, CLAUDE.md) checked
  * in a sandbox; a production agent's is probe's drift on its live context.
- * A journey sees its own; no journey or both sees both. */
-function ContextHealth({ journey }: { journey: Journey | null }) {
+ * A journey sees its own; no journey or both sees both. Opened from an agent
+ * (`?node=`) it is that agent's check, whichever menu: the coding setup came
+ * first, and an agent's "health check" read as leading to the coding agents. */
+function ContextHealth({ journey, node }: { journey: Journey | null; node?: string }) {
+  if (node) return <Health />;
   if (journey === "coding") return <SetupHealth />;
   if (journey === "production") return <Health />;
   return (

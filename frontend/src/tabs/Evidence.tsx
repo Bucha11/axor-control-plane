@@ -581,7 +581,8 @@ function Item({ item, who }: { item: IncidentItem; who?: string }) {
               overflowWrap: "anywhere" }}>the agent said: “{brief(item.text, 300)}”</div>
           )}
           {item.reason && (
-            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 5 }}>why: {brief(refusalWords(item.reason), 200)}
+            <div style={{ fontFamily: SANS, fontSize: 13, color: C.mut, marginTop: 5 }}>{item.kind === "failing"
+              ? <>it failed with: {brief(item.reason, 200)}</> : <>why: {brief(refusalWords(item.reason), 200)}</>}
               {(() => {
                 const meant = item.reason.split(/If you want it, run it yourself:\s*/)[1];
                 const allow = item.reason.split(/if this repository needs it,?\s*|or allow skill scripts in this repository:\s*/)[1];
