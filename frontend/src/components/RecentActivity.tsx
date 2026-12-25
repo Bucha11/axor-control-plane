@@ -14,7 +14,7 @@ export default function RecentActivity({ rows, trees, nameOf, openNode, openTree
 }) {
   const items: Item[] = [
     ...rows.filter((r) => r.last_ts).map((r) => ({ key: `n:${r.node_id}`, ts: r.last_ts!, tree: false, who: nameOf(r.node_id),
-      what: r.current_tool ? `calling ${r.current_tool}` : `${r.calls} call${r.calls === 1 ? "" : "s"}`,
+      what: r.current_tool ? `calling ${r.current_tool}` : `${r.calls} call${r.calls === 1 ? "" : "s"}${r.failed ? ` · ${r.failed} failed` : ""}`,
       open: () => openNode(r.node_id) })),
     ...trees.map((t) => ({ key: `t:${t.tree_run}`, ts: t.updated_ts, tree: true, who: t.task || t.tree_run,
       what: `tree run · ${t.status}`, open: () => openTree(t.tree_run) })),

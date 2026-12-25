@@ -28,7 +28,7 @@ import { UNIT_PRICE } from "../quote";
 import { AgentAvatar, Dot, Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { costWords } from "../components/Residency";
 import Coach from "../components/Coach";
-import { incidentWhat, useExamplesAsked } from "./Evidence";
+import { incidentTitle, incidentWhat, useExamplesAsked } from "./Evidence";
 import Tooltip from "../components/Tooltip";
 import { isoDate, localTime, zoneOf } from "../time";
 import { FLEET_EXAMPLE, codingExampleOnly, fleetExampleOnly, isCodingSession } from "../components/CodingOnboarding";
@@ -594,7 +594,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const listedRows = (fleetQ.data?.nodes ?? []).filter((r) => ownListed.has(r.node_id));
   const shownTotals = !fleetQ.data ? null : !side ? fleetQ.data.totals
     : { runs: listedRows.reduce((k, r) => k + r.runs, 0), calls: listedRows.reduce((k, r) => k + r.calls, 0),
-        denied: listedRows.reduce((k, r) => k + r.denied, 0) };
+        denied: listedRows.reduce((k, r) => k + r.denied, 0),
+        failed: listedRows.reduce((k, r) => k + (r.failed ?? 0), 0) };
   // what needs the person: the Inbox's count, by agent (needsYou.ts) — and a
   // laptop session that asks them something, on the agent it reports as
   const needs = useNeedsYou();
@@ -1130,7 +1131,7 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
               {fleetQ.data.totals.lies > 0 ? (
                 <button onClick={() => navigate("evidence")} style={{ background: "none", border: "none", padding: 0,
                   cursor: "pointer", fontFamily: SANS, fontSize: 13, color: C.red }}>{fleetQ.data.totals.lies} made up →</button>
-              ) : <span>0 made up</span>}
+              ) : null}
             </>}
             <span data-testid="fleet-count">
               {/* only examples here: they are said as what they are, not "0 agents · live" */}
@@ -2040,6 +2041,7 @@ function RunRow({ run, first, paused, stopped, disabled, send, handable }: {
       </span>
       {run.tainted_refs.length > 0 && chip(`${run.tainted_refs.length} from outside`, C.amber)}
       {run.denied > 0 && chip(`${run.denied} refused`, C.red)}
+      {!!run.failed && chip(`${run.failed} of ${run.tool_calls} failed`, C.red)}
       {experiment && chip("chaos test", C.steel)}
       {lies > 0 && chip(incidentWhat(run.evidence[0]), C.red)}
       {experiment && lies === 0 && chip("no lie found", C.green)}
@@ -2359,13 +2361,14 @@ function CodingExampleStory({ list, treeOf, onPick }: {
 }
 
 /** The last day in one line; the rest is under "details". */
-function FleetTotals({ totals }: { totals: { runs: number; calls: number; denied: number } }) {
+function FleetTotals({ totals }: { totals: { runs: number; calls: number; denied: number; failed?: number } }) {
   // a quiet day is not a line of zeros
   if (!totals.runs && !totals.calls && !totals.denied) return null;
   return (
     <span data-testid="fleet-totals">
       last 24h: {totals.runs} run{totals.runs === 1 ? "" : "s"} · {totals.calls} call{totals.calls === 1 ? "" : "s"} ·{" "}
       <span style={{ color: totals.denied ? C.red : C.mut }}>{totals.denied} refused</span>
+      {!!totals.failed && <span style={{ color: C.red }}> · {totals.failed} failed</span>}
     </span>
   );
 }
@@ -2928,6 +2931,7 @@ function FleetRowView({ n, row, st, first, selected, onPick, locked, look, membe
           )}
           {row && row.tainted > 0 && <span>· {row.tainted} answer{row.tainted === 1 ? "" : "s"} from outside text</span>}
           {row && row.denied > 0 && <span style={{ color: C.red }}>· {row.denied} refused</span>}
+          {!!row?.failed && <span data-testid={`row-failed-${n.node_id}`} style={{ color: C.red }}>· {row.failed} failed</span>}
         </div>
         )}
       </div>
@@ -3298,6 +3302,7 @@ function lookLabel(i: IncidentItem): string {
   if (i.kind === "made_up") return incidentWhat(i.what);
   if (i.kind === "would_refuse") return `${i.what} — would have been refused`;
   if (i.kind === "refused") return `${i.what} — refused${(i.count ?? 1) > 1 ? ` ×${i.count}` : ""}`;
+  if (i.kind === "failing") return incidentTitle(i);
   return i.what;
 }
 

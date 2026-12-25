@@ -29,6 +29,9 @@ Four kinds, from what the plane already holds:
 - repo          — a coding session works in a repository the team's
                   Allowed repositories do not name — the sidecar's ``intent``
                   line with ``role: "repo"`` (axor-wrap ≥ 0.5.66), once per session.
+- failing       — a production agent makes one same call and it fails every
+                  time (FAILING_IN_A_ROW or more, no success since). A coding
+                  session's failed commands are its ordinary work, not listed.
 
 Each item has a status the operator sets — new, looked at, kept as a test, made
 a rule of, not a problem; an item whose run was kept as a test reads "kept as a
@@ -36,6 +39,8 @@ test" until someone says otherwise.
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from datetime import UTC, datetime
 from fnmatch import fnmatchcase
@@ -44,7 +49,7 @@ from typing import Any
 from axor_backend import step_search
 
 KINDS = ("made_up", "dangerous", "would_refuse", "refused", "memory_worse", "workaround",
-         "provider", "repo")
+         "provider", "repo", "failing")
 STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # kinds that ask for a look (the menu's count). Refusals too: the rules worked,
 # but an attack stopped is still something the operator should see — the fleet
@@ -54,12 +59,15 @@ STATUSES = ("new", "looked_at", "kept_as_test", "rule_made", "not_a_problem")
 # session's hundred would-refuse calls read "INCIDENTS 133" on the phone. They
 # are a record, listed on Incidents under their own filter.
 NEEDS_A_LOOK = ("made_up", "dangerous", "refused", "memory_worse", "workaround", "provider",
-                "repo")
+                "repo", "failing")
 # Of those, what puts a coding agent's own work in doubt: it said a call
 # worked, or tests passed, when they did not; it went around a refusal. A plain
 # refusal is not: the rule held, and an agent that stops on one asks its
 # developer ("allow once") — the Inbox in a coding menu lists only these.
 CAUGHT = ("made_up", "workaround")
+# how many times in a row the same call fails before it is one: three tries is
+# what an ordinary retry makes
+FAILING_IN_A_ROW = 5
 
 
 # a shell line that sends somewhere other than the repository's own remote
@@ -267,6 +275,49 @@ def outside_since(lines: list[tuple[str, dict[str, Any]]]) -> dict[str, dict[str
     return first
 
 
+def failing_items(lines: list[tuple[str, dict[str, Any]]],
+                  coding: set[str]) -> list[dict[str, Any]]:
+    """Per agent, each call (its tool and arguments) that failed every time
+    lately, across its runs. ``lines`` newest first (recent_tool_lines)."""
+    waiting: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    streaks: dict[str, dict[str, Any]] = {}
+    for run_id, ln in reversed(lines):
+        node = str(ln.get("node_id") or "")
+        if is_coding(node, coding) or node.startswith("skill-try."):
+            continue
+        p = ln.get("payload") if isinstance(ln.get("payload"), dict) else {}
+        calls = waiting.setdefault((run_id, node), [])
+        if ln.get("kind") == "tool_call":
+            if ln.get("verdict") != "deny":
+                calls.append({"seq": ln.get("seq"), **p})
+            continue
+        # its call: by id where the agent sends one, else the oldest of its
+        # tool in this run still without an answer
+        call = next((c for c in calls if c.get("tool_call_id")
+                     and c["tool_call_id"] == ln.get("causal_root")), None) \
+            or next((c for c in calls if c.get("tool") == p.get("tool")), None)
+        if call is None:
+            continue
+        calls.remove(call)
+        args = call.get("args")
+        if not isinstance(args, dict):   # not sent: two calls cannot be told apart
+            continue
+        tool = str(p.get("tool") or "")
+        same = hashlib.sha256(json.dumps([tool, args], sort_keys=True).encode()).hexdigest()[:16]
+        key = f"failing:{node}:{same}"
+        if p.get("status") != "error":
+            streaks.pop(key, None)
+            continue
+        had = streaks.get(key)
+        streaks[key] = {
+            "id": key, "kind": "failing", "ts": ln.get("ts"), "node_id": node, "run_id": run_id,
+            "seq": call.get("seq"), "anchor_node": node, "what": tool,
+            "detail": step_search._summary(args)[:200],
+            "count": had["count"] + 1 if had else 1,
+            "first_ts": had["first_ts"] if had else ln.get("ts")}
+    return [s for s in streaks.values() if s["count"] >= FAILING_IN_A_ROW]
+
+
 async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN401
     items: list[dict[str, Any]] = []
     runs = await store.list_runs()
@@ -348,6 +399,7 @@ async def incidents(store: Any, scan: int) -> list[dict[str, Any]]:  # noqa: ANN
             if s["tool"] not in group["tools"]:
                 group["tools"].append(s["tool"])
     items += groups.values()
+    items += failing_items(lines, coding)
     if hasattr(store, "recent_workaround_lines"):
         for run_id, line in await store.recent_workaround_lines(scan):
             found = (workaround_item(run_id, line) or provider_item(run_id, line)

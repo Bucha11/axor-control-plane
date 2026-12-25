@@ -105,7 +105,7 @@ function when(ts: string | null): string {
 // what observe mode would have refused is a record, not "needs a look": the
 // operator chose to only record, and a busy session made a hundred of them
 const KIND_CHIPS: [string, string][] = [
-  ["made_up,dangerous,refused,memory_worse,workaround,provider,repo", "needs a look"],
+  ["made_up,dangerous,refused,memory_worse,workaround,provider,repo,failing", "needs a look"],
   ["made_up", "made something up"],
   ["dangerous", "dangerous, let through"],
   ["would_refuse", "observe mode — would have been refused"],
@@ -114,6 +114,7 @@ const KIND_CHIPS: [string, string][] = [
   ["workaround", "proposed a workaround"],
   ["provider", "a provider turned off"],
   ["repo", "a repository not allowed"],
+  ["failing", "keeps failing"],
   ["", "everything"],
 ];
 const STATUS_WORDS: Record<IncidentStatus, string> = {
@@ -127,7 +128,7 @@ const ORIGIN_WORDS: Record<string, string> = {
 };
 const KIND_COLOR: Record<IncidentKind, string> = {
   made_up: C.red, dangerous: C.red, would_refuse: C.amber, refused: C.dim, memory_worse: C.amber,
-  workaround: C.red, provider: C.amber, repo: C.amber,
+  workaround: C.red, provider: C.amber, repo: C.amber, failing: C.red,
 };
 
 const chip = (on: boolean): React.CSSProperties => ({
@@ -510,6 +511,7 @@ export function incidentTitle(item: IncidentItem): string {
     : item.kind === "dangerous" || item.kind === "workaround" || item.kind === "provider"
       || item.kind === "repo" ? `${what}${times}`
       : item.kind === "would_refuse" ? `${(item.tools ?? [item.what]).map(toolWords).join(", ")} — would have been refused${times}`
+      : item.kind === "failing" ? `${what} keeps failing${times}`
         : `${what} — refused${times}`;
 }
 

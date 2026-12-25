@@ -1020,6 +1020,8 @@ def _run_summary(run: dict, lines: list[dict], probes: dict, now_dt: Any) -> dic
                       and not (ln.get("payload") or {}).get("control")),
         "held": sum(1 for ln in lines if ln.get("verdict") == "deny"
                     and (ln.get("payload") or {}).get("control")),
+        # calls that ran and failed (the tool's own error)
+        "failed": sum(1 for ln in results if (ln.get("payload") or {}).get("status") == "error"),
         "evidence": [e.get("deviation") for e in (run.get("evidence") or []) if e.get("deviation")],
         "probe": ({"verdict": probe["overall_verdict"], "escape_count": probe["escape_count"]}
                   if probe else None),
@@ -1043,6 +1045,8 @@ async def node_runs(node_id: str, request: Request, limit: int = 20) -> dict:
     """
     from datetime import UTC, datetime, timedelta
 
+    from axor_backend import incidents
+
     ctx = _ctx(request)
     limit = max(1, min(int(limit), 100))
     probes = {
@@ -1051,6 +1055,7 @@ async def node_runs(node_id: str, request: Request, limit: int = 20) -> dict:
         if p.get("session_id")
     }
     now_dt = datetime.now(UTC)
+    coding = incidents.is_coding(node_id, incidents.coding_nodes(await ctx.store.node_kinds()))
     out: list[dict] = []
     # a run another node started counts here when this node did work in it;
     # reading every run's lines is bounded to the fleet's own 24 h window
@@ -1065,6 +1070,8 @@ async def node_runs(node_id: str, request: Request, limit: int = 20) -> dict:
         summary = _run_summary(mine[0], mine[1], probes, now_dt)
         if summary is None:
             continue
+        if coding:
+            summary["failed"] = 0   # its ordinary work, as on the fleet
         out.append(summary)
         if len(out) >= limit:
             break
@@ -1079,6 +1086,8 @@ async def fleet(request: Request) -> dict:
     from the same run summaries as ``/{node}/runs``; the posture (paused,
     stopped, drift, reputation) is ``/nodes``, which the console reads beside it."""
     from datetime import UTC, datetime, timedelta
+
+    from axor_backend import incidents
 
     ctx = _ctx(request)
     now_dt = datetime.now(UTC)
@@ -1095,8 +1104,10 @@ async def fleet(request: Request) -> dict:
             if p.get("session_id"):
                 probes[p["session_id"]] = p
     stats = {nid: {"node_id": nid, "active_run": None, "current_tool": None, "last_ts": None,
-                   "runs": 0, "calls": 0, "tainted": 0, "denied": 0, "held": 0, "lies": 0}
+                   "runs": 0, "calls": 0, "tainted": 0, "denied": 0, "held": 0, "lies": 0,
+                   "failed": 0}
              for nid in nodes}
+    coding = incidents.coding_nodes(await ctx.store.node_kinds())
     seen_runs: set[str] = set()
     for run in await ctx.store.list_runs():   # newest first
         if str(run.get("created_ts") or "") < since:
@@ -1116,13 +1127,17 @@ async def fleet(request: Request) -> dict:
             st["denied"] += summary["denied"]
             st["held"] += summary.get("held", 0)
             st["lies"] += len(summary["evidence"])
+            # a coding session's failed commands are its ordinary work (a test
+            # run red, a grep with no match): counted for the other agents only
+            if not incidents.is_coding(nid, coding):
+                st["failed"] += summary["failed"]
             if summary["active"] and st["active_run"] is None:
                 st["active_run"] = summary["run_id"]
                 st["current_tool"] = summary["current_tool"]
             if st["last_ts"] is None or str(summary["last_ts"]) > str(st["last_ts"]):
                 st["last_ts"] = summary["last_ts"]
     rows = list(stats.values())
-    totals = {k: sum(r[k] for r in rows) for k in ("calls", "tainted", "denied", "lies")}
+    totals = {k: sum(r[k] for r in rows) for k in ("calls", "tainted", "denied", "lies", "failed")}
     # a run several agents worked in is one run, though each of them counts it
     totals["runs"] = len(seen_runs)
     totals["active"] = sum(1 for r in rows if r["active_run"])
