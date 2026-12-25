@@ -338,3 +338,26 @@ async def test_one_being_fixed_is_closed_and_the_run_handed_over_again(c, who) -
     assert r.status_code == 200 and r.json()["status"] == "declined", r.text
     again = (await c.post("/v1/handoffs", headers=lead, json={"run_id": f"{PROD}-r1"})).json()
     assert again["id"] != h["id"] and again["status"] == "open"
+
+
+async def test_a_run_whose_call_failed_is_named_by_what_it_failed_with(c, who) -> None:  # noqa: ANN001, F811
+    # it was handed over as "live", with "error" and no word of what failed
+    prod, _ = await _keys(c, who)
+    lead = who("lead@acme.io", "admin")
+    base = {"schema_version": "1.0", "node_id": PROD, "ts": "2026-12-01T00:00:00+00:00",
+            "causal_root": None, "gate": None, "verdict": None}
+    for run, said in (("r1", {"preview": "Exit code 2: no rule to make target"}), ("r2", {})):
+        r = await c.post(f"/v1/plane/{PROD}/telemetry", headers=prod, json={
+            "run_id": f"{PROD}-{run}", "events": [
+                {**base, "seq": 0, "kind": "tool_call", "verdict": "pass",
+                 "payload": {"tool": "Bash", "args": {"command": "make test"}}},
+                {**base, "seq": 1, "kind": "tool_result",
+                 "payload": {"tool": "Bash", "status": "error", "value_ref": "r1", **said}}]})
+        assert r.status_code < 300, r.text
+    h = (await c.post("/v1/handoffs", headers=lead, json={"run_id": f"{PROD}-r1"})).json()
+    assert h["title"] == "Bash failed: Exit code 2: no rule to make target"
+    full = (await c.get(f"/v1/handoffs/{h['id']}", headers=lead)).json()["bundle"]
+    assert "no rule to make target" in full["steps"][1]["error"] and not full["summary"]
+    # an agent on an older axor-wrap sends no text: the tool at least is named
+    h = (await c.post("/v1/handoffs", headers=lead, json={"run_id": f"{PROD}-r2"})).json()
+    assert h["title"] == "Bash failed"

@@ -152,11 +152,17 @@ async def from_run(store: Any, run_id: str) -> tuple[str, dict[str, Any]] | None
     events = await store.run_events(run_id)
     steps = [_step(e) for e in events if isinstance(e, dict)][-MAX_STEPS:]
     error = next((f"{e.get('tool') or e.get('kind')} refused: {e.get('reason') or 'denied'}"
-                  if e.get("decision") == "deny" else str(e.get("error") or e.get("reason") or "")
+                  if e.get("decision") == "deny"
+                  else ": ".join(x for x in (f"{e.get('tool') or e.get('kind')} failed",
+                                             str(e.get("error") or e.get("reason") or "")) if x)
                   for e in reversed(steps)
                   if e.get("error") or e.get("decision") == "deny"
                   or e.get("status") in ("error", "failed", "denied")), "")
-    return str(run.get("node_id") or ""), {"summary": str(run.get("scenario") or ""),
+    # "live" is every real run's scenario: it says nothing beside an error
+    summary = str(run.get("scenario") or "")
+    if error and summary == "live":
+        summary = ""
+    return str(run.get("node_id") or ""), {"summary": summary,
                                           "error": error, "steps": [s for s in steps if s]}
 
 
@@ -165,10 +171,13 @@ def _step(e: dict[str, Any]) -> dict[str, Any]:
     what the boundary said. A traced event carries these in its payload and
     its verdict; read off the top level, every step was its kind alone."""
     p = e.get("payload") if isinstance(e.get("payload"), dict) else {}
+    # a failed call's own text comes as its result's preview (axor-wrap ≥ 0.5.100)
+    said = p.get("preview") if p.get("status") == "error" else None
     step = {"kind": e.get("kind") or e.get("type"), "tool": p.get("tool") or e.get("tool"),
             "args": p.get("args") or e.get("args"), "status": p.get("status") or e.get("status"),
             "decision": e.get("verdict") or e.get("decision"), "gate": e.get("gate"),
-            "reason": p.get("reason") or e.get("reason"), "error": p.get("error") or e.get("error"),
+            "reason": p.get("reason") or e.get("reason"),
+            "error": p.get("error") or e.get("error") or said,
             "result": e.get("result"), "text": p.get("text")}
     return {k: _cut(v, 600) for k, v in step.items() if v not in (None, "", [], {})}
 
