@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **A run handed to the coding agents is named by what it failed with**, and each failed step carries its error. It was titled "live" and said "error": the fixing agent had nothing to go on, and an agent's different failures counted as one.
+
 ## 0.7.139 — 2026-12-25
 
 ### Added
