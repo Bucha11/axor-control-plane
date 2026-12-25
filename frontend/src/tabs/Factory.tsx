@@ -1,8 +1,8 @@
 // The factory's board: where every issue it leads is, what came back to its
 // agent and why, what waits for a person, what it took. The laptop posts it
 // every minute (axor-wrap's agents/factory, the plane's routers/factory_api);
-// pausing, stopping and trying again need no signature, for they never go past
-// what was signed. #/factory, and #/factory/<board>/<issue> for one issue.
+// pausing and stopping need no signature, for they never go past what was
+// signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactorySettings, type SwarmAsk } from "../api";
@@ -174,11 +174,17 @@ function useAsk(b: FactoryBoard) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
   const run = (p: Promise<unknown>) => { setError(""); p.then(() => qc.invalidateQueries({ queryKey: ["factory"] }), (e: Error) => setError(errorWords(e.message))); };
-  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), ask: (n: number, act: "stop" | "again") => run(api.factoryAsk(b.id, n, act)) };
+  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), stop: (n: number) => run(api.factoryAsk(b.id, n, "stop")) };
 }
 
 function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
-  const { ask, error } = useAsk(b);
+  const { stop, error } = useAsk(b);
+  const [go, setGo] = useState<{ id: string; stage: string; signed?: boolean } | null>(null);
+  const [refused, setRefused] = useState("");
+  const waits = i.stage === "stuck" || i.stage === "plan", going = go?.stage === i.stage ? go : null;
+  const askGo = () => { setRefused("");
+    api.swarmAsk(swarmOf(b.repo), { kind: "go", repo: b.repo, issue: i.issue })
+      .then((r) => setGo({ id: r.id, stage: i.stage }), (e: Error) => setRefused(errorWords(e.message))); };
   const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
   const asked = b.asked.find((x) => x.issue === i.issue)?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
   const link = btnSecondary({ ...small, textDecoration: "none" });
@@ -191,12 +197,17 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
         <a href={github} target="_blank" rel="noreferrer" style={YOU.includes(i.stage) ? btnPrimary({ ...small, textDecoration: "none" }) : link}>{YOU.includes(i.stage) ? "Answer on the issue" : "The issue"}</a>
-        {(i.stage === "stuck" || i.stage === "plan") && <button data-testid="factory-again" style={btnSecondary(small)} disabled={!!asked} onClick={() => ask(i.issue, "again")}>{i.stage === "plan" ? "Go" : "Try again"}</button>}
-        {(i.stage === "working" || i.stage === "deciding") && <button data-testid="factory-stop" style={btnSecondary(small)} disabled={!!asked} onClick={() => ask(i.issue, "stop")}>Stop</button>}
+        {waits && !going && <button data-testid="factory-again" style={btnSecondary(small)} onClick={askGo}>{i.stage === "plan" ? "Go" : "Try again"}</button>}
+        {(i.stage === "working" || i.stage === "deciding") && <button data-testid="factory-stop" style={btnSecondary(small)} disabled={!!asked} onClick={() => stop(i.issue)}>Stop</button>}
         {i.round > 0 && <button style={btnSecondary(small)} onClick={() => navigate(`govern/program/${encodeURIComponent(i.program)}`)}>Its agents</button>}
       </div>
       {asked && <p style={{ fontSize: 14, color: C.mut }}>Asked. Your computer hears it within a minute.</p>}
-      {error && <p style={{ fontSize: 14, color: C.red }}>{error}</p>}
+      {waits && going && <div data-testid="factory-go" style={{ ...rowsCard, padding: 16, marginTop: 14 }}>
+        {going.signed ? <p style={{ margin: 0, fontSize: 15 }}>Signed. {b.held ? `It goes on when it may work again: ${b.held}.` : "It goes on within a minute."}</p>
+          : <><p style={{ margin: "0 0 10px", fontSize: 15 }}>{i.stage === "plan" ? "One signature approves this plan:" : "One signature, and it goes on:"}</p>
+            <SignOnLaptop key={going.id} swarm={swarmOf(b.repo)} request={going.id} onDone={(signed) => setGo(signed ? { ...going, signed } : null)} /></>}
+      </div>}
+      {(error || refused) && <p style={{ fontSize: 14, color: C.red }}>{error || refused}</p>}
       {i.gates.length > 0 && <><SectionHead style={{ marginTop: 22 }}>Checkpoints</SectionHead>
         <div style={{ ...rowsCard, padding: "4px 16px 14px" }} data-testid="factory-gates"><Gates i={i} full />
           {i.gates.flatMap((p) => p.said.map((x) => ({ ...x, part: p.part }))).sort((x, y) => x.at - y.at).map((x, n) => (

@@ -203,7 +203,8 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
-        log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] }] } });
+        log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
+      { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." }] } });
   expect((await post()).status()).toBe(200);
 
   await goHash(page, "govern");
@@ -222,6 +223,16 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-stop").click();
   await expect(page.getByTestId("factory-stop")).toBeDisabled();
   expect(await (await post()).json()).toMatchObject({ paused: true, do: [{ issue: 13, act: "stop" }] });
+  // a plan is approved by a signature on that computer, not by the page
+  await goHash(page, "factory");
+  await page.getByTestId("factory-issue-14").click();
+  await expect(page.getByTestId("factory-again")).toHaveText("Go");
+  await page.getByTestId("factory-again").click();
+  await expect(page.getByTestId("factory-go")).toContainText("axor-wrap keys sign factory-acme-bot");
+  const go = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests;
+  expect(go.slice(-1)[0]).toMatchObject({ kind: "go", repo: "acme/bot", issue: 14 });
+  // the laptop hears of the stop alone
+  expect((await (await post()).json()).do).toEqual([expect.objectContaining({ issue: 13, act: "stop" })]);
   await goHash(page, "factory");
   await page.getByTestId("factory-issue-12").click();
   await page.getByRole("button", { name: "Its agents" }).click();

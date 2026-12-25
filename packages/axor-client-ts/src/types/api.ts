@@ -1959,7 +1959,9 @@ export type SwarmAsk =
   | { kind: "finish" }
   /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
   | { kind: "factory"; on: true; repo: string; checkout: string; check: string; settings: FactorySettings }
-  | { kind: "factory"; on: false; repo: string };
+  | { kind: "factory"; on: false; repo: string }
+  /** An issue the factory waits with goes on: its plan is approved, or what stopped is tried again. */
+  | { kind: "go"; repo: string; issue: number };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }

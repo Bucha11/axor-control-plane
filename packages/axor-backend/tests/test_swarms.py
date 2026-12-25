@@ -336,6 +336,20 @@ async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.Asy
     assert (await c.post(url, json=off)).status_code == 200
 
 
+async def test_an_issue_s_go_waits_for_a_signature_once(client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/swarms/factory-app/requests"
+    go = {"kind": "go", "repo": "acme/app", "issue": 7}
+    first = (await c.post(url, json={**go, "action": "x"})).json()["id"]
+    assert (await c.post(url, json=go)).json()["id"] == first          # pressed twice
+    [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
+    assert {k: v for k, v in q.items() if k not in ("id", "status", "asked_at")} == go
+    assert (await c.post(url, json={**go, "issue": 8})).json()["id"] != first
+    assert (await c.post(f"{url}/{first}/close", json={"status": "done"})).status_code == 204
+    assert (await c.post(url, json=go)).json()["id"] != first          # it waits anew: asked anew
+    for bad in ({"issue": "7"}, {"issue": 0}, {"issue": True}, {"repo": "app"}):
+        assert (await c.post(url, json={**go, **bad})).status_code == 400
+
+
 def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
     from axor_backend import swarms as sw
 

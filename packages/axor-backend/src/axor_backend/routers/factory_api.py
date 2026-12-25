@@ -2,12 +2,13 @@
 agents/factory), one board a repository.
 
 * The laptop posts its board every minute; the answer is what the page asked
-  since: a pause that holds, and a stop or another try of an issue, repeated
-  until the laptop says it ``acted``.
+  since: a pause that holds, and a stop of an issue, repeated until the laptop
+  says it ``acted``.
 * The page reads the boards, pauses and asks.
 
 Nothing here widens what the owner signed on the laptop: a pause and a stop
-narrow it, and trying again is what it does by itself.
+narrow it. To approve a plan, or let an issue that stopped go on, is a signing
+request (swarms.ask, kind ``go``): the laptop shows and signs it.
 """
 from __future__ import annotations
 
@@ -111,8 +112,8 @@ async def pause(board: str, body: dict, request: Request) -> None:
 
 @router.post("/{board}/issues/{issue}", status_code=204)
 async def ask(board: str, issue: int, body: dict, request: Request) -> None:
-    if body.get("act") not in ("stop", "again"):
-        raise HTTPException(400, "act is stop or again")
+    if body.get("act") != "stop":
+        raise HTTPException(400, "act is stop: a go is a request the computer signs")
     async with _lock(request, board):
         doc = await _held(request, board)
         if issue not in {i.get("issue") for i in doc["board"].get("issues") or []}:

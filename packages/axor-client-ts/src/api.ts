@@ -226,7 +226,7 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     factoryBoards: () => af("/v1/factory").then((r) => j<{ boards: FactoryBoard[] }>(r)),
     factoryPause: (board: string, paused: boolean) => af(`/v1/factory/${encodeURIComponent(board)}/pause`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
-    factoryAsk: (board: string, issue: number, act: "stop" | "again") => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
+    factoryAsk: (board: string, issue: number, act: "stop") => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ act }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     programs: () => af("/v1/programs").then((r) => j<{ programs: string[]; rows?: ProgramRow[] }>(r)),
     program: (program: string) =>

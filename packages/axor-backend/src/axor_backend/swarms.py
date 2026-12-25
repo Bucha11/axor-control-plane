@@ -391,12 +391,20 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
 
 
     if not isinstance(body, dict) or body.get("kind") not in (
-            "spec", "command", "launch", "finish", "factory"):
+            "spec", "command", "launch", "finish", "factory", "go"):
         raise ValueError("a signing request is {kind: spec | command | launch | finish | "
-                         "factory, ...}")
+                         "factory | go, ...}")
     item: dict[str, Any]
     if body["kind"] == "factory":
         item = _factory(body)
+    elif body["kind"] == "go":               # an issue the factory waits with goes on
+        n = body.get("issue")
+        if not isinstance(n, int) or isinstance(n, bool) or n < 1:
+            raise ValueError("a go names the issue by its number")
+        item = {"kind": "go", "repo": _repo(body), "issue": n}
+        for r in doc.get("requests") or []:  # pressed again, or on another device
+            if r["status"] == "pending" and all(r.get(k) == v for k, v in item.items()):
+                return r["id"]
     elif body["kind"] in ("spec", "launch"):
         spec = body.get("spec")
         if not isinstance(spec, dict):

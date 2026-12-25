@@ -34,10 +34,11 @@ async def test_a_board_is_kept_and_asks_are_said_until_done(client: httpx.AsyncC
     assert b["issues"][0]["pr"] == "" and len(b["issues"][0]["log"][0]["why"]) == 2000
     assert (await c.post(f"{url}/pause", json={"paused": True})).status_code == 204
     assert (await c.post(f"{url}/issues/7", json={"act": "stop"})).status_code == 204
-    assert (await c.post(f"{url}/issues/7", json={"act": "again"})).status_code == 204
+    # what starts work is no ask of the page's: it is signed
+    assert (await c.post(f"{url}/issues/7", json={"act": "again"})).status_code == 400
     [b] = (await c.get("/v1/factory")).json()["boards"]
     [asked] = b["asked"]
-    assert b["paused"] and (asked["issue"], asked["act"]) == (7, "again")
+    assert b["paused"] and (asked["issue"], asked["act"]) == (7, "stop")
     # said again until the laptop did it, or the issue is gone from its board
     for more, do in (({}, [asked]), ({}, [asked]), ({"acted": [asked["id"]]}, []), ({}, [])):
         got = await c.post(f"{url}/report", json={**BOARD, **more})
