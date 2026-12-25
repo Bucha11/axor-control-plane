@@ -4,8 +4,8 @@ The plane holds no key and runs nothing for a program: the owner's program
 gateway decides (legs, leases, the gate train) and reports here. One
 document per program:
 
-- ``program``: the program as its owner signed it (stored as signed; the
-  members' gateways verify it, the plane only reads it to show);
+- ``program``: the program as its owner signed it, stored once it holds under
+  its org's root (signed_docs; the members' gateways verify it again);
 - ``report``: the gateway's last word: the integration head, the gates
   reached, the legs, each member's state, capacity, spend and breaker, and
   who reviewed whom.
@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 from typing import Any
+
+from axor_backend import signed_docs as sd
 
 REPORT_MAX = 256_000
 LEGS_MAX = 500
@@ -35,7 +37,45 @@ def stop(doc: dict[str, Any], now: float) -> str | None:
     return None
 
 
-def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # noqa: ANN401
+def _signed(doc: dict[str, Any], program: str, env: dict[str, Any], now: int,
+            roots: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, str]:
+    """The org root the program holds under, or why it holds under none:
+    the one it was first taken under; else ``roots``, those of the
+    workspace's swarms it may be under; else the one it brings."""
+    word = env.get("org")
+    if doc.get("trust"):
+        asked = [sd.learn(doc["trust"], word, now)]
+    else:
+        asked = [sd.learn(r, word, now) for r in roots] or [sd.learn(None, word, now)]
+    why = sd.NO_ROOT
+    for trust in asked:
+        if trust is None:
+            continue
+        if sd.another_root(trust, word):
+            why = sd.ANOTHER_ROOT
+            continue
+        got = sd.holds(trust, env, now)
+        if isinstance(got, str):
+            why = got
+        elif got.namespace != f"program/{program}":
+            why = "its signer is not this program's owner"
+        else:
+            return trust, ""
+    return None, why
+
+
+def reset(doc: dict[str, Any], now: float) -> str | None:
+    """Forget the program and which org it is under: its machine ends it, and
+    the next signed version starts it anew, under its own org's root."""
+    doc.pop("trust", None)
+    doc.update(new_doc())
+    return None
+
+
+def take_program(doc: dict[str, Any], program: str, env: Any, now: float = 0,  # noqa: ANN401
+                 *, verify: bool = True, roots: list[dict[str, Any]] | None = None) -> str | None:
+    """Store a program version its owner signed. Returns why not, or None.
+    ``verify`` is off only on a plane that takes unsigned commands."""
     from axor_core.kernel import program as pg
 
     body = env.get("doc", {}).get("body") if isinstance(env, dict) and \
@@ -48,10 +88,18 @@ def take_program(doc: dict[str, Any], program: str, env: Any) -> str | None:  # 
     if got.id != program:
         return f"the document is program {got.id}, not {program}"
     held = doc["program"]
+    if verify:
+        trust, why = _signed(doc, program, env, int(now), roots or [])
+        if trust is None:
+            return f"the program was not taken: {why}"
+        doc["trust"] = trust
+        # one stored before the plane verified may be nobody's: it keeps no real one out
+        if held is not None and isinstance(sd.holds(trust, held, int(now), as_signed=True), str):
+            held = None
     old = pg.parse_program(held["doc"]["body"]) if held is not None else None
     if old is not None and not isinstance(old, pg.Refusal) and old.seq >= got.seq:
         return "a program version replaces an earlier one (seq must rise)"
-    doc["program"] = env
+    doc["program"] = {"doc": env["doc"], "chain": env.get("chain")}
     doc["stopped_at"] = None           # a new version is a new Start: it runs
     doc["report"] = doc["seen"] = doc["finish"] = None    # the one before's are not its own
     return None

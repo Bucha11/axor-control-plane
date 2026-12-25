@@ -1,6 +1,8 @@
 """A program's doors (programs.py, plan PG10).
 
-* The owner's client posts the program as its owner signed it (``operate``).
+* The owner's client posts the program as its owner signed it (``operate``);
+  it is stored once it holds under its org's root. An owner or admin of the
+  workspace may reset that.
 * The owner's program gateway reports legs and members (``ingest``).
 * The console reads a program.
 """
@@ -17,6 +19,7 @@ from fastapi import APIRouter, HTTPException, Request
 
 from axor_backend import programs as pr
 from axor_backend import push_text
+from axor_backend.deps import PrincipalDep
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/programs", tags=["programs"])
@@ -86,8 +89,43 @@ async def get_program(program: str, request: Request) -> dict:
 
 @router.post("/{program}", status_code=204)
 async def post_program(program: str, body: dict, request: Request) -> None:
-    await _change(request, _id(program),
-                  lambda doc, _now: pr.take_program(doc, program, body), create=True)
+    verify = not getattr(request.app.state, "allow_unsigned", False)
+    roots = await _roots(request, _id(program), body) if verify else []
+    await _change(request, program,
+                  lambda doc, now: pr.take_program(doc, program, body, now, verify=verify,
+                                                   roots=roots), create=True)
+
+
+async def _roots(request: Request, program: str, body: dict) -> list[dict]:
+    """The org roots a new program may be under: its own swarm's, when it has
+    one (a Start makes both); else none when it brings its own; else (an
+    axor-wrap that does not send it) those of the workspace's swarms."""
+    from axor_backend import signed_docs, swarms
+
+    store, now = request.app.state.store, time.time()
+    held = await store.get_swarm(program)
+    own = swarms.trust_of(held, now) if held is not None else None
+    if own is not None:
+        return [own]
+    if signed_docs.learn(None, body.get("org"), int(now)) is not None:
+        return []
+    roots: dict[str, dict] = {}
+    for name in await store.list_swarms():
+        doc = await store.get_swarm(name)
+        got = swarms.trust_of(doc, now) if doc is not None else None
+        if got is not None:
+            roots.setdefault(got["pinned"], got)
+    return list(roots.values())
+
+
+@router.post("/{program}/reset", status_code=204)
+async def reset_program(program: str, request: Request, principal: PrincipalDep) -> None:
+    """Forget the program signed under this name, and the org it is under."""
+    from axor_backend import audit, permissions
+
+    permissions.require_admin(principal)
+    await _change(request, _id(program), pr.reset)
+    await audit.record(request.app.state.store, request, "program_reset", program)
 
 
 @router.post("/{program}/report", status_code=204)

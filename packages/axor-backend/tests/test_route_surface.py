@@ -48,6 +48,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/swarms/{swarm}/spec"): "operate",
     ("POST", "/v1/swarms/{swarm}/commands"): "operate",
     ("POST", "/v1/swarms/{swarm}/ceiling"): "operate",
+    ("POST", "/v1/swarms/{swarm}/reset"): "operate",      # and an owner or admin (in the route)
     ("POST", "/v1/swarms/{swarm}/requests"): "operate",
     ("POST", "/v1/swarms/{swarm}/requests/{rid}/close"): "operate",
     ("POST", "/v1/swarms/{swarm}/hosts/{host}/report"): "ingest",
@@ -68,6 +69,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/programs/{program}/finish"): "ingest",
     ("POST", "/v1/programs/{program}/report"): "ingest",
     ("POST", "/v1/programs/{program}/stop"): "operate",
+    ("POST", "/v1/programs/{program}/reset"): "operate",  # and an owner or admin (in the route)
     ("GET", "/v1/trees/{tree_run}"): "read",
     ("GET", "/v1/trees/{tree_run}/runs/{node_id}/steps"): "read",
     ("GET", "/v1/share/{token}"): "OPEN",

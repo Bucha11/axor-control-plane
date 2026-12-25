@@ -18,6 +18,7 @@ import { Plus } from "lucide-react";
 import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
+import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
@@ -342,6 +343,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         </ul>
       </>}
       </>}
+      {v.spec_seq != null && <ResetName name={swarm} what="swarm" reset={api.swarmReset} />}
     </>
   );
 }

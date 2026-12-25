@@ -16,6 +16,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
 
@@ -255,6 +256,7 @@ export function ProgramLive({ program }: { program: string }) {
           </dl>
           <button data-testid="program-agents" onClick={() => navigate(`govern/swarm/live/${encodeURIComponent(program)}`)}
             style={btnSecondary({ marginTop: 10 })}>Its agents and controls <ChevronRight size={16} /></button>
+          <ResetName name={program} what="program" reset={api.programReset} />
         </details>
       </>}
     </div>

@@ -217,6 +217,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     swarmDocuments: (swarm: string) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}/documents`)
         .then((r) => j<{ spec: { doc: { body: SwarmSpecBody & { seq: number } } } | null }>(r)),
+    /** Forget what was signed under this name and the org it is under (an owner or admin). */
+    swarmReset: (swarm: string) => af(`/v1/swarms/${encodeURIComponent(swarm)}/reset`, { method: "POST" })
+        .then((r) => (r.ok ? undefined : j<never>(r))),
     /** Ask axor Keys to sign what the console composed. */
     swarmAsk: (swarm: string, ask: SwarmAsk) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
@@ -235,6 +238,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     programStop: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}/stop`, { method: "POST" })
         .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
+    programReset: (program: string) => af(`/v1/programs/${encodeURIComponent(program)}/reset`, { method: "POST" })
+        .then((r) => (r.ok ? undefined : j<never>(r))),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),

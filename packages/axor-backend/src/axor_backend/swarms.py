@@ -4,11 +4,13 @@ The plane runs the controller's rounds. It holds no key, so it signs nothing.
 
 **Inputs:**
 - the operator's signed spec and narrowing commands. They are stored as the
-  operator signed them; the client's signer verifies them, and the plane only
-  reads them to decide;
+  operator signed them, once they hold under their org's root (signed_docs);
+  that grants nothing: the client's signer verifies them again under the root
+  its machine pins;
 - hosts' reports: free capacity, and the heartbeat, turns and tokens of the
   attempts they run. A report never names a slot's identity: the lane,
   variant, attempt and labels come from the controller's own spawn trace (M4).
+  A host is the key that reports as it, until it falls silent.
 
 **Each round** runs ``axor_core.kernel.controller.reconcile`` and turns its
 events into orders that wait for the client's signer:
@@ -26,6 +28,7 @@ bounded trace, from which a run's decisions replay.
 from __future__ import annotations
 
 import json
+import logging
 import re
 import uuid
 from typing import Any
@@ -33,6 +36,10 @@ from typing import Any
 from axor_core.kernel import swarm as sw
 from axor_core.kernel.controller import Host, Slot, reconcile
 from axor_core.kernel.org import Refusal
+
+from axor_backend import signed_docs as sd
+
+log = logging.getLogger(__name__)
 
 LEASE_S = 900                 # the signer's lease_max
 LEASE_ASK_S = 870             # what a renewal asks for: within lease_max with clock slack
@@ -75,9 +82,34 @@ def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN4
     return eff
 
 
-def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
-    """The org ceiling, as an org admin signed it (the signer verifies it):
-    a newer version only."""
+def trust_of(doc: dict[str, Any], now: float) -> dict[str, Any] | None:
+    """The org root this swarm is under: pinned with its first spec. A swarm
+    from before roots were pinned is under its spec's, if the spec holds."""
+    if doc.get("trust") is None and doc.get("spec"):
+        old = sd.learn(None, doc.get("org"), int(now))
+        if old and not isinstance(sd.holds(old, doc["spec"], int(now), as_signed=True), str):
+            doc["trust"] = old
+    return doc.get("trust")
+
+
+def _stands(doc: dict[str, Any], what: str, now: float) -> dict[str, Any] | None:
+    """The spec or ceiling held, if it holds: one stored before the plane
+    verified may be nobody's, and its ``seq`` then keeps no real one out."""
+    held, trust = doc.get(what), doc.get("trust")
+    if not held or trust is None or isinstance(
+            sd.holds(trust, held, int(now), as_signed=True), str):
+        return None
+    return held
+
+
+CEILINGS_WAITING = 5
+
+
+def take_ceiling(doc: dict[str, Any], env: Any, now: float,  # noqa: ANN401
+                 *, verify: bool = True) -> str | None:
+    """The org ceiling, as an org admin signed it: a newer version only. A
+    new swarm's ceiling comes before its spec, and with it the org's root: it
+    waits for the spec, and is checked then."""
     try:
         body = env["doc"]["body"]
         seq = body["seq"]
@@ -85,21 +117,34 @@ def take_ceiling(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
         return "not a signed document"
     if body.get("kind") != "org_ceiling" or not isinstance(seq, int) or isinstance(seq, bool):
         return "not an org ceiling with its seq"
+    parsed = sw.parse_ceiling(body.get("ceiling"))
+    if isinstance(parsed, Refusal):
+        return parsed.reason
+    kept = {"doc": env["doc"], "chain": env.get("chain")}
     held = doc.get("ceiling")
+    if verify:
+        trust = trust_of(doc, now)
+        if trust is None:
+            waiting = [c for c in doc.get("ceilings_waiting", []) if c != kept]
+            doc["ceilings_waiting"] = [*waiting, kept][-CEILINGS_WAITING:]
+            return None
+        got = sd.holds(trust, env, int(now))
+        if isinstance(got, str):
+            return f"the org ceiling was not taken: {got}"
+        held = _stands(doc, "ceiling", now)
     if held and seq == held["doc"]["body"]["seq"]:
         return None                       # posted again (a new swarm's spec brings it)
     if held and seq < held["doc"]["body"]["seq"]:
         return "not newer than the ceiling in force"
-    parsed = sw.parse_ceiling(body.get("ceiling"))
-    if isinstance(parsed, Refusal):
-        return parsed.reason
-    doc["ceiling"] = {"doc": env["doc"], "chain": env.get("chain")}
+    doc["ceiling"] = kept
     return None
 
 
-def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa: ANN401
-    """Store a signed spec version (not verified here: the signer does).
-    Returns why not, or None."""
+def take_spec(doc: dict[str, Any], swarm: str, env: Any, now: float,  # noqa: ANN401
+              *, verify: bool = True) -> str | None:
+    """Store a spec version its operator signed. Returns why not, or None.
+    ``verify`` is off only on a plane that takes unsigned commands
+    (AXOR_ALLOW_UNSIGNED, a development plane)."""
     try:
         body = env["doc"]["body"]
         seq = body["seq"]
@@ -109,7 +154,27 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
         return "not this swarm's spec"
     if not isinstance(seq, int) or isinstance(seq, bool):
         return "a spec names its seq"
-    held = doc.get("spec")
+    held, trust, first = doc.get("spec"), None, False
+    if verify:
+        pinned = trust_of(doc, now)
+        first = pinned is None
+        trust = sd.learn(pinned, env.get("org"), int(now))
+        if trust is None:
+            return f"the spec was not taken: {sd.NO_ROOT}"
+        if not first:
+            doc["trust"] = trust          # what its own org's keys signed since
+            if sd.another_root(trust, env.get("org")):
+                return f"the spec was not taken: {sd.ANOTHER_ROOT}"
+        got = sd.holds(trust, env, int(now))
+        if isinstance(got, str):
+            return f"the spec was not taken: {got}"
+        if body.get("namespace") != f"{got.namespace}/swarm/{swarm}":
+            return "the spec was not taken: it is outside its signer's namespace for this swarm"
+        held = _stands(doc, "spec", now)
+        if held and held["doc"]["body"]["namespace"] != body["namespace"]:
+            owner = str(held["doc"]["body"]["namespace"]).split("/")[1]
+            return (f"swarm {swarm} is {owner}'s: they sign its versions, or an owner or admin "
+                    "of the workspace resets it on its page")
     if held and seq <= held["doc"]["body"]["seq"]:
         return "not newer than the version in force"
     parsed = sw.parse_signed_spec(body, seq)
@@ -119,10 +184,19 @@ def take_spec(doc: dict[str, Any], swarm: str, env: Any) -> str | None:  # noqa:
     if isinstance(env.get("org"), dict):
         doc["org"] = env["org"]     # the org's word that it is current, for the signer
     doc["commands"] = []          # commands are bound to the version they were signed for
+    if first:
+        doc["trust"] = trust
+        # what came before the root was known is checked now, the newest standing
+        came = [c for c in (doc.pop("ceiling", None), *doc.pop("ceilings_waiting", [])) if c]
+        for c in came:
+            why = take_ceiling(doc, c, now)
+            if why:
+                log.warning("swarm %s: a ceiling that waited for its spec: %s", swarm, why)
     return None
 
 
-def take_command(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
+def take_command(doc: dict[str, Any], env: Any, now: float,  # noqa: ANN401
+                 *, verify: bool = True) -> str | None:
     eff = effective(doc, capped=False)
     if isinstance(eff, Refusal):
         return eff.reason
@@ -132,21 +206,80 @@ def take_command(doc: dict[str, Any], env: Any) -> str | None:  # noqa: ANN401
         return "a command is a signed document {doc, chain}"
     if body.get("kind") != "command":
         return "not a command"
+    if verify:
+        trust = trust_of(doc, now)
+        if trust is None or _stands(doc, "spec", now) is None:
+            return "the command was not taken: the spec in force is not signed; sign it again"
+        got = sd.holds(trust, env, int(now))
+        if isinstance(got, str):
+            return f"the command was not taken: {got}"
+        why = _outside(doc, body)
+        if why:
+            return f"the command was not taken: {why}"
     got = sw.apply_command(eff, body)
     if isinstance(got, Refusal):
         return got.reason
-    doc["commands"].append(env)
+    doc["commands"].append({"doc": env["doc"], "chain": env.get("chain")})
     return None
 
 
-def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float) -> None:
+def _outside(doc: dict[str, Any], body: dict[str, Any]) -> str | None:
+    """Why a command that holds is not this swarm's, as its signer says it: it
+    is the swarm owner's or the org's brake, and one whose signer is bound to
+    a scope commands only that."""
+    of = doc["spec"]["doc"]["body"]
+    if not (sd.within(body.get("namespace"), of["namespace"])
+            or sd.within(body.get("namespace"), "org")):
+        return "it is outside the swarm's namespace"
+    scope, selector = body.get("scope") or {}, body.get("selector")
+    if not isinstance(scope, dict) or not isinstance(selector, dict):
+        return "its scope and selector are maps"
+    if scope.get("swarm", of["swarm"]) != of["swarm"]:
+        return "its signer is bound to another swarm"
+    for k, v in scope.items():
+        if k in sw.SELECTOR_KEYS and selector.get(k) != v:
+            return f"it is outside its signer's {k}"
+    if set(scope) & sw.SELECTOR_KEYS and body.get("action") == "halt_merge_train":
+        return "a signer bound to a selector cannot halt the whole swarm's merges"
+    return None
+
+
+def reset(doc: dict[str, Any]) -> None:
+    """Forget what was signed for this name and which org it is under: the
+    next signed spec starts it anew, under its own org's root. What runs is
+    fenced; the slots keep their place, so a lane of the new spec goes on
+    from the attempts the signer knows."""
+    for s in doc["slots"].values():
+        if s["state"] in ("ordered", "signed"):
+            _fence(doc, s, s["attempt"])
+    for k in ("trust", "org", "ceiling", "ceilings_waiting"):
+        doc.pop(k, None)
+    doc["spec"], doc["commands"], doc["hosts"] = None, [], {}
+
+
+class Taken(ValueError):  # noqa: N818 - said to the host as it is
+    """Another key reports as this host."""
+
+
+def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float,
+           key: str = "", *, gone: str | None = None) -> None:
     """A host's word: its capacity, and how its attempts are doing. Only the
-    attempts the controller placed on this host are updated."""
+    attempts the controller placed on this host are updated.
+
+    ``key`` is what it reports with. The first to report as a host is that
+    host: another key takes the name only once it has been silent for
+    ``STALE_S`` (its agents are given up by then) or its key was revoked
+    (``gone``). Raises :class:`Taken` otherwise: one computer never speaks
+    for another's agents, nor ends them."""
     free, said_slots = body.get("free", 0), body.get("slots") or {}
     if not isinstance(free, int) or isinstance(free, bool) or not isinstance(said_slots, dict):
         raise ValueError("a report is {pool, free: int, gate, slots: {slot: {...}}}")
+    held = doc["hosts"].get(host) or {}
+    if held.get("key", key) not in (key, gone) and now - held["seen"] <= STALE_S:
+        raise Taken(f"another computer reports as {host} in this swarm: give this one its own "
+                    f"name, or wait {int(STALE_S // 60)} minutes after that one stops")
     doc["hosts"][host] = {"pool": str(body.get("pool", ""))[:64], "free": max(0, free),
-                          "gate": bool(body.get("gate", False)), "seen": now}
+                          "gate": bool(body.get("gate", False)), "seen": now, "key": key}
     for name, said in said_slots.items():
         s = doc["slots"].get(name)
         if s is None or s["host"] != host or s["state"] != "signed" or \
@@ -541,7 +674,8 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
                        s["lease_until"] < now or
                        now - doc["hosts"].get(s["host"], {}).get("seen", 0) > STALE_S) else {})}
                   for _, s in sorted(doc["slots"].items())],
-        "hosts": [{"host": h, **v, "stale": now - v["seen"] > STALE_S}
+        "hosts": [{"host": h, **{k: x for k, x in v.items() if k != "key"},
+                   "stale": now - v["seen"] > STALE_S}
                   for h, v in sorted(doc["hosts"].items())],
         "pending": len(for_signer(doc)),
         "refusals": doc["refusals"][-20:],

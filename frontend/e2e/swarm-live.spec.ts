@@ -50,6 +50,16 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await page.getByTestId("swarm-scale-to").fill("5");
   await page.getByTestId("swarm-command-send").click();
   await expect(page.getByTestId("swarm-command-note")).toContainText("only decrease");
+
+  // the name starts over: said no, nothing changes; said yes, what was signed is gone
+  await page.getByTestId("swarm-reset-more").locator("summary").click();
+  await page.getByTestId("swarm-reset").click();
+  await page.getByTestId("ask").getByRole("button").last().click();
+  await expect(page.getByTestId("swarm-live")).toContainText("version 1");
+  await page.getByTestId("swarm-reset").click();
+  await page.getByTestId("ask").getByRole("button", { name: "ok" }).click();
+  await expect(page.getByTestId("swarm-live")).toContainText("Not signed yet.");
+  await expect(page.getByTestId("swarm-reset")).toHaveCount(0);
 });
 
 test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, request }) => {

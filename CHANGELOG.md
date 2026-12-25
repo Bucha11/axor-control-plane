@@ -7,6 +7,12 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ## Unreleased
 
+### Security
+
+- **Only what an org's keys signed is kept as a swarm's spec, ceiling or command, or as a program.** The plane stored any version with a higher number and left the check to the computers. They refused a false one, but a version nobody signed, numbered 2^60, kept every real one after it out. The plane now checks the signature under the org's root before it stores anything. The first signed spec ties the name to its org and its operator, and nobody else's keys replace it. A plane that takes unsigned commands (`AXOR_ALLOW_UNSIGNED=1`, development only) checks nothing, as before.
+- **A swarm spoiled before this heals by itself:** its next signed version takes the place of one that does not hold, whatever its number. A name that another org's keys took is freed on its page, under "It must be signed by other keys", by an owner or admin of the workspace; it is on the audit trail (`POST /v1/swarms/{swarm}/reset`, `POST /v1/programs/{program}/reset`). A program with a false version is freed the same way.
+- **One computer no longer reports as another.** Any ingest key could report as any host of a swarm and, by saying that it had just started, end that host's agents. A host is now the key that reports as it. Another key gets a 409 with the reason until the host has been silent for 5 minutes or its key is revoked. Two computers that ran the same swarm under one name (`local`) no longer end each other's agents: the second one waits.
+
 ### Changed
 
 - **"Go" and "Try again" on the factory's page are signed on your computer.** Both start work, and the plane passed them on by itself: whoever had the page, or the plane, could approve a plan. They now show what your computer would sign (the plan or the stop, the issue's text, what it may take) and go with a yes from your paired phone, or `axor-wrap keys sign`. Pausing and stopping stay one click. Needs the axor-wrap that signs a go: an older one refuses it, and `@axor go` on the issue works as before.
