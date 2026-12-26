@@ -209,9 +209,14 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   // ...and its board, as the laptop posts it every minute
   const board = `acme-bot-${id.slice(9, 30)}`.replace(/[^a-z0-9-]/g, "-"), now = Math.round(Date.now() / 1000);
   const issue = { title: "Fix the login", way: "tree", round: 1, program: id, pr: "", tokens: 120000, at: now - 600, back: 0, why: "", ci: "", gates: [], log: [] };
+  const past = { round: 1, program: id, pr: "", at: now - 90000, ended: now - 600, result: "merged" };
   const agent = { state: "running", agents: 1, starts: 0, tokens: 200000, used: 20000, at: now - 300, ended: 0, why: "" };
   const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q",
-    settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [],
+    settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [
+      { ...past, issue: 3, title: "An old one", way: "tree", tokens: 90000, back: 1, did: undefined },
+      { ...past, issue: 4, title: "Round it", way: "tree", tokens: 100000, back: 0, did: { chosen: "you", rounds: 1, agents: 1, worked: 600, to_pr: 600 } },
+      { ...past, issue: 5, title: "Name it", way: "tree", tokens: 300000, back: 3, result: "closed", did: { chosen: "planner", rounds: 2, agents: 2, worked: 1800, fixes: 1, theirs: true } },
+      { ...past, issue: 6, title: "Two modules", way: "swarm", tokens: 700000, back: 2, did: { chosen: "planner", rounds: 1, agents: 4, asked: 1, worked: 1200 } }],
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
@@ -232,6 +237,10 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-back-13")).toContainText("CI on GitHub was red: CI is red: test (3.10)");
   await expect(page.getByTestId("factory-sources")).toContainText("docs/old.md");
   await expect(page.getByTestId("factory-checked")).toHaveText("pytest -q");
+  await page.getByTestId("factory-past").locator("summary").click();
+  await expect(page.getByTestId("factory-ways-tree")).toHaveText("Tree1 of 2200k20 min1.51.500.5");      // the one from before it was counted is left out
+  await expect(page.getByTestId("factory-ways-swarm")).toHaveText("Swarm1 of 1700k20 min4210");
+  await expect(page.getByTestId("factory-past")).toContainText("30 min of work · 300k tokens · 2 agents · came back 3× · mended 1× after its PR · others' commits too");
   await page.getByTestId("factory-pause").click();
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
   await page.getByTestId("factory-issue-13").click();

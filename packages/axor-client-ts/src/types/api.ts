@@ -1174,7 +1174,7 @@ export interface FactoryEvent { at: number; what: string; why: string }
 export interface FactoryIssue {
   issue: number; title: string; way: FactoryMode; round: number; program: string; pr: string; tokens: number; at: number;
   /** how many times work came back to its agent */
-  back: number; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
+  back: number; did?: FactoryDid; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
   gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
   /** pieces its agents have in hand now */
   agents?: number;
@@ -1188,7 +1188,24 @@ export interface FactoryNode {
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
-  result: "merged" | "closed" | "dropped";
+  result: "merged" | "closed" | "dropped"; did?: FactoryDid;
+}
+/** What an issue took, to compare the ways to work by (axor-wrap's agents/factory `_did`); seconds and counts. */
+export interface FactoryDid {
+  /** who chose the way */
+  chosen?: "you" | "planner";
+  rounds?: number;
+  /** agents that were given work, reviewers not counted */
+  agents?: number;
+  /** times a person was asked */
+  asked?: number;
+  /** rounds after its pull request was there */
+  fixes?: number;
+  /** seconds its agents worked: neither a person's time nor the computer's sleep */
+  worked?: number;
+  to_pr?: number; tokens_pr?: number;
+  /** its pull request ended with commits that are not axor's */
+  theirs?: boolean;
 }
 export interface FactoryBoard {
   id: string; repo: string; check: string; settings: Partial<FactorySettings>; off: boolean; error: string;

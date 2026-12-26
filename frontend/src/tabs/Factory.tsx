@@ -5,7 +5,7 @@
 // signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryNode, type FactorySettings, type SwarmAsk } from "../api";
+import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryNode, type FactoryPast, type FactorySettings, type SwarmAsk } from "../api";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
@@ -35,7 +35,10 @@ const KIND: Record<FactoryNode["kind"], string> = { root: "leads the whole", par
 
 const way = (i: { way: string }) => WAYS.find(([m]) => m === i.way)?.[1] ?? i.way;
 export const amount = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-const since = (at: number, to = Date.now() / 1000) => { const s = Math.max(0, to - at); return s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`; };
+const lasted = (s: number) => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : s < 129600 ? `${Math.round(s / 3600)} h` : `${Math.round(s / 86400)} d`;
+const since = (at: number, to = Date.now() / 1000) => lasted(Math.max(0, to - at));
+const middle = (of: number[]) => { const x = [...of].sort((a, b) => a - b), n = x.length; return n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2; };
+const each = (of: number[]) => String(Math.round(of.reduce((a, b) => a + b, 0) / of.length * 10) / 10);
 
 export function Factory({ board, issue }: { board?: string; issue?: string }) {
   const q = useQuery({ queryKey: ["factory"], queryFn: api.factoryBoards, refetchInterval: 10_000 });
@@ -118,18 +121,43 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
 
       {!form && past.length > 0 && <details data-testid="factory-past" style={{ marginTop: 22 }}>
         <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>Finished · {past.length}</summary>
+        <Compared past={past.map(({ p }) => p)} />
         <div className="rows-card" style={rowsCard}>
           {past.slice(0, 60).map(({ b, p }, n) => (
             <div key={`${b.id}${p.issue}${p.ended}`} style={{ display: "flex", gap: 10, alignItems: "center", padding: "11px 16px", borderTop: n ? rowLine : "none" }}>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "block", fontSize: 14.5, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</span>
                 <span style={{ display: "block", fontSize: 13, color: C.mut, marginTop: 2 }}>
-                  {p.pr ? <a href={p.pr} target="_blank" rel="noreferrer" style={{ color: C.steel }}>#{p.issue}</a> : `#${p.issue}`} · {way(p)} · {since(p.at, p.ended)} · {amount(p.tokens)} tokens{p.back ? ` · came back ${p.back}×` : ""}</span></span>
+                  {p.pr ? <a href={p.pr} target="_blank" rel="noreferrer" style={{ color: C.steel }}>#{p.issue}</a> : `#${p.issue}`} · {way(p)} · {p.did?.worked ? `${lasted(p.did.worked)} of work` : since(p.at, p.ended)} · {amount(p.tokens)} tokens{(p.did?.agents ?? 0) > 1 ? ` · ${p.did!.agents} agents` : ""}{p.back ? ` · came back ${p.back}×` : ""}{p.did?.fixes ? ` · mended ${p.did.fixes}× after its PR` : ""}{p.did?.theirs ? " · others' commits too" : ""}</span></span>
               <Pill tone={p.result === "merged" ? "green" : "gray"}>{p.result}</Pill>
             </div>))}
         </div></details>}
     </div>
   );
+}
+
+/** The ways to work side by side, over what is finished. Which got which issues was a choice, so it does not say which is better. */
+function Compared({ past }: { past: FactoryPast[] }) {
+  const rows = WAYS.map(([m, name]) => ({ m, name, of: past.filter((p) => p.way === m && p.did?.agents) })).filter((r) => r.of.length);
+  if (!rows.length) return null;
+  const cell = { padding: "7px 12px", textAlign: "right" as const, whiteSpace: "nowrap" as const, borderTop: rowLine };
+  return <>
+    <div className="rows-card" style={{ ...rowsCard, overflowX: "auto" }}>
+      <table data-testid="factory-ways" style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5, fontVariantNumeric: "tabular-nums" }}>
+        <thead><tr style={{ color: C.mut }}>{["Way", "Merged", "Tokens", "Work", "Agents", "Came back", "Asked you", "Mended after PR"].map((h, n) =>
+          <th key={h} style={{ ...cell, borderTop: "none", fontWeight: 500, textAlign: n ? "right" : "left" }}>{h}</th>)}</tr></thead>
+        <tbody>{rows.map(({ m, name, of }) => <tr key={m} data-testid={`factory-ways-${m}`}>
+          <td style={{ ...cell, textAlign: "left", fontWeight: 600 }}>{name}</td>
+          <td style={cell}>{of.filter((p) => p.result === "merged").length} of {of.length}</td>
+          <td style={cell}>{amount(Math.round(middle(of.map((p) => p.tokens))))}</td>
+          <td style={cell}>{lasted(middle(of.map((p) => p.did?.worked ?? 0)))}</td>
+          <td style={cell}>{each(of.map((p) => p.did?.agents ?? 0))}</td>
+          <td style={cell}>{each(of.map((p) => p.back))}</td>
+          <td style={cell}>{each(of.map((p) => p.did?.asked ?? 0))}</td>
+          <td style={cell}>{each(of.map((p) => p.did?.fixes ?? 0))}</td></tr>)}</tbody>
+      </table></div>
+    <p style={{ fontSize: 13, color: C.mut, margin: "8px 4px 14px", lineHeight: 1.5 }}>Tokens and work: the middle issue. The rest: on average. Each way got other issues, so this does not say which is better.</p>
+  </>;
 }
 
 function Number_({ n, words, tone }: { n: number | string; words: string; tone?: string }) {
