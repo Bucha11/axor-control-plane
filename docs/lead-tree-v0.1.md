@@ -170,8 +170,8 @@ On one computer an agent is started by the kernel's `spawn_child`, in its own
 runner, as every node of a tree is. The levels above are shares, not nested
 runners.
 
-A piece with `where` goes to a neighbour: another swarm, named with its gateway
-in the signed settings. One agent does it there. It is a task between swarms
+A piece with `where` goes to a neighbour: a colleague's computer that was added
+on this one (below). One agent does it there. It is a task between swarms
 (`spec-v2-multiagent.md` §4c), so it has a lease and ends when we end. The task
 carries the piece and its paths. The share stays here: it bounds when we stop
 waiting and what our gate takes. The neighbour works under its own owner's
@@ -198,6 +198,45 @@ our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one com
   quarantined, nor while the one who asked was not heard.
 - Both owners need to be able to push to the repository, and the gateway has to
   be reachable from here.
+
+**How a colleague is added** (`axor_wrap/neighbours.py`), by one command each:
+
+```
+colleague, in their clone   axor-wrap neighbour join --as bob ──► a code
+who leads                   axor-wrap neighbour add <code>    ──► a code back
+colleague                   (join waits for it) ──► their swarm is signed and runs
+```
+
+- `join` looks first whether agents can run there and whether its git may write
+  to the repository. The swarm is the colleague's own, signed with their key
+  and their number of agents. The daemon keeps it running; without one, the
+  command does.
+- The codes hold public keys and certificates, no secret. Each has a number
+  that both people see. They compare it by another way than the code came,
+  since whoever can change a code on its way could put their own key in it.
+- A colleague without keys becomes a member of the organization, which only its
+  admin can do.
+- The asker's side needs no swarm on the plane: its gateway is made from the
+  keys here at each task.
+
+**Trust.** When an org admin adds a colleague, the same step signs an
+`intra_promotion` that names the two operators, and both computers keep it.
+They are then one federation (`axor_core.federation.org_peer`): the owner's own
+words arrive as such, and so does the result. It gives nothing else:
+
+- What an agent read outside keeps its mark both ways. A task goes out marked
+  whenever a leaf here would get the mark.
+- The work passes the gate here, and the colleague's limits hold there.
+- Which versions the two run does not decide trust.
+- Without it (another organization, or no admin asked) pieces are still done.
+  What comes back is outside text, and a task that is marked itself is refused.
+- Either ends it alone with `neighbour remove`. That takes the statement off
+  their own computer, and a running gateway drops it within seconds.
+- With an axor-core that does not know this yet, what a colleague sends is read
+  as from outside.
+
+The gateway speaks plain HTTP: signed, not encrypted. It is for one network or
+a VPN, or for a URL with TLS in front of it (`join --at https://…`).
 
 `remote_spawn(host_selector)` of the protocol, one org starting a child on
 another of its hosts, does not exist.
