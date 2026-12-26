@@ -107,7 +107,9 @@ Order: A1 → A2 → A3 → B1 → B2.
   comment.
 - Map repo → runner (from the repos the runner reports in its heartbeat).
   Recipe is chosen automatically by default.
-- Issue and comment text is outside text (tainted).
+- Issue and comment text is outside text (tainted). The runner marks it so for
+  every step of the tree, unless all who wrote and edited the issue may write
+  to the repository; a pull request's always, and when GitHub does not say.
 - Decided — connecting: Settings → runners → GitHub, "Connect a repository"
   per runner, picked from the repositories it reports whose origin is
   `owner/name` (the heartbeat's label; nothing typed). One runner per

@@ -2587,7 +2587,7 @@ function RunnerToken({ machineId, sealKey, secret }: {
           onSubmit={(e) => { e.preventDefault(); if (typed) save.mutate(); }}>
           <div>
             A fine-grained token for the team&apos;s repositories only, with <b>Contents</b> and{" "}
-            <b>Pull requests</b> set to read and write.{" "}
+            <b>Pull requests</b> set to read and write, and <b>Issues</b> to read.{" "}
             <a data-testid="runner-token-github" href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer"
               style={{ color: C.steel }}>Make one on GitHub</a>
           </div>
