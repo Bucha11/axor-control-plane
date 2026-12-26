@@ -171,7 +171,8 @@ runner, as every node of a tree is. The levels above are shares, not nested
 runners.
 
 A piece with `where` goes to a neighbour: a colleague's computer that was added
-on this one (below). One agent does it there. It is a task between swarms
+on this one (below). One agent does it there, or, with `leads: true`, a lead
+with agents of its own (below). It is a task between swarms
 (`spec-v2-multiagent.md` §4c), so it has a lease and ends when we end. The task
 carries the piece and its paths. The share stays here: it bounds when we stop
 waiting and what our gate takes. The neighbour works under its own owner's
@@ -198,6 +199,23 @@ our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one com
   quarantined, nor while the one who asked was not heard.
 - Both owners need to be able to push to the repository, and the gateway has to
   be reachable from here.
+
+**A lead at the neighbour.** With `where` and `leads` a large piece is run there
+as a program of its own, by the same keeper (`lead_files.part`):
+
+- Its root share is signed there, with that owner's key. It has the piece's
+  files, at most as many agents as the owner gave when they joined, at most ten
+  hours, and one level below: its agents do the work and lead nobody. What we
+  ask for can only make it less.
+- The host counts them. While a lead has three of four agents, one other piece
+  runs beside it. A lead waits until two are free, and what came later does not
+  pass it.
+- It merges what passes the check into a branch there, and gives back one commit
+  like any neighbour. It is not reviewed there: our root looks at the whole.
+- Here it takes one agent's place and one start. Its tokens are its owner's.
+- It hears nothing from us before it is done, except that it is to stop. It may
+  end with a question. Its work stays there for a week: the same name, started
+  again with the answer, goes on from it. So does a computer that restarted.
 
 **How a colleague is added** (`axor_wrap/neighbours.py`), by one command each:
 
