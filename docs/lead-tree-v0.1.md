@@ -218,6 +218,7 @@ report. An older axor-wrap reports no tree, so there is nothing to press.
 
 - A lead cannot raise its own share. It ends with a question to the person.
 - A parent's own neighbours: only the root may use `where`.
-- Whether `lead` is better than `tree` or `swarm` is not known. Until the
-  comparison on one set of issues (`factory-v0.2.md`, "How it is measured"),
-  the main way is `tree`.
+- `lead` has not shown that it is better than `tree`. On four small issues it
+  took about as many tokens and was not clearly faster (`factory-v0.2.md`, "How
+  it is measured"). Long work, which it is made for, was not tried. The main way
+  stays `tree`.

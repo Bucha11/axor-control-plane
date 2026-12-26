@@ -25,7 +25,7 @@ const YOU = ["plan", "asks", "stuck"];
 /** Work that came back to its agent. */
 const BACK: Record<string, string> = { review: "The reviewer sent it back", returned: "The check sent it back", checks: "The last checks sent it back", ci: "CI on GitHub was red" };
 const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", round: "Started", pr: "Pull request opened", asks: "Asked you", plan: "Showed its plan",
-  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", ...BACK };
+  stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", reads: "Another agent reviews", ...BACK };
 const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
   belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
 
