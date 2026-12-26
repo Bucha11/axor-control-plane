@@ -73,7 +73,8 @@ The check of the repository may be left empty: an agent finds it once.
 - The program gate runs the check on the merged tree. No test may be lost.
 - What an agent says is done is a claim. Only the check moves the branch.
 - A change of CI or of the agents' guard is not pushed before a person allows
-  exactly that content.
+  exactly that content. A lead's branch that goes to a neighbour is pushed
+  beside the branches, where no workflow starts (`lead-tree-v0.1.md` §8).
 - Stop and the token ceiling need no GitHub: what runs ends first.
 
 ## 6. Checkpoints
