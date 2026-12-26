@@ -171,13 +171,33 @@ runner, as every node of a tree is. The levels above are shares, not nested
 runners.
 
 A piece with `where` goes to a neighbour: another swarm, named with its gateway
-and its git remote in the signed settings. It is a task between swarms
+in the signed settings. One agent does it there. It is a task between swarms
 (`spec-v2-multiagent.md` §4c), so it has a lease and ends when we end. The task
 carries the piece and its paths. The share stays here: it bounds when we stop
 waiting and what our gate takes. The neighbour works under its own owner's
-signed limits, in its own checkout, so it does not see what only our branch has; what comes back is
-a commit, fetched from its remote and judged by our gate like any other. Its
-tokens are its owner's and are not counted here.
+signed limits. Its tokens are its owner's and are not counted here.
+
+**The code goes through the repository's `origin`**, which both computers have
+(`agents/exchange.py`):
+
+```
+lead's branch ──► refs/axor/share/<program>/<token>/from ──► a worktree there
+our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one commit
+```
+
+- These are no branches, so a push there starts no workflow. Whoever may read
+  the repository can read them. Each is written once, and both are taken away
+  when the piece ends.
+- The neighbour begins from our branch as it was when the piece was given. What
+  is merged here later it does not see; our gate merges the two.
+- It takes only a commit that the remote has under the name in the task. A task
+  could else name one that is on that computer alone and have it sent out.
+- It gives back one commit, without its worktree's history, and only when no
+  file outside the piece's paths changed.
+- Its gateway sends it, once the result may leave: not while its agent is
+  quarantined, nor while the one who asked was not heard.
+- Both owners need to be able to push to the repository, and the gateway has to
+  be reachable from here.
 
 `remote_spawn(host_selector)` of the protocol, one org starting a child on
 another of its hosts, does not exist.
