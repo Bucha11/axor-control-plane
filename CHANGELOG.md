@@ -5,6 +5,36 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Security
+
+- **Only what an org's keys signed is kept as a swarm's spec, ceiling or command, or as a program.** The plane stored any version with a higher number and left the check to the computers. They refused a false one, but a version nobody signed, numbered 2^60, kept every real one after it out. The plane now checks the signature under the org's root before it stores anything. The first signed spec ties the name to its org and its operator, and nobody else's keys replace it. A plane that takes unsigned commands (`AXOR_ALLOW_UNSIGNED=1`, development only) checks nothing, as before.
+- **A swarm spoiled before this heals by itself:** its next signed version takes the place of one that does not hold, whatever its number. A name that another org's keys took is freed on its page, under "It must be signed by other keys", by an owner or admin of the workspace; it is on the audit trail (`POST /v1/swarms/{swarm}/reset`, `POST /v1/programs/{program}/reset`). A program with a false version is freed the same way.
+- **One computer no longer reports as another.** Any ingest key could report as any host of a swarm and, by saying that it had just started, end that host's agents. A host is now the key that reports as it. Another key gets a 409 with the reason until the host has been silent for 5 minutes or its key is revoked. Two computers that ran the same swarm under one name (`local`) no longer end each other's agents: the second one waits.
+
+### Changed
+
+- **"Go" and "Try again" on the factory's page are signed on your computer.** Both start work, and the plane passed them on by itself: whoever had the page, or the plane, could approve a plan. They now show what your computer would sign (the plan or the stop, the issue's text, what it may take) and go with a yes from your paired phone, or `axor-wrap keys sign`. Pausing and stopping stay one click. Needs the axor-wrap that signs a go: an older one refuses it, and `@axor go` on the issue works as before.
+
+### Added
+
+- **What each way of working took.** Under "Finished" the factory shows its ways side by side: merged, tokens, work time, agents, how often work came back, how often you were asked, rounds after the pull request. Issues finished before the new axor-wrap are left out of it.
+- **The factory's new way "Lead", off until you turn it on.** One agent stays with an issue, starts others as it goes and tells them what it learns. The issue's page shows who started whom, what each does, what it may use and took, and why it did not go in. Stop ends one agent with all below it, without a signature. Needs the axor-wrap that comes with it; an older one refuses the setting by name.
+- **The factory's page says when another agent reviewed.** A `tree` whose own review did not run is reviewed by another agent before its pull request; the issue's log has it, with the reason. Needs the axor-wrap that comes with it.
+- **Sentinel shows repositories.** The coding agents of a repository on one developer's computers share one Sentinel (axor-wrap after 0.5.103), and the page has it beside the production agents: which files are marked and why, in words, with the files the checks' refusals have in common and those that gave two agents the same wrong picture. File names stay on the developer's computers unless they turn them on there.
+
+### Fixed
+
+- **A Sentinel's report is kept on PostgreSQL.** Its version is a clock in milliseconds, more than the column held, so the plane answered every one with an error.
+- **A file is told of as flagged once**, not with every report after it.
+- **A swarm's token limits count all its computers.** Each host reports what its agents took (axor-wrap after 0.5.103), the plane adds it up, keeps it over a restart and tells the signer and every host. At `tokens_per_hour` or `tokens_total` nothing new is placed and what runs is finished; the swarm's page shows both counts and says so. `lifetime.turns` and `lifetime.tokens` end an agent for the same reason: nobody reported them before. The limits themselves need the axor-core after 0.13.14; with the released one the counts are shown.
+- **The builder no longer keeps limits that nothing enforces** (dollar budgets, `route_mode`, `probe_rate`, `flow`) in a new version, and with the axor-core after 0.13.14 a request that names one is refused with what to set instead.
+- **A piece that is done but does not merge says why**: its merges are halted, or its agent is quarantined.
+- **One refused agent no longer holds its whole lane.** After one refusal from the signer the plane started nothing in that lane for 10 minutes, so an agent that ended there stood empty too. Now only the refused slot waits, and it takes no place on a computer from the others meanwhile.
+- **A big swarm no longer slows the plane down with time.** All of a swarm was one document, written anew with every report of every computer: 4.4 MB after two hours with 300 agents. Agents, orders, gate results, refusals and the trace are now a row each, a report writes the agents it speaks of, and orders no computer can use any more are dropped. The upgrade (migration 0061) moves the swarms there are; nothing is lost, and a downgrade puts them back.
+- **A swarm's host is given no more agents than it has places.** The plane went by the host's last report alone and placed on it again before the host had heard of the agents already ordered for it. The host left the ones too many out, and their slots stood still for up to 20 minutes while other computers had room. Agents on their way now count as places taken.
+
 ## 0.7.141 — 2026-12-25
 
 ### Added

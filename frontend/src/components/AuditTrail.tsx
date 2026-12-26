@@ -69,6 +69,7 @@ const WORDS: Record<string, string> = {
   plan_upgraded: "moved the plan up to", plan_downgraded: "moved the plan down to",
   plan_change_requested: "asked to change the plan to",
   vault_token: "made the workspace's vault token for", vault_token_dropped: "dropped the workspace's vault token for",
+  swarm_reset: "reset the swarm", program_reset: "reset the work",
   hold_placed: "put a legal hold on the trail", hold_released: "lifted the legal hold",
 };
 

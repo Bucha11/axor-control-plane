@@ -200,3 +200,72 @@ async def test_a_sqlite_plane_reads_beside_a_write(tmp_path) -> None:  # noqa: A
         wait = (await conn.execute(sa_text("PRAGMA busy_timeout"))).scalar()
     await engine.dispose()
     assert mode == "wal" and wait >= 5000
+
+
+def _swarm_before_rows() -> dict:
+    return {"spec": {"doc": {"body": {"seq": 3}}}, "commands": [], "next": 12, "pub": 4,
+            "hosts": {"h1": {"pool": "p", "free": 1, "gate": False, "seen": 5.0}}, "backoff": {},
+            "slots": {k: {"slot": k, "attempt": 2} for k in ("b/default/1", "a/default/0")},
+            "orders": [{"n": 9, "kind": "fence", "status": "seen", "pub": 4},
+                       {"n": 11, "kind": "spawn_order", "status": "pending"}],
+            "trace": [{"ts": 1.0, "events": [], "unplaced": 0},
+                      {"ts": 1.0, "events": [1], "unplaced": 2}],
+            "refusals": [{"n": 8, "why": "ünter"}], "gates": [{"doc_id": "g2"}, {"doc_id": "g1"}]}
+
+
+async def check_swarms_cross_0061(engine) -> None:  # noqa: ANN001 - also run on Postgres
+    """0061: every swarm's document is taken apart into rows and nothing of it
+    is lost; back down it is one document again."""
+    import json
+
+    from alembic import command
+    from alembic.config import Config
+    from axor_backend import storage
+
+    def go(conn, how, rev: str) -> None:  # noqa: ANN001
+        cfg = Config()
+        cfg.set_main_option("script_location",
+                            str(pathlib.Path(storage.__file__).parent / "migrations"))
+        cfg.attributes["connection"] = conn
+        how(cfg, rev)
+
+    old = _swarm_before_rows()
+    bare = {"spec": None, "commands": [], "hosts": {}, "slots": {}, "orders": [], "next": 1,
+            "backoff": {}, "trace": [], "refusals": []}              # from before gates and pub
+    async with engine.begin() as conn:
+        await conn.run_sync(go, command.upgrade, "0060")
+        for org, name, doc in (("a", "bot", old), ("b", "bot", bare),
+                               ("a", "@p/bot", {"program": 1})):
+            await conn.execute(text("INSERT INTO swarms (org_id, swarm, updated_ts, doc) "
+                                    "VALUES (:o, :s, 't', :d)"),
+                               {"o": org, "s": name, "d": json.dumps(doc)})
+        await conn.run_sync(go, command.upgrade, "0061")
+    store = Store(engine)
+    from axor_backend.tenancy import current_org_id, set_current_org
+
+    was = current_org_id()
+    try:
+        set_current_org("a")
+        got = await store.get_swarm("bot")
+        assert got == {**old, "rounds": 2, "trace": []}
+        assert list(got["slots"]) == ["b/default/1", "a/default/0"]
+        assert await store.get_swarm("@p/bot") == {"program": 1}
+        set_current_org("b")
+        assert (await store.get_swarm("bot"))["slots"] == {}
+    finally:
+        set_current_org(was)
+    async with engine.begin() as conn:
+        assert len((await conn.execute(text("SELECT * FROM swarm_rows"))).all()) == 9
+        await conn.run_sync(go, command.downgrade, "0060")
+        [(back,)] = (await conn.execute(text(
+            "SELECT doc FROM swarms WHERE org_id = 'a' AND swarm = 'bot'"))).all()
+        back = json.loads(back)
+        assert [t.pop("n") for t in back["trace"]] == [1, 2] and back.pop("rounds") == 2
+        assert back == old
+        await conn.run_sync(go, command.upgrade, "head")
+
+
+async def test_a_swarms_document_becomes_rows_and_back(db_url: str) -> None:
+    engine = make_engine(db_url)
+    await check_swarms_cross_0061(engine)
+    await engine.dispose()

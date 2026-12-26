@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -201,7 +201,7 @@ requires-dist = [
     { name = "axor-core", specifier = ">=0.13.14,<0.14" },
     { name = "axor-eval", specifier = ">=0.3.3,<0.4" },
     { name = "axor-probe", specifier = ">=0.2.1,<0.3" },
-    { name = "axor-sentinel", specifier = ">=0.4,<0.5" },
+    { name = "axor-sentinel", specifier = ">=0.5,<0.6" },
     { name = "axor-wrap", marker = "extra == 'wrap'", specifier = ">=0.4,<0.5" },
     { name = "cryptography", specifier = ">=42.0" },
     { name = "cryptography", marker = "extra == 'identity'", specifier = ">=50.0.0" },
@@ -341,11 +341,11 @@ dev = [{ name = "axor-backend", editable = "packages/axor-backend" }]
 
 [[package]]
 name = "axor-sentinel"
-version = "0.4.3"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/de/ce/e55b79ce00bb0ff117fd005956fafdeb934dd24ac127fab9e0bd8d0ae277/axor_sentinel-0.4.3.tar.gz", hash = "sha256:b3549696d443447a55cec0294e9a7fa3ace4be1835d16b913b5f740ae4be9e60", size = 188207, upload-time = "2026-11-21T13:40:58.328Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/07/91/c7c4cc829229a8f0666c0ca3e6e4e1f72532faa6469ca01f61a3575a4995/axor_sentinel-0.5.0.tar.gz", hash = "sha256:0eb02416acd0ab9f45348144127712799d1e71afe39b08a4c3927ace1e00d3e0", size = 194983, upload-time = "2026-12-22T20:47:05.688Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/58/d5bcd1de1a8312b1ffbba72894eaf75912b0890a116c2aeb024aadce63f5/axor_sentinel-0.4.3-py3-none-any.whl", hash = "sha256:61cb25449407e3d312a5a7832d39a4fe4d05060d20db2def9f97c42c2674bb40", size = 100859, upload-time = "2026-11-21T13:40:57.132Z" },
+    { url = "https://files.pythonhosted.org/packages/49/0e/503aef29e6ee97036dd346bdbd7dd0303a2a5dc3d6bf7a7802105f833849/axor_sentinel-0.5.0-py3-none-any.whl", hash = "sha256:e24322dd45928591ac861390e0debf9575202cc4ed73a5b3159f9001880c6b31", size = 105347, upload-time = "2026-12-22T20:47:04.296Z" },
 ]
 
 [[package]]

@@ -4,7 +4,8 @@
 // sentinel and probe, so governance was the one part of the product a visitor
 // could not see.
 import { expect, test } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import snapshot from "./fixtures/repo-reputation.json" with { type: "json" };
+import { BACKEND, goHash, setConnection } from "./helpers";
 
 test.describe.serial("governance on the example fleet", () => {
   test("Agents is open without an adapter, and loads an example fleet", async ({ page }) => {
@@ -64,4 +65,27 @@ test.describe.serial("governance on the example fleet", () => {
     await page.getByRole("button", { name: "check the example agent again" }).click();
     await expect(page.getByText(/checked again: answers as before/)).toBeVisible();
   });
+});
+
+test("a repository's coding agents share one sentinel, and file names stay with them", async ({ page, request }) => {
+  // the snapshot is one axor-wrap made (its checksum is the library's own)
+  const hex = Math.random().toString(16).slice(2, 10).padEnd(8, "0");
+  const [repo, first, second] = [`acme/app-${hex}`, `claude-code-dev-${hex}`, `claude-code-dev-${hex}x`];
+  for (const node of [first, second]) {
+    expect((await request.post(`${BACKEND}/v1/plane/${node}/profile`, { data: {
+      kind: "coding", agent: "claude-code", developer: `dev-${hex}`, repo: `r-${hex}`, repo_label: repo } })).ok()).toBeTruthy();
+  }
+  expect((await request.post(`${BACKEND}/v1/plane/${first}/reputation`, { data: snapshot })).status()).toBe(201);
+  // another session with the same word is no news
+  expect((await request.post(`${BACKEND}/v1/plane/${second}/reputation`, { data: snapshot })).status()).toBe(409);
+  await setConnection(page, { mode: "adapter" });
+  await goHash(page, "sentinel");
+  const picker = page.getByLabel("sentinel node");
+  await picker.selectOption({ label: `${repo} — its coding agents` });
+  const why = page.getByTestId("sentinel-why");
+  await expect(why).toContainText("flagged");
+  await expect(why).toContainText("agents had read it before 3 pieces of work that the checks refused, and before none that went in");
+  await expect(page.getByTestId("sentinel-names")).toContainText("axor-wrap connect --file-names on");
+  await page.getByTestId("sentinel-resource-file 590ac0aa").click();
+  await expect(why).toContainText("the same wrong picture of the repository from it, once");
 });

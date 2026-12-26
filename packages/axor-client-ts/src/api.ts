@@ -9,7 +9,7 @@ import type {
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
-  RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
+  RepairState, DriftCase, ProbeCheck, ReputationSnapshot, RepoReputation, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryPlace, MemoryRepo, PairInfo, PairRequest, SearchResult,
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
@@ -217,6 +217,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     swarmDocuments: (swarm: string) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}/documents`)
         .then((r) => j<{ spec: { doc: { body: SwarmSpecBody & { seq: number } } } | null }>(r)),
+    /** Forget what was signed under this name and the org it is under (an owner or admin). */
+    swarmReset: (swarm: string) => af(`/v1/swarms/${encodeURIComponent(swarm)}/reset`, { method: "POST" })
+        .then((r) => (r.ok ? undefined : j<never>(r))),
     /** Ask axor Keys to sign what the console composed. */
     swarmAsk: (swarm: string, ask: SwarmAsk) =>
       af(`/v1/swarms/${encodeURIComponent(swarm)}/requests`, {
@@ -226,8 +229,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     factoryBoards: () => af("/v1/factory").then((r) => j<{ boards: FactoryBoard[] }>(r)),
     factoryPause: (board: string, paused: boolean) => af(`/v1/factory/${encodeURIComponent(board)}/pause`,
       { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ paused }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
-    factoryAsk: (board: string, issue: number, act: "stop" | "again") => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ act }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
+    /** stop: the whole issue; prune: one agent of its lead's tree (`node`) and all below it. */
+    factoryAsk: (board: string, issue: number, act: "stop" | "prune", node?: string) => af(`/v1/factory/${encodeURIComponent(board)}/issues/${issue}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ act, node }) }).then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     programs: () => af("/v1/programs").then((r) => j<{ programs: string[]; rows?: ProgramRow[] }>(r)),
     program: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}`).then((r) => j<ProgramView>(r)),
@@ -235,6 +239,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     programStop: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}/stop`, { method: "POST" })
         .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
+    programReset: (program: string) => af(`/v1/programs/${encodeURIComponent(program)}/reset`, { method: "POST" })
+        .then((r) => (r.ok ? undefined : j<never>(r))),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),
     tree: (treeRun: string) =>
       af(`/v1/trees/${encodeURIComponent(treeRun)}`).then((r) => j<TreeRun>(r)),
@@ -250,6 +256,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     reputation: (nodeId: string) =>
       af(`/v1/plane/${encodeURIComponent(nodeId)}/reputation`).then((r) =>
         j<{ reputation: ReputationSnapshot | null }>(r)),
+    // the repositories whose coding agents' sentinel reports
+    reputations: () => af("/v1/plane/reputations").then((r) => j<RepoReputation[]>(r)),
 
     subgraph: (runId: string, anchor: CaseAnchor) =>
       af(`/v1/runs/${encodeURIComponent(runId)}/subgraph?anchor_node=${encodeURIComponent(anchor.node_id)}&anchor_seq=${anchor.seq}`)

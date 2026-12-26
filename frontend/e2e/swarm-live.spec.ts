@@ -15,7 +15,7 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   expect((await request.post(`${base}/spec`, { data: env({
     kind: "spec", swarm, seq: 1, lanes: { answers: { replicas: 2 } },
     template: { id: "worker", version: "7" }, pools: ["laptops"] }) })).status()).toBe(204);
-  await request.post(`${base}/hosts/h1/report`, { data: { pool: "laptops", free: 4 } });
+  await request.post(`${base}/hosts/h1/report`, { data: { pool: "laptops", free: 4, spent: 1_200_000 } });
   const { orders } = await (await request.get(`${base}/orders`)).json();
   // the signer signs one spawn and refuses the other
   await request.post(`${base}/orders/${orders[0].n}/answer`,
@@ -34,6 +34,7 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await expect(page).toHaveURL(new RegExp(`#/govern/swarm/live/${swarm}$`));
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("1 of 2 agents ready");
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("short");
+  await expect(page.getByTestId("swarm-live-tokens")).toContainText("1.2M in the last hour, 1.2M in all");
   await expect(page.getByTestId("swarm-live-gate-g1")).toContainText("no gain");
   await expect(page.getByTestId("swarm-live-refusals")).toContainText("beyond replicas");
 
@@ -50,6 +51,16 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await page.getByTestId("swarm-scale-to").fill("5");
   await page.getByTestId("swarm-command-send").click();
   await expect(page.getByTestId("swarm-command-note")).toContainText("only decrease");
+
+  // the name starts over: said no, nothing changes; said yes, what was signed is gone
+  await page.getByTestId("swarm-reset-more").locator("summary").click();
+  await page.getByTestId("swarm-reset").click();
+  await page.getByTestId("ask").getByRole("button").last().click();
+  await expect(page.getByTestId("swarm-live")).toContainText("version 1");
+  await page.getByTestId("swarm-reset").click();
+  await page.getByTestId("ask").getByRole("button", { name: "ok" }).click();
+  await expect(page.getByTestId("swarm-live")).toContainText("Not signed yet.");
+  await expect(page.getByTestId("swarm-reset")).toHaveCount(0);
 });
 
 test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, request }) => {
@@ -198,12 +209,24 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   // ...and its board, as the laptop posts it every minute
   const board = `acme-bot-${id.slice(9, 30)}`.replace(/[^a-z0-9-]/g, "-"), now = Math.round(Date.now() / 1000);
   const issue = { title: "Fix the login", way: "tree", round: 1, program: id, pr: "", tokens: 120000, at: now - 600, back: 0, why: "", ci: "", gates: [], log: [] };
+  const past = { round: 1, program: id, pr: "", at: now - 90000, ended: now - 600, result: "merged" };
+  const agent = { state: "running", agents: 1, starts: 0, tokens: 200000, used: 20000, at: now - 300, ended: 0, why: "" };
   const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q",
-    settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [],
+    settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [
+      { ...past, issue: 3, title: "An old one", way: "tree", tokens: 90000, back: 1, did: undefined },
+      { ...past, issue: 4, title: "Round it", way: "tree", tokens: 100000, back: 0, did: { chosen: "you", rounds: 1, agents: 1, worked: 600, to_pr: 600 } },
+      { ...past, issue: 5, title: "Name it", way: "tree", tokens: 300000, back: 3, result: "closed", did: { chosen: "planner", rounds: 2, agents: 2, worked: 1800, fixes: 1, theirs: true } },
+      { ...past, issue: 6, title: "Two modules", way: "swarm", tokens: 700000, back: 2, did: { chosen: "planner", rounds: 1, agents: 4, asked: 1, worked: 1200 } }],
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
-        log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] }] } });
+        log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
+      { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." },
+      { ...issue, issue: 15, title: "A new store", stage: "working", way: "lead", agents: 3, tree: [
+        { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], agents: 5, starts: 30, used: 90000 },
+        { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], agents: 3, starts: 6 },
+        { ...agent, id: "api--db", parent: "api", kind: "leaf", name: "db", does: "Its tables", paths: ["store/db.py"] },
+        { ...agent, id: "docs", parent: "root", kind: "leaf", name: "docs", does: "Its page", paths: ["docs/**"], state: "refused", ended: now, why: "red: docs" }] }] } });
   expect((await post()).status()).toBe(200);
 
   await goHash(page, "govern");
@@ -214,6 +237,10 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-back-13")).toContainText("CI on GitHub was red: CI is red: test (3.10)");
   await expect(page.getByTestId("factory-sources")).toContainText("docs/old.md");
   await expect(page.getByTestId("factory-checked")).toHaveText("pytest -q");
+  await page.getByTestId("factory-past").locator("summary").click();
+  await expect(page.getByTestId("factory-ways-tree")).toHaveText("Tree1 of 2200k20 min1.51.500.5");      // the one from before it was counted is left out
+  await expect(page.getByTestId("factory-ways-swarm")).toHaveText("Swarm1 of 1700k20 min4210");
+  await expect(page.getByTestId("factory-past")).toContainText("30 min of work · 300k tokens · 2 agents · came back 3× · mended 1× after its PR · others' commits too");
   await page.getByTestId("factory-pause").click();
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
   await page.getByTestId("factory-issue-13").click();
@@ -222,6 +249,28 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-stop").click();
   await expect(page.getByTestId("factory-stop")).toBeDisabled();
   expect(await (await post()).json()).toMatchObject({ paused: true, do: [{ issue: 13, act: "stop" }] });
+  // a plan is approved by a signature on that computer, not by the page
+  await goHash(page, "factory");
+  await page.getByTestId("factory-issue-14").click();
+  await expect(page.getByTestId("factory-again")).toHaveText("Go");
+  await page.getByTestId("factory-again").click();
+  await expect(page.getByTestId("factory-go")).toContainText("axor-wrap keys sign factory-acme-bot");
+  const go = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests;
+  expect(go.slice(-1)[0]).toMatchObject({ kind: "go", repo: "acme/bot", issue: 14 });
+  // the laptop hears of the stop alone
+  expect((await (await post()).json()).do).toEqual([expect.objectContaining({ issue: 13, act: "stop" })]);
+  // a lead's tree: who started whom, and a stop for one of them with all below it
+  await goHash(page, "factory");
+  await page.getByTestId("factory-issue-15").click();
+  await expect(page.getByTestId("factory-tree")).toContainText("up to 5 agents, 30 starts");
+  await expect(page.getByTestId("factory-node-docs")).toContainText("red: docs");
+  await expect(page.getByTestId("factory-prune-docs")).toHaveCount(0);
+  await page.getByTestId("factory-prune-api").click();
+  await expect(page.getByTestId("factory-prune-api")).toBeDisabled();
+  await expect(page.getByTestId("factory-prune-api--db")).toBeEnabled();
+  await expect(page.getByTestId("factory-stop")).toBeEnabled();
+  expect((await (await post()).json()).do).toContainEqual(expect.objectContaining({ issue: 15, act: "prune", node: "api" }));
+
   await goHash(page, "factory");
   await page.getByTestId("factory-issue-12").click();
   await page.getByRole("button", { name: "Its agents" }).click();
@@ -238,6 +287,8 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-check").selectOption("Another command…");
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
+  await page.getByTestId("factory-sec-ways").locator("summary").click();
+  await expect(page.getByTestId("factory-way-lead")).not.toBeChecked();       // new: only when its owner says so
   await page.getByTestId("factory-sec-limits").locator("summary").click();
   await page.getByTestId("factory-tokens-issue").fill("1.5");
   await page.getByTestId("factory-sec-start").locator("summary").click();
