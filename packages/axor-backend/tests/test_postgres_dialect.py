@@ -351,3 +351,32 @@ async def test_a_heartbeat_never_takes_over_another_owners_machine(pg_store: Sto
     assert not await pg_store.upsert_machine("h-1", owner="usr_bob", ts="t2", **common)
     held = await pg_store.get_machine("h-1")
     assert held is not None and (held["owner"], held["last_seen"]) == ("usr_ada", "t1")
+
+
+async def test_a_swarm_lies_in_rows_on_postgres(pg_store: Store) -> None:
+    doc = {"spec": None, "next": 3, "slots": {k: {"slot": k} for k in ("b", "a")},
+           "orders": [{"n": 1}, {"n": 2}], "gates": [], "refusals": [], "trace": [{"n": 1}]}
+    await pg_store.put_swarm("bot", doc, "t")
+    got = await pg_store.get_swarm("bot")
+    assert got == {**doc, "trace": []} and list(got["slots"]) == ["b", "a"]
+    got["slots"]["b"]["turns"], got["orders"] = 1, got["orders"][1:]
+    await pg_store.put_swarm("bot", got, "t")
+    assert await pg_store.get_swarm("bot") == got
+
+
+async def test_a_swarm_from_before_rows_crosses_on_postgres(pg_store: Store) -> None:
+    from alembic import command
+    from alembic.config import Config
+    from axor_backend import storage
+    from test_migrations import check_swarms_cross_0061
+
+    def down(conn) -> None:  # noqa: ANN001
+        cfg = Config()
+        cfg.set_main_option("script_location",
+                            str(pathlib.Path(storage.__file__).parent / "migrations"))
+        cfg.attributes["connection"] = conn
+        command.downgrade(cfg, "0060")
+
+    async with pg_store.engine.begin() as conn:
+        await conn.run_sync(down)
+    await check_swarms_cross_0061(pg_store.engine)

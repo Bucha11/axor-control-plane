@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException, Request
 from axor_backend import swarms as sw
 from axor_backend.auth import MASTER
 from axor_backend.deps import PrincipalDep
+from axor_backend.swarm_state import READ
 from axor_backend.tenancy import current_org_id
 
 router = APIRouter(prefix="/v1/swarms", tags=["swarms"])
@@ -46,8 +47,9 @@ def _lock(request: Request, swarm: str) -> asyncio.Lock:
     return locks.setdefault((current_org_id(), swarm), asyncio.Lock())
 
 
-async def _read(request: Request, swarm: str) -> dict:
-    doc = await request.app.state.store.get_swarm(_id(swarm, "swarm"))
+async def _read(request: Request, swarm: str, *parts: str) -> dict:
+    """A swarm to look at: of what lies in rows, only the ``parts`` named."""
+    doc = await request.app.state.store.get_swarm(_id(swarm, "swarm"), parts)
     if doc is None:
         raise HTTPException(404, "no such swarm")
     return doc
@@ -97,7 +99,7 @@ async def list_swarms(request: Request) -> dict:
 
 @router.get("/{swarm}")
 async def get_swarm(swarm: str, request: Request) -> dict:
-    doc = await _read(request, swarm)
+    doc = await _read(request, swarm, *READ)
     return {"swarm": swarm, **sw.view(doc, time.time())}
 
 
@@ -176,7 +178,7 @@ async def post_report(swarm: str, host: str, body: dict, request: Request) -> No
 @router.get("/{swarm}/orders")
 async def signer_orders(swarm: str, request: Request) -> dict:
     """What waits for the client's signer (a read: rounds run on writes)."""
-    doc = await _read(request, swarm)
+    doc = await _read(request, swarm, "orders")
     return {"orders": sw.for_signer(doc)}
 
 
@@ -207,5 +209,5 @@ async def post_gate(swarm: str, body: dict, request: Request) -> None:
 async def host_orders(swarm: str, host: str, request: Request, after: int = 0) -> dict:
     """The signed orders and fences for a host, after its cursor ``after``
     (each item's ``pub``)."""
-    doc = await _read(request, swarm)
+    doc = await _read(request, swarm, "orders")
     return {"orders": sw.for_host(doc, _id(host, "host"), after)}

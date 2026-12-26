@@ -20,6 +20,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Fixed
 
 - **One refused agent no longer holds its whole lane.** After one refusal from the signer the plane started nothing in that lane for 10 minutes, so an agent that ended there stood empty too. Now only the refused slot waits, and it takes no place on a computer from the others meanwhile.
+- **A big swarm no longer slows the plane down with time.** All of a swarm was one document, written anew with every report of every computer: 4.4 MB after two hours with 300 agents. Agents, orders, gate results, refusals and the trace are now a row each, a report writes the agents it speaks of, and orders no computer can use any more are dropped. The upgrade (migration 0061) moves the swarms there are; nothing is lost, and a downgrade puts them back.
 - **A swarm's host is given no more agents than it has places.** The plane went by the host's last report alone and placed on it again before the host had heard of the agents already ordered for it. The host left the ones too many out, and their slots stood still for up to 20 minutes while other computers had room. Agents on their way now count as places taken.
 
 ## 0.7.141 — 2026-12-25

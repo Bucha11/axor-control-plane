@@ -22,8 +22,8 @@ events into orders that wait for the client's signer:
 **Hosts** take only signed orders. A slot whose spawn the signer refused is
 not proposed again for ``REFUSAL_BACKOFF_S``; its lane's other slots go on.
 
-One document per swarm holds the state. Every round appends its events to a
-bounded trace, from which a run's decisions replay.
+One document per swarm holds the state (kept in rows: swarm_state). Every round
+appends its events to a bounded trace, from which a run's decisions replay.
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ from axor_core.kernel.controller import Host, Slot, reconcile
 from axor_core.kernel.org import Refusal
 
 from axor_backend import signed_docs as sd
+from axor_backend.swarm_state import TRACE_MAX
 
 log = logging.getLogger(__name__)
 
@@ -49,14 +50,15 @@ HOST_FORGET_S = 86_400.0
 LOCAL_RUNTIMES = ("claude-code", "codex")     # the CLIs a laptop's swarm runs (axor-wrap)
 STALE_S = 300.0               # a host or a heartbeat silent this long is gone
 REFUSAL_BACKOFF_S = 600.0
-TRACE_MAX = 500
 REQUESTS_MAX = 20             # waiting for axor Keys at once, per swarm
 ORDERS_MAX = 2000
+ORDER_KEEP_S = 2 * LEASE_S    # an answered order this old orders nothing: its leases ended
 
 
 def new_doc() -> dict[str, Any]:
     return {"spec": None, "commands": [], "hosts": {}, "slots": {}, "orders": [],
-            "next": 1, "pub": 0, "backoff": {}, "trace": [], "refusals": [], "gates": []}
+            "next": 1, "pub": 0, "rounds": 0, "backoff": {}, "trace": [], "refusals": [],
+            "gates": []}
 
 
 def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN401
@@ -309,9 +311,33 @@ def _order(doc: dict[str, Any], kind: str, body: dict[str, Any], host: str) -> N
     if kind == "fence":
         _publish(doc, doc["orders"][-1])
     # what is answered goes first; a pending order is never dropped
-    done = [o for o in doc["orders"] if o["status"] != "pending"]
-    for o in done[:max(0, len(doc["orders"]) - ORDERS_MAX)]:
-        doc["orders"].remove(o)
+    done = [o["n"] for o in doc["orders"] if o["status"] != "pending"]
+    over = set(done[:max(0, len(doc["orders"]) - ORDERS_MAX)])
+    if over:
+        doc["orders"] = [o for o in doc["orders"] if o["n"] not in over]
+
+
+def _forget_orders(doc: dict[str, Any], now: float) -> None:
+    """Drop the answered orders that no host has a use for: refused ones, a
+    renewal a later one of the same attempt replaced, and those older than any
+    lease (a host away that long has ended its agents by itself)."""
+    renewed: dict[tuple[Any, Any], int] = {}
+    for o in doc["orders"]:
+        if o["status"] != "pending":
+            o.setdefault("at", now)              # one from before they were dated
+        if o["kind"] == "lease_order" and o["status"] == "signed":
+            of = (o["order"]["slot"], o["order"]["attempt"])
+            renewed[of] = max(renewed.get(of, 0), o["pub"])
+
+    def of_use(o: dict[str, Any]) -> bool:
+        if o["status"] == "pending":
+            return True
+        if o["status"] == "refused" or now - o["at"] > ORDER_KEEP_S:
+            return False
+        return o["kind"] != "lease_order" or \
+            o["pub"] == renewed[o["order"]["slot"], o["order"]["attempt"]]
+
+    doc["orders"] = [o for o in doc["orders"] if of_use(o)]
 
 
 def _publish(doc: dict[str, Any], o: dict[str, Any]) -> None:
@@ -337,6 +363,7 @@ def _coming(doc: dict[str, Any], host: str) -> int:
 
 def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """One controller round. Returns its events."""
+    _forget_orders(doc, now)
     eff = effective(doc)
     if isinstance(eff, Refusal):
         return []
@@ -402,7 +429,9 @@ def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     for h in [h for h, v in doc["hosts"].items() if now - v["seen"] > HOST_FORGET_S]:
         del doc["hosts"][h]
     if events:
-        doc["trace"].append({"ts": now, "events": events, "unplaced": rnd.unplaced})
+        doc["rounds"] = doc.get("rounds", 0) + 1
+        doc["trace"].append({"n": doc["rounds"], "ts": now, "events": events,
+                             "unplaced": rnd.unplaced})
         del doc["trace"][:-TRACE_MAX]
     return events
 

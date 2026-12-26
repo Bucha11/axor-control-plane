@@ -103,7 +103,7 @@ async def _roots(request: Request, program: str, body: dict) -> list[dict]:
     from axor_backend import signed_docs, swarms
 
     store, now = request.app.state.store, time.time()
-    held = await store.get_swarm(program)
+    held = await store.get_swarm(program, ())
     own = swarms.trust_of(held, now) if held is not None else None
     if own is not None:
         return [own]
@@ -111,7 +111,7 @@ async def _roots(request: Request, program: str, body: dict) -> list[dict]:
         return []
     roots: dict[str, dict] = {}
     for name in await store.list_swarms():
-        doc = await store.get_swarm(name)
+        doc = await store.get_swarm(name, ())
         got = swarms.trust_of(doc, now) if doc is not None else None
         if got is not None:
             roots.setdefault(got["pinned"], got)
