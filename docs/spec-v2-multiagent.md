@@ -411,7 +411,9 @@ Product behaviour: `swarm-fleet-v0.1.md`.
   agent lifetime, route mode). A new version is config and may widen. Commands only
   narrow; the swarm keys of protocol §3 (`replicas`, `open_prs`,
   `usd_per_hour`, `tokens_per_hour`) are decrease-only under commands.
-- **Controllers, not lead agents.** A swarm controller and lane controllers reconcile
+- **Controllers, not lead agents.** (For swarms. The factory has a separate way, off by
+  default, where one agent leads a few others within signed shares: `lead-tree-v0.1.md`.)
+  A swarm controller and lane controllers reconcile
   the spec against heartbeats and emit `slot_spawn`, `slot_recycle`, `slot_fence`
   trace events, replayable. They hold no key that can sign an effect. Agents cannot
   spawn: "more hands" is a spec proposal that carries its proposer's labels.

@@ -19,6 +19,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Added
 
+- **The factory's new way "Lead", off until you turn it on.** One agent stays with an issue, starts others as it goes and tells them what it learns. The issue's page shows who started whom, what each does, what it may use and took, and why it did not go in. Stop ends one agent with all below it, without a signature. Needs the axor-wrap that comes with it; an older one refuses the setting by name.
 - **Sentinel shows repositories.** The coding agents of a repository on one developer's computers share one Sentinel (axor-wrap after 0.5.103), and the page has it beside the production agents: which files are marked and why, in words, with the files the checks' refusals have in common and those that gave two agents the same wrong picture. File names stay on the developer's computers unless they turn them on there.
 
 ### Fixed

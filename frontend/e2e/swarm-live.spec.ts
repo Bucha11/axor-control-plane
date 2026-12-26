@@ -209,13 +209,19 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   // ...and its board, as the laptop posts it every minute
   const board = `acme-bot-${id.slice(9, 30)}`.replace(/[^a-z0-9-]/g, "-"), now = Math.round(Date.now() / 1000);
   const issue = { title: "Fix the login", way: "tree", round: 1, program: id, pr: "", tokens: 120000, at: now - 600, back: 0, why: "", ci: "", gates: [], log: [] };
+  const agent = { state: "running", agents: 1, starts: 0, tokens: 200000, used: 20000, at: now - 300, ended: 0, why: "" };
   const post = () => request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q",
     settings: { mode: "tree", at_once: 2 }, off: false, error: "", held: "", today: 5000, days: {}, past: [],
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
         log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
-      { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." }] } });
+      { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." },
+      { ...issue, issue: 15, title: "A new store", stage: "working", way: "lead", agents: 3, tree: [
+        { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], agents: 5, starts: 30, used: 90000 },
+        { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], agents: 3, starts: 6 },
+        { ...agent, id: "api--db", parent: "api", kind: "leaf", name: "db", does: "Its tables", paths: ["store/db.py"] },
+        { ...agent, id: "docs", parent: "root", kind: "leaf", name: "docs", does: "Its page", paths: ["docs/**"], state: "refused", ended: now, why: "red: docs" }] }] } });
   expect((await post()).status()).toBe(200);
 
   await goHash(page, "govern");
@@ -244,6 +250,18 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   expect(go.slice(-1)[0]).toMatchObject({ kind: "go", repo: "acme/bot", issue: 14 });
   // the laptop hears of the stop alone
   expect((await (await post()).json()).do).toEqual([expect.objectContaining({ issue: 13, act: "stop" })]);
+  // a lead's tree: who started whom, and a stop for one of them with all below it
+  await goHash(page, "factory");
+  await page.getByTestId("factory-issue-15").click();
+  await expect(page.getByTestId("factory-tree")).toContainText("up to 5 agents, 30 starts");
+  await expect(page.getByTestId("factory-node-docs")).toContainText("red: docs");
+  await expect(page.getByTestId("factory-prune-docs")).toHaveCount(0);
+  await page.getByTestId("factory-prune-api").click();
+  await expect(page.getByTestId("factory-prune-api")).toBeDisabled();
+  await expect(page.getByTestId("factory-prune-api--db")).toBeEnabled();
+  await expect(page.getByTestId("factory-stop")).toBeEnabled();
+  expect((await (await post()).json()).do).toContainEqual(expect.objectContaining({ issue: 15, act: "prune", node: "api" }));
+
   await goHash(page, "factory");
   await page.getByTestId("factory-issue-12").click();
   await page.getByRole("button", { name: "Its agents" }).click();
@@ -260,6 +278,8 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-check").selectOption("Another command…");
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
+  await page.getByTestId("factory-sec-ways").locator("summary").click();
+  await expect(page.getByTestId("factory-way-lead")).not.toBeChecked();       // new: only when its owner says so
   await page.getByTestId("factory-sec-limits").locator("summary").click();
   await page.getByTestId("factory-tokens-issue").fill("1.5");
   await page.getByTestId("factory-sec-start").locator("summary").click();

@@ -1157,7 +1157,7 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
   factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
-export type FactoryWay = "single" | "tree" | "swarm";
+export type FactoryWay = "single" | "tree" | "swarm" | "lead";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
@@ -1166,6 +1166,8 @@ export interface FactorySettings {
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
+  /** swarms on other computers a lead may give a piece to, by a short name */
+  neighbours?: Record<string, { swarm: string; peer: string; url: string; from: string; lane: string; remote: string }>;
 }
 export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
 export interface FactoryEvent { at: number; what: string; why: string }
@@ -1176,6 +1178,13 @@ export interface FactoryIssue {
   gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
   /** pieces its agents have in hand now */
   agents?: number;
+  /** who a lead started, and what each may use and took (axor-wrap's agents/lead_run) */
+  tree?: FactoryNode[];
+}
+export interface FactoryNode {
+  id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
+  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
+  agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
@@ -1187,7 +1196,7 @@ export interface FactoryBoard {
   held: string; today: number; days: Record<string, number>; issues: FactoryIssue[]; past: FactoryPast[];
   /** what misled agents here (axor-sentinel's rule P5) */
   sources: { id: string; level: "WATCH" | "FLAGGED"; why: string }[];
-  paused: boolean; asked: { issue: number; act: string }[]; ago: number; quiet: boolean;
+  paused: boolean; asked: { issue: number; act: string; node?: string }[]; ago: number; quiet: boolean;
 }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */

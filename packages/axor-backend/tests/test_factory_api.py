@@ -49,6 +49,33 @@ async def test_a_board_is_kept_and_asks_are_said_until_done(client: httpx.AsyncC
     assert (await c.get("/v1/swarms")).json()["swarms"] == []          # a board is no swarm
 
 
+TREE = [{"id": "root", "parent": "", "state": "running"},
+        {"id": "api", "parent": "root", "state": "running"},
+        {"id": "api--db", "parent": "api", "state": "running"}]
+
+
+async def test_one_agent_of_a_lead_s_tree_is_stopped_and_only_one_that_is_there(
+        client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/factory/acme-app-1234"
+    board = {**BOARD, "issues": [{**BOARD["issues"][0], "tree": TREE}]}
+    await c.post(f"{url}/report", json=board)
+
+    async def ask(act: str, node: str | None = None) -> int:
+        return (await c.post(f"{url}/issues/7", json={"act": act, "node": node})).status_code
+
+    for node, code in (("api--db", 204), ("api--db", 204), ("api", 204), ("root", 400),
+                       ("../x", 400), (None, 400), ("web", 404)):
+        assert await ask("prune", node) == code, node
+    do = (await c.post(f"{url}/report", json=board)).json()["do"]      # each once, none lost
+    assert [(d["act"], d["node"]) for d in do] == [("prune", "api--db"), ("prune", "api")]
+    [b] = (await c.get("/v1/factory")).json()["boards"]
+    assert b["issues"][0]["tree"] == TREE
+    assert await ask("stop") == 204             # the whole issue: nothing else is left to ask
+    assert await ask("prune", "api") == 204
+    do = (await c.post(f"{url}/report", json=board)).json()["do"]
+    assert [d["act"] for d in do] == ["stop"]
+
+
 async def test_what_does_not_hold_is_refused(client: httpx.AsyncClient) -> None:
     c, url = client, "/v1/factory/acme-app-1234"
     assert (await c.post(f"{url}/report", json={**BOARD, "repo": None})).status_code == 400

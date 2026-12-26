@@ -1,0 +1,223 @@
+# A lead and its agents: root, parents, leaves (v0.1)
+
+The factory's fourth way to work on an issue, `lead`. One agent leads the whole
+task while it is worked on: it starts agents, sends them what they need to
+know, stops them and takes in what they made. A part that is itself too large
+goes to a parent, an agent that leads agents of its own.
+
+It is off until the owner of a repository allows it in the factory's settings.
+For large swarms the rule of `spec-v2-multiagent.md` §4f stands: controllers,
+not lead agents.
+
+Code: axor-wrap, `agents/share.py` (what each may), `agents/lead_run.py` (the
+keeper), `agents/lead_files.py` (its files), `agents/context_mcp.py` (the lead's tools), `agents/factory.py` (the
+mode). Console: the tree on an issue's page.
+
+## 1. Why another way
+
+| Way | Who cuts the work | When it is cut again | Fits |
+|---|---|---|---|
+| `tree` | nobody: one agent | never | most issues |
+| `swarm` | an agent asked once per stretch; it does not live between | at a checkpoint, when all pieces are in | pieces known in advance |
+| `lead` | an agent that stays | whenever something comes back | work whose shape shows only on the way |
+
+A swarm's lead cuts and is gone. It cannot see that one piece came out
+differently and tell the other, or start a piece that nobody thought of. The
+price of a lead that stays is one more session, open for the whole task.
+
+## 2. Who is who
+
+```
+operator's key ── signs ──► the root's share
+                               │
+          keeper (ordinary code, one process in the program's one slot)
+          ├── root lead          an agent, reads only
+          │     ├── leaf           an agent, writes in its own files
+          │     ├── parent lead    an agent, reads only
+          │     │     ├── leaf
+          │     │     └── leaf
+          │     └── neighbour      a part done by another computer's swarm
+          ├── signer             checks what a lead asks, signs a share or refuses
+          └── gates              one per lead: what passes goes into its branch
+```
+
+**The keeper is code.** It holds the keys, starts and ends processes, counts
+tokens, starts again what fell over, runs the gates and writes the plan down.
+**A lead is an agent.** It proposes. It has no key, no write access to the
+code, no command that merges, and no way to start an agent but to ask the
+keeper.
+
+The whole tree runs inside one slot of one ordinary signed program with one
+workstream (`template: lead@1`). So everything above it stays what it was: the
+program's signature, the slot's lease, Stop, the program's gate, the last
+checks, the pull request, a red CI that comes back as another round.
+
+## 3. What a lead can do
+
+Tools of the lead's `axor_context` server. `collect` and `finish` wait, the others answer at once.
+
+| Tool | What it asks |
+|---|---|
+| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`: its share; left out, the keeper gives a fair part. The name of a piece that ended goes on from what that one left. |
+| `send_context(name, text)` | Something a running agent should know. It hears it with its next tool call. It also answers the agent's question. |
+| `stop_agent(name, why)` | The agent ends, with all it started. What it did is kept. |
+| `collect()` | Waits until something came: a result, a question, a word from above. Up to nine minutes, then "nothing came yet". |
+| `finish(summary, outputs)` | The part is done. The keeper checks it (§6) and says what is missing, or ends the session. With `question` instead: it cannot go on without an answer from above, the root's from the person. |
+
+Each answer carries the state of the tree and what is left of the share.
+What agents, and the tree, say to a lead is marked as outside text.
+
+A leaf has none of these, and its CLI's own tools for starting agents are off.
+It has `ask_lead` and `need_help` (§6.1 of the fleet document); here they reach
+the live lead, which answers with `send_context`.
+
+## 4. Shares
+
+What a node may use is a signed document, its **share**.
+
+| Field | Meaning |
+|---|---|
+| `paths` | Files that may change below it. |
+| `agents` | Agents at once, the lead itself counted. |
+| `starts` | Starts altogether. |
+| `tokens` | Tokens altogether, without cache reads. 0: the share above has no ceiling either. |
+| `levels` | Levels that may stand below: root 2, parent 1, leaf 0. This is the right to pass on; without it nothing is passed on. |
+| `not_after` | When it ends. |
+| `to` | The public key that may sign shares cut from this one. Empty for a leaf. |
+| `of` | Digest of the share it is cut from. |
+| `program`, `node`, `v`, `issued_at` | What it is for. |
+
+**The root's share** is a `grant` statement signed by the operator's key when
+the factory starts the issue, under the signature that turned the repository
+on. Its numbers come from the signed settings, never from the issue. The kernel
+already lets an operator, and nobody else, sign a `grant`; no released version
+reads one, so an older machine ignores it.
+
+**A cut share** is signed with the key named in `to` of the share above. The
+keeper makes those keys, one a lead, and no agent sees them.
+
+A cut is refused, with the reason told to the lead, unless all of this holds
+(what the keeper checks; whoever reads a chain of shares checks 1 to 3 and 8
+again, and that no number is larger than above):
+
+1. The share above holds: its chain of signatures reaches the operator, no
+   link is past its end, and each names the digest of the one before.
+2. `levels` is lower than above, and above is at least 1.
+3. Every path is inside the paths above. What code cannot prove inside counts as outside.
+4. No path could name a file of a sibling that still runs.
+5. The shares of all who run, and the lead itself, are together at most `agents`.
+6. What was started before, this one and what it may start are at most `starts`.
+7. What the lead took, what its ended children took and the shares of the
+   running ones leave at least `tokens`.
+8. It ends no later than the share above.
+
+**What is left comes back.** When a child ends, only what it really took stays
+taken. The rest is the parent's again.
+
+**A share holds while it is used**, not only when it is cut. The keeper reads
+what each agent took every 20 seconds. A subtree over its tokens or its time is
+stopped, its work kept, and the lead above is told.
+
+An unknown version or an unknown field makes a share invalid. A machine that
+does not know shares never gets one: the mode's settings are refused there by
+name ("ways are some of single, tree, swarm").
+
+## 5. Levels
+
+Three: root, parents, leaves. `levels` in the root's share is 2 and only
+shrinks, so depth is bounded by the signature. A leaf cannot start anything.
+
+## 6. Gates
+
+```
+leaf ──gate──► parent's branch ──one commit──gate──► root's branch ──program's gate──► program/<id> ──► PR
+```
+
+- Every lead has a branch, `lead/<program>/<node>`, that only the keeper moves.
+  It uses the program's own gate runner: the change stays in the share's paths
+  and out of what guards the agents, it merges, the project's check passes on
+  the merged tree in the sandbox, and no test was lost.
+- A node's share must hold when its check begins and when it goes in.
+- A parent hands up **one commit**. Its message names the pieces.
+- `finish` at the root also looks at the route's checkpoints and has another
+  agent review the whole change. What the reviewer asks for goes to the lead,
+  which has it mended. After three reviews that still ask for changes, a person
+  is asked. A later round, after a red CI or a person's word, goes on from the
+  root's branch and is reviewed for what is new.
+- What a gate refuses goes to the lead with the reason. It decides: again,
+  otherwise, or not at all.
+
+## 7. When something falls
+
+| What | What the keeper does |
+|---|---|
+| A leaf's process | Keeps its work, starts it again from there, twice. Then the lead is told. |
+| A lead's session, root or parent | Its agents work on. When something came for it, a new session begins with the plan from disk: the pieces, how each ended, why, what is left. After three sessions in a row that did nothing, the part has failed. |
+| A session that ends with agents still at work | The same: not a fault. |
+| The keeper, or the computer | The host starts the slot again. The new keeper ends what the old one left running, reads the plan and goes on. What was merged stays merged. |
+| The parent above cancels | The subtree ends, leaves first told, then killed. Its unmerged work is kept as commits. |
+| The plane is away | Nothing. The tree does not need it. |
+
+The plan is `~/.axor/leads/<program>.tree/state.json`, written before an
+effect that depends on it and after each change. The agents' sandbox cannot
+read it.
+
+An agent's process also watches the keeper. When it is gone, the agent ends.
+
+## 8. Between computers
+
+On one computer an agent is started by the kernel's `spawn_child`, in its own
+runner, as every node of a tree is. The levels above are shares, not nested
+runners.
+
+A piece with `where` goes to a neighbour: another swarm, named with its gateway
+and its git remote in the signed settings. It is a task between swarms
+(`spec-v2-multiagent.md` §4c), so it has a lease and ends when we end. The task
+carries the piece and its paths. The share stays here: it bounds when we stop
+waiting and what our gate takes. The neighbour works under its own owner's
+signed limits, in its own checkout, so it does not see what only our branch has; what comes back is
+a commit, fetched from its remote and judged by our gate like any other. Its
+tokens are its owner's and are not counted here.
+
+`remote_spawn(host_selector)` of the protocol, one org starting a child on
+another of its hosts, does not exist.
+
+## 9. What an attacker gets
+
+| Attempt | What stops it |
+|---|---|
+| An issue tells the lead to start fifty agents | `agents` and `starts` are signed from the settings. The fifty-first refusal reads like the first. |
+| It tells the lead to touch CI or the keys | Only a leaf's own paths go in; what guards the agents is refused by every gate; what CI runs is held for a person before the push. |
+| A leaf pretends to be a lead | The lead's calls go through a folder under `~/.axor`, closed to every agent's sandbox, one a node. |
+| A leaf reports work it did not do | The gate runs the check itself. |
+| A parent asks for more than it has | §4, checked by the keeper against its own numbers, not the parent's. |
+| Words of a page travel down as orders | Text keeps its mark: what a lead that read outside text says is outside text for the leaf. |
+
+A lead can still cut badly or waste its share. The ceiling of tokens and the
+three reviews bound that, nothing prevents it.
+
+## 10. The console
+
+An issue's page shows the tree: who started whom, what each does, its state,
+its share and what it took. Stop on a node ends that subtree (act `prune`). It
+only narrows, so it needs no signature; it reaches the computer with the next
+report. An older axor-wrap reports no tree, so there is nothing to press.
+
+## 11. Limits, by default
+
+| | |
+|---|---|
+| `agents` of the root | The settings' "agents", or as many as fit the computer; at least 2. |
+| `starts` of the root | 6 for each agent at once, at least 12. |
+| `tokens` of the root | What is left of the issue's ceiling. |
+| Time | 24 hours for the root, 3 for a leaf, 10 for a parent. |
+| Reviews of the whole | 3. |
+| Sessions of a lead in a row that did nothing | 3. |
+
+## 12. Not done
+
+- A lead cannot raise its own share. It ends with a question to the person.
+- A parent's own neighbours: only the root may use `where`.
+- Whether `lead` is better than `tree` or `swarm` is not known. Until the
+  comparison on one set of issues (`factory-v0.2.md`, "How it is measured"),
+  the main way is `tree`.

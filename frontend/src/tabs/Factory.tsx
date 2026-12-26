@@ -5,7 +5,7 @@
 // signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactorySettings, type SwarmAsk } from "../api";
+import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryNode, type FactorySettings, type SwarmAsk } from "../api";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
@@ -28,6 +28,10 @@ const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", rou
   stuck: "Needs you", word: "You answered", stopped: "Stopped", again: "Started again", merged: "Merged", closed: "Closed", dropped: "Dropped", ...BACK };
 const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
   belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
+
+const NODE: Record<FactoryNode["state"], [Tone, string]> = { running: ["blue", "working"], checking: ["blue", "being checked"], merged: ["green", "merged"],
+  refused: ["amber", "did not go in"], failed: ["red", "failed"], stopped: ["gray", "stopped"], empty: ["gray", "changed nothing"], asks: ["amber", "asks"] };
+const KIND: Record<FactoryNode["kind"], string> = { root: "leads the whole", parent: "leads a part", leaf: "", neighbour: "on another computer" };
 
 const way = (i: { way: string }) => WAYS.find(([m]) => m === i.way)?.[1] ?? i.way;
 export const amount = (n: number) => n >= 1e6 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
@@ -174,11 +178,40 @@ function useAsk(b: FactoryBoard) {
   const qc = useQueryClient();
   const [error, setError] = useState("");
   const run = (p: Promise<unknown>) => { setError(""); p.then(() => qc.invalidateQueries({ queryKey: ["factory"] }), (e: Error) => setError(errorWords(e.message))); };
-  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), stop: (n: number) => run(api.factoryAsk(b.id, n, "stop")) };
+  return { error, pause: (on: boolean) => run(api.factoryPause(b.id, on)), stop: (n: number) => run(api.factoryAsk(b.id, n, "stop")),
+    prune: (n: number, node: string) => run(api.factoryAsk(b.id, n, "prune", node)) };
+}
+
+/** Who the lead started: each with what it may use and took, and a stop for it and all below it. */
+function Tree({ b, i, onStop }: { b: FactoryBoard; i: FactoryIssue; onStop: (node: string) => void }) {
+  const nodes = i.tree ?? [], asked = b.asked.filter((x) => x.issue === i.issue);
+  const rows = (of: string, deep: number): { n: FactoryNode; deep: number }[] => nodes.filter((n) => n.parent === of && n.id !== of)
+    .flatMap((n) => [{ n, deep }, ...(deep < 4 ? rows(n.id, deep + 1) : [])]);
+  return (
+    <div className="rows-card" data-testid="factory-tree" style={rowsCard}>
+      {rows("", 0).map(({ n, deep }, k) => {
+        const [tone, word] = NODE[n.state] ?? ["gray", n.state], runs = n.state === "running" || n.state === "checking";
+        const ends = asked.some((x) => x.act === "stop" || x.node === n.id);
+        return (
+          <div key={n.id} data-testid={`factory-node-${n.id}`} style={{ borderTop: k ? rowLine : "none", padding: "11px 16px", paddingLeft: 16 + deep * 20 }}>
+            <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, overflowWrap: "anywhere" }}><b>{n.kind === "root" ? "The lead" : n.name}</b>
+                {KIND[n.kind] && <span style={{ color: C.mut, fontSize: 13 }}> {KIND[n.kind]}</span>}</span>
+              <Pill tone={tone}>{word}</Pill>
+              {runs && n.kind !== "root" && i.stage === "working" && <button data-testid={`factory-prune-${n.id}`} aria-label={`Stop ${n.name}`} style={btnSecondary(small)} disabled={ends}
+                onClick={() => onStop(n.id)}>{ends ? "Stopping" : "Stop"}</button>}</div>
+            <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.45, marginTop: 3, overflowWrap: "anywhere" }}>
+              {n.kind !== "root" && <>{n.does}<br /><span style={{ fontFamily: MONO, fontSize: 12 }}>{n.paths.join(", ")}</span> · </>}
+              {n.kind !== "leaf" && n.kind !== "neighbour" ? `up to ${n.agents} agents, ${n.starts} starts · ` : ""}{since(n.at, n.ended || undefined)} · {amount(n.used)}{n.tokens ? ` of ${amount(n.tokens)}` : ""} tokens</div>
+            {n.why && !runs && n.state !== "merged" && <div style={{ fontSize: 13.5, marginTop: 4, lineHeight: 1.45, overflowWrap: "anywhere" }}>{n.why}</div>}
+          </div>);
+      })}
+    </div>
+  );
 }
 
 function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
-  const { stop, error } = useAsk(b);
+  const { stop, prune, error } = useAsk(b);
   const [go, setGo] = useState<{ id: string; stage: string; signed?: boolean } | null>(null);
   const [refused, setRefused] = useState("");
   const waits = i.stage === "stuck" || i.stage === "plan", going = go?.stage === i.stage ? go : null;
@@ -186,13 +219,13 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
     api.swarmAsk(swarmOf(b.repo), { kind: "go", repo: b.repo, issue: i.issue })
       .then((r) => setGo({ id: r.id, stage: i.stage }), (e: Error) => setRefused(errorWords(e.message))); };
   const [tone, word] = STAGE[i.stage] ?? ["gray", i.stage];
-  const asked = b.asked.find((x) => x.issue === i.issue)?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
+  const asked = b.asked.find((x) => x.issue === i.issue && x.act !== "prune")?.act, github = `https://github.com/${b.repo}/issues/${i.issue}`;
   const link = btnSecondary({ ...small, textDecoration: "none" });
   return (
     <div data-testid="factory-issue">
       <h1 style={{ margin: "0 0 10px", fontSize: 24, lineHeight: 1.25, fontWeight: 700, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{i.title}</h1>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}><Pill tone={tone} testId="factory-stage">{word}</Pill>
-        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)}{i.agents ? `, ${i.agents} pieces in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
+        <span style={{ fontSize: 14, color: C.mut }}>{b.repo} #{i.issue} · {way(i)}{i.agents ? `, ${i.agents} ${i.tree ? "agents" : "pieces"} in work` : ""} · round {i.round} · {since(i.at)} · {amount(i.tokens)} tokens</span></div>
       {i.why && <div style={{ ...rowsCard, padding: 16, marginTop: 14, fontSize: 15, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{i.why}</div>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
         {i.pr && <a href={i.pr} target="_blank" rel="noreferrer" style={btnPrimary({ ...small, textDecoration: "none" })}>Open the pull request</a>}
@@ -215,6 +248,7 @@ function IssuePage({ b, i }: { b: FactoryBoard; i: FactoryIssue }) {
               <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}><b>{i.gates.length > 1 ? `${x.part}: ` : ""}{x.gate}</b> <span style={{ color: C.mut, fontSize: 13 }}>{x.saw.slice(0, 200)}</span></span>
               <Pill tone={(VERDICT[x.verdict] ?? ["gray"])[0]}>{(VERDICT[x.verdict] ?? ["", x.verdict])[1]}</Pill></div>))}
         </div></>}
+      {!!i.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead><Tree b={b} i={i} onStop={(node) => prune(i.issue, node)} /></>}
       <SectionHead style={{ marginTop: 22 }}>What happened</SectionHead>
       <ol data-testid="factory-log" style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {[...i.log].reverse().map((e, n) => (
