@@ -30,12 +30,18 @@ This document fixes the objects, the screens and what each action needs.
 ## 2. Spawning and growth
 
 - **The spec decides how many.** `replicas` per variant per lane. Agents cannot spawn
-  agents. "More hands" is a proposal that lands in the signing inbox with the
+  agents, their CLI's own subagents included. "More hands" is a proposal that lands in the signing inbox with the
   proposer's labels.
 - **Waves.** Growth is written in the spec as waves
   `(lane, +replicas, not_before, if: [health predicates])`. The controller runs them
-  deterministically. Slots in a wave start `spawn_gap` apart, so later agents read the
-  board first.
+  deterministically. Slots in a wave start `spawn_gap` apart.
+- **What agents know of each other.** Agents of a program have no board of their own:
+  what one needs of another's work comes from code. A piece that goes in is compared
+  with what the others' files use, and each is told, between two of its tool calls, of
+  the declarations that changed under it. `ask_lead` answers from what is declared, then
+  from the lead (factory work only). `need_help` gives a piece that is too large back to
+  the lead. The board (`#program` and a channel per workstream) is for people: the
+  owner's signed posts and each member's word on its work.
 - **New-module rate.** New-module PRs per hour ≤ `max(floor, merges in the last
   hour)`. Fixes and changes to existing modules are never limited. It is charged on
   every new head, by its diff class. Fixes, reverts and changes to existing modules are
