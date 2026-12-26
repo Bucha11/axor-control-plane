@@ -9,7 +9,7 @@ import type {
   ChaosAnswer, ChaosSchedule, StepQuery, FoundStep, CaseAnchor, SubgraphPayload,
   ContainmentReport, InfluenceEntry, GraphKhop, NodeCoverage, BranchAttestation, ScrubberPayload,
   FleetSummary, ActivityEvent, NodeRun, CodingException, CodingRules, OwnRule, NodeInfo, ProbeHealth,
-  RepairState, DriftCase, ProbeCheck, ReputationSnapshot, TopologyPayload, RegressionReport,
+  RepairState, DriftCase, ProbeCheck, ReputationSnapshot, RepoReputation, TopologyPayload, RegressionReport,
   SimulateResult, StartRunResult, DeadLetter, LicenseInfo, SSOConfig, Capability, Permissions,
   Hold, SessionPolicy, AuditReport, AuditItem, BillingReport, MemoryPlace, MemoryRepo, PairInfo, PairRequest, SearchResult,
   PairNote, PairStep, AgentMsgMode, OperatorKey, WorkerMachine, DeveloperIdentity, PairFeed, TeamSkill,
@@ -255,6 +255,8 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     reputation: (nodeId: string) =>
       af(`/v1/plane/${encodeURIComponent(nodeId)}/reputation`).then((r) =>
         j<{ reputation: ReputationSnapshot | null }>(r)),
+    // the repositories whose coding agents' sentinel reports
+    reputations: () => af("/v1/plane/reputations").then((r) => j<RepoReputation[]>(r)),
 
     subgraph: (runId: string, anchor: CaseAnchor) =>
       af(`/v1/runs/${encodeURIComponent(runId)}/subgraph?anchor_node=${encodeURIComponent(anchor.node_id)}&anchor_seq=${anchor.seq}`)

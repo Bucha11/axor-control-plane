@@ -468,6 +468,15 @@ export interface ReputationSnapshot {
   verdict_facts: Record<string, string[]>;
 }
 
+// A repository's sentinel: one book for all its coding agents on a developer's
+// computers. `node_id` is what GET /v1/plane/{node}/reputation takes.
+export interface RepoReputation {
+  node_id: string;
+  repo: string;
+  developer: string;
+  reputation: ReputationSummary;
+}
+
 export interface TopologyNode {
   node_id: string;
   kind: "self" | "peer";

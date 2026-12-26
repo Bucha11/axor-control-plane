@@ -380,3 +380,11 @@ async def test_a_swarm_from_before_rows_crosses_on_postgres(pg_store: Store) -> 
     async with pg_store.engine.begin() as conn:
         await conn.run_sync(down)
     await check_swarms_cross_0061(pg_store.engine)
+
+
+async def test_a_sentinel_s_version_is_its_clock_in_milliseconds(pg_store: Store) -> None:
+    """It is past what an integer holds there: every snapshot of a sentinel was refused."""
+    at = 1_790_000_000_000
+    assert await pg_store.put_reputation("n", at, 1.0, {"version": at, "resource_level": {}}, "t")
+    assert not await pg_store.put_reputation("n", at, 1.0, {"version": at}, "t")
+    assert (await pg_store.reputation("n"))["version"] == at

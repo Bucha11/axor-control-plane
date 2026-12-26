@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import random
@@ -19,6 +20,7 @@ from typing import Any, NamedTuple
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     Float,
@@ -54,6 +56,11 @@ from axor_backend.tenancy import PUBLIC_ORG, current_org_id
 log = logging.getLogger("axor.backend")
 
 metadata = MetaData()
+
+
+def _repo_key(repo: str, developer: str) -> str:
+    return f"repo:{repo}:{hashlib.sha256(developer.encode()).hexdigest()[:16]}"
+
 
 # A disk bound on one tenant's custody log, NOT a retention policy — see
 # `Store.add_vault_audit`. High enough that no legitimate deployment reaches it:
@@ -359,7 +366,8 @@ probe_reports = Table(
 reputation_snapshots = Table(
     "reputation_snapshots", metadata,
     Column("node_id", String(128), nullable=False),
-    Column("version", Integer, nullable=False),
+    # a sentinel numbers them by its clock, in milliseconds
+    Column("version", BigInteger, nullable=False),
     Column("generated_at", Float, nullable=False),
     Column("received_ts", String(40), nullable=False),
     Column("payload_json", _JSON, nullable=False),
@@ -3633,6 +3641,18 @@ class Store:
                 node_profiles.c.node_id == node_id))).scalar()
         return str(dev or "")
 
+    async def reputation_key(self, node_id: str) -> str:
+        """Under what a node's reputation is kept: its own id, and a coding
+        session's under its repository on its developer's computers — every
+        session there reports the one book its sidecars share."""
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(node_profiles).where(
+                node_profiles.c.org_id == current_org_id(),
+                node_profiles.c.node_id == node_id))).first()
+        if row is None or row.kind != "coding" or not row.repo:
+            return node_id
+        return _repo_key(row.repo, row.developer)
+
     async def node_kinds(self) -> dict[str, dict[str, str]]:
         """Every profiled node. A session reported under a machine's opaque
         developer id reads as the person that id is bound to (and keeps the id
@@ -4569,6 +4589,18 @@ class Store:
             r.node_id: {"received_ts": r.received_ts, **r.payload_json}
             for r in rows
         }
+
+    async def repo_reputation(self, but: set[str]) -> list[dict[str, Any]]:
+        """The snapshots of repositories, by whose sessions work there: ``but``
+        are the nodes the caller does not read."""
+        held = {k: v for k, v in (await self.all_reputation()).items() if k.startswith("repo:")}
+        found: dict[str, dict[str, Any]] = {}
+        for node_id, p in (await self.node_kinds()).items() if held else ():
+            key = _repo_key(p["repo"], p.get("developer_id") or p["developer"])
+            if key in held and node_id not in but and p["kind"] == "coding":
+                found[key] = {"node_id": key, "repo": p["repo_label"] or p["repo"],
+                              "developer": p["developer"], "snapshot": held[key]}
+        return sorted(found.values(), key=lambda r: (r["repo"], r["developer"]))
 
     # ── self-heal: the commanded excision and its verifying re-probe ────────
 

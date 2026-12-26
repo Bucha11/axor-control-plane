@@ -17,8 +17,14 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **"Go" and "Try again" on the factory's page are signed on your computer.** Both start work, and the plane passed them on by itself: whoever had the page, or the plane, could approve a plan. They now show what your computer would sign (the plan or the stop, the issue's text, what it may take) and go with a yes from your paired phone, or `axor-wrap keys sign`. Pausing and stopping stay one click. Needs the axor-wrap that signs a go: an older one refuses it, and `@axor go` on the issue works as before.
 
+### Added
+
+- **Sentinel shows repositories.** The coding agents of a repository on one developer's computers share one Sentinel (axor-wrap after 0.5.103), and the page has it beside the production agents: which files are marked and why, in words, with the files the checks' refusals have in common and those that gave two agents the same wrong picture. File names stay on the developer's computers unless they turn them on there.
+
 ### Fixed
 
+- **A Sentinel's report is kept on PostgreSQL.** Its version is a clock in milliseconds, more than the column held, so the plane answered every one with an error.
+- **A file is told of as flagged once**, not with every report after it.
 - **A swarm's token limits count all its computers.** Each host reports what its agents took (axor-wrap after 0.5.103), the plane adds it up, keeps it over a restart and tells the signer and every host. At `tokens_per_hour` or `tokens_total` nothing new is placed and what runs is finished; the swarm's page shows both counts and says so. `lifetime.turns` and `lifetime.tokens` end an agent for the same reason: nobody reported them before. The limits themselves need the axor-core after 0.13.14; with the released one the counts are shown.
 - **The builder no longer keeps limits that nothing enforces** (dollar budgets, `route_mode`, `probe_rate`, `flow`) in a new version, and with the axor-core after 0.13.14 a request that names one is refused with what to set instead.
 - **A piece that is done but does not merge says why**: its merges are halted, or its agent is quarantined.

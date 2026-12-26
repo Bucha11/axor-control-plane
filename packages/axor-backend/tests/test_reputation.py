@@ -265,3 +265,48 @@ async def test_the_plane_stores_the_snapshot_as_read_not_as_sent(
     rep = (await client.get(f"/v1/plane/{NODE}/reputation")).json()["reputation"]
     assert rep["resource_reputation"]["db:customers"] == 1.0
     assert isinstance(rep["resource_reputation"]["db:customers"], float)
+
+
+async def _coding(client: httpx.AsyncClient, node: str, developer: str = "dev-1") -> None:
+    r = await client.post(f"/v1/plane/{node}/profile", json={
+        "kind": "coding", "agent": "claude-code", "developer": developer,
+        "repo": "r-0123456789abcdef", "repo_label": "acme/app"})
+    assert r.status_code == 200, r.text
+
+
+async def test_a_coding_session_reports_for_its_repository(client: httpx.AsyncClient) -> None:
+    """Its sidecars keep one book: the last word of any session is the
+    repository's, and a file flagged before is not told again by each."""
+    sent: list[tuple[str, dict]] = []
+
+    class Spy:
+        async def emit(self, trigger: str, node_id: str, payload: dict) -> None:
+            sent.append((node_id, payload))
+
+    client._app.state.notifier = Spy()
+    for node, developer in (("cc-1", "dev-1"), ("cc-2", "dev-1"), ("cc-3", "dev-2")):
+        await _coding(client, node, developer)
+    # the version a node's own clock gives it, in milliseconds
+    first, second = 1_790_000_000_000, 1_790_000_000_001
+    for node, version, flagged in (("cc-1", first, ("file 1a",)),
+                                   ("cc-2", second, ("file 1a", "file 2b"))):
+        r = await client.post(f"/v1/plane/{node}/reputation",
+                              json=_snapshot(version, flagged=flagged, clean=()))
+        assert r.status_code == 201, r.text
+    assert [(n, p["flagged"]) for n, p in sent] == [("cc-1", ["file 1a"]), ("cc-2", ["file 2b"])]
+
+    [repo] = (await client.get("/v1/plane/reputations")).json()
+    assert (repo["repo"], repo["developer"]) == ("acme/app", "dev-1")
+    assert repo["reputation"]["flagged"] == 2
+    assert sent[1][1]["permalink"] == f"/#/sentinel?node={repo['node_id']}"
+    whole = (await client.get(f"/v1/plane/{repo['node_id']}/reputation")).json()["reputation"]
+    assert whole["version"] == second and whole["resource_level"]["file 2b"] == "FLAGGED"
+    # the session itself has none of its own: it is no more suspicious than another there
+    assert (await client.get("/v1/plane/cc-1/reputation")).json() == {"reputation": None}
+
+    await client.post("/v1/plane/cc-3/reputation", json=_snapshot(first, clean=()))
+    # another's computers, another book
+    assert len((await client.get("/v1/plane/reputations")).json()) == 2
+    # a production agent stays under its own name
+    await client.post(f"/v1/plane/{NODE}/reputation", json=_snapshot())
+    assert len((await client.get("/v1/plane/reputations")).json()) == 2

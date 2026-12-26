@@ -1489,16 +1489,20 @@ async def post_reputation(node_id: str, body: dict, request: Request) -> dict:
     except SnapshotRejected as exc:
         raise HTTPException(400, f"reputation snapshot: {exc}") from exc
 
+    # a coding session speaks for its repository: its sidecars there keep one book
+    owner = await ctx.store.reputation_key(node_id)
+    before = await ctx.store.reputation(owner) or {}
+
     # Stored as the library READ it, not the bytes that arrived: the parser
     # canonicalises what a sender may spell differently (a JSON round-trip's
     # `1` for `1.0`, a level's case), and everything downstream — the topology
     # counts, the heat alert, the console — compares against that one form.
     # Stored raw, a snapshot the parser accepted could still count as "0 flagged".
     stored = await ctx.store.put_reputation(
-        node_id, snapshot.version, snapshot.generated_at, snapshot_payload(snapshot), now(),
+        owner, snapshot.version, snapshot.generated_at, snapshot_payload(snapshot), now(),
     )
     if not stored:
-        held = await ctx.store.reputation(node_id)
+        held = await ctx.store.reputation(owner)
         raise HTTPException(
             409,
             f"snapshot version {snapshot.version} is not newer than the "
@@ -1512,15 +1516,31 @@ async def post_reputation(node_id: str, body: dict, request: Request) -> dict:
     flagged = sorted(
         rid for rid, level in snapshot.resource_level.items() if level == "FLAGGED"
     )
-    if notifier is not None and flagged:
+    # what was flagged in the one before was told then
+    news = [rid for rid in flagged if (before.get("resource_level") or {}).get(rid) != "FLAGGED"]
+    if notifier is not None and news:
         await notifier.emit(
             "heat_threshold", node_id,
-            {"flagged": flagged, "version": snapshot.version,
-             "facts": {rid: snapshot.verdict_facts.get(rid, []) for rid in flagged},
+            {"flagged": news, "version": snapshot.version,
+             "facts": {rid: snapshot.verdict_facts.get(rid, []) for rid in news},
              # the agent in the app (the API row stays under `api`)
-             "permalink": f"/#/govern/{node_id}", "api": f"/v1/plane/nodes#{node_id}"},
+             "permalink": f"/#/govern/{node_id}" if owner == node_id
+             else f"/#/sentinel?node={owner}",
+             "api": f"/v1/plane/nodes#{node_id}"},
         )
     return {"stored": True, "version": snapshot.version, "flagged": len(flagged)}
+
+
+@router.get("/reputations")
+async def reputations(request: Request) -> list[dict]:
+    """The repositories whose coding agents' sentinel reports: counts, as in
+    the topology. The files behind them are under ``/{node_id}/reputation``."""
+    from axor_backend.routers.runners_api import hidden_runner_nodes
+
+    ctx = _ctx(request)
+    return [{**{k: v for k, v in r.items() if k != "snapshot"},
+             "reputation": _reputation_summary(r["snapshot"])}
+            for r in await ctx.store.repo_reputation(await hidden_runner_nodes(request))]
 
 
 @router.get("/{node_id}/reputation")
