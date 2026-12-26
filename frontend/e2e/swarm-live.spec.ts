@@ -15,7 +15,7 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   expect((await request.post(`${base}/spec`, { data: env({
     kind: "spec", swarm, seq: 1, lanes: { answers: { replicas: 2 } },
     template: { id: "worker", version: "7" }, pools: ["laptops"] }) })).status()).toBe(204);
-  await request.post(`${base}/hosts/h1/report`, { data: { pool: "laptops", free: 4 } });
+  await request.post(`${base}/hosts/h1/report`, { data: { pool: "laptops", free: 4, spent: 1_200_000 } });
   const { orders } = await (await request.get(`${base}/orders`)).json();
   // the signer signs one spawn and refuses the other
   await request.post(`${base}/orders/${orders[0].n}/answer`,
@@ -34,6 +34,7 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
   await expect(page).toHaveURL(new RegExp(`#/govern/swarm/live/${swarm}$`));
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("1 of 2 agents ready");
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("short");
+  await expect(page.getByTestId("swarm-live-tokens")).toContainText("1.2M in the last hour, 1.2M in all");
   await expect(page.getByTestId("swarm-live-gate-g1")).toContainText("no gain");
   await expect(page.getByTestId("swarm-live-refusals")).toContainText("beyond replicas");
 

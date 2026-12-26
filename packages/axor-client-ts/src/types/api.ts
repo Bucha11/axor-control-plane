@@ -1866,7 +1866,8 @@ export interface SwarmLane {
   draining: boolean;
   stopped: boolean;
   quarantined: boolean;
-  open_prs: number;
+  /** how many pull requests it may have open at once; null: no limit */
+  open_prs: number | null;
 }
 
 export interface SwarmSlot {
@@ -1914,6 +1915,8 @@ export interface SwarmView {
   swarm: string;
   spec_seq: number | null;
   merge_halted: boolean;
+  /** what its agents took, without cache reads; a limit of 0 is none, and at one nothing new begins */
+  tokens?: { hour: number; total: number; limits?: { hour: number; total: number }; reached?: "" | "hour" | "total" };
   lanes: Record<string, SwarmLane>;
   slots: SwarmSlot[];
   hosts: SwarmHost[];
@@ -1931,10 +1934,8 @@ export interface SwarmSpecBody {
     open_prs?: number; open_prs_per_agent?: number }>;
   template: { id: string; version: string };
   pools: string[];
-  budgets?: { usd_total?: number; usd_per_hour?: number };
+  budgets?: { tokens_total?: number; tokens_per_hour?: number };
   lifetime?: { turns?: number; hours?: number; tokens?: number };
-  route_mode?: string;
-  probe_rate?: number;
   /** what each variant runs (plans H1, H2): a lane's replicas name only these */
   variants?: Record<string, { runtime: string; provider: string; model?: string;
     account_class?: "subscription" | "api" }>;
@@ -1993,7 +1994,9 @@ export interface ProgramView {
   workstreams?: {
     id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
     legs: { workstream: string; member: string; attempt: number; status: string;
-            lease_until?: number; history?: [string, string, string][]; refused?: string[] }[];
+            lease_until?: number; history?: [string, string, string][]; refused?: string[];
+            /** why its finished work does not merge now: merges halted, its agent quarantined */
+            held?: string | null }[];
   }[];
   members?: {
     id: string; operator: string; mode: string; workstreams: string[]; caps: Record<string, number>;

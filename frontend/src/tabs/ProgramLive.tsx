@@ -79,6 +79,7 @@ function partState(v: ProgramView, w: Part): [Tone, string] {
   }
   if (idle(v)) return ["gray", "not running"];
   if (leg.status === "live") return ["blue", leg.attempt > 1 ? `try ${leg.attempt}` : "writing"];
+  if (leg.held) return ["amber", "waits to merge"];
   if ((leg.refused ?? []).length) return ["amber", "going back"];
   return leg.status === "done" ? ["blue", "in review"] : ["gray", "next"];
 }
@@ -127,6 +128,7 @@ function Parts({ v, program }: { v: ProgramView; program: string }) {
               {w.members.length > 1 && leg ? ` · ${leg.member}` : ""}</div>
             {!isIn && gates.map((g) => g.seen?.verdict && DRIFT[g.seen.verdict] && (
               <div key={g.id} data-testid={`program-gate-drift-${g.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>{DRIFT[g.seen.verdict]}</div>))}
+            {!isIn && leg?.held && <div data-testid={`program-held-${w.id}`} style={{ fontSize: 13.5, marginTop: 6 }}>It is done, but does not merge now: {leg.held}.</div>}
             {!isIn && question(w) && <p data-testid={`program-asks-${w.id}`}
               style={{ margin: "10px 0 0", fontSize: 14.5, lineHeight: 1.5, overflowWrap: "anywhere" }}>{question(w)}</p>}
             {!isIn && spent(w) && issue && <a href={issue} target="_blank" rel="noreferrer" data-testid={`program-answer-${w.id}`}

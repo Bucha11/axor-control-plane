@@ -179,7 +179,7 @@ async def post_report(swarm: str, host: str, body: dict, request: Request) -> No
 async def signer_orders(swarm: str, request: Request) -> dict:
     """What waits for the client's signer (a read: rounds run on writes)."""
     doc = await _read(request, swarm, "orders")
-    return {"orders": sw.for_signer(doc)}
+    return {"orders": sw.for_signer(doc), "spent": sw.spent(doc, time.time())}
 
 
 @router.get("/{swarm}/documents")
@@ -210,4 +210,5 @@ async def host_orders(swarm: str, host: str, request: Request, after: int = 0) -
     """The signed orders and fences for a host, after its cursor ``after``
     (each item's ``pub``)."""
     doc = await _read(request, swarm, "orders")
-    return {"orders": sw.for_host(doc, _id(host, "host"), after)}
+    return {"orders": sw.for_host(doc, _id(host, "host"), after),
+            "spent": sw.spent(doc, time.time())}

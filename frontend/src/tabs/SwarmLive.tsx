@@ -24,6 +24,7 @@ import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
 import { BackLink, factoryIssue, titleOf, workState } from "./ProgramLive";
+import { tokens } from "../swarm/model";
 
 const LIVE_MS = 5000;
 
@@ -301,6 +302,18 @@ function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
   );
 }
 
+/** What its agents took against its limits, once they took anything. */
+function Took({ t }: { t: SwarmView["tokens"] }) {
+  if (!t || (!t.total && !t.limits?.hour && !t.limits?.total)) return null;
+  const of = (n: number, limit?: number) => `${tokens(n)}${limit ? ` of ${tokens(limit)}` : ""}`;
+  return (
+    <p data-testid="swarm-live-tokens" style={{ color: t.reached ? C.amber : C.mut, fontSize: 13.5, margin: "-8px 0 14px" }}>
+      Tokens: {of(t.hour, t.limits?.hour)} in the last hour, {of(t.total, t.limits?.total)} in all
+      {t.reached ? `. ${t.reached === "hour" ? "The hour's limit" : "Its limit"} is reached: what runs is finished, nothing new begins.` : ""}
+    </p>
+  );
+}
+
 function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
   return (
     <>
@@ -309,6 +322,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         {v.merge_halted ? " · merging is halted" : ""}
         {v.pending ? ` · ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your computer` : ""}
       </p>
+      <Took t={v.tokens} />
       <Requests swarm={swarm} requests={v.requests ?? []} />
       {(v.spec_seq != null || !(v.requests ?? []).length) && <>
       <SectionHead right={<button data-testid="swarm-live-edit" style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}

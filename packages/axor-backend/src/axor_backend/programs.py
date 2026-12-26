@@ -221,7 +221,9 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
                         if isinstance(h, list)][:20]
             if isinstance(raw.get("history"), list) else [],
             "refused": [str(x)[:1500] for x in raw.get("refused") or []][:20]
-            if isinstance(raw.get("refused"), list) else []}
+            if isinstance(raw.get("refused"), list) else [],
+            # why its finished work does not merge now: merges halted, its agent quarantined
+            "held": _text(raw.get("held"))}
 
 
 def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401

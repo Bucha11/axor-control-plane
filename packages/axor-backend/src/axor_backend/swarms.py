@@ -84,6 +84,44 @@ def effective(doc: dict[str, Any], *, capped: bool = True) -> Any:  # noqa: ANN4
     return eff
 
 
+HOUR_S, SLICE_S = 3600.0, 300
+
+
+def _take_spent(doc: dict[str, Any], host: str, total: Any, now: float) -> None:  # noqa: ANN401
+    """The tokens a host's agents took: ``total`` since that host began (one
+    that lost its count begins anew), here added up over all hosts."""
+    if not isinstance(total, int) or isinstance(total, bool) or total < 0:
+        return
+    held = doc.setdefault("spent", {"total": 0, "slices": {}, "by": {}})
+    was = held["by"].get(host, 0)
+    new = total - was if total >= was else total
+    held["by"][host] = total
+    held["slices"] = {at: n for at, n in held["slices"].items() if int(at) > now - HOUR_S - SLICE_S}
+    if new:
+        at = str(int(now) // SLICE_S * SLICE_S)
+        held["total"] += new
+        held["slices"][at] = held["slices"].get(at, 0) + new
+
+
+def spent(doc: dict[str, Any], now: float) -> dict[str, int]:
+    """Tokens of the whole swarm, without cache reads: in the last hour and in all."""
+    held = doc.get("spent") or {"total": 0, "slices": {}}
+    return {"hour": sum(n for at, n in held["slices"].items() if int(at) > now - HOUR_S),
+            "total": held["total"]}
+
+
+def _limits(eff: Any) -> dict[str, int]:  # noqa: ANN401
+    # an axor-core from before budgets were in tokens has none
+    return {"hour": getattr(eff, "tokens_per_hour", 0),
+            "total": getattr(eff.spec, "tokens_total", 0)}
+
+
+def _at_limit(doc: dict[str, Any], eff: Any, now: float) -> str:  # noqa: ANN401
+    """Which token limit is reached: "hour", "total" or ""."""
+    took, limits = spent(doc, now), _limits(eff)
+    return next((k for k in ("total", "hour") if limits[k] and took[k] >= limits[k]), "")
+
+
 def trust_of(doc: dict[str, Any], now: float) -> dict[str, Any] | None:
     """The org root this swarm is under: pinned with its first spec. A swarm
     from before roots were pinned is under its spec's, if the spec holds."""
@@ -254,7 +292,7 @@ def reset(doc: dict[str, Any]) -> None:
     for s in doc["slots"].values():
         if s["state"] in ("ordered", "signed"):
             _fence(doc, s, s["attempt"])
-    for k in ("trust", "org", "ceiling", "ceilings_waiting"):
+    for k in ("trust", "org", "ceiling", "ceilings_waiting", "spent"):
         doc.pop(k, None)
     doc["spec"], doc["commands"], doc["hosts"] = None, [], {}
 
@@ -282,6 +320,7 @@ def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float,
                     f"name, or wait {int(STALE_S // 60)} minutes after that one stops")
     doc["hosts"][host] = {"pool": str(body.get("pool", ""))[:64], "free": max(0, free),
                           "gate": bool(body.get("gate", False)), "seen": now, "key": key}
+    _take_spent(doc, host, body.get("spent"), now)
     for s in doc["slots"].values():
         if s["host"] == host:              # in any attempt: its place there is taken
             s["here"] = s["slot"] in said_slots
@@ -367,6 +406,8 @@ def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     eff = effective(doc)
     if isinstance(eff, Refusal):
         return []
+    if _at_limit(doc, eff, now):
+        eff.held.append(("drain", {}))     # what runs is finished, nothing new begins
     hosts = [Host(h, v["pool"], max(0, v["free"] - _coming(doc, h))
                   if now - v["seen"] <= STALE_S else 0, v["gate"])
              for h, v in sorted(doc["hosts"].items())]
@@ -612,6 +653,10 @@ def ask(doc: dict[str, Any], swarm: str, body: Any, now: float) -> str:  # noqa:
             raise ValueError("no spec in force: nothing to command")
         cmd = {"action": body.get("action"), "selector": body.get("selector"),
                "params": body.get("params") or {}}
+        # an axor-core from before it could tell takes them as it did
+        why = getattr(sw, "not_enforced", lambda _p: "")(cmd["params"])
+        if why:
+            raise ValueError(why)
         got = sw.apply_command(eff, {**cmd, "swarm": swarm, "spec_seq": eff.spec.seq,
                                      "doc_id": "request"})
         if isinstance(got, Refusal):
@@ -717,6 +762,8 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "spec_seq": None if isinstance(eff, Refusal) else eff.spec.seq,
         "merge_halted": False if isinstance(eff, Refusal) else eff.merge_halted,
         "lanes": lanes,
+        "tokens": {**spent(doc, now), **({} if isinstance(eff, Refusal) else {
+            "limits": _limits(eff), "reached": _at_limit(doc, eff, now)})},
         "slots": [{**{k: s[k] for k in ("slot", "lane", "variant", "attempt", "host", "state",
                                         "turns", "tokens", "labels")},
                    **({"state": "silent"} if s["state"] == "signed" and (
