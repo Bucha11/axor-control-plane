@@ -64,7 +64,7 @@ async def test_a_swarm_spawns_its_replicas_on_signed_orders_only(client: httpx.A
     assert view["slots"][0]["labels"]["lane"] == "answers"
 
 
-async def test_a_refused_spawn_holds_its_lane_back(client: httpx.AsyncClient) -> None:
+async def test_a_refused_spawn_is_not_asked_again_at_once(client: httpx.AsyncClient) -> None:
     c = client
     await c.post("/v1/swarms/bot/spec", json=env(SPEC))
     await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
@@ -417,6 +417,53 @@ def test_a_refused_or_fenced_order_gives_its_place_back() -> None:
     for o in sw.for_signer(doc):
         sw.signed(doc, o["n"], {"refused": "not now"}, 1001.0)
     assert len(said("h1", 2, 1000.0 + sw.REFUSAL_BACKOFF_S + 2)) == 2
+
+
+def _refuse(sw, doc, n: str, now: float, **held) -> None:  # noqa: ANN001, ANN003
+    [o] = [o for o in sw.for_signer(doc)
+           if (o["order"]["kind"], o["order"]["slot"][-1]) == ("spawn_order", n)]
+    assert sw.signed(doc, o["n"], {"refused": "not now", **held}, now) is None
+
+
+def test_a_refusal_in_one_slot_does_not_hold_the_others() -> None:
+    sw, doc, said, sign = _rounds(3)
+    assert len(said("h1", 3, 1000.0)) == 3
+    _refuse(sw, doc, "0", 1001.0)
+    sign(1001.0)
+    said("h1", 1, 1005.0, s1=1, s2=1)
+    # one of the others ends: it is placed again now; the refused one waits its time
+    doc["slots"]["answers/default/1"]["lease_until"] = 1010.0
+    assert said("h1", 2, 1011.0, s2=1) == [("1", 2, "h1")]
+    sign(1012.0)
+    assert said("h1", 1, 1600.0, s1=2, s2=1) == []
+    assert said("h1", 1, 1602.0, s1=2, s2=1) == [("0", 1, "h1")]
+
+
+@pytest.mark.parametrize("held", [{}, {"held": {"attempt": 1, "live": True}}])
+def test_a_refused_slot_leaves_the_host_s_last_place_to_the_next(held: dict) -> None:
+    sw, doc, said, sign = _rounds(2)
+    assert said("h1", 1, 1000.0) == [("0", 1, "h1")]                 # the only place
+    _refuse(sw, doc, "0", 1001.0, **held)
+    assert said("h1", 1, 1002.0) == [("1", 1, "h1")]
+    sign(1003.0)
+    assert said("h1", 0, 1005.0, s1=1) == [] and said("h1", 0, 1700.0, s1=1) == []
+    assert said("h1", 1, 1701.0, s1=1) == [("0", 2 if held else 1, "h1")]
+
+
+def test_a_slot_held_back_is_not_started_by_what_it_did_before() -> None:
+    sw, doc, said, sign = _rounds(1)
+    doc["spec"]["doc"]["body"]["lifetime"] = {"turns": 5}
+    doc["slots"]["answers/default/0"] = {
+        "slot": "answers/default/0", "lane": "answers", "variant": "default", "attempt": 3,
+        "host": "h1", "state": "refused", "labels": {}, "heartbeat": 0.0, "lease_until": 0.0,
+        "started": 900.0, "turns": 9, "tokens": 0}
+    # by lane: as an older version kept it
+    doc["backoff"] = {"answers/default/0": 1100.0, "answers": 9000.0}
+    assert said("h1", 1, 1000.0) == []
+    doc["commands"] = [env({"kind": "command", "action": "recycle", "swarm": "bot", "spec_seq": 1,
+                            "doc_id": "r1", "selector": {"lane": "answers"}, "issued_at": 1006})]
+    assert said("h1", 1, 1010.0) == []
+    assert said("h1", 1, 1100.0) == [("0", 4, "h1")]
 
 
 def test_a_slot_that_starts_again_where_it_runs_takes_its_own_place() -> None:

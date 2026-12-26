@@ -19,8 +19,8 @@ events into orders that wait for the client's signer:
 - a ``fence`` notice for a ``slot_fence`` or ``slot_recycle``, so the signer
   stops leasing that attempt.
 
-**Hosts** take only signed orders. A spawn the signer refused holds its lane
-back for ``refusal_backoff``, so a refusal is not re-proposed every round.
+**Hosts** take only signed orders. A slot whose spawn the signer refused is
+not proposed again for ``REFUSAL_BACKOFF_S``; its lane's other slots go on.
 
 One document per swarm holds the state. Every round appends its events to a
 bounded trace, from which a run's decisions replay.
@@ -348,16 +348,24 @@ def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     # place, and its next attempt follows the last one the signer signed.
     # An attempt still waiting for its signature is alive: nothing runs yet,
     # and the signer may be away (a closed laptop).
-    def dead(s: dict[str, Any]) -> bool:
-        return s["state"] in ("fenced", "refused")
+    # So is one held back after a refusal: it keeps its place in the lane, is
+    # not placed again yet and takes no room on a host from the others.
+    backoff = doc["backoff"] = {k: until for k, until in doc["backoff"].items() if now < until}
 
-    waiting = {s["slot"] for s in doc["slots"].values() if s["state"] == "ordered"}
+    def back(s: dict[str, Any]) -> bool:
+        return s["slot"] in backoff and s["state"] in ("fenced", "refused")
+
+    def dead(s: dict[str, Any]) -> bool:
+        return s["state"] in ("fenced", "refused") and not back(s)
+
+    waiting = {s["slot"] for s in doc["slots"].values() if s["state"] == "ordered" or back(s)}
     slots = [Slot(s["slot"], s["lane"], s["variant"], s["attempt"], s["host"],
                   lease_until=0.0 if dead(s) else (now + LEASE_S if s["slot"] in waiting
                                                   else s["lease_until"]),
                   heartbeat=0.0 if dead(s) else (now if s["slot"] in waiting
                                                  else s["heartbeat"]),
-                  turns=s["turns"], tokens=s["tokens"], started=s["started"])
+                  # one held back has no lifetime to reach
+                  **({} if back(s) else {k: s[k] for k in ("turns", "tokens", "started")}))
              for s in doc["slots"].values()]
     rnd = reconcile(eff, slots, hosts, now, stale_after=STALE_S)
     events = []
@@ -372,8 +380,6 @@ def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
                 _fence(doc, s, e["attempt"])
                 events.append(e)
         elif e["kind"] == "slot_spawn":
-            if now < doc["backoff"].get(e["lane"], 0):
-                continue
             doc["slots"][e["slot"]] = {
                 "slot": e["slot"], "lane": e["lane"], "variant": e["variant"],
                 "attempt": e["attempt"], "host": e["host"], "state": "ordered",
@@ -460,7 +466,7 @@ def _follow(doc: dict[str, Any], s: dict[str, Any], o: dict[str, Any], held: Any
         s["lease_refused"] = now
     if o["kind"] != "spawn_order":
         return
-    doc["backoff"][s["lane"]] = now + REFUSAL_BACKOFF_S
+    doc["backoff"][s["slot"]] = now + REFUSAL_BACKOFF_S
     if isinstance(held, dict) and isinstance(held.get("attempt"), int):
         s["attempt"] = held["attempt"]
         if held.get("live"):

@@ -19,6 +19,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Fixed
 
+- **One refused agent no longer holds its whole lane.** After one refusal from the signer the plane started nothing in that lane for 10 minutes, so an agent that ended there stood empty too. Now only the refused slot waits, and it takes no place on a computer from the others meanwhile.
 - **A swarm's host is given no more agents than it has places.** The plane went by the host's last report alone and placed on it again before the host had heard of the agents already ordered for it. The host left the ones too many out, and their slots stood still for up to 20 minutes while other computers had room. Agents on their way now count as places taken.
 
 ## 0.7.141 — 2026-12-25
