@@ -210,7 +210,10 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
       if (body) {
         const { seq: _seq, ...rest } = body as unknown as Record<string, unknown>;
         const spec = Object.fromEntries(Object.entries(rest).filter(([k]) =>
-          ["lanes", "template", "pools", "budgets", "lifetime", "route_mode", "probe_rate", "flow", "variants", "peers", "egress"].includes(k))) as unknown as SwarmSpecBody;
+          ["lanes", "template", "pools", "budgets", "lifetime", "variants", "peers", "egress"].includes(k))) as unknown as SwarmSpecBody;
+        // limits of an older version that held nobody back: they are not signed again
+        const held = Object.entries(spec.budgets ?? {}).filter(([k]) => !k.startsWith("usd_"));
+        if (held.length) spec.budgets = Object.fromEntries(held); else delete spec.budgets;
         setDraft(fromSpec(spec));
       } else setDraft(EMPTY);
     }, (e: Error) => setError(errorWords(e.message)));

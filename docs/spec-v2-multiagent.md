@@ -363,6 +363,14 @@ expire on its own if the parent disappears.
   lease-bound by default; a child without a lease has no effects.
 - **Remote spawn never crosses a federation.** To another federation one sends a task
   (Ch.1, inter), never an agent.
+- **Between swarms** (tasks, not agents) the same holds, as `axor-core` does it: the
+  sender's gateway renews each task it sent, a task stands 15 minutes past the last
+  renewal, and a part of a task never stands longer than the whole. A lapse ends
+  nothing: outward effects stop until the sender is heard again. A cancel fences the
+  task and every part sent on for it. The signed envelope carries the path (key ids of
+  the gateways) and how often the task may still be sent (4 in all): a gateway already
+  on the path refuses it. An envelope without these fields was sent once and goes no
+  further.
 - **Offline grace:** if the parent or signer is down, leases run to `not_after` and no
   longer; nothing is renewed by anyone but the grantor. In a swarm, the signer keeps
   renewing running agents' leases through a *plane* outage up to `offline_grace`, and
@@ -403,7 +411,9 @@ Product behaviour: `swarm-fleet-v0.1.md`.
   agent lifetime, route mode). A new version is config and may widen. Commands only
   narrow; the swarm keys of protocol §3 (`replicas`, `open_prs`,
   `usd_per_hour`, `tokens_per_hour`) are decrease-only under commands.
-- **Controllers, not lead agents.** A swarm controller and lane controllers reconcile
+- **Controllers, not lead agents.** (For swarms. The factory has a separate way, off by
+  default, where one agent leads a few others within signed shares: `lead-tree-v0.1.md`.)
+  A swarm controller and lane controllers reconcile
   the spec against heartbeats and emit `slot_spawn`, `slot_recycle`, `slot_fence`
   trace events, replayable. They hold no key that can sign an effect. Agents cannot
   spawn: "more hands" is a spec proposal that carries its proposer's labels.

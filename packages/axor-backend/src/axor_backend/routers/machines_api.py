@@ -106,7 +106,9 @@ KINDS = ("skill_eval", "tree_run", "setup_health", "skill_check", "skill_try", "
 # (fallback agents, a new folder, waiting after the plan — axor-wrap 0.5.1);
 # a tree's attempts each in a git worktree of its own (tree_worktrees)
 # a tree step on an account of its own (step_accounts)
-CAPABILITIES = ("remote_sessions", "tree_worktrees", "step_accounts")
+# a job asked for on GitHub runs only for who may write to the repository: the
+# runner asks GitHub, before it starts (github_writers)
+CAPABILITIES = ("remote_sessions", "tree_worktrees", "step_accounts", "github_writers")
 _PLATFORM = re.compile(r"^[a-z0-9_.-]{1,20}$")
 # what the UI calls each kind, for "its axor-wrap does not run … yet"
 KIND_WORDS = {"skill_eval": "skill evals", "tree_run": "trees", "setup_health": "health checks",

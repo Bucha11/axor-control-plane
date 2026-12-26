@@ -107,7 +107,9 @@ Order: A1 → A2 → A3 → B1 → B2.
   comment.
 - Map repo → runner (from the repos the runner reports in its heartbeat).
   Recipe is chosen automatically by default.
-- Issue and comment text is outside text (tainted).
+- Issue and comment text is outside text (tainted). The runner marks it so for
+  every step of the tree, unless all who wrote and edited the issue may write
+  to the repository; a pull request's always, and when GitHub does not say.
 - Decided — connecting: Settings → runners → GitHub, "Connect a repository"
   per runner, picked from the repositories it reports whose origin is
   `owner/name` (the heartbeat's label; nothing typed). One runner per
@@ -132,8 +134,10 @@ Order: A1 → A2 → A3 → B1 → B2.
   counted after the signature so a stranger cannot use up the team's).
 - Decided — who: GitHub's own `author_association` instead of a login →
   member table. A comment counts only from OWNER, MEMBER or COLLABORATOR;
-  a label needs triage access on GitHub, so whoever labels is trusted by the
-  repository. Bots are ignored. An outsider's `@axor` creates nothing and is
+  a label needs triage access on GitHub. Neither says that the person may
+  write, so the runner asks GitHub for that right before the job starts, with
+  its own token, and ends the job as failed without it. A runner that does not
+  (no `github_writers` in its heartbeat) gets no such job. Bots are ignored. An outsider's `@axor` creates nothing and is
   on the audit trail (`github_trigger_refused`). The plane cannot reply "ask
   someone on the team" on GitHub in B1 (it has no GitHub token; the runner's
   is sealed to the runner) — that reply goes with B2's comments.
@@ -141,7 +145,7 @@ Order: A1 → A2 → A3 → B1 → B2.
   worktree and `axor/tree-<id>` branch), recipe "auto" picked from the issue
   title and the comment's words only. `created_by` and the audit's actor are
   `github:<login>`; the spec carries `github: {repo, number, pull, url,
-  login, via}` (axor-wrap ignores it; B2 uses it). One job per issue: a
+  login, via}` (the runner asks GitHub about that login; B2 uses the rest). One job per issue: a
   trigger while one is queued or running answers `already` (a compare-and-set
   on the settings KV, so two at once make one).
 - Decided — the text: the task says the request in our words, then the

@@ -8,6 +8,8 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from axor_backend.app import create_app
+from axor_backend.storage import Store, init_db, make_engine
+from sqlalchemy import text
 
 TOKEN = "master-secret-xyz"
 SPEC = {"kind": "spec", "swarm": "bot", "seq": 1,
@@ -64,7 +66,7 @@ async def test_a_swarm_spawns_its_replicas_on_signed_orders_only(client: httpx.A
     assert view["slots"][0]["labels"]["lane"] == "answers"
 
 
-async def test_a_refused_spawn_holds_its_lane_back(client: httpx.AsyncClient) -> None:
+async def test_a_refused_spawn_is_not_asked_again_at_once(client: httpx.AsyncClient) -> None:
     c = client
     await c.post("/v1/swarms/bot/spec", json=env(SPEC))
     await c.post("/v1/swarms/bot/hosts/h1/report", json={"pool": "laptops", "free": 4})
@@ -336,6 +338,20 @@ async def test_a_repository_s_issues_are_handed_to_the_factory(client: httpx.Asy
     assert (await c.post(url, json=off)).status_code == 200
 
 
+async def test_an_issue_s_go_waits_for_a_signature_once(client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/swarms/factory-app/requests"
+    go = {"kind": "go", "repo": "acme/app", "issue": 7}
+    first = (await c.post(url, json={**go, "action": "x"})).json()["id"]
+    assert (await c.post(url, json=go)).json()["id"] == first          # pressed twice
+    [q] = (await c.get("/v1/swarms/factory-app")).json()["requests"]
+    assert {k: v for k, v in q.items() if k not in ("id", "status", "asked_at")} == go
+    assert (await c.post(url, json={**go, "issue": 8})).json()["id"] != first
+    assert (await c.post(f"{url}/{first}/close", json={"status": "done"})).status_code == 204
+    assert (await c.post(url, json=go)).json()["id"] != first          # it waits anew: asked anew
+    for bad in ({"issue": "7"}, {"issue": 0}, {"issue": True}, {"repo": "app"}):
+        assert (await c.post(url, json={**go, **bad})).status_code == 400
+
+
 def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
     from axor_backend import swarms as sw
 
@@ -349,3 +365,248 @@ def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
     assert sw.view(doc, 1500.0)["slots"][0]["state"] == "silent"
     doc["hosts"]["h1"]["seen"] = 2000.0
     assert sw.view(doc, 2000.0)["slots"][0]["state"] == "silent"
+
+
+def _rounds(replicas: int):  # noqa: ANN202
+    from axor_backend import swarms as sw
+
+    doc = sw.new_doc()
+    doc["spec"] = env({**SPEC, "lanes": {"answers": {"replicas": replicas}}})
+
+    def said(host: str, free: int, now: float, **slots: int) -> list[tuple[str, int, str]]:
+        """A host's report and the round after it: the agents it places."""
+        sw.report(doc, host, {"pool": "laptops", "free": free, "slots": {
+            f"answers/default/{k[1:]}": {"attempt": v} for k, v in slots.items()}}, now)
+        return [(e["slot"][-1], e["attempt"], e["host"]) for e in sw.advance(doc, now)
+                if e["kind"] == "slot_spawn"]
+
+    def sign(now: float) -> None:
+        for o in sw.for_signer(doc):
+            assert sw.signed(doc, o["n"], {"signed": env({**o["order"], "not_after": now + 900})},
+                             now) is None
+
+    return sw, doc, said, sign
+
+
+def test_a_host_is_given_no_more_agents_than_it_has_places() -> None:
+    sw, doc, said, sign = _rounds(4)
+    assert said("h1", 2, 1000.0) == [("0", 1, "h1"), ("1", 1, "h1")]
+    # it has not heard of them, so it still calls both places free
+    assert sw.advance(doc, 1001.0) == [] and said("h1", 2, 1005.0) == []
+    sign(1006.0)
+    assert sw.advance(doc, 1006.0) == [] and said("h1", 2, 1007.0) == []
+    assert said("h2", 2, 1008.0) == [("2", 1, "h2"), ("3", 1, "h2")]
+    # it runs them now: its own count holds, and nothing is taken off twice
+    assert said("h1", 0, 1010.0, s0=1, s1=1) == []
+    assert [s["host"] for s in doc["slots"].values()] == ["h1", "h1", "h2", "h2"]
+
+
+def test_an_agent_the_host_runs_or_ran_takes_no_second_place() -> None:
+    _, doc, said, sign = _rounds(1)
+    said("h1", 3, 1000.0)
+    sign(1000.0)
+    said("h1", 2, 1005.0, s0=1)
+    doc["spec"] = env({**SPEC, "seq": 2, "lanes": {"answers": {"replicas": 4}}})
+    assert len(said("h1", 2, 1010.0, s0=1)) == 2                     # both places, and no third
+    sign(1011.0)
+    # the first one ended: its place is free before its slot is placed again
+    assert said("h1", 1, 1020.0, s1=1, s2=1) == [("3", 1, "h1")]
+
+
+def test_a_refused_or_fenced_order_gives_its_place_back() -> None:
+    sw, doc, said, sign = _rounds(2)
+    said("h1", 2, 1000.0)
+    for o in sw.for_signer(doc):
+        sw.signed(doc, o["n"], {"refused": "not now"}, 1001.0)
+    assert len(said("h1", 2, 1000.0 + sw.REFUSAL_BACKOFF_S + 2)) == 2
+
+
+def _refuse(sw, doc, n: str, now: float, **held) -> None:  # noqa: ANN001, ANN003
+    [o] = [o for o in sw.for_signer(doc)
+           if (o["order"]["kind"], o["order"]["slot"][-1]) == ("spawn_order", n)]
+    assert sw.signed(doc, o["n"], {"refused": "not now", **held}, now) is None
+
+
+def test_a_refusal_in_one_slot_does_not_hold_the_others() -> None:
+    sw, doc, said, sign = _rounds(3)
+    assert len(said("h1", 3, 1000.0)) == 3
+    _refuse(sw, doc, "0", 1001.0)
+    sign(1001.0)
+    said("h1", 1, 1005.0, s1=1, s2=1)
+    # one of the others ends: it is placed again now; the refused one waits its time
+    doc["slots"]["answers/default/1"]["lease_until"] = 1010.0
+    assert said("h1", 2, 1011.0, s2=1) == [("1", 2, "h1")]
+    sign(1012.0)
+    assert said("h1", 1, 1600.0, s1=2, s2=1) == []
+    assert said("h1", 1, 1602.0, s1=2, s2=1) == [("0", 1, "h1")]
+
+
+@pytest.mark.parametrize("held", [{}, {"held": {"attempt": 1, "live": True}}])
+def test_a_refused_slot_leaves_the_host_s_last_place_to_the_next(held: dict) -> None:
+    sw, doc, said, sign = _rounds(2)
+    assert said("h1", 1, 1000.0) == [("0", 1, "h1")]                 # the only place
+    _refuse(sw, doc, "0", 1001.0, **held)
+    assert said("h1", 1, 1002.0) == [("1", 1, "h1")]
+    sign(1003.0)
+    assert said("h1", 0, 1005.0, s1=1) == [] and said("h1", 0, 1700.0, s1=1) == []
+    assert said("h1", 1, 1701.0, s1=1) == [("0", 2 if held else 1, "h1")]
+
+
+def test_a_slot_held_back_is_not_started_by_what_it_did_before() -> None:
+    sw, doc, said, sign = _rounds(1)
+    doc["spec"]["doc"]["body"]["lifetime"] = {"turns": 5}
+    doc["slots"]["answers/default/0"] = {
+        "slot": "answers/default/0", "lane": "answers", "variant": "default", "attempt": 3,
+        "host": "h1", "state": "refused", "labels": {}, "heartbeat": 0.0, "lease_until": 0.0,
+        "started": 900.0, "turns": 9, "tokens": 0}
+    # by lane: as an older version kept it
+    doc["backoff"] = {"answers/default/0": 1100.0, "answers": 9000.0}
+    assert said("h1", 1, 1000.0) == []
+    doc["commands"] = [env({"kind": "command", "action": "recycle", "swarm": "bot", "spec_seq": 1,
+                            "doc_id": "r1", "selector": {"lane": "answers"}, "issued_at": 1006})]
+    assert said("h1", 1, 1010.0) == []
+    assert said("h1", 1, 1100.0) == [("0", 4, "h1")]
+
+
+def test_a_slot_that_starts_again_where_it_runs_takes_its_own_place() -> None:
+    sw, doc, said, sign = _rounds(2)
+    said("h1", 3, 1000.0)
+    sign(1000.0)
+    said("h1", 1, 1005.0, s0=1, s1=1)
+    doc["commands"] = [env({"kind": "command", "action": "recycle", "swarm": "bot", "spec_seq": 1,
+                            "doc_id": "r1", "selector": {"slot": "answers/default/0"},
+                            "issued_at": 1006})]
+    assert said("h1", 1, 1010.0, s0=1, s1=1) == [("0", 2, "h1")]      # the one before still runs
+    assert sw._coming(doc, "h1") == 0
+    said("h1", 1, 1015.0, s0=1, s1=1)
+    assert sw._coming(doc, "h1") == 0
+    said("h1", 2, 1020.0, s1=1)                                      # it ended first
+    assert sw._coming(doc, "h1") == 1
+
+
+# ── how it lies in the database ──────────────────────────────────────────────
+
+
+@pytest.fixture
+async def store(tmp_path: pathlib.Path) -> AsyncIterator[Store]:
+    engine = make_engine(f"sqlite+aiosqlite:///{tmp_path}/s.db")
+    await init_db(engine)
+    yield Store(engine)
+    await engine.dispose()
+
+
+async def _rows(store: Store) -> dict[tuple[str, str], str]:
+    async with store.engine.connect() as conn:
+        rows = {(r.kind, r.key): r.body for r in await conn.execute(text(
+            "SELECT kind, key, body FROM swarm_rows"))}
+        head = (await conn.execute(text("SELECT doc FROM swarms"))).scalar_one()
+    return {("head", ""): head, **rows}
+
+
+async def test_a_big_swarm_writes_no_more_as_hours_pass(store: Store) -> None:
+    """300 agents on 10 computers for two hours. A computer's report writes
+    its own agents, and what the swarm takes up does not grow with time."""
+    from axor_backend import swarms as sw
+
+    doc = sw.new_doc()
+    doc["spec"] = env({**SPEC, "lanes": {"answers": {"replicas": 300}}})
+    chain = ["c" * 1500]                                 # what a real envelope carries
+    await store.put_swarm("bot", doc, "t")
+    now, seen, written, size = 1000.0, await _rows(store), {}, {}
+    for minute in range(121):
+        host, now = f"h{minute % 10}", 1000.0 + 60 * minute
+        doc = await store.get_swarm("bot")
+        for h in (f"h{i}" for i in range(10)):           # each says it is there
+            mine = {s["slot"]: {"attempt": s["attempt"]} for s in doc["slots"].values()
+                    if s["host"] == h and s["state"] == "signed"}
+            if h == host or minute % 4 == 0:
+                sw.report(doc, h, {"pool": "laptops", "free": 30 - len(mine), "slots": mine}, now)
+        sw.advance(doc, now)
+        for o in sw.for_signer(doc):
+            until = {"not_after": now + 900} if o["order"]["kind"] == "spawn_order" else {}
+            assert sw.signed(doc, o["n"], {"signed": {
+                "doc": {"body": {**o["order"], **until}, "sigs": []}, "chain": chain}}, now) is None
+        await store.put_swarm("bot", doc, "t")
+        after = await _rows(store)
+        written[minute] = sum(len(v) for k, v in after.items() if seen.get(k) != v)
+        size[minute], seen = sum(map(len, after.values())), after
+    doc = await store.get_swarm("bot")
+    assert {s["state"] for s in doc["slots"].values()} == {"signed"} and len(doc["slots"]) == 300
+    assert max(size[m] for m in range(60, 121)) < 1.1 * max(size[m] for m in range(31, 60))
+    assert len(seen["head", ""]) < 10_000
+    # one computer's word: its 30 agents, not the swarm's 300
+    doc = await store.get_swarm("bot")
+    mine = {s["slot"]: {"attempt": s["attempt"]} for s in doc["slots"].values()
+            if s["host"] == "h3"}
+    sw.report(doc, "h3", {"pool": "laptops", "free": 0, "slots": mine}, now + 1)
+    await store.put_swarm("bot", doc, "t")
+    after = await _rows(store)
+    assert {k[0] for k in after if after[k] != seen.get(k)} == {"head", "slots"}
+    assert len([k for k in after if after[k] != seen.get(k)]) == 31
+
+
+async def test_a_swarm_is_read_as_it_was_written(store: Store) -> None:
+    from axor_backend import swarms as sw
+
+    doc = {**sw.new_doc(), "rounds": 2,
+           "slots": {k: {"slot": k, "turns": 0} for k in ("b/1", "a/0", "c/2")},
+           "orders": [{"n": n, "status": "pending"} for n in (9, 10, 11)],
+           "gates": [{"doc_id": "z"}, {"doc_id": "a"}], "refusals": [{"n": 7}],
+           "trace": [{"n": 1}, {"n": 2}]}
+    await store.put_swarm("bot", doc, "t")
+    got = await store.get_swarm("bot")
+    assert got == {**doc, "trace": []} and list(got["slots"]) == ["b/1", "a/0", "c/2"]
+    # an item keeps its place when it changes, one that is gone leaves, a new one comes last
+    got["slots"]["a/0"] = {"slot": "a/0", "turns": 5}
+    got["slots"]["0/0"] = {"slot": "0/0", "turns": 0}
+    del got["slots"]["b/1"], got["orders"][0]
+    await store.put_swarm("bot", got, "t")
+    again = await store.get_swarm("bot")
+    assert list(again["slots"]) == ["a/0", "c/2", "0/0"]
+    assert [o["n"] for o in again["orders"]] == [10, 11]
+    # read in part, the rest is not there, and a write leaves it as it is
+    part = await store.get_swarm("bot", ("orders",))
+    assert "slots" not in part and len(part["orders"]) == 2
+    part["next"] = 77
+    await store.put_swarm("bot", part, "t")
+    assert await store.get_swarm("bot") == {**again, "next": 77}
+    # a document that was not read from here takes the place of the one there
+    await store.put_swarm("bot", {**sw.new_doc(), "slots": {"n/0": {"slot": "n/0"}}}, "t")
+    assert list((await store.get_swarm("bot"))["slots"]) == ["n/0"]
+    # another swarm's rows are its own
+    await store.put_swarm("other", sw.new_doc(), "t")
+    assert (await store.get_swarm("other"))["slots"] == {}
+
+
+async def test_the_trace_keeps_its_last_rounds(
+        store: Store, monkeypatch: pytest.MonkeyPatch) -> None:
+    from axor_backend import swarm_state
+    from axor_backend import swarms as sw
+
+    monkeypatch.setattr(swarm_state, "TRACE_MAX", 3)
+    await store.put_swarm("bot", sw.new_doc(), "t")
+    for n in range(1, 7):
+        doc = await store.get_swarm("bot")
+        doc["trace"].append({"n": n, "ts": float(n)})
+        await store.put_swarm("bot", doc, "t")
+    assert sorted(k for kind, k in await _rows(store) if kind == "trace") == ["4", "5", "6"]
+
+
+def test_an_answered_order_goes_once_no_host_can_use_it() -> None:
+    sw, doc, said, sign = _rounds(1)
+    said("h1", 1, 1000.0)
+    sign(1001.0)
+    sw.advance(doc, 1001.0)
+    for now in (1400.0, 1700.0, 2000.0):               # renewed: the last one says it all
+        said("h1", 0, now, s0=1)
+        for o in sw.for_signer(doc):
+            assert sw.signed(doc, o["n"], {"signed": env(o["order"])}, now) is None
+        sw.advance(doc, now)
+    assert [o["kind"] for o in doc["orders"]] == ["spawn_order", "lease_order"]
+    [spawn, lease] = sw.for_host(doc, "h1", 0)
+    assert lease["signed"]["doc"]["body"]["until"] == 2870
+    sw.advance(doc, 1001.0 + sw.ORDER_KEEP_S + 1)      # a host away this long has ended its agents
+    assert [o["kind"] for o in doc["orders"] if o["status"] != "pending"] == ["lease_order"]
+    # what waits for a signature is never dropped
+    sw.advance(doc, 90_000.0)
+    assert {o["status"] for o in doc["orders"]} == {"pending"}

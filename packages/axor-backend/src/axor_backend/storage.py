@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import random
@@ -19,6 +20,7 @@ from typing import Any, NamedTuple
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     Boolean,
     Column,
     Float,
@@ -30,6 +32,7 @@ from sqlalchemy import (
     Table,
     Text,
     UniqueConstraint,
+    bindparam,
     delete,
     func,
     insert,
@@ -45,6 +48,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from axor_backend import swarm_state
 from axor_backend.errors import ConcurrentUpdate, RunTooLarge, StaleVersion
 from axor_backend.limits import MAX_EVENTS_PER_RUN
 from axor_backend.tenancy import PUBLIC_ORG, current_org_id
@@ -52,6 +56,11 @@ from axor_backend.tenancy import PUBLIC_ORG, current_org_id
 log = logging.getLogger("axor.backend")
 
 metadata = MetaData()
+
+
+def _repo_key(repo: str, developer: str) -> str:
+    return f"repo:{repo}:{hashlib.sha256(developer.encode()).hexdigest()[:16]}"
+
 
 # A disk bound on one tenant's custody log, NOT a retention policy — see
 # `Store.add_vault_audit`. High enough that no legitimate deployment reaches it:
@@ -357,7 +366,8 @@ probe_reports = Table(
 reputation_snapshots = Table(
     "reputation_snapshots", metadata,
     Column("node_id", String(128), nullable=False),
-    Column("version", Integer, nullable=False),
+    # a sentinel numbers them by its clock, in milliseconds
+    Column("version", BigInteger, nullable=False),
     Column("generated_at", Float, nullable=False),
     Column("received_ts", String(40), nullable=False),
     Column("payload_json", _JSON, nullable=False),
@@ -455,14 +465,26 @@ tree_runs = Table(
     Column("doc", Text, nullable=False),
 )
 
-# Swarms (swarms.py): the hosted controller's state, one document per swarm —
-# the operator's signed spec and commands, hosts, slots, orders and the trace.
+# Swarms (swarms.py): the hosted controller's state. The document holds the
+# operator's signed spec and commands and the hosts; what grows with the agents
+# and with time (slots, orders, gate results, refusals, the trace) is a row
+# each in ``swarm_rows``, so a report writes what it changed and no more.
 swarms = Table(
     "swarms", metadata,
     Column("org_id", String(64), primary_key=True),
     Column("swarm", String(64), primary_key=True),
     Column("updated_ts", String(40), nullable=False),
     Column("doc", Text, nullable=False),
+)
+
+swarm_rows = Table(
+    "swarm_rows", metadata,
+    Column("org_id", String(64), primary_key=True),
+    Column("swarm", String(64), primary_key=True),
+    Column("kind", String(16), primary_key=True),
+    Column("key", String(255), primary_key=True),
+    Column("n", Integer, nullable=False),          # its place among its kind
+    Column("body", Text, nullable=False),
 )
 
 # Skill evals (axor-eval `python -m axor_eval.skills run … --plane`): one report
@@ -1041,6 +1063,12 @@ def node_seq_order(lines: list[Any]) -> list[Any]:
             out[pos] = line
     return out
 
+class SwarmDoc(dict):
+    """A swarm as read, with the rows it was read from: what a write compares to."""
+
+    rows: dict[tuple[str, str], tuple[int, str]]
+
+
 class Store:
     def __init__(self, engine: AsyncEngine) -> None:
         self.engine = engine
@@ -1291,21 +1319,75 @@ class Store:
 
     # ── swarms (swarms.py) ────────────────────────────────────────────────────
 
-    async def get_swarm(self, swarm: str) -> dict[str, Any] | None:
+    async def get_swarm(self, swarm: str, parts: tuple[str, ...] | None = None,
+                        ) -> dict[str, Any] | None:
+        """A swarm's document with the ``parts`` of it kept in rows (None: all
+        but the trace, which only grows). Writes take one read whole."""
+        org = current_org_id()
+        want = swarm_state.READ if parts is None else parts
         async with self.engine.connect() as conn:
             row = (await conn.execute(select(swarms.c.doc).where(
-                swarms.c.org_id == current_org_id(), swarms.c.swarm == swarm))).first()
-        return None if row is None else json.loads(row.doc)
+                swarms.c.org_id == org, swarms.c.swarm == swarm))).first()
+            if row is None:
+                return None
+            if swarm.startswith("@"):            # a program or a board: one document
+                return json.loads(row.doc)
+            rows = (await conn.execute(select(
+                swarm_rows.c.kind, swarm_rows.c.key, swarm_rows.c.n, swarm_rows.c.body).where(
+                swarm_rows.c.org_id == org, swarm_rows.c.swarm == swarm,
+                swarm_rows.c.kind.in_(want)).order_by(swarm_rows.c.n))).all() if want else []
+        doc = SwarmDoc(json.loads(row.doc))
+        doc.rows = {(r.kind, r.key): (r.n, r.body) for r in rows}
+        swarm_state.join(doc, want, [(r.kind, r.key, json.loads(r.body)) for r in rows])
+        return doc
 
     async def put_swarm(self, swarm: str, doc: dict[str, Any], ts: str) -> None:
-        org = current_org_id()
-        body = json.dumps(doc, separators=(",", ":"))
+        """Store a swarm: its document, and of its rows those that changed."""
+        org, whole = current_org_id(), swarm.startswith("@")
+        head, parts = (doc, {}) if whole else swarm_state.split(doc)
+        body = json.dumps(head, separators=(",", ":"))
         async with self.engine.begin() as conn:
+            if not whole:
+                await self._put_rows(conn, org, swarm, doc, parts)
             done = await conn.execute(swarms.update().where(
                 swarms.c.org_id == org, swarms.c.swarm == swarm).values(updated_ts=ts, doc=body))
             if not done.rowcount:
                 await conn.execute(swarms.insert().values(
                     org_id=org, swarm=swarm, updated_ts=ts, doc=body))
+
+    async def _put_rows(self, conn: Any, org: str, swarm: str,  # noqa: ANN401
+                        doc: dict[str, Any], parts: dict[str, dict[str, Any]]) -> None:
+        t = swarm_rows
+        here = (t.c.org_id == org, t.c.swarm == swarm)
+        held = getattr(doc, "rows", None)
+        if held is None:                         # one that was not read from here
+            held = {(r.kind, r.key): (r.n, r.body) for r in await conn.execute(
+                select(t.c.kind, t.c.key, t.c.n, t.c.body).where(*here))}
+        now: dict[tuple[str, str], tuple[int, str]] = {}
+        for kind, items in parts.items():
+            nxt = 1 + max((n for (k, _), (n, _b) in held.items() if k == kind), default=0)
+            for key, item in items.items():
+                was = held.get((kind, key))
+                # the trace is not read back: its rounds are numbered
+                n = int(key) if kind == "trace" else was[0] if was else nxt
+                nxt += was is None
+                now[kind, key] = (n, json.dumps(item, separators=(",", ":")))
+        new = {k: v for k, v in now.items() if held.get(k) != v}
+        gone = [k for k in held if k not in now and k[0] in parts and k[0] != "trace"]
+        if gone or new:
+            await conn.execute(t.delete().where(
+                *here, t.c.kind == bindparam("b_kind"), t.c.key == bindparam("b_key")),
+                [{"b_kind": kind, "b_key": key} for kind, key in (*gone, *new)])
+        if new:
+            await conn.execute(t.insert(), [
+                {"org_id": org, "swarm": swarm, "kind": kind, "key": key, "n": n, "body": body}
+                for (kind, key), (n, body) in new.items()])
+        if parts.get("trace"):
+            last = max(map(int, parts["trace"]))
+            await conn.execute(t.delete().where(
+                *here, t.c.kind == "trace", t.c.n <= last - swarm_state.TRACE_MAX))
+        if isinstance(doc, SwarmDoc):
+            doc.rows = {**{k: v for k, v in held.items() if k[0] not in parts}, **now}
 
     async def list_swarms(self) -> list[str]:
         async with self.engine.connect() as conn:
@@ -3559,6 +3641,18 @@ class Store:
                 node_profiles.c.node_id == node_id))).scalar()
         return str(dev or "")
 
+    async def reputation_key(self, node_id: str) -> str:
+        """Under what a node's reputation is kept: its own id, and a coding
+        session's under its repository on its developer's computers — every
+        session there reports the one book its sidecars share."""
+        async with self.engine.connect() as conn:
+            row = (await conn.execute(select(node_profiles).where(
+                node_profiles.c.org_id == current_org_id(),
+                node_profiles.c.node_id == node_id))).first()
+        if row is None or row.kind != "coding" or not row.repo:
+            return node_id
+        return _repo_key(row.repo, row.developer)
+
     async def node_kinds(self) -> dict[str, dict[str, str]]:
         """Every profiled node. A session reported under a machine's opaque
         developer id reads as the person that id is bound to (and keeps the id
@@ -4495,6 +4589,18 @@ class Store:
             r.node_id: {"received_ts": r.received_ts, **r.payload_json}
             for r in rows
         }
+
+    async def repo_reputation(self, but: set[str]) -> list[dict[str, Any]]:
+        """The snapshots of repositories, by whose sessions work there: ``but``
+        are the nodes the caller does not read."""
+        held = {k: v for k, v in (await self.all_reputation()).items() if k.startswith("repo:")}
+        found: dict[str, dict[str, Any]] = {}
+        for node_id, p in (await self.node_kinds()).items() if held else ():
+            key = _repo_key(p["repo"], p.get("developer_id") or p["developer"])
+            if key in held and node_id not in but and p["kind"] == "coding":
+                found[key] = {"node_id": key, "repo": p["repo_label"] or p["repo"],
+                              "developer": p["developer"], "snapshot": held[key]}
+        return sorted(found.values(), key=lambda r: (r["repo"], r["developer"]))
 
     # ── self-heal: the commanded excision and its verifying re-probe ────────
 

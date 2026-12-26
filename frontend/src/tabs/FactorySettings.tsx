@@ -18,7 +18,9 @@ export const WAYS: [FactoryMode, string, string][] = [
   ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
-  ["swarm", "Swarm", "Agents work side by side from one shared checkpoint to the next, and another reviews the whole. For big issues, or where a mistake is dear."]];
+  ["swarm", "Swarm", "Agents work side by side from one shared checkpoint to the next, and another reviews the whole. For big issues, or where a mistake is dear."],
+  ["lead", "Lead", "New, not yet compared with the others. One agent stays and leads: it starts others as it sees what is needed, tells them what it learns and stops them, each within a share your computer signs. Another reviews the whole."]];
+const ALL: FactoryWay[] = ["single", "tree", "swarm", "lead"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
@@ -90,7 +92,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
   const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
-  const auto = s.mode === "auto";
+  const auto = s.mode === "auto", lead = s.mode === "lead" || s.ways.includes("lead"), led = lead ? " or under a lead" : "";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
   return (
@@ -102,21 +104,21 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       <Choice name="mode" value={s.mode} options={WAYS} onChange={(mode) => set({ mode })} />
       <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.6, margin: "8px 0 18px" }}>
         The label <code style={{ fontFamily: MONO }}>{s.label || "…"}</code> is the go. <code style={{ fontFamily: MONO }}>axor:single</code>,{" "}
-        <code style={{ fontFamily: MONO }}>axor:tree</code> or <code style={{ fontFamily: MONO }}>axor:swarm</code> on an issue says its way instead.</p>
+        <code style={{ fontFamily: MONO }}>axor:tree</code> or <code style={{ fontFamily: MONO }}>axor:swarm</code>{lead && <> or <code style={{ fontFamily: MONO }}>axor:lead</code></>} on an issue says its way instead.</p>
 
       <Section testId="factory-sec-agents" title="Agents" now={`${s.agent.runtime}${s.agent.model ? ` ${s.agent.model}` : ""} writes, ${s.reviewer.runtime}${s.reviewer.model ? ` ${s.reviewer.model}` : ""} reviews`}>
         <Agent label="Writes" value={s.agent} onChange={(agent) => set({ agent })} />
-        <Agent label="Reviews in a swarm" hint="Another make sees other mistakes." value={s.reviewer} onChange={(reviewer) => set({ reviewer })} />
+        <Agent label={`Reviews in a swarm${led}`} hint="Another make sees other mistakes." value={s.reviewer} onChange={(reviewer) => set({ reviewer })} />
         <Field label="Reads the issue and decides" hint="The model of the writing agent's CLI.">
           <input {...RAW} aria-label="planner model" style={input} value={s.planner.model} placeholder="its usual model" onChange={(e) => set({ planner: { model: e.target.value.trim() } })} /></Field>
         <Field label="What every agent here is told" hint="House rules: where tests live, what not to touch.">
           <textarea data-testid="factory-notes" style={{ ...input, minHeight: 80, fontFamily: "inherit" }} maxLength={2000} value={s.notes} onChange={(e) => set({ notes: e.target.value })} /></Field>
       </Section>
 
-      <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} issues at once, ${s.agents ? `up to ${s.agents}` : "as many as fit"} agents in a swarm, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
+      <Section testId="factory-sec-limits" title="Limits" now={`${s.at_once} issues at once, ${s.agents ? `up to ${s.agents}` : "as many as fit"} agents in a swarm${led}, ${s.rounds} rounds${s.tokens_issue ? `, ${millions(s.tokens_issue)}M tokens an issue` : ""}${s.tokens_day ? `, ${millions(s.tokens_day)}M a day` : ""}`}>
         <div style={two}>
           <Count label="Issues at once" value={s.at_once} min={1} max={5} onChange={(at_once) => set({ at_once })} />
-          <Count label="Agents in a swarm (0: as many as fit the computer)" value={s.agents} min={0} max={20} onChange={(agents) => set({ agents })} />
+          <Count label={`Agents in a swarm${led} (0: as many as fit the computer)`} value={s.agents} min={0} max={20} onChange={(agents) => set({ agents })} />
           <Count label="Rounds by itself" value={s.rounds} min={1} max={10} onChange={(rounds) => set({ rounds })} />
           <Field label="Tokens an issue, millions"><input {...RAW} inputMode="decimal" data-testid="factory-tokens-issue" style={input} value={caps.issue} placeholder="no ceiling"
             onChange={(e) => { setCaps({ ...caps, issue: e.target.value }); set({ tokens_issue: tokens(e.target.value) }); }} /></Field>
@@ -126,17 +128,18 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
         <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "10px 0 0" }}>Each agent is a session of its own on your computer: a few hundred megabytes of memory. Tokens are counted without cache reads. Over an issue's ceiling it stops and asks you; over the day's, no new work begins. Codex keeps no count here.</p>
       </Section>
 
-      <Section testId="factory-sec-you" title="When it asks you" now={{ never: "only when it cannot go on", big: "before a swarm", always: "before every issue" }[s.approve]}>
+      <Section testId="factory-sec-you" title="When it asks you" now={{ never: "only when it cannot go on", big: lead ? "before a swarm or a lead" : "before a swarm", always: "before every issue" }[s.approve]}>
         <Choice name="approve" value={s.approve} onChange={(approve) => set({ approve })} options={[
           ["never", "Only when it cannot go on", "It writes its plan to the issue and starts."],
-          ["big", "Before a swarm", "It waits for @axor go on the plan."],
+          ["big", lead ? "Before a swarm or a lead" : "Before a swarm", "It waits for @axor go on the plan."],
           ["always", "Before every issue", "It waits for @axor go on every plan."]]} />
       </Section>
 
       {auto && <Section testId="factory-sec-ways" title="What it may choose" now={s.ways.join(", ")}>
-        {(["single", "tree", "swarm"] as FactoryWay[]).map((w) => (
-          <Tick key={w} label={WAYS.find(([m]) => m === w)![1]} on={s.ways.includes(w)}
-            onChange={(on) => { const ways = (["single", "tree", "swarm"] as FactoryWay[]).filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
+        {ALL.map((w) => (
+          <Tick key={w} testId={`factory-way-${w}`} label={WAYS.find(([m]) => m === w)![1]} on={s.ways.includes(w)}
+            hint={w === "lead" ? "New: off until you say so." : undefined}
+            onChange={(on) => { const ways = ALL.filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
       </Section>}
 
       <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>

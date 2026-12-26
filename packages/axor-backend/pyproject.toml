@@ -55,7 +55,8 @@ dependencies = [
   # thing in this product that survives between sessions — had no route, no
   # table and no surface here, so `prior_heat` was structurally 0.0 because
   # there was no heat to discharge. The node's sentinel reports it now.
-  "axor-sentinel>=0.4,<0.5",
+  # 0.5: rule P5, the sources that misled agents, in the same snapshot.
+  "axor-sentinel>=0.5,<0.6",
   # The behavioural-health vocabulary, from the module that defines the payload
   # `POST /v1/plane/{node}/probe-report` accepts. It was two literals copied
   # into plane.py under a comment calling that "the same posture as everywhere

@@ -1,0 +1,26 @@
+{
+ "version": 1798286126855,
+ "generated_at": 1798286126.8556159,
+ "resource_reputation": {
+  "file bba57099": 1.0,
+  "file 590ac0aa": 0.4
+ },
+ "container_reputation": {},
+ "checksum": "f58abd2d753e038162b81a7fe61e070a6bfa0734e1ac4bee6faedc453551f077",
+ "signature": "",
+ "resource_level": {
+  "file bba57099": "FLAGGED",
+  "file 590ac0aa": "WATCH"
+ },
+ "container_level": {},
+ "verdict_facts": {
+  "file bba57099": [
+   "P3:refused_work=3"
+  ],
+  "file 590ac0aa": [
+   "P5:count=1"
+  ]
+ },
+ "resource_score_telemetry": {},
+ "container_score_telemetry": {}
+}

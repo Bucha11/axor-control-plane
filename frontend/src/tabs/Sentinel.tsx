@@ -38,10 +38,20 @@ function sessionsIn(text: string): string[] {
   return Array.from(text.matchAll(/'([^']+)'/g), (m) => m[1]);
 }
 
+const COUNTED: Record<string, string> = {
+  P1: "a call that would change it or send it out was refused",
+  P2: "it came close to being sent out",
+  P3: "copied in sessions that had read outside text",
+  P4: "read after outside text and sent out in a later session",
+  W1: "touched in sessions that had read outside text",
+};
+
 /** Facts → links, and the same facts in words. Formats are axor-sentinel's
  * predicates.py: P1/P3/W1 list sessions, P4 names a read and an export,
  * P2 lists origins, C1/C2 are about containers, `heuristic_ceiling:` wraps a
- * predicate that fired on a guessed resource id. */
+ * predicate that fired on a guessed resource id. A coding agent's sidecar says
+ * by default only how many (`P3:refused_work=3`, `P1:count=2`), and a session
+ * named `gate:…` is a piece of work that a program's gate refused. */
 export function readFacts(resource: string, facts: string[]): { links: Link[]; lines: string[] } {
   const links: Link[] = [];
   const lines: string[] = [];
@@ -49,7 +59,19 @@ export function readFacts(resource: string, facts: string[]): { links: Link[]; l
     const heuristic = raw.startsWith("heuristic_ceiling:");
     const fact = heuristic ? raw.slice("heuristic_ceiling:".length) : raw;
     const caveat = heuristic ? " (which data this is was guessed, so it can only reach watch)" : "";
-    if (fact.startsWith("P1:")) {
+    const n = Number(fact.match(/:(?:count|refused_work)=(\d+)$/)?.[1] ?? 0);
+    const refused = fact.includes(":refused_work=") ? n
+      : sessionsIn(fact).length > 0 && sessionsIn(fact).every((s) => s.startsWith("gate:")) ? sessionsIn(fact).length : 0;
+    if (refused) {
+      const which = sessionsIn(fact).map((s) => s.slice("gate:".length)).join(", ");
+      lines.push(`agents had read it before ${refused} piece${refused === 1 ? "" : "s"} of work that the checks refused${which && `: ${which}`}`
+        + (fact.startsWith("P3:") ? ", and before none that went in" : " — not enough to flag, enough to watch"));
+    } else if (fact.startsWith("P5:")) {
+      const times = n || sessionsIn(fact).length;
+      lines.push(`two agents or more got the same wrong picture of the repository from it, ${times === 1 ? "once" : `${times} times`}`);
+    } else if (n) {
+      lines.push(`${COUNTED[fact.slice(0, 2)] ?? fact.slice(0, 2)}, ${n === 1 ? "once" : `${n} times`}${caveat}`);
+    } else if (fact.startsWith("P1:")) {
       const s = sessionsIn(fact);
       s.forEach((session) => links.push({ resource, session, kind: "export_denied", heuristic }));
       lines.push(`sending it out was refused in ${s.join(", ")}${caveat}`);
@@ -154,6 +176,10 @@ export default function Sentinel() {
     // hundreds, none reporting here — filled the list
     .filter((n) => !hidden.has(n.node_id) && !codingIds.has(n.node_id) && !isCodingSession(n.node_id))
     .map((n) => [n.node_id, n])).values()];
+  // ...and the repositories they work in: one book each, kept by their sidecars
+  const reposQ = useQuery({ queryKey: ["reputations"], queryFn: api.reputations });
+  const repos = reposQ.data ?? [];
+  const pickedRepo = (id: string | null) => repos.find((r) => r.node_id === id);
   const exampleIds = new Set((topo.data?.nodes ?? []).filter((n) => n.example).map((n) => n.node_id));
   const route = useRoute();
   // `#/sentinel?node=X` (the Agents list links here) opens on that node.
@@ -168,13 +194,13 @@ export default function Sentinel() {
   }, [route.query.node]);
   useEffect(() => {
     // which nodes are hidden examples is known only once the node list is in
-    if (!nodesQ.isSuccess) return;
+    if (!nodesQ.isSuccess || reposQ.isLoading) return;
     // a pick that turned out to be a hidden example (not asked for by link)
     if (node !== null && hidden.has(node) && route.query.node !== node) {
       setNode(null);
       return;
     }
-    const shownWatched = watched.filter((n) => !hidden.has(n.node_id));
+    const shownWatched = [...watched.filter((n) => !hidden.has(n.node_id)), ...repos];
     if ((node === null || fallback) && shownWatched.length > 0) {
       // the node with the most to say first
       const best = [...shownWatched].sort((a, b) => (b.reputation!.flagged - a.reputation!.flagged)
@@ -186,7 +212,7 @@ export default function Sentinel() {
       setNode((pickable.find((n) => !n.example) ?? pickable[0]).node_id);
       setFallback(true);
     }
-  }, [node, fallback, watched.length, pickable.length, nodesQ.isSuccess]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [node, fallback, watched.length, pickable.length, repos.length, nodesQ.isSuccess, reposQ.isLoading]); // eslint-disable-line react-hooks/exhaustive-deps
   const rep = useQuery({
     queryKey: ["reputation", node],
     queryFn: () => api.reputation(node!),
@@ -208,7 +234,7 @@ export default function Sentinel() {
     if (!snap) return null;
     return Object.keys(snap.resource_level).find((r) => snap.resource_level[r] === "FLAGGED") ?? null;
   }, [snap]);
-  useEffect(() => { setSelected(firstFlagged); }, [firstFlagged]);
+  useEffect(() => { setSelected(firstFlagged); }, [firstFlagged, node]);
 
   const facts = selected && snap ? readFacts(selected, snap.verdict_facts[selected] ?? []).lines : [];
 
@@ -221,7 +247,7 @@ export default function Sentinel() {
         session shows. each piece of data an agent touched is marked clean, watch or flagged.
       </div>
 
-      {topo.isSuccess && pickable.length === 0 && (
+      {topo.isSuccess && pickable.length + repos.length === 0 && (
         <div style={{ background: C.panel, border: `1px solid ${C.line}`, borderRadius: 10, padding: 18 }}
           data-testid="sentinel-empty">
           <div style={{ fontFamily: SANS, fontSize: 14, color: C.text, marginBottom: 6 }}>
@@ -239,15 +265,20 @@ export default function Sentinel() {
         </div>
       )}
 
-      {pickable.length > 0 && (
+      {pickable.length + repos.length > 0 && (
         <div className="flex items-center gap-2 flex-wrap mb-3" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
-          agent
-          <select value={node ?? ""} onChange={(e) => { setNode(e.target.value); setFallback(false); setSelected(null); }}
+          {pickedRepo(node) ? "repository" : "agent"}
+          <select value={node ?? ""} onChange={(e) => { setNode(e.target.value); setFallback(false); }}
             aria-label="sentinel node"
             style={{ background: C.bg, border: `1px solid ${C.line}`, borderRadius: 4, color: C.text, fontFamily: SANS, fontSize: 13, padding: "4px 8px" }}>
             {pickable.map((n) => (
               <option key={n.node_id} value={n.node_id}>
                 {n.node_id}{n.example ? " (example)" : !n.reputation ? " — not reporting" : ""}
+              </option>
+            ))}
+            {repos.map((r) => (
+              <option key={r.node_id} value={r.node_id}>
+                {r.repo} — its coding agents{repos.some((o) => o !== r && o.repo === r.repo) ? `, ${r.developer}` : ""}
               </option>
             ))}
           </select>
@@ -334,6 +365,13 @@ export default function Sentinel() {
                   )}
                 </div>
               ))}
+            </div>
+          )}
+
+          {pickedRepo(node) && Object.keys(snap.resource_level).some((r) => /^(file|page) [0-9a-f]{8}$/.test(r)) && (
+            <div data-testid="sentinel-names" style={{ marginTop: 14, fontFamily: SANS, fontSize: 12, color: C.dim, lineHeight: 1.6 }}>
+              the names of the files stay on {pickedRepo(node)!.developer}&apos;s computers. to see them here, run
+              there: <span style={{ fontFamily: MONO }}>axor-wrap connect --file-names on</span>
             </div>
           )}
 

@@ -18,11 +18,13 @@ import { Plus } from "lucide-react";
 import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
+import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
 import { useBack } from "../backLink";
 import { BackLink, factoryIssue, titleOf, workState } from "./ProgramLive";
+import { tokens } from "../swarm/model";
 
 const LIVE_MS = 5000;
 
@@ -213,6 +215,7 @@ function Requests({ swarm, requests }: { swarm: string; requests: SwarmRequest[]
         <div key={r.id} data-testid={`swarm-live-request-${r.id}`} style={{ fontSize: 13, color: C.mut, marginTop: 4 }}>
           {r.kind === "spec" ? "a new spec version" : r.kind === "launch" ? `start: ${titleOf(r.program.feature)}`
             : r.kind === "factory" ? (r.on ? `work on the issues of ${r.repo}` : `stop working on the issues of ${r.repo}`)
+            : r.kind === "go" ? `let ${r.repo}#${r.issue} go on`
             : r.kind === "finish" ? "check the work and open its pull request"
             : `${actionWords(r.action)} on ${selectorWords(r.selector)}`}
           <SignOnLaptop swarm={swarm} request={r.id}
@@ -299,6 +302,18 @@ function CommandBar({ swarm, v }: { swarm: string; v: SwarmView }) {
   );
 }
 
+/** What its agents took against its limits, once they took anything. */
+function Took({ t }: { t: SwarmView["tokens"] }) {
+  if (!t || (!t.total && !t.limits?.hour && !t.limits?.total)) return null;
+  const of = (n: number, limit?: number) => `${tokens(n)}${limit ? ` of ${tokens(limit)}` : ""}`;
+  return (
+    <p data-testid="swarm-live-tokens" style={{ color: t.reached ? C.amber : C.mut, fontSize: 13.5, margin: "-8px 0 14px" }}>
+      Tokens: {of(t.hour, t.limits?.hour)} in the last hour, {of(t.total, t.limits?.total)} in all
+      {t.reached ? `. ${t.reached === "hour" ? "The hour's limit" : "Its limit"} is reached: what runs is finished, nothing new begins.` : ""}
+    </p>
+  );
+}
+
 function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
   return (
     <>
@@ -307,6 +322,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         {v.merge_halted ? " · merging is halted" : ""}
         {v.pending ? ` · ${v.pending} order${v.pending === 1 ? "" : "s"} waiting for your computer` : ""}
       </p>
+      <Took t={v.tokens} />
       <Requests swarm={swarm} requests={v.requests ?? []} />
       {(v.spec_seq != null || !(v.requests ?? []).length) && <>
       <SectionHead right={<button data-testid="swarm-live-edit" style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}
@@ -341,6 +357,7 @@ function SwarmBody({ swarm, v }: { swarm: string; v: SwarmView }) {
         </ul>
       </>}
       </>}
+      {v.spec_seq != null && <ResetName name={swarm} what="swarm" reset={api.swarmReset} />}
     </>
   );
 }

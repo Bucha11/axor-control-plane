@@ -468,6 +468,15 @@ export interface ReputationSnapshot {
   verdict_facts: Record<string, string[]>;
 }
 
+// A repository's sentinel: one book for all its coding agents on a developer's
+// computers. `node_id` is what GET /v1/plane/{node}/reputation takes.
+export interface RepoReputation {
+  node_id: string;
+  repo: string;
+  developer: string;
+  reputation: ReputationSummary;
+}
+
 export interface TopologyNode {
   node_id: string;
   kind: "self" | "peer";
@@ -1148,7 +1157,7 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
   factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
-export type FactoryWay = "single" | "tree" | "swarm";
+export type FactoryWay = "single" | "tree" | "swarm" | "lead";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
@@ -1157,20 +1166,46 @@ export interface FactorySettings {
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
+  /** swarms on other computers a lead may give a piece to, by a short name */
+  neighbours?: Record<string, { swarm: string; peer: string; url: string; from: string; lane: string; remote: string }>;
 }
 export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
 export interface FactoryEvent { at: number; what: string; why: string }
 export interface FactoryIssue {
   issue: number; title: string; way: FactoryMode; round: number; program: string; pr: string; tokens: number; at: number;
   /** how many times work came back to its agent */
-  back: number; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
+  back: number; did?: FactoryDid; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
   gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
   /** pieces its agents have in hand now */
   agents?: number;
+  /** who a lead started, and what each may use and took (axor-wrap's agents/lead_run) */
+  tree?: FactoryNode[];
+}
+export interface FactoryNode {
+  id: string; parent: string; kind: "root" | "parent" | "leaf" | "neighbour"; name: string; does: string; paths: string[];
+  state: "running" | "checking" | "merged" | "refused" | "failed" | "stopped" | "empty" | "asks";
+  agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
 }
 export interface FactoryPast {
   issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
-  result: "merged" | "closed" | "dropped";
+  result: "merged" | "closed" | "dropped"; did?: FactoryDid;
+}
+/** What an issue took, to compare the ways to work by (axor-wrap's agents/factory `_did`); seconds and counts. */
+export interface FactoryDid {
+  /** who chose the way */
+  chosen?: "you" | "planner";
+  rounds?: number;
+  /** agents that were given work, reviewers not counted */
+  agents?: number;
+  /** times a person was asked */
+  asked?: number;
+  /** rounds after its pull request was there */
+  fixes?: number;
+  /** seconds its agents worked: neither a person's time nor the computer's sleep */
+  worked?: number;
+  to_pr?: number; tokens_pr?: number;
+  /** its pull request ended with commits that are not axor's */
+  theirs?: boolean;
 }
 export interface FactoryBoard {
   id: string; repo: string; check: string; settings: Partial<FactorySettings>; off: boolean; error: string;
@@ -1178,7 +1213,7 @@ export interface FactoryBoard {
   held: string; today: number; days: Record<string, number>; issues: FactoryIssue[]; past: FactoryPast[];
   /** what misled agents here (axor-sentinel's rule P5) */
   sources: { id: string; level: "WATCH" | "FLAGGED"; why: string }[];
-  paused: boolean; asked: { issue: number; act: string }[]; ago: number; quiet: boolean;
+  paused: boolean; asked: { issue: number; act: string; node?: string }[]; ago: number; quiet: boolean;
 }
 /** one Claude Code config folder or Codex home: "claude-code:.claude-work" */
 /** One provider Claude Code can run on (axor-wrap's axor_wrap.remote.providers): DeepSeek, Kimi, … */
@@ -1866,7 +1901,8 @@ export interface SwarmLane {
   draining: boolean;
   stopped: boolean;
   quarantined: boolean;
-  open_prs: number;
+  /** how many pull requests it may have open at once; null: no limit */
+  open_prs: number | null;
 }
 
 export interface SwarmSlot {
@@ -1914,6 +1950,8 @@ export interface SwarmView {
   swarm: string;
   spec_seq: number | null;
   merge_halted: boolean;
+  /** what its agents took, without cache reads; a limit of 0 is none, and at one nothing new begins */
+  tokens?: { hour: number; total: number; limits?: { hour: number; total: number }; reached?: "" | "hour" | "total" };
   lanes: Record<string, SwarmLane>;
   slots: SwarmSlot[];
   hosts: SwarmHost[];
@@ -1931,10 +1969,8 @@ export interface SwarmSpecBody {
     open_prs?: number; open_prs_per_agent?: number }>;
   template: { id: string; version: string };
   pools: string[];
-  budgets?: { usd_total?: number; usd_per_hour?: number };
+  budgets?: { tokens_total?: number; tokens_per_hour?: number };
   lifetime?: { turns?: number; hours?: number; tokens?: number };
-  route_mode?: string;
-  probe_rate?: number;
   /** what each variant runs (plans H1, H2): a lane's replicas name only these */
   variants?: Record<string, { runtime: string; provider: string; model?: string;
     account_class?: "subscription" | "api" }>;
@@ -1959,7 +1995,9 @@ export type SwarmAsk =
   | { kind: "finish" }
   /** Lead a repository's labelled issues to pull requests on the computer whose Keys signs it, or stop. */
   | { kind: "factory"; on: true; repo: string; checkout: string; check: string; settings: FactorySettings }
-  | { kind: "factory"; on: false; repo: string };
+  | { kind: "factory"; on: false; repo: string }
+  /** An issue the factory waits with goes on: its plan is approved, or what stopped is tried again. */
+  | { kind: "go"; repo: string; issue: number };
 
 /** A question to a part's author after its work, and the answer its owner expects. */
 export interface ProgramAsk { q: string; a: string }
@@ -1991,7 +2029,9 @@ export interface ProgramView {
   workstreams?: {
     id: string; paths: string[]; gates: string[]; members: string[]; fallback: string;
     legs: { workstream: string; member: string; attempt: number; status: string;
-            lease_until?: number; history?: [string, string, string][]; refused?: string[] }[];
+            lease_until?: number; history?: [string, string, string][]; refused?: string[];
+            /** why its finished work does not merge now: merges halted, its agent quarantined */
+            held?: string | null }[];
   }[];
   members?: {
     id: string; operator: string; mode: string; workstreams: string[]; caps: Record<string, number>;
