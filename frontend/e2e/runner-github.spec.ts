@@ -87,7 +87,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }]] as const
         .toHaveText("Issues, Issue comments, Pull request review comments");
       await expect(page.getByTestId("runner-github-hooks"))
         .toHaveAttribute("href", "https://github.com/acme/api/settings/hooks/new");
-      await expect(steps).toContainText("owner, members and collaborators");
+      await expect(steps).toContainText("people with write access");
       await fits(page, viewport.width);
 
       // Done: the secret is gone from the page, and the list never carries it

@@ -25,15 +25,21 @@ minute.
 
 What triggers, and nothing else:
 
-- ``issues`` / ``labeled`` with the label `axor`, on an open issue. Labeling
-  takes triage access to the repository on GitHub, so whoever labeled it is
-  someone the repository trusts;
+- ``issues`` / ``labeled`` with the label `axor`, on an open issue (labeling
+  takes triage access to the repository on GitHub);
 - ``issue_comment`` / ``created`` and ``pull_request_review_comment`` /
   ``created`` whose text starts with `@axor`, written by the repository's
   OWNER, a MEMBER of its organization or a COLLABORATOR (GitHub's
   `author_association`). Anyone else's — a contributor's, a stranger's —
   queues nothing: they could otherwise run code on the team's runner. The
   refusal is on the audit trail.
+
+Whoever asked must also be able to write to the repository. The role above does
+not say it (a member may have read access only), nor does a label (triage is
+enough), and the plane has no access to GitHub. So the runner asks GitHub with
+its own token before the job starts, and ends it as failed when the person may
+not write or GitHub does not say (axor_wrap.worker.asked_by_a_writer). A runner
+whose axor-wrap does not do that gets no such job.
 
 Bots are ignored (a runner's own comments never trigger it).
 
@@ -460,6 +466,9 @@ async def _queue(request: Request, store: Any, hook: dict, t: Trigger) -> JSONRe
     elif "tree_run" not in (machine.get("jobs") or []) \
             or "tree_worktrees" not in (machine.get("capabilities") or []):
         why = "the runner's axor-wrap is too old to work on an issue — update it"
+    elif "github_writers" not in (machine.get("capabilities") or []):
+        why = ("the runner's axor-wrap does not ask GitHub whether who asked may write to the "
+               "repository — update it")
     if why:
         await audit.record(store, request, "github_trigger_failed", repo, who=who,
                            issue=t.number, reason=why)

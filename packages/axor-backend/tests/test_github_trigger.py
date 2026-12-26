@@ -73,7 +73,8 @@ def admin(who) -> dict:  # noqa: ANN001
 
 
 async def _runner(c: httpx.AsyncClient, admin: dict, machine_id: str = "m-runner", *,
-                  repos: list[dict] | None = None, caps: tuple[str, ...] = ("tree_worktrees",)
+                  repos: list[dict] | None = None,
+                  caps: tuple[str, ...] = ("tree_worktrees", "github_writers")
                   ) -> dict:
     added = (await c.post("/v1/runners", headers=admin)).json()
     key = {"Authorization": f"Bearer {added['secret']}"}
@@ -429,11 +430,30 @@ async def test_a_runner_that_no_longer_reports_the_repository_queues_nothing(
     hook = await _connect(c, admin)
     await c.post("/v1/machines/heartbeat", headers=runner, json={
         "machine_id": "m-runner", "host": "m-runner-box", "agents": ["claude-code"],
-        "jobs": ["tree_run"], "capabilities": ["tree_worktrees"], "repos": []})
+        "jobs": ["tree_run"], "capabilities": ["tree_worktrees", "github_writers"], "repos": []})
     r = await deliver(c, hook, "issues", labeled())
     assert r.status_code == 202
     assert r.json()["status"] == "not_queued"
     assert await _jobs(c, admin) == []
+
+
+async def test_a_runner_that_does_not_ask_who_may_write_gets_no_job_from_github(
+        c: httpx.AsyncClient, admin: dict) -> None:
+    key = await _runner(c, admin, caps=("tree_worktrees",))
+    hook = await _connect(c, admin)
+    for event, payload in (("issues", labeled()), ("issue_comment", commented())):
+        r = await deliver(c, hook, event, payload)
+        assert r.json()["status"] == "not_queued"
+        assert "update it" in r.json()["reason"]
+    assert await _jobs(c, admin) == []
+    assert any(e["action"] == "github_trigger_failed" for e in await _trail(c, admin))
+    # its axor-wrap was updated: the next one is queued
+    beat = await c.post("/v1/machines/heartbeat", headers=key, json={
+        "machine_id": "m-runner", "host": "m-runner-box", "agents": ["claude-code"],
+        "jobs": ["tree_run"], "capabilities": ["tree_worktrees", "github_writers"],
+        "repos": [{"path": REPO_PATH, "label": "Acme/API"}]})
+    assert beat.status_code == 200, beat.text
+    assert (await deliver(c, hook, "issues", labeled())).status_code == 201
 
 
 def test_the_task_fits_and_says_where_the_rest_is() -> None:

@@ -2619,7 +2619,7 @@ const GITHUB_EVENTS = ["Issues", "Issue comments", "Pull request review comments
 
 /** The GitHub repositories connected to a runner (runner plan B1): an issue
  *  labeled `axor`, or an `@axor …` comment by the repository's people, queues
- *  a job on it. Connected by picking one of the repositories the runner
+ *  a job on it, which runs when who asked may write to the repository. Connected by picking one of the repositories the runner
  *  reports — never typed; the webhook's secret is made by the plane and shown
  *  here once (on connecting, and on each rotate), with what to set on GitHub. */
 function RunnerRepos({ machineId, repos, hooks }: {
@@ -2722,7 +2722,7 @@ function GitHubSteps({ hook, onDone }: { hook: GitHubHook & { secret: string }; 
       </ol>
       <div style={{ marginTop: 4 }}>
         Then label an issue <b style={{ color: C.text }}>axor</b>, or comment <b style={{ color: C.text }}>@axor</b> and what
-        to do: this runner works on it. Only the repository&apos;s owner, members and collaborators can start it.
+        to do: this runner works on it. Only people with write access to the repository can start it: the runner asks GitHub each time, with its own token.
       </div>
       <button data-testid="runner-github-done" onClick={onDone}
         style={btn({ color: C.steel, borderColor: C.steel, fontSize: 13, padding: "2px 10px", marginTop: 6 })}>
