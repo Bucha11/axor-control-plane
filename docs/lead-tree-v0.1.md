@@ -58,7 +58,7 @@ Tools of the lead's `axor_context` server. `collect` and `finish` wait, the othe
 
 | Tool | What it asks |
 |---|---|
-| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`: its share; left out, the keeper gives a fair part. The name of a piece that ended goes on from what that one left. |
+| `start_agent(name, does, paths, …)` | An agent for a piece. `leads: true`: a parent. `where`: a neighbour. `agents`, `starts`, `tokens`, `minutes`, `neighbours`: its share; left out, the keeper gives a fair part, and all the neighbours. The name of a piece that ended goes on from what that one left. |
 | `send_context(name, text)` | Something a running agent should know. It hears it with its next tool call. It also answers the agent's question. |
 | `stop_agent(name, why)` | The agent ends, with all it started. What it did is kept. |
 | `collect()` | Waits until something came: a result, a question, a word from above. Up to nine minutes, then "nothing came yet". |
@@ -81,7 +81,8 @@ What a node may use is a signed document, its **share**.
 | `agents` | Agents at once, the lead itself counted. |
 | `starts` | Starts altogether. |
 | `tokens` | Tokens altogether, without cache reads. 0: the share above has no ceiling either. |
-| `levels` | Levels that may stand below: root 2, parent 1, leaf 0. This is the right to pass on; without it nothing is passed on. |
+| `levels` | Levels that may stand below on this computer: root 2, parent 1, leaf 0. This is the right to pass on; without it nothing is passed on. |
+| `neighbours` | The other computers a piece may be given to, by name. Of a piece that goes to one, that one. |
 | `not_after` | When it ends. |
 | `to` | The public key that may sign shares cut from this one. Empty for a leaf. |
 | `of` | Digest of the share it is cut from. |
@@ -97,8 +98,8 @@ reads one, so an older machine ignores it.
 keeper makes those keys, one a lead, and no agent sees them.
 
 A cut is refused, with the reason told to the lead, unless all of this holds
-(what the keeper checks; whoever reads a chain of shares checks 1 to 3 and 8
-again, and that no number is larger than above):
+(what the keeper checks; whoever reads a chain of shares checks 1 to 3, 8 and
+9 again, and that no number is larger than above):
 
 1. The share above holds: its chain of signatures reaches the operator, no
    link is past its end, and each names the digest of the one before.
@@ -110,6 +111,7 @@ again, and that no number is larger than above):
 7. What the lead took, what its ended children took and the shares of the
    running ones leave at least `tokens`.
 8. It ends no later than the share above.
+9. Its neighbours are some of those above.
 
 **What is left comes back.** When a child ends, only what it really took stays
 taken. The rest is the parent's again.
@@ -126,6 +128,8 @@ name ("ways are some of single, tree, swarm").
 
 Three: root, parents, leaves. `levels` in the root's share is 2 and only
 shrinks, so depth is bounded by the signature. A leaf cannot start anything.
+Where a parent gives a piece to a lead at a neighbour, a fourth level works
+there. That one is bounded by its owner's signature (§8).
 
 ## 6. Gates
 
@@ -199,6 +203,10 @@ our gate      ◄── refs/axor/share/<program>/<token>/made ◄── one com
   quarantined, nor while the one who asked was not heard.
 - Both owners need to be able to push to the repository, and the gateway has to
   be reachable from here.
+
+The root may give a piece away, and a parent may, when its share names the
+neighbour. A parent's piece begins from the parent's branch and comes back into
+it. Before a piece leaves, the keeper reads the name from the signed share.
 
 **A lead at the neighbour.** With `where` and `leads` a large piece is run there
 as a program of its own, by the same keeper (`lead_files.part`):
@@ -294,7 +302,7 @@ report. An older axor-wrap reports no tree, so there is nothing to press.
 ## 12. Not done
 
 - A lead cannot raise its own share. It ends with a question to the person.
-- A parent's own neighbours: only the root may use `where`.
+- A lead at a neighbour gives nothing to neighbours of that computer.
 - `lead` has not shown that it is better than `tree`. On four small issues it
   took about as many tokens and was not clearly faster (`factory-v0.2.md`, "How
   it is measured"). Long work, which it is made for, was not tried. The main way
