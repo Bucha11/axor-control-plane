@@ -280,6 +280,9 @@ def report(doc: dict[str, Any], host: str, body: dict[str, Any], now: float,
                     f"name, or wait {int(STALE_S // 60)} minutes after that one stops")
     doc["hosts"][host] = {"pool": str(body.get("pool", ""))[:64], "free": max(0, free),
                           "gate": bool(body.get("gate", False)), "seen": now, "key": key}
+    for s in doc["slots"].values():
+        if s["host"] == host:              # in any attempt: its place there is taken
+            s["here"] = s["slot"] in said_slots
     for name, said in said_slots.items():
         s = doc["slots"].get(name)
         if s is None or s["host"] != host or s["state"] != "signed" or \
@@ -323,12 +326,22 @@ def _fence(doc: dict[str, Any], s: dict[str, Any], attempt: int) -> None:
     _order(doc, "fence", {"slot": s["slot"], "attempt": attempt}, s["host"])
 
 
+def _coming(doc: dict[str, Any], host: str) -> int:
+    """The agents ordered for this host that it has not reported yet: each
+    takes one of the places its last report calls free. One whose slot the
+    host still runs in an older attempt takes that one's place."""
+    return sum(1 for s in doc["slots"].values()
+               if s["host"] == host and s["state"] in ("ordered", "signed")
+               and not s["started"] and not s.get("here"))
+
+
 def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
     """One controller round. Returns its events."""
     eff = effective(doc)
     if isinstance(eff, Refusal):
         return []
-    hosts = [Host(h, v["pool"], v["free"] if now - v["seen"] <= STALE_S else 0, v["gate"])
+    hosts = [Host(h, v["pool"], max(0, v["free"] - _coming(doc, h))
+                  if now - v["seen"] <= STALE_S else 0, v["gate"])
              for h, v in sorted(doc["hosts"].items())]
     # An attempt waiting for a signature counts as running until a lease's
     # span passes. A fenced or refused slot is passed as dead: it keeps its
@@ -365,7 +378,8 @@ def advance(doc: dict[str, Any], now: float) -> list[dict[str, Any]]:
                 "slot": e["slot"], "lane": e["lane"], "variant": e["variant"],
                 "attempt": e["attempt"], "host": e["host"], "state": "ordered",
                 "labels": e["labels"], "heartbeat": now, "lease_until": now + LEASE_S,
-                "started": 0.0, "turns": 0, "tokens": 0}
+                "started": 0.0, "turns": 0, "tokens": 0,
+                "here": bool(s and s["host"] == e["host"] and s.get("here"))}
             _order(doc, "spawn_order", {
                 "slot": e["slot"], "lane": e["lane"], "variant": e["variant"],
                 "attempt": e["attempt"], "host": e["host"],

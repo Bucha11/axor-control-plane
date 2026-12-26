@@ -363,3 +363,73 @@ def test_a_slot_whose_computer_went_quiet_is_not_shown_running() -> None:
     assert sw.view(doc, 1500.0)["slots"][0]["state"] == "silent"
     doc["hosts"]["h1"]["seen"] = 2000.0
     assert sw.view(doc, 2000.0)["slots"][0]["state"] == "silent"
+
+
+def _rounds(replicas: int):  # noqa: ANN202
+    from axor_backend import swarms as sw
+
+    doc = sw.new_doc()
+    doc["spec"] = env({**SPEC, "lanes": {"answers": {"replicas": replicas}}})
+
+    def said(host: str, free: int, now: float, **slots: int) -> list[tuple[str, int, str]]:
+        """A host's report and the round after it: the agents it places."""
+        sw.report(doc, host, {"pool": "laptops", "free": free, "slots": {
+            f"answers/default/{k[1:]}": {"attempt": v} for k, v in slots.items()}}, now)
+        return [(e["slot"][-1], e["attempt"], e["host"]) for e in sw.advance(doc, now)
+                if e["kind"] == "slot_spawn"]
+
+    def sign(now: float) -> None:
+        for o in sw.for_signer(doc):
+            assert sw.signed(doc, o["n"], {"signed": env({**o["order"], "not_after": now + 900})},
+                             now) is None
+
+    return sw, doc, said, sign
+
+
+def test_a_host_is_given_no_more_agents_than_it_has_places() -> None:
+    sw, doc, said, sign = _rounds(4)
+    assert said("h1", 2, 1000.0) == [("0", 1, "h1"), ("1", 1, "h1")]
+    # it has not heard of them, so it still calls both places free
+    assert sw.advance(doc, 1001.0) == [] and said("h1", 2, 1005.0) == []
+    sign(1006.0)
+    assert sw.advance(doc, 1006.0) == [] and said("h1", 2, 1007.0) == []
+    assert said("h2", 2, 1008.0) == [("2", 1, "h2"), ("3", 1, "h2")]
+    # it runs them now: its own count holds, and nothing is taken off twice
+    assert said("h1", 0, 1010.0, s0=1, s1=1) == []
+    assert [s["host"] for s in doc["slots"].values()] == ["h1", "h1", "h2", "h2"]
+
+
+def test_an_agent_the_host_runs_or_ran_takes_no_second_place() -> None:
+    _, doc, said, sign = _rounds(1)
+    said("h1", 3, 1000.0)
+    sign(1000.0)
+    said("h1", 2, 1005.0, s0=1)
+    doc["spec"] = env({**SPEC, "seq": 2, "lanes": {"answers": {"replicas": 4}}})
+    assert len(said("h1", 2, 1010.0, s0=1)) == 2                     # both places, and no third
+    sign(1011.0)
+    # the first one ended: its place is free before its slot is placed again
+    assert said("h1", 1, 1020.0, s1=1, s2=1) == [("3", 1, "h1")]
+
+
+def test_a_refused_or_fenced_order_gives_its_place_back() -> None:
+    sw, doc, said, sign = _rounds(2)
+    said("h1", 2, 1000.0)
+    for o in sw.for_signer(doc):
+        sw.signed(doc, o["n"], {"refused": "not now"}, 1001.0)
+    assert len(said("h1", 2, 1000.0 + sw.REFUSAL_BACKOFF_S + 2)) == 2
+
+
+def test_a_slot_that_starts_again_where_it_runs_takes_its_own_place() -> None:
+    sw, doc, said, sign = _rounds(2)
+    said("h1", 3, 1000.0)
+    sign(1000.0)
+    said("h1", 1, 1005.0, s0=1, s1=1)
+    doc["commands"] = [env({"kind": "command", "action": "recycle", "swarm": "bot", "spec_seq": 1,
+                            "doc_id": "r1", "selector": {"slot": "answers/default/0"},
+                            "issued_at": 1006})]
+    assert said("h1", 1, 1010.0, s0=1, s1=1) == [("0", 2, "h1")]      # the one before still runs
+    assert sw._coming(doc, "h1") == 0
+    said("h1", 1, 1015.0, s0=1, s1=1)
+    assert sw._coming(doc, "h1") == 0
+    said("h1", 2, 1020.0, s1=1)                                      # it ended first
+    assert sw._coming(doc, "h1") == 1

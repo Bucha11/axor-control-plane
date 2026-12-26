@@ -17,6 +17,10 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **"Go" and "Try again" on the factory's page are signed on your computer.** Both start work, and the plane passed them on by itself: whoever had the page, or the plane, could approve a plan. They now show what your computer would sign (the plan or the stop, the issue's text, what it may take) and go with a yes from your paired phone, or `axor-wrap keys sign`. Pausing and stopping stay one click. Needs the axor-wrap that signs a go: an older one refuses it, and `@axor go` on the issue works as before.
 
+### Fixed
+
+- **A swarm's host is given no more agents than it has places.** The plane went by the host's last report alone and placed on it again before the host had heard of the agents already ordered for it. The host left the ones too many out, and their slots stood still for up to 20 minutes while other computers had room. Agents on their way now count as places taken.
+
 ## 0.7.141 — 2026-12-25
 
 ### Added
