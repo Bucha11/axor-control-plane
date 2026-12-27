@@ -613,9 +613,9 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
         method: "PUT", headers: { "content-type": "application/json" },
         body: JSON.stringify({ allow, mode, ...more, ...(version === undefined ? {} : { version }) }),
       }).then((r) => j<CodingRules>(r)),
-    // the team's exceptions and trusted sources alone — for whoever the
+    // the team's exceptions, trusted sources and sites alone — for whoever the
     // workspace lets grant them, not only the admin who sets the rules
-    setCodingExceptions: (more: { exceptions?: CodingException[]; trusted_sources?: string[] },
+    setCodingExceptions: (more: { exceptions?: CodingException[]; trusted_sources?: string[]; reach?: string[] | null },
                           version?: number) =>
       af("/v1/coding/exceptions", {
         method: "PUT", headers: { "content-type": "application/json" },

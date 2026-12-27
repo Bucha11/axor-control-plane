@@ -165,6 +165,7 @@ async def compliance_report(request: Request, store: StoreDep, principal: Princi
             on_others.append({"ts": r["ts"], "who": r["who"], "action": r["action"],
                               "session": r["target"], "developer": dev})
     pick = ("exception_granted", "exception_withdrawn", "source_trusted", "source_untrusted",
+            "site_opened", "site_closed",
             "rule_allowed", "rule_refused", "rules_mode", "own_rule_added", "own_rule_changed",
             "own_rule_off", "own_rule_on", "own_rule_removed")
     return {

@@ -27,7 +27,8 @@ SETTING = "permissions"
 CAPABILITIES: dict[str, tuple[str, bool]] = {
     "stop_others": ("pause, stop and cap a teammate's coding session or tree", False),
     "brake": ("hold every coding agent of the team at once (the team's brake)", False),
-    "exceptions": ("let one refused thing through for the team, or trust a source", False),
+    "exceptions": ("let one refused thing through for the team, trust a source, or open a site "
+                   "to the agents", False),
     "skills": ("turn a skill off for the team, or share one with it", True),
     "memory": ("decide what goes into the team's memory", True),
     "production": ("pause, stop and steer production agents", True),
