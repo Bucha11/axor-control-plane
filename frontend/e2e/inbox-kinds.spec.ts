@@ -1,7 +1,7 @@
 // The Inbox by kind: All / Requests / Handoffs / Messages, each with how many
 // wait; on a wide screen what is only to look at sits beside what waits.
 import { expect, test, type Page } from "@playwright/test";
-import { goHash, setConnection } from "./helpers";
+import { BACKEND, goHash, seedNode, setConnection, uniqueNode } from "./helpers";
 
 const TS = "2026-12-15T10:00:00Z";
 async function inbox(page: Page): Promise<void> {
@@ -79,6 +79,36 @@ test("what went quiet or runs out is a card to look at, and a tap opens its plac
   await goHash(page, "inbox");
   await page.getByTestId("inbox-service-license_expiring").click();
   await expect(page).toHaveURL(/#\/pricing/);
+});
+
+test("on a coding menu, \"stopped reporting\" opens that agent, and back is the Inbox", async ({ page, request }) => {
+  const prod = uniqueNode("orders-bot");
+  await request.post(`${BACKEND}/v1/plane/${prod}/profile`, { data: { kind: "agent" } });
+  await seedNode(request, prod);
+  await setConnection(page, { mode: "adapter" });
+  await page.addInitScript(() => {
+    const s = JSON.parse(window.localStorage.getItem("axor-app") ?? "{}");
+    window.localStorage.setItem("axor-app", JSON.stringify({ ...s, state: { ...s.state, journey: "coding" } }));
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // it went silent an hour ago
+  await page.route("**/v1/plane/nodes", async (r) => {
+    const res = await r.fetch();
+    const nodes = (await res.json()) as { node_id: string; reported?: { updated_ts: string } }[];
+    for (const n of nodes) if (n.node_id === prod && n.reported) n.reported.updated_ts = TS;
+    await r.fulfill({ response: res, json: nodes });
+  });
+  await page.route("**/v1/inbox", (r) => r.fulfill({ json: {
+    held_messages: [], pair_requests: [], operator_keys: [], nodes: {}, incidents: { new: 0, items: [] },
+    service: [{ kind: "node_stale", id: prod, name: prod, ts: TS }], waiting: 0, to_look: 1, total: 1 } }));
+  await goHash(page, "inbox");
+  await page.getByTestId("inbox-service-node_stale").click();
+  await expect(page.getByTestId("agent-panel")).toContainText(prod);
+  await expect(page.getByTestId("agent-panel-state")).toContainText("last seen");
+  await expect(page.getByTestId("agents-header")).toBeHidden();
+  await expect(page.getByTestId("agent-panel-close")).toHaveText("← Inbox");
+  await page.getByTestId("agent-panel-close").click();
+  await expect(page).toHaveURL(/#\/inbox$/);
 });
 
 test("a repository that switches its agents' hooks off is said, with the file and what to do", async ({ page }) => {
