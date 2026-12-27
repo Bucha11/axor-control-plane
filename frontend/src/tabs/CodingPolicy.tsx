@@ -347,9 +347,7 @@ function Sites({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
     <div data-testid="policy-sites">
       <h2 style={head}>Sites agents may reach</h2>
       <div style={sub}>
-        The factory's and every swarm's Claude Code agents reach these sites and GitHub, and nothing else
-        (machines on axor-wrap 0.5.106 or newer). A page there is still outside text: an instruction on it is not followed as your own.
-        Add your private registry here. What only one swarm needs goes in that swarm's own <code>egress</code>.
+        Open to factory and swarm agents, but not trusted. Add your private registry here.
       </div>
       <div className="flex gap-2 flex-wrap mb-3">
         {sites.map((h) => (
