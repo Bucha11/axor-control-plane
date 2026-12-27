@@ -109,6 +109,16 @@ test("on a coding menu, \"stopped reporting\" opens that agent, and back is the 
   await expect(page.getByTestId("agent-panel-close")).toHaveText("← Inbox");
   await page.getByTestId("agent-panel-close").click();
   await expect(page).toHaveURL(/#\/inbox$/);
+  // seen: it leaves the Inbox, by the plane's word
+  let sent: unknown;
+  await page.route("**/v1/incidents/status", async (r) => {
+    sent = r.request().postDataJSON();
+    await page.unroute("**/v1/inbox");
+    await r.continue();
+  });
+  await page.getByTestId("inbox-service-seen").click();
+  await expect(page.getByTestId("inbox-service-node_stale").filter({ hasText: prod })).toHaveCount(0);
+  expect(sent).toEqual({ id: `node_stale:${prod}`, status: "looked_at" });
 });
 
 test("a repository that switches its agents' hooks off is said, with the file and what to do", async ({ page }) => {

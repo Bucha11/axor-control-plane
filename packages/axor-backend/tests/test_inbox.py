@@ -177,6 +177,29 @@ async def test_what_went_quiet_is_a_card_until_it_is_back(app, client) -> None: 
     assert (await client.get("/v1/inbox")).json()["service"] == []
 
 
+async def test_what_went_quiet_marked_as_seen_leaves_until_it_goes_quiet_again(app, client) -> None:  # noqa: ANN001
+    set_current_org(PUBLIC_ORG)
+    store = app.state.store
+
+    async def quiet() -> list[str]:
+        await _machine(store, "mine", "")
+        await _report(client, "orders-bot")
+        [m] = await store.list_machines()
+        assert await store.mark_machine_quiet("mine", now(), m["last_seen"])
+        assert await store.mark_stale_notified("orders-bot", now())
+        return await shown()
+
+    async def shown() -> list[str]:
+        return [x["kind"] for x in (await client.get("/v1/inbox")).json()["service"]]
+
+    assert await quiet() == ["machine_quiet", "node_stale"]
+    for item, left in (("node_stale:orders-bot", ["machine_quiet"]), ("machine_quiet:mine", [])):
+        r = await client.put("/v1/incidents/status", json={"id": item, "status": "looked_at"})
+        assert r.status_code == 200, r.text
+        assert await shown() == left
+    assert await quiet() == ["machine_quiet", "node_stale"]
+
+
 async def test_a_repository_that_switches_hooks_off_is_named_to_its_owner(app, client) -> None:  # noqa: ANN001
     async def beat(files: object) -> dict:
         r = await client.post("/v1/machines/heartbeat", json={

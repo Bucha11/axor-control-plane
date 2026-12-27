@@ -136,16 +136,25 @@ async def _service(request: Request, profiles: dict[str, dict],
     store = request.app.state.store
     since = (datetime.now(UTC) - QUIET_KEEP).isoformat()
     out: list[dict[str, Any]] = []
+    # "Mark as seen" (PUT /v1/incidents/status, id "<kind>:<id>") covers this
+    # silence: back and quiet again, it is news again
+    decided = await store.incident_statuses()
+
+    def news(kind: str, id_: str, quiet_ts: str | None) -> bool:
+        status, seen = decided.get(f"{kind}:{id_}") or ("new", "")
+        return bool(quiet_ts) and quiet_ts > since and (
+            status == "new" or incidents.later(quiet_ts, seen))
+
     owner = await _owner(request)
     mine = [m for m in await store.list_machines() if m["owner"] == owner]
     for m in mine:
-        if m["quiet_ts"] and m["quiet_ts"] > since:
+        if news("machine_quiet", m["machine_id"], m["quiet_ts"]):
             out.append({"kind": "machine_quiet", "id": m["machine_id"],
                         "name": m["host"] or m["machine_id"], "count": m["running"] or 0,
                         "ts": m["last_seen"]})
     for r in await store.list_reported():
         node = r["node_id"]
-        if r["stale_notified"] and r["stale_notified"] > since and is_real_node(node) \
+        if news("node_stale", node, r["stale_notified"]) and is_real_node(node) \
                 and node not in off_call and push_text.pushes("node_stale", node, profiles):
             out.append({"kind": "node_stale", "id": node, "name": _title(profiles, node),
                         "ts": r["updated_ts"]})
