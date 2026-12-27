@@ -266,8 +266,7 @@ function PairHome({ node }: { node?: string }) {
                         {/* one column of words and the button beside it, at any width */}
                         <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, flex: 1, minWidth: 0, lineHeight: 1.35, overflowWrap: "anywhere" }}>
                           {describe(n.node_id).name}
-                          <span style={{ display: "block", fontSize: 12, color: C.dim, marginTop: 2, overflow: "hidden",
-                            textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{detailWords(describe(n.node_id))}</span>
+                          <span style={{ display: "block", fontSize: 12, color: C.dim, marginTop: 2 }}>{detailWords(describe(n.node_id))}</span>
                           <span data-testid={`pair-activity-${n.node_id}`} style={{ display: "block", fontSize: 12, marginTop: 2, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
                             : `${open_.has(n.node_id) ? "open · " : ""}${r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}`}
