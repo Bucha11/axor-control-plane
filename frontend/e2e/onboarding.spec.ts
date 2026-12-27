@@ -280,6 +280,23 @@ const AGENT_PY = [
   "",
 ].join("\n");
 
+test("a package's files with no tool found: no example tools in its code, no name from __init__.py", async ({ page }) => {
+  await goHash(page, "connect?for=production");
+  await page.getByTestId("prod-way-code").click();
+  await page.getByRole("button", { name: /Plain Python/ }).click();
+  const py = (name: string, src: string) => ({ name, mimeType: "text/x-python", buffer: Buffer.from(src) });
+  await page.getByTestId("adapter-files").setInputFiles([
+    py("__init__.py", "__version__ = '1'\n"), py("cli.py", "def main() -> None:\n    pass\n")]);
+  const none = page.getByText(/no tools found in those files/);
+  const missing = page.getByText(/scanner is not installed/);
+  await expect(none.or(missing)).toBeVisible({ timeout: 15_000 });
+  if (await missing.isVisible()) return;
+  const code = page.getByTestId("adapter-onboarding");
+  await expect(code).toContainText('{"your_tool": your_tool_function}');
+  await expect(code).not.toContainText("search_docs");
+  await expect(code).toContainText("AXOR_NODE_ID=agent-1");
+});
+
 test.describe("one record of what the tools do", () => {
   test("the guard finds the tools in your code and asks where each lives", async ({ page, request }) => {
     // the workspace's tool policy is shared by every spec: start from an empty one
