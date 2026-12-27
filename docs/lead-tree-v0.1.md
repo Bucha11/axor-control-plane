@@ -5,9 +5,8 @@ One agent leads the whole task while it is worked on: it starts agents, sends
 them what they need to know, stops them and takes in what they made. A part that
 is itself too large goes to a parent, an agent that leads agents of its own.
 
-It began as a way of its own, `lead` (axor-wrap 0.5.104 and 0.5.105); what says
-so is read as `swarm`. For large swarms the rule of `spec-v2-multiagent.md` §4f
-stands: controllers, not lead agents.
+For large swarms the rule of `spec-v2-multiagent.md` §4f stands: controllers,
+not lead agents.
 
 Code: axor-wrap, `agents/share.py` (what each may), `agents/lead_run.py` (the
 keeper), `agents/lead_files.py` (its files), `agents/context_mcp.py` (the lead's tools), `agents/factory.py` (the
@@ -18,11 +17,10 @@ mode). Console: the tree on an issue's page.
 | | Who cuts the work | When it is cut again | Fits |
 |---|---|---|---|
 | `tree` | nobody: one agent | never | most issues |
-| `swarm: cut`, as it was | an agent asked once per stretch; it does not live between | at a checkpoint, when all pieces are in | pieces known in advance |
 | `swarm` | an agent that stays | whenever something comes back | much work, or work whose shape shows only on the way |
 
-In a swarm that is only cut, who cuts it is gone after. It cannot see that one
-piece came out differently and tell the other, or start a piece that nobody thought of. The
+Work that is only cut in advance has nobody who sees that one piece came out
+differently and tells the other, or starts a piece that nobody thought of. The
 price of a lead that stays is one more session, open for the whole task.
 
 ## 2. Who is who
@@ -303,8 +301,7 @@ report. An older axor-wrap reports no tree, so there is nothing to press.
 
 - A lead cannot raise its own share. It ends with a question to the person.
 - A lead at a neighbour gives nothing to neighbours of that computer.
-- A led swarm has not shown that it is better than `tree`, nor than one that is
-  cut. On four small issues it
+- A swarm has not shown that it is better than `tree`. On four small issues it
   took about as many tokens and was not clearly faster (`factory-v0.2.md`, "How
   it is measured"). Long work, which it is made for, was not tried. The main way
   stays `tree`.

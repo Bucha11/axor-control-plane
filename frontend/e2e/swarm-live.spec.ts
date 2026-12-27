@@ -217,16 +217,13 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
       { ...past, issue: 3, title: "An old one", way: "tree", tokens: 90000, back: 1, did: undefined },
       { ...past, issue: 4, title: "Round it", way: "tree", tokens: 100000, back: 0, did: { chosen: "you", rounds: 1, agents: 1, worked: 600, to_pr: 600 } },
       { ...past, issue: 5, title: "Name it", way: "tree", tokens: 300000, back: 3, result: "closed", did: { chosen: "planner", rounds: 2, agents: 2, worked: 1800, fixes: 1, theirs: true } },
-      { ...past, issue: 6, title: "Two modules", way: "swarm", tokens: 700000, back: 2, did: { chosen: "planner", rounds: 1, agents: 4, asked: 1, worked: 1200 } },
-      // what a released axor-wrap called "lead", and what one says now, are both a swarm that somebody led
-      { ...past, issue: 7, title: "Three modules", way: "lead", tokens: 400000, back: 0, did: { chosen: "you", rounds: 1, agents: 3, worked: 600 } },
-      { ...past, issue: 8, title: "Four modules", way: "swarm", swarm: "led", tokens: 500000, back: 1, did: { chosen: "you", rounds: 1, agents: 5, worked: 1200 } }],
+      { ...past, issue: 6, title: "Two modules", way: "swarm", tokens: 700000, back: 2, did: { chosen: "planner", rounds: 1, agents: 4, asked: 1, worked: 1200 } }],
     sources: [{ id: "file:docs/old.md", level: "WATCH", why: "2 agents" }],
     issues: [{ ...issue, issue: 12, stage: "asks", why: "Which login, web or phone?" },
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
         log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
       { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." },
-      { ...issue, issue: 15, title: "A new store", stage: "working", way: "swarm", swarm: "led", agents: 3, tree: [
+      { ...issue, issue: 15, title: "A new store", stage: "working", way: "swarm", agents: 3, tree: [
         { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], agents: 5, starts: 30, used: 90000 },
         { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], agents: 3, starts: 6 },
         { ...agent, id: "api--db", parent: "api", kind: "leaf", name: "db", does: "Its tables", paths: ["store/db.py"] },
@@ -243,10 +240,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await expect(page.getByTestId("factory-checked")).toHaveText("pytest -q");
   await page.getByTestId("factory-past").locator("summary").click();
   await expect(page.getByTestId("factory-ways-tree")).toHaveText("Tree1 of 2200k20 min1.51.500.5");      // the one from before it was counted is left out
-  await expect(page.getByTestId("factory-ways-swarm")).toHaveText("Swarm2 of 2450k15 min40.500");
-  await expect(page.getByTestId("factory-ways-cut")).toHaveText("Swarm, cut at checkpoints1 of 1700k20 min4210");
-  await expect(page.getByTestId("factory-past")).toContainText("Three modules");
-  await expect(page.getByTestId("factory-past")).toContainText("#7 · Swarm");
+  await expect(page.getByTestId("factory-ways-swarm")).toHaveText("Swarm1 of 1700k20 min4210");
   await expect(page.getByTestId("factory-past")).toContainText("30 min of work · 300k tokens · 2 agents · came back 3× · mended 1× after its PR · others' commits too");
   await page.getByTestId("factory-pause").click();
   await expect(page.getByTestId("factory-repos")).toContainText("paused");
@@ -295,9 +289,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
   await page.getByTestId("factory-sec-ways").locator("summary").click();
-  await expect(page.getByTestId("factory-way-swarm")).toBeChecked();          // one way, which an agent leads
-  await expect(page.getByTestId("factory-way-lead")).toHaveCount(0);
-  await expect(page.getByTestId("factory-sec-swarm")).toContainText("one agent leads it");
+  await expect(page.getByTestId("factory-way-swarm")).toBeChecked();
   await page.getByTestId("factory-sec-limits").locator("summary").click();
   await page.getByTestId("factory-tokens-issue").fill("1.5");
   await page.getByTestId("factory-sec-start").locator("summary").click();
@@ -307,28 +299,20 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
   expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
     check: "pytest -q", settings: { mode: "auto", tokens_issue: 1500000, who: ["ada", "bob"], agent: { runtime: "claude-code" } } });
-  expect(asked.settings).not.toHaveProperty("swarm");      // the usual is not said: an older axor-wrap would refuse the word
 
-  // what was said to a computer that has "lead" of its own, and to one that knows how a swarm works
-  const change = async (settings: object, then: () => Promise<void> = async () => {}) => {
-    expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q", settings, off: false,
-      error: "", held: "", today: 0, days: {}, past: [], sources: [], issues: [] } })).status()).toBe(200);
-    await goHash(page, "swarms");
-    await page.reload();
-    await goHash(page, "factory");
-    await page.getByTestId("factory-change").click();
-    await then();
-    await page.getByTestId("factory-on").click();
-    await expect(page.getByTestId("factory-sent")).toBeVisible();
-    return (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests.slice(-1)[0].settings;
-  };
-  const old = await change({ mode: "lead", ways: ["tree", "lead"], at_once: 2 }, () => expect(page.getByTestId("factory-mode-swarm")).toBeChecked());
-  expect(old).toMatchObject({ mode: "lead", ways: ["tree", "lead"] });
-  expect(old).not.toHaveProperty("swarm");
-  expect(await change({ mode: "swarm", ways: ["tree", "swarm"], swarm: "led", at_once: 2 }, async () => {
-    await page.getByTestId("factory-sec-swarm").locator("summary").click();
-    await page.getByTestId("factory-swarm-cut").check();
-  })).toMatchObject({ mode: "swarm", ways: ["tree", "swarm"], swarm: "cut" });
+  // settings that name a way that is gone wait for another, and are signed without it
+  expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q", settings: { mode: "lead", ways: ["tree", "lead"] },
+    off: false, error: "", held: "", today: 0, days: {}, past: [], sources: [], issues: [] } })).status()).toBe(200);
+  await goHash(page, "swarms");
+  await page.reload();
+  await goHash(page, "factory");
+  await page.getByTestId("factory-change").click();
+  await expect(page.getByTestId("factory-on")).toBeDisabled();
+  await page.getByTestId("factory-mode-swarm").check();
+  await page.getByTestId("factory-on").click();
+  await expect(page.getByTestId("factory-sent")).toBeVisible();
+  const [anew] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests.slice(-1);
+  expect(anew.settings).toMatchObject({ mode: "swarm", ways: ["tree"] });
 });
 
 test("Start without the factory: an agent leads, its tree is shown and one agent of it stopped", async ({ page, request }) => {

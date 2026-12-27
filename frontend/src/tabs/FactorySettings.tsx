@@ -14,30 +14,12 @@ export const DEFAULTS: S = {
   approve: "never", base: "", draft: false, ci: true, comments: true, checkpoints: "ask",
   at_once: 2, rounds: 4, tokens_issue: 0, tokens_day: 0, hours: null, notes: "",
 };
-type Way = Exclude<FactoryMode, "lead">;
-/** axor-wrap 0.5.104 and 0.5.105 called a swarm that one agent leads a way of its own, "lead". */
-export const wayOf = (way: FactoryMode): Way => way === "lead" ? "swarm" : way;
-const saysLead = (s: Partial<S>) => s.mode === "lead" || !!s.ways?.includes("lead");
-/** What a computer's settings are here. */
-const opened = (s: Partial<S>): S => {
-  const all = { ...DEFAULTS, ...s };
-  return { ...all, mode: wayOf(all.mode), ways: ALL.filter((w) => all.ways.some((x) => wayOf(x) === w)) };
-};
-/** What is sent to be signed. An axor-wrap refuses a field it does not know, so how a swarm works is said only
- *  where it is not the usual; and one that said "lead" itself, and knows no other word for it, hears it again. */
-const sent = (s: S, was: Partial<S>): S => {
-  const { swarm, ...rest } = s;
-  if (swarm === "cut") return s;
-  if (was.swarm || !saysLead(was)) return rest;
-  const back = <T extends FactoryMode>(w: T) => w === "swarm" ? "lead" as const : w;
-  return { ...rest, mode: back(rest.mode), ways: rest.ways.map(back) };
-};
-export const WAYS: [Way, string, string][] = [
+export const WAYS: [FactoryMode, string, string][] = [
   ["auto", "It decides", "An agent reads the issue and the code first and picks one of the ways below."],
   ["single", "One agent", "Typos and small, clear changes. The cheapest."],
   ["tree", "Tree", "One agent plans, builds, reviews its own change and mends it."],
   ["swarm", "Swarm", "One agent leads: it cuts the work, starts others, here or on a colleague's computer you added, and tells them what it learns. Another reviews the whole. For big issues, or where a mistake is dear."]];
-const ALL: Exclude<FactoryWay, "lead">[] = ["single", "tree", "swarm"];
+const ALL: FactoryWay[] = ["single", "tree", "swarm"];
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 /** Millions as a person types them: 1.5 is 1 500 000; empty is no ceiling. */
@@ -105,12 +87,14 @@ function Count({ label, value, min, max, onChange }: { label: string; value: num
 export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }: {
   start: Work; settings: Partial<S>; fixed: boolean; onSave: (work: Work, s: S) => void; onCancel?: () => void }) {
   const [work, setWork] = useState<Work>(start);
-  const [s, setS] = useState<S>(() => opened(settings));
+  const known = ALL.filter((w) => settings.ways?.includes(w));             // one that is gone cannot be signed
+  const [s, setS] = useState<S>({ ...DEFAULTS, ...settings, ways: known.length ? known : DEFAULTS.ways });
   const set = (next: Partial<S>) => setS((was) => ({ ...was, ...next }));
   const [who, setWho] = useState(s.who.join(", "));
   const [caps, setCaps] = useState({ issue: millions(s.tokens_issue), day: millions(s.tokens_day) });
-  const auto = s.mode === "auto", cut = s.swarm === "cut";
+  const auto = s.mode === "auto";
   const missing = !work.repo.trim() || !work.checkout.trim() ? "pick the repository"
+    : !WAYS.some(([m]) => m === s.mode) ? "choose how an issue is worked on"
     : !s.label.trim() ? "name the label" : s.hours && (!s.hours.days.length || s.hours.from === s.hours.to) ? "the hours hold no time" : null;
   return (
     <div data-testid="factory-settings">
@@ -158,16 +142,10 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
             onChange={(on) => { const ways = ALL.filter((x) => x === w ? on : s.ways.includes(x)); if (ways.length) set({ ways }); }} />))}
       </Section>}
 
-      <Section testId="factory-sec-swarm" title="How a swarm works" now={cut ? "cut anew at each checkpoint" : "one agent leads it"}>
-        <Choice name="swarm" value={s.swarm ?? "led"} onChange={(swarm) => set({ swarm })} options={[
-          ["led", "One agent leads it", "It stays from start to end, starts and stops the others and answers them."],
-          ["cut", "Cut anew at each checkpoint", "The way it was before. Nobody leads: agents work side by side to a checkpoint, then the next stretch is cut. All on this computer."]]} />
-      </Section>
-
       <Section testId="factory-sec-checks" title="Checks along the way" now={{ ask: "code and agent", look: "code only", off: "none" }[s.checkpoints]}>
         <p style={{ fontSize: 13, color: C.mut, lineHeight: 1.5, margin: "0 0 10px" }}>Claude Code only: work written by Codex has just the check at the end and the review.</p>
         <Choice name="checkpoints" value={s.checkpoints} onChange={(checkpoints) => set({ checkpoints })} options={[
-          ["ask", "The code, and what the agent has in mind", `A copy of the agent is also asked: once for one agent${cut ? ", two agents at each checkpoint of a swarm" : "; in a swarm the code only, its agents ask the one who leads"}. Catches a misread task early; about 45 thousand tokens each.`],
+          ["ask", "The code, and what the agent has in mind", "A copy of the agent is also asked: once for one agent; in a swarm the code only, its agents ask the one who leads. Catches a misread task early; about 45 thousand tokens."],
           ["look", "The code only", "Costs no tokens."],
           ["off", "None", "Only the check at the end."]]} />
       </Section>
@@ -200,7 +178,7 @@ export function FactorySettingsForm({ start, settings, fixed, onSave, onCancel }
       <div style={{ borderTop: rowLine, paddingTop: 16 }}>
         <p style={{ fontSize: 14, color: missing ? C.amber : C.mut, margin: "0 0 10px" }}>{missing ?? "Your computer says it in its own words, and you sign once."}</p>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button data-testid="factory-on" style={btnPrimary()} disabled={!!missing} onClick={() => onSave(work, sent(s, settings))}>{fixed ? "Save" : "Turn it on"}</button>
+          <button data-testid="factory-on" style={btnPrimary()} disabled={!!missing} onClick={() => onSave(work, s)}>{fixed ? "Save" : "Turn it on"}</button>
           {onCancel && <button style={btnSecondary()} onClick={onCancel}>Cancel</button>}</div>
       </div>
     </div>

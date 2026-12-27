@@ -1156,26 +1156,21 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   checks?: { run: string; note: string }[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
   factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
-/** The way an issue is worked on; auto: an agent reads it and the code, and decides. "lead": what axor-wrap 0.5.104
- *  and 0.5.105 called a swarm that one agent leads. */
-export type FactoryWay = "single" | "tree" | "swarm" | "lead";
+/** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
+export type FactoryWay = "single" | "tree" | "swarm";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
   label: string; who: string[]; mode: FactoryMode; ways: FactoryWay[]; agents: number;
-  /** how a swarm works: one agent leads it from start to end (as when it is not said), or it is cut anew at each checkpoint */
-  swarm?: "led" | "cut";
   agent: { runtime: string; model: string }; reviewer: { runtime: string; model: string }; planner: { model: string };
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
-  /** swarms on other computers a lead may give a piece to, by a short name */
-  neighbours?: Record<string, { swarm: string; peer: string; url: string; from: string; lane: string; remote: string }>;
 }
 export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
 export interface FactoryEvent { at: number; what: string; why: string }
 export interface FactoryIssue {
-  issue: number; title: string; way: FactoryMode; swarm?: "led" | "cut"; round: number; program: string; pr: string; tokens: number; at: number;
+  issue: number; title: string; way: FactoryMode; round: number; program: string; pr: string; tokens: number; at: number;
   /** how many times work came back to its agent */
   back: number; did?: FactoryDid; stage: FactoryStage; why: string; ci: "" | "running" | "red" | "green"; log: FactoryEvent[];
   gates: { part: string; gates: string[]; said: { gate: string; verdict: string; saw: string; at: number }[] }[];
@@ -1190,7 +1185,7 @@ export interface FactoryNode {
   agents: number; starts: number; tokens: number; used: number; at: number; ended: number; why: string;
 }
 export interface FactoryPast {
-  issue: number; title: string; way: FactoryMode; swarm?: "led" | "cut"; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
+  issue: number; title: string; way: FactoryMode; round: number; pr: string; tokens: number; at: number; ended: number; back: number;
   result: "merged" | "closed" | "dropped"; did?: FactoryDid;
 }
 /** What an issue took, to compare the ways to work by (axor-wrap's agents/factory `_did`); seconds and counts. */

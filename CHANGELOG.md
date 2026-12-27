@@ -9,8 +9,11 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
-- **"Swarm" is one way again, and one agent leads it.** The factory's settings had "Swarm" and "Lead" side by side. Now there is "Swarm": one agent stays from start to end, cuts the work, starts others, here or on a colleague's computer you added, and answers them. The swarm as it was, cut anew at each checkpoint with nobody leading, is under "How a swarm works" until both have been compared on large tasks. The list of finished issues shows the two apart.
-- With axor-wrap 0.5.104 or 0.5.105, settings that say "Lead" go on working and are shown as "Swarm". There, a repository newly set to "Swarm" is still cut at checkpoints: update axor-wrap for one that is led.
+- **"Swarm" is one way, and one agent leads it.** The factory's settings had "Swarm" and "Lead" side by side. Now there is "Swarm": one agent stays from start to end, cuts the work, starts others, here or on a colleague's computer you added, and answers them.
+
+### Removed
+
+- **"Lead" as a way of its own, and the swarm cut anew at each checkpoint, with nobody leading.** This goes with the next axor-wrap: update it on the computers the factory runs on. Where a repository's settings said "Lead", choose "Swarm" and save them once more.
 
 ## 0.7.147 — 2026-12-28
 

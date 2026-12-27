@@ -5,7 +5,7 @@
 // signed; approving a plan and trying again do. #/factory, and #/factory/<board>/<issue> for one issue.
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryMode, type FactoryPast, type FactorySettings, type SwarmAsk } from "../api";
+import { api, type FactoryBoard, type FactoryEvent, type FactoryIssue, type FactoryPast, type FactorySettings, type SwarmAsk } from "../api";
 import { errorWords } from "../refusal";
 import { navigate } from "../router";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
@@ -15,7 +15,7 @@ import { SignOnLaptop } from "../components/SignOnLaptop";
 import { BackLink } from "./ProgramLive";
 import { NO_WORK, rememberCheck, type Work } from "./SwarmBuild";
 import { FACTORY } from "./SwarmLive";
-import { FactorySettingsForm, WAYS, wayOf } from "./FactorySettings";
+import { FactorySettingsForm, WAYS } from "./FactorySettings";
 
 const swarmOf = (repo: string) => (FACTORY + repo.toLowerCase().replace(/[^a-z0-9]+/g, "-")).slice(0, 56);
 const small = { padding: "6px 12px", minHeight: 36, fontSize: 14 };
@@ -30,10 +30,7 @@ const EVENTS: Record<string, string> = { taken: "Taken", decided: "Decided", rou
 const VERDICT: Record<string, [Tone, string]> = { reached: ["green", "reached"], context_lag: ["green", "reached"], misread: ["red", "misread the task"],
   belief_gap: ["amber", "thought it was done"], not_yet: ["gray", "not yet"], off_course: ["red", "off course"], refused: ["gray", "refused"] };
 
-const named = (way: FactoryMode) => WAYS.find(([m]) => m === wayOf(way))?.[1] ?? way;
-/** A swarm nobody led: an axor-wrap that does not say how it worked had only these, and called a led one "lead". */
-const wasCut = (i: { way: FactoryMode; swarm?: "led" | "cut" }) => i.way === "swarm" && i.swarm !== "led";
-const way = (i: { way: FactoryMode }) => named(i.way);
+const way = (i: { way: string }) => WAYS.find(([m]) => m === i.way)?.[1] ?? i.way;
 const middle = (of: number[]) => { const x = [...of].sort((a, b) => a - b), n = x.length; return n % 2 ? x[(n - 1) / 2] : (x[n / 2 - 1] + x[n / 2]) / 2; };
 const each = (of: number[]) => String(Math.round(of.reduce((a, b) => a + b, 0) / of.length * 10) / 10);
 
@@ -135,8 +132,7 @@ export function Factory({ board, issue }: { board?: string; issue?: string }) {
 
 /** The ways to work side by side, over what is finished. Which got which issues was a choice, so it does not say which is better. */
 function Compared({ past }: { past: FactoryPast[] }) {
-  const rows = [...WAYS.map(([m, name]) => ({ m: m as string, name, of: past.filter((p) => wayOf(p.way) === m && !wasCut(p)) })),
-    { m: "cut", name: "Swarm, cut at checkpoints", of: past.filter(wasCut) }].map((r) => ({ ...r, of: r.of.filter((p) => p.did?.agents) })).filter((r) => r.of.length);
+  const rows = WAYS.map(([m, name]) => ({ m, name, of: past.filter((p) => p.way === m && p.did?.agents) })).filter((r) => r.of.length);
   if (!rows.length) return null;
   const cell = { padding: "7px 12px", textAlign: "right" as const, whiteSpace: "nowrap" as const, borderTop: rowLine };
   return <>
@@ -270,7 +266,7 @@ function Repo({ b, first, onSettings, onOff }: { b: FactoryBoard; first: boolean
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>{b.repo}</span><Pill tone={tone}>{word}</Pill></div>
       <div style={{ fontSize: 13, color: C.mut, marginTop: 4, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-        {named(s.mode ?? "auto")} · {s.at_once} at once · today {amount(b.today)}{s.tokens_day ? ` of ${amount(s.tokens_day)}` : ""} tokens
+        {WAYS.find(([m]) => m === s.mode)?.[1]} · {s.at_once} at once · today {amount(b.today)}{s.tokens_day ? ` of ${amount(s.tokens_day)}` : ""} tokens
         {b.check && <><br />Checked by <span data-testid="factory-checked" style={{ fontFamily: MONO, fontSize: 12.5 }}>{b.check}</span></>}
         {b.held && b.held !== "paused" ? <><br />No new work: {b.held}</> : null}
         {b.error && <span style={{ display: "block", color: C.red }}>{b.error}</span>}{error && <span style={{ display: "block", color: C.red }}>{error}</span>}</div>
