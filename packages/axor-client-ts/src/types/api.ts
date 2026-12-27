@@ -1157,7 +1157,7 @@ export interface MachineRepo { path: string; label: string; skills: string[];
   /** its labelled issues are led to pull requests there; where each is: the factory's board */
   factory?: { repo: string; check: string; error: string; settings: Partial<FactorySettings> } }
 /** The way an issue is worked on; auto: an agent reads it and the code, and decides. */
-export type FactoryWay = "single" | "tree" | "swarm" | "lead";
+export type FactoryWay = "single" | "tree" | "swarm";
 export type FactoryMode = "auto" | FactoryWay;
 /** What the owner of a repository chooses of its factory (axor-wrap's agents/factory_settings). */
 export interface FactorySettings {
@@ -1166,8 +1166,6 @@ export interface FactorySettings {
   approve: "never" | "big" | "always"; base: string; draft: boolean; ci: boolean; comments: boolean;
   checkpoints: "ask" | "look" | "off"; at_once: number; rounds: number; tokens_issue: number; tokens_day: number;
   hours: { from: number; to: number; days: number[] } | null; notes: string;
-  /** swarms on other computers a lead may give a piece to, by a short name */
-  neighbours?: Record<string, { swarm: string; peer: string; url: string; from: string; lane: string; remote: string }>;
 }
 export type FactoryStage = "deciding" | "plan" | "working" | "asks" | "stuck" | "pr";
 export interface FactoryEvent { at: number; what: string; why: string }

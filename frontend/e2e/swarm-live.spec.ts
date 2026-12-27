@@ -223,7 +223,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
       { ...issue, issue: 13, title: "Round each line", stage: "working", way: "swarm", agents: 4, back: 1, round: 2,
         log: [{ at: now - 60, what: "ci", why: "CI is red: test (3.10)" }, { at: now - 50, what: "round", why: "round 2" }] },
       { ...issue, issue: 14, title: "Three layers", stage: "plan", way: "swarm", round: 0, why: "The plan: several agents side by side." },
-      { ...issue, issue: 15, title: "A new store", stage: "working", way: "lead", agents: 3, tree: [
+      { ...issue, issue: 15, title: "A new store", stage: "working", way: "swarm", agents: 3, tree: [
         { ...agent, id: "root", parent: "", kind: "root", name: "root", does: "all", paths: ["**"], agents: 5, starts: 30, used: 90000 },
         { ...agent, id: "api", parent: "root", kind: "parent", name: "api", does: "The store's interface", paths: ["store/**"], agents: 3, starts: 6 },
         { ...agent, id: "api--db", parent: "api", kind: "leaf", name: "db", does: "Its tables", paths: ["store/db.py"] },
@@ -289,7 +289,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   await page.getByTestId("factory-check").fill("pytest -q");
   await expect(page.getByTestId("factory-mode-auto")).toBeChecked();
   await page.getByTestId("factory-sec-ways").locator("summary").click();
-  await expect(page.getByTestId("factory-way-lead")).not.toBeChecked();       // new: only when its owner says so
+  await expect(page.getByTestId("factory-way-swarm")).toBeChecked();
   await page.getByTestId("factory-sec-limits").locator("summary").click();
   await page.getByTestId("factory-tokens-issue").fill("1.5");
   await page.getByTestId("factory-sec-start").locator("summary").click();
@@ -299,6 +299,20 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
   const [asked] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-app`)).json()).requests.slice(-1);
   expect(asked).toMatchObject({ kind: "factory", on: true, repo: "acme/app", checkout: "/home/ada/app",
     check: "pytest -q", settings: { mode: "auto", tokens_issue: 1500000, who: ["ada", "bob"], agent: { runtime: "claude-code" } } });
+
+  // settings that name a way that is gone wait for another, and are signed without it
+  expect((await request.post(`${BACKEND}/v1/factory/${board}/report`, { data: { repo: "acme/bot", check: "pytest -q", settings: { mode: "lead", ways: ["tree", "lead"] },
+    off: false, error: "", held: "", today: 0, days: {}, past: [], sources: [], issues: [] } })).status()).toBe(200);
+  await goHash(page, "swarms");
+  await page.reload();
+  await goHash(page, "factory");
+  await page.getByTestId("factory-change").click();
+  await expect(page.getByTestId("factory-on")).toBeDisabled();
+  await page.getByTestId("factory-mode-swarm").check();
+  await page.getByTestId("factory-on").click();
+  await expect(page.getByTestId("factory-sent")).toBeVisible();
+  const [anew] = (await (await request.get(`${BACKEND}/v1/swarms/factory-acme-bot`)).json()).requests.slice(-1);
+  expect(anew.settings).toMatchObject({ mode: "swarm", ways: ["tree"] });
 });
 
 test("Start without the factory: an agent leads, its tree is shown and one agent of it stopped", async ({ page, request }) => {

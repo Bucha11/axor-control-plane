@@ -5,6 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **"Swarm" is one way, and one agent leads it.** The factory's settings had "Swarm" and "Lead" side by side. Now there is "Swarm": one agent stays from start to end, cuts the work, starts others, here or on a colleague's computer you added, and answers them.
+
+### Removed
+
+- **"Lead" as a way of its own, and the swarm cut anew at each checkpoint, with nobody leading.** This goes with the next axor-wrap: update it on the computers the factory runs on. Where a repository's settings said "Lead", choose "Swarm" and save them once more.
+
 ## 0.7.148 — 2026-12-28
 
 ### Fixed
