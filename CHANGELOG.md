@@ -17,6 +17,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Changed
 
+- **A swarm starts without the factory and without being cut by hand.** The page asks what to do, in which repository and how to check it. One agent leads: it cuts the work, starts the others and answers them; your check decides what goes in, and another agent reviews the whole. Cutting it into named parts yourself is still there. The swarm's page shows who works on it, and any of them can be stopped. Needs an axor-wrap with the same change on the computer.
 - **"Go" and "Try again" on the factory's page are signed on your computer.** Both start work, and the plane passed them on by itself: whoever had the page, or the plane, could approve a plan. They now show what your computer would sign (the plan or the stop, the issue's text, what it may take) and go with a yes from your paired phone, or `axor-wrap keys sign`. Pausing and stopping stay one click. Needs the axor-wrap that signs a go: an older one refuses it, and `@axor go` on the issue works as before.
 
 ### Added

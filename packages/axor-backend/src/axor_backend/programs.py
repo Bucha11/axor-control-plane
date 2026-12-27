@@ -22,12 +22,23 @@ from axor_backend import signed_docs as sd
 
 REPORT_MAX = 256_000
 LEGS_MAX = 500
+TREE_MAX = 100
 REVIEWS_MAX = 2000
 
 
 def new_doc() -> dict[str, Any]:
     return {"program": None, "report": None, "seen": None, "stopped_at": None,
-            "finish": None}
+            "finish": None, "prune": []}
+
+
+def prune(doc: dict[str, Any], node: Any) -> str | None:  # noqa: ANN401
+    """Stop one agent of its lead's tree and all below it (narrowing, no
+    signature); its computer reads this with the program."""
+    tree = [n["id"] for n in (doc["report"] or {}).get("tree") or []]
+    if node == "root" or node not in tree:
+        return "that agent is not in the work's tree; stop ends it all"
+    doc["prune"] = [*(x for x in doc.get("prune") or [] if x != node), node][-LEGS_MAX:]
+    return None
 
 
 def stop(doc: dict[str, Any], now: float) -> str | None:
@@ -101,6 +112,7 @@ def take_program(doc: dict[str, Any], program: str, env: Any, now: float = 0,  #
         return "a program version replaces an earlier one (seq must rise)"
     doc["program"] = {"doc": env["doc"], "chain": env.get("chain")}
     doc["stopped_at"] = None           # a new version is a new Start: it runs
+    doc["prune"] = []
     doc["report"] = doc["seen"] = doc["finish"] = None    # the one before's are not its own
     return None
 
@@ -118,6 +130,7 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         return "a report of another version of the program"
     legs = body.get("legs") if isinstance(body.get("legs"), list) else []
     reviews = body.get("reviews") if isinstance(body.get("reviews"), list) else []
+    tree = body.get("tree") if isinstance(body.get("tree"), list) else []
     doc["report"] = {
         "integration_head": str(body.get("integration_head") or "")[:64],
         "reached": {k: str(v)[:64] for k, v in _str_map(body.get("reached")).items()
@@ -126,6 +139,7 @@ def take_report(doc: dict[str, Any], body: Any, now: float) -> str | None:  # no
         "legs": [leg for leg in legs[:LEGS_MAX] if isinstance(leg, dict)],
         "members": _str_map(body.get("members")),
         "reviews": [r for r in reviews[-REVIEWS_MAX:] if isinstance(r, dict)],
+        "tree": [n for n in map(_node, tree[:TREE_MAX]) if n["id"]],
     }
     doc["seen"] = now
     return None
@@ -226,6 +240,17 @@ def _leg(raw: dict[str, Any]) -> dict[str, Any]:
             "held": _text(raw.get("held"))}
 
 
+def _node(raw: Any) -> dict[str, Any]:  # noqa: ANN401
+    """One agent of a lead's tree, as axor-wrap's agents/lead_files shows it."""
+    n = raw if isinstance(raw, dict) else {}
+    paths = n.get("paths") if isinstance(n.get("paths"), list) else []
+    words = ("id", "parent", "kind", "name", "state", "does")
+    numbers = ("agents", "starts", "tokens", "used", "at", "ended")
+    return {**{k: _text(n.get(k)) or "" for k in words},
+            **{k: _num(n.get(k)) or 0 for k in numbers},
+            "paths": [str(p)[:200] for p in paths[:12]], "why": str(n.get("why") or "")[:300]}
+
+
 def _gate_seen(raw: Any) -> dict[str, Any] | None:  # noqa: ANN401
     """What the gate last saw there, and its verdict against what the agent
     believed (progress, not_yet, belief_gap, context_lag, off_course)."""
@@ -284,4 +309,6 @@ def view(doc: dict[str, Any], now: float) -> dict[str, Any]:
         "reported_ago": None if doc["seen"] is None else round(now - doc["seen"]),
         "stopped_at": doc.get("stopped_at"),
         "finish": doc.get("finish"),
+        "tree": report.get("tree") or [],
+        "prune": doc.get("prune") or [],
     }

@@ -68,6 +68,7 @@ EXPECTED: dict[tuple[str, str], str] = {
     ("POST", "/v1/programs/{program}"): "operate",
     ("POST", "/v1/programs/{program}/finish"): "ingest",
     ("POST", "/v1/programs/{program}/report"): "ingest",
+    ("POST", "/v1/programs/{program}/prune"): "operate",
     ("POST", "/v1/programs/{program}/stop"): "operate",
     ("POST", "/v1/programs/{program}/reset"): "operate",  # and an owner or admin (in the route)
     ("GET", "/v1/trees/{tree_run}"): "read",

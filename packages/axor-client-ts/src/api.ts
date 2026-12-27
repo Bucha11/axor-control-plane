@@ -239,6 +239,10 @@ export function createApi(t: Transport, signer: Signer, env: ApiEnv) {
     programStop: (program: string) =>
       af(`/v1/programs/${encodeURIComponent(program)}/stop`, { method: "POST" })
         .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
+    /** One agent of its lead's tree ends, with all below it. */
+    programPrune: (program: string, node: string) =>
+      af(`/v1/programs/${encodeURIComponent(program)}/prune`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ node }) })
+        .then((r) => { if (!r.ok) throw new Error(`${r.status}`); }),
     programReset: (program: string) => af(`/v1/programs/${encodeURIComponent(program)}/reset`, { method: "POST" })
         .then((r) => (r.ok ? undefined : j<never>(r))),
     trees: () => af("/v1/trees").then((r) => j<{ trees: TreeSummary[] }>(r)),

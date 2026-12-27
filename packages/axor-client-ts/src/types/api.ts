@@ -2044,4 +2044,7 @@ export interface ProgramView {
   stopped_at?: number | null;
   /** The way to main, as the owner's computer says it. */
   finish?: { state: "checking" | "opened" | "refused" | "merged" | "closed" | "waits"; at: number; head: string; url: string; why: string } | null;
+  /** Who its lead started, and which of them its owner has stopped. */
+  tree?: FactoryNode[];
+  prune?: string[];
 }

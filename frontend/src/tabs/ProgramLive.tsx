@@ -16,6 +16,7 @@ import { navigate } from "../router";
 import { errorWords } from "../refusal";
 import { C, MONO, SANS, btnPrimary, btnSecondary } from "../theme";
 import { Pill, SectionHead, rowLine, rowsCard, type Tone } from "../components/Look";
+import { LeadTree } from "../components/LeadTree";
 import { ResetName } from "../components/ResetName";
 import { SignOnLaptop } from "../components/SignOnLaptop";
 import { useBack } from "../backLink";
@@ -220,6 +221,11 @@ export function ProgramLive({ program }: { program: string }) {
     api.programStop(program).then(() => qc.invalidateQueries({ queryKey: ["program", program] }),
       (e: Error) => setStopError(errorWords(e.message)));
   };
+  const prune = (node: string) => {
+    setStopError("");
+    api.programPrune(program, node).then(() => qc.invalidateQueries({ queryKey: ["program", program] }),
+      (e: Error) => setStopError(errorWords(e.message)));
+  };
   const done = !!v && allIn(v), title = titleOf(v?.program?.feature ?? "");
   const [tone, word] = workState({ allIn: done, stuck: !!v?.workstreams?.some(spent), stopped_at: v?.stopped_at ?? null,
     reported_ago: v?.reported_ago ?? null, finish: v?.finish?.state ?? null });
@@ -243,6 +249,8 @@ export function ProgramLive({ program }: { program: string }) {
         {(done || v.finish?.state === "waits") && <Finish key={v.finish?.at ?? 0} program={program} v={v} />}
         <SectionHead style={{ marginTop: 22 }}>{(v.workstreams ?? []).length === 1 ? "The work" : "Parts"}</SectionHead>
         <Parts v={v} program={program} />
+        {!!v.tree?.length && <><SectionHead style={{ marginTop: 22 }}>Who works on it</SectionHead>
+          <LeadTree nodes={v.tree} live={v.stopped_at == null && !idle(v)} onStop={prune} ends={(node) => (v.prune ?? []).includes(node)} /></>}
         <details data-testid="program-more" style={{ marginTop: 18, fontSize: 14, color: C.mut }}>
           <summary style={{ cursor: "pointer", padding: "6px 4px" }}>Details</summary>
           <dl style={{ ...rowsCard, margin: "8px 0 0", padding: "12px 16px", display: "grid",

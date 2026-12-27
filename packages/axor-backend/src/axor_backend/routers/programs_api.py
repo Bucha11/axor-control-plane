@@ -139,6 +139,12 @@ async def post_finish(program: str, body: dict, request: Request) -> None:
     await _change(request, _id(program), lambda doc, now: pr.take_finish(doc, body, now))
 
 
+@router.post("/{program}/prune", status_code=204)
+async def prune_program(program: str, body: dict, request: Request) -> None:
+    """One agent its lead started ends, with all below it."""
+    await _change(request, _id(program), lambda doc, _now: pr.prune(doc, body.get("node")))
+
+
 @router.post("/{program}/stop", status_code=204)
 async def stop_program(program: str, request: Request) -> None:
     await _change(request, _id(program), pr.stop)
