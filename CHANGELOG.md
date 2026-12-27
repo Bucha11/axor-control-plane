@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **"… stopped reporting" in the Inbox opens that agent.** On a coding menu it opened a list of coding sessions and example swarms, without the agent. Its page says when it was last seen instead of "idle", and on a phone goes back to the Inbox it was opened from.
+
 ## 0.7.143 — 2026-12-27
 
 ### Changed
