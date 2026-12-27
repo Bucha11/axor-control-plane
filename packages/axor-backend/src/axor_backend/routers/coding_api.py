@@ -130,7 +130,7 @@ MAX_REACH = 100
 _REGISTRIES = ("registry.npmjs.org", "registry.yarnpkg.com", "pypi.org", "files.pythonhosted.org",
                "index.crates.io", "static.crates.io", "proxy.golang.org", "sum.golang.org",
                "rubygems.org", "index.rubygems.org", "repo.maven.apache.org", "repo1.maven.org",
-               "plugins.gradle.org", "repo.packagist.org", "api.nuget.org")
+               "plugins.gradle.org", "repo.packagist.org", "packagist.org", "api.nuget.org")
 
 
 def _reach_default() -> list[str]:
