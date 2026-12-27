@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.147 — 2026-12-28
+
+### Added
+
+- **What went quiet can be marked as seen.** "… stopped reporting" and "… went quiet" in the Inbox have "Mark as seen", as the card of observed calls has: the row leaves the Inbox, and is back if the agent or the machine returns and goes quiet again.
+
 ## 0.7.146 — 2026-12-28
 
 ### Changed
