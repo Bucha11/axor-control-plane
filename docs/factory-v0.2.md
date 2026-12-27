@@ -4,8 +4,8 @@ What the factory does today. `factory-v0.1.md` planned another product and was
 not built; §9 says what became of its ideas.
 
 Code: axor-wrap `agents/factory.py` (the line), `factory_settings.py`,
-`factory_plan.py` (which way), `factory_leg.py` (a swarm's checkpoints),
-`lead_run.py` (a lead), `program_finish.py` (the last checks and the pull
+`factory_plan.py` (which way), `lead_run.py` (a swarm and who leads it),
+`factory_leg.py` (a swarm that is cut at its checkpoints), `program_finish.py` (the last checks and the pull
 request). The plane: `routers/factory_api.py`. The page: `Factory.tsx`.
 
 ## 1. Where it runs, and who may
@@ -29,7 +29,7 @@ and Pause, and starts nothing.
 
 | Stage | What happens |
 |---|---|
-| `deciding` | An agent reads the issue and the code, changes nothing, and chooses the way (§3). For a swarm, an agent cuts the next stretch. |
+| `deciding` | An agent reads the issue and the code, changes nothing, and chooses the way (§3). For a swarm set to `cut`, an agent cuts the next stretch. |
 | `plan` | Only where the settings ask for it: it waits for a go. |
 | `working` | Agents work, each change checked in the sandbox. When all is in, every check runs again and the pull request opens. |
 | `asks` | An agent asked something, or the change touches what CI runs or what guards the agents: it is shown, and `@axor allow` lets exactly that through. |
@@ -44,15 +44,22 @@ Once a minute each issue is looked at; every 20 seconds while agents work.
 |---|---|---|
 | `single` | `axor:single` | One agent, no reviewer. |
 | `tree` | `axor:tree` | One agent plans, builds, reviews and mends. Where it did not get to its review, another agent reviews. |
-| `swarm` | `axor:swarm` | An agent cuts the work at each checkpoint, others do the pieces side by side, another reviews the whole. |
-| `lead` | `axor:lead` | An agent stays, starts others and leads them (`lead-tree-v0.1.md`). Off until the owner allows it. |
+| `swarm` | `axor:swarm` | One agent leads: it cuts the work, starts others, here or on a colleague's computer, and answers them (`lead-tree-v0.1.md`). Another reviews the whole. |
 
 `axor:ready`, or the repository's own label, leaves it to the planner, within
 the ways the settings allow.
 
-**Which to take.** `tree` for most work. `swarm` only when the pieces are
-clearly independent and each is worth an agent that first has to read the code.
-`lead` to try. In the comparison (§8) neither was clearly faster than `tree`.
+**Which to take.** `tree` for most work. `swarm` when there is much of it: many
+separate places, or parts whose shape shows only on the way. On the small issues
+of the comparison (§8) it was not clearly faster than `tree`.
+
+**The swarm as it was.** With the setting `swarm: cut` nobody leads: an agent
+cuts the work anew at each checkpoint, and others do the pieces side by side, on
+this computer only. It stays until both were compared on large tasks.
+
+**`lead`.** axor-wrap 0.5.104 and 0.5.105 had the led swarm as a fourth way of
+that name. Settings that say it are read as `swarm`, the label `axor:lead` still
+starts one, and the page shows both as Swarm.
 
 ## 4. Settings
 
@@ -61,6 +68,7 @@ Signed whole. A field or a way that a version does not know is refused by name.
 | Group | Fields |
 |---|---|
 | Start | `label`, `who`, `mode`, `ways`, `approve` (never, big, always), `base` |
+| Swarm | `swarm` (led, cut). An older axor-wrap refuses the field, so the page sends it only for `cut`. |
 | Agents | `agent`, `reviewer`, `planner` (runtime and model), `agents` at once, `notes` |
 | Checks | `checkpoints` (ask, look, off), `ci`, `comments`, `draft` |
 | Limits | `at_once` issues, `rounds`, `tokens_issue`, `tokens_day`, `hours` |
@@ -115,6 +123,9 @@ This does not say which way is better. Each way gets the issues somebody chose
 it for, and the planner gives the hard ones to several agents.
 
 ### The comparison
+
+It was made when the led swarm was a way of its own. In the table and below,
+`lead` is what `swarm` is today, and `swarm` what `swarm: cut` is.
 
 `axor-wrap/scripts/compare_ways.py` gives the same issues to each way through
 the whole factory: signatures, sandboxes, gates, last checks, pull request.

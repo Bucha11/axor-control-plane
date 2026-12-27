@@ -1,28 +1,28 @@
-# A lead and its agents: root, parents, leaves (v0.1)
+# A swarm and who leads it: root, parents, leaves (v0.1)
 
-The factory's fourth way to work on an issue, `lead`. One agent leads the whole
-task while it is worked on: it starts agents, sends them what they need to
-know, stops them and takes in what they made. A part that is itself too large
-goes to a parent, an agent that leads agents of its own.
+How the factory's way `swarm` works, and a swarm started without the factory.
+One agent leads the whole task while it is worked on: it starts agents, sends
+them what they need to know, stops them and takes in what they made. A part that
+is itself too large goes to a parent, an agent that leads agents of its own.
 
-It is off until the owner of a repository allows it in the factory's settings.
-For large swarms the rule of `spec-v2-multiagent.md` §4f stands: controllers,
-not lead agents.
+It began as a way of its own, `lead` (axor-wrap 0.5.104 and 0.5.105); what says
+so is read as `swarm`. For large swarms the rule of `spec-v2-multiagent.md` §4f
+stands: controllers, not lead agents.
 
 Code: axor-wrap, `agents/share.py` (what each may), `agents/lead_run.py` (the
 keeper), `agents/lead_files.py` (its files), `agents/context_mcp.py` (the lead's tools), `agents/factory.py` (the
 mode). Console: the tree on an issue's page.
 
-## 1. Why another way
+## 1. Why somebody leads
 
-| Way | Who cuts the work | When it is cut again | Fits |
+| | Who cuts the work | When it is cut again | Fits |
 |---|---|---|---|
 | `tree` | nobody: one agent | never | most issues |
-| `swarm` | an agent asked once per stretch; it does not live between | at a checkpoint, when all pieces are in | pieces known in advance |
-| `lead` | an agent that stays | whenever something comes back | work whose shape shows only on the way |
+| `swarm: cut`, as it was | an agent asked once per stretch; it does not live between | at a checkpoint, when all pieces are in | pieces known in advance |
+| `swarm` | an agent that stays | whenever something comes back | much work, or work whose shape shows only on the way |
 
-A swarm's lead cuts and is gone. It cannot see that one piece came out
-differently and tell the other, or start a piece that nobody thought of. The
+In a swarm that is only cut, who cuts it is gone after. It cannot see that one
+piece came out differently and tell the other, or start a piece that nobody thought of. The
 price of a lead that stays is one more session, open for the whole task.
 
 ## 2. Who is who
@@ -303,7 +303,8 @@ report. An older axor-wrap reports no tree, so there is nothing to press.
 
 - A lead cannot raise its own share. It ends with a question to the person.
 - A lead at a neighbour gives nothing to neighbours of that computer.
-- `lead` has not shown that it is better than `tree`. On four small issues it
+- A led swarm has not shown that it is better than `tree`, nor than one that is
+  cut. On four small issues it
   took about as many tokens and was not clearly faster (`factory-v0.2.md`, "How
   it is measured"). Long work, which it is made for, was not tried. The main way
   stays `tree`.
