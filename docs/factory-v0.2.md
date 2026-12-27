@@ -4,8 +4,8 @@ What the factory does today. `factory-v0.1.md` planned another product and was
 not built; §9 says what became of its ideas.
 
 Code: axor-wrap `agents/factory.py` (the line), `factory_settings.py`,
-`factory_plan.py` (which way), `factory_leg.py` (a swarm's checkpoints),
-`lead_run.py` (a lead), `program_finish.py` (the last checks and the pull
+`factory_plan.py` (which way), `lead_run.py` (a swarm and who leads it),
+`factory_review.py` (the review of the whole), `program_finish.py` (the last checks and the pull
 request). The plane: `routers/factory_api.py`. The page: `Factory.tsx`.
 
 ## 1. Where it runs, and who may
@@ -29,7 +29,7 @@ and Pause, and starts nothing.
 
 | Stage | What happens |
 |---|---|
-| `deciding` | An agent reads the issue and the code, changes nothing, and chooses the way (§3). For a swarm, an agent cuts the next stretch. |
+| `deciding` | An agent reads the issue and the code, changes nothing, and chooses the way (§3). |
 | `plan` | Only where the settings ask for it: it waits for a go. |
 | `working` | Agents work, each change checked in the sandbox. When all is in, every check runs again and the pull request opens. |
 | `asks` | An agent asked something, or the change touches what CI runs or what guards the agents: it is shown, and `@axor allow` lets exactly that through. |
@@ -44,15 +44,14 @@ Once a minute each issue is looked at; every 20 seconds while agents work.
 |---|---|---|
 | `single` | `axor:single` | One agent, no reviewer. |
 | `tree` | `axor:tree` | One agent plans, builds, reviews and mends. Where it did not get to its review, another agent reviews. |
-| `swarm` | `axor:swarm` | An agent cuts the work at each checkpoint, others do the pieces side by side, another reviews the whole. |
-| `lead` | `axor:lead` | An agent stays, starts others and leads them (`lead-tree-v0.1.md`). Off until the owner allows it. |
+| `swarm` | `axor:swarm` | One agent leads: it cuts the work, starts others, here or on a colleague's computer, and answers them (`lead-tree-v0.1.md`). Another reviews the whole. |
 
 `axor:ready`, or the repository's own label, leaves it to the planner, within
 the ways the settings allow.
 
-**Which to take.** `tree` for most work. `swarm` only when the pieces are
-clearly independent and each is worth an agent that first has to read the code.
-`lead` to try. In the comparison (§8) neither was clearly faster than `tree`.
+**Which to take.** `tree` for most work. `swarm` when there is much of it: many
+separate places, or parts whose shape shows only on the way. On the small issues
+of the comparison (§8) it was not clearly faster than `tree`.
 
 ## 4. Settings
 
@@ -81,8 +80,8 @@ The check of the repository may be left empty: an agent finds it once.
 
 A route of one to three checkpoints is fixed before the work. Each says what
 must be true of the code there. Code checks that, and a copy of the agent's
-session is asked what it believes (`agents/checkpoints.py`). A swarm meets at
-each and the next stretch is cut from what is there.
+session is asked what it believes (`agents/checkpoints.py`). Those of a swarm
+are looked at by code alone, when its lead says that all is done.
 
 ## 7. The page
 
@@ -116,6 +115,10 @@ it for, and the planner gives the hard ones to several agents.
 
 ### The comparison
 
+It was made with ways that are no longer there. `cut` in the table is a swarm that
+nobody led, cut anew at each checkpoint; it is gone. `swarm` is today's, which was
+called `lead` then.
+
 `axor-wrap/scripts/compare_ways.py` gives the same issues to each way through
 the whole factory: signatures, sandboxes, gates, last checks, pull request.
 Only GitHub is played. Tests that no agent saw judge the result.
@@ -124,7 +127,7 @@ Run on 2026-12-26: one small Python repository, Claude Code with Sonnet for
 every agent, up to 4 agents at once. Tokens are without cache reads, in
 thousands; seconds are of work, up to the pull request, counted in steps of about 20. Each number is one run.
 
-| Issue | | `tree` | `swarm` | `lead` |
+| Issue | | `tree` | `cut` | `swarm` |
 |---|---|---|---|---|
 | small: one function | tokens | 119 | 90 | 77 |
 | | seconds | 120 | 100 | 120 |
@@ -137,17 +140,17 @@ thousands; seconds are of work, up to the pull request, counted in steps of abou
 
 - **What came out was equally good.** Every pull request passed every hidden
   test. These issues are too easy to tell the ways apart by quality.
-- **`swarm` was no faster, and took more.** On `parts` and `wide` it took 1.3
+- **`cut` was no faster, and took more.** On `parts` and `wide` it took 1.3
   to 1.6 times the tokens of `tree`. Each agent reads the code anew, and
   cutting, checking and reviewing eat the time won side by side.
-- **`lead` took about what `tree` did**: less on `small`, a quarter more on
+- **`swarm` took about what `tree` did**: less on `small`, a quarter more on
   `spread`. It was not clearly faster anywhere, `wide` included.
 - **A reviewer who did not write the code found something twice**, both times
-  in a swarm: the work went back once, and passed.
+  in `cut`: the work went back once, and passed.
 
 Two runs are not in the table. They showed faults, both mended since:
 
-- A swarm's second stretch waited up to 16 minutes for agents that this
+- The second stretch of `cut` waited up to 16 minutes for agents that this
   computer had ended itself.
 - A `tree` ended before its own review and opened its pull request without a
   word. It took 65 thousand tokens, so it looked like the best run of all.

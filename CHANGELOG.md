@@ -11,6 +11,14 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 - **Policy has a list of sites the agents may reach.** The factory's and every swarm's Claude Code and Codex agents reach these sites, the trusted sources, the hosts they may send to, and GitHub; nothing else. It starts as the public package registries, and a private registry is added there. A site on it is not trusted: what a page there says is still outside text. Adding and removing one is on the audit trail, and is signed with the rest of the policy. Machines take it from axor-wrap 0.5.107; older ones do not read it.
 
+### Changed
+
+- **"Swarm" is one way, and one agent leads it.** The factory's settings had "Swarm" and "Lead" side by side. Now there is "Swarm": one agent stays from start to end, cuts the work, starts others, here or on a colleague's computer you added, and answers them.
+
+### Removed
+
+- **"Lead" as a way of its own, and the swarm cut anew at each checkpoint, with nobody leading.** This goes with the next axor-wrap: update it on the computers the factory runs on. Where a repository's settings said "Lead", choose "Swarm" and save them once more.
+
 ## 0.7.148 — 2026-12-28
 
 ### Fixed
