@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## 0.7.148 — 2026-12-28
+
+### Fixed
+
+- **The config builder finds an agent's tools written for the Claude API.** Tool definitions a helper function builds (`_tool("create_issue", ...)`) were not found at all: twelve tools read as none, and the code shown used example tools as if they were the agent's. They are found now (axor-wrap 0.5.106), with their arguments; a pull request, an issue, a comment or a log is marked as outside text. A package's files no longer name the agent after `__init__.py`.
+
 ## 0.7.147 — 2026-12-28
 
 ### Added
