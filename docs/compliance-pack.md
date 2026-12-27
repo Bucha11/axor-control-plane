@@ -18,7 +18,7 @@ What is in it, each section naming where its rows came from:
 | What was governed | the agents that reported to this plane, and the developers running coding agents |
 | Human oversight | every pause, stop, cap, excision, injection, replan and team brake — who, when, on whose agent, with the reason given |
 | Attestations | operator attestations on the plane: a reason is required and they are append-only |
-| Policy changes | rules, exceptions, trusted sources, skills, team memory |
+| Policy changes | rules, exceptions, trusted sources, sites agents may reach, skills, team memory |
 | Access | members, roles, sign-in (SSO, SCIM), permissions, session limits |
 | Credentials | every key minted and revoked |
 | Record-keeping | how many acts, over what span, the retention in force, and the legal holds |

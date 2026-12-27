@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Added
+
+- **Policy has a list of sites the agents may reach.** The factory's and every swarm's Claude Code agents reach these sites, the trusted sources, the hosts they may send to, and GitHub; nothing else. It starts as the public package registries, and a private registry is added there. A site on it is not trusted: what a page there says is still outside text. Adding and removing one is on the audit trail, and is signed with the rest of the policy. Machines take it from axor-wrap 0.5.106; older ones do not read it.
+
 ## 0.7.144 — 2026-12-28
 
 ### Fixed

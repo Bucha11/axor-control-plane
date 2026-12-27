@@ -280,6 +280,10 @@ export interface CodingRules {
   own: OwnRule[];
   // the repositories the agents may work in, as sessions report them (none: any)
   repos: string[];
+  // the sites a swarm's and the factory's agents may reach, not trusted; null:
+  // the team named none, and it is reach_default (absent: an older plane)
+  reach?: string[] | null;
+  reach_default?: string[];
   // what a save sends back: one from an older version is refused (QA-212)
   version: number;
   catalog?: { id: string; what: string; why: string; fixed: boolean }[];

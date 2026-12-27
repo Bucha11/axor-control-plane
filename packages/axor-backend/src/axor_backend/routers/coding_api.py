@@ -28,6 +28,7 @@ it off the team, so the sidecars remove what they installed.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import re
 from collections import Counter
@@ -118,7 +119,56 @@ _REPO_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 def _sent(rules: dict) -> dict:
     """The rules as the sidecars get them, and as an operator signs them."""
-    return {**{k: rules[k] for k in _SENT}, **({"repos": rules["repos"]} if rules["repos"] else {})}
+    return {**{k: rules[k] for k in _SENT}, **({"repos": rules["repos"]} if rules["repos"] else {}),
+            **({} if rules["reach"] is None else {"reach": rules["reach"]})}
+
+
+# the sites a swarm's and the factory's agents may reach without trusting what
+# is there. None: the team named none, and they reach the package registries
+# (axor-wrap's own list; it is sent only once a team names one, as repos is)
+MAX_REACH = 100
+_REGISTRIES = ("registry.npmjs.org", "registry.yarnpkg.com", "pypi.org", "files.pythonhosted.org",
+               "index.crates.io", "static.crates.io", "proxy.golang.org", "sum.golang.org",
+               "rubygems.org", "index.rubygems.org", "repo.maven.apache.org", "repo1.maven.org",
+               "plugins.gradle.org", "repo.packagist.org", "api.nuget.org")
+
+
+def _reach_default() -> list[str]:
+    try:
+        from axor_wrap.agents.rules import REGISTRIES
+    except ImportError:  # an older axor-wrap: the list above
+        return sorted(_REGISTRIES)
+    return sorted(REGISTRIES)
+
+
+def _reach(raw: object) -> list[str] | None:
+    """Hosts, *.its subdomains, or a private registry's address; None: back to
+    the registries. Never this machine or a cloud's metadata, nor every site
+    anyone registers under a name (*.github.io): anything could be sent there."""
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or len(raw) > MAX_REACH \
+            or not all(isinstance(h, str) for h in raw):
+        raise HTTPException(400, f"reach is a list of at most {MAX_REACH} hosts")
+    hosts = sorted({h.strip().lower() for h in raw if h.strip()})
+    for h in hosts:
+        if re.fullmatch(r"[\d.]+", h):
+            try:
+                ip = ipaddress.IPv4Address(h)
+            except ValueError:
+                ok = False
+            else:
+                ok = not (ip.is_loopback or ip.is_link_local
+                          or ip.is_unspecified or ip.is_multicast)
+        else:
+            ok = bool(_HOST.match(h)) and len(h) <= 253 and not h.endswith(".localhost")
+        if not ok:
+            raise HTTPException(400, f"{h}: name a site (npm.example.com, *.example.com) or a "
+                                     "private registry's address (10.0.0.5), not this machine")
+        if _anyones(h):
+            raise HTTPException(400, f"{h}: that opens every site anyone registers or publishes "
+                                     "under it; name one site (myorg.github.io)")
+    return hosts
 
 
 def _repos(value: object) -> list[str]:
@@ -144,7 +194,8 @@ async def _rules(store: object) -> dict:
     value = await store.get_setting(RULES)  # type: ignore[attr-defined]
     if not isinstance(value, dict):
         return {"set": False, "allow": [], "mode": "enforce", "exceptions": [],
-                "trusted_sources": [], "own": [], "repos": [], "by": "", "ts": "", "version": 0,
+                "trusted_sources": [], "own": [], "repos": [], "reach": None, "by": "", "ts": "",
+                "version": 0,
                 "changed_in": {}}
     return {"set": True, "allow": sorted(value.get("allow") or []),
             "mode": value.get("mode") if value.get("mode") in MODES else "enforce",
@@ -152,6 +203,7 @@ async def _rules(store: object) -> dict:
             "trusted_sources": list(value.get("trusted_sources") or []),
             "own": list(value.get("own") or []),
             "repos": list(value.get("repos") or []),
+            "reach": list(value["reach"]) if isinstance(value.get("reach"), list) else None,
             "by": value.get("by", ""), "ts": value.get("ts", ""),
             "version": int(value.get("version") or 0),
             "changed_in": dict(value.get("changed_in") or {})}
@@ -165,7 +217,7 @@ async def _rules(store: object) -> dict:
 # no version (a script, an older CLI) saves as before.
 _PARTS = {"allow": "the rules", "mode": "the mode", "exceptions": "the exceptions",
           "trusted_sources": "the trusted sources", "own": "your rules",
-          "repos": "the allowed repositories"}
+          "repos": "the allowed repositories", "reach": "the sites agents may reach"}
 
 
 def _stale(body: dict, held: dict) -> None:
@@ -189,9 +241,9 @@ def _stale(body: dict, held: dict) -> None:
 async def _save_rules(store: Any, held: dict, principal: object, now_ts: str,  # noqa: ANN401
                       **parts: object) -> None:
     version = held["version"] + 1
-    # a save that leaves the team's own rules (or its repositories) out keeps them
-    parts.setdefault("own", held["own"])
-    parts.setdefault("repos", held["repos"])
+    # a save that leaves one of these out keeps it
+    for p in ("own", "repos", "reach"):
+        parts.setdefault(p, held[p])
     changed_in = dict(held["changed_in"])
     for p, value in parts.items():
         if value != held[p]:
@@ -451,7 +503,7 @@ def _own(raw: object, held: list[dict], by: str, now_ts: str) -> list[dict]:
 
 @router.get("/rules")
 async def rules_for_screen(store: StoreDep) -> dict:
-    return {**await _rules(store), "catalog": _catalog(),
+    return {**await _rules(store), "catalog": _catalog(), "reach_default": _reach_default(),
             "signed": await signing_state(store)}
 
 
@@ -487,9 +539,12 @@ async def set_rules(body: dict, request: Request, store: StoreDep,
     own = _own(body["own"], held["own"], _by(principal), now_ts) if "own" in body \
         else held["own"]
     repos = _repos(body["repos"]) if "repos" in body else held["repos"]
+    reach = _reach(body["reach"]) if "reach" in body else held["reach"]
     await _save_rules(store, held, principal, now_ts, allow=sorted(set(allow)), mode=mode,
-                      exceptions=exceptions, trusted_sources=sources, own=own, repos=repos)
+                      exceptions=exceptions, trusted_sources=sources, own=own, repos=repos,
+                      reach=reach)
     await _audit_rules(store, request, held, sorted(set(allow)), mode, exceptions, sources, own)
+    await _audit_reach(store, request, held["reach"], reach)
     if repos != held["repos"]:
         from axor_backend import audit
 
@@ -511,9 +566,10 @@ async def _permitted(store: Any, principal: object, cap: str) -> None:  # noqa: 
 @router.put("/exceptions")
 async def set_exceptions(body: dict, request: Request, store: StoreDep,
                          principal: PrincipalDep) -> dict:
-    """The team's exceptions and trusted sources alone, without its rules —
-    for whoever the workspace lets grant them (permissions: exceptions), not
-    only the admin who sets the rules. Either list may be left out."""
+    """The team's exceptions, trusted sources and the sites its agents may reach
+    alone, without its rules — for whoever the workspace lets grant them
+    (permissions: exceptions), not only the admin who sets the rules. Any of
+    the lists may be left out."""
     await _permitted(store, principal, "exceptions")
     known = {r["id"] for r in _catalog()}
     held = await _rules(store)
@@ -526,10 +582,24 @@ async def set_exceptions(body: dict, request: Request, store: StoreDep,
         e["ts"] = e["ts"] or now_ts
     sources = (_sources(body["trusted_sources"], held["trusted_sources"])
                if "trusted_sources" in body else held["trusted_sources"])
+    reach = _reach(body["reach"]) if "reach" in body else held["reach"]
     await _save_rules(store, held, principal, now_ts, allow=held["allow"], mode=held["mode"],
-                      exceptions=exceptions, trusted_sources=sources)
+                      exceptions=exceptions, trusted_sources=sources, reach=reach)
     await _audit_rules(store, request, held, held["allow"], held["mode"], exceptions, sources)
+    await _audit_reach(store, request, held["reach"], reach)
     return await _rules(store)
+
+
+async def _audit_reach(store: Any, request: Request, was: list[str] | None,  # noqa: ANN401
+                       now: list[str] | None) -> None:
+    """The sites a save opened to the agents, and those it closed."""
+    from axor_backend import audit
+
+    before, after = (set(_reach_default() if x is None else x) for x in (was, now))
+    for host in sorted(after - before):
+        await audit.record(store, request, "site_opened", host)
+    for host in sorted(before - after):
+        await audit.record(store, request, "site_closed", host)
 
 
 def _exception_words(e: dict) -> str:
