@@ -1,6 +1,6 @@
 [project]
 name = "axor-backend"
-version = "0.7.147"
+version = "0.7.148"
 description = "FastAPI backend: trace ingest, control plane (SSE+POST), replay and provenance API."
 requires-python = ">=3.12"
 readme = "README.md"

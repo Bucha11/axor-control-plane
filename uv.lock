@@ -165,7 +165,7 @@ wheels = [
 
 [[package]]
 name = "axor-backend"
-version = "0.7.147"
+version = "0.7.148"
 source = { editable = "packages/axor-backend" }
 dependencies = [
     { name = "aiosqlite" },
@@ -217,7 +217,7 @@ provides-extras = ["wrap", "identity"]
 
 [[package]]
 name = "axor-control-plane"
-version = "0.7.147"
+version = "0.7.148"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -262,7 +262,7 @@ wheels = [
 
 [[package]]
 name = "axor-identity"
-version = "0.7.147"
+version = "0.7.148"
 source = { editable = "packages/axor-identity" }
 dependencies = [
     { name = "aiosqlite" },
@@ -306,7 +306,7 @@ wheels = [
 
 [[package]]
 name = "axor-proxy"
-version = "0.7.147"
+version = "0.7.148"
 source = { editable = "packages/axor-proxy" }
 dependencies = [
     { name = "anyio" },
@@ -350,7 +350,7 @@ wheels = [
 
 [[package]]
 name = "axor-wrap"
-version = "0.5.105"
+version = "0.5.106"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "axor-core" },
@@ -358,9 +358,9 @@ dependencies = [
     { name = "axor-sentinel" },
     { name = "pywinpty", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/02/0f/c7f0abcb6b5b8d683ad9a8fdbdb8853f35e9396425cc06b708866c2ae494/axor_wrap-0.5.105.tar.gz", hash = "sha256:d4ca594bf30ccabe8c48be399625304fa853b975c0dfa4b875ee711368fdc435", size = 1335011, upload-time = "2026-12-27T18:24:13.494Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7e/e6/ecffbca7a8eb7d8fc16b39e61c577f106d29e5ec148de6c103f0367062f6/axor_wrap-0.5.106.tar.gz", hash = "sha256:7387f9a21e7c6cff771c72a4b42fbe8993d0930161e2c1535037bc65d4a0fff5", size = 1337016, upload-time = "2026-12-27T22:19:32.36Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/64/7997d8316a0dcf8aeb1968f28b8a9848b469f50826c68be775fbab2ca04e/axor_wrap-0.5.105-py3-none-any.whl", hash = "sha256:b455925830d109e4ae51331312a7742826879bacd24a6e0f827623693eaa5f7f", size = 791337, upload-time = "2026-12-27T18:24:11.829Z" },
+    { url = "https://files.pythonhosted.org/packages/20/1d/d4ed4b7fc402f09e3a14fbf1e1dd3fdb30cc4a5b4da4a4f513fada5662ce/axor_wrap-0.5.106-py3-none-any.whl", hash = "sha256:c2f7487b1558ff0cbdffb73e9e5b9dd6fcbe0d8ffaba7b7a5840b5e9ebf5ee83", size = 792536, upload-time = "2026-12-27T22:19:30.611Z" },
 ]
 
 [package.optional-dependencies]
