@@ -95,7 +95,7 @@ then start the next.
 Two traps this order exists to avoid:
 
 - **A widened pin released before what it points at.** The plane pins
-  `axor-wrap[plane]>=0.4,<0.5`; tagging the plane before wrap 0.4.0 is on PyPI
+  `axor-wrap[plane]>=0.5.95,<0.6`; tagging the plane before that wrap is on PyPI
   gives a release nobody can install.
 - **A frozen fixture that outlives its kernel.** Lab's replay fixtures record
   the kernel build they were taken under, and the plane refuses to claim a

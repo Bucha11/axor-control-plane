@@ -1,6 +1,6 @@
 [project]
 name = "axor-backend"
-version = "0.7.145"
+version = "0.7.146"
 description = "FastAPI backend: trace ingest, control plane (SSE+POST), replay and provenance API."
 requires-python = ">=3.12"
 readme = "README.md"
@@ -42,7 +42,7 @@ dependencies = [
   # receives name the repository the way the sidecar does. 0.3.3: a made-up
   # result in live work (a tool that really failed, a call the operator held)
   # is a case too — what Incidents and the live-work receipt now show.
-  "axor-eval>=0.3.3,<0.4",
+  "axor-eval>=0.4.1,<0.5",
   # Attestation semantics — append-only, revocation-as-an-event, same-keyset
   # revocation, the required reason. Imported, not restated: a plane that
   # decided for itself what a valid attestation is would be a second answer to
@@ -71,7 +71,9 @@ dependencies = [
   # content or to nothing at all. The floor names the release that actually
   # carries `integration.eval.audit_payload` and the plane vocabulary this
   # backend imports.
-  "axor-probe>=0.2.1,<0.3",
+  # 0.3 adds a module and moves nothing this backend imports; axor-wrap 0.5
+  # needs it, so the `wrap` extra resolves to a current wrap.
+  "axor-probe>=0.3,<0.4",
   "fastapi>=0.111", "sse-starlette>=2.1", "uvicorn>=0.29",
   "sqlalchemy[asyncio]>=2.0", "asyncpg>=0.29",
   "aiosqlite>=0.20",
@@ -92,7 +94,7 @@ dependencies = [
 # test_signed_snapshot.py SKIP (they probe the signature and refuse to pass
 # against an adapter that ignores the field), so the floor is what makes this
 # plane's half verifiable end to end rather than only on this side of the wire.
-wrap = ["axor-wrap>=0.4,<0.5"]
+wrap = ["axor-wrap>=0.5.95,<0.6"]
 # Accepting axor-identity login tokens. Absent, identity login is simply off
 # (operator master token + scoped API keys still work); the routes never 501
 # — resolve_principal only reaches the verifier when a JWKS is configured.
