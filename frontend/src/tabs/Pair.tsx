@@ -12,7 +12,7 @@ import { Bot, Check, Copy, Folder, Paperclip, SendHorizontal, X } from "lucide-r
 import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { HowItWorks } from "../components/MachineCommand";
 import { isGuestToken, useApp } from "../store";
 import { useMine } from "../team";
@@ -97,6 +97,7 @@ function PairHome({ node }: { node?: string }) {
                              enabled: !!org, retry: false, staleTime: 60_000 });
   const teammates = (members.data?.members ?? []).map((m) => m.email)
     .filter((e) => e.toLowerCase() !== (email || "").toLowerCase());
+  const alone = !!members.data && !teammates.length;
   const [outside, setOutside] = useState(false);
   const [invite, setInvite] = useState<Set<string>>(new Set());
   const [paste, setPaste] = useState("");
@@ -167,6 +168,18 @@ function PairHome({ node }: { node?: string }) {
           <li>Only you hold your agent; whoever you let in watches and writes notes.</li>
         </HowItWorks>
       </div>
+
+      {alone && (
+        <section className="mb-8" data-testid="pair-alone" style={{ ...panel, padding: 16 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 650, margin: "0 0 8px" }}>Nobody else is in your workspace yet</h2>
+          <ol style={{ margin: "0 0 14px", paddingLeft: 20, fontSize: 14, color: C.mut, lineHeight: 1.6, listStyle: "decimal" }}>
+            <li>In Settings, under the workspace's people, enter their e-mail and press invite.</li>
+            <li>Send them the link you get. It works once, for seven days.</li>
+            <li>When they have joined, start pairing here and pick them.</li>
+          </ol>
+          <button data-testid="pair-invite-people" onClick={() => navigate("settings")} style={btnPrimary()}>Invite someone</button>
+        </section>
+      )}
 
       {err && (
         <div data-testid="pair-error" className="mb-3" style={{ fontFamily: SANS, fontSize: 13, color: err.status === 402 ? C.amber : C.red, lineHeight: 1.6 }}>

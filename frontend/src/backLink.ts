@@ -2,13 +2,11 @@
 // rows are, for a menu that has it; else Agents, which a production-only
 // menu has.
 import { useApp } from "./store";
-import { useHasTeam } from "./team";
 import { visibleSections } from "./nav";
 
 export function useBack(): { to: string; label: string } {
   const journey = useApp((s) => s.journey);
   const all = useApp((s) => s.menuAll);
-  const hasTeam = useHasTeam();
-  const swarms = visibleSections(journey, all, hasTeam).some((s) => s.tabs.some((t) => t.key === "swarms"));
+  const swarms = visibleSections(journey, all).some((s) => s.tabs.some((t) => t.key === "swarms"));
   return swarms ? { to: "swarms", label: "Swarms" } : { to: "govern", label: "Agents" };
 }

@@ -1,7 +1,7 @@
 // Whether this workspace has a team: someone besides the person signed in.
 // Pairing is watching a teammate's agent — alone, there is nobody to pair
 // with (people from outside the team are the paid plan), so the screens do not
-// offer it. An open plane, a guest, or one still loading: offered (examples).
+// offer it; its own page says how to invite someone. An open plane, a guest, or one still loading: offered (examples).
 import { useQuery } from "@tanstack/react-query";
 import { api, type Capability } from "./api";
 import { useApp } from "./store";
