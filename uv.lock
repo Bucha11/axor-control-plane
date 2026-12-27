@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -165,7 +165,7 @@ wheels = [
 
 [[package]]
 name = "axor-backend"
-version = "0.7.141"
+version = "0.7.142"
 source = { editable = "packages/axor-backend" }
 dependencies = [
     { name = "aiosqlite" },
@@ -198,7 +198,7 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.20" },
     { name = "alembic", specifier = ">=1.13" },
     { name = "asyncpg", specifier = ">=0.29" },
-    { name = "axor-core", specifier = ">=0.13.14,<0.14" },
+    { name = "axor-core", specifier = ">=0.13.15,<0.14" },
     { name = "axor-eval", specifier = ">=0.3.3,<0.4" },
     { name = "axor-probe", specifier = ">=0.2.1,<0.3" },
     { name = "axor-sentinel", specifier = ">=0.5,<0.6" },
@@ -217,7 +217,7 @@ provides-extras = ["wrap", "identity"]
 
 [[package]]
 name = "axor-control-plane"
-version = "0.7.141"
+version = "0.7.142"
 source = { virtual = "." }
 
 [package.dev-dependencies]
@@ -240,11 +240,11 @@ dev = [
 
 [[package]]
 name = "axor-core"
-version = "0.13.14"
+version = "0.13.15"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/3e/4b/00e79302db029040c528e58c031cec1f9cd43b6fa04e22450c1e3a769e16/axor_core-0.13.14.tar.gz", hash = "sha256:4686d9f781f8abbe5a95fe12d7ee05ec8f34968d54211a23d677f0fab9a9fbbf", size = 1034867, upload-time = "2026-12-22T18:40:19.395Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f0/0a/d591f857bfdcc8920f71e6edb7e30a6fdf2cd0f4466c2f6d4415099f15bb/axor_core-0.13.15.tar.gz", hash = "sha256:190293ee828646adefd6e038cacc896d6a0329104032d3a77a70d4cd3544785a", size = 1048278, upload-time = "2026-12-27T13:59:23.18Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/d3/33a8b5142a286c412ea4a492f920694fa147d92fb0fa83710697692832ff/axor_core-0.13.14-py3-none-any.whl", hash = "sha256:fd93a032b33d4d7df7219cfb923f46a2fdffde76f16cdb31168c7d56e9046e7b", size = 505705, upload-time = "2026-12-22T18:40:18.068Z" },
+    { url = "https://files.pythonhosted.org/packages/d0/92/1a0ca02b62579a6eaf4b904c16d58b3127f6881b35ce36271e10f9b70be2/axor_core-0.13.15-py3-none-any.whl", hash = "sha256:c0229786e959456206d52c073a25fb7b2c0bc0400528bf4e7491eea9eaf818e6", size = 511643, upload-time = "2026-12-27T13:59:21.7Z" },
 ]
 
 [[package]]
@@ -262,7 +262,7 @@ wheels = [
 
 [[package]]
 name = "axor-identity"
-version = "0.7.141"
+version = "0.7.142"
 source = { editable = "packages/axor-identity" }
 dependencies = [
     { name = "aiosqlite" },
@@ -306,7 +306,7 @@ wheels = [
 
 [[package]]
 name = "axor-proxy"
-version = "0.7.141"
+version = "0.7.142"
 source = { editable = "packages/axor-proxy" }
 dependencies = [
     { name = "anyio" },
