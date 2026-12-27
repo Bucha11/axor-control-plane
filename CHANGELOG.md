@@ -5,6 +5,13 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Fixed
+
+- **Pair sessions on a phone: every session's row is laid out the same**, its words on the left and the button on the right.
+- **An installed iPhone app keeps its page from under the clock** also when the phone lays it there only after the launch.
+
 ## 0.7.145 — 2026-12-28
 
 ### Changed
