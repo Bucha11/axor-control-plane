@@ -16,8 +16,9 @@ import PolicyList, { type PolicyFilter } from "./components/PolicyList";
 import RouteBuilder from "./tabs/RouteBuilder";
 import { SwarmCompare, SwarmReport, SwarmRunView } from "./tabs/Swarm";
 import { SwarmLive } from "./tabs/SwarmLive";
-import { ProgramLive } from "./tabs/ProgramLive";
+import { ProgramLive, factoryIssue } from "./tabs/ProgramLive";
 import { Factory } from "./tabs/Factory";
+import { Swarms } from "./tabs/Swarms";
 import { SwarmBuild } from "./tabs/SwarmBuild";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { healPush } from "./push";
@@ -151,6 +152,7 @@ const ALIAS: Record<string, string> = {
   sentinel: "govern",
   trees: "govern",
   pair: "govern",
+  swarms: "govern",
   factory: "govern",
   memory: "govern",
   runners: "govern",
@@ -252,13 +254,14 @@ export default function App() {
   }, [noAgents, head, runIdParam, remoteHosts]);
   // the page's tab: its own route head when that is a tab (pair, memory… are
   // aliased to govern for rendering), else the page it belongs to (PARENT_TAB)
-  const navTab = SECTIONS.some((x) => x.tabs.some((t) => t.key === head)) ? head : PARENT_TAB[key] ?? key;
+  // a swarm and a program are a laptop's coding agents: Swarms' (an issue's: the
+  // Factory's), not Fleet's; so is a tree run on a menu without Fleet
+  const codingPage = head === "govern" && menu.has("swarms") && (runIdParam === "program" || (runIdParam === "tree" && noAgents)
+    || (runIdParam === "swarm" && ["build", "live"].includes(route.segments[2] ?? "")));
+  const navTab = codingPage ? (runIdParam === "program" && factoryIssue(safeDecode(route.segments[2] ?? "")) ? "factory" : "swarms") : SECTIONS.some((x) => x.tabs.some((t) => t.key === head)) ? head : PARENT_TAB[key] ?? key;
   // ...and its section; what is still under the govern route (a tree, a run)
   // belongs to Sessions on a menu without Fleet
-  // a swarm and a program are a laptop's coding agents: Sessions', not Fleet's
-  const codingPage = head === "govern" && menu.has("sessions") && (runIdParam === "program"
-    || (runIdParam === "swarm" && ["build", "live"].includes(route.segments[2] ?? "")));
-  const navSection = sectionOf(navTab) === "fleet" && (noAgents || codingPage) ? "sessions" : sectionOf(navTab);
+  const navSection = sectionOf(navTab) === "fleet" && noAgents ? "sessions" : sectionOf(navTab);
   const wide = useWide();
   const narrow = useNarrow();
   const signedOut = useSignedOut();
@@ -357,6 +360,7 @@ export default function App() {
           {head === "health" ? <ContextHealth journey={menu.journey} node={route.query.node} /> : head === "sentinel" ? <Sentinel />
             : head === "trees" ? null
             : head === "memory" ? <TeamMemory />
+            : head === "swarms" ? <Swarms />
             : head === "factory" ? <Factory board={runIdParam} issue={route.segments[2]} />
             : head === "pair" ? <Pair token={runIdParam} withToken={route.query.with} node={route.query.node} />
             : runIdParam === "program" && route.segments[2]
@@ -435,7 +439,7 @@ export default function App() {
           connectPage={key === "connect"} onSignedUp={signedUp} />}
         <div style={sidebar ? { padding: "0 24px" } : undefined}><PageGuard route={route.raw}>{body}</PageGuard></div>
       </main>
-      {bottomBar && <PhoneNav section={navSection} tab={codingPage ? "sessions" : navTab} />}
+      {bottomBar && <PhoneNav section={navSection} tab={navTab} />}
       <Tour />
       <WorkspaceJourney />
       <RoleSync />

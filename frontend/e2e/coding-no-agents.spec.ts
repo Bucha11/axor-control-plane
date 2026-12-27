@@ -66,12 +66,12 @@ test.describe("coding: no Agents", () => {
     await goHash(page, "trees?build=1");
     await expect(page).toHaveURL(/#\/sessions\/new$/);
     await expect(page.getByTestId("tree-builder")).toHaveCount(0);
-    // a tree's own page stays, and its way back is Sessions
+    // a tree's own page stays, and its way back is Swarms
     await goHash(page, `govern/tree/${tree}`);
     await expect(page).toHaveURL(new RegExp(`#/govern/tree/${tree}$`));
-    await expect(page.getByTestId("tree-back")).toHaveText(/Sessions/);
+    await expect(page.getByTestId("tree-back")).toHaveText(/Swarms/);
     await page.getByTestId("tree-back").click();
-    await expect(page).toHaveURL(/#\/sessions$/);
+    await expect(page).toHaveURL(/#\/swarms$/);
   });
 
   test("Sessions: tree runs are listed, no second form to start one, the brake asks first", async ({ page }) => {
@@ -83,7 +83,10 @@ test.describe("coding: no Agents", () => {
       return r.fulfill({ json: { on: false } });
     });
     await goHash(page, "sessions");
-    // the running tree is listed, last week's is not
+    await expect(page.getByTestId("section-tab-swarms")).toBeVisible();
+    await expect(page.getByTestId("sessions-trees")).toHaveCount(0);        // single sessions only
+    // on Swarms the running tree is listed, last week's is not
+    await page.getByTestId("section-tab-swarms").click();
     const trees = page.getByTestId("sessions-trees");
     await expect(trees).toContainText("add rate limiting");
     await expect(trees).not.toContainText("last week's tree");
