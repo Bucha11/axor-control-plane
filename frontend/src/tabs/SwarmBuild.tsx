@@ -12,7 +12,9 @@
 // Start: a new swarm can also be given its work — the feature, the parts of
 // the repository each workstream owns, the check its gate runs. Keys on your
 // computer signs it as a program of the swarm's own and the computer runs it
-// (program/<name>, reviewed by another lane, main only by your PR).
+// (program/<name>, main only by your PR). Unless its owner says otherwise, one
+// agent leads: it cuts the work, starts the others, and another reviews the
+// whole (axor-wrap's agents/lead_run). No factory and no issue is needed.
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Plus, X } from "lucide-react";
@@ -170,6 +172,14 @@ export type Work = { feature: string; repo: string; checkout: string; check: str
 export const NO_WORK: Work = { feature: "", repo: "", checkout: "", check: "",
   streams: [WHOLE] };
 
+/** The spec of a swarm one agent leads: a single place, in which it starts the others. */
+export function leadSpec(s: SwarmSpecBody, reviewer: string): SwarmSpecBody {
+  const [lane] = Object.values(s.lanes), of = typeof lane.replicas === "number" ? "default" : Object.keys(lane.replicas)[0];
+  return { ...s, lanes: { work: { replicas: { default: 1 } } }, template: { id: "lead", version: "1" },
+    variants: { default: s.variants?.[of] ?? CLAUDE,
+      ...(reviewer ? { reviewer: { runtime: reviewer, provider: RUNTIME_PROVIDERS[reviewer][0] } } : {}) } };
+}
+
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 
 /** What the plane would refuse in a Start, or null. */
@@ -201,6 +211,9 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
   const [sent, setSent] = useState<{ id: string; name: string } | null>(null);     // the name it was sent with
   const [work, setWork] = useState<Work>(NO_WORK);
   const [launched, setLaunched] = useState(false);
+  const [led, setLed] = useState(!swarm);              // an agent cuts the work and leads the others
+  const [reviewer, setReviewer] = useState("");         // of a led swarm's whole work; "": the same agent as writes
+  const [most, setMost] = useState("");                 // a led swarm's agents at once; "": the computer's own number
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -231,8 +244,10 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
         streams: (v.workstreams ?? []).map((w) => ({ ...NO_STREAM, id: w.id, paths: w.paths.join(", "), after: after(w).join(", ") })) });
       const body = d?.spec?.doc.body;
       if (body) {
-        const { lanes, variants } = body as unknown as SwarmSpecBody;
-        setDraft(fromSpec({ ...toSpec(EMPTY), lanes, ...(variants ? { variants } : {}) }));
+        const { lanes, variants, template } = body as unknown as SwarmSpecBody, lead = template?.id === "lead";
+        setLed(lead);
+        if (lead) setReviewer(variants?.reviewer?.runtime ?? "");
+        setDraft(fromSpec({ ...toSpec(EMPTY), ...(lead ? { variants: { default: variants?.default ?? CLAUDE } } : { lanes, ...(variants ? { variants } : {}) }) }));
       }
     }, (e: Error) => setError(errorWords(e.message)));
   }, [from]);
@@ -260,6 +275,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
     api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent({ id: r.id, name }), (e: Error) => setError(errorWords(e.message)));
   };
   const wProblem = problem ?? workProblem(work)
+    ?? (led && most && !(Number.isInteger(Number(most)) && Number(most) >= 2 && Number(most) <= 64) ? "agents at once: 2 to 64, the lead counted" : null)
     ?? (Object.values(spec?.variants ?? {}).some((v) => LOCAL.includes(v.runtime)) ? null
       : "say which agent the lanes run: Claude Code or Codex");
   const touched = JSON.stringify(work) !== JSON.stringify(NO_WORK);
@@ -271,7 +287,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
     if (!spec || wProblem) return;
     setError("");
     rememberCheck(work.checkout.trim(), work.check.trim());
-    api.swarmAsk(name, { kind: "launch", spec, checkout: work.checkout.trim(), check: work.check.trim(),
+    api.swarmAsk(name, { kind: "launch", spec: led ? leadSpec(spec, reviewer) : spec, ...(led && most ? { slots: Number(most) } : {}), checkout: work.checkout.trim(), check: work.check.trim(),
       program: { feature: work.feature.trim(), repo: work.repo.trim(),
         workstreams: byStream(work, (s) => names(s.paths)), after: byStream(work, (s) => names(s.after)),
         checks: byStream(work, (s) => lines(s.checks)),
@@ -411,9 +427,21 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
         {json === null ? <Field label="Who works on it">{runs}</Field>
           : <p style={{ margin: "16px 0 0", fontSize: 14, color: C.mut }}>Who works on it is set in the JSON, under More.</p>}
 
-        <div style={{ marginTop: 22, display: "flex", alignItems: "baseline", gap: 10 }}>
-          <span style={{ flex: 1, fontSize: 14, fontWeight: 600 }}>{whole ? "One part: an agent writes, another reviews" : "Parts"}</span>
-        </div>
+        <Field label="How it is worked on" hint={led ? "The lead cuts the work, starts the others and answers them. Your check decides what goes in, and another agent reviews the whole." : undefined}>
+          <select data-testid="swarm-build-way" style={input} value={led ? "lead" : whole ? "one" : "parts"} onChange={(e) => {
+            const s = work.streams[0], to = e.target.value;
+            setLed(to === "lead");
+            if (to === "lead") setJson(null);
+            setWork({ ...work, streams: to === "parts" ? [{ ...s, id: "", paths: "" }] : [{ ...WHOLE, checks: s.checks, asks: to === "lead" ? "" : s.asks }] });
+          }}>
+            <option value="lead">An agent leads and starts others</option><option value="one">One agent writes, another reviews</option>
+            <option value="parts">In parts that I name</option>
+          </select></Field>
+        {led && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
+          <Field label="Who reviews the whole"><select data-testid="swarm-build-reviewer" style={input} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
+            <option value="">The same as writes</option><option value="claude-code">Claude Code</option><option value="codex">Codex</option></select></Field>
+          <Field label="Agents at once"><input {...RAW} data-testid="swarm-build-most" inputMode="numeric" style={input} value={most} placeholder="up to 8"
+            onChange={(e) => setMost(e.target.value.trim())} /></Field></div>}
         {!whole && <p style={{ margin: "4px 0 0", fontSize: 13, color: C.mut, lineHeight: 1.45 }}>Each goes to an agent of its own, another agent reviews it. Two parts at once must not change the same files.</p>}
         {!whole && work.streams.map((st, i) => (
           <div key={i} style={{ ...rowsCard, padding: "4px 14px 14px", marginTop: 10 }}>
@@ -430,35 +458,35 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
                 onChange={(e) => setStream(i, { ...st, after: e.target.value.toLowerCase() })} placeholder="at once" /></Field>}
           </div>
         ))}
-        <button style={btnSecondary({ marginTop: 10 })} data-testid="swarm-build-add-ws"
-          onClick={() => setWork({ ...work, streams: whole ? [{ ...work.streams[0], id: "", paths: "" }] : [...work.streams, NO_STREAM] })}>
-          <Plus size={16} /> {whole ? "Split it into parts" : "Another part"}</button>
+        {!whole && <button style={btnSecondary({ marginTop: 10 })} data-testid="swarm-build-add-ws"
+          onClick={() => setWork({ ...work, streams: [...work.streams, NO_STREAM] })}>
+          <Plus size={16} /> Another part</button>}
 
         <details data-testid="swarm-build-more" style={{ marginTop: 22 }}>
           <summary style={{ cursor: "pointer", fontSize: 15, fontWeight: 600, padding: "8px 0" }}>More</summary>
           <Field label="Name" hint="The branch is program/ and this name.">
             <input {...RAW} data-testid="swarm-build-name" style={input} value={name}
               onChange={(e) => setName(e.target.value.toLowerCase().replace(/\s+/g, "-"))} placeholder="made from what it builds" /></Field>
-          <div style={{ marginTop: 18 }}>
+          {!led && <div style={{ marginTop: 18 }}>
             <SuggestPlan work={work} blocked={workProblem(work)} onPlan={(p) => setWork((w) => ({ ...w,
               streams: w.streams.map((s) => ({ ...s,
                 checks: s.checks.trim() ? s.checks : p.checks[s.id]?.join("\n") ?? "",
-                asks: s.asks.trim() ? s.asks : p.asks[s.id]?.map((x) => `${x.q} => ${x.a}`).join("\n") ?? "" })) }))} /></div>
+                asks: s.asks.trim() ? s.asks : p.asks[s.id]?.map((x) => `${x.q} => ${x.a}`).join("\n") ?? "" })) }))} /></div>}
           {work.streams.map((st, i) => (
             <div key={i}>
               <Field label={`Hidden checks${whole ? "" : ` of ${st.id || "a part"}`}`} hint="Its author never sees them. One command a line.">
                 <textarea {...RAW} aria-label="its own checks" data-testid={`swarm-build-ws-checks-${i}`} value={st.checks} rows={Math.max(2, lines(st.checks).length)}
                   onChange={(e) => setStream(i, { ...st, checks: e.target.value })} style={{ ...area, fontFamily: MONO, fontSize: 14 }} /></Field>
-              <Field label={`Questions to its author${whole ? "" : ` (${st.id || "a part"})`}`} hint="Asked after the work: question => expected answer, one a line.">
+              {!led && <Field label={`Questions to its author${whole ? "" : ` (${st.id || "a part"})`}`} hint="Asked after the work: question => expected answer, one a line.">
                 <textarea aria-label="questions to its author" data-testid={`swarm-build-ws-asks-${i}`} value={st.asks} rows={Math.max(2, lines(st.asks).length)}
-                  onChange={(e) => setStream(i, { ...st, asks: e.target.value })} style={area} /></Field>
+                  onChange={(e) => setStream(i, { ...st, asks: e.target.value })} style={area} /></Field>}
             </div>
           ))}
-          <div style={{ height: 22 }} />
+          {!led && <><div style={{ height: 22 }} />
           {agentsForm}
           {jsonButton}
           <div><button data-testid="swarm-build-send" style={btnSecondary({ marginTop: 14 })} disabled={!!problem} onClick={send}>Only make the swarm, no work</button>
-            {problem && <p style={{ margin: "6px 0 0", fontSize: 13, color: C.amber }}>{name ? problem : "give it a name first"}</p>}</div>
+            {problem && <p style={{ margin: "6px 0 0", fontSize: 13, color: C.amber }}>{name ? problem : "give it a name first"}</p>}</div></>}
         </details>
       </div>
       <div style={{ marginTop: 24 }}>{line}

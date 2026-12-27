@@ -163,3 +163,27 @@ async def test_the_way_to_main_is_shown_and_its_owner_told(client: httpx.AsyncCl
     await finish(state="opened", url="javascript:alert(1)")
     assert (await c.get("/v1/programs/auth")).json()["finish"]["url"] == ""
     assert (await c.post("/v1/swarms/auth/requests", json={"kind": "finish"})).status_code == 200
+
+
+async def test_a_lead_s_tree_is_shown_and_one_agent_of_it_stopped(
+        client: httpx.AsyncClient) -> None:
+    c, url = client, "/v1/programs/auth"
+    node = {"parent": "root", "kind": "leaf", "name": "api", "state": "running",
+            "does": "the api", "paths": ["server/**"], "agents": 1, "starts": 0, "tokens": 0,
+            "used": 1200, "at": 5, "ended": 0, "why": ""}
+    assert (await c.post(url, json=env(PROGRAM))).status_code == 204
+    assert (await c.post(f"{url}/report", json={"seq": 1, "tree": [
+        {**node, "id": "root", "parent": "", "kind": "root"},
+        {**node, "id": "api", "secret": "never shown", "paths": "not a list"},
+        "junk"]})).status_code == 204
+    tree = (await c.get(url)).json()["tree"]
+    assert [n["id"] for n in tree] == ["root", "api"]
+    assert "secret" not in tree[1] and tree[1]["paths"] == []
+    for none in ("root", "nobody", None, ["api"]):
+        assert (await c.post(f"{url}/prune", json={"node": none})).status_code == 409
+    for _ in range(2):
+        assert (await c.post(f"{url}/prune", json={"node": "api"})).status_code == 204
+    assert (await c.get(url)).json()["prune"] == ["api"]
+    # a new Start is a new tree
+    assert (await c.post(url, json=env({**PROGRAM, "seq": 2}))).status_code == 204
+    assert (await c.get(url)).json()["prune"] == []
