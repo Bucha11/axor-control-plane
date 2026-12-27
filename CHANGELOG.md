@@ -5,6 +5,12 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
+## Unreleased
+
+### Changed
+
+- **Swarms have a tab of their own, beside Factory.** It lists the swarms, and under one that works the agents its lead started, each with a stop. Tree runs moved there too. Sessions shows single sessions only.
+
 ## 0.7.142 — 2026-12-27
 
 ### Security

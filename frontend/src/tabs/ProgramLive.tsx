@@ -210,7 +210,7 @@ function nowLine(v: ProgramView): string {
 }
 
 export function ProgramLive({ program }: { program: string }) {
-  const sessions = useBack(), back = factoryIssue(program) ? { to: "factory", label: "Factory" } : sessions;
+  const swarms = useBack(), back = factoryIssue(program) ? { to: "factory", label: "Factory" } : swarms;
   const q = useQuery({ queryKey: ["program", program], queryFn: () => api.program(program),
     refetchInterval: LIVE_MS, retry: false });
   const qc = useQueryClient();

@@ -29,7 +29,7 @@ test("a live swarm: lanes, slots, a refused gate; a command goes to axor Keys", 
 
   await seedNode(request, uniqueNode("swarm-agent"));   // Agents lists its rows once an agent reports
   await setConnection(page, { mode: "adapter" });
-  await goHash(page, "govern");
+  await goHash(page, "swarms");
   await page.getByTestId(`swarm-live-row-${swarm}`).click();
   await expect(page).toHaveURL(new RegExp(`#/govern/swarm/live/${swarm}$`));
   await expect(page.getByTestId("swarm-live-lane-answers")).toContainText("1 of 2 agents ready");
@@ -67,7 +67,7 @@ test("a new swarm is composed by clicks and sent to axor Keys", async ({ page, r
   const swarm = uniqueNode("built").toLowerCase().replace(/[^a-z0-9._-]/g, "-");
   await seedNode(request, uniqueNode("swarm-agent"));
   await setConnection(page, { mode: "adapter" });
-  await goHash(page, "govern");
+  await goHash(page, "swarms");
   await page.getByTestId("swarm-new").click();
   await page.getByTestId("swarm-build-way").selectOption("one");
   await page.getByTestId("swarm-build-more").locator("summary").first().click();
@@ -230,7 +230,7 @@ test("Factory: a repository is turned on, its issues are led by themselves, a qu
         { ...agent, id: "docs", parent: "root", kind: "leaf", name: "docs", does: "Its page", paths: ["docs/**"], state: "refused", ended: now, why: "red: docs" }] }] } });
   expect((await post()).status()).toBe(200);
 
-  await goHash(page, "govern");
+  await goHash(page, "swarms");
   await expect(page.getByTestId("swarm-live-rows")).toBeVisible();
   await expect(page.getByTestId(`program-row-${id}`)).toHaveCount(0);      // the factory's, not a swarm
   await goHash(page, "factory");
@@ -342,4 +342,18 @@ test("Start without the factory: an agent leads, its tree is shown and one agent
   await page.getByTestId("factory-prune-api").click();
   await expect(page.getByTestId("factory-prune-api")).toHaveText("Stopping");
   expect((await (await request.get(`${BACKEND}/v1/programs/${swarm}`)).json()).prune).toEqual(["api"]);
+  // its page is Swarms', and the list there has the same agents under it
+  await expect(page.getByTestId("section-tab-swarms")).toHaveAttribute("aria-selected", "true");
+  await page.getByTestId("section-tab-swarms").click();
+  await expect(page.getByTestId(`program-row-${swarm}`)).toContainText("working");
+  await expect(page.getByTestId("factory-node-api")).toContainText("the server's side");
+  await page.getByTestId("section-tab-sessions").click();
+  await expect(page.getByTestId(`program-row-${swarm}`)).toHaveCount(0);
+  if (process.env.SHOT) {
+    await goHash(page, "swarms");
+    await expect(page.getByTestId("factory-node-api")).toBeVisible();
+    await page.screenshot({ path: `${process.env.SHOT}/swarms-wide.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.screenshot({ path: `${process.env.SHOT}/swarms-phone.png` });
+  }
 });

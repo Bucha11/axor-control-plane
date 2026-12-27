@@ -11,10 +11,9 @@
 // select lanes and variants; it shows how many running agents that reaches) and
 // sends it to axor Keys as a signing request, as the builder does a new spec
 // version (U0, U4). Keys shows each in its own words and signs it. Opened from
-// its row on Agents (#/govern/swarm/live/<swarm>).
+// its row on Swarms (#/govern/swarm/live/<swarm>).
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
 import { api, type SwarmGate, type SwarmLane, type SwarmRequest, type SwarmSlot, type SwarmView } from "../api";
 import { navigate } from "../router";
 import { errorWords } from "../refusal";
@@ -88,20 +87,6 @@ export function WorkRows({ rows }: { rows: ReturnType<typeof useWork>["rows"] })
         </button>
       ))}
     </div>
-  );
-}
-
-/** The swarms as one list: what each works on and where it is; one with no
- *  work of its own opens its agents. */
-export function SwarmLiveRows() {
-  const { rows, ready } = useWork(false);
-  if (!ready) return null;
-  return (
-    <section data-testid="swarm-live-rows" style={{ marginBottom: 16 }}>
-      <SectionHead right={<button data-testid="swarm-new" onClick={() => navigate("govern/swarm/build")}
-        style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })}><Plus size={15} /> New swarm</button>}>Swarms</SectionHead>
-      <WorkRows rows={rows} />
-    </section>
   );
 }
 

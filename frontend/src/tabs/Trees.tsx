@@ -113,12 +113,12 @@ export default function TreeView({ treeRun, run }: { treeRun: string; run?: stri
   };
 
   return (
-    <Shell onBack={() => navigate(noAgents ? "sessions" : "govern")}>
+    <Shell onBack={() => navigate(noAgents ? "swarms" : "govern")}>
       <div className="flex items-center" style={{ marginBottom: 12, gap: 8 }}>
-        <button data-testid="tree-back" onClick={() => navigate(noAgents ? "sessions" : "govern")}
+        <button data-testid="tree-back" onClick={() => navigate(noAgents ? "swarms" : "govern")}
           style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "none", border: "none", padding: 0,
                    cursor: "pointer", fontFamily: SANS, fontSize: 16, color: C.text }}>
-          <ChevronLeft size={20} style={{ color: C.mut }} /> {noAgents ? "Sessions" : "Agents"}
+          <ChevronLeft size={20} style={{ color: C.mut }} /> {noAgents ? "Swarms" : "Agents"}
         </button>
         <span style={{ marginLeft: "auto", fontFamily: SANS, fontSize: 13, color: C.dim, overflow: "hidden",
           textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{t.tree_run}</span>
