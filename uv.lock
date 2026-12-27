@@ -350,7 +350,7 @@ wheels = [
 
 [[package]]
 name = "axor-wrap"
-version = "0.5.106"
+version = "0.5.107"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "axor-core" },
@@ -358,9 +358,9 @@ dependencies = [
     { name = "axor-sentinel" },
     { name = "pywinpty", marker = "sys_platform == 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/7e/e6/ecffbca7a8eb7d8fc16b39e61c577f106d29e5ec148de6c103f0367062f6/axor_wrap-0.5.106.tar.gz", hash = "sha256:7387f9a21e7c6cff771c72a4b42fbe8993d0930161e2c1535037bc65d4a0fff5", size = 1337016, upload-time = "2026-12-27T22:19:32.36Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/9d/7e/7d7c06870b5da58791a52e1ea40fe8c49007634ec28ce7ec423a2627ca22/axor_wrap-0.5.107.tar.gz", hash = "sha256:1b520daf1818ed4c78858eca8c730dcd35edd7cadd52f109746b735d11cbaaec", size = 1325700, upload-time = "2026-12-27T23:46:06.319Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/20/1d/d4ed4b7fc402f09e3a14fbf1e1dd3fdb30cc4a5b4da4a4f513fada5662ce/axor_wrap-0.5.106-py3-none-any.whl", hash = "sha256:c2f7487b1558ff0cbdffb73e9e5b9dd6fcbe0d8ffaba7b7a5840b5e9ebf5ee83", size = 792536, upload-time = "2026-12-27T22:19:30.611Z" },
+    { url = "https://files.pythonhosted.org/packages/f6/f6/56be4b783a1b2d376ff9e12c95df1ddf94d62eb0d110c9ddd9ac1c8bb1ba/axor_wrap-0.5.107-py3-none-any.whl", hash = "sha256:b291a67deac03861d3b7d98bdf82b1c9bde10a63f93ea010c9b90f91ba0b48cc", size = 782597, upload-time = "2026-12-27T23:46:04.976Z" },
 ]
 
 [package.optional-dependencies]
