@@ -143,6 +143,7 @@ export default function CodingPolicy() {
       <Providers canEdit={canEdit} />
       {d && <Exceptions d={d} canEdit={canGrant} />}
       {d && <TrustedSources d={d} canEdit={canGrant} />}
+      {d?.reach_default && <Sites d={d} canEdit={canGrant} />}
     </div>
   );
 }
@@ -160,7 +161,7 @@ function useSaveMore() {
   const qc = useQueryClient();
   const admin = useCanAdmin();
   return useMutation({
-    mutationFn: async ({ d, more }: { d: CodingRules; more: { exceptions?: CodingException[]; trusted_sources?: string[] } }) => {
+    mutationFn: async ({ d, more }: { d: CodingRules; more: { exceptions?: CodingException[]; trusted_sources?: string[]; reach?: string[] | null } }) => {
       await api.setCodingExceptions(more, d.version);
       return { signed: await signAfterSave(admin) };
     },
@@ -322,6 +323,75 @@ function TrustedSources({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
         </div>
       )}
       {ask && <div data-testid="trusted-source-ask" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 13, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
+      {save.isError && <div style={{ fontFamily: SANS, fontSize: 13, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
+    </div>
+  );
+}
+
+/** Reached, not trusted: what a swarm's and the factory's agents get to from
+ *  their sandbox. What is trusted or sent to is open there too, shown so that
+ *  nobody names it twice. */
+function Sites({ d, canEdit }: { d: CodingRules; canEdit: boolean }) {
+  const save = useSaveMore();
+  const admin = useCanAdmin();
+  const [host, setHost] = useState("");
+  const [ask, setAsk] = useState<string | null>(null);
+  const clean = host.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
+  const sites = d.reach ?? d.reach_default ?? [];
+  const also = [...new Set([...d.trusted_sources, ...d.exceptions.flatMap((e) => (e.rule === "sends_out" && e.host ? [e.host] : []))])]
+    .filter((h) => !sites.includes(h));
+  const chip: React.CSSProperties = { fontFamily: SANS, fontSize: 13, color: C.text, border: `1px solid ${C.line}`,
+    borderRadius: 14, padding: "3px 6px 3px 10px", overflowWrap: "anywhere" };
+  return (
+    <div data-testid="policy-sites">
+      <h2 style={head}>Sites agents may reach</h2>
+      <div style={sub}>
+        Open to factory and swarm agents, but not trusted. Add your private registry here.
+      </div>
+      <div className="flex gap-2 flex-wrap mb-3">
+        {sites.map((h) => (
+          <span key={h} data-testid="site" className="flex items-center gap-2" style={chip}>
+            {h}
+            {canEdit && (
+              <button aria-label={`close ${h} to agents`} disabled={save.isPending}
+                onClick={() => save.mutate({ d, more: { reach: sites.filter((x) => x !== h) } })}
+                style={{ background: "none", border: "none", color: C.dim, cursor: "pointer", fontFamily: SANS }}>×</button>
+            )}
+          </span>
+        ))}
+        {also.map((h) => (
+          <span key={h} data-testid="site-also" style={{ ...chip, color: C.mut, borderStyle: "dashed", paddingRight: 10 }}>
+            {h} · {d.trusted_sources.includes(h) ? "trusted" : "sends to"}
+          </span>
+        ))}
+        {sites.length + also.length === 0 && <span data-testid="sites-none" style={{ fontFamily: SANS, fontSize: 13, color: C.mut }}>
+          Only GitHub: installing packages fails there</span>}
+      </div>
+      {canEdit && (
+        <div className="flex items-center gap-2 flex-wrap" style={{ fontFamily: MONO, fontSize: 13 }}>
+          <input data-testid="site-host" aria-label="a site agents may reach" value={host} onChange={(e) => setHost(e.target.value)}
+            placeholder="e.g. npm.example.com" style={{ ...field, width: 260 }} />
+          <button data-testid="site-add" disabled={save.isPending}
+            onClick={() => {
+              if (!clean) { setAsk("type a site to open, e.g. npm.example.com"); return; }
+              setAsk(null);
+              save.mutate({ d, more: { reach: [...sites, clean] } }, { onSuccess: () => setHost("") });
+            }}
+            style={btn({ fontSize: 13, padding: "4px 12px" })}>open</button>
+          {d.reach && (
+            <button data-testid="sites-default" disabled={save.isPending}
+              onClick={() => save.mutate({ d, more: { reach: null } })}
+              style={btn({ fontSize: 13, padding: "4px 12px", color: C.mut })}>back to the public registries</button>
+          )}
+        </div>
+      )}
+      {ask && <div data-testid="site-ask" style={{ fontFamily: SANS, fontSize: 13, color: C.amber, marginTop: 6 }}>{ask}</div>}
+      {canEdit && !d.set && (
+        <div style={{ fontFamily: SANS, fontSize: 12, color: C.dim, marginTop: 6 }}>
+          changing the list saves the team's policy as shown above
+        </div>
+      )}
       {save.isSuccess && <div style={{ fontFamily: SANS, fontSize: 13, marginTop: 6 }}><Saved signed={save.data.signed} admin={admin} /></div>}
       {save.isError && <div style={{ fontFamily: SANS, fontSize: 13, marginTop: 6 }}><SaveError error={save.error} reset={save.reset} /></div>}
     </div>

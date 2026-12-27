@@ -29,6 +29,7 @@ const WORDS: Record<string, string> = {
   own_rule_added: "added the rule", own_rule_changed: "changed the rule", own_rule_removed: "deleted the rule",
   own_rule_off: "turned off the rule", own_rule_on: "turned back on the rule",
   source_trusted: "trusted the source", source_untrusted: "stopped trusting",
+  site_opened: "opened to agents the site", site_closed: "closed to agents the site",
   suggestion_dismissed: "dismissed the suggestion to allow",
   skill_off: "turned off the skill", skill_on: "turned back on the skill",
   skill_shared_on: "shared with the team the skill", skill_shared_off: "took off the team the skill",
