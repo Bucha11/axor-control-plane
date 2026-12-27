@@ -17,7 +17,7 @@ import { ActivityEvent, api, ApiError, FleetRow, IncidentItem, NodeInfo, NodeRun
 import { describeAck } from "./RunControl";
 import Coverage from "../components/Coverage";
 import TopologyGraph, { PeerCard } from "../components/TopologyGraph";
-import { navigate } from "../router";
+import { cameFrom, navigate } from "../router";
 import { treeMembers, treeProgress, type TreeMember } from "../treeLabels";
 import { isAdapter, isGuestToken, useApp } from "../store";
 import { needWords, sessionNode, useNeedsYou } from "../needsYou";
@@ -482,7 +482,11 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // with no switch there to turn it off
   const menuAll = useApp((st) => st.menuAll) && !useNarrow();
   const setMenuAll = useApp((st) => st.setMenuAll);
-  const side = only ?? (menuAll || !journey || journey === "both" ? null : journey);
+  // an agent opened by its address is on the page whatever the menu: on a coding
+  // one, "… stopped reporting" in the Inbox led to a list without that agent
+  const asked = focusNode ? everyone.find((n) => n.node_id === focusNode) : undefined;
+  const side = only ?? (menuAll || !journey || journey === "both" ? null
+    : asked && !isCodingNode(asked) ? "production" : journey);
   const topo = useQuery({
     queryKey: ["topology"],
     queryFn: api.topology,
@@ -632,6 +636,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   // a pick brings it into view — it opened off the screen, under the fleet
   const oneColumn = useMedia(ONE_COLUMN);
   const panelRef = useRef<HTMLElement | null>(null);
+  // an agent opened there from the Inbox goes back to it; so does any on a
+  // coding menu, which has no list of production agents
+  const [from] = useState(() => cameFrom());
   const [sayOpen, setSayOpen] = useFold("panel-say", false);
   const examplesAsked = useApp((st) => st.examplesAsked);
   useEffect(() => {
@@ -851,6 +858,8 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
   const unknownSel = sel != null && !node && !goneSel && !everyone.some((n) => n.node_id === sel)
     && topo.isSuccess && !(topoData?.nodes ?? []).some((n) => n.node_id === sel);
   const benchOk = isTestBench(node, testBench);
+  const toInbox = oneColumn && !!node && node.node_id === focusNode
+    && (from?.segments[0] === "inbox" || (journey === "coding" && side === "production"));
 
   const desired = node?.desired ?? null;
   const reported = node?.reported ?? null;
@@ -1331,16 +1340,16 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
 
     </div>
     <aside className="fleet-sticky" ref={panelRef} data-testid={node ? "agent-panel" : "fleet-activity"}
-      {...(node && oneColumn ? swipeBack(() => pick(node.node_id)) : {})}>
+      {...(node && oneColumn ? swipeBack(() => toInbox ? navigate("inbox") : pick(node.node_id)) : {})}>
       {node ? (
         <>
           <div className="flex items-center" style={{ marginBottom: 8 }}>
             <span style={{ fontFamily: SANS, fontSize: 12, color: C.dim, letterSpacing: "0.06em" }}>AGENT</span>
-            <button onClick={() => pick(node.node_id)} aria-label="close the agent panel"
+            <button onClick={() => toInbox ? navigate("inbox") : pick(node.node_id)} aria-label="close the agent panel"
               data-testid="agent-panel-close"
               style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer",
                        fontFamily: SANS, fontSize: 13, color: C.dim }}>
-              {oneColumn ? "← all agents" : "✕ back to activity"}
+              {toInbox ? "← Inbox" : oneColumn ? "← all agents" : "✕ back to activity"}
             </button>
           </div>
           {lockedOf(node.node_id) ? (
@@ -1414,6 +1423,9 @@ function ControlBody({ focusNode, testBench, build, examplesOffered, only }: {
               <span data-testid="agent-panel-state" style={badge(C.amber)}>paused</span>
             ) : fleetRows.get(node.node_id)?.active_run ? (
               <span data-testid="agent-panel-state" style={badge(C.green)}>running</span>
+            ) : quietSince && !isCodingNode(node) ? (
+              // the Inbox says "stopped reporting": "idle" read as if it had not
+              <span data-testid="agent-panel-state" style={{ fontFamily: SANS, fontSize: 13, color: C.amber }}>last seen {localTime(quietSince)}</span>
             ) : (
               <span data-testid="agent-panel-state" style={badge(C.dim)}>idle</span>
             )}

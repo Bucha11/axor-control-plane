@@ -5,11 +5,17 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## 0.7.144 — 2026-12-28
+## 0.7.145 — 2026-12-28
 
 ### Changed
 
 - **Pair sessions is always in the menu.** Alone in a workspace, it was hidden; now its page says how to invite someone.
+
+## 0.7.144 — 2026-12-28
+
+### Fixed
+
+- **"… stopped reporting" in the Inbox opens that agent.** On a coding menu it opened a list of coding sessions and example swarms, without the agent. Its page says when it was last seen instead of "idle", and on a phone goes back to the Inbox it was opened from.
 
 ## 0.7.143 — 2026-12-27
 
