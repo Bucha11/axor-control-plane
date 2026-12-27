@@ -14,6 +14,7 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 ### Removed
 
 - **"Lead" as a way of its own, and the swarm cut anew at each checkpoint, with nobody leading.** This goes with the next axor-wrap: update it on the computers the factory runs on. Where a repository's settings said "Lead", choose "Swarm" and save them once more.
+
 ## 0.7.148 — 2026-12-28
 
 ### Fixed
