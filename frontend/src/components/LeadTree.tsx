@@ -18,14 +18,15 @@ export function LeadTree({ nodes, live, ends, onStop }: { nodes: FactoryNode[]; 
   return (
     <div className="rows-card" data-testid="factory-tree" style={rowsCard}>
       {rows("", 0).map(({ n, deep }, k) => {
-        const [tone, word] = NODE[n.state] ?? ["gray", n.state], runs = n.state === "running" || n.state === "checking";
+        const runs = live && (n.state === "running" || n.state === "checking");
+        const [tone, word] = NODE[!live && (n.state === "running" || n.state === "checking") ? "stopped" : n.state] ?? ["gray", n.state];
         return (
           <div key={n.id} data-testid={`factory-node-${n.id}`} style={{ borderTop: k ? rowLine : "none", padding: "11px 16px", paddingLeft: 16 + deep * 20 }}>
             <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
               <span style={{ flex: 1, minWidth: 0, fontSize: 14.5, overflowWrap: "anywhere" }}><b>{n.kind === "root" ? "The lead" : n.name}</b>
                 {KIND[n.kind] && <span style={{ color: C.mut, fontSize: 13 }}> {KIND[n.kind]}</span>}</span>
               <Pill tone={tone}>{word}</Pill>
-              {runs && n.kind !== "root" && live && <button data-testid={`factory-prune-${n.id}`} aria-label={`Stop ${n.name}`} style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })} disabled={ends(n.id)}
+              {runs && n.kind !== "root" && <button data-testid={`factory-prune-${n.id}`} aria-label={`Stop ${n.name}`} style={btnSecondary({ padding: "6px 12px", minHeight: 36, fontSize: 14 })} disabled={ends(n.id)}
                 onClick={() => onStop(n.id)}>{ends(n.id) ? "Stopping" : "Stop"}</button>}</div>
             <div style={{ fontSize: 13, color: C.mut, lineHeight: 1.45, marginTop: 3, overflowWrap: "anywhere" }}>
               {n.kind !== "root" && <>{n.does}<br /><span style={{ fontFamily: MONO, fontSize: 12 }}>{n.paths.join(", ")}</span> · </>}

@@ -248,7 +248,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
         setLed(lead);
         if (lead) setReviewer(variants?.reviewer?.runtime ?? "");
         setDraft(fromSpec({ ...toSpec(EMPTY), ...(lead ? { variants: { default: variants?.default ?? CLAUDE } } : { lanes, ...(variants ? { variants } : {}) }) }));
-      }
+      } else setLed(false);
     }, (e: Error) => setError(errorWords(e.message)));
   }, [from]);
 
@@ -275,6 +275,8 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
     api.swarmAsk(name, { kind: "spec", spec }).then((r) => setSent({ id: r.id, name }), (e: Error) => setError(errorWords(e.message)));
   };
   const wProblem = problem ?? workProblem(work)
+    ?? (led && spec && Object.values(leadSpec(spec, reviewer).variants!).some((v) => !["claude-code", "codex"].includes(v.runtime)) ? "an agent leads on Claude Code or Codex only" : null)
+    ?? (led && work.feature.length > 14_000 ? "an agent that leads reads 14000 characters of the task: put the rest in a file of the repository" : null)
     ?? (led && most && !(Number.isInteger(Number(most)) && Number(most) >= 2 && Number(most) <= 64) ? "agents at once: 2 to 64, the lead counted" : null)
     ?? (Object.values(spec?.variants ?? {}).some((v) => LOCAL.includes(v.runtime)) ? null
       : "say which agent the lanes run: Claude Code or Codex");
@@ -439,7 +441,7 @@ export function SwarmBuild({ swarm, from }: { swarm?: string; from?: string }) {
           </select></Field>
         {led && <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8 }}>
           <Field label="Who reviews the whole"><select data-testid="swarm-build-reviewer" style={input} value={reviewer} onChange={(e) => setReviewer(e.target.value)}>
-            <option value="">The same as writes</option><option value="claude-code">Claude Code</option><option value="codex">Codex</option></select></Field>
+            <option value="">Same as above</option><option value="claude-code">Claude Code</option><option value="codex">Codex</option></select></Field>
           <Field label="Agents at once"><input {...RAW} data-testid="swarm-build-most" inputMode="numeric" style={input} value={most} placeholder="up to 8"
             onChange={(e) => setMost(e.target.value.trim())} /></Field></div>}
         {!whole && <p style={{ margin: "4px 0 0", fontSize: 13, color: C.mut, lineHeight: 1.45 }}>Each goes to an agent of its own, another agent reviews it. Two parts at once must not change the same files.</p>}
