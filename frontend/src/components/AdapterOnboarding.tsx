@@ -177,6 +177,8 @@ export default function AdapterOnboarding() {
   const [scanErr, setScanErr] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
   const [saved, setSaved] = useState(false);
+  // files read and no tool in them: the code says so, not with example tools as if they were found
+  const [foundNone, setFoundNone] = useState(false);
   const [nodeId, setNodeId] = useState("agent-1");
   const [key, setKey] = useState<string | null>(null);
   const [extras, setExtras] = useState<Set<Extra>>(new Set());
@@ -241,8 +243,11 @@ export default function AdapterOnboarding() {
         outside: policy[t.id]?.outside ?? t.guess.untrusted_fields.length > 0,
       }));
       setRows(next);
-      // the agent's name from its file, unless one was typed that no agent has yet
-      const stem = picked[0]?.path.split("/").pop()?.replace(/\.py$/, "").replace(/[^a-zA-Z0-9]+/g, "-").toLowerCase();
+      setFoundNone(res.tools.length === 0);
+      // the agent's name from its file, unless one was typed that no agent has yet;
+      // of several files none is the agent's name (a package's are __init__, cli, tools…)
+      const stem = picked.length === 1 ? picked[0].path.split("/").pop()?.replace(/\.py$/, "")
+        .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() : "";
       if (stem && stem !== "main" && stem !== "agent" && (nodeId === "agent-1" || takenAtOpen?.has(nodeId.trim()))) {
         setNodeId(stem);
         setKey(null);
@@ -251,7 +256,7 @@ export default function AdapterOnboarding() {
         setToolClass(r.tool.id, { klass: r.klass, outside: r.outside, source: r.tool.source,
                                   args_schema: r.tool.args_schema, driving: r.tool.guess.driving_args });
       }
-      if (res.tools.length === 0) setScanErr("no tools found in those files — the scanner finds LangChain @tool / Tool(...), FastMCP @mcp.tool(), {name, description, input_schema} tool lists, and a plain-Python dict of your tool functions (TOOLS = {name: function}). Tools your agent calls over HTTP by URL are not in code it can see: add each one by hand");
+      if (res.tools.length === 0) setScanErr("no tools found in those files — the scanner finds LangChain @tool / Tool(...), FastMCP @mcp.tool(), {name, description, input_schema} tool lists (also made by a helper function), and a plain-Python dict of your tool functions (TOOLS = {name: function}). Tools your agent calls over HTTP by URL are not in code it can see: add each one by hand");
     } catch (e) {
       const msg = (e as Error).message;
       setScanErr(msg.startsWith("501")
@@ -276,8 +281,9 @@ export default function AdapterOnboarding() {
     origin: window.location.origin, nodeId: nodeId || "agent-1",
     key: needsKey ? (key ?? "<create the key above>") : null,
     // a @tool is a LangChain tool object; the wrap checks the function inside it
-    tools: rows.map((r) => ({ name: r.tool.id,
-                              ref: r.tool.source.includes("langchain:@tool") ? `${r.tool.id}.func` : r.tool.id })),
+    tools: foundNone && rows.length === 0 ? [{ name: "your_tool", ref: "your_tool_function" }]
+      : rows.map((r) => ({ name: r.tool.id,
+                           ref: r.tool.source.includes("langchain:@tool") ? `${r.tool.id}.func` : r.tool.id })),
     manifestsFile: saved, extras: [...extras].filter((x) => EXTRAS.find((e) => e.id === x)?.frameworks.includes(framework)),
   });
   const fw = FRAMEWORKS.find((f) => f.id === framework)!;

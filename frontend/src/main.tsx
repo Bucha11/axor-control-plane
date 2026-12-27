@@ -52,19 +52,25 @@ const queryClient = new QueryClient({
 
 // The clock's height. A home-screen app on an iPhone may lay the page under the
 // status bar (it is then as tall as the screen) and still say its inset is 0.
-if ((navigator as { standalone?: boolean }).standalone && /iPhone/.test(navigator.userAgent)
-    && window.innerHeight >= window.screen.height) {
+// It may do so only after the launch, or once back on screen: looked at again then.
+if ((navigator as { standalone?: boolean }).standalone && /iPhone/.test(navigator.userAgent)) {
   const probe = document.createElement("div");
   probe.style.cssText = "position:fixed;visibility:hidden;height:env(safe-area-inset-top)";
+  const style = document.createElement("style");
   document.body.append(probe);
-  const told = probe.offsetHeight, tall = window.screen.height;
-  probe.remove();
-  if (!told) {
+  document.head.append(style);
+  const look = () => {
+    const tall = window.screen.height;
     const bar = tall < 780 ? 20 : tall >= 852 && tall !== 896 && tall !== 926 ? 59 : 47;
-    const style = document.createElement("style");
-    style.textContent = `@media (orientation: portrait) { :root { --axor-safe-top: ${bar}px; } }`;
-    document.head.append(style);
-  }
+    const css = window.innerHeight >= tall && !probe.offsetHeight
+      ? `@media (orientation: portrait) { :root { --axor-safe-top: ${bar}px; } }` : "";
+    if (style.textContent !== css) style.textContent = css;
+  };
+  look();
+  for (const e of ["load", "resize", "pageshow"]) window.addEventListener(e, look);
+  document.addEventListener("visibilitychange", look);
+  // the page may be laid anew without a word: a scroll is when it would show
+  window.addEventListener("scroll", look, { passive: true });
 }
 
 ReactDOM.createRoot(document.getElementById("root")!).render(

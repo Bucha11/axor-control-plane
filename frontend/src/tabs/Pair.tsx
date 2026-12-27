@@ -12,7 +12,7 @@ import { Bot, Check, Copy, Folder, Paperclip, SendHorizontal, X } from "lucide-r
 import { Pill } from "../components/Look";
 import { api, ApiError, PairControl, PairFeed, PairNote, PairStep, streamPair } from "../api";
 import { navigate } from "../router";
-import { C, MONO, btn, SANS } from "../theme";
+import { C, MONO, btn, btnPrimary, SANS } from "../theme";
 import { HowItWorks } from "../components/MachineCommand";
 import { isGuestToken, useApp } from "../store";
 import { useMine } from "../team";
@@ -97,6 +97,7 @@ function PairHome({ node }: { node?: string }) {
                              enabled: !!org, retry: false, staleTime: 60_000 });
   const teammates = (members.data?.members ?? []).map((m) => m.email)
     .filter((e) => e.toLowerCase() !== (email || "").toLowerCase());
+  const alone = !!members.data && !teammates.length;
   const [outside, setOutside] = useState(false);
   const [invite, setInvite] = useState<Set<string>>(new Set());
   const [paste, setPaste] = useState("");
@@ -167,6 +168,18 @@ function PairHome({ node }: { node?: string }) {
           <li>Only you hold your agent; whoever you let in watches and writes notes.</li>
         </HowItWorks>
       </div>
+
+      {alone && (
+        <section className="mb-8" data-testid="pair-alone" style={{ ...panel, padding: 16 }}>
+          <h2 style={{ fontSize: 16, fontWeight: 650, margin: "0 0 8px" }}>Nobody else is in your workspace yet</h2>
+          <ol style={{ margin: "0 0 14px", paddingLeft: 20, fontSize: 14, color: C.mut, lineHeight: 1.6, listStyle: "decimal" }}>
+            <li>In Settings, under the workspace's people, enter their e-mail and press invite.</li>
+            <li>Send them the link you get. It works once, for seven days.</li>
+            <li>When they have joined, start pairing here and pick them.</li>
+          </ol>
+          <button data-testid="pair-invite-people" onClick={() => navigate("settings")} style={btnPrimary()}>Invite someone</button>
+        </section>
+      )}
 
       {err && (
         <div data-testid="pair-error" className="mb-3" style={{ fontFamily: SANS, fontSize: 13, color: err.status === 402 ? C.amber : C.red, lineHeight: 1.6 }}>
@@ -241,28 +254,29 @@ function PairHome({ node }: { node?: string }) {
             </label>
             <div style={panel}>
               {yours.map((n, i) => (
-                <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
-                  style={{ ...row(i), background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
+                <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4"
+                  style={{ ...row(i), paddingTop: 12, paddingBottom: 12, background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
                   {(() => {
                     const r = rows.get(n.node_id);
                     const last = r?.last_ts ? Date.now() - new Date(r.last_ts).getTime() : Infinity;
                     const now = !!r?.active_run && last < 120_000;
                     return (
                       <>
-                        <span style={{ width: 7, height: 7, borderRadius: 4, background: now ? C.green : C.dim }} />
-                        <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 200 }}>
+                        <span style={{ width: 7, height: 7, borderRadius: 4, flexShrink: 0, background: now ? C.green : C.dim }} />
+                        {/* one column of words and the button beside it, at any width */}
+                        <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, flex: 1, minWidth: 0, lineHeight: 1.35, overflowWrap: "anywhere" }}>
                           {describe(n.node_id).name}
-                          <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>{detailWords(describe(n.node_id))}</span>
-                        </span>
-                        <span data-testid={`pair-activity-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: now ? C.green : C.dim }}>
+                          <span style={{ display: "block", fontSize: 12, color: C.dim, marginTop: 2 }}>{detailWords(describe(n.node_id))}</span>
+                          <span data-testid={`pair-activity-${n.node_id}`} style={{ display: "block", fontSize: 12, marginTop: 2, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
                             : `${open_.has(n.node_id) ? "open · " : ""}${r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}`}
+                          </span>
                         </span>
                       </>
                     );
                   })()}
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
-                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>
+                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px", minHeight: 36, flexShrink: 0 })}>
                     <Busy on={open.isPending && open.variables === n.node_id} />
                     {invite.size ? `start pairing · invite ${invite.size}` : "start pairing"}
                   </button>

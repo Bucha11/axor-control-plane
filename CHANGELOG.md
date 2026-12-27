@@ -9,7 +9,36 @@ tag; `deploy/offline` carries the same release to a machine with no network.
 
 ### Added
 
-- **Policy has a list of sites the agents may reach.** The factory's and every swarm's Claude Code and Codex agents reach these sites, the trusted sources, the hosts they may send to, and GitHub; nothing else. It starts as the public package registries, and a private registry is added there. A site on it is not trusted: what a page there says is still outside text. Adding and removing one is on the audit trail, and is signed with the rest of the policy. Machines take it from axor-wrap 0.5.106; older ones do not read it.
+- **Policy has a list of sites the agents may reach.** The factory's and every swarm's Claude Code and Codex agents reach these sites, the trusted sources, the hosts they may send to, and GitHub; nothing else. It starts as the public package registries, and a private registry is added there. A site on it is not trusted: what a page there says is still outside text. Adding and removing one is on the audit trail, and is signed with the rest of the policy. Machines take it from axor-wrap 0.5.107; older ones do not read it.
+
+## 0.7.148 — 2026-12-28
+
+### Fixed
+
+- **The config builder finds an agent's tools written for the Claude API.** Tool definitions a helper function builds (`_tool("create_issue", ...)`) were not found at all: twelve tools read as none, and the code shown used example tools as if they were the agent's. They are found now (axor-wrap 0.5.106), with their arguments; a pull request, an issue, a comment or a log is marked as outside text. A package's files no longer name the agent after `__init__.py`.
+
+## 0.7.147 — 2026-12-28
+
+### Added
+
+- **What went quiet can be marked as seen.** "… stopped reporting" and "… went quiet" in the Inbox have "Mark as seen", as the card of observed calls has: the row leaves the Inbox, and is back if the agent or the machine returns and goes quiet again.
+
+## 0.7.146 — 2026-12-28
+
+### Changed
+
+- **The packages install beside a current axor-wrap.** `axor-backend` and `axor-proxy` held axor-wrap below 0.5, so `axor-backend[wrap]` brought 0.4.0. They take axor-wrap 0.5.95 and later now, with what it needs: axor-eval 0.4.1 and axor-probe 0.3.
+
+### Fixed
+
+- **Pair sessions on a phone: every session's row is laid out the same**, its words on the left and the button on the right.
+- **An installed iPhone app keeps its page from under the clock** also when the phone lays it there only after the launch.
+
+## 0.7.145 — 2026-12-28
+
+### Changed
+
+- **Pair sessions is always in the menu.** Alone in a workspace, it was hidden; now its page says how to invite someone.
 
 ## 0.7.144 — 2026-12-28
 

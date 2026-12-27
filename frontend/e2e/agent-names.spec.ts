@@ -113,11 +113,12 @@ for (const [label, viewport] of [["390px phone", { width: 390, height: 844 }],
       await goHash(page, "sessions/team");
       const flag = page.getByTestId(`agent-look-${WORKING}`);
       await expect(flag).toContainText("11 more");
-      const f = (await flag.boundingBox())!;
-      // beside the text column, or (a phone's row, as the design kit draws it) under the name — never on it
-      const name = (await page.getByTestId(`agent-name-${WORKING}`).boundingBox())!;
-      const col = await page.getByTestId(`agent-name-${WORKING}`).evaluate((el) => el.parentElement!.getBoundingClientRect().right);
-      expect(f.x >= col - 1 || f.y >= name.y + name.height - 1).toBe(true);
+      // beside the text column, or (a phone's row, as the design kit draws it) under the name — never on it.
+      // Measured in one go: the row may still move between two readings (a font, a late answer)
+      await expect.poll(() => flag.evaluate((el, name) => {
+        const f = el.getBoundingClientRect(), n = document.querySelector(`[data-testid="${name}"]`)!;
+        return f.x >= n.parentElement!.getBoundingClientRect().right - 1 || f.y >= n.getBoundingClientRect().bottom - 1;
+      }, `agent-name-${WORKING}`)).toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     });
 

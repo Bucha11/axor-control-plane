@@ -296,3 +296,20 @@ test("a guest start that fails says why", async ({ page }) => {
   await screen.getByTestId("continue-as-guest").click();
   await expect(screen).toContainText("a guest session could not start (the plane answered 503)");
 });
+
+test("the page is kept from under an iPhone's clock also when it is laid there after the launch", async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: "http://localhost:5173", viewport: { width: 393, height: 793 }, screen: { width: 393, height: 852 },
+    userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148" });
+  const page = await context.newPage();
+  await standalone(page);
+  // resizing the page here would resize the screen with it
+  await page.addInitScript(() => Object.defineProperty(window.screen, "height", { get: () => 852 }));
+  await goHash(page, "settings");
+  const cover = () => page.getByTestId("status-bar-cover").evaluate((e) => (e as HTMLElement).offsetHeight);
+  await expect.poll(cover).toBe(0);                             // under the system's own bar
+  await page.setViewportSize({ width: 393, height: 852 });
+  await expect.poll(cover).toBe(59);
+  await page.setViewportSize({ width: 393, height: 793 });
+  await expect.poll(cover).toBe(0);
+  await context.close();
+});
