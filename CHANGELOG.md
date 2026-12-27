@@ -5,11 +5,16 @@ The Control Plane ships as three packages from one tag (`axor-backend`,
 images (`axor-platform`, `axor-frontend`). Self-hosted operators upgrade by
 tag; `deploy/offline` carries the same release to a machine with no network.
 
-## Unreleased
+## 0.7.146 — 2026-12-28
 
 ### Changed
 
 - **The packages install beside a current axor-wrap.** `axor-backend` and `axor-proxy` held axor-wrap below 0.5, so `axor-backend[wrap]` brought 0.4.0. They take axor-wrap 0.5.95 and later now, with what it needs: axor-eval 0.4.1 and axor-probe 0.3.
+
+### Fixed
+
+- **Pair sessions on a phone: every session's row is laid out the same**, its words on the left and the button on the right.
+- **An installed iPhone app keeps its page from under the clock** also when the phone lays it there only after the launch.
 
 ## 0.7.145 — 2026-12-28
 

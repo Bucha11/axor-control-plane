@@ -81,3 +81,37 @@ test("a session that once reported under another machine's name is paired on the
   await expect(page.getByTestId(`pair-session-${live}`)).toContainText("fix the login");
   await expect(page.getByTestId(`pair-session-${old}`)).toHaveCount(0);
 });
+
+test("on a phone every session's row has its words on the left and the button on the right", async ({ page }) => {
+  const topics = ["Fix login", "Improvements of the repository and its infrastructure", "CDK-SYNC.md from runbook-ss-api-2026-11"];
+  const short = ["a1b2c3d1", "a1b2c3d2", "a1b2c3d3"];
+  const ids = short.map((s) => `claude-code-KOMPUTER-WSL-${s}`);
+  await setConnection(page, { mode: "adapter" });
+  await page.route("**/v1/plane/nodes", (r) => r.fulfill({ json: ids.map((node_id) => ({
+    node_id, example: false, example_hidden: false, facts: [], reputation: null, probe: null, desired: null,
+    profile: { kind: "coding", agent: "claude-code", developer: "dev-1" },
+    reported: { applied_version: 0, level: "NORMAL", budget_remaining: null, updated_ts: new Date().toISOString() } })) }));
+  await page.route("**/v1/remote/hosts", (r) => r.fulfill({ json: { hosts: [{
+    machine_id: "m-1", host: "KOMPUTER (WSL)", online: true, last_seen: new Date().toISOString(), terminals: ["tmux"],
+    sealed: false, devices: [], sessions: short.map((s, i) => ({ id: `claude-code:s${i}`, agent: "claude-code",
+      session_id: `${s}-1111-2222-3333-444455556666`, cwd: "/home/ada/agent-workflow", title: "agent-workflow", status: "done",
+      profile: "default", profile_color: null, controllable: true, terminal: "tmux", topic: topics[i],
+      updated: new Date().toISOString() })) }] } }));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await goHash(page, "pair");
+  for (const [i, id] of ids.entries()) await expect(page.getByTestId(`pair-session-${id}`)).toContainText(topics[i]);
+  const rights: number[] = [];
+  for (const id of ids) {
+    const row = (await page.getByTestId(`pair-session-${id}`).boundingBox())!;
+    const words = (await page.getByTestId(`pair-activity-${id}`).boundingBox())!;
+    const button = (await page.getByTestId(`pair-start-${id}`).boundingBox())!;
+    expect(button.x).toBeGreaterThanOrEqual(words.x + words.width);
+    expect(Math.abs(button.y + button.height / 2 - row.y - row.height / 2)).toBeLessThan(3);
+    rights.push(Math.round(button.x + button.width));
+  }
+  expect(new Set(rights).size).toBe(1);
+  if (process.env.SHOT) {
+    await page.getByTestId(`pair-session-${ids[1]}`).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${process.env.SHOT}/pair-rows.png` });
+  }
+});

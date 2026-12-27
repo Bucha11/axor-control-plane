@@ -254,28 +254,29 @@ function PairHome({ node }: { node?: string }) {
             </label>
             <div style={panel}>
               {yours.map((n, i) => (
-                <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4 py-2 flex-wrap"
-                  style={{ ...row(i), background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
+                <div key={n.node_id} data-testid={`pair-session-${n.node_id}`} className="flex items-center gap-3 px-4"
+                  style={{ ...row(i), paddingTop: 12, paddingBottom: 12, background: node === n.node_id ? "color-mix(in srgb, var(--axor-info) 8%, transparent)" : "none" }}>
                   {(() => {
                     const r = rows.get(n.node_id);
                     const last = r?.last_ts ? Date.now() - new Date(r.last_ts).getTime() : Infinity;
                     const now = !!r?.active_run && last < 120_000;
                     return (
                       <>
-                        <span style={{ width: 7, height: 7, borderRadius: 4, background: now ? C.green : C.dim }} />
-                        <span style={{ fontSize: 14, color: C.text, flex: 1, minWidth: 200 }}>
+                        <span style={{ width: 7, height: 7, borderRadius: 4, flexShrink: 0, background: now ? C.green : C.dim }} />
+                        {/* one column of words and the button beside it, at any width */}
+                        <span style={{ fontFamily: SANS, fontSize: 14, color: C.text, flex: 1, minWidth: 0, lineHeight: 1.35, overflowWrap: "anywhere" }}>
                           {describe(n.node_id).name}
-                          <span style={{ display: "block", fontFamily: SANS, fontSize: 12, color: C.dim }}>{detailWords(describe(n.node_id))}</span>
-                        </span>
-                        <span data-testid={`pair-activity-${n.node_id}`} style={{ fontFamily: SANS, fontSize: 12, color: now ? C.green : C.dim }}>
+                          <span style={{ display: "block", fontSize: 12, color: C.dim, marginTop: 2 }}>{detailWords(describe(n.node_id))}</span>
+                          <span data-testid={`pair-activity-${n.node_id}`} style={{ display: "block", fontSize: 12, marginTop: 2, color: now ? C.green : C.dim }}>
                           {now ? `working now${r?.current_tool ? ` · ${r.current_tool}` : ""}`
                             : `${open_.has(n.node_id) ? "open · " : ""}${r?.last_ts ? `last step ${Math.round(last / 60000)} min ago` : "no steps yet"}`}
+                          </span>
                         </span>
                       </>
                     );
                   })()}
                   <button onClick={() => openOnce(n.node_id)} disabled={open.isPending}
-                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px" })}>
+                    data-testid={`pair-start-${n.node_id}`} style={btn({ color: C.text, fontSize: 13, padding: "4px 12px", minHeight: 36, flexShrink: 0 })}>
                     <Busy on={open.isPending && open.variables === n.node_id} />
                     {invite.size ? `start pairing · invite ${invite.size}` : "start pairing"}
                   </button>
