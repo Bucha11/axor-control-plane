@@ -638,12 +638,32 @@ function ServiceRow({ x }: { x: InboxService }) {
     license_expiring: [n < 0 ? "The license expired" : n === 0 ? "The license expires today" : `The license expires in ${n} day${s(n)}`,
       x.name, lic.data?.hosted ? "pricing" : "settings"],
   }[x.kind];
+  const qc = useQueryClient();
+  const seen = useMutation({
+    mutationFn: () => api.setIncidentStatus(`${x.kind}:${x.id}`, "looked_at"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["inbox"] }),
+  });
   return (
-    <button data-testid={`inbox-service-${x.kind}`} onClick={() => navigate(to)}
-      style={{ ...card, cursor: "pointer", textAlign: "left", width: "100%" }}>
-      <CardHead icon={Unplug} tone="amber" title={title} meta={meta}
-        right={<ChevronRight size={16} style={{ color: C.dim, flex: "none", marginTop: 4 }} />} />
-    </button>
+    <div style={card}>
+      <button data-testid={`inbox-service-${x.kind}`} onClick={() => navigate(to)}
+        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left", width: "100%" }}>
+        <CardHead icon={Unplug} tone="amber" title={title} meta={meta}
+          right={<ChevronRight size={16} style={{ color: C.dim, flex: "none", marginTop: 4 }} />} />
+      </button>
+      {/* what is still to be decided (the tools, the license) stays until it is */}
+      {(x.kind === "machine_quiet" || x.kind === "node_stale") && (
+        <button data-testid="inbox-service-seen" disabled={seen.isPending} onClick={() => seen.mutate()}
+          title="It leaves the Inbox, and is back if it goes quiet again"
+          style={{ background: "none", border: "none", padding: "10px 0 0 52px", cursor: "pointer", color: C.mut,
+            fontFamily: SANS, fontSize: 14, display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Busy on={seen.isPending} /> Mark as seen</button>
+      )}
+      {seen.isError && (
+        <div role="alert" style={{ fontFamily: SANS, fontSize: 13, color: C.red, marginTop: 6 }}>
+          {errorWords((seen.error as Error).message)}
+        </div>
+      )}
+    </div>
   );
 }
 
